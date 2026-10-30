@@ -32,6 +32,11 @@ jobs:
           test -z "$(gofmt -l backend cmd plugin)"
           go test -race ./backend
           go vet ./backend
+      - name: Build bounded read-only FUSE load generator
+        working-directory: integrations/rclone
+        run: |
+          test -z "$(gofmt -l testdata/loadtest)"
+          CGO_ENABLED=0 go build -o /tmp/sberdisk-fuse-loadtest ./testdata/loadtest
       - name: Build dynamically loadable Go plugin and rclone host
         working-directory: integrations/rclone
         env:

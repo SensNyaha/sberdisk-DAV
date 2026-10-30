@@ -30,3 +30,21 @@
 - No secrets in source, git, CI logs, docs, tests, HAR fixtures, binary embeds.
 - README install + operations + security + license review for reverse engineering/TOS.
 - `v1` is only complete when headless auto-renew works at least in controlled SSO cases, remote mode works through outbound-only networking, and rclone RO/RW tests pass. Document server-imposed reauth as an unavoidable fallback.
+
+## Обязательный порядок этапов (после read-only stress-test)
+
+1. Read-only нагрузка Docker с ограничениями 2 vCPU / 2 ГиБ:
+   выполнена, подробности в `docs/LOAD_TEST_2CPU_2G.md`.
+2. Подтвердить mutation HTTP API по обезличенным реальным запросам.
+   Ни одно тело `POST` не конструировать методом догадки.
+3. Включить RW только в отдельном тестовом Docker rclone backend
+   и испытать полный цикл создания, загрузки, дозаписи/перезаписи,
+   переименования, перемещения, удаления, а также ошибки сервера.
+4. Отдельная изолированная папка в реальном СберДиске: подтверждение
+   RW в Docker при 2 vCPU / 2 ГиБ с проверкой read-after-write,
+   целостности, восстановления и отсутствия затронутых личных файлов.
+5. Только после пунктов 2–4 обсуждать установку на VPS.
+
+В настоящий момент условие пункта 3 **не выполнено**:
+`Put/Mkdir/Rmdir/Update/Remove/SetModTime` возвращают
+`ErrReadOnly`. Это подтверждено unit-тестом.

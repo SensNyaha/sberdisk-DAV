@@ -100,3 +100,22 @@
   click diagnostics without exposing credentials.
 - Stage a versioned Windows helper binary to avoid replacing a still
   running executable.
+
+## 2-vCPU/2-GiB Docker FUSE load acceptance (real cloud, read-only)
+
+- Enforced cgroup v2 limits: CPU 200000/100000, RAM 2,147,483,648
+  bytes, swap=0; load-tested real FUSE with 1/2/4/8 parallel readers.
+- 96/96 reads succeeded (~212.5 MiB), including random offsets,
+  whole-file reads and 1280-MiB synthetic RAM pressure.
+- No cgroup OOM, no CPU throttling; 2–4 readers did better than 8
+  in the measured scenarios; transient cloud speed is a constraint.
+- Second tuned read-only FUSE mount lowered RX bytes on a bounded
+  12-MiB random-read workload from ~159.5 MB to ~66.8 MB, but was
+  somewhat slower. The extra mount has been removed.
+- Added a reproducible bounded Go load generator, sanitized JSONL
+  measurements, and a detailed performance report.
+- Added fail-closed write-method coverage, explicitly gating VPS
+  migration on successful Docker RW integration first.
+- Docker Engine did not remove limits when requested with zero; the
+  live container deliberately remains at 2 vCPU/2 GiB, unchanged
+  primary read-only FUSE and JWT in tmpfs.
