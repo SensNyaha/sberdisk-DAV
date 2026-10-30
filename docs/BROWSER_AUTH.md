@@ -144,3 +144,65 @@ MFA и произвольные кнопки подтверждения не о�
 если сайт запрашивает пароль, подтверждение телефона или MFA.
 Существующий JWT-файл в Windows и работающий FUSE-mount при этом
 не удаляются. На настоящем Сбер ID этот режим пока не проверен.
+
+## Исправление передачи параметров PowerShell (31.10.2026)
+
+В `renew-and-sync.ps1` нельзя передавать массив строк
+`@('-Renew','-Force','-InsecureSkipVerify')` как аргументы
+другого `.ps1` — такая форма не привязывает именованные
+switch-параметры. Это приводило к запуску видимого
+`browser-login` вместо фонового `browser-renew`.
+
+Исправлено через именованное хеш-сплатирование:
+`@{Renew=$true; Force=[bool]$ForceRenew; InsecureSkipVerify=...}`.
+У браузерного скрипта добавлена проверка неожиданных позиционных
+аргументов. Фоновый Go-процесс теперь журналирует только этапы
+нажатий кнопок, без JWT, cookie и персональных данных.
+
+Без открытия Chrome и чтения JWT проверьте, что режим выбран верно:
+
+```powershell
+.\deploy\docker\ubuntu-rclone-test\renew-and-sync.ps1 -CheckOnly -ForceRenew -InsecureSkipVerify
+```
+
+Ожидается `mode=browser-renew force=True insecure_tls=True`.
+После этого можно запустить тот же вызов **без** `-CheckOnly`
+для реального headless-перевыпуска. При изменениях интерфейса
+Сбер ID некоторые кнопки могут оказаться внутри iframe;
+сам проход авторизации и нажатия в настоящем браузере
+по-прежнему требуют проверки на живом аккаунте.
+
+## Исправление запуска из PowerShell (31.10.2026)
+
+Причина открытия видимого Chrome по команде
+`renew-and-sync.ps1 -InsecureSkipVerify -ForceRenew` —
+передача именованных переключателей как массива строк:
+`@('-Renew', '-Force', '-InsecureSkipVerify')`.
+В Windows PowerShell 5.1 это **не** привязывало параметры
+к вызываемому `.ps1`. Режим оставался `browser-login`.
+
+Исправлено передачей таблицы именованных параметров,
+проверкой лишних позиционных аргументов и отдельным
+`-CheckOnly` на командном скрипте:
+
+```powershell
+.\deploy\docker\ubuntu-rclone-test\renew-and-sync.ps1 -CheckOnly -InsecureSkipVerify -ForceRenew
+```
+
+Должна отображаться строка:
+`CHECK_ONLY: mode=browser-renew force=True insecure_tls=True`.
+
+Когда старый браузерный процесс закончен (`Ctrl+C` в прежней
+консоли и закрытие его Chrome), запускайте команду без
+`-CheckOnly`. Новая версия Windows-помощника установлена под
+отдельным именем, чтобы не перезаписывать работающий `.exe`.
+
+Для headless-режима добавлены безопасные диагностические строки:
+`SSO: SberDisk login button clicked`,
+`SSO: SberDisk login button not found or not clickable`,
+`SSO: recognized-account confirmation clicked`.
+В этих сообщениях нет JWT, cookie, имён пользователя или URL-токенов.
+
+Исправление способа вызова PowerShell подтверждено тестом на
+текущем Windows-компьютере. Полный браузерный вход в реальный
+Сбер ID пока не протестирован.

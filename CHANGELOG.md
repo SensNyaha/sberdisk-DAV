@@ -89,3 +89,14 @@
   to exercise the site flow even when the current JWT has not expired.
 - Live Sber ID browser automation remains unverified until first
   attended login in the separate Chrome profile.
+
+## Fix nested PowerShell switch arguments
+
+- Correct `renew-and-sync.ps1` to use named hashtable splatting, not
+  positional array splatting for `-Renew`, `-Force` and TLS options.
+- Add `-CheckOnly` dry-run proving browser-renew is selected without
+  launching Chrome or reading any token; verified on Windows PowerShell.
+- Reject unexpected positional arguments and provide safe SSO button
+  click diagnostics without exposing credentials.
+- Stage a versioned Windows helper binary to avoid replacing a still
+  running executable.

@@ -203,7 +203,11 @@ func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error)
 			(lastLoginAttempt.IsZero() || time.Since(lastLoginAttempt) >= 12*time.Second) {
 			lastLoginAttempt = time.Now()
 			loginAttempts++
-			_ = clickSberDiskLoginButton(tab)
+			if clickSberDiskLoginButton(tab) {
+				fmt.Fprintln(os.Stderr, "SSO: SberDisk login button clicked")
+			} else {
+				fmt.Fprintln(os.Stderr, "SSO: SberDisk login button not found or not clickable")
+			}
 		}
 		// Match the former Playwright behaviour at the recognised Sber ID
 		// account-selection screen. Never click a generic approval button,
@@ -213,6 +217,7 @@ func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error)
 			lastApprovalAttempt = time.Now()
 			if clickRecognizedAccountConfirmation(tab) {
 				approvalAttempts++
+				fmt.Fprintln(os.Stderr, "SSO: recognized-account confirmation clicked")
 			}
 		}
 		select {
