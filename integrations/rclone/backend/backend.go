@@ -164,13 +164,7 @@ func (o *Object) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadClo
 	if start < 0 {
 		return nil, errors.New("negative range offset")
 	}
-	var response sdk.DownloadResponse
-	var err error
-	if o.entry.DownloadURL != "" {
-		response, err = o.fs.client.DownloadURL(ctx, o.entry.DownloadURL, start)
-	} else {
-		response, err = o.fs.client.Download(ctx, o.entry.ID, start)
-	}
+	response, err := o.download(ctx, start)
 	if err != nil {
 		return nil, err
 	}
@@ -190,3 +184,24 @@ func (b *boundedReader) Close() error { return b.close.Close() }
 var _ fs.Fs = (*Fs)(nil)
 var _ fs.Object = (*Object)(nil)
 var _ fs.MimeTyper = (*Object)(nil)
+
+func (o *Object) download(ctx context.Context, start int64) (sdk.DownloadResponse, error) {
+	if o.entry.DownloadURL == "" {
+		return o.fs.client.Download(ctx, o.entry.ID, start)
+	}
+	response, err := o.fs.client.DownloadURL(ctx, o.entry.DownloadURL, start)
+	if !sdk.IsStatus(err, 401) && !sdk.IsStatus(err, 403) {
+		return response, err
+	}
+	// Download URLs can expire independently of the JWT. Refresh the
+	// listing for this exact object and retry only once. No mutation of
+	// o.entry: concurrent readers can safely perform their own refresh.
+	fresh, refreshErr := o.fs.client.Find(ctx, o.fs.full(o.remote))
+	if refreshErr != nil {
+		return sdk.DownloadResponse{}, refreshErr
+	}
+	if fresh.IsFolder || fresh.ID != o.entry.ID || fresh.DownloadURL == "" {
+		return sdk.DownloadResponse{}, fs.ErrorObjectNotFound
+	}
+	return o.fs.client.DownloadURL(ctx, fresh.DownloadURL, start)
+}
