@@ -73,3 +73,28 @@ func TestFsListingObjectOpenAndReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSafeRemotePathSegments(t *testing.T) {
+	for _, name := range []string{"", "a..b", "docs/backup..2026", "some folder/a.b"} {
+		if !safeRemote(name) {
+			t.Fatalf("unexpectedly rejected safe remote path")
+		}
+	}
+	for _, name := range []string{"../test", "docs/../secret", ".", "/etc/passwd", "dir/./child", "a\x00b"} {
+		if safeRemote(name) {
+			t.Fatalf("unexpectedly accepted unsafe remote path")
+		}
+	}
+}
+func TestListAllowsValidDoubleDotName(t *testing.T) {
+	mock := &mockAPI{}
+	f := &Fs{name: "test", root: "root", client: mock}
+	_, err := f.List(context.Background(), "2026..backup")
+	if err != nil || mock.lastParent != "/root/2026..backup" {
+		t.Fatalf("listing failed for a legitimate double-dot path: err=%v parent=%q", err, mock.lastParent)
+	}
+	_, err = f.List(context.Background(), "dir/../escape")
+	if !errors.Is(err, fs.ErrorDirNotFound) {
+		t.Fatalf("expected traversal guard: %v", err)
+	}
+}

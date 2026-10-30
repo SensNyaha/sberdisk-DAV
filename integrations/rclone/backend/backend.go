@@ -88,8 +88,22 @@ func (f *Fs) Features() *fs.Features   { return f.features }
 func (f *Fs) full(remote string) string {
 	return "/" + strings.Trim(path.Join(f.root, strings.TrimPrefix(remote, "/")), "/")
 }
+
+// The remote is a relative rclone path. Reject traversal components but
+// allow legitimate file names such as "backup..2026".
+func safeRemote(remote string) bool {
+	if strings.HasPrefix(remote, "/") || strings.ContainsRune(remote, 0) {
+		return false
+	}
+	for _, part := range strings.Split(remote, "/") {
+		if part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
 func (f *Fs) List(ctx context.Context, dir string) (fs.DirEntries, error) {
-	if strings.Contains(dir, "..") {
+	if !safeRemote(dir) {
 		return nil, fs.ErrorDirNotFound
 	}
 	items, err := f.client.ListAll(ctx, f.full(dir))
@@ -114,7 +128,7 @@ func (f *Fs) List(ctx context.Context, dir string) (fs.DirEntries, error) {
 	return result, nil
 }
 func (f *Fs) NewObject(ctx context.Context, remote string) (fs.Object, error) {
-	if strings.Contains(remote, "..") {
+	if !safeRemote(remote) {
 		return nil, fs.ErrorObjectNotFound
 	}
 	entry, err := f.client.Find(ctx, f.full(remote))
