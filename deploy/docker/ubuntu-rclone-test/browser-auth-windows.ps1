@@ -2,6 +2,7 @@
 # Uses a DEDICATED Chrome profile and locally stored scoped SberDisk JWT.
 param(
     [switch]$Renew,
+    [switch]$Force,
     [switch]$InsecureSkipVerify,
     [switch]$CheckOnly
 )
@@ -32,6 +33,7 @@ if($CheckOnly){
 $command=if($Renew){'browser-renew'}else{'browser-login'}
 $arguments=@('auth',$command,'--browser-path',$browser,'--profile-dir',$profile,
     '--token-file',$token)
+if($Force){$arguments+='--force'}
 if($InsecureSkipVerify){$arguments+='--insecure-skip-verify'}
 & $helper @arguments
 if($LASTEXITCODE -ne 0){throw "Browser authentication failed: action_required or browser/API error"}

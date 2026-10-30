@@ -169,6 +169,8 @@ func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error)
 	lastRejected := ""
 	loginAttempts := 0
 	lastLoginAttempt := time.Time{}
+	approvalAttempts := 0
+	lastApprovalAttempt := time.Time{}
 	for {
 		// The browser only exposes cookies applicable to apigw.sberdisk.ru.
 		// Never read Sber ID SSO cookies, passwords, or OIDC codes.
@@ -202,6 +204,16 @@ func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error)
 			lastLoginAttempt = time.Now()
 			loginAttempts++
 			_ = clickSberDiskLoginButton(tab)
+		}
+		// Match the former Playwright behaviour at the recognised Sber ID
+		// account-selection screen. Never click a generic approval button,
+		// phone, QR or MFA form. Limit to two attempts with a cooldown.
+		if b.Headless && approvalAttempts < 2 &&
+			(lastApprovalAttempt.IsZero() || time.Since(lastApprovalAttempt) >= 12*time.Second) {
+			lastApprovalAttempt = time.Now()
+			if clickRecognizedAccountConfirmation(tab) {
+				approvalAttempts++
+			}
 		}
 		select {
 		case <-ctx.Done():

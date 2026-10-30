@@ -1,10 +1,11 @@
 # Windows scheduled-task entry point AFTER attended browser bootstrap.
 # The task should be registered by the user under their OWN Windows account.
 # No access tokens, passwords or cookies are included in this file.
-param([switch]$InsecureSkipVerify)
+param([switch]$InsecureSkipVerify, [switch]$ForceRenew)
 $ErrorActionPreference = 'Stop'
 $folder=$PSScriptRoot
 $authArgs=@('-Renew')
+if($ForceRenew){$authArgs += '-Force'}
 if($InsecureSkipVerify){$authArgs += '-InsecureSkipVerify'}
 & (Join-Path $folder 'browser-auth-windows.ps1') @authArgs
 if(!$?){throw 'Browser-based JWT renewal failed'}

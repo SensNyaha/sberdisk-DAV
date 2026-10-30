@@ -76,3 +76,16 @@
   visible Sber ID sign-in button; MFA/OTP/identity confirmation remain manual.
 - Headless auth returns action_required when only an old token survives
   an unsuccessful refresh, rather than falsely reporting success.
+
+## Playwright-equivalent known-account button handling
+
+- The headless Go/chromedp renewal now locates exactly one HTTPS
+  id.sber.ru or online.sberbank.ru browser tab.
+- It clicks a unique visible Continue/Yes control ONLY if the page
+  explicitly describes a recognised-account confirmation, with two
+  bounded attempts and a cooldown. Other confirmations and MFA remain
+  manual.
+- Added strict host/target-selection tests and a ForceRenew switch
+  to exercise the site flow even when the current JWT has not expired.
+- Live Sber ID browser automation remains unverified until first
+  attended login in the separate Chrome profile.
