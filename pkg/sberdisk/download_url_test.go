@@ -1,0 +1,114 @@
+package sberdisk
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestDownloadURLHostValidation(t *testing.T) {
+	invalid := []string{
+		"", "http://download.sberdisk.ru/file",
+		"https://evil.example/download",
+		"https://download.sberdisk.ru.evil.example/file",
+		"https://username:pass@download.sberdisk.ru/file",
+		"https://download.sberdisk.ru:8443/file",
+		"https://download.sberdisk.ru/file#frag",
+		"//download.sberdisk.ru/file",
+	}
+	for _, candidate := range invalid {
+		if _, err := parseDownloadURL(candidate); !errors.Is(err, ErrUnsafeDownloadURL) {
+			t.Fatalf("invalid download URL unexpectedly allowed: %T", err)
+		}
+	}
+	if _, err := parseDownloadURL("https://download.sberdisk.ru/signed/file?ticket=test"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSignedDownloadSendsCookieOnlyToPinnedHostAndRange(t *testing.T) {
+	const body = "hello world"
+	var badHeader string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "Authorization=jwt-must-not-leak" || r.Header.Get("Authorization") != "" {
+			badHeader = "unexpected SberDisk signed-host authorization headers"
+		}
+		if r.URL.Query().Get("ticket") != "fixture-secret" {
+			badHeader = "signed download query missing"
+		}
+		if r.Header.Get("Range") == "bytes=5-" {
+			w.Header().Set("Content-Range", "bytes 5-10/11")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = fmt.Fprint(w, " world")
+			return
+		}
+		_, _ = fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+	c, err := NewWithOptions(fakeSource{Credentials{Authorization: "jwt-must-not-leak"}}, ClientOptions{InsecureSkipVerify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := c.httpClient.Transport.(*http.Transport)
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	raw := "https://download.sberdisk.ru/opaque?ticket=fixture-secret"
+	for _, offset := range []int64{0, 5} {
+		r, err := c.DownloadURL(context.Background(), raw, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		want := body
+		if offset > 0 {
+			want = " world"
+		}
+		if err != nil || string(data) != want {
+			t.Fatalf("offset=%d: got %q, err=%v", offset, data, err)
+		}
+	}
+	if badHeader != "" {
+		t.Fatal(badHeader)
+	}
+}
+
+func TestSignedDownloadRefusesRedirectAndRangeDowngrade(t *testing.T) {
+	responseStatus := http.StatusFound
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if responseStatus == http.StatusFound {
+			w.Header().Set("Location", "https://untrusted.example/file?ticket=secret")
+		}
+		if responseStatus == http.StatusOK {
+			_, _ = fmt.Fprint(w, "full response")
+			return
+		}
+		w.WriteHeader(responseStatus)
+	}))
+	defer srv.Close()
+	c, err := NewWithOptions(fakeSource{Credentials{Authorization: "jwt"}}, ClientOptions{InsecureSkipVerify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := c.httpClient.Transport.(*http.Transport)
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	raw := "https://download.sberdisk.ru/private?ticket=secret-signed-value"
+	_, err = c.DownloadURL(context.Background(), raw, 0)
+	if !IsStatus(err, 302) || strings.Contains(fmt.Sprint(err), "secret-signed-value") {
+		t.Fatalf("302 must not be followed or leak signed query: %v", err)
+	}
+	responseStatus = http.StatusOK
+	_, err = c.DownloadURL(context.Background(), raw, 10)
+	if !errors.Is(err, ErrRangeUnsupported) {
+		t.Fatalf("expected Range rejection: %v", err)
+	}
+}

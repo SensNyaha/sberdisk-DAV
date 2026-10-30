@@ -14,6 +14,7 @@ import (
 type mockAPI struct {
 	lastParent string
 	lastOffset int64
+	lastURL    string
 }
 
 func (m *mockAPI) ListAll(_ context.Context, parent string) ([]sdk.Entry, error) {
@@ -32,6 +33,11 @@ func (m *mockAPI) Download(_ context.Context, id int64, offset int64) (sdk.Downl
 	if id != 1 {
 		return sdk.DownloadResponse{}, errors.New("wrong file id")
 	}
+	return sdk.DownloadResponse{Body: io.NopCloser(strings.NewReader("abcdef"[offset:]))}, nil
+}
+func (m *mockAPI) DownloadURL(_ context.Context, rawURL string, offset int64) (sdk.DownloadResponse, error) {
+	m.lastURL = rawURL
+	m.lastOffset = offset
 	return sdk.DownloadResponse{Body: io.NopCloser(strings.NewReader("abcdef"[offset:]))}, nil
 }
 func TestFsListingObjectOpenAndReadOnly(t *testing.T) {

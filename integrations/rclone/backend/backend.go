@@ -24,6 +24,7 @@ type apiClient interface {
 	ListAll(context.Context, string) ([]sdk.Entry, error)
 	Find(context.Context, string) (sdk.Entry, error)
 	Download(context.Context, int64, int64) (sdk.DownloadResponse, error)
+	DownloadURL(context.Context, string, int64) (sdk.DownloadResponse, error)
 }
 type Fs struct {
 	name     string
@@ -163,7 +164,13 @@ func (o *Object) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadClo
 	if start < 0 {
 		return nil, errors.New("negative range offset")
 	}
-	response, err := o.fs.client.Download(ctx, o.entry.ID, start)
+	var response sdk.DownloadResponse
+	var err error
+	if o.entry.DownloadURL != "" {
+		response, err = o.fs.client.DownloadURL(ctx, o.entry.DownloadURL, start)
+	} else {
+		response, err = o.fs.client.Download(ctx, o.entry.ID, start)
+	}
 	if err != nil {
 		return nil, err
 	}
