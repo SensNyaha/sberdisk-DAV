@@ -31,8 +31,11 @@ Commands:
   sberdisk list --token-file PATH [--parent /] [--page 1] [--count 50]
   sberdisk auth-agent serve --listen PRIVATE_IP:PORT --ca CA --cert CERT --key KEY --token-file PATH
   sberdisk auth remote-pull --endpoint https://PRIVATE_IP:PORT --server-name TLS_NAME --ca CA --cert CERT --key KEY --token-file PATH
+  sberdisk auth browser-login --browser-path CHROME --profile-dir DEDICATED_PROFILE --token-file PATH
+  sberdisk auth browser-renew --browser-path CHROME --profile-dir DEDICATED_PROFILE --token-file PATH
 Native read-only rclone is delivered as a separate rclone-sberdisk binary.
-Local chromedp and write operations are not implemented.`)
+Browser SSO (Chrome/Edge, dedicated profile) is available via auth browser-login|browser-renew.
+Write operations are not implemented.`)
 }
 
 func run(args []string) error {
@@ -44,10 +47,19 @@ func run(args []string) error {
 	defer cancel()
 	switch args[0] {
 	case "auth":
-		if len(args) < 2 || args[1] != "remote-pull" {
-			return errors.New("use: auth remote-pull")
+		if len(args) < 2 {
+			return errors.New("use: auth remote-pull|browser-login|browser-renew")
 		}
-		return runRemotePull(ctx, args[2:])
+		switch args[1] {
+		case "remote-pull":
+			return runRemotePull(ctx, args[2:])
+		case "browser-login":
+			return runBrowserAuth(args[2:], true)
+		case "browser-renew":
+			return runBrowserAuth(args[2:], false)
+		default:
+			return errors.New("use: auth remote-pull|browser-login|browser-renew")
+		}
 	case "auth-agent":
 		if len(args) < 2 || args[1] != "serve" {
 			return errors.New("use: auth-agent serve")
