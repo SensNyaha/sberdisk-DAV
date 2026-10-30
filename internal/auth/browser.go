@@ -14,7 +14,8 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-const sberdiskBrowserURL = "https://files.sberdisk.ru/"
+// Normal website login entry point; no direct OIDC code/state manipulation.
+const sberdiskBrowserURL = "https://files.sberdisk.ru/auth/login"
 const sberdiskCookieURL = "https://apigw.sberdisk.ru/"
 
 // BrowserRenewer uses Chrome/Edge with a dedicated persistent user-data-dir.
@@ -38,14 +39,34 @@ func (s fixedCredentials) Credentials(context.Context) (sberdisk.Credentials, er
 	return s.value, nil
 }
 
+// sberDiskAuthCookie strictly identifies SberDisk's API cookie.
+func sberDiskAuthCookie(c *network.Cookie) bool {
+	return c != nil && c.Name == "Authorization" &&
+		(c.Domain == "apigw.sberdisk.ru" || c.Domain == ".sberdisk.ru") &&
+		strings.HasPrefix(c.Path, "/")
+}
+
+// scopedCookieDeletionPlan never touches Sber ID cookies. Deleting ONLY the
+// SberDisk Authorization cookie from the dedicated profile ensures browser
+// renewal cannot simply return the old JWT as if it had been refreshed.
+func scopedCookieDeletionPlan(cookies []*network.Cookie) []network.DeleteCookiesParams {
+	var result []network.DeleteCookiesParams
+	for _, cookie := range cookies {
+		if sberDiskAuthCookie(cookie) {
+			result = append(result, network.DeleteCookiesParams{
+				Name: "Authorization", Domain: cookie.Domain, Path: cookie.Path,
+			})
+		}
+	}
+	return result
+}
+
 // selectBrowserJWT accepts only a secure Authorization cookie scoped to the
 // SberDisk API. It never accepts unrelated Sber ID or browser cookies.
 // JWT expiry is an UNVERIFIED hint; the server must still validate the token.
 func selectBrowserJWT(cookies []*network.Cookie, now time.Time) string {
 	for _, cookie := range cookies {
-		if cookie == nil || cookie.Name != "Authorization" || !cookie.Secure ||
-			(cookie.Domain != "apigw.sberdisk.ru" && cookie.Domain != ".sberdisk.ru") ||
-			!strings.HasPrefix(cookie.Path, "/") {
+		if !sberDiskAuthCookie(cookie) || !cookie.Secure {
 			continue
 		}
 		token := strings.TrimSpace(cookie.Value)
@@ -56,6 +77,40 @@ func selectBrowserJWT(cookies []*network.Cookie, now time.Time) string {
 		return token
 	}
 	return ""
+}
+
+// clickSberDiskLoginButton only activates a single visible, enabled
+// control inside the website's known Sber ID login widget. It does not
+// interact with Sber ID account confirmation, passwords, QR, MFA or OTP.
+// The helper is opportunistic: if an iframe or layout differs, normal
+// interactive sign-in is required rather than guessing a control.
+func clickSberDiskLoginButton(parent context.Context) bool {
+	const selectorScript = `(() => {
+		if (location.hostname !== "files.sberdisk.ru") return "";
+		const root = document.querySelector("#SberIDButton");
+		if (!root) return "";
+		const matches = [...root.querySelectorAll("button, a, [role='button']")]
+			.filter(el => {
+				const box = el.getBoundingClientRect();
+				const style = getComputedStyle(el);
+				return box.width > 0 && box.height > 0
+					&& style.visibility !== "hidden" && style.display !== "none"
+					&& !el.disabled && el.getAttribute("aria-disabled") !== "true";
+			});
+		if (matches.length !== 1) return "";
+		const el = matches[0];
+		if (el.matches("button")) return "#SberIDButton button";
+		if (el.matches("a")) return "#SberIDButton a";
+		return "#SberIDButton [role='button']";
+	})()`
+	ctx, cancel := context.WithTimeout(parent, 2500*time.Millisecond)
+	defer cancel()
+	selector, err := chromedp.Run(ctx, chromedp.Evaluate[string](selectorScript))
+	if err != nil || selector == "" {
+		return false
+	}
+	_, err = chromedp.Run(ctx, chromedp.Click(chromedp.CSS(selector)))
+	return err == nil
 }
 
 func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error) {
@@ -87,50 +142,66 @@ func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error)
 	tab, closeTab := chromedp.NewContext(allocator)
 	defer closeTab()
 
+	// Start the dedicated browser profile without visiting SberDisk, then
+	// capture only its current SberDisk API cookie. Removing this cookie,
+	// while preserving all Sber ID SSO cookies, allows a normal new login.
+	if _, err := chromedp.Run(tab, chromedp.Navigate("about:blank")); err != nil {
+		return sberdisk.Credentials{}, fmt.Errorf("%w: browser start failed", ErrActionRequired)
+	}
+	existing, err := chromedp.Call(tab, network.GetCookies, network.GetCookiesParams{
+		URLs: []string{sberdiskCookieURL},
+	})
+	if err != nil {
+		return sberdisk.Credentials{}, fmt.Errorf("%w: cannot inspect SberDisk cookies", ErrActionRequired)
+	}
+	previousJWT := selectBrowserJWT(existing.Cookies, time.Now())
+	for _, parameters := range scopedCookieDeletionPlan(existing.Cookies) {
+		if _, err := chromedp.Call(tab, network.DeleteCookies, parameters); err != nil {
+			return sberdisk.Credentials{}, fmt.Errorf("%w: cannot renew scoped cookie", ErrActionRequired)
+		}
+	}
+
 	if _, err := chromedp.Run(tab, chromedp.Navigate(sberdiskBrowserURL)); err != nil {
-		return sberdisk.Credentials{}, fmt.Errorf("%w: browser navigation failed", ErrActionRequired)
+		return sberdisk.Credentials{}, fmt.Errorf("%w: login page navigation failed", ErrActionRequired)
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	lastRejected := ""
+	loginAttempts := 0
+	lastLoginAttempt := time.Time{}
 	for {
-		// Only request cookies applicable to the SberDisk API; never list or
-		// export Sber ID login cookies, browser storage, or passwords.
+		// The browser only exposes cookies applicable to apigw.sberdisk.ru.
+		// Never read Sber ID SSO cookies, passwords, or OIDC codes.
 		result, err := chromedp.Call(tab, network.GetCookies, network.GetCookiesParams{
 			URLs: []string{sberdiskCookieURL},
 		})
 		if err == nil {
-			if jwt := selectBrowserJWT(result.Cookies, time.Now()); jwt != "" {
+			jwt := selectBrowserJWT(result.Cookies, time.Now())
+			// A valid old JWT is NOT proof that renewal succeeded.
+			if jwt != "" && jwt != previousJWT && jwt != lastRejected {
 				creds := sberdisk.Credentials{Authorization: jwt}
-				// A parsed JWT is not proof of validity. Confirm server acceptance
-				// BEFORE handing it to Manager for atomic persistence.
 				verification, err := sberdisk.NewWithOptions(fixedCredentials{value: creds},
 					sberdisk.ClientOptions{InsecureSkipVerify: b.InsecureSkipVerify})
 				if err != nil {
 					return sberdisk.Credentials{}, err
 				}
-				if err := verification.ProfileReachable(ctx); err == nil {
+				// The unverified expiry must never substitute for the
+				// server's actual authorization response.
+				if verification.ProfileReachable(ctx) == nil {
 					return creds, nil
 				}
-				// Stale cookies must not trigger repeated API requests during
-				// an attended sign-in: wait for a different token.
-				for {
-					select {
-					case <-ctx.Done():
-						return sberdisk.Credentials{}, ErrActionRequired
-					case <-ticker.C:
-					}
-					again, e := chromedp.Call(tab, network.GetCookies, network.GetCookiesParams{
-						URLs: []string{sberdiskCookieURL},
-					})
-					if e != nil {
-						continue
-					}
-					latest := selectBrowserJWT(again.Cookies, time.Now())
-					if latest != "" && latest != jwt {
-						break
-					}
-				}
+				// Do not flood the API with the same rejected JWT.
+				lastRejected = jwt
 			}
+		}
+		// Only the first step is automated headlessly: the uniquely visible
+		// Sber ID widget button on files.sberdisk.ru. Any subsequent Sber ID
+		// identity confirmation, QR, password or MFA needs the user.
+		if b.Headless && loginAttempts < 3 &&
+			(lastLoginAttempt.IsZero() || time.Since(lastLoginAttempt) >= 12*time.Second) {
+			lastLoginAttempt = time.Now()
+			loginAttempts++
+			_ = clickSberDiskLoginButton(tab)
 		}
 		select {
 		case <-ctx.Done():

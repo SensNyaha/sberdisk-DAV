@@ -42,3 +42,32 @@ func TestBrowserMissingExecutableFailsWithoutStoringSecrets(t *testing.T) {
 		t.Fatal("expected missing browser failure")
 	}
 }
+
+func TestScopedCookieDeletionPlanPreservesSSO(t *testing.T) {
+	cookies := []*network.Cookie{
+		{Name: "Authorization", Domain: ".sberdisk.ru", Path: "/", Secure: true},
+		{Name: "Authorization", Domain: "apigw.sberdisk.ru", Path: "/auth", Secure: true},
+		{Name: "Authorization", Domain: "id.sber.ru", Path: "/", Secure: true},
+		{Name: "api_session", Domain: ".sberdisk.ru", Path: "/", Secure: true},
+		{Name: "SID", Domain: "online.sberbank.ru", Path: "/", Secure: true},
+		{Name: "Authorization", Domain: "apigw.sberdisk.ru.evil.example", Path: "/", Secure: true},
+		nil,
+	}
+	plan := scopedCookieDeletionPlan(cookies)
+	if len(plan) != 2 {
+		t.Fatalf("must delete exactly the two scoped SberDisk authorization cookies; got %d", len(plan))
+	}
+	expected := map[string]bool{
+		".sberdisk.ru|/":          true,
+		"apigw.sberdisk.ru|/auth": true,
+	}
+	for _, item := range plan {
+		if item.Name != "Authorization" || !expected[item.Domain+"|"+item.Path] {
+			t.Fatal("plan touched non-SberDisk cookies")
+		}
+		delete(expected, item.Domain+"|"+item.Path)
+	}
+	if len(expected) != 0 {
+		t.Fatal("missing SberDisk cookie deletion")
+	}
+}

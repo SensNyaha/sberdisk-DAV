@@ -70,6 +70,11 @@ func runBrowserAuth(args []string, interactive bool) error {
 		}
 		return err
 	}
+	// Manager can deliberately keep a still-unexpired token after a failed
+	// renewal. For an unattended job, do not present that fallback as success.
+	if state, statusErr := manager.Status(); state == "action_required" || statusErr != nil {
+		return fmt.Errorf("%w: browser renewal incomplete; existing token was preserved", auth.ErrActionRequired)
+	}
 	fmt.Println("SberDisk JWT ready in protected token file for rclone; credentials not printed")
 	return nil
 }

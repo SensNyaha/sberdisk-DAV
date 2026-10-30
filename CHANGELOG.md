@@ -64,3 +64,15 @@
   templates for future VPS monitoring.
 - Improved relative path validation, preserving filenames with `..`
   inside a segment while blocking parent-directory traversal.
+
+## Browser renewal correction
+
+- Browser renewal now begins at the official SberDisk auth/login page.
+- Removes only the scoped SberDisk Authorization cookie from a dedicated
+  Chrome profile while preserving all Sber ID SSO cookies.
+- Does not accept an old JWT as proof of renewal; validates the new
+  token against the server before atomic replacement.
+- Adds a bounded, DOM-validated attempt to activate only SberDisk's
+  visible Sber ID sign-in button; MFA/OTP/identity confirmation remain manual.
+- Headless auth returns action_required when only an old token survives
+  an unsuccessful refresh, rather than falsely reporting success.
