@@ -1,0 +1,32 @@
+/bin/
+/dist/
+/chrome-profile/
+/browser-profile/
+/auth-state/
+/.env
+*.har
+*.crt
+*.pem
+*.key
+*.token
+token.json
+*.so
+*.exe
+*.zip
+
+# Top-level build outputs (not tracked)
+/sberdisk-linux-amd64
+/rclone-sberdisk-linux-amd64
+/sberdisk-windows-amd64.exe
+*.log
+*.out
+*.prof
+*.test
+
+# Local credentials and browser state
+**/.env.*
+**/credentials.json
+**/secrets.json
+**/cookie*.json
+**/session*.json
+**/cookies.txt

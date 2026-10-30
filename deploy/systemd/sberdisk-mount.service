@@ -1,0 +1,17 @@
+[Unit]
+Description=Read-only SberDisk FUSE mount
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=notify
+User=sberdisk
+Group=sberdisk
+Environment=HOME=/home/sberdisk
+ExecStart=/usr/local/bin/rclone-sberdisk --config /home/sberdisk/.config/rclone/rclone.conf mount sber: /mnt/sberdisk --read-only --vfs-cache-mode=off --log-level INFO
+ExecStop=/bin/fusermount3 -uz /mnt/sberdisk
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+# Documentation-only sketch: the CLI currently uses explicit flags,
+# NOT this YAML config file. No secrets included.
+auth:
+  mode: remote
+  remote:
+    endpoint: https://100.80.10.20:9443
+    server_name: sberdisk-agent.internal
+    ca_file: /home/sberdisk/.config/go-sberdisk/pki/ca.crt
+    client_cert: /home/sberdisk/.config/go-sberdisk/pki/vps.crt
+    client_key: /home/sberdisk/.config/go-sberdisk/pki/vps.key
+  refresh:
+    before_expiry: 120h
+storage:
+  token_file: /home/sberdisk/.config/go-sberdisk/token.json

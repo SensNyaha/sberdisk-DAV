@@ -1,0 +1,17 @@
+[Unit]
+Description=SberDisk trusted PC JWT agent (mTLS, private VPN)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=sberdisk
+Group=sberdisk
+ExecStart=/usr/local/bin/sberdisk auth-agent serve --listen 100.80.10.20:9443 --ca /home/sberdisk/.config/go-sberdisk/pki/ca.crt --cert /home/sberdisk/.config/go-sberdisk/pki/server.crt --key /home/sberdisk/.config/go-sberdisk/pki/server.key --token-file /home/sberdisk/.config/go-sberdisk/token.json
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target

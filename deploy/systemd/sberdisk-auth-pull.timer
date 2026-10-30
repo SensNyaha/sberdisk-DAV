@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodic SberDisk JWT pull
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=24h
+RandomizedDelaySec=15min
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,32 @@
+# План реализации полноценной v1
+
+## P0 — API контракт и тесты
+1. Проверить компиляцию/тесты каркаса; сохранить модульную структуру и чистую git-историю.
+2. Из HAR извлекать ТОЛЬКО обезличенные схемы; fixtures без cookies, JWT, code/state, phone/email, SID. Разделять наблюдение и предположение.
+3. Расширить SDK: все страницы списка, stat по подтверждённым endpoint, папки, перемещения, переименование, удаление, потоковое скачивание через ограниченный allowlist доменов, Range/206 тесты, загрузка через сессии, таймауты и cancel по context.
+4. Запись разрешать только после интеграционных тестов на тестовой папке. Защищать root и подтверждение удаления. Проверить идемпотентность операций, 401/403/404/409/429/5xx, частичные файлы, перезапись, пагинацию.
+
+## P1 — Go AuthManager
+1. Ввести CredentialSource и TokenStore, atomic write+read, file permissions, never log secrets.
+2. Подтвердить обновление через штатный OIDC браузерный login, не пытаться подделывать JWT или эксплуатировать `cookie2autoupdate`.
+3. `local`: chromedp persistent profile, explicit 2-step flow (`Войти через Сбер ID` -> confirmation screen `Да`/`Продолжить`) with DOM-validated selectors, timeouts, MFA/user-action fallback, headless and graphical bootstrap tests. SSO expiry is not known: handle expiry gracefully.
+4. `remote`: separate auth-agent with local SSO browser, TLS authenticated endpoint, mutually authenticated pair (mTLS or pinned cert + pairing key); VPS pulls token outbound. Prefer private WireGuard/Tailscale network, no own public relay in v1. No global clipboard or public `/token` URL.
+5. `manual`: secure stdin import. Always distinguish JWT validity (server truth) from parsed expiry (unverified metadata).
+
+## P2 — rclone native backend
+1. Read official rclone guidance for out-of-tree backends. Pin exact rclone Go dependency and toolchain; do not claim generic `.so` works across versions.
+2. Implement fs.Fs and fs.Object, List/Open/Put/Update/Remove/Mkdir/Rmdir/Move only if supported by proven API; expose backend capabilities accurately.
+3. Produce buildable linux/amd64 `librcloneplugin_backend_sberdisk.so` or custom rclone binary if plugin ABI mismatch; document `RCLONE_PLUGIN_PATH`, `rclone config`, `rclone lsf`, `rclone copy`, `rclone mount`.
+4. Test mount RO initially, and RW only against dedicated test directory after verification. Include mount recovery and atomic JWT swap.
+
+## P3 — CLI + deployment
+1. CLI `sberdisk auth login|renew|status|import`, `sberdisk doctor`, `sberdisk ls`; `sberdisk auth-agent serve` for remote mode. No secrets in command line options.
+2. systemd services for Linux and Windows Task Scheduler guide for remote auth agent. All processes non-root; browser sandbox enabled; VNC binds localhost and is available only via SSH tunnel for initial bootstrap.
+3. Provide `local`, `remote`, and `manual` sample config without secrets. NAT-only VPS scenario documented and tested with outgoing Tailnet connection.
+
+## P4 — release gate
+- `go test ./...`, `go test -race ./...`, `go vet ./...`, gofmt; no network needed for unit tests.
+- Mock server fixtures with all file operations; optional live tests only with explicit `SBERDISK_INTEGRATION_TEST=1` and disposable directory.
+- No secrets in source, git, CI logs, docs, tests, HAR fixtures, binary embeds.
+- README install + operations + security + license review for reverse engineering/TOS.
+- `v1` is only complete when headless auto-renew works at least in controlled SSO cases, remote mode works through outbound-only networking, and rclone RO/RW tests pass. Document server-imposed reauth as an unavoidable fallback.

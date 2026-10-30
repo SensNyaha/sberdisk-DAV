@@ -1,0 +1,12 @@
+# DESIGN ONLY — local chromedp mode is NOT implemented in the current code.
+# Storing Sber ID SSO profile on a VPS is a high-impact security tradeoff.
+auth:
+  mode: local
+  local:
+    profile_dir: /home/sberdisk/.local/share/go-sberdisk/browser
+    headless: true
+    require_user_action_for_mfa: true
+  refresh:
+    before_expiry: 120h
+storage:
+  token_file: /home/sberdisk/.config/go-sberdisk/token.json

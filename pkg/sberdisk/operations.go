@@ -1,0 +1,204 @@
+package sberdisk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// APIError exposes the HTTP status but NEVER a server response body or credentials.
+type APIError struct {
+	Operation  string
+	StatusCode int
+	RetryAfter time.Duration
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("sberdisk %s: HTTP %d", e.Operation, e.StatusCode)
+}
+func IsStatus(err error, code int) bool {
+	var e *APIError
+	return errors.As(err, &e) && e.StatusCode == code
+}
+
+var ErrRangeUnsupported = errors.New("server ignored HTTP Range; refusing incomplete resume")
+
+// Retrying operations here are GET only. Never replay unverified write operations.
+func (c *Client) request(ctx context.Context, method, resource string, q url.Values, rangeHeader string) (*http.Response, error) {
+	if method != http.MethodGet {
+		return nil, errors.New("only confirmed GET operations are allowed")
+	}
+	base, err := url.Parse(c.endpoint)
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return nil, errors.New("invalid API endpoint")
+	}
+	base.Path = resource
+	base.RawQuery = q.Encode()
+	unauthorizedRefreshUsed := false
+	for attempt := 0; attempt < 4; attempt++ {
+		creds, err := c.source.Credentials(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read credentials: %w", err)
+		}
+		if strings.TrimSpace(creds.Authorization) == "" {
+			return nil, errors.New("missing authorization cookie")
+		}
+		req, err := http.NewRequestWithContext(ctx, method, base.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.AddCookie(&http.Cookie{Name: "Authorization", Value: creds.Authorization})
+		if creds.APISession != "" {
+			req.AddCookie(&http.Cookie{Name: "api_session", Value: creds.APISession})
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Origin", "https://files.sberdisk.ru")
+		req.Header.Set("Referer", "https://files.sberdisk.ru/")
+		req.Header.Set("platform", "web")
+		req.Header.Set("language", "ru")
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
+		res, err := c.httpClient.Do(req)
+		if err != nil {
+			// Network failures are not retried: their semantics may be ambiguous.
+			return nil, fmt.Errorf("sberdisk %s: %w", resource, err)
+		}
+		if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusPartialContent {
+			return res, nil
+		}
+		retryAfter := time.Duration(0)
+		if seconds, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			retryAfter = time.Duration(seconds) * time.Second
+		}
+		res.Body.Close()
+		apiErr := &APIError{Operation: resource, StatusCode: res.StatusCode, RetryAfter: retryAfter}
+		if res.StatusCode == http.StatusUnauthorized && !unauthorizedRefreshUsed {
+			if r, ok := c.source.(interface {
+				RefreshIfUnchanged(context.Context, string) error
+			}); ok {
+				unauthorizedRefreshUsed = true
+				if err := r.RefreshIfUnchanged(ctx, creds.Authorization); err != nil {
+					return nil, err
+				}
+				continue
+			}
+		}
+		if res.StatusCode != 429 && res.StatusCode < 500 {
+			return nil, apiErr
+		}
+		if attempt == 3 {
+			return nil, apiErr
+		}
+		backoff := time.Duration(1<<attempt) * 150 * time.Millisecond
+		if retryAfter > backoff {
+			backoff = retryAfter
+		}
+		if backoff > 10*time.Second {
+			backoff = 10 * time.Second
+		}
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil, errors.New("retry exhausted")
+}
+
+// ListAll exhausts pagination, protects against broken metadata and loops.
+func (c *Client) ListAll(ctx context.Context, parent string) ([]Entry, error) {
+	var entries []Entry
+	const maxPages = 10000
+	for page := 1; page <= maxPages; page++ {
+		resp, err := c.List(ctx, parent, page, 100)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, resp.Data...)
+		if resp.Meta.LastPage < 1 || page >= resp.Meta.LastPage {
+			return entries, nil
+		}
+		if resp.Meta.CurrentPage != page {
+			return nil, fmt.Errorf("inconsistent pagination at page %d", page)
+		}
+		if len(resp.Data) == 0 {
+			return nil, fmt.Errorf("empty intermediate page %d", page)
+		}
+	}
+	return nil, errors.New("pagination exceeded safety limit")
+}
+
+// Find resolves a path using the confirmed /files listing, without inventing a stat endpoint.
+func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
+	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
+		return Entry{}, errors.New("expected absolute non-root path")
+	}
+	fullPath = path.Clean(fullPath)
+	items, err := c.ListAll(ctx, path.Dir(fullPath))
+	if err != nil {
+		return Entry{}, err
+	}
+	for _, entry := range items {
+		if entry.Name == path.Base(fullPath) {
+			return entry, nil
+		}
+	}
+	return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
+}
+
+// DownloadResponse owns Body. Caller must Close it. Range resume is accepted only on HTTP 206.
+type DownloadResponse struct {
+	Body         io.ReadCloser
+	Size         int64
+	Partial      bool
+	ContentRange string
+}
+
+// Download streams GET /download/file/{id}; offset == 0 requests full content.
+// Positive offsets are rejected unless the server confirms HTTP 206.
+func (c *Client) Download(ctx context.Context, id int64, offset int64) (DownloadResponse, error) {
+	if id <= 0 || offset < 0 {
+		return DownloadResponse{}, errors.New("invalid file id or offset")
+	}
+	rangeHeader := ""
+	if offset > 0 {
+		rangeHeader = fmt.Sprintf("bytes=%d-", offset)
+	}
+	res, err := c.request(ctx, http.MethodGet, "/download/file/"+strconv.FormatInt(id, 10), nil, rangeHeader)
+	if err != nil {
+		return DownloadResponse{}, err
+	}
+	if offset > 0 && (res.StatusCode != http.StatusPartialContent || !strings.HasPrefix(res.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", offset))) {
+		res.Body.Close()
+		return DownloadResponse{}, ErrRangeUnsupported
+	}
+	return DownloadResponse{Body: res.Body, Size: res.ContentLength, Partial: res.StatusCode == http.StatusPartialContent, ContentRange: res.Header.Get("Content-Range")}, nil
+}
+
+// ReadOnlyOperationError is returned instead of guessing undocumented mutation schemas.
+var ErrWriteContractUnverified = errors.New("write API contract not verified; operation disabled")
+
+// Supported reads intentionally have no dependency on any rclone or browser package.
+func (c *Client) QuoteRaw(ctx context.Context) (json.RawMessage, error) {
+	var raw json.RawMessage
+	if err := c.getJSON(ctx, "/quote", nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Fetch scoped SberDisk JWT from trusted mTLS agent
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=sberdisk
+Group=sberdisk
+Environment=HOME=/home/sberdisk
+ExecStart=/usr/local/bin/sberdisk auth remote-pull --endpoint https://100.80.10.20:9443 --server-name sberdisk-agent.internal --ca /home/sberdisk/.config/go-sberdisk/pki/ca.crt --cert /home/sberdisk/.config/go-sberdisk/pki/vps.crt --key /home/sberdisk/.config/go-sberdisk/pki/vps.key --token-file /home/sberdisk/.config/go-sberdisk/token.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/sberdisk/.config/go-sberdisk
+PrivateTmp=yes
+UMask=0077

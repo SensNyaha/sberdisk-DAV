@@ -1,0 +1,140 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"example.com/go-sberdisk/internal/auth"
+	"example.com/go-sberdisk/pkg/sberdisk"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func help() {
+	fmt.Println(`go-sberdisk pre-v1 read-only candidate
+Commands:
+  sberdisk token import --file PATH    # JWT from stdin; never argv
+  sberdisk token inspect --file PATH   # unverified JWT expiry
+  sberdisk doctor --token-file PATH    # GET /profile
+  sberdisk list --token-file PATH [--parent /] [--page 1] [--count 50]
+  sberdisk auth-agent serve --listen PRIVATE_IP:PORT --ca CA --cert CERT --key KEY --token-file PATH
+  sberdisk auth remote-pull --endpoint https://PRIVATE_IP:PORT --server-name TLS_NAME --ca CA --cert CERT --key KEY --token-file PATH
+Native read-only rclone is delivered as a separate rclone-sberdisk binary.
+Local chromedp and write operations are not implemented.`)
+}
+
+func run(args []string) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
+		help()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	switch args[0] {
+	case "auth":
+		if len(args) < 2 || args[1] != "remote-pull" {
+			return errors.New("use: auth remote-pull")
+		}
+		return runRemotePull(ctx, args[2:])
+	case "auth-agent":
+		if len(args) < 2 || args[1] != "serve" {
+			return errors.New("use: auth-agent serve")
+		}
+		return runAgentServe(args[2:])
+	case "token":
+		if len(args) < 2 {
+			return errors.New("use: token import|inspect")
+		}
+		fs := flag.NewFlagSet("token", flag.ContinueOnError)
+		file := fs.String("file", os.Getenv("SBERDISK_TOKEN_FILE"), "path to protected token JSON")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if *file == "" {
+			return errors.New("--file or SBERDISK_TOKEN_FILE required")
+		}
+		switch args[1] {
+		case "import":
+			data, err := io.ReadAll(io.LimitReader(os.Stdin, 16384))
+			if err != nil {
+				return err
+			}
+			token := strings.TrimSpace(string(data))
+			if token == "" {
+				return errors.New("read JWT on stdin; empty input")
+			}
+			if err := auth.Save(*file, sberdisk.Credentials{Authorization: token}); err != nil {
+				return err
+			}
+			fmt.Println("Credential saved securely; no token printed")
+			return nil
+		case "inspect":
+			c, err := (auth.FileSource{Path: *file}).Credentials(ctx)
+			if err != nil {
+				return err
+			}
+			times, err := auth.Times(c.Authorization)
+			if err != nil {
+				return err
+			}
+			fmt.Println("Expires at (UTC):", times.ExpiresAt.Format(time.RFC3339))
+			if !times.CreatedAt.IsZero() {
+				fmt.Println("Created at (UTC):", times.CreatedAt.Format(time.RFC3339))
+			}
+			return nil
+		default:
+			return errors.New("use: token import|inspect")
+		}
+	case "doctor", "list":
+		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
+		tokenFile := fs.String("token-file", os.Getenv("SBERDISK_TOKEN_FILE"), "protected token JSON")
+		parent := fs.String("parent", "/", "SberDisk folder path")
+		page := fs.Int("page", 1, "page number")
+		count := fs.Int("count", 50, "items per page")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if *tokenFile == "" {
+			return errors.New("--token-file or SBERDISK_TOKEN_FILE required")
+		}
+		client, err := sberdisk.New(auth.FileSource{Path: *tokenFile})
+		if err != nil {
+			return err
+		}
+		if args[0] == "doctor" {
+			if err := client.ProfileReachable(ctx); err != nil {
+				return err
+			}
+			fmt.Println("SberDisk API: HTTP 200 (authorized)")
+			return nil
+		}
+		response, err := client.List(ctx, *parent, *page, *count)
+		if err != nil {
+			return err
+		}
+		for _, item := range response.Data {
+			kind := "file"
+			if item.IsFolder {
+				kind = "dir"
+			}
+			fmt.Printf("%s\t%d\t%d\t%s\n", kind, item.ID, item.Bytes, strconv.Quote(item.Name))
+		}
+		fmt.Printf("Page %d/%d; total %d\n", response.Meta.CurrentPage, response.Meta.LastPage, response.Meta.Total)
+		return nil
+	default:
+		help()
+		return fmt.Errorf("unknown command %q", args[0])
+	}
+}

@@ -1,0 +1,96 @@
+package auth
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/sberdisk"
+)
+
+func certFile(t *testing.T, dir, name string, data []byte) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+func TestRemoteMTLSJWTOnly(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().Add(-time.Hour)
+	caKey, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		t.Fatal(e)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test-only CA"},
+		NotBefore: now, NotAfter: now.Add(24 * time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, e := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ca, e := x509.ParseCertificate(caDER)
+	if e != nil {
+		t.Fatal(e)
+	}
+	caFile := certFile(t, dir, "ca.crt", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}))
+	issue := func(serial int64, name, cn string, eku x509.ExtKeyUsage) (string, string) {
+		key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if e != nil {
+			t.Fatal(e)
+		}
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: cn},
+			DNSNames: []string{cn}, NotBefore: now, NotAfter: now.Add(24 * time.Hour),
+			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{eku}}
+		der, e := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
+		if e != nil {
+			t.Fatal(e)
+		}
+		priv, e := x509.MarshalECPrivateKey(key)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return certFile(t, dir, name+".crt", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+			certFile(t, dir, name+".key", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: priv}))
+	}
+	serverCert, serverKey := issue(2, "server", "agent.test", x509.ExtKeyUsageServerAuth)
+	clientCert, clientKey := issue(3, "client", "vps.test", x509.ExtKeyUsageClientAuth)
+	tokenFile := filepath.Join(dir, "token.json")
+	if err := Save(tokenFile, sberdisk.Credentials{Authorization: "mock-jwt", APISession: "do-not-send"}); err != nil {
+		t.Fatal(err)
+	}
+	srv, e := NewAgentServer("127.0.0.1:0", caFile, serverCert, serverKey, tokenFile)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ts := httptest.NewUnstartedServer(srv.Handler)
+	ts.TLS = srv.TLSConfig
+	ts.StartTLS()
+	defer ts.Close()
+	remote := RemoteSource{Endpoint: ts.URL, CAFile: caFile, CertFile: clientCert, KeyFile: clientKey, ServerName: "agent.test"}
+	result, e := remote.Renew(context.Background())
+	if e != nil {
+		t.Fatal(e)
+	}
+	if result.Authorization != "mock-jwt" || result.APISession != "" {
+		t.Fatal("unexpected or excessive credential disclosure")
+	}
+	remote.ServerName = "wrong.test"
+	if _, e := remote.Renew(context.Background()); e == nil {
+		t.Fatal("mTLS server identity not verified")
+	}
+}
