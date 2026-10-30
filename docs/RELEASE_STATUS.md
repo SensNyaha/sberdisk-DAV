@@ -6,9 +6,9 @@ This artifact is **pre-v1**, **read-only**, not full production v1.
 |---|---|---|---|
 | M0 starter audit | Read existing docs/code, preserved SDK and CLI | Go 1.26.10 test, vet, race and Linux/Windows CLI builds pass | None for starter |
 | M1 SDK | ListAll, Find, QuoteRaw, Download stream, Range fail-closed, HTTP errors/retries, 401 refresh hook | Go mocked tests pass | Mutation HTTP bodies unknown; no production live test |
-| M2 auth | Manual import, AuthManager 5-day threshold, atomic file, mTLS private-overlay auth-agent and remote pull | JWT manager unit tests and loopback mTLS mock test pass | Browser SSO renewal, chromedp, real Tailnet/NAT tests not done |
-| M3 rclone | Native read-only fs.Fs/fs.Object Go backend and dynamic Go .so plugin | v1.75.2 / Go 1.26.10; live SberDisk lsf, FUSE mount, 4 KiB streaming and random 4 MiB read passed; mocked tests, vet and race pass | Read-write API, whole-file transfers at scale and long-running reliability unverified |
-| M4 deployment | CLI auth-agent/remote-pull; docs, CI, examples, systemd templates | CLI compile and mocked auth tests pass | CI not run on GitHub; systemd/VPN live not tested |
+| M2 auth | Manual import, AuthManager 5-day threshold, atomic token file, mTLS auth-agent, browser-login/browser-renew via dedicated Chrome profile | Unit tests, mTLS mock and Windows/Linux builds pass; helper -CheckOnly works | Actual Sber ID browser login and headless automatic refresh not live-tested; real private-overlay connectivity still pending |
+| M3 rclone | Native read-only fs.Fs/fs.Object Go backend and dynamic Go .so plugin | v1.75.2 / Go 1.26.10; live SberDisk listing, FUSE, 4 KiB stream, 4 MiB random seek and whole-file read 5,307,106 bytes passed | Read-write API, large-volume load testing, prolonged outages unverified |
+| M4 deployment | mTLS auth-agent/pull; browser SSO helper; CI; immutable Go plugin updates; systemd mount/health templates | Windows helper check-only, live Ubuntu FUSE recovery and health probe passed | GitHub CI, systemd on real VPS and VPN/mTLS topology not live-tested |
 | M5 packaging | ZIP source and compiled Linux/Windows binaries | Release archive file validation and secret-pattern checks | Not tagged v1, no publishing |
 
 ## Binary checks

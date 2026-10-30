@@ -1,17 +1,32 @@
 [Unit]
-Description=Read-only SberDisk FUSE mount
+Description=SberDisk native Go plugin / rclone FUSE mount (read-only)
+Documentation=man:rclone(1)
 Wants=network-online.target
 After=network-online.target
+ConditionPathExists=/home/sberdisk/.config/go-sberdisk/token.json
+
 [Service]
-Type=notify
+Type=simple
 User=sberdisk
 Group=sberdisk
 Environment=HOME=/home/sberdisk
-ExecStart=/usr/local/bin/rclone-sberdisk --config /home/sberdisk/.config/rclone/rclone.conf mount sber: /mnt/sberdisk --read-only --vfs-cache-mode=off --log-level INFO
-ExecStop=/bin/fusermount3 -uz /mnt/sberdisk
+Environment=RCLONE_PLUGIN_PATH=/opt/sberdisk-plugin-current
+Environment=RCLONE_CONFIG=/home/sberdisk/.config/rclone/rclone.conf
+WorkingDirectory=/home/sberdisk
+ExecStartPre=/usr/bin/test -r /home/sberdisk/.config/go-sberdisk/token.json
+ExecStart=/opt/sberdisk-plugin-current/rclone mount sber: /mnt/sberdisk --read-only --vfs-cache-mode=off --log-level INFO
+ExecStop=/usr/bin/fusermount3 -uz /mnt/sberdisk
 Restart=on-failure
-RestartSec=10
-NoNewPrivileges=yes
+RestartSec=15
+TimeoutStopSec=30
+UMask=0077
 PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/mnt/sberdisk
+# With an unprivileged service account, fusermount3 may require its setuid
+# helper. NoNewPrivileges=yes can block this helper and prevent FUSE mount.
+NoNewPrivileges=no
+
 [Install]
 WantedBy=multi-user.target

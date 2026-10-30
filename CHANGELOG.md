@@ -38,3 +38,29 @@
 - Created immutable plugin upgrade and read-only remount helpers.
 - Added CI validation for a separately loaded Go plugin.
 - Created local Git history and ignored secrets/binaries.
+
+## Browser SSO source and long-running mount improvements
+
+- Promoted verified v5 native Go plugin with controlled unmount, immutable
+  deployment and read-only remount; live FUSE reads passed after promotion.
+- Verified complete 5,307,106-byte file read via the real FUSE mount.
+- Implemented experimental chromedp browser-login/browser-renew with a
+  dedicated Chrome/Edge profile and normal Sber ID flow.
+- Browser retrieves only the scoped SberDisk Authorization cookie and checks
+  GET /profile before saving the JWT; MFA is never bypassed.
+- Added trusted-Windows-PC bootstrap, headless renewal, protected JWT sync
+  and read-only recovery scripts; offline checks passed.
+- Updated systemd template to use a separate native Go .so plugin with
+  Type=simple instead of a standalone embedded-rclone binary.
+- Actual attended Sber ID login and unattended token refresh not yet
+  verified; writes remain disabled.
+
+## v6 native plugin and operational smoke checks
+
+- Promoted v6 into the clean Ubuntu container with immutable deployment.
+- Revalidated real SberDisk FUSE mount, 4 KiB start read, 4 MiB random
+  offset read, and full 5,307,106-byte read without storing contents.
+- Implemented non-destructive rclone health probe and systemd service/timer
+  templates for future VPS monitoring.
+- Improved relative path validation, preserving filenames with `..`
+  inside a segment while blocking parent-directory traversal.

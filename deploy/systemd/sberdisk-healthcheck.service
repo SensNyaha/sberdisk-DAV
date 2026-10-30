@@ -1,0 +1,17 @@
+[Unit]
+Description=Read-only SberDisk rclone health check (non-destructive)
+After=sberdisk-mount.service
+Wants=sberdisk-mount.service
+
+[Service]
+Type=oneshot
+User=sberdisk
+Group=sberdisk
+Environment=HOME=/home/sberdisk
+Environment=RCLONE_CONFIG=/home/sberdisk/.config/rclone/rclone.conf
+ExecStart=/usr/local/libexec/sberdisk-healthcheck.sh
+TimeoutStartSec=40
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes

@@ -38,9 +38,12 @@ sberdisk auth remote-pull \
 ```
 
 A timer can run this pull daily (see deploy/systemd). The agent must already
-have a valid updated SberDisk JWT. **The agent does not currently automate
-the Sber ID browser login.** If a new SSO login is needed, authenticate
-interactively on the trusted PC, then import a new JWT into its store.
+have a valid SberDisk JWT. A trusted Windows PC can now *attempt* normal
+browser SSO renewal with a dedicated Chrome profile:
+`docs/BROWSER_AUTH.md`. This mechanism is implemented and unit-tested
+but **has not completed a live Sber ID SSO or unattended renewal test**.
+When normal SSO requires user confirmation or MFA, manual interactive
+sign-in is still necessary. The agent never provides SSO cookies to VPS.
 
 Rclone reads the token file on each API call, so its mount does not have to
 restart for a successful remote-pull. If server rejects the JWT despite a

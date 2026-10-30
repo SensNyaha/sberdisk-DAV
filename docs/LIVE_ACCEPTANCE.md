@@ -20,8 +20,10 @@
 7. No writes, deletes or upload calls were issued.
 
 This covers read-only listing, FUSE streaming and random reads.
-Whole-file transfer/retry/resume at scale, persistent uptime and RW
-operations are **not** covered by these checks.
+A subsequent v5 acceptance test additionally completed a full sequential
+read of a real 5,307,106-byte file through FUSE, matching the expected
+length with no data retained. Repeated large whole-file transfers,
+prolonged outage recovery and RW operations are **not** covered.
 
 ## Confirmed download contract
 
@@ -62,8 +64,9 @@ The existing mount needs no login rerun until the token expires.
 
 ## Open blockers for full v1
 
-- Browser-based Sber ID session renewal (chromedp) and attended
-  re-authentication fallback: not yet implemented/tested.
+- Browser-based Sber ID session renewal via chromedp has been implemented,
+  built and unit-tested, but real SSO and unattended-renew remain untested.
+  Interactive re-authentication is still required when Sber ID requests it.
 - Write API bodies and semantics not confirmed; remote remains RO.
 - Full-file download and range-resume at scale are not verified.
 - External mTLS agent and headless VPS operation not live-validated.
@@ -72,16 +75,33 @@ The existing mount needs no login rerun until the token expires.
 Do not commit JWT, api_session, signed download URLs, HAR captures,
 log files or browser state.
 
-## Subsequent hardening (not yet deployed to the live mount)
+## Subsequent hardening (v5 deployed to the live mount)
 
-A v5 Go plugin was built separately with a bounded retry mechanism:
-if a per-file signed URL returns HTTP 401/403, the backend re-fetches
-the parent listing, validates the same file ID, and retries with the
-refreshed URL once. Unit tests passed. The live container intentionally
-continues using the proven v4 module until a controlled unmount and
-versioned deployment; the v5 retry has not been live-validated.
+The v5 Go plugin implements bounded retries for expired per-file links:
+on HTTP 401/403 it re-fetches the parent listing, checks the file ID and
+retries the renewed URL once. Unit tests passed. v5 is NOW deployed in
+the clean container through a controlled unmount, immutable release
+directory and remount. Live listing and FUSE reads passed. The expired
+URL branch has not yet been triggered in a real session.
 
 The tracked PowerShell helpers support safe release staging,
 idempotent read-only remounts, and masked JWT renewal without
 embedding SberDisk as a standalone executable. See the Docker
 test README for exact commands.
+
+## v6 mounted and validated
+
+A further immutable release `/opt/sberdisk-plugin-v6` was installed
+with the versioned updater. Compared with v5, it corrects relative
+remote-path validation so names such as `backup..2026` are allowed
+while actual `..` traversal components are rejected.
+
+After controlled unmount, deployment and remount in clean Ubuntu:
+
+- Live list API and FUSE mount: passed.
+- First 4 KiB read from a real file: passed.
+- 64 KiB read at a 4 MiB offset: passed.
+- Full sequential file read: 5,307,106 bytes, passed.
+- Read-only mount and no-write policy: preserved.
+- Non-destructive health script: passed.
+- Neither secrets nor file contents were printed or included in Git.
