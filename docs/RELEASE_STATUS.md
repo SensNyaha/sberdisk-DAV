@@ -63,3 +63,20 @@ Integration test using only a local, TLS-verified mock API:
 No user JWT or Sber ID SSO state was provided or accessed. Production
 tests require a separate clean container and a fresh user-authorized JWT.
 The mock mount remains active inside `go-sberdisk-ubuntu` for inspection.
+
+## RW lab milestone — 2026-10-31
+
+The observed POST method/routes/success statuses for five SberDisk
+mutations have been recorded, but **request and response payload
+contracts are still missing**. The SDK remains fail-closed; no
+production write HTTP requests have been performed.
+
+An isolated and independently built `sberdisk_mockrw` Go plugin
+passed actual rclone FUSE write/create/rename/overwrite/delete tests
+on a network-disconnected Docker Ubuntu container with 2 vCPU/2 GiB.
+The acceptance includes an 8 MiB data integrity check after FUSE remount.
+The real native plugin continues in read-only mode in a separate container.
+See `docs/RW_DOCKER_ACCEPTANCE.md`.
+
+DO NOT call this real SberDisk read-write acceptance or production v1;
+VPS migration remains blocked by the user-requested Docker real RW gate.

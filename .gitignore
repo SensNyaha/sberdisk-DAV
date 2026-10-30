@@ -30,3 +30,7 @@ token.json
 **/cookie*.json
 **/session*.json
 **/cookies.txt
+
+# Python HAR schema tools
+__pycache__/
+*.pyc

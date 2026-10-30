@@ -119,3 +119,19 @@
 - Docker Engine did not remove limits when requested with zero; the
   live container deliberately remains at 2 vCPU/2 GiB, unchanged
   primary read-only FUSE and JWT in tmpfs.
+
+## 2026-10-31 — isolated write-path FUSE validation
+
+- Recorded confirmed SberDisk POST routes and success statuses
+  without inventing JSON payload contracts or enabling cloud writes.
+- Built offline-only `sberdisk_mockrw` backend in its own separate
+  dynamically loaded Go plugin; no SberDisk backend is linked in it.
+- Docker Ubuntu with --network none, 2 vCPU, 2 GiB RAM, swap=0:
+  actual RW FUSE create/read/rename/overwrite/remove/rmdir tests,
+  32 MiB file, 4 concurrent 8 MiB files, persistence/cleanup passed.
+- Verified 8 MiB binary survived FUSE unmount and remount intact;
+  no OOM or network access and no real JWT in test container.
+- Added SDK mutation endpoint/status metadata and strict route tests.
+- Added offline HAR write-schema redactor with privacy regression tests.
+- Production SberDisk backend stays read-only until body/response
+  schema and real isolated Docker RW tests are completed. VPS unchanged.

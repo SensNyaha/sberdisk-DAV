@@ -15,6 +15,8 @@ jobs:
         run: test -z "$(gofmt -l cmd pkg internal)"
       - run: go test -race ./...
       - run: go vet ./...
+      - name: Verify offline HAR schema redaction
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Cross-compile Windows browser auth helper
         run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/sberdisk-auth.exe ./cmd/sberdisk
       - name: Build Linux browser auth helper
@@ -30,13 +32,21 @@ jobs:
         working-directory: integrations/rclone
         run: |
           test -z "$(gofmt -l backend cmd plugin)"
-          go test -race ./backend
-          go vet ./backend
+          go test -race ./backend ./mockrw
+          go vet ./backend ./mockrw
       - name: Build bounded read-only FUSE load generator
         working-directory: integrations/rclone
         run: |
           test -z "$(gofmt -l testdata/loadtest)"
           CGO_ENABLED=0 go build -o /tmp/sberdisk-fuse-loadtest ./testdata/loadtest
+      - name: Build isolated offline mock RW plugin
+        working-directory: integrations/rclone
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          test -z "$(gofmt -l mockrw plugin-mockrw)"
+          mkdir -p /tmp/sberdisk-offline-mockrw-ci
+          go build -buildmode=plugin -o /tmp/sberdisk-offline-mockrw-ci/librcloneplugin_backend_mockrw.so ./plugin-mockrw
       - name: Build dynamically loadable Go plugin and rclone host
         working-directory: integrations/rclone
         env:
@@ -47,6 +57,9 @@ jobs:
           go build -buildmode=plugin -o /tmp/sberdisk-plugin-ci/librcloneplugin_backend_sberdisk.so ./plugin
           RCLONE_PLUGIN_PATH=/tmp/sberdisk-plugin-ci /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/sberdisk-plugin-ci/providers.json
           grep -q '"Name": "sberdisk"' /tmp/sberdisk-plugin-ci/providers.json
+          RCLONE_PLUGIN_PATH=/tmp/sberdisk-offline-mockrw-ci /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/sberdisk-offline-mockrw-ci/providers.json
+          grep -q '"Name": "sberdisk_mockrw"' /tmp/sberdisk-offline-mockrw-ci/providers.json
+          if grep -q '"Name": "sberdisk"' /tmp/sberdisk-offline-mockrw-ci/providers.json; then exit 1; fi
       - name: Confirm the host has no embedded backend
         working-directory: integrations/rclone
         run: |
