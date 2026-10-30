@@ -130,3 +130,28 @@ Never paste a JWT into a shell command, save it in Git or expose Sber ID
 SSO cookies. Tokens shared in chats should be treated as exposed and rotated
 when feasible. This is intentionally a separate clean container: do not add
 the real JWT to the mocked `go-sberdisk-ubuntu` environment.
+
+## Safe next releases (no loaded plugin overwrite)
+
+After a new Go plugin is built with the same Go/rclone graph as its host,
+stop the active mount first:
+
+```powershell
+docker exec go-sberdisk-live fusermount3 -u /mnt/sberdisk
+.\deploy\docker\ubuntu-rclone-test\update-plugin.ps1 -Release next1 -PluginBinary '.\dist\rclone-ubuntu24.04\new-plugin.so'
+.\deploy\docker\ubuntu-rclone-test\mount-live.ps1
+```
+
+The updater refuses to run while mounted and creates a fresh immutable
+version directory. The `current` symlink switches after registration
+checks. The remounter reuses the protected existing JWT and requires no
+new copy of secrets. The live read test script can be run using:
+
+```powershell
+docker cp .\integrations\rclone\testdata\live-read-smoke.sh go-sberdisk-live:/tmp/live-read-smoke.sh
+docker exec go-sberdisk-live bash /tmp/live-read-smoke.sh
+```
+
+The test discards file bytes and reports only PASS/FAIL. Stop/remount
+only if maintenance interruption is acceptable; do not deploy a plugin
+while its binary is loaded by a running mount.

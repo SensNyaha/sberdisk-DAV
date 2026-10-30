@@ -29,3 +29,12 @@
 - Verified `lsf`, `copy`, FUSE `mount` and read-only enforcement
   through a local HTTPS test double, not the live cloud.
 - Captured the Ubuntu-matched rclone host and plugin in `dist/rclone-ubuntu24.04`.
+
+## Native rclone plugin release hardening
+
+- Fixed live SberDisk signed downloads through the pinned download host.
+- Verified real FUSE reads at offsets zero and four MiB.
+- Added signed URL refresh-on-401/403, with single retry and file ID checks.
+- Created immutable plugin upgrade and read-only remount helpers.
+- Added CI validation for a separately loaded Go plugin.
+- Created local Git history and ignored secrets/binaries.

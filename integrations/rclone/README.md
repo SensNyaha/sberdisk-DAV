@@ -1,14 +1,16 @@
 # Native rclone backend — read-only release candidate
 
-The backend is a real Go implementation of `fs.Fs` / `fs.Object` backed by
-`pkg/sberdisk`, but it is intentionally **read-only** until the undocumented
-SberDisk write request bodies are verified using sanitized fixtures.
-It is **not** a production-ready v1 / proven live mount.
+The backend implements `fs.Fs` / `fs.Object` and is **read-only** while
+the undocumented mutation API remains unverified. A native dynamic Go
+plugin was successfully tested against a real SberDisk FUSE mount
+(including random reads). This is not yet a complete production v1.
 
 ## Build (Linux/amd64)
 
-Pin: rclone **v1.75.2** and **Go 1.26.x**. Build a custom binary instead of
-trying to use a `.so` with an independently built rclone executable.
+Pin rclone **v1.75.2** and **Go 1.26.x**. Prefer the verified native
+plugin plus a matching rclone host compiled with exactly the same
+compiler and Go dependency graph. Avoid loading the `.so` into an
+independently built or differently versioned rclone executable.
 
 ```bash
 cd integrations/rclone
@@ -27,7 +29,10 @@ export RCLONE_PLUGIN_PATH="$PWD"
 ```
 
 A Go plugin built with the above command is **not** universally loadable by an
-off-the-shelf rclone binary. Use the custom executable by default.
+off-the-shelf rclone binary. The supported dynamic-plugin test uses
+`cmd/rclone-host` without embedding SberDisk and the separate
+`librcloneplugin_backend_sberdisk.so`. Never overwrite the loaded .so
+while rclone is running; use immutable versioned deployment directories.
 
 ## Config
 
@@ -56,14 +61,18 @@ write-enabled filesystem option. A read-only rclone mount does not support
 
 ## Coverage and limits
 
-`List` pages via the confirmed `GET /files`. `NewObject` finds a file
-by listing its parent. `Open` streams `GET /download/file/{id}`; nonzero
-ranges require actual HTTP 206 with a correct Content-Range.
+`List` pages through `GET /files`; `NewObject` finds a file by
+listing its parent. `Open` uses the per-file `downloadUrl` from
+the listing and streams from the exact allowlisted host
+`https://download.sberdisk.ru` with the SberDisk Authorization cookie.
+Nonzero ranges require actual HTTP 206 with a matching Content-Range.
+The older unqualified `GET /download/file/{id}` returned HTTP 422
+in a real test and is only a fallback when `downloadUrl` is absent.
 
-Mock tests cover pagination, downloads, retries, cancellation and ranges.
-Live `lsf`, `copy` and `mount` need a fresh SberDisk JWT. Download endpoints
-might redirect to a signed URL; redirects are intentionally rejected until
-a safe host allowlist and response fixtures are established.
+Unit tests cover signed URL host restrictions, cookie isolation,
+redirect rejection, streaming, pagination and ranges. Live tests on
+2026-10-30 confirmed read-only FUSE listing and random reads. See
+`docs/LIVE_ACCEPTANCE.md`.
 
 No write calls (upload, rename, delete, move) are made in this candidate.
 

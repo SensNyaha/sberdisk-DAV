@@ -15,17 +15,32 @@ jobs:
         run: test -z "$(gofmt -l cmd pkg internal)"
       - run: go test -race ./...
       - run: go vet ./...
-      - run: go build -o /tmp/sberdisk ./cmd/sberdisk
-  rclone:
+  rclone-plugin:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
-      - name: Test native backend
+      - name: Test backend
         working-directory: integrations/rclone
-        run: go test -race ./backend
-      - name: Build custom rclone
+        run: |
+          test -z "$(gofmt -l backend cmd plugin)"
+          go test -race ./backend
+          go vet ./backend
+      - name: Build dynamically loadable Go plugin and rclone host
         working-directory: integrations/rclone
-        run: CGO_ENABLED=0 go build -o /tmp/rclone-sberdisk ./cmd/rclone-sberdisk
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          mkdir -p /tmp/sberdisk-plugin-ci
+          go build -o /tmp/sberdisk-plugin-ci/rclone ./cmd/rclone-host
+          go build -buildmode=plugin -o /tmp/sberdisk-plugin-ci/librcloneplugin_backend_sberdisk.so ./plugin
+          RCLONE_PLUGIN_PATH=/tmp/sberdisk-plugin-ci /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/sberdisk-plugin-ci/providers.json
+          grep -q '"Name": "sberdisk"' /tmp/sberdisk-plugin-ci/providers.json
+      - name: Confirm the host has no embedded backend
+        working-directory: integrations/rclone
+        run: |
+          mkdir -p /tmp/no-plugin-dir
+          RCLONE_PLUGIN_PATH=/tmp/no-plugin-dir /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/no-plugin-providers.json
+          if grep -q '"Name": "sberdisk"' /tmp/no-plugin-providers.json; then exit 1; fi

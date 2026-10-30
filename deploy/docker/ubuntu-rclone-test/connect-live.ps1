@@ -5,8 +5,8 @@
 param([switch]$CheckOnly, [switch]$InsecureSkipVerify)
 $ErrorActionPreference = 'Stop'
 $container = 'go-sberdisk-live'
-$rclone = '/opt/rclone/rclone-host-linux-amd64'
-$pluginEnv = 'RCLONE_PLUGIN_PATH=/opt/rclone'
+$rclone = '/opt/sberdisk-plugin-current/rclone'
+$pluginEnv = 'RCLONE_PLUGIN_PATH=/opt/sberdisk-plugin-current'
 $configEnv = 'RCLONE_CONFIG=/run/sberdisk/rclone.conf'
 
 $state = docker inspect $container --format '{{.State.Running}}' 2>$null
@@ -72,6 +72,11 @@ Write-Host 'Token is held only in container tmpfs (0600). Checking real API via 
 docker exec -e $pluginEnv -e $configEnv $container $rclone lsf sber: --max-depth 1
 if ($LASTEXITCODE -ne 0) {
     throw 'Real SberDisk listing failed; read-only mount was NOT started'
+}
+docker exec $container mountpoint -q /mnt/sberdisk
+if ($LASTEXITCODE -eq 0) {
+    Write-Host 'JWT refreshed. Existing read-only FUSE mount remains active.'
+    return
 }
 Write-Host 'Listing succeeded. Starting read-only rclone FUSE mount...'
 docker exec -e $pluginEnv -e $configEnv $container $rclone mount sber: /mnt/sberdisk --read-only --vfs-cache-mode=off --daemon

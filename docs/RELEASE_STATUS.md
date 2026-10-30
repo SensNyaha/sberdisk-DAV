@@ -7,7 +7,7 @@ This artifact is **pre-v1**, **read-only**, not full production v1.
 | M0 starter audit | Read existing docs/code, preserved SDK and CLI | Go 1.26.10 test, vet, race and Linux/Windows CLI builds pass | None for starter |
 | M1 SDK | ListAll, Find, QuoteRaw, Download stream, Range fail-closed, HTTP errors/retries, 401 refresh hook | Go mocked tests pass | Mutation HTTP bodies unknown; no production live test |
 | M2 auth | Manual import, AuthManager 5-day threshold, atomic file, mTLS private-overlay auth-agent and remote pull | JWT manager unit tests and loopback mTLS mock test pass | Browser SSO renewal, chromedp, real Tailnet/NAT tests not done |
-| M3 rclone | Native read-only fs.Fs/fs.Object Go backend and custom executable | v1.75.2 / Go 1.26.10 build passes; backend mocked tests + vet/race pass; provider registered | Real SberDisk lsf/copy/mount/FUSE, write APIs; dynamic Go plugin ABI already checked on Ubuntu 24.04 |
+| M3 rclone | Native read-only fs.Fs/fs.Object Go backend and dynamic Go .so plugin | v1.75.2 / Go 1.26.10; live SberDisk lsf, FUSE mount, 4 KiB streaming and random 4 MiB read passed; mocked tests, vet and race pass | Read-write API, whole-file transfers at scale and long-running reliability unverified |
 | M4 deployment | CLI auth-agent/remote-pull; docs, CI, examples, systemd templates | CLI compile and mocked auth tests pass | CI not run on GitHub; systemd/VPN live not tested |
 | M5 packaging | ZIP source and compiled Linux/Windows binaries | Release archive file validation and secret-pattern checks | Not tagged v1, no publishing |
 
@@ -33,9 +33,12 @@ an explicit acceptance blocker; user MFA is never bypassed.
 
 ## Service verification policy
 
-No real cloud live JWT was provided to this coding session. API reads and
-mount behavior are therefore untested against production, and the release is
-provided as a pre-v1 engineering candidate, not a stable v1.
+A user-supplied JWT was imported securely into the clean Docker Ubuntu
+container. Live SberDisk API listings and read-only FUSE streaming/random
+reads were verified on 2026-10-30. JWT was never committed. Browser SSO
+renewal, production persistence, write operations and full-file transfer
+validation remain release blockers. See docs/LIVE_ACCEPTANCE.md.
+This remains a pre-v1 engineering candidate, not stable v1.
 
 ## Ubuntu 24.04 dynamic-plugin integration (same day)
 
