@@ -72,14 +72,19 @@ func TestRWBackendRefusesOverlayBeforeNetwork(t *testing.T) {
 	if !ephemeralJournalFSType(int64(st.Type)) {
 		t.Skip("temporary journal on durable filesystem; no cloud client should be started in test")
 	}
+	cache := t.TempDir()
+	if err := os.Chmod(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Token file does NOT exist. NewFs must stop at the ephemeral-storage
 	// check before it can attempt any cloud request or credentials read.
 	_, err := NewFs(ctx, "rwtest", "", configmap.Simple{
-		"token_file":   "/nonexistent/offline/fixture-token.json",
-		"sandbox_root": testRoot,
-		"journal_dir":  journal,
+		"token_file":    "/nonexistent/offline/fixture-token.json",
+		"sandbox_root":  testRoot,
+		"journal_dir":   journal,
+		"vfs_cache_dir": cache,
 	})
 	if !errors.Is(err, ErrEphemeralJournalStorage) {
 		t.Fatalf("RW allowed container-layer journal: %v", err)

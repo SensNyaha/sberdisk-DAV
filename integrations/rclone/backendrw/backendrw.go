@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"example.com/go-sberdisk-rclone/backend"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 	"github.com/rclone/rclone/fs"
+	rcloneconfig "github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/config/configmap"
 	"github.com/rclone/rclone/fs/hash"
 )
@@ -41,6 +43,7 @@ func init() {
 			{Name: "token_file", Help: "Private JWT file in container tmpfs", Required: true},
 			{Name: "sandbox_root", Help: "Required pre-existing /_go_sberdisk_rwtest_<unique> cloud directory", Required: true},
 			{Name: "journal_dir", Help: "Required persistent private (0700) host-mounted directory for crash-safe pending uploads", Required: true},
+			{Name: "vfs_cache_dir", Help: "Required private persistent rclone VFS cache directory; MUST match --cache-dir at mount time", Required: true},
 			{Name: "insecure_skip_verify", Help: "INSECURE TLS server identity bypass; default false", Advanced: true, Default: false},
 		},
 	})
@@ -57,6 +60,25 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	if !ok || token == "" {
 		return nil, errors.New("token_file is required")
 	}
+	// Validate both storage locations BEFORE any cloud client or credential
+	// source can be initialized. Journal must never overlap the VFS cache.
+	journal, ok := config.Get("journal_dir")
+	if !ok || journal == "" {
+		return nil, errors.New("journal_dir is required for experimental RW")
+	}
+	cache, ok := config.Get("vfs_cache_dir")
+	if !ok || cache == "" {
+		return nil, errors.New("vfs_cache_dir is required for experimental RW; must equal rclone --cache-dir")
+	}
+	if _, err := InspectRWStorage(scope, journal, cache); err != nil {
+		return nil, fmt.Errorf("experimental RW storage preflight: %w", err)
+	}
+	// Validate the ACTUAL configured rclone --cache-dir rather than trusting
+	// an unused INI path. A mismatch can silently put VFS dirty bytes in
+	// ephemeral overlayfs even while the journal is durable.
+	if err := requireMatchingCacheDir(cache, rcloneconfig.GetCacheDir()); err != nil {
+		return nil, err
+	}
 	insecure := false
 	if raw, ok := config.Get("insecure_skip_verify"); ok && raw != "" {
 		value, err := strconv.ParseBool(strings.TrimSpace(raw))
@@ -70,18 +92,8 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	if err != nil {
 		return nil, err
 	}
-	journal, ok := config.Get("journal_dir")
-	if !ok || journal == "" {
-		return nil, errors.New("journal_dir is required for experimental RW")
-	}
 	writer, err := sdk.NewSandboxWriterWithJournal(c, scope, journal)
 	if err != nil {
-		return nil, err
-	}
-	// Fail closed before contacting the cloud when the journal resides
-	// in an ephemeral container layer or RAM filesystem. A normal Docker
-	// restart preserves overlay data; container replacement does not.
-	if err := ValidateJournalStorage(journal); err != nil {
 		return nil, err
 	}
 	// Reuse readonly listing and range downloads for every subdirectory
@@ -100,6 +112,17 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 		return f, fs.ErrorIsFile
 	}
 	return f, nil
+}
+
+// requireMatchingCacheDir ensures the inspected persistent directory is
+// the directory rclone will actually use for its VFS writeback cache.
+// Cache configuration alone is insufficient without --cache-dir.
+func requireMatchingCacheDir(declared, actual string) error {
+	if declared == "" || actual == "" || !filepath.IsAbs(declared) || !filepath.IsAbs(actual) ||
+		filepath.Clean(declared) != filepath.Clean(actual) {
+		return errors.New("experimental RW VFS cache directory mismatch: vfs_cache_dir must equal rclone --cache-dir")
+	}
+	return nil
 }
 func (f *Fs) Name() string             { return f.name }
 func (f *Fs) Root() string             { return f.root }
