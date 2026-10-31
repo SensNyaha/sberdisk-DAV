@@ -40,6 +40,7 @@ func init() {
 		Options: []fs.Option{
 			{Name: "token_file", Help: "Private JWT file in container tmpfs", Required: true},
 			{Name: "sandbox_root", Help: "Required pre-existing /_go_sberdisk_rwtest_<unique> cloud directory", Required: true},
+			{Name: "journal_dir", Help: "Required persistent private (0700) host-mounted directory for crash-safe pending uploads", Required: true},
 			{Name: "insecure_skip_verify", Help: "INSECURE TLS server identity bypass; default false", Advanced: true, Default: false},
 		},
 	})
@@ -69,7 +70,11 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	if err != nil {
 		return nil, err
 	}
-	writer, err := sdk.NewSandboxWriter(c, scope)
+	journal, ok := config.Get("journal_dir")
+	if !ok || journal == "" {
+		return nil, errors.New("journal_dir is required for experimental RW")
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(c, scope, journal)
 	if err != nil {
 		return nil, err
 	}

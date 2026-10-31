@@ -182,3 +182,19 @@ clear the quarantine. Mock fault-injection and 10-run Go race
 stress passed. No cloud transfers, no changes to production
 mount, and no VPS deployment. The quarantine is not durable,
 not shared between processes, and not a distributed lock.
+
+### 2026-10-31 — experimental v11 crash-persistent upload quarantine
+
+Real cloud uploads using the legacy journal-free SDK constructor are
+now disabled; callers must opt into `NewSandboxWriterWithJournal`.
+A durable, pre-session O_EXCL reservation journal now persists uncertain
+upload pathnames across process restart and refuses repeat POST by a
+new writer sharing the same journal directory. SHA-256 marker names
+do not store cloud paths or tokens. Persistent `journal_dir` is
+required to initialize `sberdisk_rw_test`, with a private Linux 0700
+directory. Read-only reconciliation never releases pending markers;
+uncertain files and containing folders cannot be deleted through the
+sandbox writer. Strict 100 MB test limit, no overwrites, autoRename=false
+and production read-only mount remain unchanged. Offline mock tests
+only; provider session expiry/status and true crash recovery acceptance
+are still outstanding. See `docs/RW_DURABLE_UPLOAD_JOURNAL_V11.md`.

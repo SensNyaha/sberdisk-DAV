@@ -22,12 +22,13 @@ import (
 func main() {
 	root := flag.String("sandbox-root", "", "absolute unique /_go_sberdisk_rwtest_<suffix>")
 	token := flag.String("token-file", "/run/sberdisk/token.json", "private JWT file")
+	journal := flag.String("journal-dir", "", "required persistent 0700 upload journal directory")
 	insecure := flag.Bool("insecure-skip-verify", false, "disable TLS identity verification (insecure)")
 	approve := flag.Bool("approve-test-cloud-writes", false, "explicitly permit sandbox-only cloud changes")
 	resume := flag.Bool("resume-existing-sandbox", false, "resume the same pre-created sandbox only")
 	flag.Parse()
-	if !*approve || *root == "" {
-		fmt.Fprintln(os.Stderr, "explicit sandbox root and -approve-test-cloud-writes required")
+	if !*approve || *root == "" || *journal == "" {
+		fmt.Fprintln(os.Stderr, "explicit sandbox root, -journal-dir and -approve-test-cloud-writes required")
 		os.Exit(2)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -37,7 +38,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "client init:", err)
 		os.Exit(1)
 	}
-	writer, err := sdk.NewSandboxWriter(client, *root)
+	writer, err := sdk.NewSandboxWriterWithJournal(client, *root, *journal)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox init:", err)
 		os.Exit(1)

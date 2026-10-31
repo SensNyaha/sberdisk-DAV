@@ -264,3 +264,24 @@
   multipart stages, HTTP 503, cancellation and 10x race stress.
 - All tests localhost-only. Production RO unaffected; no VPS.
 - See `docs/RW_UNCERTAIN_UPLOAD_QUARANTINE_V10.md`.
+
+## 2026-10-31 — v11 durable experimental upload journal
+
+- Legacy SDK `NewSandboxWriter.Upload` now fails closed unless a
+  durable journal was configured (offline mock tests excepted).
+- Added opt-in SDK `NewSandboxWriterWithJournal`: durable, fsynced,
+  O_EXCL write-ahead hashed-path reservations before session creation.
+- Experimental rclone `sberdisk_rw_test` now requires `journal_dir`;
+  isolated smoke-test CLI requires `-journal-dir`.
+- Restarted/new writer instances cannot retry pending same-path uploads
+  when all use the same persistent private journal directory.
+- Read-only reconciliation recognizes persistent pending markers;
+  deletion of an uncertain file or a folder with pending uploads denied.
+- Only verified completed upload or definitive session 409 releases
+  the marker; 408/429/5xx and interrupted network remain quarantined.
+- Added offline tests for 503, restart, crash-before-POST, conflict,
+  successful upload, cross-instance concurrency, invalid permissions
+  and folder-delete guard. No cloud tests or production mount changes.
+- Still **NOT** an exactly-once upload guarantee; no resumable
+  sessions or safe overwrite semantics. Documentation:
+  `docs/RW_DURABLE_UPLOAD_JOURNAL_V11.md`.

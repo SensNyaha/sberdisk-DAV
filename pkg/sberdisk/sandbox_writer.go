@@ -27,8 +27,9 @@ type SandboxWriter struct {
 	offlineTest  bool          // only set by in-package tests, not public options
 	uploadSerial atomic.Uint64 // browser request correlation id, unique per writer
 	inflightMu   sync.Mutex
-	inflight     map[string]struct{} // same-path concurrent uploads are refused, not queued
-	uncertain    map[string]struct{} // indeterminate session outcomes: no automatic retry in this instance
+	inflight     map[string]struct{}   // same-path concurrent uploads are refused, not queued
+	uncertain    map[string]struct{}   // indeterminate session outcomes: no automatic retry in this instance
+	journal      *sandboxUploadJournal // optional persistent pre-session pathname reservation
 }
 
 const sandboxNamePrefix = "_go_sberdisk_rwtest_"
@@ -38,6 +39,9 @@ const sandboxNamePrefix = "_go_sberdisk_rwtest_"
 const SandboxMaxUploadBytes int64 = 100_000_000
 
 var ErrSandboxUploadTooLarge = errors.New("sandbox test file exceeds the 100 MB limit")
+
+// ErrSandboxUploadJournalRequired prevents cloud POST without durable quarantine.
+var ErrSandboxUploadJournalRequired = errors.New("sandbox cloud uploads require a persistent journal")
 
 // ErrSandboxUploadOutcomeUncertain means the server may retain an upload
 // session or partial/completed object. Do NOT automatically retry that path.
@@ -334,8 +338,15 @@ func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string,
 	w.inflightMu.Lock()
 	_, uncertain := w.uncertain[full]
 	w.inflightMu.Unlock()
+	if w.journal != nil {
+		persisted, err := w.journal.contains(full)
+		if err != nil {
+			return "", err
+		}
+		uncertain = uncertain || persisted
+	}
 	if !uncertain {
-		return "", errors.New("no uncertain upload recorded for requested path in this writer")
+		return "", errors.New("no uncertain upload recorded for requested path")
 	}
 	entry, err := w.c.Find(ctx, full)
 	if IsStatus(err, http.StatusNotFound) {
@@ -357,6 +368,10 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	if size > SandboxMaxUploadBytes {
 		return Entry{}, ErrSandboxUploadTooLarge
 	}
+	if w.journal == nil && !w.offlineTest {
+		// Existing SDK callers must explicitly opt into persistence too.
+		return Entry{}, ErrSandboxUploadJournalRequired
+	}
 	if !w.scope(full) || full == w.root || !validFileName(path.Base(full)) ||
 		source == nil || size < 0 || mimeType == "" {
 		return Entry{}, ErrWriteContractUnverified
@@ -369,6 +384,24 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, err
 	}
 	defer release()
+	// Reserve the pathname durably BEFORE even considering a mutating
+	// request. A process crash is then fail-closed on the next launch.
+	journalRelease := false
+	if w.journal != nil {
+		if err := w.journal.acquire(full); err != nil {
+			return Entry{}, err
+		}
+		journalRelease = true // safe to undo until the first mutating POST
+		defer func() {
+			if journalRelease {
+				if err := w.journal.release(full); err != nil {
+					w.quarantineUpload(full)
+					uploadErr = errors.Join(ErrSandboxUploadOutcomeUncertain, uploadErr, err)
+					uploaded = Entry{}
+				}
+			}
+		}()
+	}
 	if _, err := w.c.Find(ctx, full); err == nil {
 		return Entry{}, errors.New("refusing overwrite: target already exists")
 	} else if !IsStatus(err, 404) {
@@ -390,6 +423,9 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	if err != nil {
 		return Entry{}, err
 	}
+	// Once a session POST could have been sent, retain the marker for
+	// every ambiguous outcome, including a crash or network timeout.
+	journalRelease = false
 	res, err := w.send(ctx, w.c.uploadEndpoint, mutation.Route.Path, "application/json", strings.NewReader(string(mutation.Body)))
 	if err != nil {
 		// A lost session-creation response may still leave a name reservation.
@@ -405,13 +441,16 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		status := res.StatusCode
 		res.Body.Close()
 		statusErr := &APIError{Operation: mutation.Route.Path, StatusCode: status}
-		if status >= 500 {
-			// An HTTP 5xx does not guarantee that the server rolled back
-			// the request; quarantine rather than create another session.
-			w.quarantineUpload(full)
-			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, statusErr)
+		if status == http.StatusConflict {
+			// Observed strict-name conflict: no new session accepted.
+			journalRelease = true
+			return Entry{}, statusErr
 		}
-		return Entry{}, statusErr
+		// All other non-200 statuses (including 408/429/5xx) are
+		// conservatively treated as ambiguous until their provider
+		// semantics are verified. Never request a fresh session.
+		w.quarantineUpload(full)
+		return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, statusErr)
 	}
 	// The server acknowledged creating a session. Every subsequent
 	// failure leaves its server-side outcome indeterminate. Do not allow
@@ -514,17 +553,40 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	if obj.IsFolder || obj.Bytes != size {
 		return Entry{}, errors.New("uploaded file metadata mismatch")
 	}
+	journalRelease = true // confirmed receipt and expected cloud metadata
 	return obj, nil
 }
 func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 	if !w.scope(full) || full == w.root {
 		return ErrWriteContractUnverified
 	}
+	w.inflightMu.Lock()
+	_, pending := w.uncertain[full]
+	w.inflightMu.Unlock()
+	if w.journal != nil {
+		persisted, err := w.journal.contains(full)
+		if err != nil {
+			return err
+		}
+		pending = pending || persisted
+	}
+	if pending {
+		return ErrSandboxUploadOutcomeUncertain
+	}
 	obj, err := w.lookup(ctx, full)
 	if err != nil {
 		return err
 	}
 	if obj.IsFolder {
+		if w.journal != nil {
+			pending, err := w.journal.hasAnyPending()
+			if err != nil {
+				return err
+			}
+			if pending {
+				return ErrSandboxUploadOutcomeUncertain
+			}
+		}
 		children, err := w.c.ListAll(ctx, full)
 		if err != nil {
 			return err
