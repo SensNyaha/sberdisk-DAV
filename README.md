@@ -126,6 +126,12 @@ docker exec go-sberdisk-live bash /tmp/live-full-read-smoke.sh
 [Отчёт о Docker RW](docs/RW_DOCKER_ACCEPTANCE.md) ·
 [Подтверждённые HTTP-операции](docs/API_FINDINGS.md).
 
+Новый HAR подтвердил JSON-формы переименования, перемещения,
+копирования и удаления. SDK формирует эти запросы и проверяет
+ответы в локальных HTTP-тестах. Запись в реальное облако
+остаётся отключённой до восстановления API создания и загрузки.
+[Обезличенная схема](docs/perf/sberdisk-observed-write-schema-redacted.json).
+
 ## Обновление JWT через браузер на Windows
 
 Основное приложение остаётся **rclone**. CLI `sberdisk`

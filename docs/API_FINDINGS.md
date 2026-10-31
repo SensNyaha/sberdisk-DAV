@@ -10,9 +10,11 @@
 | Список файлов | `GET /files?parent=%2F&page=1&cnt=50&sort=date&direction=desc` | HTTP 200, JSON `data[]`, `meta` |
 | Квота | `GET /quote` | наблюдался HTTP 200; схема не зафиксирована |
 | Создать папку | `POST /files/create` | успешный HTTP 201 подтверждён; тело запроса/ответа ещё не получено |
-| Переименовать | `POST /files/rename/{id}` | успешный HTTP 200 подтверждён; тело запроса/ответа ещё не получено |
-| Удалить | `POST /files/delete` | успешный HTTP 200 подтверждён; тело запроса/ответа ещё не получено |
-| Создать загрузочную сессию | `POST /upload/multisessions` | успешный HTTP 200 подтверждён; тело запроса/ответа ещё не получено |
+| Переименовать | `POST /files/rename/{id}` | HTTP 200, JSON `fileName:string`, `autoRename:boolean`; ответ `operationId`, `payload.message` |
+| Удалить | `POST /files/delete` | HTTP 200, JSON `fileIds:string[]`; ответ `operationId`, `payload.message` |
+| Переместить | `POST /files/move` | HTTP 200, JSON `files:[{fromPath:string,toPath:string}]`, `autoRename:boolean` |
+| Копировать | `POST /files/copy` | HTTP 200, та же структура JSON, что у перемещения |
+| Создать загрузочную сессию | `POST /upload/multisessions` | ранее наблюдался HTTP 200; тело запроса/ответа ещё не получено |
 | Передать файл | `POST /upload/file/{sessionId}` | успешный HTTP 200 подтверждён; MIME, multipart, чанки и ответ ещё не подтверждены |
 | Скачать | `GET /download/file/{id}` и поле `downloadUrl` | наблюдалось; проверить Range 206, редиректы и ACL |
 
@@ -48,3 +50,38 @@ python .\scripts\extract_write_har_schema.py "C:\private\write-ops.har" --out "$
 только метод, шаблон пути, статус, MIME и типы полей.
 Выходной JSON необходимо визуально проверить перед передачей.
 Оригинал HAR и профиль браузера остаются локальными и не попадают в Git.
+
+## Новый HAR от 31.10.2026 — подтверждённые mutation payload
+
+Из предоставленного browser HAR (83 записи) извлечены 5 POST-запросов
+реального API `apigw.sberdisk.ru`: rename ×1, move ×2, copy ×1,
+delete ×1. Все 5 вернули HTTP 200; MIME `application/json`.
+
+Схемы подтверждаются непосредственно текстами запросов и ответов
+(персональные значения, ID, имена, пути и cookie не сохранялись).
+Обезличенная машинная схема:
+`docs/perf/sberdisk-observed-write-schema-redacted.json`.
+
+- Rename: `{"fileName": "<string>", "autoRename": false}`.
+- Move/Copy: `{"files":[{"fromPath":"<string>","toPath":"<string>"}],"autoRename":false}`.
+  `files` может содержать несколько элементов; в HAR встречаются
+  и true, и false у `autoRename`.
+- Delete: `{"fileIds":["<id-as-string>"]}`. Именно JSON-строки,
+  а не числа.
+- Общий шаблон ответа: `{"operationId":"<string>","payload":{"message":"<string>"}}`.
+
+`operationId` означает, что нельзя считать HTTP 200 окончательной
+гарантией завершения или консистентности файловой операции.
+Для будущего реального RW нужны проверка результата через `GET /files`,
+обработка конфликтов и уточнение семантики удаления/перезаписи.
+
+В Go: `BuildRenameMutation`, `BuildTransferMutation`,
+`BuildDeleteMutation` создают документированные JSON-пакеты.
+`ExecuteObservedMutationOffline` осуществляет ровно один HTTP POST,
+но **только для явно разрешённого localhost test server**;
+запросы в настоящий apigw запрещены. Проверяется отсутствие повторов
+при HTTP 503, отказ на неверных путях/ID и отсутствие утечек ответа.
+
+**В этом HAR не оказалось** `POST /files/create`,
+`POST /upload/multisessions` или `POST /upload/file/{sessionId}`.
+Для настоящей RW-загрузки эти контракты ещё необходимо подтвердить.

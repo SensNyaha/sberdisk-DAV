@@ -1,0 +1,85 @@
+{
+  "format": "sberdisk-redacted-write-schema-v1",
+  "source": "2026-10-30 browser HAR (only field types; no original IDs, paths, values, cookies or filenames)",
+  "records": [
+    {
+      "operation": "rename",
+      "endpoint": "/files/rename/{id}",
+      "method": "POST",
+      "status": 200,
+      "request_mime": "application/json",
+      "request_shape": {
+        "fileName": "string",
+        "autoRename": "boolean"
+      },
+      "response_shape": {
+        "operationId": "string",
+        "payload": {
+          "message": "string"
+        }
+      }
+    },
+    {
+      "operation": "move",
+      "endpoint": "/files/move",
+      "method": "POST",
+      "status": 200,
+      "request_mime": "application/json",
+      "request_shape": {
+        "files": [
+          {
+            "fromPath": "string",
+            "toPath": "string"
+          }
+        ],
+        "autoRename": "boolean"
+      },
+      "response_shape": {
+        "operationId": "string",
+        "payload": {
+          "message": "string"
+        }
+      }
+    },
+    {
+      "operation": "copy",
+      "endpoint": "/files/copy",
+      "method": "POST",
+      "status": 200,
+      "request_mime": "application/json",
+      "request_shape": {
+        "files": [
+          {
+            "fromPath": "string",
+            "toPath": "string"
+          }
+        ],
+        "autoRename": "boolean"
+      },
+      "response_shape": {
+        "operationId": "string",
+        "payload": {
+          "message": "string"
+        }
+      }
+    },
+    {
+      "operation": "delete",
+      "endpoint": "/files/delete",
+      "method": "POST",
+      "status": 200,
+      "request_mime": "application/json",
+      "request_shape": {
+        "fileIds": [
+          "string"
+        ]
+      },
+      "response_shape": {
+        "operationId": "string",
+        "payload": {
+          "message": "string"
+        }
+      }
+    }
+  ]
+}

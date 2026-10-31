@@ -14,6 +14,8 @@ func TestObservedWriteRoutesNotExecutableContracts(t *testing.T) {
 	}{
 		{MutationCreateFolder, "", "/files/create", http.StatusCreated},
 		{MutationRename, "42", "/files/rename/42", http.StatusOK},
+		{MutationMove, "", "/files/move", http.StatusOK},
+		{MutationCopy, "", "/files/copy", http.StatusOK},
 		{MutationDelete, "", "/files/delete", http.StatusOK},
 		{MutationBeginUpload, "", "/upload/multisessions", http.StatusOK},
 		{MutationUploadFile, "uuid-abc_99", "/upload/file/uuid-abc_99", http.StatusOK},

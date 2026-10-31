@@ -66,3 +66,10 @@
   Доступ к VPS по-прежнему запрещён этим планом.
 
 Полный отчёт: `docs/RW_DOCKER_ACCEPTANCE.md`.
+
+### HAR milestone: write payload schemas
+
+Rename, move, copy and delete payloads are verified and implemented
+as SDK builders. Real cloud modification is still disabled.
+Create-folder and upload-session request/response formats are
+not available in the supplied capture and must be captured separately.

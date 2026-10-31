@@ -9,6 +9,8 @@ class TestHARWriteSchema(unittest.TestCase):
             ("https://apigw.sberdisk.ru/files/create", "create_folder"),
             ("https://apigw.sberdisk.ru/files/rename/123", "rename"),
             ("https://apigw.sberdisk.ru/files/delete", "delete"),
+            ("https://apigw.sberdisk.ru/files/move", "move"),
+            ("https://apigw.sberdisk.ru/files/copy", "copy"),
             ("https://apigw.sberdisk.ru/upload/multisessions", "begin_upload"),
             ("https://apigw.sberdisk.ru/upload/file/uuid-123", "upload_file"),
         ]

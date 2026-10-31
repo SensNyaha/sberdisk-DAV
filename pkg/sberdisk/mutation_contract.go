@@ -16,6 +16,8 @@ type MutationKind string
 const (
 	MutationCreateFolder MutationKind = "create_folder"
 	MutationRename       MutationKind = "rename"
+	MutationMove         MutationKind = "move"
+	MutationCopy         MutationKind = "copy"
 	MutationDelete       MutationKind = "delete"
 	MutationBeginUpload  MutationKind = "begin_upload"
 	MutationUploadFile   MutationKind = "upload_file"
@@ -41,6 +43,12 @@ func ObservedMutationRoute(kind MutationKind, id string) (MutationRoute, error) 
 			return MutationRoute{}, errors.New("rename requires a positive file ID")
 		}
 		route.Path = "/files/rename/" + strconv.FormatInt(n, 10)
+		route.SuccessStatus = http.StatusOK
+	case MutationMove:
+		route.Path = "/files/move"
+		route.SuccessStatus = http.StatusOK
+	case MutationCopy:
+		route.Path = "/files/copy"
 		route.SuccessStatus = http.StatusOK
 	case MutationDelete:
 		route.Path = "/files/delete"

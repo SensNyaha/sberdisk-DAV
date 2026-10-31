@@ -135,3 +135,9 @@
 - Added offline HAR write-schema redactor with privacy regression tests.
 - Production SberDisk backend stays read-only until body/response
   schema and real isolated Docker RW tests are completed. VPS unchanged.
+
+## 31.10.2026 — HTTP mutation schemas from additional HAR
+
+- Confirmed JSON field types for rename, move, copy, delete.
+- Added Go request builders and local HTTP fixture integration tests.
+- Production SberDisk remains read-only; create and upload are pending.

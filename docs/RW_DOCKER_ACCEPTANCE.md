@@ -107,3 +107,29 @@ real rclone backend behind a separate explicit RW switch; add failure
 and conflict handling on a local HTTP mock; then run real RW in
 **a disposable empty cloud test directory only**, still inside Docker
 with 2 vCPU/2 GiB. The VPS remains out of scope until all gates pass.
+
+## Additional observed HAR mutation contracts
+
+A second local HAR contained five successful (HTTP 200)
+`apigw.sberdisk.ru` POST mutations:
+
+- 1 × rename: JSON `fileName:string`, `autoRename:boolean`.
+- 2 × move: JSON `files:[{fromPath:string,toPath:string}]`,
+  `autoRename:boolean`.
+- 1 × copy: same JSON as move.
+- 1 × delete: JSON `fileIds:string[]`, not JSON numbers.
+
+Response for each: `operationId:string` and
+`payload.message:string`. A receipt does **not** establish completion:
+read-after-write and object-list convergence still need verification.
+
+`pkg/sberdisk/mutation_observed.go` implements validated builders
+and a deliberately loopback-restricted, explicitly opted-in
+single-shot HTTP fixture executor. It is not callable against real
+`apigw.sberdisk.ru` and is not used by production rclone.
+
+The raw browser HAR contains private file listings and is not in
+this repository. Sanitized field-only summary:
+`docs/perf/sberdisk-observed-write-schema-redacted.json`.
+No evidence of `/files/create` or upload session calls appeared
+in this additional HAR. Therefore **real cloud RW remains blocked**.

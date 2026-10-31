@@ -15,6 +15,8 @@ API_HOST = "apigw.sberdisk.ru"
 WRITE_TARGETS = {
     "/files/create": ("create_folder", 201),
     "/files/delete": ("delete", 200),
+    "/files/move": ("move", 200),
+    "/files/copy": ("copy", 200),
     "/upload/multisessions": ("begin_upload", 200),
 }
 RENAMED = re.compile(r"^/files/rename/[0-9]+$")

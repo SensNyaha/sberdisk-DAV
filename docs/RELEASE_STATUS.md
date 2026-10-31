@@ -80,3 +80,12 @@ See `docs/RW_DOCKER_ACCEPTANCE.md`.
 
 DO NOT call this real SberDisk read-write acceptance or production v1;
 VPS migration remains blocked by the user-requested Docker real RW gate.
+
+### 2026-10-31 — second HAR, SDK mutation contracts
+
+A user-supplied HAR confirmed request and response payloads for
+rename/move/copy/delete, including `fileIds:string[]` and
+`operationId` receipts. These four builders and a guarded loopback
+HTTP test executor now have race-tested fixtures; production SberDisk
+remains read-only, no live POST performed. Create/upload schemas are
+still unverified and therefore VPS release remains blocked.
