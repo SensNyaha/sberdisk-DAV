@@ -130,3 +130,16 @@ upload/readback/compare/delete. Direct 447.55 MiB transfer remained
 incomplete due very slow and unstable outbound network (~345 to ~29
 KiB/s) and was intentionally terminated. Production RO unchanged;
 VPS NOT approved. See `docs/RW_447MB_DIAGNOSTICS_20261031.md`.
+
+### 2026-10-31 — metered mobile network: 64 MiB RW FUSE PASS
+
+The operator set a hard limit of 100 MB per test file while using
+mobile Internet. A single controlled 64 MiB (67,108,864 byte)
+synthetic file was uploaded through separate sandbox RW FUSE v7,
+confirmed by a fresh cloud listing, independently downloaded via
+another rclone process, byte-compared, and deleted with its test
+directory. `REAL_FUSE_64M_MOBILE_SINGLE_TRIAL_PASS`;
+285-second cycle, OOM=0. Experimental RW mount stopped and
+production v6 RO health verified. The previously failed 447.55
+MiB cloud upload is NOT reclassified as successful. See
+`docs/MOBILE_NETWORK_RW_LIMIT_20261031.md`.

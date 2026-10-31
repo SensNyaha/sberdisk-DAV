@@ -204,3 +204,16 @@
   and fell to ~29 KiB/s; deliberately terminated without claiming
   success. Docker memory ~542 MiB, no OOM. No VPS deployment.
 - Detailed report: `docs/RW_447MB_DIAGNOSTICS_20261031.md`.
+
+## 2026-10-31 — one-shot 64 MiB FUSE RW over mobile connection
+
+- Honored maximum 100 MB per test file.
+- Avoided replay of cached 447.55 MiB historical upload by using
+  a separate experimental VFS cache directory.
+- One 64 MiB random fixture successfully written through FUSE,
+  observed in cloud independently, downloaded and byte-compared.
+- Verified removal of temporary file and folder, exit 0;
+  total upload/readback/cleanup cycle 285 seconds, OOM=0.
+- Unmounted experimental RW; production RO passed health check.
+- Added explicit opt-in guards to historical >100 MB scripts.
+- Further large tests deferred until mobile-data constraints end.

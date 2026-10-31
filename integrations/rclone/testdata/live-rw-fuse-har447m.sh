@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# Operator is on a metered mobile connection: do not run >100 MB fixtures.
+# This historical stress test needs an explicit fresh opt-in after broadband returns.
+if [[ "${SBERDISK_ALLOW_TEST_OVER_100MB:-}" != "YES" ]]; then
+  echo "BLOCKED: large test exceeds current 100 MB per-file limit"
+  exit 66
+fi
 export RCLONE_CONFIG=/tmp/sberdisk-rwlab.conf
 export RCLONE_PLUGIN_PATH=/opt/sberdisk-rwtest-v4
 rclone=/opt/sberdisk-rwtest-v4/rclone
