@@ -13,6 +13,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -25,6 +26,8 @@ type SandboxWriter struct {
 	root         string
 	offlineTest  bool          // only set by in-package tests, not public options
 	uploadSerial atomic.Uint64 // browser request correlation id, unique per writer
+	inflightMu   sync.Mutex
+	inflight     map[string]struct{} // same-path concurrent uploads are refused, not queued
 }
 
 const sandboxNamePrefix = "_go_sberdisk_rwtest_"
@@ -268,6 +271,27 @@ func calculateMultipartOverhead(boundary, mimeType, parent string) (int64, error
 	return counter.n, nil
 }
 
+// claimUpload prevents two goroutines sharing this SDK writer from both
+// observing a missing object, obtaining sessions and racing to upload it.
+// This is deliberately a per-instance guard, not a distributed cloud lock.
+func (w *SandboxWriter) claimUpload(full string) (func(), error) {
+	w.inflightMu.Lock()
+	if w.inflight == nil {
+		w.inflight = make(map[string]struct{})
+	}
+	if _, exists := w.inflight[full]; exists {
+		w.inflightMu.Unlock()
+		return nil, errors.New("sandbox upload already in progress for requested path")
+	}
+	w.inflight[full] = struct{}{}
+	w.inflightMu.Unlock()
+	return func() {
+		w.inflightMu.Lock()
+		delete(w.inflight, full)
+		w.inflightMu.Unlock()
+	}, nil
+}
+
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
 func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (Entry, error) {
@@ -279,6 +303,14 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		source == nil || size < 0 || mimeType == "" {
 		return Entry{}, ErrWriteContractUnverified
 	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, err
+	}
+	release, err := w.claimUpload(full)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer release()
 	if _, err := w.c.Find(ctx, full); err == nil {
 		return Entry{}, errors.New("refusing overwrite: target already exists")
 	} else if !IsStatus(err, 404) {

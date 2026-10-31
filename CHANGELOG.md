@@ -233,3 +233,18 @@
 - Main production RO plugin unchanged; experimental mount
   unmounted after validation. OOM=0. No VPS deployment.
 - See `docs/STRICT_NAME_RW_V8_ACCEPTANCE_20261031.md`.
+
+## 2026-10-31 — concurrent and interrupted sandbox uploads (offline)
+
+- Protected in-flight upload paths within one `SandboxWriter`
+  by a mutex-guarded map, rejecting duplicate same-name uploads
+  before listing or creating a second session; deferred unlock
+  on every normal/error return.
+- Added localhost-only reliability tests for concurrent upload
+  races, cancellation during streaming, 503 after multipart,
+  truncated source, pre-cancelled context, and existing-file
+  overwrite denial without reading source bytes.
+- A tenfold `-race` run exposed a mock-server teardown hang;
+  fixed its cancellation wait and verified a successful repeat.
+- No cloud upload, user data, or VPS use in this round.
+- See `docs/RW_UPLOAD_FAILURE_SAFETY_20261031.md`.

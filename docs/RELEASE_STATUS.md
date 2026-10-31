@@ -156,3 +156,15 @@ sandbox size cap guards even programmatic SDK writes.
 abort without multipart upload/retry. Production v6 remains RO.
 Large 447.55 MiB reliability and overwrite semantics remain
 UNVERIFIED. See `docs/STRICT_NAME_RW_V8_ACCEPTANCE_20261031.md`.
+
+### 2026-10-31 — offline upload failure hardening
+
+One-instance `SandboxWriter` now refuses concurrent uploads to the
+same destination. Fault tests cover pre-cancel, cancellation during
+multipart POST, a post-body HTTP 503, truncated data, existing file
+overwrites, and release of in-process reservation after errors.
+No automatic file POST retry is attempted. All tests use localhost
+mock HTTP and do not consume mobile traffic. This does not add
+distributed locking, verified resume, server session cancellation
+or overwrite support. Experimental plugin is **not production ready**.
+See `docs/RW_UPLOAD_FAILURE_SAFETY_20261031.md`.
