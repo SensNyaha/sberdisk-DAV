@@ -359,3 +359,18 @@
 - No FUSE kernel mount, cloud POST, JWT, production RO mount change
   or VPS deployment. SDK journal + actual VFS replay integrated
   with one mock SberDisk API remains to be validated.
+
+## 2026-10-31 — experimental RW v17 (integrated offline VFS + SDK quarantine)
+
+- Integrated native rclone VFS disk-cache recovery with the actual
+  experimental backendrw.Fs.Put and SDK SandboxWriter.Upload.
+- Exercised both HTTP 503 and TCP disconnect after first session POST
+  on a loopback-only mock; original session POST count=1 per run.
+- Removed and recreated containers sharing separate durable journal,
+  VFS-cache and mock volumes; VFS automatically retried at least
+  three times after restart, but SDK prevented all new GET/POST.
+- Isolated all mock-only endpoint injection behind
+  `sberdisk_offline_lab` build tag and explicit runtime gates.
+- Added fail-closed tests for forbidden external endpoint URLs and
+  missing journal directory. Production read-only backend untouched.
+- No real SberDisk traffic, no kernel FUSE mount, no VPS changes.

@@ -274,3 +274,17 @@ or real credentials. This is a stronger acceptance test than v15's
 inert cache placeholder but is NOT a FUSE kernel or SberDisk API
 write/recovery integration. The read-only cloud mount and VPS stay
 untouched. See `docs/RW_V16_NATIVE_VFS_CACHE_RECOVERY.md`.
+
+### 2026-10-31 — v17 VFS + SDK integrated quarantine PASS offline
+
+The actual rclone v1.75.2 VFS cached-write replay now runs through
+the actual experimental `backendrw.Fs.Put` and SberDisk SDK
+`SandboxWriter.Upload` in isolated Docker containers. A local
+127.0.0.1 HTTP fixture returned HTTP 503 or dropped its response
+after one session creation POST. Following container deletion and
+recreation, VFS attempted at least three queued writes and the
+durable SDK journal blocked them all before any HTTP GET/POST.
+The mock-only API endpoint injection is compiled only under an
+explicit offline build tag. Actual cloud session lifetime,
+server idempotency, FUSE remount and overwrite remain unverified.
+See `docs/RW_V17_VFS_SDK_QUARANTINE_INTEGRATION.md`.
