@@ -404,3 +404,22 @@ TCP без ответа) rclone VFS восстановил незавершён�
 `sberdisk_offline_lab` и loopback HTTP. В обычной сборке её нет.
 Никаких облачных запросов, JWT или реального FUSE-mount не было.
 Подробности: `docs/RW_V17_VFS_SDK_QUARANTINE_INTEGRATION.md`.
+
+### v18 — настоящий Linux FUSE и карантин upload-сессий (офлайн)
+
+Собран отдельный mock-only Linux FUSE backend под build tag
+`sberdisk_offline_lab`. Два изолированных Docker-контейнера с
+`--network none`, ограничениями 2 CPU / 2 ГиБ и отдельными
+постоянными volumes проверяют полный путь FUSE → rclone VFS →
+`backendrw.Fs.Put` → SDK `SandboxWriter` → HTTP mock.
+
+После HTTP 503 или потери TCP-ответа при создании upload-сессии
+следующий контейнер восстанавливает VFS-кеш, но SDK блокирует
+повторные запросы до HTTP. Файл объёмом 1 МиБ в кеше проверен
+по SHA-256. **`--vfs-write-back=5s` прошёл**, а
+`--vfs-write-back=0s` выявил `failed to reload item` и
+не прошёл приёмку — нулевую задержку не использовать.
+
+Детали: `docs/RW_V18_ACTUAL_LINUX_FUSE_QUARANTINE.md`.
+Сценарий: `scripts/test_v18_fuse_sdk_quarantine.ps1`.
+Production read-only mount и VPS не изменялись.

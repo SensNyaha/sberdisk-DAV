@@ -374,3 +374,19 @@
 - Added fail-closed tests for forbidden external endpoint URLs and
   missing journal directory. Production read-only backend untouched.
 - No real SberDisk traffic, no kernel FUSE mount, no VPS changes.
+
+## 2026-10-31 — experimental RW v18 (actual Linux kernel FUSE failure acceptance)
+
+- Added a build-tag-only local HTTP mock backend and a dedicated
+  rclone Linux FUSE executable using actual `backendrw.Fs.Put`
+  and SDK pending upload journals, with no cloud credentials.
+- Ran separate fresh Docker FUSE mount/write/crash/recreate scenarios
+  for HTTP 503 and dropped session-creation TCP response.
+- With 5s VFS writeback delay, recovered 1 MiB cache bytes and
+  two additional blocked SDK uploads, with exactly one original
+  session POST and no new GET/POST/multipart after restart.
+- Found a real limitation with `--vfs-write-back=0s`:
+  `failed to reload item` during recovery. Preserve this finding;
+  immediate writeback mode does NOT pass v18 acceptance.
+- All test containers had `--network none`; no SberDisk writes,
+  changes to production read-only mount, or VPS deployment.

@@ -288,3 +288,21 @@ The mock-only API endpoint injection is compiled only under an
 explicit offline build tag. Actual cloud session lifetime,
 server idempotency, FUSE remount and overwrite remain unverified.
 See `docs/RW_V17_VFS_SDK_QUARANTINE_INTEGRATION.md`.
+
+### 2026-10-31 — v18 actual Linux FUSE offline failure acceptance
+
+Two **real** Linux `fuse.rclone rw` mounts in separate, deliberately
+crashed/recreated Docker containers passed for both HTTP 503 and
+TCP lost-response faults. The test exercised the normal FUSE file
+write path, rclone VFS, experimental backend `Put`, and
+SDK `SandboxWriter` quarantine. With `--vfs-write-back=5s`,
+persistent 1 MiB VFS bytes matched SHA-256 after container
+replacement and no second session POST was sent. In contrast,
+`--vfs-write-back=0s` entered `failed to reload item`
+and did not meet replay criteria; it must not be used.
+
+Test endpoints were loopback-only and build-tag gated; all
+containers had no network and no JWT. Provider session expiry
+and safe overwrite remain unresolved. Production `/mnt/sberdisk`
+stays read-only; VPS untouched. Detailed v18 acceptance and
+limitations are in `docs/RW_V18_ACTUAL_LINUX_FUSE_QUARANTINE.md`.
