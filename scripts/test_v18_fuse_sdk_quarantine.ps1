@@ -3,7 +3,7 @@
 param(
   [Parameter(Mandatory=$true)][string]$BinaryHostPath,
   [string]$Image = 'go-sberdisk-ubuntu-test:24.04',
-  [ValidateSet('503','disconnect')][string]$Fault='503',
+  [ValidateSet('503','disconnect','conflict')][string]$Fault='503',
   [string]$Prefix='sberdisk-v18-fuse-isolated-unique'
 )
 $ErrorActionPreference='Stop'

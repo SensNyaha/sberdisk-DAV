@@ -433,3 +433,14 @@
   conditions; no marker deletion or session-retry features.
 - Audited actual retained v22 FUSE 409 journal via read-only Docker
   volume, confirming pendingTotal=1 and bytesKnown=1048576.
+
+## 2026-10-31 — v22 (actual kernel FUSE recovery after ambiguous 409)
+
+- Extended build-tag-gated offline Linux FUSE mock with HTTP 409
+  for `POST /upload/multisessions`.
+- Repeated the isolated two-container FUSE crash/recreation
+  acceptance with a 1 MiB file and 5-second VFS writeback.
+- Exactly one original session POST, three SDK Put attempts total;
+  all after-restart attempts rejected before HTTP, marker intact.
+- Cache SHA-256 verified and dedicated evidence volumes retained.
+- Production read-only mount, JWT and VPS untouched.

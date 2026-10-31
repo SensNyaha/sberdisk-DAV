@@ -343,3 +343,14 @@ v22 Linux FUSE 409 test journal found one pending 1 MiB upload,
 missing source digest and an active review alert. No quarantine
 marker was removed or retried. Review-age is not provider expiry.
 See `docs/RW_V21_QUARANTINE_HEALTH_METRICS.md`.
+
+### 2026-10-31 — v22 Linux kernel FUSE 409 recovery PASS
+
+Two isolated Linux `fuse.rclone rw` containers confirmed that
+HTTP 409 at session creation leaves the durable SDK marker
+intact. After killing and recreating the first mount container,
+the new VFS instance replayed the pending 1 MiB write but
+the SDK blocked every additional attempt before HTTP.
+No duplicate upload session was created, and the actual VFS
+cache SHA-256 matched. No cloud or VPS access occurred.
+See `docs/RW_V22_REAL_FUSE_HTTP409_REPLAY.md`.

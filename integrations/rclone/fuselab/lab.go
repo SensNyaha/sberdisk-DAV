@@ -132,6 +132,12 @@ func NewFs(ctx context.Context, name, remoteRoot string, _ configmap.Mapper) (fs
 				}
 				return
 			}
+			if os.Getenv("SBERDISK_V18_FAULT") == "conflict" {
+				// HTTP 409 is NOT proof that a previous session was
+				// cancelled or expired. SDK v20 must retain quarantine.
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case r.Method == "POST":
 			_ = event("MULTIPART")
