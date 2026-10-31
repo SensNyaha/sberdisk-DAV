@@ -168,3 +168,17 @@ mock HTTP and do not consume mobile traffic. This does not add
 distributed locking, verified resume, server session cancellation
 or overwrite support. Experimental plugin is **not production ready**.
 See `docs/RW_UPLOAD_FAILURE_SAFETY_20261031.md`.
+
+### 2026-10-31: experimental v10 upload outcome quarantine (offline)
+
+After a lost response or HTTP 5xx while creating a session, or
+any failure after a session is accepted, `SandboxWriter` marks
+the path as **uncertain** and refuses another Upload call for
+that exact path in the same SDK instance. Read-only
+`InspectUncertainUpload` reports listing-derived absent,
+matching size (content unverified) and mismatched metadata.
+It cannot resolve a server-side upload session and does not
+clear the quarantine. Mock fault-injection and 10-run Go race
+stress passed. No cloud transfers, no changes to production
+mount, and no VPS deployment. The quarantine is not durable,
+not shared between processes, and not a distributed lock.

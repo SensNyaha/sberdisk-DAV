@@ -28,6 +28,7 @@ type SandboxWriter struct {
 	uploadSerial atomic.Uint64 // browser request correlation id, unique per writer
 	inflightMu   sync.Mutex
 	inflight     map[string]struct{} // same-path concurrent uploads are refused, not queued
+	uncertain    map[string]struct{} // indeterminate session outcomes: no automatic retry in this instance
 }
 
 const sandboxNamePrefix = "_go_sberdisk_rwtest_"
@@ -37,6 +38,11 @@ const sandboxNamePrefix = "_go_sberdisk_rwtest_"
 const SandboxMaxUploadBytes int64 = 100_000_000
 
 var ErrSandboxUploadTooLarge = errors.New("sandbox test file exceeds the 100 MB limit")
+
+// ErrSandboxUploadOutcomeUncertain means the server may retain an upload
+// session or partial/completed object. Do NOT automatically retry that path.
+// The in-memory quarantine is deliberately NOT a distributed/durable lock.
+var ErrSandboxUploadOutcomeUncertain = errors.New("sandbox upload outcome uncertain; manual reconciliation required")
 
 func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
 	if c == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
@@ -283,6 +289,10 @@ func (w *SandboxWriter) claimUpload(full string) (func(), error) {
 		w.inflightMu.Unlock()
 		return nil, errors.New("sandbox upload already in progress for requested path")
 	}
+	if _, unsafe := w.uncertain[full]; unsafe {
+		w.inflightMu.Unlock()
+		return nil, ErrSandboxUploadOutcomeUncertain
+	}
 	w.inflight[full] = struct{}{}
 	w.inflightMu.Unlock()
 	return func() {
@@ -292,9 +302,57 @@ func (w *SandboxWriter) claimUpload(full string) (func(), error) {
 	}, nil
 }
 
+// quarantineUpload records an unresolved accepted session without logging any
+// file path, cookie, session ID, token or raw HTTP response.
+func (w *SandboxWriter) quarantineUpload(full string) {
+	w.inflightMu.Lock()
+	if w.uncertain == nil {
+		w.uncertain = make(map[string]struct{})
+	}
+	w.uncertain[full] = struct{}{}
+	w.inflightMu.Unlock()
+}
+
+// UploadReconciliationStatus describes READ-ONLY cloud metadata. It does not
+// confirm bytes or resolve an in-flight session left on the server.
+type UploadReconciliationStatus string
+
+const (
+	UploadNotVisible       UploadReconciliationStatus = "not_visible"
+	UploadMetadataMatch    UploadReconciliationStatus = "metadata_matches_unverified_content"
+	UploadMetadataMismatch UploadReconciliationStatus = "metadata_mismatch"
+)
+
+// InspectUncertainUpload checks the cloud listing for a path quarantined by
+// this writer after a session was accepted. An absent file DOES NOT mean the
+// upload session was cancelled: a provider may still reserve that name.
+// This operation deliberately NEVER clears the quarantine or retries POST.
+func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string, size int64) (UploadReconciliationStatus, error) {
+	if !w.scope(full) || full == w.root || size < 0 || size > SandboxMaxUploadBytes {
+		return "", ErrWriteContractUnverified
+	}
+	w.inflightMu.Lock()
+	_, uncertain := w.uncertain[full]
+	w.inflightMu.Unlock()
+	if !uncertain {
+		return "", errors.New("no uncertain upload recorded for requested path in this writer")
+	}
+	entry, err := w.c.Find(ctx, full)
+	if IsStatus(err, http.StatusNotFound) {
+		return UploadNotVisible, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if entry.IsFolder || entry.Bytes != size {
+		return UploadMetadataMismatch, nil
+	}
+	return UploadMetadataMatch, nil
+}
+
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
-func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (Entry, error) {
+func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (uploaded Entry, uploadErr error) {
 	// Check before ANY API calls or reading from source.
 	if size > SandboxMaxUploadBytes {
 		return Entry{}, ErrSandboxUploadTooLarge
@@ -334,12 +392,36 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	}
 	res, err := w.send(ctx, w.c.uploadEndpoint, mutation.Route.Path, "application/json", strings.NewReader(string(mutation.Body)))
 	if err != nil {
-		return Entry{}, err
+		// A lost session-creation response may still leave a name reservation.
+		// Do not blindly request a second session for the same pathname.
+		w.quarantineUpload(full)
+		if ctx.Err() != nil {
+			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, ctx.Err())
+		}
+		// Avoid forwarding a transport URL containing sensitive diagnostics.
+		return Entry{}, ErrSandboxUploadOutcomeUncertain
 	}
 	if res.StatusCode != http.StatusOK {
+		status := res.StatusCode
 		res.Body.Close()
-		return Entry{}, &APIError{Operation: mutation.Route.Path, StatusCode: res.StatusCode}
+		statusErr := &APIError{Operation: mutation.Route.Path, StatusCode: status}
+		if status >= 500 {
+			// An HTTP 5xx does not guarantee that the server rolled back
+			// the request; quarantine rather than create another session.
+			w.quarantineUpload(full)
+			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, statusErr)
+		}
+		return Entry{}, statusErr
 	}
+	// The server acknowledged creating a session. Every subsequent
+	// failure leaves its server-side outcome indeterminate. Do not allow
+	// another upload of this exact path through this writer instance.
+	defer func() {
+		if uploadErr != nil {
+			w.quarantineUpload(full)
+			uploadErr = errors.Join(ErrSandboxUploadOutcomeUncertain, uploadErr)
+		}
+	}()
 	var sessions UploadSessionsResponse
 	err = json.NewDecoder(io.LimitReader(res.Body, maxJSONBody+1)).Decode(&sessions)
 	res.Body.Close()
@@ -404,7 +486,12 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	if err != nil {
 		pipeR.CloseWithError(err)
 		<-done
-		return Entry{}, err
+		if ctx.Err() != nil {
+			return Entry{}, ctx.Err()
+		}
+		// The underlying *url.Error includes the upload session URL.
+		// Avoid leaking its ID in logs or displaying the server URL.
+		return Entry{}, errors.New("multipart transport failure; server outcome not confirmed")
 	}
 	defer response.Body.Close()
 	if e := <-done; e != nil {

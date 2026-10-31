@@ -248,3 +248,19 @@
   fixed its cancellation wait and verified a successful repeat.
 - No cloud upload, user data, or VPS use in this round.
 - See `docs/RW_UPLOAD_FAILURE_SAFETY_20261031.md`.
+
+## 2026-10-31 — experimental RW v10: unknown upload outcome quarantine
+
+- Added in-memory quarantine for cloud paths after ambiguous
+  upload session creation or failure after session acceptance.
+- A repeated upload to a quarantined path is rejected before
+  any network call. Only manually chosen new paths can proceed.
+- New read-only `InspectUncertainUpload` distinguishes absent,
+  matching-size and mismatched cloud metadata but **never**
+  clears quarantine or claims checksum verification.
+- Preserved HTTP status and cancellation errors with error
+  wrapping; sanitized sensitive session URLs on transport errors.
+- Tested TCP response loss at both session creation and
+  multipart stages, HTTP 503, cancellation and 10x race stress.
+- All tests localhost-only. Production RO unaffected; no VPS.
+- See `docs/RW_UNCERTAIN_UPLOAD_QUARANTINE_V10.md`.

@@ -175,6 +175,14 @@ func TestSandboxMultipartCancelNoBlindRetry(t *testing.T) {
 		t.Fatalf("unsafe blind retry after cancellation sessions=%d filePosts=%d",
 			sessionPosts.Load(), filePosts.Load())
 	}
+	_, retryErr := writer.Upload(context.Background(), safeConcurrentTestRoot+"/cancel.bin",
+		"application/octet-stream", 1<<20, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("cancellation must quarantine ambiguous outcome: %v", retryErr)
+	}
+	if sessionPosts.Load() != 1 || filePosts.Load() != 1 {
+		t.Fatal("cancelled upload was automatically repeated")
+	}
 }
 
 func TestSandboxPreCancelledContextZeroRequests(t *testing.T) {
@@ -235,6 +243,28 @@ func TestSandboxMultipartHTTP503NeverRetried(t *testing.T) {
 	}
 	if sessions.Load() != 1 || files.Load() != 1 {
 		t.Fatalf("multipart POST was retried sessions=%d files=%d", sessions.Load(), files.Load())
+	}
+	// Even after a fresh caller context, a second POST to this exact path
+	// must be refused while the outcome of the previous session is unknown.
+	_, retryErr := writer.Upload(context.Background(), safeConcurrentTestRoot+"/503.bin",
+		"application/octet-stream", 32, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("unsafe retry not quarantined: %v", retryErr)
+	}
+	if sessions.Load() != 1 || files.Load() != 1 {
+		t.Fatal("second attempt repeated an uncertain upload")
+	}
+	// Missing from GET /files is NOT proof that the server cancelled its
+	// upload session. A read-only inspection must retain quarantine.
+	status, inspectErr := writer.InspectUncertainUpload(context.Background(),
+		safeConcurrentTestRoot+"/503.bin", 32)
+	if inspectErr != nil || status != UploadNotVisible {
+		t.Fatalf("unexpected reconciliation status %q, err=%v", status, inspectErr)
+	}
+	_, retryErr = writer.Upload(context.Background(), safeConcurrentTestRoot+"/503.bin",
+		"application/octet-stream", 32, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("inspection incorrectly cleared uncertain-upload quarantine")
 	}
 }
 
@@ -310,5 +340,202 @@ func TestSandboxPreExistingFileIsNeverOverwritten(t *testing.T) {
 	}
 	if mutations.Load() != 0 {
 		t.Fatal("existing file triggered an upload mutation")
+	}
+}
+
+func TestSandboxSessionHTTP503QuarantinesWithoutMultipart(t *testing.T) {
+	var sessions, files, gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			gets.Add(1)
+			emptyRemoteList(w)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/upload/file/session-any":
+			files.Add(1)
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Errorf("unexpected route: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	writer := offlineUploadWriter(t, srv.URL)
+	file := safeConcurrentTestRoot + "/session503.bin"
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", 4, strings.NewReader("1234"))
+	if !IsStatus(err, http.StatusServiceUnavailable) || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("session 503 must be quarantined: %v", err)
+	}
+	_, retryErr := writer.Upload(context.Background(), file, "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("session 503 was retried: %v", retryErr)
+	}
+	if sessions.Load() != 1 || files.Load() != 0 || gets.Load() != 1 {
+		t.Fatalf("unexpected extra network calls: sessions=%d file=%d gets=%d",
+			sessions.Load(), files.Load(), gets.Load())
+	}
+}
+
+func TestSandboxReconciliationOnlyReadsMetadataNeverClearsQuarantine(t *testing.T) {
+	const n int64 = 4
+	file := safeConcurrentTestRoot + "/reconcile.bin"
+	var sessionPosts, filePosts, gets atomic.Int32
+	var state atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			gets.Add(1)
+			if state.Load() == 0 {
+				emptyRemoteList(w)
+				return
+			}
+			size := n
+			if state.Load() == 2 {
+				size = n - 1
+			}
+			fmt.Fprintf(w, `{"data":[{"id":200,"name":"reconcile.bin","filePath":%q,"isFolder":false,"bytes":%d}],"meta":{"current_page":1,"last_page":1,"total":1}}`, file, size)
+		case "/upload/multisessions":
+			sessionPosts.Add(1)
+			var body struct {
+				Files []UploadFileSpec `json:"files"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Files) != 1 {
+				t.Errorf("bad multipart session request: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			f := body.Files[0]
+			fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":"reconcile-test","size":%d,"filePath":%q,"fileId":"200"}]}`, f.ID, f.Size, f.FilePath)
+		case "/upload/file/reconcile-test":
+			filePosts.Add(1)
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			t.Errorf("unexpected route: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	writer := offlineUploadWriter(t, srv.URL)
+	if _, err := writer.InspectUncertainUpload(context.Background(), file, n); err == nil {
+		t.Fatal("inspection without an uncertain upload should fail")
+	}
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", n, strings.NewReader("DATA"))
+	if !IsStatus(err, http.StatusServiceUnavailable) || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("uncertain POST not detected: %v", err)
+	}
+	for _, tc := range []struct {
+		state int32
+		want  UploadReconciliationStatus
+	}{
+		{0, UploadNotVisible},
+		{1, UploadMetadataMatch},
+		{2, UploadMetadataMismatch},
+	} {
+		state.Store(tc.state)
+		got, inspectErr := writer.InspectUncertainUpload(context.Background(), file, n)
+		if inspectErr != nil || got != tc.want {
+			t.Fatalf("reconciliation state %d got=%s err=%v expected=%s",
+				tc.state, got, inspectErr, tc.want)
+		}
+		_, retryErr := writer.Upload(context.Background(), file, "application/octet-stream", n, forbiddenInputReader{})
+		if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) {
+			t.Fatalf("inspection must not clear quarantine in state %d: %v", tc.state, retryErr)
+		}
+	}
+	if sessionPosts.Load() != 1 || filePosts.Load() != 1 || gets.Load() != 4 {
+		t.Fatalf("read-only inspection mutated cloud: sessions=%d files=%d gets=%d",
+			sessionPosts.Load(), filePosts.Load(), gets.Load())
+	}
+}
+
+func TestSandboxLostSessionResponseQuarantinesPath(t *testing.T) {
+	var sessions, files, gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			gets.Add(1)
+			emptyRemoteList(w)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			// Simulate server processing a session request but losing its
+			// response on the wire: caller cannot prove reservation rolled back.
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Errorf("hijack failed: %v", err)
+				return
+			}
+			_ = conn.Close()
+		case "/upload/file/":
+			files.Add(1)
+		default:
+			t.Errorf("unexpected request route %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	writer := offlineUploadWriter(t, srv.URL)
+	file := safeConcurrentTestRoot + "/lost-session.bin"
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", 4, strings.NewReader("DATA"))
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("lost create-session response must be uncertain: %v", err)
+	}
+	_, retryErr := writer.Upload(context.Background(), file, "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) ||
+		gets.Load() != 1 || sessions.Load() != 1 || files.Load() != 0 {
+		t.Fatalf("lost response led to repeat: err=%v GET=%d sessions=%d file=%d",
+			retryErr, gets.Load(), sessions.Load(), files.Load())
+	}
+}
+
+func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
+	const secretSessionID = "secretUPLOADsessionID999"
+	var sessions, files atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			emptyRemoteList(w)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			var req struct {
+				Files []UploadFileSpec `json:"files"`
+			}
+			if e := json.NewDecoder(r.Body).Decode(&req); e != nil || len(req.Files) != 1 {
+				t.Errorf("bad session request: %v", e)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			s := req.Files[0]
+			fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":"%s","size":%d,"filePath":%q,"fileId":"77"}]}`,
+				s.ID, secretSessionID, s.Size, s.FilePath)
+		case "/upload/file/" + secretSessionID:
+			files.Add(1)
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Errorf("failed hijack: %v", err)
+				return
+			}
+			_ = conn.Close()
+		default:
+			t.Errorf("unexpected request path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	writer := offlineUploadWriter(t, srv.URL)
+	file := safeConcurrentTestRoot + "/lost-response.bin"
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", 8, strings.NewReader("abcdefgh"))
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("connection lost in multipart upload must be quarantined: %v", err)
+	}
+	if strings.Contains(err.Error(), secretSessionID) ||
+		strings.Contains(err.Error(), "fixture-no-secret") {
+		t.Fatal("session identifier or authentication cookie leaked to error")
+	}
+	_, err = writer.Upload(context.Background(), file, "application/octet-stream", 8, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) ||
+		sessions.Load() != 1 || files.Load() != 1 {
+		t.Fatalf("multipart transport was retried: err=%v session=%d file=%d",
+			err, sessions.Load(), files.Load())
 	}
 }
