@@ -443,14 +443,11 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		status := res.StatusCode
 		res.Body.Close()
 		statusErr := &APIError{Operation: mutation.Route.Path, StatusCode: status}
-		if status == http.StatusConflict {
-			// Observed strict-name conflict: no new session accepted.
-			journalRelease = true
-			return Entry{}, statusErr
-		}
-		// All other non-200 statuses (including 408/429/5xx) are
-		// conservatively treated as ambiguous until their provider
-		// semantics are verified. Never request a fresh session.
+		// Important: a 409 is NOT proof that the provider declined
+		// to create a session. An earlier session may reserve the same
+		// filename; the session lifecycle/expiry contract is unknown.
+		// Keep the durable marker for 409 and all other non-200
+		// responses, including 408/429/5xx. No automatic retry.
 		w.quarantineUpload(full)
 		return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, statusErr)
 	}

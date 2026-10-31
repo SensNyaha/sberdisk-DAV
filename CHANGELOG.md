@@ -408,3 +408,16 @@
 - Added SDK fail-closed tests for short/long candidate, journal
   digest conflict, and legacy unknown-size marker.
 - Production RO mount/VPS untouched; no live SberDisk writes.
+
+## 2026-10-31 — v20 (fail closed on ambiguous HTTP 409 upload-session response)
+
+- HTTP 409 from upload-session creation no longer releases its
+  persistent `.pending` marker; all non-200 responses are
+  conservatively classified as uncertain until provider semantics
+  are verified.
+- Test matrix: 14 HTTP statuses and three new SDK writers per
+  status; no duplicate GET/POST after the first response.
+- Verified a 2019-dated journal still blocks new sessions in
+  2026: age is not upload-session expiration evidence.
+- Existing confirmed-success upload completion still releases
+  its marker; production read-only backend untouched.

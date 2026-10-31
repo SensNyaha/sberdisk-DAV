@@ -323,3 +323,13 @@ The operator CLI validates cache paths and enforces a 4 MiB default
 readback budget. Session cancellation/expiry and safe overwrite
 remain unverified for real SberDisk; production stays read-only.
 See `docs/RW_V19_CANDIDATE_RECONCILIATION.md`.
+
+### 2026-10-31 — v20 critical conflict handling correction
+
+A 409 reply to `POST /upload/multisessions` can represent a
+previously reserved filename. SDK no longer considers it a
+definitive refusal and never releases the journal marker on that
+basis. 14 offline status-matrix cases, cross-instance journal
+restart rejection, and non-expiration of aged markers passed.
+No provider session cancellation/expiry contract is asserted.
+See `docs/RW_V20_UNKNOWN_SESSION_CONFLICT_FAIL_CLOSED.md`.

@@ -103,11 +103,12 @@ func TestSandboxJournalCrashBeforeSessionFailsClosed(t *testing.T) {
 	}
 }
 
-func TestSandboxJournalDefinitiveConflictReleasesMarker(t *testing.T) {
-	var sessions atomic.Int32
+func TestSandboxJournalConflictRetainsMarkerAcrossRestart(t *testing.T) {
+	var sessions, gets atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/files":
+			gets.Add(1)
 			emptyRemoteList(w)
 		case "/upload/multisessions":
 			sessions.Add(1)
@@ -119,19 +120,25 @@ func TestSandboxJournalDefinitiveConflictReleasesMarker(t *testing.T) {
 	defer server.Close()
 	dir := t.TempDir()
 	file := safeConcurrentTestRoot + "/conflict.bin"
-	for i := 0; i < 2; i++ {
-		writer := persistentMockWriter(t, server.URL, dir)
-		_, err := writer.Upload(context.Background(), file, "application/octet-stream", 1, strings.NewReader("X"))
-		if !IsStatus(err, 409) {
-			t.Fatalf("expected definitive conflict %d: %v", i, err)
-		}
-		has, err := writer.journal.contains(file)
-		if err != nil || has {
-			t.Fatalf("definitive rejection retained marker: %v %v", has, err)
+	writer := persistentMockWriter(t, server.URL, dir)
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", 1, strings.NewReader("X"))
+	if !IsStatus(err, 409) || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("HTTP 409 must remain ambiguous: %v", err)
+	}
+	has, err := writer.journal.contains(file)
+	if err != nil || !has {
+		t.Fatalf("409 may be a retained provider session; marker lost: %v %v", has, err)
+	}
+	beforeGET := gets.Load()
+	for i := 0; i < 3; i++ {
+		afterRestart := persistentMockWriter(t, server.URL, dir)
+		_, err := afterRestart.Upload(context.Background(), file, "application/octet-stream", 1, forbiddenInputReader{})
+		if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+			t.Fatalf("restart %d bypassed 409 journal: %v", i, err)
 		}
 	}
-	if sessions.Load() != 2 {
-		t.Fatalf("two independent requests expected after definitive conflict, got %d", sessions.Load())
+	if sessions.Load() != 1 || gets.Load() != beforeGET {
+		t.Fatalf("409 reopened upload session: GET=%d POST=%d", gets.Load(), sessions.Load())
 	}
 }
 

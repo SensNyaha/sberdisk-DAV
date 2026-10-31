@@ -94,14 +94,15 @@ func TestSandboxSamePathConcurrentUploadRejectedBeforeNetwork(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first upload did not finish")
 	}
-	// Lock must be released on *any* error. A later attempt gets its own
-	// session rather than a permanent locally blocked filename.
-	_, err := writer.Upload(context.Background(), full, "application/octet-stream", 4, strings.NewReader("test"))
-	if !IsStatus(err, http.StatusConflict) {
-		t.Fatalf("upload path remained locked after error: %v", err)
+	// Even in this legacy offline-only writer without a disk journal,
+	// a 409 must quarantine the pathname IN MEMORY. The server's
+	// conflict response is NOT proof that its previous session expired.
+	_, err := writer.Upload(context.Background(), full, "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("409 quarantine bypassed: %v", err)
 	}
-	if sessions.Load() != 2 || listings.Load() != 2 || multipart.Load() != 0 {
-		t.Fatal("unexpected session retry or multipart upload")
+	if sessions.Load() != 1 || listings.Load() != 1 || multipart.Load() != 0 {
+		t.Fatal("409 triggered a duplicate session or metadata GET")
 	}
 }
 
