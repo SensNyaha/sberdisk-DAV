@@ -1,0 +1,39 @@
+# Staged only; nothing deployed to the VPS.
+# Port is reachable only from the LOCAL VPS loopback.
+services:
+  sberdisk-ro-webdav:
+    build:
+      context: ../..
+      dockerfile: deploy/ro-webdav/Dockerfile
+    container_name: sberdisk-ro-webdav
+    restart: unless-stopped
+    networks:
+      - restricted
+    ports:
+      - "127.0.0.1:${SBERDISK_RO_DAV_PORT:-8686}:8686"
+    cpus: "1.50"
+    mem_limit: 1200m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./config/rclone.conf:/etc/sberdisk/rclone.conf:ro
+      - ./private/sberdisk-token.json:/run/secrets/sberdisk-token.json:ro
+      - ./private/htpasswd:/run/secrets/htpasswd:ro
+    environment:
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp
+    healthcheck:
+      # Do not probe protected user content or disclose HTTP auth.
+      test: ["CMD", "/usr/local/bin/sberdisk-ro-webdav", "version"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+networks:
+  restricted:
+    driver: bridge

@@ -1,5 +1,6 @@
 /bin/
 /dist/
+/deploy/ro-webdav/private/
 /chrome-profile/
 /browser-profile/
 /auth-state/

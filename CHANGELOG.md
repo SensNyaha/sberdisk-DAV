@@ -444,3 +444,33 @@
   all after-restart attempts rejected before HTTP, marker intact.
 - Cache SHA-256 verified and dedicated evidence volumes retained.
 - Production read-only mount, JWT and VPS untouched.
+
+## 2026-11-01 — v24 (upload-session protocol evidence audit)
+
+- Added a reproducible, read-only auditor of 8 confirmed redacted
+  HAR routes and 6 explicitly UNVERIFIED session capabilities.
+- Rejects non-redacted input, forged host or guessed session API.
+- Distinguished unrelated Sber Business Fintech Files status API
+  from consumer SberDisk upload session endpoints.
+- No cloud reads or writes; 4 independent auditor tests passed.
+
+## 2026-11-01 — v25 (persistent VFS cache startup guard)
+
+- Experimental RW backend now REQUIRES private persistent
+  `vfs_cache_dir`, alongside distinct persistent `journal_dir`.
+- Runs full local storage preflight before cloud client construction;
+  rejects missing, overlapping, symlinked or ephemeral paths.
+- Verifies actual rclone `config.GetCacheDir` matches declared
+  `vfs_cache_dir`; prevents accidental use of overlayfs cache.
+- Adds regression tests; default production backend unchanged.
+
+## 2026-11-01 — v26 (read-only WebDAV service, staged only)
+
+- Added a dedicated native Go+rclone `sberdisk-ro-webdav`
+  binary excluding the experimental RW backend.
+- Added Compose/Dockerfile/entrypoint with mandatory htpasswd,
+  loopback-only host port, read-only filesystem, minimal capabilities,
+  1.5 CPU/1200 MiB limits and secret-excluding Docker build context.
+- Real rclone WebDAV tested OFFLINE in network-disabled Docker:
+  Basic auth, GET, PROPFIND 207, denied PUT/DELETE.
+- No VPS deployment, SberDisk JWT use or cloud mutation.

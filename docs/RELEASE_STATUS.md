@@ -354,3 +354,28 @@ the SDK blocked every additional attempt before HTTP.
 No duplicate upload session was created, and the actual VFS
 cache SHA-256 matched. No cloud or VPS access occurred.
 See `docs/RW_V22_REAL_FUSE_HTTP409_REPLAY.md`.
+
+### 2026-11-01 — v24 protocol evidence audit
+
+Eight browser-HAR-redacted API method/path contracts are
+reproducibly accounted for. Six upload-session lifecycle claims
+remain UNVERIFIED, including status/cancel/expiry/409 semantics.
+The Sber Business Fintech Files status API is a different
+service and not reusable as SberDisk evidence. v24 is local-only.
+
+### 2026-11-01 — v25 experimental RW startup protection
+
+Experimental RW mount initialization now requires and inspects
+private persistent journal AND VFS cache directories, verifies
+their separation and checks declared cache path matches the
+actual rclone `--cache-dir`. This cannot prove host-level durability
+and never enables writes on the production RO backend.
+
+### 2026-11-01 — v26 RO WebDAV gateway staged
+
+A dedicated Go+rclone read-only WebDAV binary and locked-down
+Compose template are staged, not deployed. Offline Docker
+acceptance confirmed authentication plus file and directory
+reads while PUT/DELETE were rejected. No SberDisk credentials,
+VPS changes or cloud mutation. Details in
+`docs/RW_V26_READONLY_WEBDAV_GATEWAY.md`.

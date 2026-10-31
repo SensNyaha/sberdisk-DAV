@@ -1,0 +1,21 @@
+# Dockerfile-specific strict allowlist. NEVER send HAR, browser profile,
+# token.json, secrets, private/, dist/, .git/ or personal files into build.
+**
+!go.mod
+!go.sum
+!pkg/
+!pkg/**
+!internal/
+!internal/**
+!integrations/
+!integrations/rclone/
+!integrations/rclone/go.mod
+!integrations/rclone/go.sum
+!integrations/rclone/backend/
+!integrations/rclone/backend/**
+!integrations/rclone/cmd/
+!integrations/rclone/cmd/sberdisk-ro-webdav/
+!integrations/rclone/cmd/sberdisk-ro-webdav/main.go
+!deploy/
+!deploy/ro-webdav/
+!deploy/ro-webdav/entrypoint.sh
