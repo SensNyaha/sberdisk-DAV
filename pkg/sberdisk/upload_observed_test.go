@@ -41,7 +41,7 @@ func TestVerifiedCreateAndUploadJSONShapes(t *testing.T) {
 	}
 	for _, bad := range []UploadFileSpec{
 		{ID: 1, AutoRename: true, Category: "Autoload", CreatesFolders: true, FilePath: "/../outside", FileType: "application/octet-stream", Size: 1},
-		{ID: 1, AutoRename: false, Category: "Autoload", CreatesFolders: true, FilePath: "/ok", FileType: "application/octet-stream", Size: 1},
+		{ID: 1, AutoRename: false, Category: "Autoload", CreatesFolders: false, FilePath: "/ok", FileType: "application/octet-stream", Size: 1},
 		{ID: 1, AutoRename: true, Category: "wrong", CreatesFolders: true, FilePath: "/ok", FileType: "application/octet-stream", Size: 1},
 	} {
 		if _, e := BuildUploadSessionMutation([]UploadFileSpec{bad}); e == nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -86,7 +87,7 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 				return
 			}
 			item := b.Files[0]
-			if !strings.HasPrefix(item.FilePath, root+"/") || item.ID != 2 || !item.AutoRename || !item.CreatesFolders {
+			if !strings.HasPrefix(item.FilePath, root+"/") || item.ID != 2 || item.AutoRename || !item.CreatesFolders {
 				t.Error("invalid upload sandbox or flags")
 			}
 			fmt.Fprintf(w, `{"sessions":[{"id":2,"sessionId":"session-fixture","size":%d,"filePath":%q,"fileId":"501"}]}`, item.Size, item.FilePath)
@@ -322,5 +323,93 @@ func TestSandboxWriterRejectsServerAutoRenameWithoutTransferringBytes(t *testing
 	}
 	if chunks.Load() != 0 {
 		t.Fatal("multipart upload was sent despite filePath mismatch")
+	}
+}
+
+func TestSandboxMobile100MBHardCapNoNetworkIO(t *testing.T) {
+	var calls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	client, err := New(fakeSource{c: Credentials{Authorization: "fixture"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.endpoint, client.uploadEndpoint = server.URL, server.URL
+	writer := &SandboxWriter{c: client, root: "/_go_sberdisk_rwtest_mock20261031", offlineTest: true}
+	// The size alone must trigger the hard cap before Find, HTTP or reading.
+	_, err = writer.Upload(context.Background(), writer.root+"/huge.dat",
+		"application/octet-stream", SandboxMaxUploadBytes+1, strings.NewReader("tiny"))
+	if !errors.Is(err, ErrSandboxUploadTooLarge) {
+		t.Fatalf("expected hard cap, got %v", err)
+	}
+	if calls.Load() != 0 {
+		t.Fatal("network accessed before upload cap validation")
+	}
+	if SandboxMaxUploadBytes != 100_000_000 {
+		t.Fatal("test cap changed without authorization")
+	}
+}
+
+func TestUploadSessionBuilderSupportsStrictNamePolicy(t *testing.T) {
+	spec := UploadFileSpec{
+		ID: 42, AutoRename: false, Category: "Autoload",
+		CreatesFolders: true,
+		FilePath:       "/_go_sberdisk_rwtest_mock20261031/sub/file.bin",
+		FileType:       "application/octet-stream", Size: 1024,
+	}
+	req, err := BuildUploadSessionMutation([]UploadFileSpec{spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(req.Body, []byte(`"autoRename":false`)) {
+		t.Fatalf("request missing strict name policy")
+	}
+}
+
+func TestSandboxUploadSessionConflictSinglePOSTNoFileTransfer(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_mock20261031"
+	var sessions atomic.Int64
+	var bodyPosts atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			var request struct {
+				Files []UploadFileSpec `json:"files"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Files) != 1 || request.Files[0].AutoRename {
+				t.Error("sandbox session must explicitly disable autoRename")
+			}
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"message":"fake sensitive conflict body not echoed"}`)
+		case "/upload/file/session-fixture":
+			bodyPosts.Add(1)
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	c, err := New(fakeSource{c: Credentials{Authorization: "test-only"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.endpoint, c.uploadEndpoint = srv.URL, srv.URL
+	w := &SandboxWriter{c: c, root: root, offlineTest: true}
+	_, err = w.Upload(context.Background(), root+"/one.bin", "application/octet-stream", 4, strings.NewReader("1234"))
+	if err == nil || !IsStatus(err, 409) {
+		t.Fatalf("expected HTTP conflict with zero file bytes: %v", err)
+	}
+	if sessions.Load() != 1 || bodyPosts.Load() != 0 {
+		t.Fatalf("unsafe retry or multipart transfer: sessions=%d filePosts=%d", sessions.Load(), bodyPosts.Load())
+	}
+	if strings.Contains(err.Error(), "sensitive conflict body") || strings.Contains(err.Error(), "test-only") {
+		t.Fatal("private server response or JWT leaked to error")
 	}
 }

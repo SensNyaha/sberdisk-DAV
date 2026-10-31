@@ -29,6 +29,12 @@ type SandboxWriter struct {
 
 const sandboxNamePrefix = "_go_sberdisk_rwtest_"
 
+// SandboxMaxUploadBytes is a temporary hard limit for experiments while the
+// operator is using metered mobile Internet. Decimal megabytes, not MiB.
+const SandboxMaxUploadBytes int64 = 100_000_000
+
+var ErrSandboxUploadTooLarge = errors.New("sandbox test file exceeds the 100 MB limit")
+
 func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
 	if c == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
 		return nil, ErrWriteContractUnverified
@@ -265,6 +271,10 @@ func calculateMultipartOverhead(boundary, mimeType, parent string) (int64, error
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
 func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (Entry, error) {
+	// Check before ANY API calls or reading from source.
+	if size > SandboxMaxUploadBytes {
+		return Entry{}, ErrSandboxUploadTooLarge
+	}
 	if !w.scope(full) || full == w.root || !validFileName(path.Base(full)) ||
 		source == nil || size < 0 || mimeType == "" {
 		return Entry{}, ErrWriteContractUnverified
@@ -283,7 +293,9 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, errors.New("upload request ID exhausted")
 	}
 	requestID := int(serial)
-	spec := UploadFileSpec{ID: requestID, AutoRename: true, Category: "Autoload", CreatesFolders: true, FilePath: full, FileType: mimeType, Size: size}
+	// Exact-name write is needed for POSIX/FUSE semantics. Never silently
+	// upload under a server-chosen filename on retry/collision.
+	spec := UploadFileSpec{ID: requestID, AutoRename: false, Category: "Autoload", CreatesFolders: true, FilePath: full, FileType: mimeType, Size: size}
 	mutation, err := BuildUploadSessionMutation([]UploadFileSpec{spec})
 	if err != nil {
 		return Entry{}, err

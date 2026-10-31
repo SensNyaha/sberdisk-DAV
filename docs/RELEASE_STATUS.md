@@ -143,3 +143,16 @@ directory. `REAL_FUSE_64M_MOBILE_SINGLE_TRIAL_PASS`;
 production v6 RO health verified. The previously failed 447.55
 MiB cloud upload is NOT reclassified as successful. See
 `docs/MOBILE_NETWORK_RW_LIMIT_20261031.md`.
+
+### 31.10.2026: strict-name cloud sandbox upload verified
+
+Strict `autoRename=false` uploaded 16 KiB successfully to a
+dedicated SberDisk test directory via SDK, then independently
+downloaded with SHA-256 match and deleted. Experimental rclone
+FUSE v8 also passed new-file 1 MiB write, separate cloud read,
+bytewise verification, and cleanup. An enforced 100,000,000-byte
+sandbox size cap guards even programmatic SDK writes.
+`409` upload-session conflict and server-side auto-rename both
+abort without multipart upload/retry. Production v6 remains RO.
+Large 447.55 MiB reliability and overwrite semantics remain
+UNVERIFIED. See `docs/STRICT_NAME_RW_V8_ACCEPTANCE_20261031.md`.

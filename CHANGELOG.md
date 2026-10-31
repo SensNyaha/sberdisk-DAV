@@ -217,3 +217,19 @@
 - Unmounted experimental RW; production RO passed health check.
 - Added explicit opt-in guards to historical >100 MB scripts.
 - Further large tests deferred until mobile-data constraints end.
+
+## 2026-10-31 — mobile-safe strict-name RW sandbox plugin v8
+
+- Experimental `SandboxWriter.Upload` now enforces a 100,000,000
+  byte size cap **before** any network request.
+- Requested upload-session `autoRename=false` for exact FUSE
+  filename semantics. Cloud API accepted this for a 16 KiB
+  direct SDK smoke: upload/download SHA-256/delete PASS.
+- Separate real rclone FUSE v8 smoke with a 1 MiB binary:
+  independent cloud readback and byte comparison, cleanup PASS.
+- A 409 conflict produces no multipart POST or blind retry.
+- Test corpus includes early cap validation, strict request JSON
+  and fail-closed validation of server-side renames.
+- Main production RO plugin unchanged; experimental mount
+  unmounted after validation. OOM=0. No VPS deployment.
+- See `docs/STRICT_NAME_RW_V8_ACCEPTANCE_20261031.md`.

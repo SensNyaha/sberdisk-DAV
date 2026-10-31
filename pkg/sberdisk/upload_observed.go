@@ -55,7 +55,9 @@ func BuildCreateFolderMutation(parent, fileName string, autoRename bool) (Observ
 }
 
 // Observed single-file browser upload had category="Autoload",
-// createsFolders=true, autoRename=true and client-generated id=1.
+// createsFolders=true and autoRename=true. The false setting is an
+// experimental strict-name policy: preserve exact expected filePath
+// and reject server rename rather than silently changing FUSE names.
 func BuildUploadSessionMutation(files []UploadFileSpec) (ObservedMutation, error) {
 	if len(files) == 0 || len(files) > 20 {
 		return ObservedMutation{}, errors.New("invalid upload file count")
@@ -63,7 +65,7 @@ func BuildUploadSessionMutation(files []UploadFileSpec) (ObservedMutation, error
 	known := map[int]bool{}
 	for _, f := range files {
 		if f.ID < 1 || known[f.ID] || f.Category != observedUploadCategory ||
-			!f.CreatesFolders || !f.AutoRename || !validCloudPath(f.FilePath, false) ||
+			!f.CreatesFolders || !validCloudPath(f.FilePath, false) ||
 			!validFileName(path.Base(f.FilePath)) || len(f.FileType) > 200 ||
 			!strings.Contains(f.FileType, "/") || strings.ContainsAny(f.FileType, "\r\n;") ||
 			f.Size < 0 {
