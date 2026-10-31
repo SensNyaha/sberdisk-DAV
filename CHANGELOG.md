@@ -141,3 +141,66 @@
 - Confirmed JSON field types for rename, move, copy, delete.
 - Added Go request builders and local HTTP fixture integration tests.
 - Production SberDisk remains read-only; create and upload are pending.
+
+## 31 October 2026 — SberDisk sandbox cloud FUSE RW
+
+- Analyzed HAR with actual folder/create, upload session,
+  multipart binary upload (upload.sberdisk.ru), and download.
+- Implemented validated SDK protocol builders and streaming multipart,
+  exact-session correlation, custom upload response header timeout.
+- Introduced explicit `SandboxWriter`, refusing to operate outside
+  uniquely prefixed root-level test namespace; overwrites fail closed.
+- Built separately registered `sberdisk_rw_test` rclone Go plugin
+  and isolated cloud smoke command with explicit write approval.
+- Real Docker tests (2 CPU, 2 GiB RAM, 0 swap) passed create,
+  upload/download integrity, delete, parallel 2x4 MiB file tests,
+  and a 32 MiB file. Independent process readback successful.
+- Updated HAR redactor to distinguish apigw host from separate
+  upload host; original HAR and credentials not stored.
+- Main production v6 read-only mount unchanged; TLS chain failures,
+  write-conflict handling and interrupted/resumable upload still block VPS.
+
+- Staged sandbox RW plugin v3 separately; added a dedicated longer
+  upload response-header timeout and repeated an independent cloud
+  FUSE write/readback/delete smoke test successfully after remount.
+
+## 2026-10-31 — large HAR upload replay, multipart length hardening
+
+- Analyzed real browser upload of 469,287,776 bytes: one multipart
+  POST (Content-Length 469,288,069), browser request id=2;
+  no observed chunked/resumable multipart protocol.
+- SDK sandbox writer now sends a known multipart Content-Length,
+  computed using a counting-only header/boundary serializer;
+  file bytes are still streamed via io.Pipe.
+- Upload client correlation IDs increment atomically rather
+  than being fixed at 1. Added race tests for the id=2 case
+  and exact HTTP Content-Length without chunked encoding.
+- Built separate experimental rclone plugin v4 and repeated
+  Docker RW FUSE test on the same 469,287,776-byte file at
+  2 CPU / 2 GiB, swap=0.
+- Local FUSE copy succeeded but file did not appear in independent
+  cloud listing within ~594s: **large FUSE test NOT PASSED**.
+- Direct SDK v4 16-KiB cloud upload/download/verify/delete PASSED.
+- Experimental v4 mount was unmounted after failure.
+  Production v6 read-only mount remains active.
+- See docs/HAR_447MB_RW_V4.md for measured behavior, isolated
+  test folder names, caveats and pending cleanup.
+
+## 2026-10-31 — 447.55 MiB upload failure diagnosis
+
+- Resumed the cached 469,287,776-byte test file with VFS cache
+  increased from 256 MiB to 2 GiB and isolated INFO-level logs.
+- Identified the blocking server response: upload session `filePath`
+  has the same parent but a different basename, 4 characters longer.
+  This is consistent with an autoRename collision after earlier
+  incomplete sessions; the code still refuses to misplace the file.
+- Added privacy-safe, field-by-field upload session diagnostics and
+  a regression test that rejects server-side auto-renaming before
+  any multipart bytes are sent.
+- Added `copyto` and `deletefile` to experimental rclone host.
+- Direct 4-MiB cloud upload, independent readback, byte comparison
+  and deletion passed with a fresh filename.
+- Direct 447.55-MiB upload started but measured ~345 KiB/s early
+  and fell to ~29 KiB/s; deliberately terminated without claiming
+  success. Docker memory ~542 MiB, no OOM. No VPS deployment.
+- Detailed report: `docs/RW_447MB_DIAGNOSTICS_20261031.md`.

@@ -31,9 +31,10 @@ jobs:
       - name: Test backend
         working-directory: integrations/rclone
         run: |
-          test -z "$(gofmt -l backend cmd plugin)"
-          go test -race ./backend ./mockrw
-          go vet ./backend ./mockrw
+          test -z "$(gofmt -l backend backendrw cmd plugin plugin-rwtest)"
+          go test -race ./backend ./backendrw ./mockrw
+          go vet ./backend ./backendrw ./mockrw
+          CGO_ENABLED=0 go build -o /tmp/sberdisk-sandbox-smoke ./cmd/sberdisk-rwtest
       - name: Build bounded read-only FUSE load generator
         working-directory: integrations/rclone
         run: |
@@ -47,6 +48,13 @@ jobs:
           test -z "$(gofmt -l mockrw plugin-mockrw)"
           mkdir -p /tmp/sberdisk-offline-mockrw-ci
           go build -buildmode=plugin -o /tmp/sberdisk-offline-mockrw-ci/librcloneplugin_backend_mockrw.so ./plugin-mockrw
+      - name: Build experimental real-cloud sandbox RW plugin
+        working-directory: integrations/rclone
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          mkdir -p /tmp/sberdisk-rw-sandbox-ci
+          go build -buildmode=plugin -o /tmp/sberdisk-rw-sandbox-ci/librcloneplugin_backend_sberdisk_rw_test.so ./plugin-rwtest
       - name: Build dynamically loadable Go plugin and rclone host
         working-directory: integrations/rclone
         env:
@@ -57,6 +65,8 @@ jobs:
           go build -buildmode=plugin -o /tmp/sberdisk-plugin-ci/librcloneplugin_backend_sberdisk.so ./plugin
           RCLONE_PLUGIN_PATH=/tmp/sberdisk-plugin-ci /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/sberdisk-plugin-ci/providers.json
           grep -q '"Name": "sberdisk"' /tmp/sberdisk-plugin-ci/providers.json
+          RCLONE_PLUGIN_PATH=/tmp/sberdisk-rw-sandbox-ci /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/sberdisk-rw-sandbox-ci/providers.json
+          grep -q '"Name": "sberdisk_rw_test"' /tmp/sberdisk-rw-sandbox-ci/providers.json
           RCLONE_PLUGIN_PATH=/tmp/sberdisk-offline-mockrw-ci /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/sberdisk-offline-mockrw-ci/providers.json
           grep -q '"Name": "sberdisk_mockrw"' /tmp/sberdisk-offline-mockrw-ci/providers.json
           if grep -q '"Name": "sberdisk"' /tmp/sberdisk-offline-mockrw-ci/providers.json; then exit 1; fi

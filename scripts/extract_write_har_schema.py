@@ -12,12 +12,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 API_HOST = "apigw.sberdisk.ru"
+UPLOAD_HOST = "upload.sberdisk.ru"
 WRITE_TARGETS = {
     "/files/create": ("create_folder", 201),
     "/files/delete": ("delete", 200),
     "/files/move": ("move", 200),
     "/files/copy": ("copy", 200),
-    "/upload/multisessions": ("begin_upload", 200),
 }
 RENAMED = re.compile(r"^/files/rename/[0-9]+$")
 UPLOADED = re.compile(r"^/upload/file/[A-Za-z0-9_-]+$")
@@ -29,19 +29,23 @@ MAX_BODY = 256 * 1024
 def identify(raw):
     try:
         target = urlsplit(raw)
-        if target.scheme != "https" or target.hostname != API_HOST:
+        if target.scheme != "https" or target.hostname not in (API_HOST, UPLOAD_HOST):
             return None
         if target.port not in (None, 443) or target.username or target.password:
             return None
     except (ValueError, TypeError):
         return None
-    if target.path in WRITE_TARGETS:
-        operation, status = WRITE_TARGETS[target.path]
-        return operation, target.path, status
-    if RENAMED.fullmatch(target.path):
-        return "rename", "/files/rename/{id}", 200
-    if UPLOADED.fullmatch(target.path):
-        return "upload_file", "/upload/file/{sessionId}", 200
+    if target.hostname == API_HOST:
+        if target.path in WRITE_TARGETS:
+            operation, status = WRITE_TARGETS[target.path]
+            return operation, target.path, status
+        if RENAMED.fullmatch(target.path):
+            return "rename", "/files/rename/{id}", 200
+    if target.hostname == UPLOAD_HOST:
+        if target.path == "/upload/multisessions":
+            return "begin_upload", "/upload/multisessions", 200
+        if UPLOADED.fullmatch(target.path):
+            return "upload_file", "/upload/file/{sessionId}", 200
     return None
 
 def field_names(mapping):

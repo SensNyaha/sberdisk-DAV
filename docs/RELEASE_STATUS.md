@@ -89,3 +89,44 @@ rename/move/copy/delete, including `fileIds:string[]` and
 HTTP test executor now have race-tested fixtures; production SberDisk
 remains read-only, no live POST performed. Create/upload schemas are
 still unverified and therefore VPS release remains blocked.
+
+## 2026-10-31 — Real cloud RW Docker gate (partial)
+
+The observed browser protocol for create-folder, upload sessions,
+multipart binary transfer, and downloads was recovered. Verified
+separate origins: apigw.sberdisk.ru, upload.sberdisk.ru,
+download.sberdisk.ru. An explicit `SandboxWriter` now provides
+create-only uploads and scoped delete; it cannot mutate personal paths.
+
+Live Ubuntu Docker with 2 vCPU/2 GiB RAM/zero swap:
+- API create/upload/download SHA-256/delete 16 KiB: PASS.
+- Experimental rclone Go plugin `sberdisk_rw_test` FUSE
+  create/write/delete, externally verified readback: PASS.
+- Parallel 2×4 MiB writes, independent cloud downloads,
+  byte-verified, cleanup: PASS.
+- 32 MiB streaming file, independent cloud readback,
+  byte-verified, cleanup: PASS.
+- cgroup OOM and memory-max events: 0.
+- Production read-only `sberdisk` plugin v6: unchanged.
+
+Remaining blockers: overwrites, failure/retry recovery, TLS chain
+flakiness, chunked/resumable uploads, endurance test. NO VPS transfer.
+See `docs/REAL_RW_DOCKER_ACCEPTANCE.md`.
+
+**Experimental RW plugin v3:** separately built and remounted at
+`/mnt/sberdisk-rw-test`; verified real cloud FUSE write, independent
+rclone download and cleanup. Includes a dedicated 10-minute
+upload response-header timeout for slow streaming uploads.
+Production read-only v6 remains unchanged.
+
+### Large-object RW follow-up — 31 October 2026
+
+The real Docker FUSE 447.55 MiB failure was conclusively traced to
+`upload session correlation mismatch: filePath`: the provider returns
+an auto-renamed basename (same parent, 4 more characters). Merely
+increasing cache size to 2 GiB does not resolve this collision.
+Direct copyto of a NEW 4 MiB file through experimental rclone passed
+upload/readback/compare/delete. Direct 447.55 MiB transfer remained
+incomplete due very slow and unstable outbound network (~345 to ~29
+KiB/s) and was intentionally terminated. Production RO unchanged;
+VPS NOT approved. See `docs/RW_447MB_DIAGNOSTICS_20261031.md`.

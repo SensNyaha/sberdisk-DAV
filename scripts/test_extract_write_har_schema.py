@@ -11,8 +11,8 @@ class TestHARWriteSchema(unittest.TestCase):
             ("https://apigw.sberdisk.ru/files/delete", "delete"),
             ("https://apigw.sberdisk.ru/files/move", "move"),
             ("https://apigw.sberdisk.ru/files/copy", "copy"),
-            ("https://apigw.sberdisk.ru/upload/multisessions", "begin_upload"),
-            ("https://apigw.sberdisk.ru/upload/file/uuid-123", "upload_file"),
+            ("https://upload.sberdisk.ru/upload/multisessions", "begin_upload"),
+            ("https://upload.sberdisk.ru/upload/file/uuid-123", "upload_file"),
         ]
         for url, expected in valid:
             self.assertEqual(identify(url)[0], expected)
@@ -21,7 +21,10 @@ class TestHARWriteSchema(unittest.TestCase):
             "https://apigw.sberdisk.ru.evil.test/files/create",
             "https://apigw.sberdisk.ru:bad/files/create",
             "https://apigw.sberdisk.ru/files/rename/../delete",
-            "https://apigw.sberdisk.ru/upload/file/../../test",
+            "https://apigw.sberdisk.ru/upload/multisessions",
+            "https://apigw.sberdisk.ru/upload/file/uuid-123",
+            "https://upload.sberdisk.ru/files/create",
+            "https://upload.sberdisk.ru/upload/file/../../test",
             "https://other.test/files/create",
         ]:
             self.assertIsNone(identify(url), url)

@@ -1,0 +1,417 @@
+package sberdisk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"path"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// SandboxWriter is an opt-in write experiment confined to a dedicated
+// top-level SberDisk folder. It cannot access personal paths for mutation.
+// It is NOT enabled by ordinary read-only rclone clients.
+type SandboxWriter struct {
+	c            *Client
+	root         string
+	offlineTest  bool          // only set by in-package tests, not public options
+	uploadSerial atomic.Uint64 // browser request correlation id, unique per writer
+}
+
+const sandboxNamePrefix = "_go_sberdisk_rwtest_"
+
+func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
+	if c == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
+		return nil, ErrWriteContractUnverified
+	}
+	if err := validateSandboxRoot(root); err != nil {
+		return nil, err
+	}
+	return &SandboxWriter{c: c, root: root}, nil
+}
+func validateSandboxRoot(root string) error {
+	if !validCloudPath(root, false) || path.Dir(root) != "/" {
+		return errors.New("sandbox must be a dedicated root-level directory")
+	}
+	name := path.Base(root)
+	if !strings.HasPrefix(name, sandboxNamePrefix) || len(name) < len(sandboxNamePrefix)+8 ||
+		len(name) > 100 {
+		return errors.New("sandbox name must contain an independent unique suffix")
+	}
+	for _, r := range name {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_') {
+			return errors.New("sandbox name must be ASCII alphanumerics/underscore")
+		}
+	}
+	return nil
+}
+func (w *SandboxWriter) scope(p string) bool {
+	return validCloudPath(p, false) && (p == w.root || strings.HasPrefix(p, w.root+"/"))
+}
+func (w *SandboxWriter) ensureEndpoint(host string) error {
+	if w.offlineTest {
+		if isOfflineMutationEndpoint(host) {
+			return nil
+		}
+		return ErrWriteContractUnverified
+	}
+	if w.c.endpoint != APIEndpoint || w.c.uploadEndpoint != UploadAPIEndpoint {
+		return ErrWriteContractUnverified
+	}
+	if host != APIEndpoint && host != UploadAPIEndpoint {
+		return ErrWriteContractUnverified
+	}
+	return nil
+}
+func (w *SandboxWriter) send(ctx context.Context, host, route, contentType string, body io.Reader, knownLength ...int64) (*http.Response, error) {
+	if err := w.ensureEndpoint(host); err != nil {
+		return nil, err
+	}
+	creds, err := w.c.source.Credentials(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(creds.Authorization) == "" {
+		return nil, errors.New("missing auth cookie")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+route, body)
+	if err != nil {
+		return nil, err
+	}
+	if len(knownLength) > 1 || (len(knownLength) == 1 && knownLength[0] < 0) {
+		return nil, errors.New("invalid Content-Length")
+	}
+	if len(knownLength) == 1 {
+		req.ContentLength = knownLength[0]
+	}
+	req.AddCookie(&http.Cookie{Name: "Authorization", Value: creds.Authorization})
+	if creds.APISession != "" {
+		req.AddCookie(&http.Cookie{Name: "api_session", Value: creds.APISession})
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://files.sberdisk.ru")
+	req.Header.Set("Referer", "https://files.sberdisk.ru/")
+	req.Header.Set("platform", "web")
+	req.Header.Set("language", "ru")
+	httpClient := w.c.httpClient
+	if host == w.c.uploadEndpoint {
+		httpClient = w.c.uploadHTTPClient
+	}
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("SberDisk write transport: %w", err)
+	}
+	return res, nil
+}
+func (w *SandboxWriter) sendMutation(ctx context.Context, mutation ObservedMutation) (MutationReceipt, error) {
+	if mutation.Route.Method != "POST" ||
+		(mutation.Route.SuccessStatus != 200 && mutation.Route.SuccessStatus != 201) {
+		return MutationReceipt{}, ErrWriteContractUnverified
+	}
+	res, err := w.send(ctx, w.c.endpoint, mutation.Route.Path, "application/json", strings.NewReader(string(mutation.Body)))
+	if err != nil {
+		return MutationReceipt{}, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != mutation.Route.SuccessStatus {
+		return MutationReceipt{}, &APIError{Operation: mutation.Route.Path, StatusCode: res.StatusCode}
+	}
+	var receipt MutationReceipt
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxJSONBody+1)).Decode(&receipt); err != nil {
+		return MutationReceipt{}, fmt.Errorf("decode write receipt: %w", err)
+	}
+	if receipt.OperationID == "" {
+		return MutationReceipt{}, errors.New("missing operationId")
+	}
+	return receipt, nil
+}
+func (w *SandboxWriter) lookup(ctx context.Context, p string) (Entry, error) {
+	if !w.scope(p) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	return w.c.Find(ctx, p)
+}
+func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist bool) (Entry, error) {
+	var latest error
+	for i := 0; i < 12; i++ {
+		entry, err := w.c.Find(ctx, p)
+		if shouldExist && err == nil {
+			return entry, nil
+		}
+		if !shouldExist && IsStatus(err, http.StatusNotFound) {
+			return Entry{}, nil
+		}
+		if err != nil && !IsStatus(err, http.StatusNotFound) {
+			return Entry{}, err
+		}
+		latest = errors.New("cloud mutation was accepted but not yet visible")
+		timer := time.NewTimer(400 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return Entry{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return Entry{}, latest
+}
+
+// CreateSandboxRoot is the ONLY permitted create operation outside the
+// sandbox: it creates exactly the explicitly selected unique root folder.
+func (w *SandboxWriter) CreateSandboxRoot(ctx context.Context) (MutationReceipt, error) {
+	existing, err := w.c.Find(ctx, w.root)
+	if err == nil {
+		if existing.IsFolder {
+			return MutationReceipt{}, errors.New("sandbox already exists")
+		}
+		return MutationReceipt{}, errors.New("sandbox root occupied by a file")
+	}
+	if !IsStatus(err, 404) {
+		return MutationReceipt{}, err
+	}
+	req, err := BuildCreateFolderMutation("/", path.Base(w.root), false)
+	if err != nil {
+		return MutationReceipt{}, err
+	}
+	receipt, err := w.sendMutation(ctx, req)
+	if err != nil {
+		return MutationReceipt{}, err
+	}
+	obj, err := w.awaitObject(ctx, w.root, true)
+	if err != nil {
+		return receipt, err
+	}
+	if !obj.IsFolder {
+		return receipt, errors.New("sandbox creation returned a file")
+	}
+	return receipt, nil
+}
+func (w *SandboxWriter) Mkdir(ctx context.Context, full string) (MutationReceipt, error) {
+	if !w.scope(full) || full == w.root {
+		return MutationReceipt{}, ErrWriteContractUnverified
+	}
+	_, err := w.c.Find(ctx, full)
+	if err == nil {
+		return MutationReceipt{}, errors.New("target already exists")
+	}
+	if !IsStatus(err, 404) {
+		return MutationReceipt{}, err
+	}
+	parent := path.Dir(full)
+	if !w.scope(parent) {
+		return MutationReceipt{}, ErrWriteContractUnverified
+	}
+	req, err := BuildCreateFolderMutation(parent, path.Base(full), false)
+	if err != nil {
+		return MutationReceipt{}, err
+	}
+	receipt, err := w.sendMutation(ctx, req)
+	if err != nil {
+		return MutationReceipt{}, err
+	}
+	obj, err := w.awaitObject(ctx, full, true)
+	if err != nil {
+		return receipt, err
+	}
+	if !obj.IsFolder {
+		return receipt, errors.New("folder creation returned a file")
+	}
+	return receipt, nil
+}
+
+// countOnlyWriter measures the multipart metadata without materializing
+// even a byte of a potentially multi-gigabyte file in memory.
+type countOnlyWriter struct{ n int64 }
+
+func (c *countOnlyWriter) Write(p []byte) (int, error) {
+	c.n += int64(len(p))
+	return len(p), nil
+}
+
+// calculateMultipartOverhead serializes ONLY multipart headers, parent path
+// field and the final boundary. File payload contributes exactly fileSize
+// bytes, accounted for by the caller.
+func calculateMultipartOverhead(boundary, mimeType, parent string) (int64, error) {
+	counter := new(countOnlyWriter)
+	writer := multipart.NewWriter(counter)
+	if err := writer.SetBoundary(boundary); err != nil {
+		return 0, err
+	}
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="file"; filename="blob"`)
+	header.Set("Content-Type", mimeType)
+	if _, err := writer.CreatePart(header); err != nil {
+		return 0, err
+	}
+	if err := writer.WriteField("path", parent); err != nil {
+		return 0, err
+	}
+	if err := writer.Close(); err != nil {
+		return 0, err
+	}
+	return counter.n, nil
+}
+
+// Upload is create-only. Existing objects MUST NOT be overwritten until
+// the server-side overwrite/conflict contract is observed and verified.
+func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (Entry, error) {
+	if !w.scope(full) || full == w.root || !validFileName(path.Base(full)) ||
+		source == nil || size < 0 || mimeType == "" {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	if _, err := w.c.Find(ctx, full); err == nil {
+		return Entry{}, errors.New("refusing overwrite: target already exists")
+	} else if !IsStatus(err, 404) {
+		return Entry{}, err
+	}
+	parent := path.Dir(full)
+	if !w.scope(parent) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	serial := w.uploadSerial.Add(1)
+	if serial > math.MaxInt32 {
+		return Entry{}, errors.New("upload request ID exhausted")
+	}
+	requestID := int(serial)
+	spec := UploadFileSpec{ID: requestID, AutoRename: true, Category: "Autoload", CreatesFolders: true, FilePath: full, FileType: mimeType, Size: size}
+	mutation, err := BuildUploadSessionMutation([]UploadFileSpec{spec})
+	if err != nil {
+		return Entry{}, err
+	}
+	res, err := w.send(ctx, w.c.uploadEndpoint, mutation.Route.Path, "application/json", strings.NewReader(string(mutation.Body)))
+	if err != nil {
+		return Entry{}, err
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return Entry{}, &APIError{Operation: mutation.Route.Path, StatusCode: res.StatusCode}
+	}
+	var sessions UploadSessionsResponse
+	err = json.NewDecoder(io.LimitReader(res.Body, maxJSONBody+1)).Decode(&sessions)
+	res.Body.Close()
+	if err != nil {
+		return Entry{}, fmt.Errorf("decode session response: %w", err)
+	}
+	if len(sessions.Sessions) != 1 {
+		return Entry{}, errors.New("expected one upload session")
+	}
+	s := sessions.Sessions[0]
+	// Report only the field name, never private file paths, session IDs,
+	// JWT values or response bodies. This is safe for INFO-level VFS logs.
+	if s.ID != requestID {
+		return Entry{}, errors.New("upload session correlation mismatch: client ID")
+	}
+	if s.Size != size {
+		return Entry{}, errors.New("upload session correlation mismatch: size")
+	}
+	if s.FilePath != full {
+		// Safe structural diagnostics only: never log private path contents.
+		return Entry{}, fmt.Errorf("upload session correlation mismatch: filePath (sameParent=%t sameName=%t absolute=%t inSandbox=%t gotLen=%d expectedLen=%d)",
+			path.Dir(s.FilePath) == parent, path.Base(s.FilePath) == path.Base(full),
+			strings.HasPrefix(s.FilePath, "/"), w.scope(s.FilePath), len(s.FilePath), len(full))
+	}
+	if !validUploadSessionID(s.SessionID) {
+		return Entry{}, errors.New("upload session correlation mismatch: sessionId")
+	}
+	if s.FileID == "" {
+		return Entry{}, errors.New("upload session correlation mismatch: fileId")
+	}
+	// Calculate exact multipart length without buffering the file, so net/http
+	// sends Content-Length rather than Transfer-Encoding: chunked.
+	// The known source size is supplied by rclone's VFS writeback cache.
+	pipeR, pipeW := io.Pipe()
+	multi := multipart.NewWriter(pipeW)
+	overhead, err := calculateMultipartOverhead(multi.Boundary(), mimeType, parent)
+	if err != nil || size > math.MaxInt64-overhead {
+		pipeR.Close()
+		pipeW.Close()
+		return Entry{}, errors.New("cannot calculate multipart Content-Length")
+	}
+	bodyLength := size + overhead
+	done := make(chan error, 1)
+	go func() {
+		header := make(textproto.MIMEHeader)
+		header.Set("Content-Disposition", `form-data; name="file"; filename="blob"`)
+		header.Set("Content-Type", mimeType)
+		part, e := multi.CreatePart(header)
+		if e == nil {
+			_, e = io.CopyN(part, source, size)
+		}
+		if e == nil {
+			e = multi.WriteField("path", parent)
+		}
+		if e == nil {
+			e = multi.Close()
+		}
+		pipeW.CloseWithError(e)
+		done <- e
+	}()
+	response, err := w.send(ctx, w.c.uploadEndpoint, "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
+	if err != nil {
+		pipeR.CloseWithError(err)
+		<-done
+		return Entry{}, err
+	}
+	defer response.Body.Close()
+	if e := <-done; e != nil {
+		return Entry{}, fmt.Errorf("upload file body: %w", e)
+	}
+	if response.StatusCode != http.StatusOK {
+		return Entry{}, &APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}
+	}
+	var confirm UploadReceipt
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxJSONBody+1)).Decode(&confirm); err != nil {
+		return Entry{}, fmt.Errorf("decode upload response: %w", err)
+	}
+	if confirm.Message == "" {
+		return Entry{}, errors.New("missing upload confirmation")
+	}
+	obj, err := w.awaitObject(ctx, full, true)
+	if err != nil {
+		return Entry{}, err
+	}
+	if obj.IsFolder || obj.Bytes != size {
+		return Entry{}, errors.New("uploaded file metadata mismatch")
+	}
+	return obj, nil
+}
+func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
+	if !w.scope(full) || full == w.root {
+		return ErrWriteContractUnverified
+	}
+	obj, err := w.lookup(ctx, full)
+	if err != nil {
+		return err
+	}
+	if obj.IsFolder {
+		children, err := w.c.ListAll(ctx, full)
+		if err != nil {
+			return err
+		}
+		if len(children) != 0 {
+			return errors.New("refusing to delete nonempty directory")
+		}
+	}
+	if obj.ID <= 0 {
+		return errors.New("invalid file ID")
+	}
+	mutation, err := BuildDeleteMutation([]string{strconv.FormatInt(obj.ID, 10)})
+	if err != nil {
+		return err
+	}
+	if _, err := w.sendMutation(ctx, mutation); err != nil {
+		return err
+	}
+	_, err = w.awaitObject(ctx, full, false)
+	return err
+}

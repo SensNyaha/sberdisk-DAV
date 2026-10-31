@@ -31,9 +31,11 @@ type CredentialSource interface {
 }
 
 type Client struct {
-	endpoint   string
-	httpClient *http.Client
-	source     CredentialSource
+	endpoint         string
+	uploadEndpoint   string
+	httpClient       *http.Client
+	uploadHTTPClient *http.Client
+	source           CredentialSource
 }
 
 // ClientOptions controls opt-in transport behavior.
@@ -67,12 +69,24 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 		config.InsecureSkipVerify = true
 		transport.TLSClientConfig = config
 	}
+	// Uploading large objects may take far longer than a normal JSON GET.
+	// Keep normal API requests at a short response-header timeout while
+	// allowing multipart upload responses up to ten minutes.
+	uploadTransport := transport.Clone()
+	uploadTransport.ResponseHeaderTimeout = 10 * time.Minute
 	return &Client{
-		endpoint: APIEndpoint,
+		endpoint:       APIEndpoint,
+		uploadEndpoint: UploadAPIEndpoint,
 		httpClient: &http.Client{
 			Transport: transport, // no total-body timeout: large streaming downloads may take hours
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse // never forward cookies to redirected hosts
+			},
+		},
+		uploadHTTPClient: &http.Client{
+			Transport: uploadTransport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
 			},
 		},
 		source: source,

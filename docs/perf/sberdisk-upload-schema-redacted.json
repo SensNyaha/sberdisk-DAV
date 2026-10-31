@@ -1,0 +1,94 @@
+{
+  "format": "sberdisk-redacted-write-schema-v1",
+  "source": "Private user-provided browser HAR. Values, IDs, filenames, upload contents and cookies intentionally omitted.",
+  "records": [
+    {
+      "host": "apigw.sberdisk.ru",
+      "operation": "create_folder",
+      "method": "POST",
+      "endpoint": "/files/create",
+      "status": 201,
+      "request_mime": "application/json",
+      "request_shape": {
+        "filePath": "string",
+        "fileName": "string",
+        "autoRename": "boolean"
+      },
+      "response_shape": {
+        "operationId": "string",
+        "payload": {
+          "message": "string"
+        }
+      }
+    },
+    {
+      "host": "upload.sberdisk.ru",
+      "operation": "begin_upload",
+      "method": "POST",
+      "endpoint": "/upload/multisessions",
+      "status": 200,
+      "request_mime": "application/json",
+      "request_shape": {
+        "files": [
+          {
+            "id": "number",
+            "autoRename": "boolean",
+            "category": "string",
+            "createsFolders": "boolean",
+            "filePath": "string",
+            "fileType": "string",
+            "size": "number"
+          }
+        ]
+      },
+      "response_shape": {
+        "sessions": [
+          {
+            "id": "number",
+            "sessionId": "string",
+            "size": "number",
+            "filePath": "string",
+            "fileId": "string"
+          }
+        ]
+      }
+    },
+    {
+      "host": "upload.sberdisk.ru",
+      "operation": "upload_file",
+      "method": "POST",
+      "endpoint": "/upload/file/{sessionId}",
+      "status": 200,
+      "request_mime": "multipart/form-data",
+      "request_shape": {
+        "parts": [
+          {
+            "name": "file",
+            "filename": "blob",
+            "content_type": "matches fileType",
+            "content": "binary stream"
+          },
+          {
+            "name": "path",
+            "value": "parent directory"
+          }
+        ]
+      },
+      "response_shape": {
+        "message": "string"
+      }
+    },
+    {
+      "host": "download.sberdisk.ru",
+      "operation": "download_file",
+      "method": "GET",
+      "endpoint": "/download/file/{id}",
+      "status": 200,
+      "response_mime": "binary",
+      "query_keys": [
+        "purpose",
+        "filename"
+      ]
+    }
+  ]
+}

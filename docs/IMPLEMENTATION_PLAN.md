@@ -73,3 +73,16 @@ Rename, move, copy and delete payloads are verified and implemented
 as SDK builders. Real cloud modification is still disabled.
 Create-folder and upload-session request/response formats are
 not available in the supplied capture and must be captured separately.
+
+## Docker real RW successfully validated (31.10.2026)
+
+SDK sandbox create/upload/download/delete and native cloud FUSE
+create/write/delete tests have passed with 2 CPU/2 GiB RAM,
+including parallel 2x4 MiB and one 32 MiB file. Details in
+`docs/REAL_RW_DOCKER_ACCEPTANCE.md`.
+
+Remaining work, in order: determine real-cloud overwrite and conflict
+semantics; protect partial writes and retry/resume; stabilize correct
+TLS certificate-chain trust without `insecure_skip_verify`;
+test sustained RW traffic, multi-GB files, simultaneous clients,
+network dropouts and token refresh; only THEN discuss VPS.

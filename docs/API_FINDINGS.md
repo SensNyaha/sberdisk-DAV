@@ -2,21 +2,21 @@
 
 Источник: наблюдения в предоставленных пользователем HAR и успешные проверки API непосредственно с VPS. В архив **не включены** HAR, cookie, JWT, OIDC code/state или персональные сведения.
 
-Базовый адрес: `https://apigw.sberdisk.ru`.
+Базовый адрес метаданных: `https://apigw.sberdisk.ru`. Запись содержимого файлов: `https://upload.sberdisk.ru`; скачивание: `https://download.sberdisk.ru`.
 
 | Действие | Наблюдённый HTTP-запрос | Статус знаний |
 |---|---|---|
 | Профиль | `GET /profile` | успешно проверен JWT на VPS, HTTP 200 |
 | Список файлов | `GET /files?parent=%2F&page=1&cnt=50&sort=date&direction=desc` | HTTP 200, JSON `data[]`, `meta` |
 | Квота | `GET /quote` | наблюдался HTTP 200; схема не зафиксирована |
-| Создать папку | `POST /files/create` | успешный HTTP 201 подтверждён; тело запроса/ответа ещё не получено |
+| Создать папку | `POST /files/create` | подтверждён HTTP 201; JSON `filePath`, `fileName`, `autoRename`; ответ `operationId`, `payload.message`. Реальный Docker smoke PASS |
 | Переименовать | `POST /files/rename/{id}` | HTTP 200, JSON `fileName:string`, `autoRename:boolean`; ответ `operationId`, `payload.message` |
 | Удалить | `POST /files/delete` | HTTP 200, JSON `fileIds:string[]`; ответ `operationId`, `payload.message` |
 | Переместить | `POST /files/move` | HTTP 200, JSON `files:[{fromPath:string,toPath:string}]`, `autoRename:boolean` |
 | Копировать | `POST /files/copy` | HTTP 200, та же структура JSON, что у перемещения |
-| Создать загрузочную сессию | `POST /upload/multisessions` | ранее наблюдался HTTP 200; тело запроса/ответа ещё не получено |
-| Передать файл | `POST /upload/file/{sessionId}` | успешный HTTP 200 подтверждён; MIME, multipart, чанки и ответ ещё не подтверждены |
-| Скачать | `GET /download/file/{id}` и поле `downloadUrl` | наблюдалось; проверить Range 206, редиректы и ACL |
+| Создать загрузочную сессию | `POST upload.sberdisk.ru/upload/multisessions` | HTTP 200; JSON `files[]` с `id,autoRename,category,createsFolders,filePath,fileType,size`; ответ `sessions[]` |
+| Передать файл | `POST upload.sberdisk.ru/upload/file/{sessionId}` | HTTP 200; multipart `file` (filename `blob`), `path` (каталог назначения); ответ `message` |
+| Скачать | `GET download.sberdisk.ru/download/file/{id}` и поле `downloadUrl` | HTTP 200 подтверждён; отдельный FUSE тест скачивания 32 МиБ и SHA256 PASS; Range 206 ранее проверялся |
 
 В `GET /files` наблюдались ключи `id` (number), `name`, `filePath`, `isFolder`, `bytes`, `mimeType`, `downloadUrl`, `createdAt`, `lastChangeAt` и пагинация `meta.current_page`, `last_page`, `total`, `per_page`.
 
@@ -85,3 +85,29 @@ delete ×1. Все 5 вернули HTTP 200; MIME `application/json`.
 **В этом HAR не оказалось** `POST /files/create`,
 `POST /upload/multisessions` или `POST /upload/file/{sessionId}`.
 Для настоящей RW-загрузки эти контракты ещё необходимо подтвердить.
+
+## Актуальный статус протокола записи — 31.10.2026
+
+В новом пользовательском HAR (119 сетевых записей) появились все
+необходимые для простого create-only сценария операции:
+`POST /files/create` на apigw, `POST /upload/multisessions` и
+`POST /upload/file/{sessionId}` на **отдельном** upload.sberdisk.ru,
+а также GET-скачивание на download.sberdisk.ru.
+
+Проверены фактические JSON-типы, связь запроса и сессии,
+multipart-поля, Content-Type, размер файла, путь родительского
+каталога и ответ сервера. Обезличенная схема:
+`docs/perf/sberdisk-upload-schema-redacted.json`.
+
+**Реальные cloud-операции уже выполнены**: создание папки,
+загрузка/скачивание/хеш-сверка и удаление в уникальном тестовом
+каталоге. Через настоящий Docker rclone FUSE выполнены:
+малый файл, параллельные 2×4 МиБ и 32 МиБ с отдельной
+загрузкой обратно и побайтовой проверкой; OOM=0. Подробности:
+`docs/REAL_RW_DOCKER_ACCEPTANCE.md`.
+
+Всё это реализовано только в экспериментальном sandbox backend.
+Обычный продовый `sberdisk` остаётся строго read-only. Не готовы:
+перезапись существующего файла, resumable/chunk uploads при сбоях,
+сертификация TLS цепочек, стабильность длительных операций.
+Перенос на VPS пока запрещён.

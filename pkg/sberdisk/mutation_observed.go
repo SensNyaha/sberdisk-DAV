@@ -146,16 +146,25 @@ func isOfflineMutationEndpoint(raw string) bool {
 // endpoint AND an explicit environment-independent test opt-in.
 // It sends one POST only; mutations are never retried on ambiguity.
 func (c *Client) ExecuteObservedMutationOffline(ctx context.Context, mutation ObservedMutation, allowOfflineTest bool) (MutationReceipt, error) {
+	if mutation.Route.SuccessStatus != http.StatusOK {
+		return MutationReceipt{}, ErrWriteContractUnverified
+	}
+	return c.executeObservedJSONOffline(ctx, mutation, allowOfflineTest)
+}
+
+func (c *Client) executeObservedJSONOffline(ctx context.Context, mutation ObservedMutation, allowOfflineTest bool) (MutationReceipt, error) {
 	if !allowOfflineTest || !isOfflineMutationEndpoint(c.endpoint) {
 		return MutationReceipt{}, ErrWriteContractUnverified
 	}
 	validRoute := mutation.Route
-	if validRoute.Method != http.MethodPost || validRoute.SuccessStatus != http.StatusOK ||
+	if validRoute.Method != http.MethodPost ||
+		(validRoute.SuccessStatus != http.StatusOK && validRoute.SuccessStatus != http.StatusCreated) ||
 		!strings.HasPrefix(validRoute.Path, "/files/") ||
 		len(mutation.Body) == 0 || len(mutation.Body) > 1<<20 {
 		return MutationReceipt{}, ErrWriteContractUnverified
 	}
 	switch {
+	case validRoute.Path == "/files/create" && validRoute.SuccessStatus == http.StatusCreated:
 	case validRoute.Path == "/files/delete",
 		validRoute.Path == "/files/move",
 		validRoute.Path == "/files/copy":

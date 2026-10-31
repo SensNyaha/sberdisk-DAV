@@ -1,0 +1,326 @@
+package sberdisk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/textproto"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_mock20261031"
+	var mu sync.Mutex
+	objects := map[string]Entry{}
+	payloads := map[string][]byte{}
+	nextID := int64(200)
+	posts := 0
+	content := bytes.Repeat([]byte{0, 1, 2, 3, 99, 100}, 4000)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "GET" && r.URL.Path == "/files" {
+			parent := r.URL.Query().Get("parent")
+			listed := []Entry{}
+			for full, e := range objects {
+				if path.Dir(full) == parent {
+					listed = append(listed, e)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": listed, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(listed)}})
+			return
+		}
+		if r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/") {
+			id := strings.TrimPrefix(r.URL.Path, "/download/file/")
+			for p, entry := range objects {
+				if strconv.FormatInt(entry.ID, 10) == id {
+					_, _ = w.Write(payloads[p])
+					return
+				}
+			}
+			w.WriteHeader(404)
+			return
+		}
+		if r.Method != "POST" {
+			w.WriteHeader(404)
+			return
+		}
+		posts++
+		switch r.URL.Path {
+		case "/files/create":
+			var b struct {
+				FileName, FilePath string
+				AutoRename         bool
+			}
+			if e := json.NewDecoder(r.Body).Decode(&b); e != nil {
+				t.Error(e)
+			}
+			destination := path.Join(b.FilePath, b.FileName)
+			if b.AutoRename || (destination != root && !strings.HasPrefix(destination, root+"/")) {
+				t.Error("unexpected create outside sandbox")
+			}
+			if _, exists := objects[destination]; exists {
+				t.Error("duplicate create")
+			}
+			nextID++
+			objects[destination] = Entry{ID: nextID, Name: b.FileName, FilePath: b.FilePath, IsFolder: true}
+			w.WriteHeader(201)
+			fmt.Fprint(w, `{"operationId":"create-fixture","payload":{"message":"ok"}}`)
+		case "/upload/multisessions":
+			var b struct{ Files []UploadFileSpec }
+			if e := json.NewDecoder(r.Body).Decode(&b); e != nil || len(b.Files) != 1 {
+				t.Error("invalid session request")
+				w.WriteHeader(400)
+				return
+			}
+			item := b.Files[0]
+			if !strings.HasPrefix(item.FilePath, root+"/") || item.ID != 2 || !item.AutoRename || !item.CreatesFolders {
+				t.Error("invalid upload sandbox or flags")
+			}
+			fmt.Fprintf(w, `{"sessions":[{"id":2,"sessionId":"session-fixture","size":%d,"filePath":%q,"fileId":"501"}]}`, item.Size, item.FilePath)
+		case "/upload/file/session-fixture":
+			if r.ContentLength <= int64(len(content)) || len(r.TransferEncoding) != 0 {
+				t.Errorf("multipart must have exact Content-Length and no chunked Transfer-Encoding: length=%d encoding=%v", r.ContentLength, r.TransferEncoding)
+			}
+			mt, params, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if e != nil || mt != "multipart/form-data" {
+				t.Error("invalid upload mime")
+				w.WriteHeader(400)
+				return
+			}
+			mr := multipart.NewReader(r.Body, params["boundary"])
+			part, e := mr.NextPart()
+			if e != nil || part.FormName() != "file" || part.FileName() != "blob" {
+				t.Error("invalid upload file part")
+				w.WriteHeader(400)
+				return
+			}
+			data, e := io.ReadAll(part)
+			if e != nil {
+				t.Error(e)
+			}
+			dir, e := mr.NextPart()
+			if e != nil || dir.FormName() != "path" {
+				t.Error("missing upload dir")
+				w.WriteHeader(400)
+				return
+			}
+			folderBytes, e := io.ReadAll(dir)
+			if e != nil {
+				t.Error(e)
+			}
+			folder := string(folderBytes)
+			if folder != root+"/sub" {
+				t.Error("wrong upload parent")
+			}
+			filename := "test.bin"
+			target := path.Join(folder, filename)
+			objects[target] = Entry{ID: 501, Name: filename, FilePath: folder, IsFolder: false, Bytes: int64(len(data))}
+			payloads[target] = data
+			fmt.Fprint(w, `{"message":"upload success"}`)
+		case "/files/delete":
+			var b struct {
+				FileIDs []string `json:"fileIds"`
+			}
+			if e := json.NewDecoder(r.Body).Decode(&b); e != nil {
+				t.Error(e)
+			}
+			if len(b.FileIDs) != 1 {
+				t.Error("unexpected deletion batch")
+				w.WriteHeader(400)
+				return
+			}
+			found := false
+			for full, e := range objects {
+				if strconv.FormatInt(e.ID, 10) == b.FileIDs[0] {
+					delete(objects, full)
+					delete(payloads, full)
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Error("deletion ID not found")
+			}
+			fmt.Fprint(w, `{"operationId":"delete-fixture","payload":{"message":"ok"}}`)
+		default:
+			t.Errorf("unexpected request to %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	client, _ := New(fakeSource{c: Credentials{Authorization: "jwt-fixture"}})
+	client.endpoint = server.URL
+	client.uploadEndpoint = server.URL
+	writer := &SandboxWriter{c: client, root: root, offlineTest: true}
+	writer.uploadSerial.Store(1) // browser HAR showed client id=2; this must not be hardcoded to 1
+	ctx := context.Background()
+	if _, err := writer.Mkdir(ctx, "/unrelated/sub"); err == nil {
+		t.Fatal("allowed mkdir outside sandbox")
+	}
+	if _, err := writer.Upload(ctx, "/unrelated/file", "application/octet-stream", int64(len(content)), bytes.NewReader(content)); err == nil {
+		t.Fatal("allowed upload outside sandbox")
+	}
+	if err := writer.Remove(ctx, "/unrelated/file"); err == nil {
+		t.Fatal("allowed deletion outside sandbox")
+	}
+	if _, err := writer.CreateSandboxRoot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Mkdir(ctx, root+"/sub"); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := writer.Upload(ctx, root+"/sub/test.bin", "application/octet-stream", int64(len(content)), bytes.NewReader(content))
+	if err != nil || entry.Bytes != int64(len(content)) {
+		t.Fatalf("upload: %+v %v", entry, err)
+	}
+	download, err := client.Download(ctx, entry.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(download.Body)
+	download.Body.Close()
+	if err != nil || !bytes.Equal(got, content) {
+		t.Fatal("binary data mismatch after download")
+	}
+	if _, err := writer.Upload(ctx, root+"/sub/test.bin", "application/octet-stream", int64(len(content)), bytes.NewReader(content)); err == nil {
+		t.Fatal("overwrote existing object despite create-only policy")
+	}
+	if err := writer.Remove(ctx, root+"/sub"); err == nil {
+		t.Fatal("removed nonempty folder")
+	}
+	if err := writer.Remove(ctx, root+"/sub/test.bin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Remove(ctx, root+"/sub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Remove(ctx, root); err == nil {
+		t.Fatal("deleted test root")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if posts != 6 {
+		t.Fatalf("expected 6 isolated write POSTs, got %d", posts)
+	}
+	if len(objects) != 1 {
+		t.Fatalf("unexpected final object count %d", len(objects))
+	}
+}
+
+func TestSandboxRootStrictValidation(t *testing.T) {
+	for _, p := range []string{"/", "/personal", "/x/_go_sberdisk_rwtest_12345678", "/_go_sberdisk_rwtest_x", "/_go_sberdisk_rwtest_!12345678", "/_go_sberdisk_rwtest_12345678/child"} {
+		if validateSandboxRoot(p) == nil {
+			t.Errorf("unsafe sandbox accepted %q", p)
+		}
+	}
+	if err := validateSandboxRoot("/_go_sberdisk_rwtest_abc12345"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMultipartOverheadMatchesWireBytesAndLargeHAR(t *testing.T) {
+	for _, tc := range []struct {
+		size   int64
+		parent string
+	}{
+		{0, "/_go_sberdisk_rwtest_abc12345"},
+		{3, "/_go_sberdisk_rwtest_abc12345/sub"},
+		{469287776, "/_go_sberdisk_rwtest_abc12345"},
+	} {
+		var out bytes.Buffer
+		m := multipart.NewWriter(&out)
+		mimeType := "application/octet-stream"
+		parent := tc.parent
+		overhead, err := calculateMultipartOverhead(m.Boundary(), mimeType, parent)
+		if err != nil || overhead <= 0 {
+			t.Fatalf("overhead calculation: %v %d", err, overhead)
+		}
+		if overhead+tc.size <= tc.size {
+			t.Fatal("multipart Content-Length overflow")
+		}
+		h := make(textproto.MIMEHeader)
+		h.Set("Content-Disposition", `form-data; name="file"; filename="blob"`)
+		h.Set("Content-Type", mimeType)
+		part, err := m.CreatePart(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// For large HAR fixture we verify length analytically:
+		// no >400MiB byte allocation and no network transfer.
+		testPayloadSize := tc.size
+		if testPayloadSize > 3 {
+			testPayloadSize = 3
+		}
+		if _, err := io.CopyN(part, strings.NewReader("abc"), testPayloadSize); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.WriteField("path", parent); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if int64(out.Len()) != overhead+testPayloadSize {
+			t.Fatalf("wire multipart overhead mismatch for size %d: want=%d got=%d", tc.size, overhead+testPayloadSize, out.Len())
+		}
+	}
+}
+
+func TestSandboxWriterRejectsServerAutoRenameWithoutTransferringBytes(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_mock20261031"
+	const requested = root + "/sub/probe.bin"
+	var chunks atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/files":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/upload/multisessions":
+			var body struct {
+				Files []UploadFileSpec `json:"files"`
+			}
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil || len(body.Files) != 1 {
+				t.Errorf("invalid upload request: %v", err)
+				w.WriteHeader(400)
+				return
+			}
+			item := body.Files[0]
+			fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":"valid-fixture","size":%d,"filePath":%q,"fileId":"123"}]}`,
+				item.ID, item.Size, root+"/sub/probe (1).bin")
+		case req.Method == http.MethodPost && strings.HasPrefix(req.URL.Path, "/upload/file/"):
+			chunks.Add(1)
+			w.WriteHeader(200)
+		default:
+			t.Errorf("unexpected method/path %s %s", req.Method, req.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	client, err := New(fakeSource{c: Credentials{Authorization: "test-only"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.endpoint = server.URL
+	client.uploadEndpoint = server.URL
+	writer := &SandboxWriter{c: client, root: root, offlineTest: true}
+	_, err = writer.Upload(context.Background(), requested, "application/octet-stream", 4, strings.NewReader("test"))
+	if err == nil || !strings.Contains(err.Error(), "sameName=false") {
+		t.Fatalf("server-side rename must fail closed: %v", err)
+	}
+	if chunks.Load() != 0 {
+		t.Fatal("multipart upload was sent despite filePath mismatch")
+	}
+}
