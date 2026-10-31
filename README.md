@@ -453,3 +453,15 @@ upload-сессии: HTTP 409 при `POST /upload/multisessions` не
 матрица 14 HTTP-статусов и старые маркеры после имитации
 перезапуска SDK: без дополнительных GET/POST.
 Документ: `docs/RW_V20_UNKNOWN_SESSION_CONFLICT_FAIL_CLOSED.md`.
+
+### v21 — локальные метрики и сигналы для журнала карантина
+
+Новый SDK API `InspectSandboxQuarantineHealth` и CLI
+`integrations/rclone/cmd/sberdisk-rwhealth` выводят сводные
+JSON/Prometheus-метрики: число ожидающих загрузок, известный
+объём, отсутствие SHA-256, старые/устаревшие маркеры и сигнал
+для ручной проверки. Утилита не читает JWT и не обращается к
+СберДиску. Превышение возраста — **не признак истечения сессии**.
+Контроль на реальном сохранённом 1-МиБ FUSE-журнале v22 прошёл
+в контейнере с `--network none` и read-only volume.
+Документ: `docs/RW_V21_QUARANTINE_HEALTH_METRICS.md`.

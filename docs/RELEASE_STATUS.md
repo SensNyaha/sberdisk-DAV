@@ -333,3 +333,13 @@ basis. 14 offline status-matrix cases, cross-instance journal
 restart rejection, and non-expiration of aged markers passed.
 No provider session cancellation/expiry contract is asserted.
 See `docs/RW_V20_UNKNOWN_SESSION_CONFLICT_FAIL_CLOSED.md`.
+
+### 2026-10-31 — v21 local quarantine monitoring PASS
+
+SDK and CLI now expose safe, aggregate-only quarantine inventory
+for operator alerting and Prometheus scraping, with neither
+tokens nor network access. The read-only audit of the retained
+v22 Linux FUSE 409 test journal found one pending 1 MiB upload,
+missing source digest and an active review alert. No quarantine
+marker was removed or retried. Review-age is not provider expiry.
+See `docs/RW_V21_QUARANTINE_HEALTH_METRICS.md`.

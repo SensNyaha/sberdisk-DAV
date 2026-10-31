@@ -421,3 +421,15 @@
   2026: age is not upload-session expiration evidence.
 - Existing confirmed-success upload completion still releases
   its marker; production read-only backend untouched.
+
+## 2026-10-31 — v21 (read-only quarantine health and Prometheus metrics)
+
+- Added aggregate local journal health inventory: pending entries,
+  known queued bytes, legacy v1, missing source hashes, future/old
+  timestamps and manual alert status.
+- Added `sberdisk-rwhealth` standalone JSON/Prometheus command
+  with optional nonzero exit on alert. No tokens or network access.
+- Tests fail closed on corrupted marker and verify old/future clock
+  conditions; no marker deletion or session-retry features.
+- Audited actual retained v22 FUSE 409 journal via read-only Docker
+  volume, confirming pendingTotal=1 and bytesKnown=1048576.
