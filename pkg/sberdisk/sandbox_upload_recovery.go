@@ -1,0 +1,113 @@
+package sberdisk
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+)
+
+// UploadVerificationStatus is a READ-ONLY observation. No status allows
+// automatic retry, server session cancellation, or quarantine clearing.
+type UploadVerificationStatus string
+
+const (
+	UploadVerificationNotVisible    UploadVerificationStatus = "not_visible"
+	UploadVerificationWrongMetadata UploadVerificationStatus = "metadata_mismatch"
+	UploadVerificationNoLocalDigest UploadVerificationStatus = "source_checksum_unavailable"
+	UploadVerificationMismatch      UploadVerificationStatus = "content_mismatch"
+	UploadVerificationMatch         UploadVerificationStatus = "content_sha256_verified"
+)
+
+// UploadVerification holds only non-secret diagnostics for an operator.
+// The raw cloud path is deliberately absent.
+type UploadVerification struct {
+	Status           UploadVerificationStatus `json:"status"`
+	ExpectedSize     int64                    `json:"expectedSize"`
+	SourceSHA256     string                   `json:"sourceSha256,omitempty"`
+	DownloadedSHA256 string                   `json:"downloadedSha256,omitempty"`
+}
+
+// InspectUncertainUploadVerified performs GET/list and (when a complete
+// source digest is available) one bounded, independent cloud download.
+// It never creates sessions, retries POST, modifies objects, or clears
+// the journal marker. Legacy v11 entries have no size/hash and cannot
+// be automatically content-verified.
+func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full string) (UploadVerification, error) {
+	if !w.scope(full) || full == w.root || w.journal == nil {
+		return UploadVerification{}, ErrWriteContractUnverified
+	}
+	record, err := w.journal.info(full)
+	if err != nil {
+		return UploadVerification{}, err
+	}
+	result := UploadVerification{
+		Status:       UploadVerificationNoLocalDigest,
+		ExpectedSize: record.ExpectedSize,
+		SourceSHA256: record.SourceSHA256,
+	}
+	// The size is unknown for old v11 records. They still remain blocked.
+	if record.ExpectedSize < 0 || record.ExpectedSize > SandboxMaxUploadBytes {
+		return result, nil
+	}
+	obj, err := w.c.Find(ctx, full)
+	if IsStatus(err, http.StatusNotFound) {
+		result.Status = UploadVerificationNotVisible
+		return result, nil
+	}
+	if err != nil {
+		return UploadVerification{}, err
+	}
+	if obj.IsFolder || obj.ID <= 0 || obj.Bytes != record.ExpectedSize ||
+		(obj.FilePath != "" && obj.FilePath != full) {
+		result.Status = UploadVerificationWrongMetadata
+		return result, nil
+	}
+	if record.SourceSHA256 == "" {
+		// A dropped source stream cannot be hashed retrospectively.
+		return result, nil
+	}
+	response, err := w.downloadForReadback(ctx, full, obj)
+	if err != nil {
+		return UploadVerification{}, err
+	}
+	defer response.Body.Close()
+	// Never allow unbounded download or memory allocation; the hash is
+	// calculated streaming with at most 100,000,001 bytes read.
+	hash := sha256.New()
+	n, err := io.Copy(hash, io.LimitReader(response.Body, record.ExpectedSize+1))
+	if err != nil {
+		return UploadVerification{}, fmt.Errorf("read-only recovery download failed: %w", err)
+	}
+	result.DownloadedSHA256 = hex.EncodeToString(hash.Sum(nil))
+	if n != record.ExpectedSize || result.DownloadedSHA256 != record.SourceSHA256 {
+		result.Status = UploadVerificationMismatch
+		return result, nil
+	}
+	result.Status = UploadVerificationMatch
+	return result, nil
+}
+
+func (w *SandboxWriter) downloadForReadback(ctx context.Context, full string, obj Entry) (DownloadResponse, error) {
+	if obj.DownloadURL == "" {
+		return w.c.Download(ctx, obj.ID, 0)
+	}
+	resp, err := w.c.DownloadURL(ctx, obj.DownloadURL, 0)
+	if !IsStatus(err, http.StatusUnauthorized) && !IsStatus(err, http.StatusForbidden) {
+		return resp, err
+	}
+	// Signed download links can expire. Refresh metadata once; never
+	// accept a changed object ID and never POST to obtain another URL.
+	fresh, getErr := w.c.Find(ctx, full)
+	if getErr != nil {
+		return DownloadResponse{}, getErr
+	}
+	if fresh.ID != obj.ID || fresh.IsFolder || fresh.Bytes != obj.Bytes || fresh.DownloadURL == "" ||
+		(fresh.FilePath != "" && fresh.FilePath != full) {
+		return DownloadResponse{}, errors.New("cloud object changed while verifying")
+	}
+	return w.c.DownloadURL(ctx, fresh.DownloadURL, 0)
+}

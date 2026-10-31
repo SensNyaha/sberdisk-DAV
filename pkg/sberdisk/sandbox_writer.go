@@ -2,6 +2,8 @@ package sberdisk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -388,7 +390,7 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	// request. A process crash is then fail-closed on the next launch.
 	journalRelease := false
 	if w.journal != nil {
-		if err := w.journal.acquire(full); err != nil {
+		if err := w.journal.acquire(full, size); err != nil {
 			return Entry{}, err
 		}
 		journalRelease = true // safe to undo until the first mutating POST
@@ -503,14 +505,19 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, errors.New("cannot calculate multipart Content-Length")
 	}
 	bodyLength := size + overhead
-	done := make(chan error, 1)
+	type streamOutcome struct {
+		err    error
+		digest string
+	}
+	done := make(chan streamOutcome, 1)
 	go func() {
+		h := sha256.New()
 		header := make(textproto.MIMEHeader)
 		header.Set("Content-Disposition", `form-data; name="file"; filename="blob"`)
 		header.Set("Content-Type", mimeType)
 		part, e := multi.CreatePart(header)
 		if e == nil {
-			_, e = io.CopyN(part, source, size)
+			_, e = io.CopyN(part, io.TeeReader(source, h), size)
 		}
 		if e == nil {
 			e = multi.WriteField("path", parent)
@@ -519,12 +526,23 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 			e = multi.Close()
 		}
 		pipeW.CloseWithError(e)
-		done <- e
+		outcome := streamOutcome{err: e}
+		if e == nil {
+			outcome.digest = hex.EncodeToString(h.Sum(nil))
+		}
+		done <- outcome
 	}()
 	response, err := w.send(ctx, w.c.uploadEndpoint, "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
 		pipeR.CloseWithError(err)
-		<-done
+		stream := <-done
+		// A fully consumed local source is useful for future read-only
+		// comparison even when the HTTP response was lost.
+		if stream.digest != "" && w.journal != nil {
+			if digestErr := w.journal.setSourceChecksum(full, stream.digest); digestErr != nil {
+				return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, errors.New("cannot persist upload source checksum"))
+			}
+		}
 		if ctx.Err() != nil {
 			return Entry{}, ctx.Err()
 		}
@@ -533,8 +551,14 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, errors.New("multipart transport failure; server outcome not confirmed")
 	}
 	defer response.Body.Close()
-	if e := <-done; e != nil {
-		return Entry{}, fmt.Errorf("upload file body: %w", e)
+	stream := <-done
+	if stream.digest != "" && w.journal != nil {
+		if err := w.journal.setSourceChecksum(full, stream.digest); err != nil {
+			return Entry{}, errors.New("cannot persist upload source checksum")
+		}
+	}
+	if stream.err != nil {
+		return Entry{}, fmt.Errorf("upload file body: %w", stream.err)
 	}
 	if response.StatusCode != http.StatusOK {
 		return Entry{}, &APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}

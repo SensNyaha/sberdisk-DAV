@@ -198,3 +198,17 @@ sandbox writer. Strict 100 MB test limit, no overwrites, autoRename=false
 and production read-only mount remain unchanged. Offline mock tests
 only; provider session expiry/status and true crash recovery acceptance
 are still outstanding. See `docs/RW_DURABLE_UPLOAD_JOURNAL_V11.md`.
+
+### 2026-10-31 — experimental v12 read-only recovery diagnostics
+
+Journal v2 records expected size, creation UTC time and the complete
+source stream's SHA-256, when available; no user path or session token.
+The new read-only verification API uses cloud metadata and bounded
+independent download to confirm exact SHA-256, but never changes a
+pending marker or retries POST. Legacy v11 records remain quarantined.
+The `sberdisk-rwinspect` CLI lists entries offline and optionally runs
+an explicit GET check with a 4 MiB default download cap. Local Go
+race-tested mock acceptance only, no live cloud checks for v12,
+no changes to production RO mount or VPS. Further blocker:
+provider-side session expiry/abort behavior and real FUSE restart
+not yet verified. See `docs/RW_RECOVERY_READONLY_V12.md`.

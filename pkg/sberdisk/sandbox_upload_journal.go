@@ -3,17 +3,27 @@ package sberdisk
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"time"
 )
 
-// sandboxUploadJournal is an optional, fail-closed on-disk write-ahead
-// quarantine. Each hashed pathname has an O_EXCL marker, shared across
-// SDK instances and processes using the same persistent directory.
-// No cloud path, session identifier or credentials are written to disk.
+// PendingUploadInfo is safe for diagnostic output: it contains NO raw
+// cloud pathname, bearer token, signed URL or upload session ID.
+type PendingUploadInfo struct {
+	Version      int       `json:"version"`
+	PathDigest   string    `json:"pathDigest"`
+	ExpectedSize int64     `json:"expectedSize"`           // -1 for legacy v11 markers
+	SourceSHA256 string    `json:"sourceSha256,omitempty"` // only after a complete source read
+	CreatedAt    time.Time `json:"createdAt,omitempty"`
+}
+
 type sandboxUploadJournal struct {
 	dir  string
 	root string
@@ -36,15 +46,18 @@ func openSandboxUploadJournal(root, dir string) (*sandboxUploadJournal, error) {
 	return &sandboxUploadJournal{dir: dir, root: root}, nil
 }
 
-func (j *sandboxUploadJournal) marker(full string) string {
+func (j *sandboxUploadJournal) digest(full string) string {
 	sum := sha256.Sum256([]byte("sberdisk-sandbox-upload-v1\x00" + j.root + "\x00" + full))
-	return filepath.Join(j.dir, hex.EncodeToString(sum[:])+".pending")
+	return hex.EncodeToString(sum[:])
+}
+
+func (j *sandboxUploadJournal) marker(full string) string {
+	return filepath.Join(j.dir, j.digest(full)+".pending")
 }
 
 func (j *sandboxUploadJournal) syncDirectory() error {
 	if runtime.GOOS == "windows" {
-		// Go/Windows cannot fsync a directory handle. Linux is the
-		// supported FUSE target; Windows has weaker crash guarantees.
+		// Linux is the supported crash-durable FUSE target.
 		return nil
 	}
 	d, err := os.Open(j.dir)
@@ -55,9 +68,20 @@ func (j *sandboxUploadJournal) syncDirectory() error {
 	return d.Sync()
 }
 
-// acquire MUST precede any cloud mutation. A crash after writing this
-// marker conservatively blocks the pathname even if no request was sent.
-func (j *sandboxUploadJournal) acquire(full string) error {
+// acquire writes and fsyncs a privacy-preserving marker BEFORE the session
+// POST. O_EXCL also prevents concurrent writers from claiming the same path.
+// Optional size allows legacy in-package tests using acquire(full).
+func (j *sandboxUploadJournal) acquire(full string, sizes ...int64) error {
+	if len(sizes) > 1 {
+		return errors.New("invalid pending upload size arguments")
+	}
+	size := int64(-1)
+	if len(sizes) == 1 {
+		size = sizes[0]
+	}
+	if size < -1 || size > SandboxMaxUploadBytes {
+		return ErrSandboxUploadTooLarge
+	}
 	f, err := os.OpenFile(j.marker(full), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, os.ErrExist) {
 		return ErrSandboxUploadOutcomeUncertain
@@ -65,13 +89,24 @@ func (j *sandboxUploadJournal) acquire(full string) error {
 	if err != nil {
 		return fmt.Errorf("sandbox upload journal acquire failed: %w", err)
 	}
-	_, writeErr := f.Write([]byte("sberdisk-sandbox-pending-v1\n"))
+	record := PendingUploadInfo{
+		Version: 2, PathDigest: j.digest(full), ExpectedSize: size,
+		CreatedAt: time.Now().UTC(),
+	}
+	body, marshalErr := json.Marshal(record)
+	var writeErr error
+	if marshalErr == nil {
+		_, writeErr = f.Write(append(body, '\n'))
+	}
+	if marshalErr != nil || writeErr != nil {
+		writeErr = errors.Join(marshalErr, writeErr)
+	}
 	if writeErr == nil {
 		writeErr = f.Sync()
 	}
 	closeErr := f.Close()
 	if writeErr != nil || closeErr != nil {
-		// Leave the marker in place: a subsequent call must fail closed.
+		// Fail closed: the marker may be partially written; never delete it.
 		return errors.Join(errors.New("sandbox upload journal durability failed"), writeErr, closeErr)
 	}
 	if err := j.syncDirectory(); err != nil {
@@ -80,8 +115,80 @@ func (j *sandboxUploadJournal) acquire(full string) error {
 	return nil
 }
 
-// hasAnyPending prevents deletion of a containing folder while a session
-// may still refer to a hidden/pending child. Keep one journal per sandbox.
+func validPendingDigest(digest string) bool {
+	if len(digest) != sha256.Size*2 {
+		return false
+	}
+	for _, c := range digest {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadInfo, error) {
+	result := PendingUploadInfo{PathDigest: digest, ExpectedSize: -1}
+	f, err := os.Open(marker)
+	if err != nil {
+		return result, err
+	}
+	defer f.Close()
+	// Bound the untrusted local marker before allocating bytes.
+	body, err := io.ReadAll(io.LimitReader(f, 2049))
+	if err != nil {
+		return result, err
+	}
+	// Backward-compatibility: v11 markers have no recorded size or hash.
+	if string(body) == "sberdisk-sandbox-pending-v1\n" {
+		result.Version = 1
+		return result, nil
+	}
+	if len(body) > 2048 || len(body) == 0 {
+		return result, errors.New("invalid journal marker length; quarantine retained")
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return PendingUploadInfo{}, errors.New("invalid journal marker; quarantine retained")
+	}
+	if result.Version != 2 || result.PathDigest != digest || result.ExpectedSize < -1 ||
+		result.ExpectedSize > SandboxMaxUploadBytes ||
+		(result.SourceSHA256 != "" && !validPendingDigest(result.SourceSHA256)) {
+		return PendingUploadInfo{}, errors.New("invalid journal metadata; quarantine retained")
+	}
+	return result, nil
+}
+
+// info returns the expected metadata for one path if its marker exists.
+// A missing entry is NOT proof that a remote upload session is absent.
+func (j *sandboxUploadJournal) info(full string) (PendingUploadInfo, error) {
+	return j.readMarker(j.marker(full), j.digest(full))
+}
+
+// list is a local operation only: it never calls the cloud.
+func (j *sandboxUploadJournal) list() ([]PendingUploadInfo, error) {
+	entries, err := os.ReadDir(j.dir)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox journal scan failed: %w", err)
+	}
+	result := make([]PendingUploadInfo, 0)
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".pending") {
+			continue
+		}
+		digest := strings.TrimSuffix(name, ".pending")
+		if !validPendingDigest(digest) || !entry.Type().IsRegular() {
+			return nil, errors.New("invalid pending marker type or name; quarantine retained")
+		}
+		info, err := j.readMarker(filepath.Join(j.dir, name), digest)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, info)
+	}
+	return result, nil
+}
+
 func (j *sandboxUploadJournal) hasAnyPending() (bool, error) {
 	entries, err := os.ReadDir(j.dir)
 	if err != nil {
@@ -106,9 +213,49 @@ func (j *sandboxUploadJournal) contains(full string) (bool, error) {
 	return false, fmt.Errorf("sandbox upload journal inspection failed: %w", err)
 }
 
-// release is allowed ONLY after a verified success or prior to the
-// first mutating POST (or a definitive, pre-session HTTP conflict).
-// Uncertain outcomes deliberately retain the persistent marker.
+// setSourceChecksum atomically updates metadata. If interrupted, the old
+// marker survives and still blocks any retry. This never clears quarantine.
+func (j *sandboxUploadJournal) setSourceChecksum(full, digest string) error {
+	if !validPendingDigest(digest) {
+		return errors.New("invalid source SHA-256")
+	}
+	info, err := j.info(full)
+	if err != nil {
+		return err
+	}
+	if info.Version != 2 {
+		return errors.New("cannot update legacy journal entry")
+	}
+	info.SourceSHA256 = digest
+	body, err := json.Marshal(info)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(j.dir, ".pending-update-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		return err
+	}
+	_, writeErr := tmp.Write(append(body, '\n'))
+	if writeErr == nil {
+		writeErr = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if writeErr != nil || closeErr != nil {
+		return errors.Join(writeErr, closeErr)
+	}
+	if err := os.Rename(tmp.Name(), j.marker(full)); err != nil {
+		return err
+	}
+	return j.syncDirectory()
+}
+
+// A marker is removed ONLY on confirmed success or a definitive pre-session
+// conflict. Never automatically clear it during reconciliation.
 func (j *sandboxUploadJournal) release(full string) error {
 	if err := os.Remove(j.marker(full)); err != nil {
 		return fmt.Errorf("sandbox upload journal release failed: %w", err)
@@ -119,11 +266,6 @@ func (j *sandboxUploadJournal) release(full string) error {
 	return nil
 }
 
-// NewSandboxWriterWithJournal enables crash-persistent, cross-process
-// pathname reservations in a pre-created, private, PERSISTENT directory.
-// Every instance writing the same sandbox root must share this directory.
-// An absent or inaccessible journal MUST prevent uploads, not fall back
-// to the in-memory-only writer.
 func NewSandboxWriterWithJournal(c *Client, root, journalDir string) (*SandboxWriter, error) {
 	w, err := NewSandboxWriter(c, root)
 	if err != nil {
@@ -135,4 +277,33 @@ func NewSandboxWriterWithJournal(c *Client, root, journalDir string) (*SandboxWr
 	}
 	w.journal = j
 	return w, nil
+}
+
+// ListSandboxPendingUploads only scans private local journal markers.
+// No credentials or cloud network access are needed.
+func ListSandboxPendingUploads(root, journalDir string) ([]PendingUploadInfo, error) {
+	if err := validateSandboxRoot(root); err != nil {
+		return nil, err
+	}
+	j, err := openSandboxUploadJournal(root, journalDir)
+	if err != nil {
+		return nil, err
+	}
+	return j.list()
+}
+
+// ReadSandboxPendingUpload resolves one operator-provided full path to its
+// digest marker. It never stores or prints that path.
+func ReadSandboxPendingUpload(root, journalDir, full string) (PendingUploadInfo, error) {
+	if err := validateSandboxRoot(root); err != nil {
+		return PendingUploadInfo{}, err
+	}
+	if !validCloudPath(full, false) || (full != root && !strings.HasPrefix(full, root+"/")) || full == root {
+		return PendingUploadInfo{}, ErrWriteContractUnverified
+	}
+	j, err := openSandboxUploadJournal(root, journalDir)
+	if err != nil {
+		return PendingUploadInfo{}, err
+	}
+	return j.info(full)
 }

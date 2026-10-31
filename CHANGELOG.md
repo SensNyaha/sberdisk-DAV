@@ -285,3 +285,18 @@
 - Still **NOT** an exactly-once upload guarantee; no resumable
   sessions or safe overwrite semantics. Documentation:
   `docs/RW_DURABLE_UPLOAD_JOURNAL_V11.md`.
+
+## 2026-10-31 — v12 read-only upload recovery
+
+- Extended fsynced write-ahead markers with size, UTC timestamp and
+  optional source SHA-256, never storing raw cloud paths or secrets.
+- Added atomic checksum persistence after the complete streaming source
+  was consumed; preserved old v11 markers and fail-closed corrupt files.
+- Added read-only bounded cloud readback verification by exact size
+  and SHA-256, with explicit statuses for mismatches and missing digest.
+- Added `sberdisk-rwinspect` offline journal inventory and opt-in
+  cloud GET verification (default 4 MiB maximum downloaded).
+- Verified HTTP 503 / restart / no repeated POST, corrupted journal,
+  legacy markers, changed or truncated cloud bytes with local mock.
+- No automatic retry, session cancellation, marker clearing or
+  overwrites. No cloud writes or VPS deployment in v12.
