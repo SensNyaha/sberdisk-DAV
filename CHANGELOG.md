@@ -344,3 +344,18 @@
   not to claim guaranteed host power-loss durability.
 - No live cloud write, real FUSE writeback replay, VPS modification
   or read-only production mount change.
+
+## 2026-10-31 — experimental RW v16 (real rclone VFS cache replay offline)
+
+- Added actual rclone v1.75.2 VFS cached-writeback acceptance
+  using its `vfs` package and `CacheModeWrites`, not inert placeholders.
+- Prepare container writes 1 MiB through VFS handle, checks it is not
+  yet in the mock backend, and exits without `VFS.Shutdown()`.
+- New Docker container reuses the real rclone disk cache volume,
+  automatically replays the queued file into the isolated mock
+  backing store and verifies exact size and SHA-256 independently.
+- Added a no-network PowerShell Docker script with unique named
+  volumes, 2-vCPU/2-GiB limits and explicit offline gates.
+- No FUSE kernel mount, cloud POST, JWT, production RO mount change
+  or VPS deployment. SDK journal + actual VFS replay integrated
+  with one mock SberDisk API remains to be validated.

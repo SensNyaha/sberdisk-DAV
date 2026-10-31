@@ -261,3 +261,16 @@ SberDisk upload test or proof of host power-loss durability. RW FUSE
 remount remains blocked/unverified; no provider-side session
 expiry contract or safe overwrite. Production RO mount unchanged,
 VPS untouched. See `docs/RW_V15_CONTAINER_RECREATION_ACCEPTANCE.md`.
+
+### 2026-10-31 — v16 native VFS writeback restart PASS (offline)
+
+The actual rclone v1.75.2 `vfs` implementation persisted a dirty
+1 MiB write in its disk data+metadata cache; after process termination
+without VFS.Shutdown and deletion of the first container, a second
+isolated container restarted the VFS and replayed the queued write
+to the offline mock backend. Independent SHA-256 comparison matched.
+Two fresh Docker named volumes were used; containers had no network
+or real credentials. This is a stronger acceptance test than v15's
+inert cache placeholder but is NOT a FUSE kernel or SberDisk API
+write/recovery integration. The read-only cloud mount and VPS stay
+untouched. See `docs/RW_V16_NATIVE_VFS_CACHE_RECOVERY.md`.

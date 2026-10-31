@@ -377,3 +377,17 @@ read-only `lsf` настоящей тестовой папки. Новое RW FU
 Сценарий доступен в `scripts/test_v15_docker_recreate.ps1`,
 отчёт — `docs/RW_V15_CONTAINER_RECREATION_ACCEPTANCE.md`.
 Это не тест реального rclone FUSE или облачного восстановления.
+
+### v16 — подтверждён replay настоящего rclone VFS writeback
+
+Две новые офлайн-команды/сценария: CLI
+`integrations/rclone/cmd/sberdisk-v16-vfs-lab` и автоматизация
+`scripts/test_v16_rclone_vfs_recovery.ps1`. Они проверяют настоящий
+`vfs-cache-mode=writes` rclone v1.75.2 между двумя Docker-контейнерами,
+разделяющими постоянные Docker volumes. Первый принимает 1 МиБ
+в дисковый кеш без загрузки и завершается без `VFS.Shutdown()`.
+После удаления контейнера второй rclone VFS самостоятельно
+загружает кешированные байты в изолированный mock backend, с
+проверкой SHA-256 в независимом backing store. Данные СберДиска
+и основной read-only mount не используются и не меняются.
+Полный отчёт: `docs/RW_V16_NATIVE_VFS_CACHE_RECOVERY.md`.
