@@ -24,10 +24,12 @@ lookup semantics are not documented or verified, that is unsafe.
 - `SandboxWriter` keeps a mutex-protected map of **uncertain
   pathnames** in memory. These are distinct from the existing
   in-flight same-path reservation map.
-- If creating a session loses its response, or replies HTTP 5xx,
-  the requested pathname becomes quarantined. Definitive HTTP
-  conflict 409 before a session is accepted remains observable
-  without automatically quarantining the pathname.
+- Historical v10 behavior quarantined response loss or HTTP 5xx,
+  but considered 409 a definitive rejection. **Superseded by v20:**
+  409 cannot prove whether an older provider session is still
+  reserving the pathname. Current SDK quarantines **all non-200**
+  upload-session creation responses, including 409, and retains
+  the durable v11+ marker across restarts.
 - As soon as the server responds HTTP 200 to session creation,
   **any later failure** (invalid session correlation, multipart
   cancellation, upload HTTP 503, short source, failure to decode

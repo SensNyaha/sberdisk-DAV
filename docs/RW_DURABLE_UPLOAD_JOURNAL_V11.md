@@ -23,8 +23,11 @@ for the experimental RW backend.
   the pathname **before GET/POST/source reads**.
 - A confirmed upload receipt AND matching cloud size allows removal
   of the marker. This size check is not a bytewise cloud checksum.
-- The observed definitive HTTP 409 pre-session rejection also releases
-  the marker. All other non-200 session statuses are quarantined.
+- **Superseded by v20:** older v11 code released the marker on HTTP
+  409. This was an unsafe, unverified inference about session state.
+  Current SDK **retains the marker for 409 and every non-200
+  upload-session creation response**. See
+  `RW_V20_UNKNOWN_SESSION_CONFLICT_FAIL_CLOSED.md`.
 - Read-only `InspectUncertainUpload` now recognizes markers left by an
   earlier process; it never clears a marker or retries upload.
 - Removing a pending file is refused. Removing a folder is refused when
@@ -91,7 +94,9 @@ Local `httptest` cases cover:
 1. 503 leaves a marker; a fresh writer refuses POST/GET; read-only
    inspection cannot release the marker.
 2. Simulated crash after write-ahead reservation and before POST.
-3. 409 releases marker; separate later attempt can request a session.
+3. Historical v11 test asserted 409 could release the marker;
+   **replaced in v20** by a restart test proving 409 retains it
+   and blocks all later uploads before HTTP.
 4. Complete mock file upload releases marker after cloud visibility;
    subsequent overwrite remains refused.
 5. Two independent writers racing the same filename: only one can POST.

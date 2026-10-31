@@ -41,8 +41,10 @@ atomic overwrite. Do not promise conflict-free distributed writes.
 1. Concurrent same-destination uploads: first request waits
    inside the fake session endpoint; the second immediately
    returns the in-process conflict error. Counts confirm
-   one GET and one session POST, zero multipart POSTs; after
-   the first returns 409, a new attempt is permitted.
+   one GET and one session POST, zero multipart POSTs. **Historical
+   assertion superseded by v20:** after HTTP 409 the pathname
+   is quarantined, and subsequent requests are blocked before
+   HTTP until provider session state can be established.
 2. Cancellation during multipart streaming: abort client context
    after file POST begins; upload returns an error, with
    precisely one session and one file POST, no blind retry.
