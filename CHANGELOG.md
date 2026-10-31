@@ -300,3 +300,19 @@
   legacy markers, changed or truncated cloud bytes with local mock.
 - No automatic retry, session cancellation, marker clearing or
   overwrites. No cloud writes or VPS deployment in v12.
+
+## 2026-10-31 — experimental RW v13 (offline crash and recovery)
+
+- Added a genuine subprocess/SIGKILL fault test while a local mock
+  withholds the session-creation HTTP response for a 1 MiB upload.
+- Verified preserved journal, no second GET/POST on new SDK instance,
+  and read-only reconciliation that never clears quarantine.
+- Added post-download object identity/revision revalidation to the
+  bounded, read-only recovery SHA-256 workflow.
+- Added deterministic tests of changed ID, changed revision, missing
+  object and stable contents; expanded race and vet regression tests.
+- Built a separate pinned rclone host and RW plugin; staged in the
+  Docker live test container and ran **read-only lsf only**.
+- An attempted RW FUSE mount was blocked by the execution environment.
+  No new v13 cloud writes, session expiry experiments or deletions.
+- Production read-only mount unchanged; no VPS modifications.

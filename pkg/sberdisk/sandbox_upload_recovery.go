@@ -15,11 +15,12 @@ import (
 type UploadVerificationStatus string
 
 const (
-	UploadVerificationNotVisible    UploadVerificationStatus = "not_visible"
-	UploadVerificationWrongMetadata UploadVerificationStatus = "metadata_mismatch"
-	UploadVerificationNoLocalDigest UploadVerificationStatus = "source_checksum_unavailable"
-	UploadVerificationMismatch      UploadVerificationStatus = "content_mismatch"
-	UploadVerificationMatch         UploadVerificationStatus = "content_sha256_verified"
+	UploadVerificationNotVisible        UploadVerificationStatus = "not_visible"
+	UploadVerificationWrongMetadata     UploadVerificationStatus = "metadata_mismatch"
+	UploadVerificationNoLocalDigest     UploadVerificationStatus = "source_checksum_unavailable"
+	UploadVerificationMismatch          UploadVerificationStatus = "content_mismatch"
+	UploadVerificationChangedDuringRead UploadVerificationStatus = "object_changed_during_readback"
+	UploadVerificationMatch             UploadVerificationStatus = "content_sha256_verified"
 )
 
 // UploadVerification holds only non-secret diagnostics for an operator.
@@ -74,17 +75,35 @@ func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full
 	if err != nil {
 		return UploadVerification{}, err
 	}
-	defer response.Body.Close()
 	// Never allow unbounded download or memory allocation; the hash is
 	// calculated streaming with at most 100,000,001 bytes read.
 	hash := sha256.New()
 	n, err := io.Copy(hash, io.LimitReader(response.Body, record.ExpectedSize+1))
-	if err != nil {
-		return UploadVerification{}, fmt.Errorf("read-only recovery download failed: %w", err)
+	closeErr := response.Body.Close()
+	if err != nil || closeErr != nil {
+		return UploadVerification{}, fmt.Errorf("read-only recovery download failed: %w", errors.Join(err, closeErr))
 	}
 	result.DownloadedSHA256 = hex.EncodeToString(hash.Sum(nil))
 	if n != record.ExpectedSize || result.DownloadedSHA256 != record.SourceSHA256 {
 		result.Status = UploadVerificationMismatch
+		return result, nil
+	}
+	// A stable digest alone is not sufficient when the provider can
+	// replace/repoint a file while we read it. Re-check identity and
+	// revision metadata using GET, never a mutation.
+	fresh, err := w.c.Find(ctx, full)
+	if IsStatus(err, http.StatusNotFound) {
+		result.Status = UploadVerificationChangedDuringRead
+		return result, nil
+	}
+	if err != nil {
+		return UploadVerification{}, err
+	}
+	if fresh.IsFolder || fresh.ID != obj.ID || fresh.Bytes != obj.Bytes ||
+		(fresh.FilePath != "" && fresh.FilePath != full) ||
+		(obj.ChangedAt != "" && fresh.ChangedAt != obj.ChangedAt) ||
+		(obj.CreatedAt != "" && fresh.CreatedAt != obj.CreatedAt) {
+		result.Status = UploadVerificationChangedDuringRead
 		return result, nil
 	}
 	result.Status = UploadVerificationMatch

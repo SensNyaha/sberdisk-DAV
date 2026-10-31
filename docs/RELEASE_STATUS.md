@@ -212,3 +212,19 @@ race-tested mock acceptance only, no live cloud checks for v12,
 no changes to production RO mount or VPS. Further blocker:
 provider-side session expiry/abort behavior and real FUSE restart
 not yet verified. See `docs/RW_RECOVERY_READONLY_V12.md`.
+
+### 2026-10-31 — v13: real-process crash under local mock
+
+Go tests now kill an OS child process with SIGKILL during an upload
+session creation request. The durable path journal blocks repeat
+requests from a newly created writer, even if the object is absent.
+Independent recovery SHA-256 checks also compare post-read object
+identity and revision metadata. Verified by local race/mock tests.
+
+A separately compiled experimental Go plugin and matching rclone
+host passed read-only cloud `lsf` against the sandbox namespace.
+The environment blocked the new RW FUSE mount command; thus
+live v13 upload, remount, failure injection and cleanup remain
+**NOT TESTED**. The staged v13 journal is only container-local,
+not a host bind-mounted persistent production journal. Production
+`/mnt/sberdisk` stays read-only, VPS untouched.
