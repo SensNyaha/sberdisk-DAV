@@ -244,3 +244,20 @@ durability or provider-side exactly-once semantics.
 Real v13/v14 FUSE remount and upload/session lifetime tests remain
 unverified. Production `/mnt/sberdisk` continues as RO; VPS
 untouched. See `docs/RW_V14_PERSISTENT_STORAGE_GATE.md`.
+
+### 2026-10-31 — experimental v15 offline Docker recreation
+
+Actual deletion and recreation of separate Docker test containers
+with two shared Docker named volumes passed. The first container
+wrote an fsynced journal marker and a 1 MiB inert cache fixture;
+the second independently verified bytes and SHA-256, and a fresh
+SDK writer rejected a duplicate upload before network access.
+A third no-network container ran preflight and observed one
+persistent pending marker. These dedicated small test volumes are
+intentionally retained. Go race and vet regression tests passed.
+
+This is **NOT** rclone's actual VFS pending-write recovery, a live
+SberDisk upload test or proof of host power-loss durability. RW FUSE
+remount remains blocked/unverified; no provider-side session
+expiry contract or safe overwrite. Production RO mount unchanged,
+VPS untouched. See `docs/RW_V15_CONTAINER_RECREATION_ACCEPTANCE.md`.

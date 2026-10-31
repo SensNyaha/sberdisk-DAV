@@ -328,3 +328,19 @@
 - Successfully run local preflight against a Docker-backed volume.
 - All Go test/vet regression checks passed. No cloud write, FUSE
   remount, production mount change, or VPS deployment.
+
+## 2026-10-31 — experimental RW v15 (container recreation)
+
+- Added offline-gated two-phase SDK test persisting upload journal
+  reservations and 1 MiB VFS-cache placeholder across two separate
+  Docker containers sharing named volumes.
+- Added fail-closed test of another SDK instance after container
+  deletion/recreation: no extra HTTP GET/POST and intact quarantine.
+- Added reproducible Windows PowerShell Docker acceptance script;
+  network disabled, 2 vCPU/2 GiB and no SberDisk credentials.
+- Ran a third container with read-only preflight on retained volumes:
+  observed exactly one pending marker.
+- Clarified preflight JSON names to describe filesystem allowance,
+  not to claim guaranteed host power-loss durability.
+- No live cloud write, real FUSE writeback replay, VPS modification
+  or read-only production mount change.

@@ -57,13 +57,13 @@ Example JSON response:
 
 ```json
 {
-  "persistentJournalStorage": true,
-  "persistentVfsCacheStorage": true,
+  "journalFilesystemAllowed": true,
+  "vfsCacheFilesystemAllowed": true,
   "pendingUploads": 0
 }
 ```
 
-Here `persistent*` means only **no known ephemeral filesystem
+Here `*FilesystemAllowed` means only **no known ephemeral filesystem
 was detected**. Always inspect Docker volume configuration.
 A nonzero `pendingUploads` must be investigated before
 considering another attempt at the same cloud path.

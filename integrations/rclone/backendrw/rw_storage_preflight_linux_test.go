@@ -4,6 +4,7 @@ package backendrw
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -82,5 +83,24 @@ func TestRWBackendRefusesOverlayBeforeNetwork(t *testing.T) {
 	})
 	if !errors.Is(err, ErrEphemeralJournalStorage) {
 		t.Fatalf("RW allowed container-layer journal: %v", err)
+	}
+}
+
+func TestPreflightJSONDoesNotClaimDurability(t *testing.T) {
+	body, err := json.Marshal(RWStoragePreflight{
+		JournalFilesystemAllowed:  true,
+		VFSCacheFilesystemAllowed: true,
+		PendingUploads:            1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"journalFilesystemAllowed", "vfsCacheFilesystemAllowed", "pendingUploads"} {
+		if !strings.Contains(string(body), expected) {
+			t.Fatalf("field missing: %s", expected)
+		}
+	}
+	if strings.Contains(string(body), "persistent") || strings.Contains(string(body), "durable") {
+		t.Fatal("filesystem type check must not claim proven persistence")
 	}
 }

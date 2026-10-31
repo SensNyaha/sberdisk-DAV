@@ -12,8 +12,8 @@ import (
 
 // RWStoragePreflight is local-only; all fields are safe to output.
 type RWStoragePreflight struct {
-	PersistentJournalStorage  bool `json:"persistentJournalStorage"`
-	PersistentVFSCacheStorage bool `json:"persistentVfsCacheStorage"`
+	JournalFilesystemAllowed  bool `json:"journalFilesystemAllowed"`
+	VFSCacheFilesystemAllowed bool `json:"vfsCacheFilesystemAllowed"`
 	PendingUploads            int  `json:"pendingUploads"`
 }
 
@@ -64,8 +64,8 @@ func InspectRWStorage(root, journalDir, vfsCacheDir string) (RWStoragePreflight,
 		return RWStoragePreflight{}, err
 	}
 	return RWStoragePreflight{
-		PersistentJournalStorage:  true,
-		PersistentVFSCacheStorage: true,
+		JournalFilesystemAllowed:  true,
+		VFSCacheFilesystemAllowed: true,
 		PendingUploads:            len(entries),
 	}, nil
 }
