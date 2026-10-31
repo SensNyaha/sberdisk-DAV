@@ -390,3 +390,21 @@
   immediate writeback mode does NOT pass v18 acceptance.
 - All test containers had `--network none`; no SberDisk writes,
   changes to production read-only mount, or VPS deployment.
+
+## 2026-10-31 — experimental RW v19 (read-only candidate reconciliation)
+
+- Added bounded SHA-256 evidence comparison between a local rclone
+  VFS cache candidate and read-only remote GET/download response.
+  No automatic journal marker release, POST, retry or mutation.
+- Explicitly distinguishes matching local candidate content from
+  proof of the original upload bytes; provenance remains unverified
+  when the journal lacks a source checksum.
+- Added operator CLI `sberdisk-rwreview` with opt-in cloud reads,
+  strict candidate path validation and 4 MiB default readback cap.
+- Added offline-only v19 test harness using retained actual v18
+  Linux FUSE cache and journal in Docker read-only named volumes.
+- Verified remote match, absence, byte mismatch and object revision
+  change with zero HTTP POST and byte-identical persistent marker.
+- Added SDK fail-closed tests for short/long candidate, journal
+  digest conflict, and legacy unknown-size marker.
+- Production RO mount/VPS untouched; no live SberDisk writes.

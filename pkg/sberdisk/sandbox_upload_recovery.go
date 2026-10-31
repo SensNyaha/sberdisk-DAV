@@ -45,10 +45,17 @@ func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full
 	if err != nil {
 		return UploadVerification{}, err
 	}
+	return w.inspectUncertainWithDigest(ctx, full, record, record.SourceSHA256)
+}
+
+// inspectUncertainWithDigest performs ONLY metadata GET and bounded download.
+// The candidate digest, if supplied, has been validated against the journal
+// by the caller. A match must never automatically release quarantine.
+func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full string, record PendingUploadInfo, sourceDigest string) (UploadVerification, error) {
 	result := UploadVerification{
 		Status:       UploadVerificationNoLocalDigest,
 		ExpectedSize: record.ExpectedSize,
-		SourceSHA256: record.SourceSHA256,
+		SourceSHA256: sourceDigest,
 	}
 	// The size is unknown for old v11 records. They still remain blocked.
 	if record.ExpectedSize < 0 || record.ExpectedSize > SandboxMaxUploadBytes {
@@ -67,7 +74,7 @@ func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full
 		result.Status = UploadVerificationWrongMetadata
 		return result, nil
 	}
-	if record.SourceSHA256 == "" {
+	if sourceDigest == "" {
 		// A dropped source stream cannot be hashed retrospectively.
 		return result, nil
 	}
@@ -84,7 +91,7 @@ func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full
 		return UploadVerification{}, fmt.Errorf("read-only recovery download failed: %w", errors.Join(err, closeErr))
 	}
 	result.DownloadedSHA256 = hex.EncodeToString(hash.Sum(nil))
-	if n != record.ExpectedSize || result.DownloadedSHA256 != record.SourceSHA256 {
+	if n != record.ExpectedSize || result.DownloadedSHA256 != sourceDigest {
 		result.Status = UploadVerificationMismatch
 		return result, nil
 	}

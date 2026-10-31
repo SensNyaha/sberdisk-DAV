@@ -423,3 +423,22 @@ TCP без ответа) rclone VFS восстановил незавершён�
 Детали: `docs/RW_V18_ACTUAL_LINUX_FUSE_QUARANTINE.md`.
 Сценарий: `scripts/test_v18_fuse_sdk_quarantine.ps1`.
 Production read-only mount и VPS не изменялись.
+
+### v19 — безопасная read-only сверка зависшей upload-сессии
+
+Добавлена `SandboxWriter.InspectUncertainUploadWithCandidate`: она
+сравнивает SHA-256 локального файла из VFS-кеша с ограниченным по
+объёму GET/readback удалённого объекта. Это закрывает диагностический
+пробел, когда сбой произошёл ещё на `/upload/multisessions` и
+`sourceSha256` не был записан в журнал. Результат **никогда**
+автоматически не удаляет `.pending`, не создаёт новую сессию и
+отмечает отсутствие подтверждения происхождения файла-кандидата.
+
+Инструмент `integrations/rclone/cmd/sberdisk-rwreview` требует
+явного `-read-cloud` и реального файла строго внутри VFS data cache.
+Он ограничивает загрузку 4 МиБ по умолчанию. Тестовый вариант
+`sberdisk-v19-review-lab` подтвердил совпадение, отсутствие,
+несовпадение и изменение объекта на **сохранённом настоящем
+FUSE-кеше v18**, смонтированном исключительно для чтения,
+без JWT и облачных запросов. Подробности:
+`docs/RW_V19_CANDIDATE_RECONCILIATION.md`.

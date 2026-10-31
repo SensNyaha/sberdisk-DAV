@@ -306,3 +306,20 @@ containers had no network and no JWT. Provider session expiry
 and safe overwrite remain unresolved. Production `/mnt/sberdisk`
 stays read-only; VPS untouched. Detailed v18 acceptance and
 limitations are in `docs/RW_V18_ACTUAL_LINUX_FUSE_QUARANTINE.md`.
+
+### 2026-10-31 — v19 read-only pending upload evidence PASS
+
+SDK candidate-based reconciliation supplements the existing
+read-only journal inspection. It can calculate a bounded SHA-256
+from real retained rclone VFS cache data and compare the contents
+and metadata of the corresponding remote object through GET only.
+It never clears a pending marker, retries a POST, or treats
+`candidate_origin_unproven` as final upload confirmation.
+
+The isolated offline acceptance used the retained actual 1 MiB
+Linux FUSE cache and journal from v18 via Docker read-only volume
+mounts, and verified four mock remote scenarios with zero POST.
+The operator CLI validates cache paths and enforces a 4 MiB default
+readback budget. Session cancellation/expiry and safe overwrite
+remain unverified for real SberDisk; production stays read-only.
+See `docs/RW_V19_CANDIDATE_RECONCILIATION.md`.
