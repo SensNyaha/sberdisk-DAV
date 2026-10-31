@@ -474,3 +474,14 @@
 - Real rclone WebDAV tested OFFLINE in network-disabled Docker:
   Basic auth, GET, PROPFIND 207, denied PUT/DELETE.
 - No VPS deployment, SberDisk JWT use or cloud mutation.
+
+## 2026-11-01 — v27 (read-only live metadata healthcheck)
+
+- New `sberdisk-rocheck` CLI requires explicit `-read-cloud`
+  and absolute token file, uses strict TLS, and sends only profile
+  and 1-entry root list GET calls; output is boolean health only.
+- Staged RO WebDAV Compose now runs this healthcheck every 5 minutes
+  instead of checking only the executable's version.
+- No insecure TLS override, mutation endpoint or token logging.
+- Local fail-closed CLI tests and build pass. Actual SberDisk
+  GET was NOT executed; VPS remains untouched.

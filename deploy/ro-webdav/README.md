@@ -49,10 +49,12 @@ Live SQLite/PostgreSQL data must remain on local SSD. No FUSE device,
 SYS_ADMIN capability or durable VFS cache is required for this
 read-only gateway.
 
-The service healthcheck proves only that the binary can run; it
-does not imply token freshness, real SberDisk connectivity, or
-object accessibility. Add separate opt-in read-only cloud checks
-before considering a deployment healthy.
+The service healthcheck runs the separate **opt-in read-only**
+`sberdisk-rocheck` binary every 5 minutes, making only two GETs
+(profile and first page of root listing). It does not prove that
+ALL objects are accessible, nor does it prove upload safety.
+The healthcheck verifies TLS identity; a missing CA chain yields
+an unhealthy service rather than an insecure TLS fallback.
 
 For additional hardening: run under non-root UID once the secret
 file ownership and 0600/0640 permissions are reconciled.

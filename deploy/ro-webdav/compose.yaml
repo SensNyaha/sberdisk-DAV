@@ -28,12 +28,12 @@ services:
       HOME: /tmp
       XDG_CACHE_HOME: /tmp
     healthcheck:
-      # Do not probe protected user content or disclose HTTP auth.
-      test: ["CMD", "/usr/local/bin/sberdisk-ro-webdav", "version"]
-      interval: 60s
-      timeout: 10s
+      # Explicit, authenticated and READ-ONLY cloud GETs; no names output.
+      test: ["CMD", "/usr/local/bin/sberdisk-rocheck", "-read-cloud", "-token-file", "/run/secrets/sberdisk-token.json"]
+      interval: 5m
+      timeout: 60s
       retries: 3
-      start_period: 20s
+      start_period: 30s
 networks:
   restricted:
     driver: bridge

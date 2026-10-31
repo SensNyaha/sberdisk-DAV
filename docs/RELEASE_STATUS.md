@@ -379,3 +379,12 @@ acceptance confirmed authentication plus file and directory
 reads while PUT/DELETE were rejected. No SberDisk credentials,
 VPS changes or cloud mutation. Details in
 `docs/RW_V26_READONLY_WEBDAV_GATEWAY.md`.
+
+### 2026-11-01 — v27 staged RO cloud metadata healthcheck
+
+The read-only deployment template now includes `sberdisk-rocheck`:
+explicit opt-in, strict TLS, two GET-only metadata calls and
+privacy-preserving boolean JSON. It is used by the staged
+Compose healthcheck every 5 minutes. Offline validation passed,
+but no live cloud GET or VPS deployment was performed.
+See `docs/RW_V27_READONLY_LIVE_HEALTHCHECK.md`.
