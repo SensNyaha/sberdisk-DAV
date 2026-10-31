@@ -228,3 +228,19 @@ live v13 upload, remount, failure injection and cleanup remain
 **NOT TESTED**. The staged v13 journal is only container-local,
 not a host bind-mounted persistent production journal. Production
 `/mnt/sberdisk` stays read-only, VPS untouched.
+
+### 2026-10-31 — v14 journal and VFS cache storage guard
+
+The experimental RW backend now rejects known ephemeral journal
+filesystems (overlayfs, tmpfs, ramfs) before any cloud access.
+`sberdisk-rwpreflight` verifies both journal and VFS cache
+directories offline and lists pending marker counts. Linux
+race-tested cases cover storage filesystem magic, permissions,
+symlinks, overlap, missing dirs and backend rejection.
+An existing Docker named volume passed local preflight.
+This checks storage type only; it does not prove host crash
+durability or provider-side exactly-once semantics.
+
+Real v13/v14 FUSE remount and upload/session lifetime tests remain
+unverified. Production `/mnt/sberdisk` continues as RO; VPS
+untouched. See `docs/RW_V14_PERSISTENT_STORAGE_GATE.md`.

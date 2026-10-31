@@ -316,3 +316,15 @@
 - An attempted RW FUSE mount was blocked by the execution environment.
   No new v13 cloud writes, session expiry experiments or deletions.
 - Production read-only mount unchanged; no VPS modifications.
+
+## 2026-10-31 — experimental RW v14 (persistent-storage gate)
+
+- Refuse starting the experimental Linux RW backend on overlayfs,
+  tmpfs, or ramfs journal storage before any cloud lookup.
+- Add offline-only `sberdisk-rwpreflight` to inspect journal/VFS
+  cache storage, privacy, overlap, and pending markers.
+- Add Linux race tests for storage types, symlinks, permissions,
+  overlapping paths and fail-closed backend initialization.
+- Successfully run local preflight against a Docker-backed volume.
+- All Go test/vet regression checks passed. No cloud write, FUSE
+  remount, production mount change, or VPS deployment.

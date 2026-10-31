@@ -78,6 +78,12 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	if err != nil {
 		return nil, err
 	}
+	// Fail closed before contacting the cloud when the journal resides
+	// in an ephemeral container layer or RAM filesystem. A normal Docker
+	// restart preserves overlay data; container replacement does not.
+	if err := ValidateJournalStorage(journal); err != nil {
+		return nil, err
+	}
 	// Reuse readonly listing and range downloads for every subdirectory
 	// or file-specific rclone remote. All writes still remain confined
 	// to the dedicated absolute sandbox prefix.
