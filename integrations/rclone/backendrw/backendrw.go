@@ -108,7 +108,7 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	// backend.NewFs can adjust its root to the parent of a file and
 	// return fs.ErrorIsFile; forward that signal unchanged to rclone.
 	f := &Fs{name: name, sandboxRoot: scope, base: base, root: "/" + strings.TrimPrefix(base.Root(), "/"), writer: writer}
-	f.features = (&fs.Features{ReadMimeType: true}).Fill(ctx, f)
+	f.features = (&fs.Features{ReadMimeType: true, CanHaveEmptyDirectories: true}).Fill(ctx, f)
 	if errors.Is(err, fs.ErrorIsFile) {
 		return f, fs.ErrorIsFile
 	}
@@ -179,24 +179,24 @@ func (f *Fs) NewObject(ctx context.Context, remote string) (fs.Object, error) {
 	}
 	return &Object{fs: f, delegate: obj}, nil
 }
+
+// rclone mkdir remote:subdir and rmdir remote:subdir both call the
+// respective backend method with dir="" and a subdirectory Fs.Root().
+// Never treat an empty dir argument as the account's sandbox root.
 func (f *Fs) Mkdir(ctx context.Context, dir string) error {
-	if dir == "" {
-		return nil
-	}
 	full, err := f.target(dir)
 	if err != nil {
 		return err
 	}
-	_, err = f.writer.Mkdir(ctx, full)
-	return err
+	return f.writer.EnsureDirectory(ctx, full)
 }
 func (f *Fs) Rmdir(ctx context.Context, dir string) error {
-	if dir == "" {
-		return errors.New("cannot delete sandbox root")
-	}
 	full, err := f.target(dir)
 	if err != nil {
 		return err
+	}
+	if full == f.sandboxRoot {
+		return errors.New("cannot delete sandbox root")
 	}
 	return f.writer.Remove(ctx, full)
 }

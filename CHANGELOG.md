@@ -682,3 +682,19 @@
 - The old a2 evidence volumes both contain zero files; production
   FUSE remains read-only. Real cloud plugin rename/copy/move still
   require the operator-run a3 acceptance.
+
+## 2026-11-02 — v46 fix rclone sandbox mkdir/rmdir
+
+- Operator a3 verified empty sandbox; rclone mkdir emitted warning and
+  mistakenly did nothing; upload failed /files HTTP 422.
+- The experimental RW backend now advertises
+  `CanHaveEmptyDirectories:true`, resolves `Mkdir(ctx,"")`
+  and `Rmdir(ctx,"")` against the actual nested Fs root, and
+  forbids deleting the sandbox root.
+- SDK `EnsureDirectory` preserves idempotent mkdir and refuses
+  out-of-sandbox or implicit sandbox creation.
+- Before upload, the live acceptance independently lists both
+  new cloud folders and fails if either is absent.
+- Added an offline HTTP protocol test to the CI gate; default and
+  tagged race tests, vet, plugin build pass.
+- No real cloud write was performed in this development step.

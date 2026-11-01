@@ -540,3 +540,15 @@ were independently checked. A separate explicit
 successful SDK write and refuses nonempty cloud roots.
 Full live plugin RW acceptance remains pending; see
 `docs/RW_V45_RCLONE_HOST_RESUME_FIX.md`.
+
+### 2026-11-02 — v46: rclone mkdir/rmdir semantics fixed (offline PASS)
+
+Operator's a3 cloud test resumed the sandbox but `mkdir`
+performed no mutation because the RW backend omitted the
+`CanHaveEmptyDirectories` feature flag and incorrectly ignored
+`Mkdir(ctx,"")` despite its nested Fs root. Subsequent file
+lookup got HTTP 422. Both a3 journal/cache volumes contain
+zero files. Fixed empty-dir and rmdir semantics; confirmed
+against mock HTTP and tagged Go race tests. Cloud plugin
+create/rename/copy/move/delete still awaiting a new guarded
+operator test. See `docs/RW_V46_MKDIR_RMDIR_REAL_SEMANTICS.md`.

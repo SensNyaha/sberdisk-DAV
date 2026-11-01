@@ -43,6 +43,18 @@ else
 fi
 command mkdir rwlab:alpha
 command mkdir rwlab:beta
+# A successful CLI exit is insufficient: older rclone features metadata
+# made "mkdir" a silent no-op. Verify both new empty cloud folders BEFORE
+# creating an upload session or consuming any network upload bytes.
+dirs="$(command lsf rwlab: --dirs-only --max-depth 1)" || {
+ echo V43_MKDIR_READBACK_FAILED; exit 68;
+}
+printf '%s\n' "$dirs" | grep -Fxq 'alpha/' || {
+ echo V43_MKDIR_ALPHA_NOT_PERSISTED; exit 68;
+}
+printf '%s\n' "$dirs" | grep -Fxq 'beta/' || {
+ echo V43_MKDIR_BETA_NOT_PERSISTED; exit 68;
+}
 echo V43_LIVE_PLUGIN_MKDIR_PASS
 test ! -e /tmp/v43-cloud-src.bin
 dd if=/dev/urandom of=/tmp/v43-cloud-src.bin bs=1024 count=256 2>/dev/null

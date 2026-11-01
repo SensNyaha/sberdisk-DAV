@@ -214,6 +214,31 @@ func (w *SandboxWriter) CreateSandboxRoot(ctx context.Context) (MutationReceipt,
 	}
 	return receipt, nil
 }
+
+// EnsureDirectory provides rclone's idempotent mkdir semantics while
+// preserving the write sandbox boundary. It never creates the sandbox
+// itself (that requires the separately approved CreateSandboxRoot).
+func (w *SandboxWriter) EnsureDirectory(ctx context.Context, full string) error {
+	if !w.scope(full) {
+		return ErrWriteContractUnverified
+	}
+	existing, err := w.c.Find(ctx, full)
+	if err == nil {
+		if !existing.IsFolder {
+			return errors.New("cannot create directory: path occupied by a file")
+		}
+		return nil
+	}
+	if !IsStatus(err, http.StatusNotFound) {
+		return err
+	}
+	if full == w.root {
+		return errors.New("sandbox root not found: only explicit approved setup may create it")
+	}
+	_, err = w.Mkdir(ctx, full)
+	return err
+}
+
 func (w *SandboxWriter) Mkdir(ctx context.Context, full string) (MutationReceipt, error) {
 	if !w.scope(full) || full == w.root {
 		return MutationReceipt{}, ErrWriteContractUnverified

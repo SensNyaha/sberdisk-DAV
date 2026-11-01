@@ -33,6 +33,7 @@ jobs:
         run: |
           test -z "$(gofmt -l backend backendrw cmd plugin plugin-rwtest)"
           go test -race ./backend ./backendrw ./mockrw
+          go test -race -tags sberdisk_offline_lab -run TestV46RcloneEmptyDirectoryRootMkdirAndRmdir ./backendrw
           go vet ./backend ./backendrw ./mockrw
           CGO_ENABLED=0 go build -o /tmp/sberdisk-sandbox-smoke ./cmd/sberdisk-rwtest
       - name: Verify custom rclone host has all cloud-test commands
