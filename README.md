@@ -590,3 +590,13 @@ UID/GID 65532, наличие RO исполняемых файлов, отсут
 и htpasswd внутри образа. Экспорт **не** запускает VPS и не
 обращается к облаку. Документ:
 `docs/RW_V36_PREBUILT_ROOTLESS_IMAGE_EXPORT.md`.
+
+### v37 — отдельный Compose для готового образа, без сборки на VPS
+
+Добавлен `deploy/ro-webdav/compose.prebuilt.yaml` с точным
+образом `sberdisk-ro-webdav:v35-config-verified`,
+`pull_policy: never` и без `build:`. Проверка через настоящий
+Docker Compose сравнивает все настройки безопасности с
+проверенной конфигурацией и отклоняет 10 опасных модификаций.
+VPS не изменялась; требуется отдельное разрешение на деплой.
+См. `docs/RW_V37_PREBUILT_COMPOSE_PINNED_DEPLOYMENT.md`.

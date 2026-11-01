@@ -447,3 +447,11 @@ Linux amd64 read-only gateway image, then serializes it
 to a local, ignored dist tar plus SHA-256 and JSON manifest.
 The export does not deploy or change VPS, credentials or
 cloud objects. See `docs/RW_V36_PREBUILT_ROOTLESS_IMAGE_EXPORT.md`.
+
+### 2026-11-01 — v37 prebuilt-only Compose audit PASS
+
+A separate prebuilt Compose definition pins the verified
+rootless RO image, disables registry pulls and omits build.
+It matches the original hardened service resource, secret and
+port policy exactly. Ten mutation tests pass; no deployment
+or live cloud read/write has been run.

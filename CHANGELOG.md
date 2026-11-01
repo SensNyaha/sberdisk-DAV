@@ -573,3 +573,12 @@
   or htpasswd. No registry push or VPS transfer is performed.
 - Enables shipping prebuilt image to constrained 2 GiB VPS without
   running the Go compiler on the VPS.
+
+## 2026-11-01 — v37 (prebuilt Compose without Go build or image pull)
+
+- Added a complete prebuilt-only Compose template with exact RO
+  image tag and `pull_policy: never`; no Go build on small VPS.
+- Validated service configuration against hardened build template
+  using real Docker Compose JSON rendering and existing v35 gate.
+- Ten deliberate insecure mutation cases are rejected by offline
+  static test suite. Production RO mount and VPS untouched.

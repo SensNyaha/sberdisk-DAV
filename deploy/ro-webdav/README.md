@@ -71,3 +71,21 @@ htpasswd before starting any listener. Unknown settings, insecure TLS,
 weak password hash costs, invalid permissions or missing secrets fail closed.
 The service already runs as non-root UID/GID 65532:65532. See
 `docs/RW_V35_ROOTLESS_STARTUP_CONFIG_GATE.md`.
+
+## Prebuilt image instead of compiling Go on the 2 GiB VPS
+
+For a prebuilt, offline-transferred image use ONLY
+`deploy/ro-webdav/compose.prebuilt.yaml`, not the `build:`
+template. It has `pull_policy: never` and no `build:`
+action. Validate the trusted image's SHA-256 and ID first,
+then run the offline static audit:
+
+```sh
+python scripts/check_v37_prebuilt_compose.py
+docker compose -f deploy/ro-webdav/compose.prebuilt.yaml config --quiet
+```
+
+The actual `up -d` command is reserved for a separately
+authorized VPS deployment, after HTTPS reverse proxy setup.
+See `docs/RW_V36_PREBUILT_ROOTLESS_IMAGE_EXPORT.md` and
+`docs/RW_V37_PREBUILT_COMPOSE_PINNED_DEPLOYMENT.md`.

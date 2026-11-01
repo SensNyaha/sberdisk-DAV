@@ -1,0 +1,54 @@
+# Offline imported RO WebDAV image ONLY. No Go build, no registry pull.
+# Do not deploy without explicit approval; HTTPS proxy still required.
+services:
+  sberdisk-ro-webdav:
+    image: sberdisk-ro-webdav:v35-config-verified
+    pull_policy: never
+    container_name: sberdisk-ro-webdav
+    restart: unless-stopped
+    networks:
+      - restricted
+    ports:
+      - "127.0.0.1:${SBERDISK_RO_DAV_PORT:-8686}:8686"
+    cpus: "1.50"
+    mem_limit: 1200m
+    pids_limit: 128
+    read_only: true
+    user: "65532:65532"
+    init: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - type: bind
+        source: ./config/rclone.conf
+        target: /etc/sberdisk/rclone.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private/sberdisk-token.json
+        target: /run/secrets/sberdisk-token.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private/htpasswd
+        target: /run/secrets/htpasswd
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sberdisk-rocheck", "-read-cloud", "-token-file", "/run/secrets/sberdisk-token.json"]
+      interval: 5m
+      timeout: 60s
+      retries: 3
+      start_period: 30s
+networks:
+  restricted:
+    driver: bridge
