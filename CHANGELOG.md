@@ -582,3 +582,14 @@
   using real Docker Compose JSON rendering and existing v35 gate.
 - Ten deliberate insecure mutation cases are rejected by offline
   static test suite. Production RO mount and VPS untouched.
+
+## 2026-11-01 — v38 (full offline Docker/OCI image integrity validation)
+
+- Added standalone Python verifier of exported image outer SHA-256,
+  sidecar, metadata, exact tag/arch/non-root user, Docker manifest,
+  OCI index and every content-addressed layer/config blob.
+- Detects mismatched image ID, truncated tar, dangerous tar entries,
+  duplicate entries and broken internal blob digests.
+- Tests successfully reject altered checksum and modified OCI blob
+  even when an attacker/test recomputes the outer release SHA.
+- No cloud, VPS, Docker import or real token use.

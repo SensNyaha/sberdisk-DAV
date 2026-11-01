@@ -455,3 +455,11 @@ rootless RO image, disables registry pulls and omits build.
 It matches the original hardened service resource, secret and
 port policy exactly. Ten mutation tests pass; no deployment
 or live cloud read/write has been run.
+
+### 2026-11-01 — v38 independent OCI integrity checks PASS
+
+Full exported RO gateway image tar (41,607,168 bytes) has
+13 internal OCI blobs; independent Python stdlib verifier
+confirmed outer SHA-256, every blob hash, exact image tag,
+config digest and non-root Linux amd64 platform. Deliberately
+corrupt internal content is rejected. No live SberDisk/VPS use.
