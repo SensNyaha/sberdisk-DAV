@@ -414,3 +414,12 @@ byte-range 206 and HEAD 200 on local test files. SDK mock
 tests verify no mutation and no auth-bearing redirect follow.
 No cloud writes/reads, VPS deployment or production mount
 changes occurred in these stages. See v31–v33 docs.
+
+### 2026-11-01 — v35 local-only deployment security gate PASS
+
+The Compose and entrypoint for the staged RO WebDAV image
+passed offline checks for loopback binding, rootless UID,
+read-only mounts, explicit authentication, resource limits,
+strict TLS and exclusion of experimental RW. Eleven unsafe
+configuration mutations are rejected before deployment.
+No production VPS or cloud mutation performed.

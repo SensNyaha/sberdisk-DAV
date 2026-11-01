@@ -532,3 +532,13 @@
 - Added loopback HTTP tests of exact profile/root-list read-only
   requests and strict refusal to follow auth-bearing redirects.
 - All tests remain offline; production backend unchanged.
+
+## 2026-11-01 — v34/v35 staged RO deployment hardening
+
+- v34 verified a fresh Go compilation with `RUN --network=none`,
+  `GOPROXY=off` while retaining a cached public dependency layer.
+- v35 added an offline Compose/entrypoint/config hardening audit,
+  detecting public ports, missing auth, root/privileged modes,
+  writable secrets, missing resource limits and insecure TLS.
+- Eleven injected configuration regressions are rejected.
+- No production SberDisk API or VPS changes.
