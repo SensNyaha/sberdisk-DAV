@@ -606,3 +606,14 @@
   cgroup OOM kills, and RO mount still unchanged afterward.
 - No new cloud writes or VPS deployment. Real MSX Basic auth
   forwarding and future gateway remote connectivity unverified.
+
+## 2026-11-01 — v41 unattended pre-VPS automated release gate
+
+- Single command verifies pinned local Docker image ID matches
+  v36 exported image manifest before any other acceptance step.
+- Rechecks redacted protocol evidence, fail-closed Compose, pinned
+  no-pull Compose, full OCI image blob integrity, real rootless
+  8 MiB HTTP streaming, and optionally the existing live RO FUSE.
+- All stages passed without a user-supplied token, cloud write
+  or VPS deployment. Manual HTTPS/proxy and MSX device testing
+  remain out of scope.

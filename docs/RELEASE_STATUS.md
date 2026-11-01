@@ -481,3 +481,14 @@ and cgroup OOM kills remained zero. This may have used cached
 metadata, so it is not proof of a fresh remote API session.
 No uploads, deletions, unmount or VPS deployment. See
 `docs/RW_V40_BOUNDED_LIVE_FUSE_RO_SMOKE.md`.
+
+### 2026-11-01 — v41 automated pre-VPS release gate: PASS
+
+All local acceptance stages passed: image identity pinned
+to v36 export, original redacted provider contract, v35/v37
+Compose safety and negative mutation tests, full OCI integrity,
+actual rootless WebDAV HTTP video streaming, and optional
+existing live RO mount. No provider write or VPS deployment.
+Cloud session validity, HTTPS reverse proxy and actual Media
+Station X device compatibility remain pending manual checks.
+See `docs/RW_V41_PRE_VPS_AUTOMATED_ACCEPTANCE.md`.

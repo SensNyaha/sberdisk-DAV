@@ -623,3 +623,14 @@ Range 206, параллельные seek, 416 за EOF и запрет шест�
 `docs/RW_V40_BOUNDED_LIVE_FUSE_RO_SMOKE.md`.
 Проверка не является доказательством совместимости с реальным MSX
 или успешного развёртывания на будущей VPS.
+
+### v41 — непрерывная автоматическая приёмка перед VPS
+
+`scripts/test_v41_release_gate.ps1 -CheckExistingLiveMount`
+проверяет SHA-256/OCI образа, закреплённый Docker image ID,
+Compose и варианты небезопасных настроек, диапазонные HTTP
+запросы к настоящему read-only WebDAV, а также уже работающий
+read-only FUSE. На локальном компьютере все этапы **PASS**.
+Не устанавливает ПО на VPS и не использует учётные данные
+СберДиска. Подробности:
+`docs/RW_V41_PRE_VPS_AUTOMATED_ACCEPTANCE.md`.
