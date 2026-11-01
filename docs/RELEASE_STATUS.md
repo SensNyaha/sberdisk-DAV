@@ -439,3 +439,11 @@ htpasswd before the WebDAV listener starts. The real image
 was built, exercised as UID/GID 65532 in `--network none`
 against new synthetic Docker volumes, and rejected insecure
 TLS configuration before binding. Live account JWT/VPS untouched.
+
+### 2026-11-01 — v36 portable RO image export (offline)
+
+A non-destructive image export script validates the rootless
+Linux amd64 read-only gateway image, then serializes it
+to a local, ignored dist tar plus SHA-256 and JSON manifest.
+The export does not deploy or change VPS, credentials or
+cloud objects. See `docs/RW_V36_PREBUILT_ROOTLESS_IMAGE_EXPORT.md`.

@@ -580,3 +580,13 @@ Production `/mnt/sberdisk` остаётся `ro`. VPS не изменена;
 прерывает запуск ещё до открытия HTTP-порта. Проверено на настоящем
 rootless образе и полностью синтетических offline Docker volumes.
 Подробнее: `docs/RW_V35_ROOTLESS_STARTUP_CONFIG_GATE.md`.
+
+### v36 — подготовленный Docker-образ для VPS без компиляции на сервере
+
+Добавлен безопасный офлайн-экспорт уже собранного rootless RO WebDAV
+образа в `dist/*.tar` через `docker save`, с контрольной суммой
+SHA-256 и машинным manifest-файлом. Проверяются платформа,
+UID/GID 65532, наличие RO исполняемых файлов, отсутствие токена
+и htpasswd внутри образа. Экспорт **не** запускает VPS и не
+обращается к облаку. Документ:
+`docs/RW_V36_PREBUILT_ROOTLESS_IMAGE_EXPORT.md`.

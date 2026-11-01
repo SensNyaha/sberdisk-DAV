@@ -562,3 +562,14 @@
 - Actual rootless immutable production image accepted synthetic
   safe config and rejected unsafe config before listener startup.
 - All tests offline, no cloud/VPS write or read.
+
+## 2026-11-01 — v36 (offline prebuilt rootless gateway image export)
+
+- Added non-overwriting `docker save` exporter for tested
+  linux/amd64 UID/GID 65532 image, with exact SHA-256, checksum
+  sidecar and JSON metadata describing revision at export time.
+- Image-root contents checked under rootless immutable container
+  without network: three RO binaries, CA bundle, no bundled JWT
+  or htpasswd. No registry push or VPS transfer is performed.
+- Enables shipping prebuilt image to constrained 2 GiB VPS without
+  running the Go compiler on the VPS.
