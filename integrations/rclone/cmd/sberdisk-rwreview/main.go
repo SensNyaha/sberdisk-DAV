@@ -69,7 +69,7 @@ func run() error {
 	file := flag.String("candidate-file", "", "absolute local VFS cached data file, never printed")
 	cloud := flag.Bool("read-cloud", false, "explicit opt-in for GET metadata and bounded download")
 	token := flag.String("token-file", "", "private JWT JSON file, never printed")
-	max := flag.Int64("max-download-bytes", 4<<20, "readback maximum (default 4 MiB, hard cap 100 MB)")
+	max := flag.Int64("max-download-bytes", 4<<20, "readback maximum (default 4 MiB, configurable)")
 	flag.Parse()
 	if !*cloud {
 		return errors.New("read-only remote GET must be explicitly enabled using -read-cloud")
@@ -77,7 +77,7 @@ func run() error {
 	if *root == "" || *journal == "" || *cache == "" || *full == "" || *file == "" || *token == "" {
 		return errors.New("required: sandbox-root, journal-dir, vfs-cache-dir, path, candidate-file, token-file")
 	}
-	if *max < 0 || *max > sdk.SandboxMaxUploadBytes {
+	if *max < 0 {
 		return errors.New("invalid maximum download limit")
 	}
 	preflight, err := backendrw.InspectRWStorage(*root, *journal, *cache)

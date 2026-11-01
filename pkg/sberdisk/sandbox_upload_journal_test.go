@@ -77,9 +77,10 @@ func TestSandboxJournalLostResponseSurvivesWriterRestart(t *testing.T) {
 	if err := second.Remove(context.Background(), file); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
 		t.Fatalf("delete of uncertain file allowed: %v", err)
 	}
-	_, err = second.Upload(context.Background(), file, "application/octet-stream", SandboxMaxUploadBytes+1, forbiddenInputReader{})
-	if !errors.Is(err, ErrSandboxUploadTooLarge) {
-		t.Fatalf("100 MB cap bypassed: %v", err)
+	// A large declared size must never weaken the persistent 409 quarantine.
+	_, err = second.Upload(context.Background(), file, "application/octet-stream", 256<<20, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 {
+		t.Fatalf("large upload bypassed durable quarantine: %v", err)
 	}
 }
 
@@ -353,5 +354,25 @@ func TestSandboxJournalOtherSessionErrorsRemainQuarantined(t *testing.T) {
 				t.Fatalf("HTTP %d was retried after restart: %v", code, err)
 			}
 		})
+	}
+}
+
+func TestSandboxJournalPersistsMultiGiBExpectedSizeWithoutLargeAllocations(t *testing.T) {
+	const size int64 = 8 << 30
+	j := &sandboxUploadJournal{dir: t.TempDir(), root: safeConcurrentTestRoot}
+	file := safeConcurrentTestRoot + "/multigib.bin"
+	if err := j.acquire(file, size); err != nil {
+		t.Fatalf("acquire multi-GiB metadata: %v", err)
+	}
+	record, err := j.info(file)
+	if err != nil || record.ExpectedSize != size || record.Version != 2 {
+		t.Fatalf("journal did not preserve multi-GiB metadata: %+v %v", record, err)
+	}
+	found, err := j.contains(file)
+	if err != nil || !found {
+		t.Fatalf("persistent quarantine disappeared for large file: %v", err)
+	}
+	if err := j.acquire(file, size); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("re-upload must fail closed for all file sizes: %v", err)
 	}
 }

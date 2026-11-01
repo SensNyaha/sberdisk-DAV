@@ -79,8 +79,8 @@ func (j *sandboxUploadJournal) acquire(full string, sizes ...int64) error {
 	if len(sizes) == 1 {
 		size = sizes[0]
 	}
-	if size < -1 || size > SandboxMaxUploadBytes {
-		return ErrSandboxUploadTooLarge
+	if size < -1 {
+		return errors.New("invalid pending upload size")
 	}
 	f, err := os.OpenFile(j.marker(full), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, os.ErrExist) {
@@ -151,7 +151,6 @@ func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadI
 		return PendingUploadInfo{}, errors.New("invalid journal marker; quarantine retained")
 	}
 	if result.Version != 2 || result.PathDigest != digest || result.ExpectedSize < -1 ||
-		result.ExpectedSize > SandboxMaxUploadBytes ||
 		(result.SourceSHA256 != "" && !validPendingDigest(result.SourceSHA256)) {
 		return PendingUploadInfo{}, errors.New("invalid journal metadata; quarantine retained")
 	}

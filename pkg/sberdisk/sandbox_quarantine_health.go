@@ -44,8 +44,8 @@ func InspectSandboxQuarantineHealth(root, journalDir string, now time.Time, revi
 			h.MissingSourceSHA256++
 		}
 		if pending.ExpectedSize >= 0 {
-			// Bound record.ExpectedSize earlier to 100 MB per marker.
-			// An intentionally huge journal is already a manual condition.
+			// Sizes are unbounded up to int64; reject aggregate overflow
+			// without allocating storage proportional to uploaded bytes.
 			if h.PendingBytesKnown > int64(^uint64(0)>>1)-pending.ExpectedSize {
 				return SandboxQuarantineHealth{}, errors.New("quarantine size sum overflow")
 			}

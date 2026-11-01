@@ -36,12 +36,9 @@ type SandboxWriter struct {
 
 const sandboxNamePrefix = "_go_sberdisk_rwtest_"
 
-// SandboxMaxUploadBytes is a temporary hard limit for experiments while the
-// operator is using metered mobile Internet. Decimal megabytes, not MiB.
-const SandboxMaxUploadBytes int64 = 100_000_000
-
-var ErrSandboxUploadTooLarge = errors.New("sandbox test file exceeds the 100 MB limit")
-
+// Upload size is not capped by the SDK. Streaming transfers are constrained
+// by HTTP Content-Length (int64), provider limits, available disk/cache and
+// actual network reliability; none is a fixed 100 MB policy.
 // ErrSandboxUploadJournalRequired prevents cloud POST without durable quarantine.
 var ErrSandboxUploadJournalRequired = errors.New("sandbox cloud uploads require a persistent journal")
 
@@ -250,6 +247,16 @@ func (w *SandboxWriter) Mkdir(ctx context.Context, full string) (MutationReceipt
 	return receipt, nil
 }
 
+// uploadSizePlusOne prevents integer overflow while bounding streaming
+// readback. Multipart uploads themselves cannot reach MaxInt64 bytes
+// because framing requires additional Content-Length bytes.
+func uploadSizePlusOne(size int64) int64 {
+	if size >= math.MaxInt64 {
+		return math.MaxInt64
+	}
+	return size + 1
+}
+
 // countOnlyWriter measures the multipart metadata without materializing
 // even a byte of a potentially multi-gigabyte file in memory.
 type countOnlyWriter struct{ n int64 }
@@ -334,7 +341,7 @@ const (
 // upload session was cancelled: a provider may still reserve that name.
 // This operation deliberately NEVER clears the quarantine or retries POST.
 func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string, size int64) (UploadReconciliationStatus, error) {
-	if !w.scope(full) || full == w.root || size < 0 || size > SandboxMaxUploadBytes {
+	if !w.scope(full) || full == w.root || size < 0 {
 		return "", ErrWriteContractUnverified
 	}
 	w.inflightMu.Lock()
@@ -366,10 +373,8 @@ func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string,
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
 func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (uploaded Entry, uploadErr error) {
-	// Check before ANY API calls or reading from source.
-	if size > SandboxMaxUploadBytes {
-		return Entry{}, ErrSandboxUploadTooLarge
-	}
+	// No artificial upload-size cap. The multipart Content-Length must
+	// still be representable in int64; check it before starting a session.
 	if w.journal == nil && !w.offlineTest {
 		// Existing SDK callers must explicitly opt into persistence too.
 		return Entry{}, ErrSandboxUploadJournalRequired
@@ -381,6 +386,19 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	if err := ctx.Err(); err != nil {
 		return Entry{}, err
 	}
+	parent := path.Dir(full)
+	if !w.scope(parent) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	// Validate the exact upload Content-Length before any network request,
+	// local source read or journal mutation. No arbitrary size ceiling.
+	framing := multipart.NewWriter(io.Discard)
+	boundary := framing.Boundary()
+	overhead, err := calculateMultipartOverhead(boundary, mimeType, parent)
+	if err != nil || overhead < 0 || size > math.MaxInt64-overhead {
+		return Entry{}, errors.New("multipart Content-Length exceeds int64")
+	}
+	bodyLength := size + overhead
 	release, err := w.claimUpload(full)
 	if err != nil {
 		return Entry{}, err
@@ -408,10 +426,6 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, errors.New("refusing overwrite: target already exists")
 	} else if !IsStatus(err, 404) {
 		return Entry{}, err
-	}
-	parent := path.Dir(full)
-	if !w.scope(parent) {
-		return Entry{}, ErrWriteContractUnverified
 	}
 	serial := w.uploadSerial.Add(1)
 	if serial > math.MaxInt32 {
@@ -495,13 +509,11 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	// The known source size is supplied by rclone's VFS writeback cache.
 	pipeR, pipeW := io.Pipe()
 	multi := multipart.NewWriter(pipeW)
-	overhead, err := calculateMultipartOverhead(multi.Boundary(), mimeType, parent)
-	if err != nil || size > math.MaxInt64-overhead {
+	if err := multi.SetBoundary(boundary); err != nil {
 		pipeR.Close()
 		pipeW.Close()
-		return Entry{}, errors.New("cannot calculate multipart Content-Length")
+		return Entry{}, errors.New("cannot set multipart boundary")
 	}
-	bodyLength := size + overhead
 	type streamOutcome struct {
 		err    error
 		digest string

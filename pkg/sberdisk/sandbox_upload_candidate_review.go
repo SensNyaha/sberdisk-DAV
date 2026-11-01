@@ -48,15 +48,15 @@ func (w *SandboxWriter) InspectUncertainUploadWithCandidate(ctx context.Context,
 	if err != nil {
 		return UploadCandidateReview{}, err
 	}
-	if record.Version != 2 || record.ExpectedSize < 0 || record.ExpectedSize > SandboxMaxUploadBytes {
-		return UploadCandidateReview{}, errors.New("candidate review requires v2 journal with bounded expected size")
+	if record.Version != 2 || record.ExpectedSize < 0 {
+		return UploadCandidateReview{}, errors.New("candidate review requires v2 journal with known expected size")
 	}
 	result := UploadCandidateReview{Pending: record, ManualReviewRequired: true}
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	digest := sha256.New()
-	n, err := io.Copy(digest, io.LimitReader(local, record.ExpectedSize+1))
+	n, err := io.Copy(digest, io.LimitReader(local, uploadSizePlusOne(record.ExpectedSize)))
 	if err != nil {
 		return result, err
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -326,7 +327,52 @@ func TestSandboxWriterRejectsServerAutoRenameWithoutTransferringBytes(t *testing
 	}
 }
 
-func TestSandboxMobile100MBHardCapNoNetworkIO(t *testing.T) {
+func TestSandboxLargeUploadSessionAllowedWithoutSourceRead(t *testing.T) {
+	const fileSize int64 = 256 << 20
+	var sessions atomic.Int64
+	var observedSize atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			var request struct {
+				Files []UploadFileSpec `json:"files"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Files) != 1 {
+				t.Error("invalid upload-session request")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			observedSize.Store(request.Files[0].Size)
+			w.WriteHeader(http.StatusConflict)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client, err := New(fakeSource{c: Credentials{Authorization: "fixture"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.endpoint, client.uploadEndpoint = server.URL, server.URL
+	writer := &SandboxWriter{c: client, root: "/_go_sberdisk_rwtest_mock20261031", offlineTest: true}
+	// 256 MiB is metadata only: no data is allocated, copied or uploaded.
+	// A mock 409 must STILL retain the unknown-outcome quarantine.
+	_, err = writer.Upload(context.Background(), writer.root+"/large.dat",
+		"application/octet-stream", fileSize, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusConflict) {
+		t.Fatalf("expected quarantined remote 409, got %v", err)
+	}
+	if sessions.Load() != 1 || observedSize.Load() != fileSize {
+		t.Fatalf("large upload session did not preserve size: sessions=%d observedSize=%d", sessions.Load(), observedSize.Load())
+	}
+}
+
+func TestSandboxMultipartSizeOverflowBeforeAnyNetworkIO(t *testing.T) {
 	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -339,17 +385,13 @@ func TestSandboxMobile100MBHardCapNoNetworkIO(t *testing.T) {
 	}
 	client.endpoint, client.uploadEndpoint = server.URL, server.URL
 	writer := &SandboxWriter{c: client, root: "/_go_sberdisk_rwtest_mock20261031", offlineTest: true}
-	// The size alone must trigger the hard cap before Find, HTTP or reading.
-	_, err = writer.Upload(context.Background(), writer.root+"/huge.dat",
-		"application/octet-stream", SandboxMaxUploadBytes+1, strings.NewReader("tiny"))
-	if !errors.Is(err, ErrSandboxUploadTooLarge) {
-		t.Fatalf("expected hard cap, got %v", err)
+	_, err = writer.Upload(context.Background(), writer.root+"/unrepresentable.dat",
+		"application/octet-stream", math.MaxInt64, forbiddenInputReader{})
+	if err == nil || !strings.Contains(err.Error(), "Content-Length") {
+		t.Fatalf("expected HTTP length overflow, got %v", err)
 	}
 	if calls.Load() != 0 {
-		t.Fatal("network accessed before upload cap validation")
-	}
-	if SandboxMaxUploadBytes != 100_000_000 {
-		t.Fatal("test cap changed without authorization")
+		t.Fatal("network accessed before Content-Length overflow detection")
 	}
 }
 

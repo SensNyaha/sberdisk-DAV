@@ -492,3 +492,15 @@ existing live RO mount. No provider write or VPS deployment.
 Cloud session validity, HTTPS reverse proxy and actual Media
 Station X device compatibility remain pending manual checks.
 See `docs/RW_V41_PRE_VPS_AUTOMATED_ACCEPTANCE.md`.
+
+### 2026-11-01 — v42 artificial file-size limit removed
+
+The experimental SDK no longer imposes a 100 MB hard cap.
+128 MiB was successfully transferred in a single streaming
+multipart POST to a local-only mock HTTP provider, with
+server-side SHA-256 and exact Content-Length checks; an 8 GiB
+pending upload size survives the journal and retains duplicate
+upload protection. Earlier historical 100 MB restrictions
+are superseded by `docs/RW_V42_UNCAPPED_STREAMING_UPLOAD.md`.
+No verified SberDisk server-side large-file acceptance or
+upload-session resumability; production remains RO.

@@ -19,7 +19,7 @@ func run() error {
 	journal := flag.String("journal-dir", "", "persistent private upload journal")
 	full := flag.String("path", "", "full cloud path to inspect (never printed)")
 	cloud := flag.Bool("read-cloud", false, "explicitly permit read-only metadata and bounded download")
-	maxDownload := flag.Int64("max-download-bytes", 4<<20, "maximum allowed recovery download (default 4 MiB, max 100 MB)")
+	maxDownload := flag.Int64("max-download-bytes", 4<<20, "maximum allowed recovery download (default 4 MiB, configurable)")
 	token := flag.String("token-file", "", "private JWT path; required only when -read-cloud")
 	flag.Parse()
 	if *root == "" || *journal == "" {
@@ -47,7 +47,7 @@ func run() error {
 	if *token == "" {
 		return fmt.Errorf("read-only cloud verification requires -token-file")
 	}
-	if *maxDownload < 0 || *maxDownload > sdk.SandboxMaxUploadBytes || record.ExpectedSize > *maxDownload {
+	if *maxDownload < 0 || record.ExpectedSize > *maxDownload {
 		return fmt.Errorf("expected file exceeds configured read-only recovery download limit")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

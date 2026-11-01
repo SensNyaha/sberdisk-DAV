@@ -617,3 +617,23 @@
 - All stages passed without a user-supplied token, cloud write
   or VPS deployment. Manual HTTPS/proxy and MSX device testing
   remain out of scope.
+
+## 2026-11-01 — v42 removal of the artificial 100 MB RW ceiling
+
+- Removed 100,000,000-byte upload ceiling from experimental
+  SDK Upload, quarantine journal/readback, and optional
+  read-only review size checks.
+- Preflight now validates exact multipart Content-Length
+  overflow before any HTTP or source reads, and reuses the
+  same multipart boundary for actual streaming upload.
+- Offline HTTP server received 128 MiB of generated data
+  in one multipart POST, independently hash-verified with
+  no local file or full-size buffer.
+- 256 MiB mock upload-session metadata is accepted while
+  HTTP 409 quarantine remains mandatory; 8 GiB journal
+  metadata round-trips and remains fail-closed.
+- CLI readback defaults remain a conservative 4 MiB but
+  higher values are configurable. No real large cloud test
+  or VPS change.
+- Added documented rclone upstream/open-source readiness
+  review and outstanding integration requirements.

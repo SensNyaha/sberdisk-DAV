@@ -58,7 +58,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 		SourceSHA256: sourceDigest,
 	}
 	// The size is unknown for old v11 records. They still remain blocked.
-	if record.ExpectedSize < 0 || record.ExpectedSize > SandboxMaxUploadBytes {
+	if record.ExpectedSize < 0 {
 		return result, nil
 	}
 	obj, err := w.c.Find(ctx, full)
@@ -82,10 +82,11 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 	if err != nil {
 		return UploadVerification{}, err
 	}
-	// Never allow unbounded download or memory allocation; the hash is
-	// calculated streaming with at most 100,000,001 bytes read.
+	// Hash via streaming without materializing a whole cloud file in RAM.
+	// The caller's context bounds work; CLI tools separately enforce
+	// the operator-configured maximum readback size.
 	hash := sha256.New()
-	n, err := io.Copy(hash, io.LimitReader(response.Body, record.ExpectedSize+1))
+	n, err := io.Copy(hash, io.LimitReader(response.Body, uploadSizePlusOne(record.ExpectedSize)))
 	closeErr := response.Body.Close()
 	if err != nil || closeErr != nil {
 		return UploadVerification{}, fmt.Errorf("read-only recovery download failed: %w", errors.Join(err, closeErr))
