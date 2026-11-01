@@ -17,7 +17,7 @@ bcrypt htpasswd file with at least one user. For example:
 ```sh
 mkdir -p deploy/ro-webdav/private
 chmod 700 deploy/ro-webdav/private
-htpasswd -cB deploy/ro-webdav/private/htpasswd viewer
+htpasswd -cB -C 10 deploy/ro-webdav/private/htpasswd viewer
 chgrp 65532 deploy/ro-webdav/private/htpasswd
 chmod 640 deploy/ro-webdav/private/htpasswd
 # Copy a currently valid user-provided token.json to:
@@ -66,5 +66,8 @@ ALL objects are accessible, nor does it prove upload safety.
 The healthcheck verifies TLS identity; a missing CA chain yields
 an unhealthy service rather than an insecure TLS fallback.
 
-For additional hardening: run under non-root UID once the secret
-file ownership and 0600/0640 permissions are reconciled.
+The entrypoint now validates the pinned backend and private bcrypt-only
+htpasswd before starting any listener. Unknown settings, insecure TLS,
+weak password hash costs, invalid permissions or missing secrets fail closed.
+The service already runs as non-root UID/GID 65532:65532. See
+`docs/RW_V35_ROOTLESS_STARTUP_CONFIG_GATE.md`.

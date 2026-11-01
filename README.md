@@ -566,3 +566,17 @@ Production `/mnt/sberdisk` остаётся `ro`. VPS не изменена;
 `scripts/test_v35_ro_deploy.py` проверяет 11 искусственно
 испорченных конфигураций. Приёмка прошла. См.
 `docs/RW_V35_DEPLOYMENT_STATIC_SECURITY_GATE.md`.
+
+### v34–v35 — повторяемая офлайн-сборка и строгая проверка конфигурации RO
+
+**v34** успешно проверена: повторная сборка Go-бинарников выполняется
+с `RUN --network=none` за счёт отдельного кешированного слоя публичных
+модулей. Реальный rootless образ прошёл v28/v29 WebDAV regression.
+Подробнее: `docs/RW_V34_BUILD_CACHE_OFFLINE_REBUILD.md`.
+
+**v35**: отдельный `sberdisk-roconfig-check` проверяет только безопасный
+тип backend, точные параметры TLS/файла токена, права приватных файлов
+и bcrypt htpasswd перед запуском WebDAV. Небезопасная конфигурация
+прерывает запуск ещё до открытия HTTP-порта. Проверено на настоящем
+rootless образе и полностью синтетических offline Docker volumes.
+Подробнее: `docs/RW_V35_ROOTLESS_STARTUP_CONFIG_GATE.md`.

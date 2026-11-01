@@ -18,12 +18,15 @@ RUN --network=none echo "$BUILD_NONCE" >/dev/null && cd integrations/rclone && \
   GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   go build -trimpath -ldflags="-s -w" -o /out/sberdisk-ro-webdav ./cmd/sberdisk-ro-webdav && \
   GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -ldflags="-s -w" -o /out/sberdisk-rocheck ./cmd/sberdisk-rocheck
+  go build -trimpath -ldflags="-s -w" -o /out/sberdisk-rocheck ./cmd/sberdisk-rocheck && \
+  GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags="-s -w" -o /out/sberdisk-roconfig-check ./cmd/sberdisk-roconfig-check
 
 FROM ubuntu:24.04
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/sberdisk-ro-webdav /usr/local/bin/sberdisk-ro-webdav
 COPY --from=build /out/sberdisk-rocheck /usr/local/bin/sberdisk-rocheck
+COPY --from=build /out/sberdisk-roconfig-check /usr/local/bin/sberdisk-roconfig-check
 COPY deploy/ro-webdav/entrypoint.sh /usr/local/bin/sberdisk-entrypoint
 RUN chmod 0555 /usr/local/bin/sberdisk-entrypoint
 USER 65532:65532

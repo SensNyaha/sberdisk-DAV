@@ -423,3 +423,19 @@ read-only mounts, explicit authentication, resource limits,
 strict TLS and exclusion of experimental RW. Eleven unsafe
 configuration mutations are rejected before deployment.
 No production VPS or cloud mutation performed.
+
+### 2026-11-01 — v34 image rebuild PASS
+
+Rebuilt production RO WebDAV image with an explicitly fresh
+compile nonce. Public Go module dependency layer was CACHED;
+Go compilation ran under `--network=none` and no module proxy.
+v28/v29 rootless runtime/authenticated WebDAV checks passed.
+
+### 2026-11-01 — v35 secure startup configuration PASS
+
+An additional Go binary validates exact `[sberdisk]` backend
+options, strict TLS, a private nonempty token and bcrypt-only
+htpasswd before the WebDAV listener starts. The real image
+was built, exercised as UID/GID 65532 in `--network none`
+against new synthetic Docker volumes, and rejected insecure
+TLS configuration before binding. Live account JWT/VPS untouched.

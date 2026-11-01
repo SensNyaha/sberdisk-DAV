@@ -542,3 +542,23 @@
   writable secrets, missing resource limits and insecure TLS.
 - Eleven injected configuration regressions are rejected.
 - No production SberDisk API or VPS changes.
+
+## 2026-11-01 — v34 cached dependencies and offline compilation acceptance
+
+- Docker build uses a stable public dependency layer, while every
+  new source-only compilation runs with BuildKit `--network=none`
+  plus `GOPROXY=off GOSUMDB=off`.
+- Genuine recompile with a fresh nonsecret build nonce passed;
+  the public `go mod download` layer remained CACHED.
+- Existing v28/v29 runtime image checks passed again.
+
+## 2026-11-01 — v35 pinned rootless WebDAV startup configuration gate
+
+- Added a standalone binary that refuses unknown backend config,
+  alternate token locations, insecure TLS or duplicate keys.
+- Rejects unsafe JWT/htpasswd filesystem permissions, symbolic links,
+  non-bcrypt or expensive/weak hashes, and duplicate accounts.
+- No JWT bytes, usernames, hashes, paths or API responses logged.
+- Actual rootless immutable production image accepted synthetic
+  safe config and rejected unsafe config before listener startup.
+- All tests offline, no cloud/VPS write or read.

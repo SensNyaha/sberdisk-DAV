@@ -18,6 +18,8 @@
 !integrations/rclone/cmd/sberdisk-ro-webdav/main.go
 !integrations/rclone/cmd/sberdisk-rocheck/
 !integrations/rclone/cmd/sberdisk-rocheck/main.go
+!integrations/rclone/cmd/sberdisk-roconfig-check/
+!integrations/rclone/cmd/sberdisk-roconfig-check/main.go
 !deploy/
 !deploy/ro-webdav/
 !deploy/ro-webdav/entrypoint.sh

@@ -7,6 +7,12 @@ for f in /etc/sberdisk/rclone.conf /run/secrets/sberdisk-token.json /run/secrets
     exit 2
   fi
 done
+# Validate the complete pinned read-only config and bcrypt-only htpasswd.
+# Abort BEFORE starting the listener if unsafe. JWT contents are not read.
+if ! /usr/local/bin/sberdisk-roconfig-check; then
+  echo 'RO_GATEWAY_UNSAFE_CONFIGURATION' >&2
+  exit 2
+fi
 # Prevent an accidentally public unauthenticated service.
 exec /usr/local/bin/sberdisk-ro-webdav \
  serve webdav sberdisk: \
