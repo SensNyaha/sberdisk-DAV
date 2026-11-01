@@ -4,6 +4,7 @@ param(
  [Parameter(Mandatory=$true)][string]$TokenFile,
  [Parameter(Mandatory=$true)][string]$SandboxRoot,
  [switch]$ApproveCloudWrites,
+ [switch]$ResumeExistingSandbox,
  [string]$TestId='v43manual001'
 )
 $ErrorActionPreference='Stop'
@@ -61,7 +62,8 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Cannot install test script'}
  & docker exec $container sh -lc 'chmod 0600 /tmp/v43-rclone.conf; chmod 0755 /opt/sberdisk-v43/rclone /opt/sberdisk-v43/sberdisk-rwtest; test -s /run/sberdisk/token.json'
  if($LASTEXITCODE -ne 0){throw 'Read-only mounted token unavailable'}
- & docker exec -e SBERDISK_V43_APPROVE_CLOUD_WRITES=YES -e "SBERDISK_V43_SANDBOX_ROOT=$SandboxRoot" $container sh /opt/sberdisk-v43/v43_live_rw_plugin_cycle.sh
+ $resumeValue=if($ResumeExistingSandbox){'YES'}else{'NO'}
+ & docker exec -e SBERDISK_V43_APPROVE_CLOUD_WRITES=YES -e "SBERDISK_V43_SANDBOX_ROOT=$SandboxRoot" -e "SBERDISK_V43_RESUME_EXISTING_SANDBOX=$resumeValue" $container sh /opt/sberdisk-v43/v43_live_rw_plugin_cycle.sh
  if($LASTEXITCODE -ne 0){throw 'LIVE RW TEST FAILED: cloud artifacts and evidence journal must be reviewed before retry'}
  Write-Output 'V43_MANUAL_ISOLATED_LIVE_PROVIDER_PLUGIN_RW_PASS'
 } finally {

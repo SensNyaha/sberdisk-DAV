@@ -20,10 +20,27 @@ export RCLONE_CONFIG=/tmp/v43-rclone.conf
 rclone=/opt/sberdisk-v43/rclone
 sdk=/opt/sberdisk-v43/sberdisk-rwtest
 test "$($rclone --config "$RCLONE_CONFIG" config show rwlab | grep -c sberdisk_rw_test)" -eq 1 || exit 65
-# The SDK smoke creates ONLY this unique sandbox and cleans its probe file.
-"$sdk" -approve-test-cloud-writes -sandbox-root "$root" -journal-dir /rw-journal -token-file /run/sberdisk/token.json
-echo V43_LIVE_SANDBOX_SDK_UPLOAD_AND_DELETE_PASS
+# Use a new empty sandbox on the first run. After an SDK-only pass
+# and a missing CLI-command failure, the operator may explicitly resume
+# the same sandbox, but ONLY if a fresh read-only listing proves it empty.
+# Never silently retry uploads or mutations from an interrupted run.
 command() { "$rclone" --config "$RCLONE_CONFIG" --cache-dir /rw-cache --retries 1 --low-level-retries 1 --checkers 1 --transfers 1 "$@"; }
+if [ "${SBERDISK_V43_RESUME_EXISTING_SANDBOX:-}" = YES ]; then
+  test "$(find /rw-journal -type f -name '*.pending' | wc -l)" -eq 0 || {
+    echo V43_RESTART_BLOCKED_PENDING_QUARANTINE; exit 72;
+  }
+  listing="$(command lsf rwlab: --max-depth 1)" || {
+    echo V43_RESUME_ROOT_LIST_FAILED; exit 67;
+  }
+  if [ -n "$listing" ]; then
+    echo V43_RESUME_REJECTED_NONEMPTY_SANDBOX
+    exit 67
+  fi
+  echo V43_EXISTING_EMPTY_SANDBOX_VERIFIED
+else
+  "$sdk" -approve-test-cloud-writes -sandbox-root "$root" -journal-dir /rw-journal -token-file /run/sberdisk/token.json
+  echo V43_LIVE_SANDBOX_SDK_UPLOAD_AND_DELETE_PASS
+fi
 command mkdir rwlab:alpha
 command mkdir rwlab:beta
 echo V43_LIVE_PLUGIN_MKDIR_PASS

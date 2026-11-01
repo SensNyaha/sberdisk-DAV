@@ -668,3 +668,17 @@
 - The old failed-run evidence volumes contain zero files.
   No cloud mutation in the failed run; live v43 cycle still
   requires an explicit operator-approved retry.
+
+## 2026-11-02 — v45 missing rclone commands, safe sandbox resumption
+
+- The latest operator cloud smoke passed real SDK create/upload/SHA256
+  readback/delete, then exposed a missing `rclone mkdir` CLI command.
+- The custom rclone host now imports the missing `mkdir`, `moveto`
+  and `rmdir` registrations. A test and GitHub CI gate now require
+  every verb used by the live RW acceptance shell script.
+- Added explicit `-ResumeExistingSandbox` that checks an existing
+  sandbox is completely empty before plugin-only tests, without
+  repeating the SDK cloud upload.
+- The old a2 evidence volumes both contain zero files; production
+  FUSE remains read-only. Real cloud plugin rename/copy/move still
+  require the operator-run a3 acceptance.

@@ -527,3 +527,16 @@ An isolated tmpfs 0600 credential staging path is now used.
 A no-network synthetic test passed. A successful live
 provider RW acceptance remains unverified.
 See `docs/RW_V44_WINDOWS_TOKEN_TMPFS_FIX.md`.
+
+### 2026-11-02 — v45 CLI command/empty-sandbox restart: OFFLINE PASS
+
+The actual rclone host was missing mkdir/moveto/rmdir.
+Built a corrected binary and verified all seven required
+acceptance commands are registered. The operator a2 cloud
+run did pass SDK upload, SHA256 and cleanup before
+the unknown-command error. The empty old evidence volumes
+were independently checked. A separate explicit
+`-ResumeExistingSandbox` option now skips the already
+successful SDK write and refuses nonempty cloud roots.
+Full live plugin RW acceptance remains pending; see
+`docs/RW_V45_RCLONE_HOST_RESUME_FIX.md`.

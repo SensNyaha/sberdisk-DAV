@@ -35,6 +35,11 @@ jobs:
           go test -race ./backend ./backendrw ./mockrw
           go vet ./backend ./backendrw ./mockrw
           CGO_ENABLED=0 go build -o /tmp/sberdisk-sandbox-smoke ./cmd/sberdisk-rwtest
+      - name: Verify custom rclone host has all cloud-test commands
+        working-directory: integrations/rclone
+        run: |
+          CGO_ENABLED=1 go build -o /tmp/sberdisk-rclone-host-verbs ./cmd/rclone-host
+          sh testdata/v45_rclone_host_commands.sh /tmp/sberdisk-rclone-host-verbs
       - name: Build bounded read-only FUSE load generator
         working-directory: integrations/rclone
         run: |
