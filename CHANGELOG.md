@@ -655,3 +655,16 @@
   but credential transfer was blocked by the execution security
   boundary; no real SberDisk writes happened in this iteration.
   An explicit manual, isolated live acceptance runner is ready.
+
+## 2026-11-02 — v44 Windows bind credential permission fix
+
+- v43 live cloud test stopped safely at credential preflight:
+  Windows-mounted token was not 0600 inside Linux.
+- Moved the operator-selected read-only token mount to a
+  source path and created an ephemeral 1 MiB Linux tmpfs
+  copy with enforced 0600 before any provider request.
+- Added a no-network, synthetic-token Windows Docker Desktop
+  regression: V44_WINDOWS_BIND_TO_TMPFS_0600_TOKEN_OFFLINE_PASS.
+- The old failed-run evidence volumes contain zero files.
+  No cloud mutation in the failed run; live v43 cycle still
+  requires an explicit operator-approved retry.

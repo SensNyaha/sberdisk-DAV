@@ -516,3 +516,14 @@ plugin was **NOT** executed: isolated credential transfer was
 blocked by the tool security boundary. The empty disposable
 test container and volumes were removed. No production mount
 changed. See `docs/RW_V43_FILE_MUTATIONS_EXPERIMENTAL.md`.
+
+### 2026-11-02 — v44 Windows token bind 0600 remedy: OFFLINE PASS
+
+v43 provider test failed before any cloud request because
+Docker Desktop mapped the read-only Windows token file with
+Linux permissions rejected by the SDK. The original
+evidence volumes were independently checked: zero files.
+An isolated tmpfs 0600 credential staging path is now used.
+A no-network synthetic test passed. A successful live
+provider RW acceptance remains unverified.
+See `docs/RW_V44_WINDOWS_TOKEN_TMPFS_FIX.md`.

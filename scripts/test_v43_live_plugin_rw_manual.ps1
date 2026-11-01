@@ -34,15 +34,17 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Cannot create journal volume'}
  & docker volume create $cache | Out-Null
  if($LASTEXITCODE -ne 0){throw 'Cannot create cache volume'}
- # The token is mounted read-only DIRECTLY. It is NEVER copied to staging.
- $tokenMount="type=bind,source=$($token.FullName),target=/run/sberdisk/token.json,readonly"
- & docker create --name $container --network bridge --cpus 2 --memory 2g --memory-swap 2g --cap-drop ALL --security-opt no-new-privileges:true --mount "type=volume,src=$journal,dst=/rw-journal" --mount "type=volume,src=$cache,dst=/rw-cache" --mount $tokenMount --entrypoint /bin/sh go-sberdisk-ubuntu-test:24.04 -c 'sleep 3600' | Out-Null
+ # Docker Desktop maps a read-only Windows bind to permissive Linux
+ # file bits. Keep the Windows source read-only and create a temporary
+ # chmod 0600 copy ONLY in container tmpfs (never overlayfs or host staging).
+ $tokenMount="type=bind,source=$($token.FullName),target=/run/sberdisk-source/token.json,readonly"
+ & docker create --name $container --network bridge --cpus 2 --memory 2g --memory-swap 2g --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /run/sberdisk:rw,nosuid,nodev,noexec,size=1m,mode=0700 --mount "type=volume,src=$journal,dst=/rw-journal" --mount "type=volume,src=$cache,dst=/rw-cache" --mount $tokenMount --entrypoint /bin/sh go-sberdisk-ubuntu-test:24.04 -c 'sleep 3600' | Out-Null
  if($LASTEXITCODE -ne 0){throw 'Cannot create isolated live test container'}
  $created=$true
  & docker start $container | Out-Null
  if($LASTEXITCODE -ne 0){throw 'Cannot start isolated live test container'}
- & docker exec $container sh -lc 'mkdir -p /opt/sberdisk-v43 && chmod 0700 /rw-journal /rw-cache'
- if($LASTEXITCODE -ne 0){throw 'Cannot initialize dedicated persistent evidence storage'}
+ & docker exec $container sh -lc 'set -eu; umask 077; mkdir -p /opt/sberdisk-v43; chmod 0700 /rw-journal /rw-cache; test -s /run/sberdisk-source/token.json; cp /run/sberdisk-source/token.json /run/sberdisk/token.json; chmod 0600 /run/sberdisk/token.json; stat -c %a /run/sberdisk/token.json | grep -qx 600; test -s /run/sberdisk/token.json; echo V43_TMPFS_TOKEN_0600_PASS'
+ if($LASTEXITCODE -ne 0){throw 'Cannot create 0600 token in isolated tmpfs; no cloud mutations attempted'}
  foreach($file in @('rclone','sberdisk-rwtest','librcloneplugin_backend_sberdisk_rw_test.so')){
    $local=Join-Path $stage $file
    & docker cp "go-sberdisk-ubuntu:/tmp/sberdisk-v43-live/$file" $local
