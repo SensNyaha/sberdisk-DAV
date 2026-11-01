@@ -463,3 +463,21 @@ Full exported RO gateway image tar (41,607,168 bytes) has
 confirmed outer SHA-256, every blob hash, exact image tag,
 config digest and non-root Linux amd64 platform. Deliberately
 corrupt internal content is rejected. No live SberDisk/VPS use.
+
+### 2026-11-01 — v39 production-image local streaming: PASS
+
+A rootless, immutable, network-isolated copy of the current WebDAV
+production image correctly streamed an 8 MiB random test fixture,
+including SHA256 full GET, exact HTTP 206 ranges, eight concurrent
+seek requests, rejected EOF range, and denied six write methods.
+No provider requests or token use. See
+`docs/RW_V39_ACTUAL_IMAGE_VIDEO_STREAMING.md`.
+
+### 2026-11-01 — v40 existing production RO mount: PASS
+
+Three bounded root directory listings succeeded on the existing
+`go-sberdisk-live` FUSE container. Mount stayed `fuse.rclone ro`,
+and cgroup OOM kills remained zero. This may have used cached
+metadata, so it is not proof of a fresh remote API session.
+No uploads, deletions, unmount or VPS deployment. See
+`docs/RW_V40_BOUNDED_LIVE_FUSE_RO_SMOKE.md`.

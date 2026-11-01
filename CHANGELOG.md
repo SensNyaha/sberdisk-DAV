@@ -593,3 +593,16 @@
 - Tests successfully reject altered checksum and modified OCI blob
   even when an attacker/test recomputes the outer release SHA.
 - No cloud, VPS, Docker import or real token use.
+
+## 2026-11-01 — v39/v40 real-image streaming and live RO mount smoke
+
+- v39: tested 8 MiB independent SHA-256 full download, six
+  precisely checked 206 byte ranges, eight concurrent seek reads,
+  416 past EOF, six denied WebDAV mutations and byte-unchanged
+  fixture against the ACTUAL rootless production image.
+  Test container had no external network, no cloud credentials.
+- v40: existing `go-sberdisk-live` proved `fuse.rclone ro`,
+  three bounded root listings without exposing names, zero
+  cgroup OOM kills, and RO mount still unchanged afterward.
+- No new cloud writes or VPS deployment. Real MSX Basic auth
+  forwarding and future gateway remote connectivity unverified.
