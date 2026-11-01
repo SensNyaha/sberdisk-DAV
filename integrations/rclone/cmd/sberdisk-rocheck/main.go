@@ -24,6 +24,24 @@ type ProbeResult struct {
 	ReadOnly          bool `json:"readOnly"`
 }
 
+// Restrict the operational health path to only the two read-only
+// methods exposed by the production SDK. This interface deliberately
+// has no upload, delete, session, create or token-management method.
+type metadataReader interface {
+	ProfileReachable(context.Context) error
+	List(context.Context, string, int, int) (sdk.ListResponse, error)
+}
+
+func probeMetadata(ctx context.Context, c metadataReader) (ProbeResult, error) {
+	if err := c.ProfileReachable(ctx); err != nil {
+		return ProbeResult{}, errors.New("read-only profile GET failed; check token validity/TLS and network")
+	}
+	if _, err := c.List(ctx, "/", 1, 1); err != nil {
+		return ProbeResult{}, errors.New("read-only root list GET failed; check account access and network")
+	}
+	return ProbeResult{ProfileReachable: true, RootListReachable: true, ReadOnly: true}, nil
+}
+
 func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("sberdisk-rocheck", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -48,13 +66,11 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return errors.New("read-only metadata client initialization failed")
 	}
-	if err := c.ProfileReachable(ctx); err != nil {
-		return errors.New("read-only profile GET failed; check token validity/TLS and network")
+	result, err := probeMetadata(ctx, c)
+	if err != nil {
+		return err
 	}
-	if _, err := c.List(ctx, "/", 1, 1); err != nil {
-		return errors.New("read-only root list GET failed; check account access and network")
-	}
-	return json.NewEncoder(out).Encode(ProbeResult{ProfileReachable: true, RootListReachable: true, ReadOnly: true})
+	return json.NewEncoder(out).Encode(result)
 }
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
