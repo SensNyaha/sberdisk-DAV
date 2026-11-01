@@ -18,14 +18,20 @@ bcrypt htpasswd file with at least one user. For example:
 mkdir -p deploy/ro-webdav/private
 chmod 700 deploy/ro-webdav/private
 htpasswd -cB deploy/ro-webdav/private/htpasswd viewer
-chmod 600 deploy/ro-webdav/private/htpasswd
+chgrp 65532 deploy/ro-webdav/private/htpasswd
+chmod 640 deploy/ro-webdav/private/htpasswd
 # Copy a currently valid user-provided token.json to:
 # deploy/ro-webdav/private/sberdisk-token.json
-chmod 600 deploy/ro-webdav/private/sberdisk-token.json
+chgrp 65532 deploy/ro-webdav/private/sberdisk-token.json
+chmod 640 deploy/ro-webdav/private/sberdisk-token.json
 ```
 
 The htpasswd password must never be written to Git or CLI arguments.
-Use the interactive `htpasswd -cB` prompt.
+Use the interactive `htpasswd -cB` prompt. **The gateway is non-root
+UID/GID 65532:65532.** Secret files must be group-owned by numeric GID
+65532 with mode 0640; do not use 0600 root-only secrets, because they
+will fail closed at runtime. This group is private to the service.
+Do not publish the secret files or add them to a build context.
 
 ## Validate configuration without starting
 
@@ -45,6 +51,10 @@ authentication publicly. Only `127.0.0.1` is published by Docker.
 Use HTTPS, proper authentication and rate limits at the reverse proxy.
 
 WebDAV readers can use directories/files; writes should fail.
+Secret/config bind mounts use `create_host_path: false` to avoid
+creating accidental empty host directories when files are absent.
+The container root filesystem is read-only, unprivileged, and the
+WebDAV binary itself does not link the RW backend.
 Live SQLite/PostgreSQL data must remain on local SSD. No FUSE device,
 SYS_ADMIN capability or durable VFS cache is required for this
 read-only gateway.

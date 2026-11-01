@@ -15,15 +15,32 @@ services:
     mem_limit: 1200m
     pids_limit: 128
     read_only: true
+    user: "65532:65532"
+    init: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
     cap_drop: ["ALL"]
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ./config/rclone.conf:/etc/sberdisk/rclone.conf:ro
-      - ./private/sberdisk-token.json:/run/secrets/sberdisk-token.json:ro
-      - ./private/htpasswd:/run/secrets/htpasswd:ro
+      - type: bind
+        source: ./config/rclone.conf
+        target: /etc/sberdisk/rclone.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private/sberdisk-token.json
+        target: /run/secrets/sberdisk-token.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private/htpasswd
+        target: /run/secrets/htpasswd
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       HOME: /tmp
       XDG_CACHE_HOME: /tmp
