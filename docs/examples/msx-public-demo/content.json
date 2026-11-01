@@ -1,0 +1,9 @@
+{
+  "headline": "SberDAV public demo (no private SberDisk files)",
+  "items": [
+    {
+      "title": "Public example",
+      "action": "video:https://media.example.test/videos/public-demo.mp4"
+    }
+  ]
+}

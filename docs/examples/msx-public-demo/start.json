@@ -1,0 +1,5 @@
+{
+  "name": "SberDAV public demo",
+  "version": "1.0.0",
+  "parameter": "content:https://media.example.test/msx/content.json"
+}
