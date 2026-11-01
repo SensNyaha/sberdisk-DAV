@@ -516,3 +516,43 @@ healthcheck каждые 5 минут, вместо бессодержатель
 не предусмотрены. Инструмент собран, офлайн-проверки защиты
 пройдены; с реальным СберДиском ещё не запускался.
 См. `docs/RW_V27_READONLY_LIVE_HEALTHCHECK.md`.
+
+### v28–v33 — образ WebDAV, проверки доступа и Media Station X
+
+**v28:** реально собран production Docker-образ read-only WebDAV.
+Сервис запускается от UID/GID 65532, с read-only rootfs, без
+Linux capabilities, только с локальным портом на VPS и
+обязательным htpasswd. Проверено, что отсутствие секретов
+приводит к отказу, а отсутствующие host-files не создаются
+Docker автоматически. Для теста облачные токены не использовались.
+Документ: `docs/RW_V28_ROOTLESS_PRODUCTION_IMAGE.md`.
+
+**v29:** изолированно проверен сам production Docker-образ,
+а не бинарник из dev-контейнера. HTTP Basic, GET/PROPFIND,
+блокировка PUT/DELETE работают в rootless-контейнере с
+`--network none`. Документ:
+`docs/RW_V29_PRODUCTION_IMAGE_WEBDAV_ACCEPTANCE.md`.
+
+**v30:** подтверждена структура Media Station X Start/Content JSON.
+Создан fail-closed генератор **публичного демо**, не принимающий
+токены, signed-URL СберДиска, HTTP или чужие origins. Это ещё
+не потоковый прокси приватного хранилища. См.
+`docs/RW_V30_MSX_PUBLIC_DEMO_MANIFESTS.md`.
+
+**v31:** healthcheck проверен на точный порядок двух GET,
+минимальную выдачу и отсутствие утечек чужих метаданных
+или ошибок с секретами. См.
+`docs/RW_V31_ROCHECK_SANITIZED_METADATA_TESTS.md`.
+
+**v32:** в настоящем production-образе подтверждены
+авторизованные `HEAD 200` и `Range GET 206` для seekable
+воспроизведения. Это ещё не гарантия совместимости MSX.
+См. `docs/RW_V32_WEBDAV_RANGE_STREAMING_OFFLINE.md`.
+
+**v33:** SDK дополнительно проверен HTTP mock-тестами:
+только два GET, узкая выборка, отказ следовать перенаправлению
+и отсутствие отправки Authorization на чужой хост. См.
+`docs/RW_V33_METADATA_HEALTH_HTTP_SAFETY.md`.
+
+Production `/mnt/sberdisk` остаётся `ro`. VPS не изменена;
+облачные записи и отмена upload-сессий не выполнялись.

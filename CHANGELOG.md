@@ -485,3 +485,50 @@
 - No insecure TLS override, mutation endpoint or token logging.
 - Local fail-closed CLI tests and build pass. Actual SberDisk
   GET was NOT executed; VPS remains untouched.
+
+## 2026-11-01 — v28 (rootless production image + read-only Compose)
+
+- Built the actual staged WebDAV image using Go rclone and Ubuntu
+  24.04 runtime with CA bundle and both compiled Go binaries.
+- Changed to UID/GID 65532, read-only rootfs, dropped caps,
+  non-writable secret/config bind mounts and local-only port.
+- Changed Docker Compose mounts to fail closed on missing files;
+  documented required 0640/GID 65532 host secret permissions.
+- Validated real image rootless boot, absent-secret failure,
+  unauthorised probe failure and exact Compose security settings.
+- No credentials, cloud traffic, VPS or live mount changes.
+
+## 2026-11-01 — v29 (production WebDAV acceptance)
+
+- Authenticated GET 200, anonymous GET 401, PROPFIND 207,
+  denied PUT/DELETE and unchanged backing file proven in the
+  actual production image under --network none and read-only rootfs.
+- Test fixtures are read-only mounted; no cloud, no FUSE, no JWT.
+
+## 2026-11-01 — v30 (strict public-only Media Station X demo)
+
+- Added standalone local Go generator for official MSX Start and
+  Content JSON and one HTTPS video action.
+- Requires explicit public-only approval; rejects SberDisk
+  domains, signed URLs, credentials, insecure/cross-origin links,
+  mutable or symlinked output and overwrites.
+- Example fixtures use .example.test and contain no real media.
+- Not a private media streaming gateway.
+
+## 2026-11-01 — v31 (sanitized healthcheck response)
+
+- Restricted healthcheck access to profile/list-only interface.
+- Mock tests verify call order and no provider fields or
+  sensitive error contents are emitted to the caller.
+
+## 2026-11-01 — v32 (media Range/HEAD acceptance)
+
+- Actual production image passed authenticated HTTP Range GET
+  with 206 and exact bytes/Content-Range and HEAD 200.
+- Reconfirmed 401/GET/PROPFIND and denied PUT/DELETE.
+
+## 2026-11-01 — v33 (HTTP-level GET-only contract)
+
+- Added loopback HTTP tests of exact profile/root-list read-only
+  requests and strict refusal to follow auth-bearing redirects.
+- All tests remain offline; production backend unchanged.

@@ -388,3 +388,29 @@ privacy-preserving boolean JSON. It is used by the staged
 Compose healthcheck every 5 minutes. Offline validation passed,
 but no live cloud GET or VPS deployment was performed.
 See `docs/RW_V27_READONLY_LIVE_HEALTHCHECK.md`.
+
+### 2026-11-01 — v28–v29 rootless production WebDAV image PASS
+
+Actual staged WebDAV Docker image builds, runs UID/GID 65532,
+starts fail-closed without secrets and uses loopback-only port
+and read-only bind mounts. Production image WebDAV over local
+mock/files passed Basic authentication, GET/PROPFIND, denied
+writes under --network none and read-only rootfs.
+See `docs/RW_V28_ROOTLESS_PRODUCTION_IMAGE.md` and
+`docs/RW_V29_PRODUCTION_IMAGE_WEBDAV_ACCEPTANCE.md`.
+
+### 2026-11-01 — v30 public-only MSX manifest prototype
+
+Confirmed JSON Start/Content schema and implemented a strict
+public-only manifest generator; SberDisk signed URLs/private
+metadata forbidden. This DOES NOT provide private playback
+from SberDisk. See `docs/RW_V30_MSX_PUBLIC_DEMO_MANIFESTS.md`.
+
+### 2026-11-01 — v31–v33 media read and healthcheck verification
+
+Healthcheck requests are restricted to minimal profile/root
+GET and sanitize errors. Real production image passed HTTP
+byte-range 206 and HEAD 200 on local test files. SDK mock
+tests verify no mutation and no auth-bearing redirect follow.
+No cloud writes/reads, VPS deployment or production mount
+changes occurred in these stages. See v31–v33 docs.
