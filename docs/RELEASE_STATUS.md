@@ -504,3 +504,15 @@ upload protection. Earlier historical 100 MB restrictions
 are superseded by `docs/RW_V42_UNCAPPED_STREAMING_UPLOAD.md`.
 No verified SberDisk server-side large-file acceptance or
 upload-session resumability; production remains RO.
+
+### 2026-11-01 — v43 mutation SDK + rclone plugin offline: PASS; cloud: NOT RUN
+
+The sandbox-only experimental backend now implements observed
+server-side rename, copy and move, guarded by durable quarantine
+on both affected paths. Mock Go race tests and real Go .so plugin
+registration pass. Only safe unique paths can be modified.
+Real SberDisk upload/rename/copy/move/delete through this new
+plugin was **NOT** executed: isolated credential transfer was
+blocked by the tool security boundary. The empty disposable
+test container and volumes were removed. No production mount
+changed. See `docs/RW_V43_FILE_MUTATIONS_EXPERIMENTAL.md`.

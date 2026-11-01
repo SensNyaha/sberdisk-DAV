@@ -589,6 +589,169 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	journalRelease = true // confirmed receipt and expected cloud metadata
 	return obj, nil
 }
+
+// checkFileMutation refuses changes while ANY upload has an uncertain
+// outcome. A pending reservation can outlive the process and must never
+// be silently discarded by rename, move or copy.
+func (w *SandboxWriter) checkFileMutation(ctx context.Context, source, destination string) (Entry, error) {
+	if !w.scope(source) || !w.scope(destination) || source == w.root ||
+		destination == w.root || source == destination ||
+		!validFileName(path.Base(destination)) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	if w.journal == nil && !w.offlineTest {
+		return Entry{}, ErrSandboxUploadJournalRequired
+	}
+	if w.journal != nil {
+		pending, err := w.journal.hasAnyPending()
+		if err != nil {
+			return Entry{}, err
+		}
+		if pending {
+			return Entry{}, ErrSandboxUploadOutcomeUncertain
+		}
+	}
+	entry, err := w.c.Find(ctx, source)
+	if err != nil {
+		return Entry{}, err
+	}
+	if entry.IsFolder || entry.ID <= 0 {
+		return Entry{}, errors.New("file mutation requires existing regular file")
+	}
+	if _, err := w.c.Find(ctx, destination); err == nil {
+		return Entry{}, errors.New("file mutation destination already exists")
+	} else if !IsStatus(err, http.StatusNotFound) {
+		return Entry{}, err
+	}
+	return entry, nil
+}
+
+// applyFileMutation reserves both paths durably before sending a POST.
+// If the response or readback is ambiguous, both names remain quarantined
+// across process restarts. No automatic rename/move/copy retry is safe.
+func (w *SandboxWriter) applyFileMutation(ctx context.Context, source, destination string, previous Entry, mutation ObservedMutation, moving bool) (Entry, error) {
+	if w.journal != nil {
+		if err := w.journal.acquire(source, previous.Bytes); err != nil {
+			return Entry{}, err
+		}
+		if err := w.journal.acquire(destination, previous.Bytes); err != nil {
+			if releaseErr := w.journal.release(source); releaseErr != nil {
+				w.quarantineUpload(source)
+				return Entry{}, errors.Join(err, releaseErr)
+			}
+			return Entry{}, err
+		}
+	}
+	// Once a POST can leave the machine, preserve both path reservations
+	// on every error. For the offline lab, use only in-memory quarantine.
+	quarantine := true
+	defer func() {
+		if quarantine {
+			w.quarantineUpload(source)
+			w.quarantineUpload(destination)
+		}
+	}()
+	if _, err := w.sendMutation(ctx, mutation); err != nil {
+		return Entry{}, err
+	}
+	result, err := w.awaitObject(ctx, destination, true)
+	if err != nil {
+		return Entry{}, err
+	}
+	if result.IsFolder || result.Bytes != previous.Bytes {
+		return Entry{}, errors.New("mutation result metadata differs; manual review required")
+	}
+	if moving {
+		if _, err := w.awaitObject(ctx, source, false); err != nil {
+			return Entry{}, err
+		}
+	} else {
+		sourceObject, err := w.awaitObject(ctx, source, true)
+		if err != nil {
+			return Entry{}, err
+		}
+		if sourceObject.Bytes != previous.Bytes || sourceObject.IsFolder {
+			return Entry{}, errors.New("copy changed the original metadata")
+		}
+	}
+	if w.journal != nil {
+		// Releasing two reservations is not atomic. On any error at least
+		// one remains; also keep the in-memory quarantine fail-closed.
+		if err := w.journal.release(destination); err != nil {
+			return Entry{}, errors.New("confirmed mutation but destination journal release failed")
+		}
+		if err := w.journal.release(source); err != nil {
+			return Entry{}, errors.New("confirmed mutation but source journal release failed")
+		}
+	}
+	quarantine = false
+	return result, nil
+}
+
+// RenameFile uses the observed server-side rename endpoint. It never
+// overwrites existing files or automatically retries uncertain POSTs.
+func (w *SandboxWriter) RenameFile(ctx context.Context, source, newName string) (Entry, error) {
+	if !validFileName(newName) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	destination := path.Join(path.Dir(source), newName)
+	releaseSource, err := w.claimUpload(source)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer releaseSource()
+	releaseDestination, err := w.claimUpload(destination)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer releaseDestination()
+	entry, err := w.checkFileMutation(ctx, source, destination)
+	if err != nil {
+		return Entry{}, err
+	}
+	mutation, err := BuildRenameMutation(entry.ID, newName, false)
+	if err != nil {
+		return Entry{}, err
+	}
+	return w.applyFileMutation(ctx, source, destination, entry, mutation, true)
+}
+
+// TransferFile uses observed /files/move and /files/copy operations,
+// whose toPath field is the DESTINATION DIRECTORY, not the final filename.
+// All mutations stay strictly inside the dedicated test sandbox.
+func (w *SandboxWriter) TransferFile(ctx context.Context, kind MutationKind, source, targetDir string) (Entry, error) {
+	if kind != MutationMove && kind != MutationCopy || !w.scope(targetDir) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	destination := path.Join(targetDir, path.Base(source))
+	releaseSource, err := w.claimUpload(source)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer releaseSource()
+	releaseDestination, err := w.claimUpload(destination)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer releaseDestination()
+	entry, err := w.checkFileMutation(ctx, source, destination)
+	if err != nil {
+		return Entry{}, err
+	}
+	dirEntry, err := w.c.Find(ctx, targetDir)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !dirEntry.IsFolder {
+		return Entry{}, errors.New("destination must be an existing directory")
+	}
+	mutation, err := BuildTransferMutation(kind, []MutationFile{{FromPath: source, ToPath: targetDir}}, false)
+	if err != nil {
+		return Entry{}, err
+	}
+	return w.applyFileMutation(ctx, source, destination, entry, mutation, kind == MutationMove)
+}
+
 func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 	if !w.scope(full) || full == w.root {
 		return ErrWriteContractUnverified

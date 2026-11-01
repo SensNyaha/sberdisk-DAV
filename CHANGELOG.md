@@ -637,3 +637,21 @@
   or VPS change.
 - Added documented rclone upstream/open-source readiness
   review and outstanding integration requirements.
+
+## 2026-11-01 — v43 experimental rclone rename/copy/move
+
+- Implemented sandbox-only SDK rename via observed
+  `POST /files/rename/{id}`; transfer via observed
+  `POST /files/copy` and `POST /files/move`.
+- Experimental rclone backend now advertises fs.Copier and
+  fs.Mover, supporting same-directory rename and same-name
+  cross-directory copy/move, while refusing overwrites.
+- Retains durable source/destination quarantine on unknown
+  mutation outcome; never automatically retries failed POST.
+- Offline mock end-to-end rename, copy, move, delete and
+  injected HTTP 503 quarantine tests PASS.
+- Built and dynamically registered matching Go .so plugin.
+- A real-cloud test container was staged without credentials,
+  but credential transfer was blocked by the execution security
+  boundary; no real SberDisk writes happened in this iteration.
+  An explicit manual, isolated live acceptance runner is ready.

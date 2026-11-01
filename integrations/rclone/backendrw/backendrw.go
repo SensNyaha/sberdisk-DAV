@@ -23,11 +23,12 @@ import (
 )
 
 type Fs struct {
-	name     string
-	base     fs.Fs
-	root     string
-	writer   *sdk.SandboxWriter
-	features *fs.Features
+	name        string
+	sandboxRoot string
+	base        fs.Fs
+	root        string
+	writer      *sdk.SandboxWriter
+	features    *fs.Features
 }
 type Object struct {
 	fs       *Fs
@@ -106,7 +107,7 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	}
 	// backend.NewFs can adjust its root to the parent of a file and
 	// return fs.ErrorIsFile; forward that signal unchanged to rclone.
-	f := &Fs{name: name, base: base, root: "/" + strings.TrimPrefix(base.Root(), "/"), writer: writer}
+	f := &Fs{name: name, sandboxRoot: scope, base: base, root: "/" + strings.TrimPrefix(base.Root(), "/"), writer: writer}
 	f.features = (&fs.Features{ReadMimeType: true}).Fill(ctx, f)
 	if errors.Is(err, fs.ErrorIsFile) {
 		return f, fs.ErrorIsFile
@@ -226,6 +227,64 @@ func (f *Fs) Put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options .
 	}
 	return obj, nil
 }
+
+// Copy delegates same-remote, same-name object copying to the observed
+// SberDisk server operation. Cross-remote copying stays with rclone.
+func (f *Fs) Copy(ctx context.Context, src fs.Object, remote string) (fs.Object, error) {
+	other, ok := src.(*Object)
+	if !ok || other.fs.name != f.name || other.fs.sandboxRoot != f.sandboxRoot || !safeRemote(remote) {
+		return nil, fs.ErrorCantCopy
+	}
+	if path.Base(src.Remote()) != path.Base(remote) {
+		return nil, fs.ErrorCantCopy
+	}
+	source, err := other.fs.target(src.Remote())
+	if err != nil {
+		return nil, err
+	}
+	relativeDir := path.Dir(remote)
+	if relativeDir == "." {
+		relativeDir = ""
+	}
+	destDir, err := f.target(relativeDir)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.writer.TransferFile(ctx, sdk.MutationCopy, source, destDir); err != nil {
+		return nil, err
+	}
+	return f.NewObject(ctx, remote)
+}
+
+// Move delegates same-directory rename and cross-directory moves.
+// Unsupported combined move+rename must not be misrepresented as atomic.
+func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object, error) {
+	other, ok := src.(*Object)
+	if !ok || other.fs.name != f.name || other.fs.sandboxRoot != f.sandboxRoot || !safeRemote(remote) {
+		return nil, fs.ErrorCantMove
+	}
+	source, err := other.fs.target(src.Remote())
+	if err != nil {
+		return nil, err
+	}
+	destination, err := f.target(remote)
+	if err != nil {
+		return nil, err
+	}
+	if path.Dir(source) == path.Dir(destination) {
+		if _, err := f.writer.RenameFile(ctx, source, path.Base(destination)); err != nil {
+			return nil, err
+		}
+	} else if path.Base(source) == path.Base(destination) {
+		if _, err := f.writer.TransferFile(ctx, sdk.MutationMove, source, path.Dir(destination)); err != nil {
+			return nil, err
+		}
+	} else {
+		return nil, fs.ErrorCantMove
+	}
+	return f.NewObject(ctx, remote)
+}
+
 func (o *Object) Fs() fs.Info                           { return o.fs }
 func (o *Object) String() string                        { return o.delegate.String() }
 func (o *Object) Remote() string                        { return o.delegate.Remote() }
@@ -259,5 +318,7 @@ func (o *Object) Remove(ctx context.Context) error {
 }
 
 var _ fs.Fs = (*Fs)(nil)
+var _ fs.Copier = (*Fs)(nil)
+var _ fs.Mover = (*Fs)(nil)
 var _ fs.Object = (*Object)(nil)
 var _ fs.MimeTyper = (*Object)(nil)
