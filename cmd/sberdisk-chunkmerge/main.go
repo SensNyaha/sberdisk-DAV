@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -46,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -63,6 +64,10 @@ func run() error {
 	chunkSize := flag.Int64("chunk-size", 0, "exact verified chunk size in bytes")
 	chunkSHA := flag.String("chunk-sha256", "", "expected SHA-256 from trusted source, lowercase hex")
 	maxIngest := flag.Int64("max-ingest-bytes", 100<<20, "per-chunk verification cap in bytes")
+	stageDir := flag.String("stage-dir", "", "existing private directory for one local staging chunk")
+	fragmentFile := flag.String("fragment-file", "", "regular file containing at most 1 MiB of new fragment data")
+	stageAt := flag.Int64("stage-at", -1, "sequential byte offset within the chunk spool")
+	maxStage := flag.Int64("max-stage-bytes", merge.DefaultStageLimit, "max local disk bytes per stage directory")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
@@ -135,6 +140,85 @@ func run() error {
 			return e
 		}
 		return nil
+	case "stage-init":
+		if *stageDir == "" || *chunkOffset < 0 || *chunkSize <= 0 || *chunkOffset > m.Size || *chunkSize > m.Size-*chunkOffset {
+			return errors.New("invalid chunk range or stage directory")
+		}
+		e := merge.InitializeStage(*stageDir, merge.StageSpec{
+			Offset: *chunkOffset, Size: *chunkSize, SHA256: *chunkSHA,
+		}, *maxStage)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("STAGE_INITIALIZED offset=%d size=%d\n", *chunkOffset, *chunkSize)
+		return nil
+	case "stage-append":
+		if *stageDir == "" || *fragmentFile == "" || *stageAt < 0 {
+			return errors.New("stage-append requires -stage-dir, -fragment-file and -stage-at")
+		}
+		info, e := os.Lstat(*fragmentFile)
+		if e != nil {
+			return e
+		}
+		if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > merge.MaxFragmentBytes {
+			return errors.New("fragment must be a regular file of 1..1048576 bytes")
+		}
+		f, e := os.Open(*fragmentFile)
+		if e != nil {
+			return e
+		}
+		opened, e := f.Stat()
+		if e != nil || !os.SameFile(info, opened) {
+			f.Close()
+			return errors.New("fragment changed during open")
+		}
+		data, e := io.ReadAll(io.LimitReader(f, merge.MaxFragmentBytes+1))
+		closeErr := f.Close()
+		if e != nil || closeErr != nil {
+			return errors.Join(e, closeErr)
+		}
+		if int64(len(data)) != info.Size() {
+			return errors.New("fragment size changed while reading")
+		}
+		progress, e := merge.AppendStageFragment(context.Background(), *stageDir, *stageAt, data)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("STAGE_PROGRESS written=%d total=%d ready=%t\n", progress.Written, progress.Size, progress.Ready)
+		return nil
+	case "stage-status":
+		if *stageDir == "" {
+			return errors.New("-stage-dir required")
+		}
+		progress, e := merge.InspectStage(*stageDir)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("STAGE_STATUS offset=%d written=%d total=%d ready=%t uncommitted=%d\n",
+			progress.Offset, progress.Written, progress.Size, progress.Ready, progress.UncommittedBytes)
+		return nil
+	case "stage-register":
+		// One trusted ready spool -> existing v54 independent cloud GET
+		// verification. Upload and deletion are intentionally unavailable.
+		if *stageDir == "" || *chunkID == "" || *token == "" || *root == "" {
+			return errors.New("stage-register requires -stage-dir, -chunk-path, -token-file and -sandbox-root")
+		}
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		part, e := merge.RegisterStagedChunk(ctx, *manifestPath, *stageDir, *chunkID, store, *maxIngest)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("STAGED_CHUNK_REGISTERED_READ_ONLY offset=%d size=%d\n", part.Offset, part.Size)
+		return nil
 	case "ingest":
 		// Read-only registration: verify a pre-existing cloud chunk and
 		// commit metadata locally. Never construct a SandboxWriter.
@@ -191,7 +275,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

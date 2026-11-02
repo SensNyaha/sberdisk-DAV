@@ -815,3 +815,17 @@
 - Tagged SDK loopback integration confirms exactly three independent
   cloud-like downloads and no POST/upload sessions during registration.
 - No actual cloud operations were executed; production mount remains RO.
+
+## 2026-11-02 — v55 bounded crash-durable fragment staging
+
+- Added sequential local chunk spool with 64 MiB default per-stage
+  capacity and 1 MiB maximum in-memory fragment.
+- Prefix SHA256 is rechecked on each append. Data fsync precedes the
+  atomic journal update, allowing recovery of uncommitted crash tails.
+- Added CLI stage-init, stage-append, stage-status and stage-register.
+- Completed chunks are independently validated on the local file and
+  existing cloud copy through v54 read-only SDK; never uploaded by this
+  adapter. Ambiguous cloud uploads remain quarantined.
+- Added crash/restart, corrupt-prefix, bad digest, idempotence, bounds,
+  symlink, concurrent guard, and tagged actual-SDK loopback tests.
+- No live cloud uploads; production remains read-only.
