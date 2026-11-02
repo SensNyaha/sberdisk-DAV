@@ -1045,3 +1045,20 @@
   symlinks, altered local stage and incomplete stages in race tests.
 - Receipts alone do NOT authorize an upload, cloud cleanup or claim
   that a pruned local stage still exists. No real cloud operations.
+
+## 2026-11-02 — v68 read-only local torrent piece gap planning
+
+- Added `PlanTorrentV1SinglePiece` and
+  `PlanTorrentV1MultiPiece` to plan missing fixed sparse blocks
+  for an exact globally indexed BitTorrent v1 piece.
+- Added `torrent-piece-plan` and `torrent-multi-piece-plan`
+  CLI modes, fully local and credential-free, with a maximum
+  of 64 displayed missing indexes and explicit total/truncation.
+- The stage OS guard is held during metadata, block and hash checks.
+  Full stages require both trusted whole SHA256 and torrent SHA1
+  before `ready=true`; incomplete bytes are never called verified.
+- Tested exact gaps, partial progress, completed pieces, wrong
+  metadata, multi-file boundaries, corrupted files, cancellation,
+  locked stage and real CLI behavior under -race.
+- No torrent peer scheduling, tracker/network access, cloud mutations,
+  automated upload or production writable FUSE.
