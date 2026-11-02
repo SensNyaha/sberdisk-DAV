@@ -1463,3 +1463,11 @@
 - Documented upload/session, upload/multisessions, upload/file/{sessionId}, file operations, share/trash APIs, selected request bodies and GET pagination options.
 - Added reusable read-only frontend scanner and source-context inspection utilities. No JWT, user data, production modifications or live API calls used.
 - API routes are client-side evidence only; backend semantics, giant uploads, server-side compose and allowed options require separate controlled verification.
+
+## 2026-11-02 — public frontend API audit v2 and authenticated read-only verification
+
+- Refined JS scan to 74 request-helper call sites (69 explicit method/route pairs; 5 dynamic URLs) plus XHR and fetch calls.
+- Identified browser upload ceiling 10,485,760,000 bytes (~9.77 GiB), per-file upload session creation, multi-file session batching, and whole-File Blob upload rather than slice upload.
+- Confirmed 200 responses for 6 real SberDisk read-only GET routes using the operator's existing local token and proper browser Language/Origin headers. Only status and JSON key names were logged; no cookies or private file metadata values were retained.
+- Documented response pagination, quota and file-object field schemas. Added an optional fixed-allowlist read-only live probe and expanded static call-site scanner.
+- No provider write, deletion, upload, torrent transfer or production FUSE RW test performed.
