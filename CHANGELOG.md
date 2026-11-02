@@ -1277,3 +1277,26 @@
 - The counters are socket-level observability, NOT an ISP
   traffic quota and NOT full IP/TCP retransmission accounting.
 - No live SberDisk, public torrent peer or production FUSE RW.
+
+## 2026-11-02 — v80 enforce a bounded userspace torrent TCP RX budget
+
+- Extended v79's metered net.Conn wrapper to clamp every socket
+  Read to a positive remaining received-byte allowance and
+  return `ErrTorrentWireReadLimit` when exhausted.
+- Added optional `MaxWireReadBytes` to peer session Go config and
+  cumulative `MaxWireReceivedBytes` to pinned batch config;
+  legacy Go zero means unspecified/unbounded for compatibility.
+- Network CLI modes now always apply a positive
+  `-peer-wire-rx-limit` (default 2 MiB, range 1 B–16 MiB).
+  This cap is separate from v77's useful-piece byte budget.
+- Aggregate RX cap persists across all TCP sessions of a batch,
+  including protocol framing, handshakes and incoming control.
+  With fewer than 68 bytes remaining the batch will not dial a
+  new peer; complete local spools still promote without network.
+- Byte-accurate loopback race tests cover handshake truncation
+  at 67 bytes, preservation of a valid first fragment, two
+  sessions consuming a shared cap, no dial under the handshake
+  threshold and invalid CLI/API limits.
+- Socket RX is NOT a strict ISP accounting/quota mechanism:
+  TCP/IP headers, retransmissions and connection attempts are
+  not counted. No cloud write or production FUSE RW.

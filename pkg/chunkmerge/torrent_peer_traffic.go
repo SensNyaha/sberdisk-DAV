@@ -1,20 +1,40 @@
 package chunkmerge
 
 import (
+	"errors"
 	"net"
 	"sync/atomic"
 )
 
-// torrentTrafficConn measures bytes accepted by net.Conn Read/Write
-// calls (including the 68-byte handshake, control messages and wire
-// framing). This is NOT total IP-layer or ISP-billed traffic.
+// ErrTorrentWireReadLimit denotes exhaustion of a configured userspace
+// socket RX budget. It is distinct from a corrupt peer response.
+var ErrTorrentWireReadLimit = errors.New("torrent peer socket read budget exhausted")
+
+// MaxTorrentWireReadLimit is the largest allowed explicit RX budget.
+// A zero limit preserves legacy unbounded Go API behavior; the CLI
+// always supplies a positive bound.
+const MaxTorrentWireReadLimit int64 = 16 << 20
+
+// torrentTrafficConn counts actual net.Conn Read/Write bytes and
+// optionally clamps every incoming Read to remaining RX allowance.
+// It does not count IP headers or TCP retransmissions.
 type torrentTrafficConn struct {
 	net.Conn
-	rx atomic.Int64
-	tx atomic.Int64
+	maxRead int64
+	rx      atomic.Int64
+	tx      atomic.Int64
 }
 
 func (c *torrentTrafficConn) Read(b []byte) (int, error) {
+	if c.maxRead > 0 {
+		remaining := c.maxRead - c.rx.Load()
+		if remaining <= 0 {
+			return 0, ErrTorrentWireReadLimit
+		}
+		if int64(len(b)) > remaining {
+			b = b[:int(remaining)]
+		}
+	}
 	n, err := c.Conn.Read(b)
 	if n > 0 {
 		c.rx.Add(int64(n))

@@ -14,10 +14,10 @@ import (
 // bounded networking operation. No tracker or SberDisk SDK calls.
 func runTorrentPeerBatchCLI(mode, torrentFile, stageDir, spoolRoot string,
 	piece int, requestBytes, networkBudget int64,
-	endpoint, allowedIP string, approve bool) error {
-	if !approve || torrentFile == "" || stageDir == "" || spoolRoot == "" ||
+	endpoint, allowedIP string, approve bool, wireLimit int64) error {
+	if wireLimit <= 0 || wireLimit > merge.MaxTorrentWireReadLimit || !approve || torrentFile == "" || stageDir == "" || spoolRoot == "" ||
 		endpoint == "" || allowedIP == "" || piece < 0 {
-		return errors.New("torrent peer batch requires -approve-peer-network, -peer-address, -peer-allow-ip, -torrent-file, -stage-dir, -peer-batch-root and -torrent-piece-index")
+		return errors.New("torrent peer batch requires positive -peer-wire-rx-limit and -approve-peer-network, -peer-address, -peer-allow-ip, -torrent-file, -stage-dir, -peer-batch-root and -torrent-piece-index")
 	}
 	if _, err := merge.ValidateAuthorizedTorrentPeerAddress(endpoint, allowedIP, approve); err != nil {
 		return err
@@ -30,6 +30,7 @@ func runTorrentPeerBatchCLI(mode, torrentFile, stageDir, spoolRoot string,
 	conf := merge.TorrentPinnedBatchConfig{
 		PieceIndex: piece, RequestBytes: requestBytes,
 		MaxNetworkBytes: networkBudget, LocalPeerID: id,
+		MaxWireReceivedBytes: wireLimit,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
