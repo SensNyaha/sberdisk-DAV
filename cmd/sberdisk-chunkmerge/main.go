@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | torrent-stage-put | torrent-multi-stage-put | torrent-proof-create | torrent-proof-verify | torrent-multi-proof-create | torrent-multi-proof-verify | torrent-piece-plan | torrent-multi-piece-plan | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | torrent-stage-put | torrent-multi-stage-put | torrent-proof-create | torrent-proof-verify | torrent-multi-proof-create | torrent-multi-proof-verify | torrent-piece-plan | torrent-multi-piece-plan | torrent-peer-plan | torrent-multi-peer-plan | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -80,7 +80,12 @@ func run() error {
 	torrentPieceIndex := flag.Int("torrent-piece-index", -1, "zero-based torrent piece index to verify against an existing complete sparse stage")
 	torrentDataRoot := flag.String("torrent-root", "", "absolute directory containing the torrent's top-level multi-file folder")
 	receiptFile := flag.String("receipt-file", "", "private create-only torrent-piece verification receipt path, Linux only")
+	peerRequestBytes := flag.Int64("peer-request-bytes", merge.DefaultTorrentPeerRequestBytes, "BEP3 peer request payload: 1024..16384, multiple of 1024")
+	peerRequestLimit := flag.Int("peer-request-limit", 32, "maximum queued peer requests, 1..1024")
 	flag.Parse()
+	if *mode == "torrent-peer-plan" || *mode == "torrent-multi-peer-plan" {
+		return runTorrentPeerPlan(*mode, *torrentFile, *stageDir, *torrentPieceIndex, *peerRequestBytes, *peerRequestLimit)
+	}
 	if *mode == "torrent-piece-plan" || *mode == "torrent-multi-piece-plan" {
 		return runTorrentPiecePlanCommand(*mode, *torrentFile, *stageDir, *torrentPieceIndex)
 	}
@@ -589,7 +594,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, torrent-stage-put, torrent-multi-stage-put, torrent-proof-create, torrent-proof-verify, torrent-multi-proof-create, torrent-multi-proof-verify, torrent-piece-plan, torrent-multi-piece-plan, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, torrent-stage-put, torrent-multi-stage-put, torrent-proof-create, torrent-proof-verify, torrent-multi-proof-create, torrent-multi-proof-verify, torrent-piece-plan, torrent-multi-piece-plan, torrent-peer-plan, torrent-multi-peer-plan, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

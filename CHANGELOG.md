@@ -1062,3 +1062,20 @@
   locked stage and real CLI behavior under -race.
 - No torrent peer scheduling, tracker/network access, cloud mutations,
   automated upload or production writable FUSE.
+
+## 2026-11-02 — v69 bounded torrent peer-wire request planning
+
+- Added local-only `PlanTorrentV1SinglePeerRequests` and
+  `PlanTorrentV1MultiPeerRequests`: convert v68 missing sparse
+  slots into exact 1..16-KiB BitTorrent v1 piece-relative ranges.
+- Added canonical 17-byte BEP3 request frame encoder.
+- Requests carry local slot index and byte offset for later
+  bounded sub-slot reassembly; already committed slots skipped.
+- Added `torrent-peer-plan` and `torrent-multi-peer-plan` CLI
+  modes. Queue cap 1024, default 32; output reports total
+  pending count and displays at most first 32 requests.
+- Tested offset/length bounds, truncation, short final piece,
+  cross-file logical piece, stage locking, cancellation, corruption
+  and no requests after the complete piece is doubly verified.
+- No peer connection, tracker traffic, actual download, cloud
+  mutation or production FUSE RW.
