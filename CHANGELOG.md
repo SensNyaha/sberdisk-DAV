@@ -1004,3 +1004,23 @@
 - Added unit and CLI tests for two cross-file pieces, corruption,
   missing files, bad metadata, cancellation and safe path handling.
 - No peer protocol, BitTorrent networking, or SberDisk cloud traffic.
+
+## 2026-11-02 — v66 torrent v1 piece reception into local sparse stages
+
+- Added `PutTorrentV1SinglePieceBlock` and
+  `PutTorrentV1MultiPieceBlock` for out-of-order, fixed-size,
+  create-only sparse slots matching exactly one BEP3 torrent piece.
+- Existing v56 `PutSparseBlock` contract remains unchanged;
+  its internal guarded writer now accepts an optional torrent
+  SHA-1 precommit check.
+- The final missing slot is published only if **both** the trusted
+  independent whole-chunk SHA-256 and expected v1 piece SHA-1 match.
+  Incorrect hashes cannot commit a completed stage.
+- Added `torrent-stage-put` and `torrent-multi-stage-put`
+  CLI modes using bounded regular input fragment files, without
+  manifest credentials, tokens, network access or cloud mutation.
+- New race, crash/restart and CLI tests cover out-of-order blocks,
+  conflicting/identical replay, crossing multi-file boundaries,
+  short final pieces, wrong SHA-1/SHA-256 and stage misalignment.
+- No torrent-specific durable receipt, peer client, tracker
+  networking or live provider writes are implemented.

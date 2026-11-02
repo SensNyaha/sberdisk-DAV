@@ -294,6 +294,13 @@ func discardSparseUncommittedTemp(dir string) error {
 // no rewrite; a different retry is rejected. An uncommitted temporary
 // produced by a crashed process is discarded under the same OS guard.
 func PutSparseBlock(ctx context.Context, dir string, index int, data []byte) (SparseStageProgress, error) {
+	return putSparseBlockChecked(ctx, dir, index, data, nil)
+}
+
+// putSparseBlockChecked optionally requires a matching torrent-piece
+// range and SHA1 before publishing the final staged block. The existing
+// OS guard is held across both the precommit checks and atomic rename.
+func putSparseBlockChecked(ctx context.Context, dir string, index int, data []byte, piece *torrentPieceReference) (SparseStageProgress, error) {
 	if err := ctx.Err(); err != nil {
 		return SparseStageProgress{}, err
 	}
@@ -308,6 +315,9 @@ func PutSparseBlock(ctx context.Context, dir string, index int, data []byte) (Sp
 	spec, err := loadSparseSpec(dir)
 	if err != nil {
 		return SparseStageProgress{}, err
+	}
+	if piece != nil && (spec.Offset != piece.offset || spec.Size != piece.size) {
+		return SparseStageProgress{}, ErrInvalid
 	}
 	if index >= sparseBlockCount(spec) || int64(len(data)) != sparseBlockLength(spec, index) {
 		return SparseStageProgress{}, ErrInvalid
@@ -327,7 +337,16 @@ func PutSparseBlock(ctx context.Context, dir string, index int, data []byte) (Sp
 		if !bytes.Equal(got, data) {
 			return SparseStageProgress{}, ErrCorrupt
 		}
-		return inspectSparseLocked(ctx, dir, spec, true)
+		progress, err := inspectSparseLocked(ctx, dir, spec, true)
+		if err != nil {
+			return SparseStageProgress{}, err
+		}
+		if piece != nil && progress.Ready {
+			if err := verifySparseTorrentSHA1(ctx, dir, spec, -1, nil, piece.sha1); err != nil {
+				return SparseStageProgress{}, err
+			}
+		}
+		return progress, nil
 	} else if !os.IsNotExist(err) {
 		return SparseStageProgress{}, err
 	}
@@ -340,6 +359,11 @@ func PutSparseBlock(ctx context.Context, dir string, index int, data []byte) (Sp
 		// not make the stage ready or overwrite any valid block.
 		if err := verifySparseBlocks(ctx, dir, spec, index, data); err != nil {
 			return SparseStageProgress{}, err
+		}
+		if piece != nil {
+			if err := verifySparseTorrentSHA1(ctx, dir, spec, index, data, piece.sha1); err != nil {
+				return SparseStageProgress{}, err
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {

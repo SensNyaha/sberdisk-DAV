@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | torrent-stage-put | torrent-multi-stage-put | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -80,6 +80,9 @@ func run() error {
 	torrentPieceIndex := flag.Int("torrent-piece-index", -1, "zero-based torrent piece index to verify against an existing complete sparse stage")
 	torrentDataRoot := flag.String("torrent-root", "", "absolute directory containing the torrent's top-level multi-file folder")
 	flag.Parse()
+	if *mode == "torrent-stage-put" || *mode == "torrent-multi-stage-put" {
+		return runTorrentStagePut(*mode, *torrentFile, *stageDir, *fragmentFile, *torrentPieceIndex, *sparseIndex)
+	}
 	if *mode == "torrent-multi-info" || *mode == "torrent-multi-verify" {
 		if *torrentFile == "" {
 			return errors.New("torrent-multi requires -torrent-file")
@@ -578,7 +581,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, torrent-stage-put, torrent-multi-stage-put, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")
