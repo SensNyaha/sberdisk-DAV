@@ -17,6 +17,9 @@ type TorrentBatchBudgetSlot struct {
 type TorrentBatchBudgetPreview struct {
 	PieceIndex             int
 	BudgetBytes            int64
+	WireReadBudget         int64 // zero: historical useful-only preview
+	MinimumWireBytes       int64 // minimum userspace RX, not billed traffic
+	UnusedWireAtMinimum    int64
 	PlannedBytes           int64
 	UnusedBytes            int64
 	PlannedRequests        int
@@ -37,7 +40,7 @@ func PreviewTorrentV1SingleBudget(ctx context.Context, meta TorrentV1SingleFile,
 	if err != nil {
 		return TorrentBatchBudgetPreview{}, err
 	}
-	return previewTorrentBudget(ctx, s, root, requestBytes, budget)
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, 0, len(meta.PieceHashes))
 }
 func PreviewTorrentV1MultiBudget(ctx context.Context, meta TorrentV1MultiFile,
 	piece int, stageDir, root string, requestBytes, budget int64) (TorrentBatchBudgetPreview, error) {
@@ -45,14 +48,37 @@ func PreviewTorrentV1MultiBudget(ctx context.Context, meta TorrentV1MultiFile,
 	if err != nil {
 		return TorrentBatchBudgetPreview{}, err
 	}
-	return previewTorrentBudget(ctx, s, root, requestBytes, budget)
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, 0, len(meta.PieceHashes))
+}
+func PreviewTorrentV1SingleBudgetWithWireLimit(ctx context.Context, meta TorrentV1SingleFile,
+	piece int, stageDir, root string, requestBytes, budget, wireLimit int64) (TorrentBatchBudgetPreview, error) {
+	if wireLimit <= 0 {
+		return TorrentBatchBudgetPreview{}, ErrInvalid
+	}
+	s, err := InspectTorrentV1SingleBatch(ctx, meta, piece, stageDir, root, requestBytes)
+	if err != nil {
+		return TorrentBatchBudgetPreview{}, err
+	}
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, wireLimit, len(meta.PieceHashes))
+}
+func PreviewTorrentV1MultiBudgetWithWireLimit(ctx context.Context, meta TorrentV1MultiFile,
+	piece int, stageDir, root string, requestBytes, budget, wireLimit int64) (TorrentBatchBudgetPreview, error) {
+	if wireLimit <= 0 {
+		return TorrentBatchBudgetPreview{}, ErrInvalid
+	}
+	s, err := InspectTorrentV1MultiBatch(ctx, meta, piece, stageDir, root, requestBytes)
+	if err != nil {
+		return TorrentBatchBudgetPreview{}, err
+	}
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, wireLimit, len(meta.PieceHashes))
 }
 func previewTorrentBudget(ctx context.Context, s TorrentBatchSnapshot,
-	root string, requestBytes, budget int64) (TorrentBatchBudgetPreview, error) {
+	root string, requestBytes, budget, wireLimit int64, pieceCount int) (TorrentBatchBudgetPreview, error) {
 	var result TorrentBatchBudgetPreview
 	if budget < 1 || budget > MaxAuthorizedTorrentPeerSessionBytes ||
 		requestBytes < 1024 || requestBytes > DefaultTorrentPeerRequestBytes ||
-		requestBytes%1024 != 0 {
+		requestBytes%1024 != 0 || wireLimit < 0 || wireLimit > MaxTorrentWireReadLimit ||
+		pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces {
 		return result, ErrInvalid
 	}
 	if err := ctx.Err(); err != nil {
@@ -60,6 +86,7 @@ func previewTorrentBudget(ctx context.Context, s TorrentBatchSnapshot,
 	}
 	result = TorrentBatchBudgetPreview{
 		PieceIndex: s.PieceIndex, BudgetBytes: budget, UnusedBytes: budget,
+		WireReadBudget: wireLimit, UnusedWireAtMinimum: wireLimit,
 		RemainingRequests: s.MissingNetworkRequests, Ready: s.Ready,
 		Slots: make([]TorrentBatchBudgetSlot, 0, len(s.Slots)),
 	}
@@ -131,10 +158,25 @@ func previewTorrentBudget(ctx context.Context, s TorrentBatchSnapshot,
 			if need > result.UnusedBytes {
 				break
 			}
+			if sessionRequests == 0 && result.PlannedPeerSessions >= MaxTorrentPinnedBatchSessions {
+				break
+			}
+			wireNeeded := int64(13) + need
 			if sessionRequests == 0 {
-				if result.PlannedPeerSessions >= MaxTorrentPinnedBatchSessions {
-					break
+				proof := int64(9)
+				if b := int64(5 + (pieceCount+7)/8); b < proof {
+					proof = b
 				}
+				wireNeeded += 68 + 5 + proof
+			}
+			if wireLimit > 0 && wireNeeded > wireLimit-result.MinimumWireBytes {
+				break
+			}
+			result.MinimumWireBytes += wireNeeded
+			if wireLimit > 0 {
+				result.UnusedWireAtMinimum = wireLimit - result.MinimumWireBytes
+			}
+			if sessionRequests == 0 {
 				result.PlannedPeerSessions++
 				detail.PlannedPeerSessions++
 			}

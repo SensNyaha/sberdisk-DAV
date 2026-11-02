@@ -1320,3 +1320,20 @@
   a short final 83-byte torrent piece.
 - No public peers, tracker/DHT, provider cloud writes or
   production writable FUSE.
+
+## 2026-11-02 — v82 minimum-wire-aware offline batch budget preview
+
+- Extended the read-only torrent batch budget preview to model
+  v81's minimum inbound TCP protocol bytes alongside the
+  existing v77 useful piece payload budget.
+- Added wire-budget-aware single/multi-file Go preview APIs
+  preserving historical useful-only APIs for compatibility.
+- `torrent-peer-batch-preview` and its multi-file variant now
+  honor `-peer-wire-rx-limit` and show `wire_rx_budget`,
+  `min_wire_rx_bytes` and `unused_wire_rx_at_minimum`.
+- Deterministic local tests cover 4187/4188-byte 4-KiB
+  response thresholds, an 8297-byte two-response batch,
+  the 174/175-byte short final piece boundary, multi-file
+  metadata and invalid input rejection.
+- All preview calls remain local-only without TCP dial,
+  tracker, cloud authorization or production FUSE RW.
