@@ -21,6 +21,10 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Cross-compile Windows browser auth helper
         run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/sberdisk-auth.exe ./cmd/sberdisk
+      - name: Cross-compile Windows chunk merger and manifest locking
+        run: |
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/sberdisk-chunkmerge.exe ./cmd/sberdisk-chunkmerge
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o /tmp/sberdisk-chunkmerge-tests.exe ./pkg/chunkmerge
       - name: Build Linux browser auth helper
         run: CGO_ENABLED=0 go build -o /tmp/sberdisk-auth ./cmd/sberdisk
   rclone-plugin:

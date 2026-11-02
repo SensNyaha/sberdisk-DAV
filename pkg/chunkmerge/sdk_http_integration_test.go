@@ -64,8 +64,13 @@ func (m *mockCloud) serve(w http.ResponseWriter, r *http.Request) {
 		for _, v := range m.objects {
 			if v.id == id {
 				m.readbacks++
+				// The download body can block on upload pipe backpressure.
+				// Release the metadata mutex before sending multi-MiB data.
+				content := v.bytes // mock objects are immutable
+				m.mu.Unlock()
 				w.Header().Set("Content-Type", "application/octet-stream")
-				_, _ = w.Write(v.bytes)
+				_, _ = w.Write(content)
+				m.mu.Lock()
 				return
 			}
 		}

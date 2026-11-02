@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
 
 // OfflineLabWriter exists ONLY in explicit -tags sberdisk_offline_lab
@@ -37,8 +38,11 @@ func NewOfflineLabWriter(root, dir, endpoint string) (*SandboxWriter, error) {
 	}
 	client.endpoint = endpoint
 	client.uploadEndpoint = endpoint
-	client.httpClient = &http.Client{Timeout: 5e9, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	client.uploadHTTPClient = &http.Client{Timeout: 5e9, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Multi-MiB race-instrumented loopback tests need some scheduling slack.
+	// This client exists ONLY with the offline-lab build tag; the production
+	// cloud HTTP timeouts and verification contract remain unchanged.
+	client.httpClient = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client.uploadHTTPClient = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return &SandboxWriter{c: client, root: root, offlineTest: true, journal: journal}, nil
 }
 

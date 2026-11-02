@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 )
 
 // ReadOnlyStore is the narrow interface required to reconcile an uncertain
@@ -25,6 +26,28 @@ type ReadOnlyStore interface {
 // This may download up to twice the group size; callers should arrange a
 // suitable traffic budget and context deadline before invoking it.
 func ReconcilePending(ctx context.Context, manifestPath string, s ReadOnlyStore, bufferBytes int) (Part, error) {
+	return ReconcilePendingBounded(ctx, manifestPath, s, bufferBytes, math.MaxInt64)
+}
+
+// ReconcilePendingBounded serializes the entire verification and local commit
+// against cooperative CLI writers and enforces the network-read size limit
+// AFTER acquiring the lock and reading the exact pending operation.
+func ReconcilePendingBounded(ctx context.Context, manifestPath string, s ReadOnlyStore, bufferBytes int, maxBytes int64) (Part, error) {
+	if s == nil || bufferBytes < 4096 || bufferBytes > 1<<20 || maxBytes <= 0 {
+		return Part{}, ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return Part{}, err
+	}
+	lock, err := AcquireManifestLock(manifestPath)
+	if err != nil {
+		return Part{}, err
+	}
+	defer lock.Close()
+	return reconcilePendingLocked(ctx, manifestPath, s, bufferBytes, maxBytes)
+}
+
+func reconcilePendingLocked(ctx context.Context, manifestPath string, s ReadOnlyStore, bufferBytes int, maxBytes int64) (Part, error) {
 	if s == nil || bufferBytes < 4096 || bufferBytes > 1<<20 {
 		return Part{}, ErrInvalid
 	}
@@ -34,6 +57,9 @@ func ReconcilePending(ctx context.Context, manifestPath string, s ReadOnlyStore,
 	intent, err := InspectIntent(manifestPath)
 	if err != nil {
 		return Part{}, err
+	}
+	if intent.Size > maxBytes {
+		return Part{}, fmt.Errorf("%w: pending object exceeds read-only reconciliation budget", ErrInvalid)
 	}
 	m, err := Load(manifestPath)
 	if err != nil {

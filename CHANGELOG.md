@@ -780,3 +780,22 @@
 - Added local unit tests and tagged real-SDK loopback HTTP integration
   asserting recovery makes no additional upload/session POST requests.
 - This is offline validation ONLY; production FUSE remains read-only.
+
+## 2026-11-02 — v53 single-host concurrency guard and failure tests
+
+- Added stable manifest .guard OS advisory lock (flock on Linux,
+  LockFileEx on Windows). Cooperative CLI compact/final operations
+  hold the guard across the entire upload and atomic local commit.
+- Read-only reconciliation and metadata-only committed recovery
+  also serialize on the guard and refuse to operate when busy.
+- BeginIntent checks the supplied manifest SHA256 against the
+  current disk snapshot before writing its create-only intent.
+- Added process-crash/lock-contention, stale-manifest, bounded
+  cloud-read budget, and interrupted-source-stream tests.
+- Windows native lock tests pass; NTFS ACL validation and full
+  Windows write workflow are NOT accepted.
+- Fixed HTTP mock lock contention during multi-MiB streamed GET
+  responses; three race-instrumented replays of the v51 test passed.
+  Offline-only SDK timeout increased from 5 s to 15 s as a safeguard.
+- CI cross-compiles the Windows chunkmerge binary and test package.
+- No real cloud writes; production remains RO.

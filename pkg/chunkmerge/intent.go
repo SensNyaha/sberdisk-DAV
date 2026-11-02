@@ -70,6 +70,19 @@ func BeginIntent(manifestPath string, m Manifest, mode, target string, g Group) 
 	if e != nil {
 		return Intent{}, e
 	}
+	// Fail closed when an outdated caller tries to authorize an upload
+	// using a snapshot that is no longer the actual disk manifest.
+	current, e := Load(manifestPath)
+	if e != nil {
+		return Intent{}, e
+	}
+	currentDigest, e := ManifestDigest(current)
+	if e != nil {
+		return Intent{}, e
+	}
+	if currentDigest != digest {
+		return Intent{}, fmt.Errorf("%w: manifest changed before beginning upload", ErrPendingOperation)
+	}
 	if _, e := os.Lstat(intentPath(manifestPath)); e == nil {
 		return Intent{}, ErrPendingOperation
 	} else if !os.IsNotExist(e) {
@@ -216,6 +229,15 @@ func syncDirectory(dir string) error {
 // It never talks to SberDisk. It cannot resolve uncertain provider uploads:
 // if the verified result is absent from the local manifest, it fails closed.
 func RecoverCommittedIntent(manifestPath string) (bool, error) {
+	lock, e := AcquireManifestLock(manifestPath)
+	if e != nil {
+		return false, e
+	}
+	defer lock.Close()
+	return recoverCommittedIntentLocked(manifestPath)
+}
+
+func recoverCommittedIntentLocked(manifestPath string) (bool, error) {
 	intent, e := InspectIntent(manifestPath)
 	if os.IsNotExist(e) {
 		return false, nil

@@ -60,6 +60,15 @@ func run() error {
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
 	}
+	// Hold an OS advisory lock across the entire cloud write or local-only
+	// recovery. Atomic manifest rename alone cannot prevent lost updates.
+	if *mode == "compact" || *mode == "final" {
+		lock, err := merge.AcquireManifestLock(*manifestPath)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	}
 	m, e := merge.Load(*manifestPath)
 	if e != nil {
 		return e
@@ -126,7 +135,7 @@ func run() error {
 		if e != nil {
 			return e
 		}
-		part, e := merge.ReconcilePending(ctx, *manifestPath, store, 128<<10)
+		part, e := merge.ReconcilePendingBounded(ctx, *manifestPath, store, 128<<10, *maxReconcile)
 		if e != nil {
 			return e
 		}
