@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -113,6 +113,11 @@ func run() error {
 			return e
 		}
 		fmt.Printf("verified=%d remaining=%d chunks=%d complete=%t\n", progress.VerifiedBytes, progress.RemainingBytes, progress.Parts, progress.Complete)
+		if pending, e := merge.InspectIntent(*manifestPath); e == nil {
+			fmt.Printf("WARNING: PENDING_%s size=%d; DO NOT REPEAT CLOUD UPLOAD without reconciliation\n", pending.Mode, pending.Size)
+		} else if !os.IsNotExist(e) {
+			return e
+		}
 		if progress.Parts == 0 {
 			fmt.Println("whole-file-coverage=incomplete")
 			return nil
@@ -135,11 +140,6 @@ func run() error {
 				estimate.FirstPassBytes, estimate.FinalPassBytes, estimate.AdditionalBytes, estimate.TotalBytes)
 		} else {
 			fmt.Println("whole-file-coverage=incomplete")
-		}
-		if pending, e := merge.InspectIntent(*manifestPath); e == nil {
-			fmt.Printf("WARNING: PENDING_%s size=%d; DO NOT REPEAT CLOUD UPLOAD without reconciliation\n", pending.Mode, pending.Size)
-		} else if !os.IsNotExist(e) {
-			return e
 		}
 		return nil
 	case "sparse-init":
@@ -199,6 +199,54 @@ func run() error {
 		}
 		fmt.Printf("SPARSE_STAGE_STATUS received=%d total=%d blocks=%d/%d ready=%t missing=%v\n",
 			progress.ReceivedBytes, progress.Size, progress.Present, progress.Blocks, progress.Ready, progress.Missing)
+		return nil
+	case "sparse-upload":
+		// Explicit opt-in ONLY. Durable local stage-upload intent is
+		// persisted before the SDK SandboxWriter's first cloud POST.
+		if !*approve || *stageDir == "" || *chunkID == "" || *token == "" ||
+			*root == "" || *journal == "" {
+			return errors.New("sparse-upload requires -approve-cloud-writes, -stage-dir, -chunk-path, -token-file, -sandbox-root and -journal-dir")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		writer, e := sdk.NewSandboxWriterWithJournal(client, *root, *journal)
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskStore(client, writer, *root)
+		if e != nil {
+			return e
+		}
+		part, e := merge.UploadSparseStage(ctx, *manifestPath, *stageDir, *chunkID, *root, store, *maxIngest)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_VERIFIED_CLOUD_UPLOAD_COMMITTED offset=%d size=%d\n", part.Offset, part.Size)
+		return nil
+	case "sparse-reconcile":
+		// Deliberately never constructs SandboxWriter or exposes upload.
+		if *stageDir == "" || *token == "" || *root == "" {
+			return errors.New("sparse-reconcile requires -stage-dir, -token-file and -sandbox-root")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		part, e := merge.ReconcileSparseUploadPending(ctx, *manifestPath, *stageDir, *root, store, *maxIngest)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_PENDING_UPLOAD_RECONCILED_READ_ONLY offset=%d size=%d\n", part.Offset, part.Size)
 		return nil
 	case "sparse-register":
 		if *stageDir == "" || *chunkID == "" || *token == "" || *root == "" {
@@ -355,7 +403,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

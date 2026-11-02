@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -541,3 +542,158 @@ func TestV57SparseReaderStreamsToExistingSDKOfflineUploader(t *testing.T) {
 		t.Fatalf("unexpected full-sized local output: %v", err)
 	}
 }
+
+func TestV58SparseSDKJournaledUploadAndIndependentReadback(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v58sdk12345"
+	raw := bytes.Repeat([]byte("V58-PIPELINE"), 22000)
+	sha := sha256.Sum256(raw)
+	stageRoot := t.TempDir()
+	if err := os.Chmod(stageRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(stageRoot, "stage")
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	spec := SparseStageSpec{Version: 1, Offset: 700, Size: int64(len(raw)), SHA256: hex.EncodeToString(sha[:]), BlockBytes: 32 << 10}
+	if err := InitializeSparseStage(stage, spec, DefaultStageLimit); err != nil {
+		t.Fatal(err)
+	}
+	for i := sparseBlockCount(spec) - 1; i >= 0; i-- {
+		if _, err := PutSparseBlock(context.Background(), stage, i, sparseBlock(raw, i, spec.BlockBytes)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := filepath.Join(stageRoot, "manifest.json")
+	if err := InitializeManifest(manifest, "movie.mkv", spec.Offset+spec.Size+300); err != nil {
+		t.Fatal(err)
+	}
+	mock := &mockCloud{objects: map[string]mockObject{}}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, writer, err := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewSberDiskStore(client, writer, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part, err := UploadSparseStage(context.Background(), manifest, stage, root+"/from-stage.bin", root, store, DefaultStageLimit)
+	if err != nil || part.ID != root+"/from-stage.bin" {
+		t.Fatalf("SDK stage upload failed %+v %v", part, err)
+	}
+	m, err := Load(manifest)
+	if err != nil || len(m.Parts) != 1 || m.Parts[0] != part {
+		t.Fatalf("manifest not committed after GET: %+v %v", m, err)
+	}
+	if _, err := os.Lstat(intentPath(manifest)); !os.IsNotExist(err) {
+		t.Fatalf("intent persisted after confirmed complete: %v", err)
+	}
+	mock.mu.Lock()
+	sessions, uploads, readbacks := mock.sessions, mock.uploads, mock.readbacks
+	cloudBytes := append([]byte(nil), mock.objects[root+"/from-stage.bin"].bytes...)
+	mock.mu.Unlock()
+	if sessions != 1 || uploads != 1 || readbacks != 1 || !bytes.Equal(cloudBytes, raw) {
+		t.Fatalf("incorrect cloud side effects sessions=%d uploads=%d GET=%d", sessions, uploads, readbacks)
+	}
+}
+func TestV58SparseSDKLostUploadResponseReconcilesGETOnly(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v58lostreply"
+	raw := bytes.Repeat([]byte("no_duplicate_posts"), 14000)
+	sha := sha256.Sum256(raw)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(dir, "stage")
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	spec := SparseStageSpec{Version: 1, Offset: 123, Size: int64(len(raw)), SHA256: hex.EncodeToString(sha[:]), BlockBytes: 32 << 10}
+	if err := InitializeSparseStage(stage, spec, DefaultStageLimit); err != nil {
+		t.Fatal(err)
+	}
+	for i := sparseBlockCount(spec) - 1; i >= 0; i-- {
+		if _, err := PutSparseBlock(context.Background(), stage, i, sparseBlock(raw, i, spec.BlockBytes)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := filepath.Join(dir, "manifest.json")
+	if err := InitializeManifest(manifest, "movie.mkv", spec.Offset+spec.Size); err != nil {
+		t.Fatal(err)
+	}
+	mock := &mockCloud{objects: map[string]mockObject{}}
+	// The mock receives + stores the entire uploaded object, then drops
+	// the HTTP response to emulate a network disconnect at the worst time.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/upload/file/") {
+			drop := &discardUploadResponse{headers: make(http.Header)}
+			mock.serve(drop, r)
+			panic(http.ErrAbortHandler)
+		}
+		mock.serve(w, r)
+	}))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, writer, err := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewSberDiskStore(client, writer, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := root + "/lost-reply.bin"
+	_, err = UploadSparseStage(context.Background(), manifest, stage, target, root, store, DefaultStageLimit)
+	if !errors.Is(err, ErrPendingOperation) {
+		t.Fatalf("lost response did not preserve intent: %v", err)
+	}
+	if _, err := InspectIntent(manifest); err != nil {
+		t.Fatalf("no durable pending marker: %v", err)
+	}
+	mock.mu.Lock()
+	beforeSessions, beforeUploads := mock.sessions, mock.uploads
+	data := append([]byte(nil), mock.objects[target].bytes...)
+	mock.mu.Unlock()
+	if beforeSessions != 1 || beforeUploads != 1 || !bytes.Equal(data, raw) {
+		t.Fatalf("mock did not accept full upload before disconnect: sessions=%d uploads=%d", beforeSessions, beforeUploads)
+	}
+	// New caller is blocked by on-disk pending before reaching the writer.
+	_, err = UploadSparseStage(context.Background(), manifest, stage, target, root, store, DefaultStageLimit)
+	if !errors.Is(err, ErrPendingOperation) {
+		t.Fatalf("cloud retry not blocked: %v", err)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReconcileSparseUploadPending(context.Background(), manifest, stage, root, ro, DefaultStageLimit)
+	if err != nil || got.ID != target || !got.Verified {
+		t.Fatalf("read-only pending recovery failed: %+v %v", got, err)
+	}
+	mock.mu.Lock()
+	afterSessions, afterUploads, readbacks := mock.sessions, mock.uploads, mock.readbacks
+	mock.mu.Unlock()
+	if afterSessions != 1 || afterUploads != 1 || readbacks != 1 {
+		t.Fatalf("read-only recovery sent another POST: sessions=%d uploads=%d GET=%d", afterSessions, afterUploads, readbacks)
+	}
+	if _, err := os.Stat(intentPath(manifest)); !os.IsNotExist(err) {
+		t.Fatalf("pending marker not released: %v", err)
+	}
+}
+
+type discardUploadResponse struct{ headers http.Header }
+
+func (w *discardUploadResponse) Header() http.Header         { return w.headers }
+func (w *discardUploadResponse) Write(p []byte) (int, error) { return len(p), nil }
+func (w *discardUploadResponse) WriteHeader(statusCode int)  {}

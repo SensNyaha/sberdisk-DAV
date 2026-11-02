@@ -25,6 +25,7 @@ type Intent struct {
 	Offset         int64  `json:"offset"`
 	Size           int64  `json:"size"`
 	ManifestSHA256 string `json:"manifest_sha256"`
+	SHA256         string `json:"sha256,omitempty"` // only stage-upload, trusted chunk digest
 }
 
 func intentPath(manifestPath string) string { return manifestPath + ".pending" }
@@ -163,11 +164,19 @@ func InspectIntent(manifestPath string) (Intent, error) {
 	if e = json.Unmarshal(data, &intent); e != nil {
 		return Intent{}, ErrInvalid
 	}
-	if intent.Version != 1 || (intent.Mode != "compact" && intent.Mode != "final") ||
+	if intent.Version != 1 || (intent.Mode != "compact" && intent.Mode != "final" && intent.Mode != "stage-upload") ||
 		intent.Target == "" || intent.Offset < 0 || intent.Size <= 0 || len(intent.ManifestSHA256) != 64 {
 		return Intent{}, ErrInvalid
 	}
 	if _, e = hex.DecodeString(intent.ManifestSHA256); e != nil {
+		return Intent{}, ErrInvalid
+	}
+	if intent.Mode == "stage-upload" {
+		p := Part{ID: intent.Target, Offset: intent.Offset, Size: intent.Size, SHA256: intent.SHA256, Level: 0, Verified: true}
+		if _, e := ordered([]Part{p}); e != nil {
+			return Intent{}, ErrInvalid
+		}
+	} else if intent.SHA256 != "" {
 		return Intent{}, ErrInvalid
 	}
 	return intent, nil
@@ -203,7 +212,7 @@ func CompleteIntent(manifestPath string, intent Intent, result Part) error {
 			break
 		}
 	}
-	if !present {
+	if !present || (intent.Mode == "stage-upload" && (result.Level != 0 || result.SHA256 != intent.SHA256)) {
 		return ErrPendingOperation
 	}
 	if e = os.Remove(intentPath(manifestPath)); e != nil {

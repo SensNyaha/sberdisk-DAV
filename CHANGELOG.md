@@ -862,3 +862,22 @@
   preexisting journaled SandboxWriter against 127.0.0.1; byte-compare,
   one upload session and independent cloud-like GET/SHA256 passed.
 - No live SberDisk uploads and no production FUSE mode changes.
+
+## 2026-11-02 — v58 journaled verified sparse upload bridge
+
+- Added `UploadSparseStage`: holds cooperating manifest/stage locks and
+  saves a durable create-only `stage-upload` intent before invoking
+  the already journaled SDK SandboxWriter. One upload per invocation.
+- The verified streaming stage reader sends exact bytes without
+  assembling a second full file on SSD. Successful upload alone does
+  not commit metadata: independent remote SHA256 readback is mandatory.
+- Added `ReconcileSparseUploadPending`: read-only recovery of cloud
+  objects accepted before a timeout or process crash. No duplicate
+  POSTs; local pending stays intact on missing/bad cloud results.
+- Existing `recover-committed` handles crash after atomic manifest
+  commit, while general compaction reconcile rejects stage-upload mode.
+- Added explicit CLI `sparse-upload` approval/journal requirements
+  and read-only `sparse-reconcile` plus pending warning for empty plan.
+- Tested with hard process termination, false response loss over actual
+  SDK loopback HTTP, independent GET and full race regression.
+- No real SberDisk cloud operations and no production writable mount.

@@ -58,6 +58,9 @@ func reconcilePendingLocked(ctx context.Context, manifestPath string, s ReadOnly
 	if err != nil {
 		return Part{}, err
 	}
+	if intent.Mode == "stage-upload" {
+		return Part{}, fmt.Errorf("%w: use sparse-reconcile for a staged upload", ErrInvalid)
+	}
 	if intent.Size > maxBytes {
 		return Part{}, fmt.Errorf("%w: pending object exceeds read-only reconciliation budget", ErrInvalid)
 	}
