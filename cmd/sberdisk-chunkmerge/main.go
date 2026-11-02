@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -78,7 +78,33 @@ func run() error {
 	torrentFile := flag.String("torrent-file", "", "existing BitTorrent v1 single-file .torrent metadata (2 MiB limit)")
 	torrentDataFile := flag.String("torrent-data-file", "", "existing regular data file for offline piece verification")
 	torrentPieceIndex := flag.Int("torrent-piece-index", -1, "zero-based torrent piece index to verify against an existing complete sparse stage")
+	torrentDataRoot := flag.String("torrent-root", "", "absolute directory containing the torrent's top-level multi-file folder")
 	flag.Parse()
+	if *mode == "torrent-multi-info" || *mode == "torrent-multi-verify" {
+		if *torrentFile == "" {
+			return errors.New("torrent-multi requires -torrent-file")
+		}
+		meta, e := merge.ReadTorrentV1MultiFile(*torrentFile)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("TORRENT_V1_MULTI name=%q bytes=%d file_count=%d piece_bytes=%d pieces=%d infohash=%s\n",
+			meta.Name, meta.TotalLength, len(meta.Files), meta.PieceLength, len(meta.PieceHashes), meta.InfoHash)
+		if *mode == "torrent-multi-info" {
+			return nil
+		}
+		if *torrentDataRoot == "" {
+			return errors.New("torrent-multi-verify requires -torrent-root")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		count, e := merge.VerifyTorrentV1MultiFiles(ctx, meta, *torrentDataRoot)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("TORRENT_V1_MULTI_PIECES_VERIFIED count=%d bytes=%d; no cloud access\n", count, meta.TotalLength)
+		return nil
+	}
 	if *mode == "torrent-info" || *mode == "torrent-verify" || *mode == "torrent-verify-stage" {
 		if *torrentFile == "" {
 			return errors.New("-torrent-file required")
@@ -552,7 +578,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

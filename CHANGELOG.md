@@ -986,3 +986,21 @@
   SberDisk cloud requests.
 - SHA1 is a legacy BitTorrent v1 integrity check, not a substitute
   for the project's trusted SHA256 of every cloud object.
+
+## 2026-11-02 — v65 offline BitTorrent v1 multi-file piece verification
+
+- Added strict bounded BEP3 multi-file v1 metadata parser, with
+  canonical infohash, safe path components, duplicate/ancestor-path
+  rejection, 2048-file and 2 MiB metadata caps.
+- Added local-only `torrent-multi-info` and
+  `torrent-multi-verify -torrent-root` CLI commands with no token,
+  cloud access or writable manifest.
+- Multi-file reader maps global piece offsets to listed local files,
+  reopens only the needed file with symlink and size checks, and
+  hashes across file boundaries without a concatenated disk spool.
+- Empty files are recognized and verified for presence/size; v2
+  hybrid, mismatched counts, unsafe path segments and symlinked
+  directories fail closed.
+- Added unit and CLI tests for two cross-file pieces, corruption,
+  missing files, bad metadata, cancellation and safe path handling.
+- No peer protocol, BitTorrent networking, or SberDisk cloud traffic.
