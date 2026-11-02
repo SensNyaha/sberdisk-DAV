@@ -1393,3 +1393,22 @@
   single/multi-file session and batch modes. Existing
   success-path CLI tests remain unchanged.
 - No public peers, provider cloud mutations or FUSE RW.
+
+## 2026-11-02 — v86 direct single/multi-peer minimum wire preflight
+
+- Extended v81-style minimum complete RX/TX exchange validation
+  to the direct `ConnectTorrentV1SinglePeer` and
+  `ConnectTorrentV1MultiPeer` adapters, before their
+  explicitly approved pinned-IP TCP dial.
+- On a missing fragment, require enough configured socket
+  RX allowance for v1 handshake, shortest piece availability
+  proof, unchoke, frame header and first full payload; also
+  require at least 90 outgoing bytes for handshake,
+  interested and REQUEST.
+- Introduced `ErrTorrentPeerWirePreflight` for a rejected
+  low-budget dial. Already complete spools still promote
+  offline with zero network bytes.
+- Race tests cover the 4187/4188 RX, 89/90 TX thresholds,
+  loopback no-dial assertion and multi-file adapter behavior.
+- RX/TX limits remain enforced at the socket layer, and
+  no cloud write or production FUSE RW was enabled.

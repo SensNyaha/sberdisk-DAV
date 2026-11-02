@@ -2,6 +2,7 @@ package chunkmerge
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"strconv"
@@ -12,6 +13,30 @@ import (
 // peer session. It is NOT a monthly traffic cap or cloud write approval.
 const MaxAuthorizedTorrentPeerSessionBytes int64 = 1 << 20
 const AuthorizedTorrentPeerDialTimeout = 5 * time.Second
+
+// ErrTorrentPeerWirePreflight rejects a direct peer TCP dial whose
+// RX/TX allowance cannot fit even the minimum complete exchange.
+var ErrTorrentPeerWirePreflight = errors.New("torrent peer minimum wire exchange exceeds budget")
+
+// This is a lower bound, NOT a prediction of all remote control frames.
+func preflightTorrentV1SingleRequest(conf TorrentPeerSessionConfig, pieceCount int,
+	first TorrentPeerRequest) error {
+	if pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces ||
+		first.Length <= 0 || first.Length > DefaultTorrentPeerRequestBytes {
+		return ErrInvalid
+	}
+	proof := int64(9)
+	if b := int64(5 + (pieceCount+7)/8); b < proof {
+		proof = b
+	}
+	minRX := int64(68+5) + proof + 13 + first.Length
+	const minTX = int64(68 + 5 + 17)
+	if (conf.MaxWireReadBytes > 0 && minRX > conf.MaxWireReadBytes) ||
+		(conf.MaxWireWriteBytes > 0 && minTX > conf.MaxWireWriteBytes) {
+		return ErrTorrentPeerWirePreflight
+	}
+	return nil
+}
 
 // ValidateAuthorizedTorrentPeerAddress enforces an EXACT user-provided IP
 // match. No hostnames/DNS, CIDR wildcard, IPv4-mapped IPv6, zones, or
@@ -79,12 +104,18 @@ func ConnectTorrentV1SinglePeer(ctx context.Context, endpoint, allowedIP string,
 	if err != nil {
 		return TorrentPeerSessionResult{}, err
 	}
-	_, remaining, err := planTorrentSubslotMissing(ctx, ref, stageDir, subslotDir, conf)
+	pending, remaining, err := planTorrentSubslotMissing(ctx, ref, stageDir, subslotDir, conf)
 	if err != nil {
 		return TorrentPeerSessionResult{}, err
 	}
 	if remaining == 0 {
 		return RunTorrentV1SinglePeerSession(ctx, nil, meta, stageDir, subslotDir, conf)
+	}
+	if len(pending) == 0 {
+		return TorrentPeerSessionResult{}, ErrCorrupt
+	}
+	if err := preflightTorrentV1SingleRequest(conf, len(meta.PieceHashes), pending[0]); err != nil {
+		return TorrentPeerSessionResult{}, err
 	}
 	conn, err := DialAuthorizedTorrentPeer(ctx, endpoint, allowedIP, approve)
 	if err != nil {
@@ -106,12 +137,18 @@ func ConnectTorrentV1MultiPeer(ctx context.Context, endpoint, allowedIP string,
 	if err != nil {
 		return TorrentPeerSessionResult{}, err
 	}
-	_, remaining, err := planTorrentSubslotMissing(ctx, ref, stageDir, subslotDir, conf)
+	pending, remaining, err := planTorrentSubslotMissing(ctx, ref, stageDir, subslotDir, conf)
 	if err != nil {
 		return TorrentPeerSessionResult{}, err
 	}
 	if remaining == 0 {
 		return RunTorrentV1MultiPeerSession(ctx, nil, meta, stageDir, subslotDir, conf)
+	}
+	if len(pending) == 0 {
+		return TorrentPeerSessionResult{}, ErrCorrupt
+	}
+	if err := preflightTorrentV1SingleRequest(conf, len(meta.PieceHashes), pending[0]); err != nil {
+		return TorrentPeerSessionResult{}, err
 	}
 	conn, err := DialAuthorizedTorrentPeer(ctx, endpoint, allowedIP, approve)
 	if err != nil {
