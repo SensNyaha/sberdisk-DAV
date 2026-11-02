@@ -1238,3 +1238,22 @@
   promotion with a one-byte budget, and cancellation.
 - No public peer connection, SberDisk cloud operations,
   provider token use or production writable FUSE.
+
+## 2026-11-02 — v78 offline torrent peer batch budget preview
+
+- Added `PreviewTorrentV1SingleBudget` and
+  `PreviewTorrentV1MultiBudget` to simulate v77's bounded
+  missing-fragment scheduling with exact expected response sizes.
+- Returns proposed useful bytes, unused budget, requests,
+  estimated sessions, missing requests, and locally complete
+  spools eligible for network-free promotion.
+- Revalidates existing v75 local batch and v70 spool state;
+  preview creates no fragment/spool files and opens no socket.
+- Added `torrent-peer-batch-preview` and
+  `torrent-multi-peer-batch-preview` CLI modes, with a bounded
+  first-32 per-slot display and no network/cloud approval.
+- Race tests include 83-byte final torrent piece at 82/83-byte
+  budgets, partial out-of-order spool, complete crash spool,
+  multi-file boundaries, cancellation and real CLI invocations.
+- No public torrent peers, SberDisk cloud writes, or production
+  writable FUSE.
