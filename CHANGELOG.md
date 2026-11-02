@@ -1158,3 +1158,23 @@
   and ensure no unnecessary network for already completed pieces.
 - No tracker/DHT, public swarm tests, provider cloud writes or
   production FUSE RW.
+
+## 2026-11-02 — v74 restartable bounded whole-piece torrent batches
+
+- Added `RunTorrentV1SinglePinnedBatch` and
+  `RunTorrentV1MultiPinnedBatch` to sequentially process missing
+  sparse slots of one BitTorrent v1 piece via v73 pinned sessions.
+- Create private per-slot v70 spools under a validated 0700 batch
+  root; a batch OS guard prevents concurrent cooperating runners.
+- Explicit per-run received-payload budget up to 1 MiB, bounded
+  request count and at most 32 peer sessions. Resumed runs avoid
+  retransmitting already present verified stage slots and
+  durably recorded peer fragments.
+- Added `torrent-peer-batch` and `torrent-multi-peer-batch` CLI
+  modes requiring independent `-approve-peer-network`, exact
+  `-peer-address` and `-peer-allow-ip`.
+- Added unit and real CLI localhost TCP tests for two consecutive
+  8 KiB runs producing one independently SHA1/SHA256-verified
+  16 KiB piece, both single-file and multi-file.
+- No public torrent peers, discovery, trackers, DHT, real cloud
+  writes or production writable FUSE.

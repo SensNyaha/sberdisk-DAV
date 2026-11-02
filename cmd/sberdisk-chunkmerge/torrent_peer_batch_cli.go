@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"time"
+
+	merge "example.com/go-sberdisk/pkg/chunkmerge"
+)
+
+// runTorrentPeerBatchCLI is an explicitly opt-in, one-piece,
+// bounded networking operation. No tracker or SberDisk SDK calls.
+func runTorrentPeerBatchCLI(mode, torrentFile, stageDir, spoolRoot string,
+	piece int, requestBytes, networkBudget int64,
+	endpoint, allowedIP string, approve bool) error {
+	if !approve || torrentFile == "" || stageDir == "" || spoolRoot == "" ||
+		endpoint == "" || allowedIP == "" || piece < 0 {
+		return errors.New("torrent peer batch requires -approve-peer-network, -peer-address, -peer-allow-ip, -torrent-file, -stage-dir, -peer-batch-root and -torrent-piece-index")
+	}
+	if _, err := merge.ValidateAuthorizedTorrentPeerAddress(endpoint, allowedIP, approve); err != nil {
+		return err
+	}
+	var id [20]byte
+	copy(id[:], "-SDV74-")
+	if _, err := rand.Read(id[7:]); err != nil {
+		return err
+	}
+	conf := merge.TorrentPinnedBatchConfig{
+		PieceIndex: piece, RequestBytes: requestBytes,
+		MaxNetworkBytes: networkBudget, LocalPeerID: id,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	var (
+		report merge.TorrentPinnedBatchProgress
+		err    error
+	)
+	switch mode {
+	case "torrent-peer-batch":
+		meta, e := merge.ReadTorrentV1SingleFile(torrentFile)
+		if e != nil {
+			return e
+		}
+		report, err = merge.RunTorrentV1SinglePinnedBatch(ctx, endpoint, allowedIP, stageDir, spoolRoot, true, meta, conf)
+	case "torrent-multi-peer-batch":
+		meta, e := merge.ReadTorrentV1MultiFile(torrentFile)
+		if e != nil {
+			return e
+		}
+		report, err = merge.RunTorrentV1MultiPinnedBatch(ctx, endpoint, allowedIP, stageDir, spoolRoot, true, meta, conf)
+	default:
+		return merge.ErrInvalid
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("TORRENT_PEER_BATCH piece=%d sessions=%d network_bytes=%d slots_completed=%d slots_remaining=%d ready=%t; approved pinned peer; no cloud access\n",
+		piece, report.Sessions, report.NetworkBytes, report.SlotsCompleted, report.SlotsRemaining, report.Ready)
+	return nil
+}

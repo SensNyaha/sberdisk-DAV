@@ -1,0 +1,240 @@
+package chunkmerge
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const MaxTorrentPinnedBatchSessions = 32
+
+type TorrentPinnedBatchConfig struct {
+	PieceIndex      int
+	RequestBytes    int64
+	MaxNetworkBytes int64
+	LocalPeerID     [20]byte
+}
+type TorrentPinnedBatchProgress struct {
+	Sessions       int
+	NetworkBytes   int64
+	SlotsCompleted int
+	SlotsRemaining int
+	Ready          bool
+}
+
+func validateTorrentPinnedBatch(ctx context.Context, root, stageDir, endpoint, allowIP string,
+	approve bool, c TorrentPinnedBatchConfig) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if c.PieceIndex < 0 || c.RequestBytes < 1024 ||
+		c.RequestBytes > DefaultTorrentPeerRequestBytes ||
+		c.RequestBytes%1024 != 0 ||
+		c.MaxNetworkBytes < 1024 || c.MaxNetworkBytes > MaxAuthorizedTorrentPeerSessionBytes {
+		return ErrInvalid
+	}
+	if _, err := ValidateAuthorizedTorrentPeerAddress(endpoint, allowIP, approve); err != nil {
+		return fmt.Errorf("pinned peer validation: %w", err)
+	}
+	if err := requirePrivateSubslotDir(root); err != nil {
+		return fmt.Errorf("private batch root: %w", err)
+	}
+	if !filepath.IsAbs(stageDir) || filepath.Clean(stageDir) != stageDir {
+		return ErrInvalid
+	}
+	if root == stageDir || strings.HasPrefix(root, stageDir+string(os.PathSeparator)) ||
+		strings.HasPrefix(stageDir, root+string(os.PathSeparator)) {
+		return fmt.Errorf("batch root overlaps stage: %w", ErrInvalid)
+	}
+	return nil
+}
+func batchSpoolDir(root string, index int) string {
+	return filepath.Join(root, fmt.Sprintf("slot-%05d", index))
+}
+func inspectBatchRootLocked(root string) error {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "torrent-batch.guard" {
+			if !entry.Type().IsRegular() {
+				return ErrInvalid
+			}
+			continue
+		}
+		if len(name) != 10 || !strings.HasPrefix(name, "slot-") ||
+			!entry.IsDir() {
+			return ErrInvalid
+		}
+		var n int
+		for j := 5; j < 10; j++ {
+			if name[j] < '0' || name[j] > '9' {
+				return ErrInvalid
+			}
+			n = n*10 + int(name[j]-'0')
+		}
+		if n >= int(MaxSparseBlocks) {
+			return ErrInvalid
+		}
+		if err := requirePrivateSubslotDir(filepath.Join(root, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func ensureBatchSpoolLocked(root string, index int) (string, error) {
+	if index < 0 || index >= int(MaxSparseBlocks) {
+		return "", ErrInvalid
+	}
+	dir := batchSpoolDir(root, index)
+	err := os.Mkdir(dir, 0700)
+	if err == nil {
+		if err := syncDirectory(root); err != nil {
+			return "", err
+		}
+	} else if !os.IsExist(err) {
+		return "", err
+	}
+	if err := requirePrivateSubslotDir(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spoolRoot string,
+	approve bool, c TorrentPinnedBatchConfig,
+	plan func(context.Context) (TorrentPiecePlan, error),
+	init func(context.Context, int, string) error,
+	connect func(context.Context, string, int, int) (TorrentPeerSessionResult, error),
+) (TorrentPinnedBatchProgress, error) {
+	var report TorrentPinnedBatchProgress
+	if err := validateTorrentPinnedBatch(ctx, spoolRoot, stageDir, endpoint, allowIP, approve, c); err != nil {
+		return report, fmt.Errorf("batch preflight: %w", err)
+	}
+	guard, err := AcquireManifestLock(filepath.Join(spoolRoot, "torrent-batch"))
+	if err != nil {
+		return report, err
+	}
+	defer guard.Close()
+	if err := inspectBatchRootLocked(spoolRoot); err != nil {
+		return report, fmt.Errorf("batch root entries: %w", err)
+	}
+	initial, err := plan(ctx)
+	if err != nil {
+		return report, fmt.Errorf("batch initial piece plan: %w", err)
+	}
+	if initial.Ready {
+		report.Ready = true
+		return report, nil
+	}
+	for _, slot := range initial.MissingBlocks {
+		if err := ctx.Err(); err != nil {
+			return report, err
+		}
+		// Recheck the stage after each slot; an already verified stage is
+		// never scheduled again, even under simultaneous cooperating writes.
+		current, err := plan(ctx)
+		if err != nil {
+			return report, err
+		}
+		if current.Ready {
+			report.Ready = true
+			report.SlotsRemaining = 0
+			return report, nil
+		}
+		stillMissing := false
+		for _, missing := range current.MissingBlocks {
+			if missing == slot {
+				stillMissing = true
+				break
+			}
+		}
+		if !stillMissing {
+			continue
+		}
+		if report.Sessions >= MaxTorrentPinnedBatchSessions ||
+			c.MaxNetworkBytes-report.NetworkBytes < c.RequestBytes {
+			break
+		}
+		dir, err := ensureBatchSpoolLocked(spoolRoot, slot)
+		if err != nil {
+			return report, fmt.Errorf("batch slot %d directory: %w", slot, err)
+		}
+		if err := init(ctx, slot, dir); err != nil {
+			return report, fmt.Errorf("batch slot %d initialize: %w", slot, err)
+		}
+		for {
+			if err := ctx.Err(); err != nil {
+				return report, err
+			}
+			remainingBudget := c.MaxNetworkBytes - report.NetworkBytes
+			if report.Sessions >= MaxTorrentPinnedBatchSessions ||
+				remainingBudget < c.RequestBytes {
+				break
+			}
+			requests := int(min(int64(MaxTorrentPeerSessionBatch), remainingBudget/c.RequestBytes))
+			if requests <= 0 {
+				break
+			}
+			response, err := connect(ctx, dir, slot, requests)
+			if err != nil {
+				return report, fmt.Errorf("batch slot %d peer session: %w", slot, err)
+			}
+			if response.NetworkBytesExceeded(remainingBudget) {
+				return report, ErrCorrupt
+			}
+			report.Sessions++
+			report.NetworkBytes += response.ReceivedBytes
+			if response.SubslotComplete {
+				report.SlotsCompleted++
+				break
+			}
+			if response.Requested == 0 {
+				return report, ErrInvalid
+			}
+		}
+	}
+	final, err := plan(ctx)
+	if err != nil {
+		return report, err
+	}
+	report.SlotsRemaining = len(final.MissingBlocks)
+	report.Ready = final.Ready
+	return report, nil
+}
+func (r TorrentPeerSessionResult) NetworkBytesExceeded(limit int64) bool {
+	return r.ReceivedBytes < 0 || r.ReceivedBytes > limit
+}
+func RunTorrentV1SinglePinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spoolRoot string,
+	approve bool, meta TorrentV1SingleFile, c TorrentPinnedBatchConfig) (TorrentPinnedBatchProgress, error) {
+	return runTorrentPinnedBatch(ctx, endpoint, allowIP, stageDir, spoolRoot, approve, c,
+		func(ctx context.Context) (TorrentPiecePlan, error) {
+			return PlanTorrentV1SinglePiece(ctx, meta, c.PieceIndex, stageDir)
+		},
+		func(ctx context.Context, slot int, dir string) error {
+			return InitializeTorrentV1SingleSubslot(ctx, meta, c.PieceIndex, stageDir, dir, slot, c.RequestBytes)
+		},
+		func(ctx context.Context, dir string, slot, maxRequests int) (TorrentPeerSessionResult, error) {
+			return ConnectTorrentV1SinglePeer(ctx, endpoint, allowIP, approve, meta, stageDir, dir,
+				TorrentPeerSessionConfig{PieceIndex: c.PieceIndex, SlotIndex: slot,
+					RequestBytes: c.RequestBytes, MaxRequests: maxRequests, LocalPeerID: c.LocalPeerID})
+		})
+}
+func RunTorrentV1MultiPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spoolRoot string,
+	approve bool, meta TorrentV1MultiFile, c TorrentPinnedBatchConfig) (TorrentPinnedBatchProgress, error) {
+	return runTorrentPinnedBatch(ctx, endpoint, allowIP, stageDir, spoolRoot, approve, c,
+		func(ctx context.Context) (TorrentPiecePlan, error) {
+			return PlanTorrentV1MultiPiece(ctx, meta, c.PieceIndex, stageDir)
+		},
+		func(ctx context.Context, slot int, dir string) error {
+			return InitializeTorrentV1MultiSubslot(ctx, meta, c.PieceIndex, stageDir, dir, slot, c.RequestBytes)
+		},
+		func(ctx context.Context, dir string, slot, maxRequests int) (TorrentPeerSessionResult, error) {
+			return ConnectTorrentV1MultiPeer(ctx, endpoint, allowIP, approve, meta, stageDir, dir,
+				TorrentPeerSessionConfig{PieceIndex: c.PieceIndex, SlotIndex: slot,
+					RequestBytes: c.RequestBytes, MaxRequests: maxRequests, LocalPeerID: c.LocalPeerID})
+		})
+}
