@@ -1448,3 +1448,11 @@
   persisted spools, multi-file pieces, invalid limits and
   CLI subprocess behavior without network or cloud writes.
 - No real SberDisk cloud traffic or production FUSE RW.
+
+## 2026-11-02 — v89 offline kernel FUSE random-offset torrent I/O feasibility
+
+- Added a real kernel FUSE mockrw experiment: 64 shuffled 128-KiB positional writes into an 8-MiB logical file.
+- Demonstrated that VFS `off` rejects this random-write workload; `minimal` (O_RDWR), `writes` and `full` all succeed, each using 8,216 KiB of local cache while the file stays open and no remote file has yet been published.
+- Confirmed independent whole-file byte comparison after close/writeback and exactly one mock remote file without residual pieces.
+- Documented requirement for a chunk-aware FUSE write path (not a custom BitTorrent client), durable extent journaling, bounded staging and later verified streaming compaction.
+- No cloud requests, production RW mount, public torrent traffic or credentials used.
