@@ -1101,3 +1101,23 @@
 - Separate spool requires independently planned SSD headroom:
   v62 logical quota does not count those temporary fragment files.
 - No peer socket or tracker protocol, no live provider traffic.
+
+## 2026-11-02 — v71 bounded torrent v1 peer-wire adapter
+
+- Added canonical 68-byte v1 handshake encoder/decoder, an outgoing
+  17-byte BEP3 request writer and a strict bounded ID 7 piece
+  response decoder for externally provided `net.Conn`.
+- Validates expected torrent infohash, piece index, request begin
+  and exact response length; rejects unsolicited peer frames,
+  oversized prefix, wrong offsets, choke and unexpected protocol IDs.
+- Bounded read/write deadlines with context cancellation and maximum
+  16 KiB payload; untrusted network bytes are never considered
+  verified until v70/v66 trusted SHA256 and torrent SHA1 checks.
+- Added `ReceiveTorrentV1SinglePeerPiece` and
+  `ReceiveTorrentV1MultiPeerPiece`, wiring an existing peer
+  connection to the durable fragment spool without cloud mutation.
+- In-memory `net.Pipe` E2E tests cover handshake/request/response
+  transport, single-file and cross-file pieces, malicious frames
+  and canceled connections, with no external network dial.
+- No tracker, magnet, swarm discovery, remote TCP, live cloud
+  traffic or production FUSE RW.
