@@ -94,7 +94,7 @@ func run() error {
 	flag.Parse()
 	if *mode == "torrent-peer-batch-preview" || *mode == "torrent-multi-peer-batch-preview" {
 		return runTorrentBatchPreviewCLI(*mode, *torrentFile, *stageDir,
-			*peerBatchRoot, *torrentPieceIndex, *peerRequestBytes, *peerBatchBytes, *peerWireRXLimit)
+			*peerBatchRoot, *torrentPieceIndex, *peerRequestBytes, *peerBatchBytes, *peerWireRXLimit, *peerWireTXLimit)
 	}
 	if *mode == "torrent-peer-batch-recover" || *mode == "torrent-multi-peer-batch-recover" {
 		return runTorrentBatchRecoverCLI(*mode, *torrentFile, *stageDir, *peerBatchRoot,

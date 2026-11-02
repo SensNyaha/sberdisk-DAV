@@ -1359,3 +1359,21 @@
   invalid input rejection and offline-only spool promotion.
 - No public peers, tracker/DHT, provider cloud writes or
   production writable FUSE.
+
+## 2026-11-02 — v84 offline torrent triple-budget preview
+
+- Extended v82's minimum socket RX preview with v83's
+  independent cumulative socket TX admission budget.
+- Added `PreviewTorrentV1SingleBudgetWithWireLimits` and
+  `PreviewTorrentV1MultiBudgetWithWireLimits`, preserving
+  historical v78/v82 Go API variants.
+- The read-only batch preview CLI now accepts and validates
+  `-peer-wire-tx-limit`, reporting minimum TX socket bytes
+  and unused TX allowance alongside useful/RX budgets.
+- Calculations include 68-byte handshake, 5-byte interested
+  and a 17-byte peer REQUEST per fragment, resetting the
+  handshake cost when a new peer session is required.
+- Local Go/CLI tests cover the 89/90 and 106/107-byte TX
+  thresholds, two-session TX accumulation, an 83-byte final
+  piece and invalid budgets.
+- No live peers, provider cloud operations or production RW.

@@ -55,6 +55,8 @@ func TestV78CLIReadOnlyBudgetPreview(t *testing.T) {
 				!strings.Contains(string(out), "planned_sessions=1") ||
 				!strings.Contains(string(out), "wire_rx_budget=2097152") ||
 				!strings.Contains(string(out), "min_wire_rx_bytes=8297") ||
+				!strings.Contains(string(out), "wire_tx_budget=2097152") ||
+				!strings.Contains(string(out), "min_wire_tx_bytes=107") ||
 				!strings.Contains(string(out), "LOCAL ONLY NO PEER/CLOUD") {
 				t.Fatalf("CLI preview failed %v %s", err, out)
 			}
@@ -74,6 +76,21 @@ func TestV78CLIReadOnlyBudgetPreview(t *testing.T) {
 				if err != nil || !strings.Contains(string(bounded), tc.planned) ||
 					!strings.Contains(string(bounded), tc.minimum) {
 					t.Fatalf("v82 CLI cap %s wrong: %v %s", tc.cap, err, bounded)
+				}
+			}
+			for _, tc := range []struct{ cap, planned, minimum string }{
+				{"89", "planned_requests=0", "min_wire_tx_bytes=0"},
+				{"90", "planned_requests=1", "min_wire_tx_bytes=90"},
+				{"107", "planned_requests=2", "min_wire_tx_bytes=107"},
+			} {
+				out, err := exec.Command(bin, "-mode", mode,
+					"-torrent-file", torrent, "-torrent-piece-index", "0",
+					"-stage-dir", stage, "-peer-batch-root", root,
+					"-peer-request-bytes", "4096", "-peer-batch-bytes", "8192",
+					"-peer-wire-tx-limit", tc.cap).CombinedOutput()
+				if err != nil || !strings.Contains(string(out), tc.planned) ||
+					!strings.Contains(string(out), tc.minimum) {
+					t.Fatalf("v84 CLI TX cap %s wrong: %v %s", tc.cap, err, out)
 				}
 			}
 			if _, err := os.Stat(filepath.Join(root, "slot-00000")); !os.IsNotExist(err) {

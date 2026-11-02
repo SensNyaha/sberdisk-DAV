@@ -15,19 +15,22 @@ type TorrentBatchBudgetSlot struct {
 	RemainingRequests   int
 }
 type TorrentBatchBudgetPreview struct {
-	PieceIndex             int
-	BudgetBytes            int64
-	WireReadBudget         int64 // zero: historical useful-only preview
-	MinimumWireBytes       int64 // minimum userspace RX, not billed traffic
-	UnusedWireAtMinimum    int64
-	PlannedBytes           int64
-	UnusedBytes            int64
-	PlannedRequests        int
-	PlannedPeerSessions    int
-	OfflinePromotableSlots int
-	RemainingRequests      int64
-	Ready                  bool
-	Slots                  []TorrentBatchBudgetSlot
+	PieceIndex               int
+	BudgetBytes              int64
+	WireReadBudget           int64 // zero: historical useful-only preview
+	WireWriteBudget          int64 // zero: historical RX/useful-only preview
+	MinimumWireWrittenBytes  int64 // min userspace TCP TX, not ISP traffic
+	UnusedWireWriteAtMinimum int64
+	MinimumWireBytes         int64 // minimum userspace RX, not billed traffic
+	UnusedWireAtMinimum      int64
+	PlannedBytes             int64
+	UnusedBytes              int64
+	PlannedRequests          int
+	PlannedPeerSessions      int
+	OfflinePromotableSlots   int
+	RemainingRequests        int64
+	Ready                    bool
+	Slots                    []TorrentBatchBudgetSlot
 }
 
 // PreviewTorrentV1SingleBudget and PreviewTorrentV1MultiBudget model v77's
@@ -40,7 +43,7 @@ func PreviewTorrentV1SingleBudget(ctx context.Context, meta TorrentV1SingleFile,
 	if err != nil {
 		return TorrentBatchBudgetPreview{}, err
 	}
-	return previewTorrentBudget(ctx, s, root, requestBytes, budget, 0, len(meta.PieceHashes))
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, 0, 0, len(meta.PieceHashes))
 }
 func PreviewTorrentV1MultiBudget(ctx context.Context, meta TorrentV1MultiFile,
 	piece int, stageDir, root string, requestBytes, budget int64) (TorrentBatchBudgetPreview, error) {
@@ -48,7 +51,7 @@ func PreviewTorrentV1MultiBudget(ctx context.Context, meta TorrentV1MultiFile,
 	if err != nil {
 		return TorrentBatchBudgetPreview{}, err
 	}
-	return previewTorrentBudget(ctx, s, root, requestBytes, budget, 0, len(meta.PieceHashes))
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, 0, 0, len(meta.PieceHashes))
 }
 func PreviewTorrentV1SingleBudgetWithWireLimit(ctx context.Context, meta TorrentV1SingleFile,
 	piece int, stageDir, root string, requestBytes, budget, wireLimit int64) (TorrentBatchBudgetPreview, error) {
@@ -59,7 +62,7 @@ func PreviewTorrentV1SingleBudgetWithWireLimit(ctx context.Context, meta Torrent
 	if err != nil {
 		return TorrentBatchBudgetPreview{}, err
 	}
-	return previewTorrentBudget(ctx, s, root, requestBytes, budget, wireLimit, len(meta.PieceHashes))
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, wireLimit, 0, len(meta.PieceHashes))
 }
 func PreviewTorrentV1MultiBudgetWithWireLimit(ctx context.Context, meta TorrentV1MultiFile,
 	piece int, stageDir, root string, requestBytes, budget, wireLimit int64) (TorrentBatchBudgetPreview, error) {
@@ -70,14 +73,39 @@ func PreviewTorrentV1MultiBudgetWithWireLimit(ctx context.Context, meta TorrentV
 	if err != nil {
 		return TorrentBatchBudgetPreview{}, err
 	}
-	return previewTorrentBudget(ctx, s, root, requestBytes, budget, wireLimit, len(meta.PieceHashes))
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, wireLimit, 0, len(meta.PieceHashes))
+}
+
+// WithWireLimits adds an independent outbound cap to v82's local-only
+// planning. All other historical preview APIs remain available.
+func PreviewTorrentV1SingleBudgetWithWireLimits(ctx context.Context, meta TorrentV1SingleFile,
+	piece int, stageDir, root string, requestBytes, budget, rxLimit, txLimit int64) (TorrentBatchBudgetPreview, error) {
+	if rxLimit <= 0 || txLimit <= 0 {
+		return TorrentBatchBudgetPreview{}, ErrInvalid
+	}
+	s, err := InspectTorrentV1SingleBatch(ctx, meta, piece, stageDir, root, requestBytes)
+	if err != nil {
+		return TorrentBatchBudgetPreview{}, err
+	}
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, rxLimit, txLimit, len(meta.PieceHashes))
+}
+func PreviewTorrentV1MultiBudgetWithWireLimits(ctx context.Context, meta TorrentV1MultiFile,
+	piece int, stageDir, root string, requestBytes, budget, rxLimit, txLimit int64) (TorrentBatchBudgetPreview, error) {
+	if rxLimit <= 0 || txLimit <= 0 {
+		return TorrentBatchBudgetPreview{}, ErrInvalid
+	}
+	s, err := InspectTorrentV1MultiBatch(ctx, meta, piece, stageDir, root, requestBytes)
+	if err != nil {
+		return TorrentBatchBudgetPreview{}, err
+	}
+	return previewTorrentBudget(ctx, s, root, requestBytes, budget, rxLimit, txLimit, len(meta.PieceHashes))
 }
 func previewTorrentBudget(ctx context.Context, s TorrentBatchSnapshot,
-	root string, requestBytes, budget, wireLimit int64, pieceCount int) (TorrentBatchBudgetPreview, error) {
+	root string, requestBytes, budget, wireLimit, writeLimit int64, pieceCount int) (TorrentBatchBudgetPreview, error) {
 	var result TorrentBatchBudgetPreview
 	if budget < 1 || budget > MaxAuthorizedTorrentPeerSessionBytes ||
 		requestBytes < 1024 || requestBytes > DefaultTorrentPeerRequestBytes ||
-		requestBytes%1024 != 0 || wireLimit < 0 || wireLimit > MaxTorrentWireReadLimit ||
+		requestBytes%1024 != 0 || wireLimit < 0 || wireLimit > MaxTorrentWireReadLimit || writeLimit < 0 || writeLimit > MaxTorrentWireWriteLimit ||
 		pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces {
 		return result, ErrInvalid
 	}
@@ -87,6 +115,7 @@ func previewTorrentBudget(ctx context.Context, s TorrentBatchSnapshot,
 	result = TorrentBatchBudgetPreview{
 		PieceIndex: s.PieceIndex, BudgetBytes: budget, UnusedBytes: budget,
 		WireReadBudget: wireLimit, UnusedWireAtMinimum: wireLimit,
+		WireWriteBudget: writeLimit, UnusedWireWriteAtMinimum: writeLimit,
 		RemainingRequests: s.MissingNetworkRequests, Ready: s.Ready,
 		Slots: make([]TorrentBatchBudgetSlot, 0, len(s.Slots)),
 	}
@@ -171,6 +200,17 @@ func previewTorrentBudget(ctx context.Context, s TorrentBatchSnapshot,
 			}
 			if wireLimit > 0 && wireNeeded > wireLimit-result.MinimumWireBytes {
 				break
+			}
+			writeNeeded := int64(17)
+			if sessionRequests == 0 {
+				writeNeeded += 68 + 5
+			}
+			if writeLimit > 0 && writeNeeded > writeLimit-result.MinimumWireWrittenBytes {
+				break
+			}
+			result.MinimumWireWrittenBytes += writeNeeded
+			if writeLimit > 0 {
+				result.UnusedWireWriteAtMinimum = writeLimit - result.MinimumWireWrittenBytes
 			}
 			result.MinimumWireBytes += wireNeeded
 			if wireLimit > 0 {
