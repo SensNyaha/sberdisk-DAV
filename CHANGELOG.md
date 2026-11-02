@@ -1377,3 +1377,19 @@
   thresholds, two-session TX accumulation, an 83-byte final
   piece and invalid budgets.
 - No live peers, provider cloud operations or production RW.
+
+## 2026-11-02 — v85 preserve CLI traffic diagnostics on peer failures
+
+- Four network-capable torrent CLI modes now print structured
+  `status=success|failed` summaries after attempted sessions,
+  including partial accepted piece payload and actual
+  userspace socket RX/TX bytes even on peer disconnect.
+- Preserve the nonzero exit status and original error on
+  failure. Early validation failures still block all dialing.
+- A failed batch reports `slots_remaining=unknown` rather
+  than misrepresenting the uncomputed final stage status.
+- Local TCP CLI subprocess race tests cover deliberate
+  disconnect after a valid 4-KiB fragment, for both
+  single/multi-file session and batch modes. Existing
+  success-path CLI tests remain unchanged.
+- No public peers, provider cloud mutations or FUSE RW.

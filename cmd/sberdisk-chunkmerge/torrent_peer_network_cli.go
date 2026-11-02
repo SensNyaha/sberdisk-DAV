@@ -56,12 +56,15 @@ func runTorrentPeerNetworkCLI(mode, torrentFile, stageDir, subslotDir string,
 	} else {
 		return merge.ErrInvalid
 	}
+	status := "success"
 	if err != nil {
-		return err
+		status = "failed"
 	}
-	fmt.Printf("TORRENT_PEER_NETWORK_SESSION piece=%d slot=%d requests=%d bytes=%d wire_rx_bytes=%d wire_tx_bytes=%d remaining=%d subslot_complete=%t stage_ready=%t; peer endpoint explicitly approved; NO SberDisk cloud access\n",
-		piece, slot, result.Requested, result.ReceivedBytes,
+	// Always publish measured wire traffic after an attempted peer session,
+	// including interrupted sessions. Never print credentials or peer IDs.
+	fmt.Printf("TORRENT_PEER_NETWORK_SESSION status=%s piece=%d slot=%d requests=%d bytes=%d wire_rx_bytes=%d wire_tx_bytes=%d remaining=%d subslot_complete=%t stage_ready=%t; peer endpoint explicitly approved; NO SberDisk cloud access\n",
+		status, piece, slot, result.Requested, result.ReceivedBytes,
 		result.WireReceivedBytes, result.WireWrittenBytes,
 		result.RemainingFragments, result.SubslotComplete, result.StageReady)
-	return nil
+	return err
 }
