@@ -949,3 +949,20 @@
   smoke tests. No cloud network, deletion, or changes to FUSE RO.
 - Limitation: cooperative logical reservation, not an OS-level disk
   quota; external files and physical filesystem overhead excluded.
+
+## 2026-11-02 — v63 physical filesystem headroom gate
+
+- Extended v62 Linux quota admission with `statfs` free-block
+  sampling and an overflow-safe, conservative projected-space
+  calculation before a local stage directory is created.
+- `quota-init` now defaults to at least 2 GiB filesystem free
+  space through configurable `-min-free-bytes`; `quota-status`
+  includes the current available-byte snapshot.
+- The check includes full existing active stage reservations, new
+  chunk size and speculative block/metadata overhead.
+- Out-of-space estimates fail closed without cloud access or local
+  stage creation. This is NOT a kernel quota or a guarantee against
+  writes by non-cooperating processes.
+- Added Linux real statfs integration and pure overflow/boundary
+  tests; Windows cross-build uses a rejecting stub.
+- No real SberDisk provider traffic and no production FUSE changes.

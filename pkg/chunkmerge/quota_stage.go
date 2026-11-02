@@ -13,14 +13,16 @@ import (
 // arrived. External fragment input files and filesystem metadata are outside
 // the budget and require additional free-space headroom.
 type SparseQuotaStatus struct {
-	LimitBytes     int64
-	ReservedBytes  int64
-	AvailableBytes int64
-	ActiveStages   int
-	PrunedStages   int
+	LimitBytes         int64
+	ReservedBytes      int64
+	AvailableBytes     int64
+	ActiveStages       int
+	PrunedStages       int
+	DiskAvailableBytes int64 // statfs Bavail; snapshot, not reserved storage
 }
 
 const DefaultSparseRootQuota int64 = 8 << 30
+const DefaultQuotaMinimumFreeBytes int64 = 2 << 30
 const MaxQuotaStageDirs = 4096
 
 func validQuotaName(name string) bool {
@@ -188,7 +190,12 @@ func InspectSparseRootQuota(root string, limit int64) (SparseQuotaStatus, error)
 		return SparseQuotaStatus{}, err
 	}
 	defer lock.Close()
-	return inspectQuotaLocked(root, limit)
+	status, err := inspectQuotaLocked(root, limit)
+	if err != nil {
+		return SparseQuotaStatus{}, err
+	}
+	status.DiskAvailableBytes, err = quotaDiskAvailable(root)
+	return status, err
 }
 
 // InitializeSparseStageWithQuota atomically admits one new local stage and
@@ -199,6 +206,19 @@ func InspectSparseRootQuota(root string, limit int64) (SparseQuotaStatus, error)
 // closed until operator review; no automatic data deletion or overwrite.
 func InitializeSparseStageWithQuota(root, name string, spec SparseStageSpec,
 	limit, perStageLimit int64) (SparseQuotaStatus, error) {
+	return InitializeSparseStageWithPhysicalHeadroom(root, name, spec, limit, perStageLimit, 0)
+}
+
+// InitializeSparseStageWithPhysicalHeadroom adds a conservative filesystem
+// free-space check while holding the quota admission guard. It reserves
+// headroom for all ACTIVE chunks, assuming none is physically allocated yet.
+// This deliberately overestimates future disk usage and never claims to be
+// a kernel-enforced or distributed filesystem reservation.
+func InitializeSparseStageWithPhysicalHeadroom(root, name string, spec SparseStageSpec,
+	limit, perStageLimit, minFreeBytes int64) (SparseQuotaStatus, error) {
+	if minFreeBytes < 0 || minFreeBytes > 1<<50 {
+		return SparseQuotaStatus{}, ErrInvalid
+	}
 	if err := openPrivateQuotaRoot(root); err != nil {
 		return SparseQuotaStatus{}, err
 	}
@@ -221,6 +241,19 @@ func InitializeSparseStageWithQuota(root, name string, spec SparseStageSpec,
 		return SparseQuotaStatus{}, err
 	}
 	if spec.Size > status.AvailableBytes || status.ActiveStages+status.PrunedStages >= MaxQuotaStageDirs {
+		return SparseQuotaStatus{}, ErrInvalid
+	}
+	diskAvailable, err := quotaDiskAvailable(root)
+	if err != nil {
+		return SparseQuotaStatus{}, err
+	}
+	status.DiskAvailableBytes = diskAvailable
+	// Allow space for one speculative write, fsync metadata, and the
+	// worst-case per-block filesystem overhead. These estimates are
+	// intentionally conservative, not guarantees against foreign IO.
+	overhead := int64(1<<20) + int64(sparseBlockCount(spec))*4096
+	if !quotaHasPhysicalHeadroom(diskAvailable, status.ReservedBytes,
+		spec.Size, minFreeBytes, overhead) {
 		return SparseQuotaStatus{}, ErrInvalid
 	}
 	target := filepath.Join(root, name)

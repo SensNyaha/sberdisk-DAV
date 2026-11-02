@@ -74,6 +74,7 @@ func run() error {
 	quotaRoot := flag.String("quota-root", "", "pre-existing private Linux directory for admitted sparse chunks")
 	quotaBytes := flag.Int64("quota-bytes", merge.DefaultSparseRootQuota, "logical reserved-byte budget for quota-root, default 8 GiB")
 	stageName := flag.String("stage-name", "", "new stage directory name, stage-<alnum-hyphen-underscore>")
+	minFreeBytes := flag.Int64("min-free-bytes", merge.DefaultQuotaMinimumFreeBytes, "minimum real free bytes remaining after conservative quota admission, default 2 GiB")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
@@ -256,23 +257,23 @@ func run() error {
 		if e != nil {
 			return e
 		}
-		fmt.Printf("SPARSE_QUOTA limit=%d reserved=%d available=%d active=%d pruned=%d\n",
-			q.LimitBytes, q.ReservedBytes, q.AvailableBytes, q.ActiveStages, q.PrunedStages)
+		fmt.Printf("SPARSE_QUOTA limit=%d reserved=%d available=%d active=%d pruned=%d disk_available_snapshot=%d\n",
+			q.LimitBytes, q.ReservedBytes, q.AvailableBytes, q.ActiveStages, q.PrunedStages, q.DiskAvailableBytes)
 		return nil
 	case "quota-init":
 		if *quotaRoot == "" || *stageName == "" || *chunkOffset < 0 ||
 			*chunkSize <= 0 || *chunkOffset > m.Size || *chunkSize > m.Size-*chunkOffset {
 			return errors.New("quota-init requires -quota-root, -stage-name and valid bounded chunk range")
 		}
-		q, e := merge.InitializeSparseStageWithQuota(*quotaRoot, *stageName, merge.SparseStageSpec{
+		q, e := merge.InitializeSparseStageWithPhysicalHeadroom(*quotaRoot, *stageName, merge.SparseStageSpec{
 			Version: 1, Offset: *chunkOffset, Size: *chunkSize, SHA256: *chunkSHA,
 			BlockBytes: *sparseBlockBytes,
-		}, *quotaBytes, *maxStage)
+		}, *quotaBytes, *maxStage, *minFreeBytes)
 		if e != nil {
 			return e
 		}
-		fmt.Printf("SPARSE_QUOTA_ADMITTED name=%s reserved=%d available=%d active=%d\n",
-			*stageName, q.ReservedBytes, q.AvailableBytes, q.ActiveStages)
+		fmt.Printf("SPARSE_QUOTA_ADMITTED name=%s reserved=%d available=%d active=%d disk_available_snapshot=%d min_free=%d\n",
+			*stageName, q.ReservedBytes, q.AvailableBytes, q.ActiveStages, q.DiskAvailableBytes, *minFreeBytes)
 		return nil
 	case "sparse-prune-plan", "sparse-prune":
 		// Cloud is READ ONLY. Only sparse-prune with explicit opt-in
