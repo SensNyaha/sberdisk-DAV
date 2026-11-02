@@ -88,7 +88,7 @@ func run() error {
 	peerAllowIP := flag.String("peer-allow-ip", "", "exact authorized IP address for a single outbound peer session")
 	approvePeerNetwork := flag.Bool("approve-peer-network", false, "explicit one-shot approval for BitTorrent peer TCP dial; independent of SberDisk cloud approval")
 	peerBatchRoot := flag.String("peer-batch-root", "", "pre-existing private 0700 root for per-slot torrent fragment spools")
-	peerBatchBytes := flag.Int64("peer-batch-bytes", 64<<10, "per-run maximum peer response bytes (1024..1048576)")
+	peerBatchBytes := flag.Int64("peer-batch-bytes", 64<<10, "per-run maximum useful peer response bytes (1..1048576)")
 	flag.Parse()
 	if *mode == "torrent-peer-batch-recover" || *mode == "torrent-multi-peer-batch-recover" {
 		return runTorrentBatchRecoverCLI(*mode, *torrentFile, *stageDir, *peerBatchRoot,

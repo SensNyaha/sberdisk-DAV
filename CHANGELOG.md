@@ -1219,3 +1219,22 @@
   CLI processes with idempotent retries.
 - No public BitTorrent peers, provider cloud traffic or
   production writable FUSE.
+
+## 2026-11-02 — v77 exact short torrent peer payload budgeting
+
+- Changed v74 batch scheduling to count the exact lengths of
+  pending fixed peer response fragments, including a short final
+  BitTorrent piece, rather than dividing budget by the configured
+  maximum request unit.
+- Useful-body budget is now 1..1048576 bytes; request sizes remain
+  separately bounded at 1..16 KiB in 1 KiB increments.
+- Stop before dial if the next complete response cannot fit;
+  no partial peer response is requested merely to fill budget.
+- Detect an already complete crash spool and promote it locally
+  even when the remaining payload budget is below request size.
+  Only actual peer responses count as TCP download sessions.
+- Race tests verify an 83-byte final piece with exactly 83 bytes
+  of budget, insufficient budget without a dial, offline
+  promotion with a one-byte budget, and cancellation.
+- No public peer connection, SberDisk cloud operations,
+  provider token use or production writable FUSE.

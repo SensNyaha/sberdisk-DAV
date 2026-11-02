@@ -128,7 +128,7 @@ func TestV74RefuseUnapprovedExtraFilesAndUnsafeSpoolRoots(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, "unowned.tmp")); err != nil {
 		t.Fatal(err)
 	}
-	for _, amount := range []int64{0, 100, MaxAuthorizedTorrentPeerSessionBytes + 1} {
+	for _, amount := range []int64{0, -1, MaxAuthorizedTorrentPeerSessionBytes + 1} {
 		if _, err := RunTorrentV1SinglePinnedBatch(ctx, "127.0.0.1:9", "127.0.0.1",
 			stage, root, true, meta, v74Config(amount)); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("unsafe budget %d accepted %v", amount, err)
