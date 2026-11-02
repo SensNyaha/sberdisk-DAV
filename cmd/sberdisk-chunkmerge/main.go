@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -244,6 +244,31 @@ func run() error {
 		}
 		fmt.Printf("SPARSE_VERIFIED_CLOUD_UPLOAD_COMMITTED offset=%d size=%d\n", part.Offset, part.Size)
 		return nil
+	case "sparse-review":
+		// Strictly read-only: compare the two independent pending journals,
+		// verify local stage and GET/hash the exact target. No release.
+		if *stageDir == "" || *token == "" || *root == "" || *journal == "" {
+			return errors.New("sparse-review requires -stage-dir, -token-file, -sandbox-root and -journal-dir")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		review, e := merge.ReviewSparseUploadQuarantine(ctx, *manifestPath, *stageDir, *root, *journal, store, *maxIngest)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_QUARANTINE_REVIEW pending_mode=%s pending_bytes=%d local_verified=%t sdk_status=%s sdk_pending_total=%d cloud=%s manual_review_required=%t\n",
+			review.PendingMode, review.PendingBytes, review.LocalSourceVerified,
+			review.SDKQuarantine, review.SDKPendingTotal, review.CloudVerification, review.ManualReviewRequired)
+		fmt.Println("NO JOURNAL WAS CLEARED; NO CLOUD POST WAS SENT; REVIEW NEVER AUTHORIZES AUTOMATIC RETRY")
+		return nil
 	case "sparse-reconcile":
 		// Deliberately never constructs SandboxWriter or exposes upload.
 		if *stageDir == "" || *token == "" || *root == "" {
@@ -420,7 +445,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

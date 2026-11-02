@@ -697,3 +697,40 @@ type discardUploadResponse struct{ headers http.Header }
 func (w *discardUploadResponse) Header() http.Header         { return w.headers }
 func (w *discardUploadResponse) Write(p []byte) (int, error) { return len(p), nil }
 func (w *discardUploadResponse) WriteHeader(statusCode int)  {}
+
+func TestV60ActualSDKHTTPReadOnlyQuarantineReviewNeverPOST(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	manifest, stage, journal, marker, spec, mockLocal := createV60ReviewFixture(t)
+	writeV60Marker(t, marker, spec, spec.SHA256)
+	mock := &mockCloud{objects: map[string]mockObject{
+		testStageTarget: {id: 1, bytes: mockLocal.objects[testStageTarget]},
+	}}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	client, _, err := sdk.NewOfflineLabClientAndWriter(testStageRoot, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, testStageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := ReviewSparseUploadQuarantine(context.Background(), manifest, stage, testStageRoot, journal, ro, DefaultStageLimit)
+	if err != nil || review.SDKQuarantine != "recorded_match" ||
+		review.CloudVerification != "verified" || !review.ManualReviewRequired ||
+		!review.LocalSourceVerified {
+		t.Fatalf("SDK quarantine check failed: %+v %v", review, err)
+	}
+	mock.mu.Lock()
+	reads, sessions, uploads := mock.readbacks, mock.sessions, mock.uploads
+	mock.mu.Unlock()
+	if reads != 1 || sessions != 0 || uploads != 0 {
+		t.Fatalf("read-only review mutated SDK mock: GET=%d sessions=%d uploads=%d", reads, sessions, uploads)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("review removed SDK marker", err)
+	}
+	if _, err := InspectIntent(manifest); err != nil {
+		t.Fatal("review removed application pending", err)
+	}
+}

@@ -896,3 +896,20 @@
 - Corrupt journal metadata fails closed; OS locks guard cooperative
   manifest and stage reads. New offline unit and Linux CLI tests.
 - No production FUSE changes or live SberDisk operations.
+
+## 2026-11-02 — v60 read-only cross-journal quarantine review
+
+- Added `ReviewSparseUploadQuarantine` and CLI `sparse-review`:
+  correlate the exact application stage-upload intent with the SDK
+  pending marker and independently verify the local stage and cloud
+  bytes through a ReadOnlyStore.
+- Reports matching, conflicting, missing and digest-unknown SDK
+  markers without exposing private paths, credentials or session IDs.
+- A contradictory or malformed SDK journal fails closed; no cloud
+  GET is performed on conflict or corrupt/incomplete local stage.
+- Holds manifest and stage OS guards through independent cloud
+  readback and journal rechecks. Never releases quarantine or
+  authorizes a retry, even if remote hash matches.
+- Added race tests and actual-SDK loopback GET integration proving
+  no new upload sessions/POSTs or journal deletion.
+- No real cloud traffic, no production FUSE changes.
