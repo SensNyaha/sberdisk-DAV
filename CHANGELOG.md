@@ -1024,3 +1024,24 @@
   short final pieces, wrong SHA-1/SHA-256 and stage misalignment.
 - No torrent-specific durable receipt, peer client, tracker
   networking or live provider writes are implemented.
+
+## 2026-11-02 — v67 private durable torrent verification receipts
+
+- Added `TorrentPieceReceipt`, Linux-only create-only durable
+  attestation and independent re-verification for single-file and
+  multi-file v1 torrent pieces.
+- Records original canonical infohash, piece index, logical range,
+  torrent SHA1 and separately trusted stage SHA256 outside the
+  v56 sparse-stage directory and v62 quota root.
+- Creates receipts only after a full local readback under the
+  existing sparse OS guard; receipt is private 0600, fsynced and
+  atomically hard-linked into place without replacing an existing
+  record. Conflicting/invalid records fail closed.
+- Added `torrent-proof-create`, `torrent-proof-verify`,
+  `torrent-multi-proof-create` and
+  `torrent-multi-proof-verify` CLI commands, without tokens,
+  provider SDK or network access.
+- Addressed crash/restart, idempotent creation, malicious metadata,
+  symlinks, altered local stage and incomplete stages in race tests.
+- Receipts alone do NOT authorize an upload, cloud cleanup or claim
+  that a pruned local stage still exists. No real cloud operations.
