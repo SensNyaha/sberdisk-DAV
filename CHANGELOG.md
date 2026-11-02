@@ -1198,3 +1198,24 @@
   partial reception, full slot promotion and complete pieces.
 - No public peers, tracker/DHT, live SberDisk cloud operations,
   or production writable FUSE.
+
+## 2026-11-02 — v76 recover complete peer fragment spools offline
+
+- Added `RecoverTorrentV1SingleBatch` and
+  `RecoverTorrentV1MultiBatch` to promote already fully
+  received v70 per-slot spools into existing trusted sparse
+  stages after crash/restart.
+- Batch/slot OS guards protect cooperating recovery operations;
+  all spools are strictly checked against original torrent
+  infohash, global piece range and trusted SHA256 stage.
+- Never invent missing peer fragments, re-download bytes,
+  delete unverified data, or bypass v66 SHA256/SHA1 checks.
+  Completed recovery is idempotent.
+- Added `torrent-peer-batch-recover` and
+  `torrent-multi-peer-batch-recover` CLI commands requiring
+  only local metadata/stage/spool inputs, with no network dial.
+- Tests cover crash-before-promotion, corruption, incomplete
+  spools, multi-file boundary, cancelled/locked roots, and
+  CLI processes with idempotent retries.
+- No public BitTorrent peers, provider cloud traffic or
+  production writable FUSE.
