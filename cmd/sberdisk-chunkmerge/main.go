@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -68,6 +68,8 @@ func run() error {
 	fragmentFile := flag.String("fragment-file", "", "regular file containing at most 1 MiB of new fragment data")
 	stageAt := flag.Int64("stage-at", -1, "sequential byte offset within the chunk spool")
 	maxStage := flag.Int64("max-stage-bytes", merge.DefaultStageLimit, "max local disk bytes per stage directory")
+	sparseIndex := flag.Int("block-index", -1, "out-of-order sparse block index, zero-based")
+	sparseBlockBytes := flag.Int64("block-bytes", merge.DefaultSparseBlockBytes, "power-of-two sparse slot size, 4096..1048576 bytes")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
@@ -139,6 +141,84 @@ func run() error {
 		} else if !os.IsNotExist(e) {
 			return e
 		}
+		return nil
+	case "sparse-init":
+		if *stageDir == "" || *chunkOffset < 0 || *chunkSize <= 0 || *chunkOffset > m.Size || *chunkSize > m.Size-*chunkOffset {
+			return errors.New("sparse-init requires a valid stage directory and bounded logical chunk range")
+		}
+		if e := merge.InitializeSparseStage(*stageDir, merge.SparseStageSpec{
+			Version: 1, Offset: *chunkOffset, Size: *chunkSize,
+			SHA256: *chunkSHA, BlockBytes: *sparseBlockBytes,
+		}, *maxStage); e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_STAGE_INITIALIZED offset=%d size=%d block-bytes=%d\n", *chunkOffset, *chunkSize, *sparseBlockBytes)
+		return nil
+	case "sparse-put":
+		if *stageDir == "" || *fragmentFile == "" || *sparseIndex < 0 {
+			return errors.New("sparse-put requires -stage-dir, -fragment-file and -block-index")
+		}
+		info, e := os.Lstat(*fragmentFile)
+		if e != nil {
+			return e
+		}
+		if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > merge.MaxFragmentBytes {
+			return errors.New("sparse block source must be a regular file of 1..1048576 bytes")
+		}
+		f, e := os.Open(*fragmentFile)
+		if e != nil {
+			return e
+		}
+		opened, e := f.Stat()
+		if e != nil || !os.SameFile(info, opened) {
+			_ = f.Close()
+			return errors.New("fragment changed during open")
+		}
+		data, e := io.ReadAll(io.LimitReader(f, merge.MaxFragmentBytes+1))
+		closeErr := f.Close()
+		if err := errors.Join(e, closeErr); err != nil {
+			return err
+		}
+		if int64(len(data)) != info.Size() {
+			return errors.New("fragment changed during read")
+		}
+		progress, e := merge.PutSparseBlock(context.Background(), *stageDir, *sparseIndex, data)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_STAGE_PROGRESS received=%d total=%d blocks=%d/%d ready=%t\n",
+			progress.ReceivedBytes, progress.Size, progress.Present, progress.Blocks, progress.Ready)
+		return nil
+	case "sparse-status":
+		if *stageDir == "" {
+			return errors.New("-stage-dir required")
+		}
+		progress, e := merge.InspectSparseStage(context.Background(), *stageDir)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_STAGE_STATUS received=%d total=%d blocks=%d/%d ready=%t missing=%v\n",
+			progress.ReceivedBytes, progress.Size, progress.Present, progress.Blocks, progress.Ready, progress.Missing)
+		return nil
+	case "sparse-register":
+		if *stageDir == "" || *chunkID == "" || *token == "" || *root == "" {
+			return errors.New("sparse-register requires -stage-dir, -chunk-path, -token-file and -sandbox-root")
+		}
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		part, e := merge.RegisterSparseStage(ctx, *manifestPath, *stageDir, *chunkID, store, *maxIngest)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_CHUNK_REGISTERED_READ_ONLY offset=%d size=%d\n", part.Offset, part.Size)
 		return nil
 	case "stage-init":
 		if *stageDir == "" || *chunkOffset < 0 || *chunkSize <= 0 || *chunkOffset > m.Size || *chunkSize > m.Size-*chunkOffset {
@@ -275,7 +355,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

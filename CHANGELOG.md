@@ -829,3 +829,22 @@
 - Added crash/restart, corrupt-prefix, bad digest, idempotence, bounds,
   symlink, concurrent guard, and tagged actual-SDK loopback tests.
 - No live cloud uploads; production remains read-only.
+
+## 2026-11-02 — v56 out-of-order crash-durable sparse staging
+
+- Added separate fixed-slot sparse staging with independent committed
+  local block files, deterministic temporary, fsync/atomic rename,
+  OS manifest guard and explicit exact missing block indexes.
+- Added `sparse-init`, `sparse-put`, `sparse-status` and
+  `sparse-register` CLI modes. Block size 4 KiB..1 MiB;
+  64 MiB default per-stage budget, hard 256 MiB ceiling.
+- Accepts out-of-order blocks; identical duplicate is idempotent,
+  conflicting duplicate is rejected. Complete content must match
+  a trusted whole-chunk SHA256 before ready/registration.
+- After crash, orphan temp is not counted, and can be discarded
+  under the lock on subsequent valid writes.
+- v54 read-only SDK registration checks local assembled bytes and
+  independently downloads/validates cloud object; no provider POST.
+- Added 16 MiB reverse-order spool stress, forced process exit and
+  mock-SDK HTTP/no-mutations regression tests.
+- Production SberDisk FUSE unchanged and read-only.

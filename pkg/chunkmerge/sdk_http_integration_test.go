@@ -408,3 +408,67 @@ func TestV55StagedChunkReadOnlySDKRegistrationNoPOST(t *testing.T) {
 		t.Fatalf("stage incorrectly deleted: %v", err)
 	}
 }
+
+func TestV56SparseStageVerifiedSDKReadOnlyNoProviderMutation(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v56loophome"
+	payload := bytes.Repeat([]byte("V56 out of order SAFE"), 10500)
+	hash := sha256.Sum256(payload)
+	expected := hex.EncodeToString(hash[:])
+	cloudID := path.Join(root, "random-blocks.bin")
+	mock := &mockCloud{objects: map[string]mockObject{cloudID: {id: 1, bytes: payload}}}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, _, err := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	if err := os.Chmod(work, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(work, "stage")
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	spec := SparseStageSpec{Version: 1, Offset: 2048, Size: int64(len(payload)), SHA256: expected, BlockBytes: 32768}
+	if err := InitializeSparseStage(stage, spec, DefaultStageLimit); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(work, "manifest.json")
+	if err := InitializeManifest(manifest, "movie.mkv", spec.Offset+spec.Size); err != nil {
+		t.Fatal(err)
+	}
+	// Final block first, then reverse order. The missing bitmap decreases.
+	for index := sparseBlockCount(spec) - 1; index >= 0; index-- {
+		if _, err := PutSparseBlock(context.Background(), stage, index, sparseBlock(payload, index, spec.BlockBytes)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ready, err := InspectSparseStage(context.Background(), stage)
+	if err != nil || !ready.Ready {
+		t.Fatalf("assembled stage invalid %+v %v", ready, err)
+	}
+	part, err := RegisterSparseStage(context.Background(), manifest, stage, cloudID, ro, DefaultStageLimit)
+	if err != nil || part.SHA256 != expected {
+		t.Fatalf("cloud readback failed: %+v %v", part, err)
+	}
+	_, err = RegisterSparseStage(context.Background(), manifest, stage, cloudID, ro, DefaultStageLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock.mu.Lock()
+	reads, sessions, uploads := mock.readbacks, mock.sessions, mock.uploads
+	mock.mu.Unlock()
+	if reads != 1 || sessions != 0 || uploads != 0 {
+		t.Fatalf("unexpected network mutation/repeated read: readbacks=%d sessions=%d uploads=%d", reads, sessions, uploads)
+	}
+}
