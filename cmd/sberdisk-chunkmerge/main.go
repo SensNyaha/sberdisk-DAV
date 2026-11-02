@@ -46,7 +46,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "plan | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -56,9 +56,23 @@ func run() error {
 	maxParts := flag.Int("max-parts", 100, "maximum chunks in one aggregate")
 	maxBytes := flag.Int64("max-group-bytes", 128<<20, "maximum bytes per first-pass aggregate; tune ONLY after provider tests")
 	maxReconcile := flag.Int64("max-reconcile-bytes", 100<<20, "maximum pending size for read-only reconciliation (requires two cloud reads)")
+	jobName := flag.String("name", "", "ordinary output filename for a new empty manifest")
+	jobSize := flag.Int64("file-bytes", 0, "total logical file size for a new empty manifest")
+	chunkID := flag.String("chunk-path", "", "existing cloud chunk path under sandbox-root")
+	chunkOffset := flag.Int64("chunk-offset", -1, "logical byte offset of this chunk")
+	chunkSize := flag.Int64("chunk-size", 0, "exact verified chunk size in bytes")
+	chunkSHA := flag.String("chunk-sha256", "", "expected SHA-256 from trusted source, lowercase hex")
+	maxIngest := flag.Int64("max-ingest-bytes", 100<<20, "per-chunk verification cap in bytes")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
+	}
+	if *mode == "init" {
+		if e := merge.InitializeManifest(*manifestPath, *jobName, *jobSize); e != nil {
+			return e
+		}
+		fmt.Printf("EMPTY_JOB_INITIALIZED size=%d bytes\n", *jobSize)
+		return nil
 	}
 	// Hold an OS advisory lock across the entire cloud write or local-only
 	// recovery. Atomic manifest rename alone cannot prevent lost updates.
@@ -87,6 +101,15 @@ func run() error {
 		}
 		return nil
 	case "plan":
+		progress, e := m.Progress()
+		if e != nil {
+			return e
+		}
+		fmt.Printf("verified=%d remaining=%d chunks=%d complete=%t\n", progress.VerifiedBytes, progress.RemainingBytes, progress.Parts, progress.Complete)
+		if progress.Parts == 0 {
+			fmt.Println("whole-file-coverage=incomplete")
+			return nil
+		}
 		groups, e := merge.PlanFirstPass(m.Parts, policy)
 		if e != nil {
 			return e
@@ -111,6 +134,31 @@ func run() error {
 		} else if !os.IsNotExist(e) {
 			return e
 		}
+		return nil
+	case "ingest":
+		// Read-only registration: verify a pre-existing cloud chunk and
+		// commit metadata locally. Never construct a SandboxWriter.
+		if *token == "" || *root == "" || path.Clean(*root) != *root ||
+			path.Dir(*root) != "/" || !strings.HasPrefix(path.Base(*root), "_go_sberdisk_rwtest_") {
+			return errors.New("chunk ingestion requires -token-file and an isolated -sandbox-root")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		part, e := merge.IngestVerifiedChunk(ctx, *manifestPath, store, merge.ChunkCandidate{
+			ID: *chunkID, Offset: *chunkOffset, Size: *chunkSize, ExpectedSHA256: *chunkSHA,
+		}, *maxIngest)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("VERIFIED_CHUNK_REGISTERED_READ_ONLY offset=%d size=%d level=%d\n", part.Offset, part.Size, part.Level)
 		return nil
 	case "reconcile":
 		// No upload/delete capability is constructed in this mode.
@@ -143,7 +191,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be plan, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

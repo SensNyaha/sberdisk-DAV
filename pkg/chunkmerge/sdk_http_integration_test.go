@@ -280,3 +280,64 @@ func TestV52SDKReadOnlyRecoveryOfAcceptedUpload(t *testing.T) {
 		t.Fatalf("pending marker remains: %v", err)
 	}
 }
+
+func TestV54SDKReadOnlyIngestExistingChunksWithoutCloudMutation(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v54httponly"
+	mock := &mockCloud{objects: make(map[string]mockObject)}
+	var parts []Part
+	for i := 0; i < 3; i++ {
+		data := bytes.Repeat([]byte{byte('a' + i)}, 64<<10)
+		id := path.Join(root, fmt.Sprintf("piece-%d.bin", i))
+		mock.objects[id] = mockObject{id: int64(i + 1), bytes: data}
+		sum := sha256.Sum256(data)
+		parts = append(parts, Part{ID: id, Offset: int64(i) * int64(len(data)), Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), Verified: true})
+	}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, _, err := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestDir := t.TempDir()
+	if err := os.Chmod(manifestDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	job := path.Join(manifestDir, "job.json")
+	if err := InitializeManifest(job, "movie.mkv", 3*(64<<10)); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Part{parts[2], parts[0], parts[1]} {
+		got, err := IngestVerifiedChunk(context.Background(), job, ro, candidate(p), 100<<20)
+		if err != nil || got != p {
+			t.Fatalf("SDK ingest failure: %+v %v", got, err)
+		}
+	}
+	// Repeating exactly one committed chunk requires no additional HTTP call.
+	got, err := IngestVerifiedChunk(context.Background(), job, ro, candidate(parts[0]), 100<<20)
+	if err != nil || got != parts[0] {
+		t.Fatalf("idempotent SDK ingest: %+v %v", got, err)
+	}
+	m, err := Load(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress, err := m.Progress()
+	if err != nil || !progress.Complete || progress.Parts != 3 || progress.RemainingBytes != 0 {
+		t.Fatalf("incomplete durable metadata %+v %v", progress, err)
+	}
+	mock.mu.Lock()
+	readbacks, sessions, uploads := mock.readbacks, mock.sessions, mock.uploads
+	mock.mu.Unlock()
+	if readbacks != 3 || sessions != 0 || uploads != 0 {
+		t.Fatalf("ingestion unexpectedly mutated provider or repeated reads: GET=%d sessions=%d uploads=%d", readbacks, sessions, uploads)
+	}
+}

@@ -799,3 +799,19 @@
   Offline-only SDK timeout increased from 5 s to 15 s as a safeguard.
 - CI cross-compiles the Windows chunkmerge binary and test package.
 - No real cloud writes; production remains RO.
+
+## 2026-11-02 — v54 restart-safe verified cloud chunk ingestion
+
+- Added metadata-only `init` and read-only cloud `ingest` CLI modes.
+  The latter registers a previously uploaded immutable cloud chunk
+  only after independent full-object SHA256 and length verification.
+- Added `IngestVerifiedChunk` with v53 OS guard, strict range/ID
+  collision rejection, compaction pending barrier, bounded network
+  verification and atomic, fsynced, out-of-order manifest updates.
+- Added `Manifest.Progress` for sparse local coverage and plan
+  output supporting empty jobs and incremental progress.
+- Duplicate verified records are idempotent without additional GET;
+  OS process exit and restart preserve every committed chunk.
+- Tagged SDK loopback integration confirms exactly three independent
+  cloud-like downloads and no POST/upload sessions during registration.
+- No actual cloud operations were executed; production mount remains RO.
