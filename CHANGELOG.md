@@ -1079,3 +1079,25 @@
   and no requests after the complete piece is doubly verified.
 - No peer connection, tracker traffic, actual download, cloud
   mutation or production FUSE RW.
+
+## 2026-11-02 — v70 crash-durable local peer subslot assembly
+
+- Added `TorrentSubslotSpec`, bounded private subslot spool
+  initialization, `InspectTorrentSubslot` and create-only
+  per-fragment reception for single/multi-file BitTorrent v1.
+- Maps exact piece-relative peer requests from v69 to immutable
+  fixed fragment filenames; rejects conflicting replay, overlaps,
+  malformed/unsafe files, changed metadata and wrong length.
+- Every fragment is fsynced then atomically renamed. Crash-left
+  speculative data are uncommitted and safely cleared on retry.
+- Assembles no more than 1 MiB in memory once all fragments exist,
+  then delegates to the existing v66 trusted SHA256 + v1 SHA1
+  sparse-stage writer. Explicit promote is safe to retry after
+  process restart, without cloud upload or deletion.
+- Added `torrent-subslot-init/put/promote/status` CLI and
+  `torrent-multi-subslot-init/put/promote` modes, plus crash,
+  corrupted fragment, invalid range, hash mismatch and real
+  multi-process CLI tests under race detection.
+- Separate spool requires independently planned SSD headroom:
+  v62 logical quota does not count those temporary fragment files.
+- No peer socket or tracker protocol, no live provider traffic.
