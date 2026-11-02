@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -75,7 +75,47 @@ func run() error {
 	quotaBytes := flag.Int64("quota-bytes", merge.DefaultSparseRootQuota, "logical reserved-byte budget for quota-root, default 8 GiB")
 	stageName := flag.String("stage-name", "", "new stage directory name, stage-<alnum-hyphen-underscore>")
 	minFreeBytes := flag.Int64("min-free-bytes", merge.DefaultQuotaMinimumFreeBytes, "minimum real free bytes remaining after conservative quota admission, default 2 GiB")
+	torrentFile := flag.String("torrent-file", "", "existing BitTorrent v1 single-file .torrent metadata (2 MiB limit)")
+	torrentDataFile := flag.String("torrent-data-file", "", "existing regular data file for offline piece verification")
+	torrentPieceIndex := flag.Int("torrent-piece-index", -1, "zero-based torrent piece index to verify against an existing complete sparse stage")
 	flag.Parse()
+	if *mode == "torrent-info" || *mode == "torrent-verify" || *mode == "torrent-verify-stage" {
+		if *torrentFile == "" {
+			return errors.New("-torrent-file required")
+		}
+		meta, e := merge.ReadTorrentV1SingleFile(*torrentFile)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("TORRENT_V1_SINGLE name=%q bytes=%d piece_bytes=%d pieces=%d infohash=%s\n",
+			meta.Name, meta.Length, meta.PieceLength, len(meta.PieceHashes), meta.InfoHash)
+		if *mode == "torrent-info" {
+			return nil
+		}
+		if *mode == "torrent-verify-stage" {
+			if *stageDir == "" || *torrentPieceIndex < 0 {
+				return errors.New("torrent-verify-stage requires -stage-dir and -torrent-piece-index")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+			defer cancel()
+			if e := merge.VerifyTorrentV1SparsePiece(ctx, meta, *torrentPieceIndex, *stageDir); e != nil {
+				return e
+			}
+			fmt.Printf("TORRENT_V1_STAGE_VERIFIED piece=%d; independent local SHA256 and torrent SHA1 match; no cloud access\n", *torrentPieceIndex)
+			return nil
+		}
+		if *torrentDataFile == "" {
+			return errors.New("torrent-verify requires -torrent-data-file")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		count, e := merge.VerifyTorrentV1LocalFile(ctx, meta, *torrentDataFile)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("TORRENT_V1_PIECES_VERIFIED count=%d bytes=%d; no cloud access\n", count, meta.Length)
+		return nil
+	}
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
 	}
@@ -512,7 +552,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

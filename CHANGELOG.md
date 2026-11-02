@@ -966,3 +966,23 @@
 - Added Linux real statfs integration and pure overflow/boundary
   tests; Windows cross-build uses a rejecting stub.
 - No real SberDisk provider traffic and no production FUSE changes.
+
+## 2026-11-02 — v64 offline single-file BitTorrent v1 validation
+
+- Added strict bounded canonical bencode parsing and SHA1 of raw
+  torrent info dictionary, with safe single-file v1 metadata only.
+- Added bounded streaming SHA1 verification of individual pieces
+  and complete on-disk files, including final short piece.
+- Added `torrent-info`, `torrent-verify` and
+  `torrent-verify-stage` CLI modes without manifest, cloud token,
+  or provider access.
+- A completed existing v56 sparse stage may be verified against one
+  exactly aligned torrent piece, preserving its independent SHA256
+  and checking torrent SHA1 separately.
+- Rejected v2/hybrid, multifile, unsafe names, malformed metadata,
+  incorrect piece count, corrupt data, symlinks and wrong sizes.
+- Tests include corruption, bounds, cancellation, local CLI, and
+  independently verified sparse stages; no torrent network or live
+  SberDisk cloud requests.
+- SHA1 is a legacy BitTorrent v1 integrity check, not a substitute
+  for the project's trusted SHA256 of every cloud object.
