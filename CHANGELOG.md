@@ -727,3 +727,22 @@
   both retained a5 journal and cache volumes contain no files.
 - Production FUSE remains `ro`. No general-purpose production
   RW readiness is implied. See `docs/RW_V48_LIVE_RCLONE_RW_FULL_PASS.md`.
+
+## 2026-11-02 — v49/v50 isolated kernel-FUSE checks and streaming chunk compaction
+
+- Real kernel FUSE with the strict local mock backend passed
+  mkdir, cp of 8 MiB, rename, independent byte compare, rm,
+  rmdir and backing-store visibility; NO cloud credentials or
+  real provider writes were used in this test.
+- Added `pkg/chunkmerge`: verified adjacent part planning,
+  bounded-memory Go streaming merger (one source open at a time),
+  SHA-256 validation of each input and independent output
+  readback via Store.Verify. No automatic original-object deletion.
+- Added separate sandbox-only `SberDiskStore` streaming adapter,
+  local atomic 0600 JSON manifest and an opt-in CLI
+  `cmd/sberdisk-chunkmerge` with plan/compact/final modes.
+- Verified 128 MiB local streaming merge, two-pass merge of
+  100 chunks, corrupted source rejection, simulated upload
+  disconnect retaining all inputs, and manifest restart safety.
+- Production FUSE stays read-only. Real cloud >100 MB,
+  real RW FUSE and live chunk compaction are NOT yet verified.

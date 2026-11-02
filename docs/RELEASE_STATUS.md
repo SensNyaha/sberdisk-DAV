@@ -580,3 +580,18 @@ FUSE remains `ro`. This confirms isolated small-file RW;
 larger uploads, direct FUSE RW, resumability and general POSIX
 semantics are not yet verified.
 Report: `docs/RW_V48_LIVE_RCLONE_RW_FULL_PASS.md`.
+
+### 2026-11-02 — v49/v50: offline kernel FUSE and chunk merger PASS
+
+Actual local Linux FUSE `cp/mv/rm` to the offline Go plugin
+passed with independent byte comparisons. A first streaming
+chunk-merge implementation is now available with planner,
+SberDisk SDK adapter, single 128 KiB streaming buffer,
+independent SHA-256 verification, atomic restart manifest and
+sandbox-only opt-in CLI. 128 MiB and two-pass simulations passed.
+Synthetic interrupted upload retained all source parts and
+refused to declare an ambiguous result successful.
+
+Neither real-cloud RW FUSE nor >100 MB real SberDisk upload
+was executed in v50, and production FUSE remains RO.
+See `docs/RW_V49_V50_FUSE_AND_CHUNKMERGE.md`.
