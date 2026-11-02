@@ -698,3 +698,20 @@
 - Added an offline HTTP protocol test to the CI gate; default and
   tagged race tests, vet, plugin build pass.
 - No real cloud write was performed in this development step.
+
+## 2026-11-02 — v47 mitigate idempotent GET HTTP/2 header timeouts
+
+- Actual a4 live sandbox plugin test passed real mkdir, 256 KiB
+  upload+readback SHA256, same-directory rename+readback.
+- The next copyto failed on a read-only `GET /files` metadata
+  timeout awaiting HTTP/2 response headers: server copy
+  outcome is unverified. No move/delete test was reached.
+- SDK metadata GET now retries one timed-out transport GET;
+  overall metadata budget is 70 s for two 30 s attempts.
+  SDK write POSTs remain strictly no-retry on uncertainty.
+- Private GET URLs are stripped from nested net/http error
+  wrappers to avoid exposing user folder names in logs.
+- a4 durable journal/cache volumes had zero files and the
+  RO FUSE showed renamed source only; a4 root is nonempty
+  and must not be automatically resumed.
+- Offline race, vet, and timeout/privacy tests pass.

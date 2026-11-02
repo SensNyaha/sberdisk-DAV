@@ -552,3 +552,17 @@ zero files. Fixed empty-dir and rmdir semantics; confirmed
 against mock HTTP and tagged Go race tests. Cloud plugin
 create/rename/copy/move/delete still awaiting a new guarded
 operator test. See `docs/RW_V46_MKDIR_RMDIR_REAL_SEMANTICS.md`.
+
+### 2026-11-02 — v47 real cloud a4 upload+rename PASS; copy uncertain
+
+The native rclone experimental plugin successfully created both
+test folders, uploaded a 256 KiB file, independently verified
+SHA256, and renamed the file with another successful readback.
+The next server-copy test stopped on HTTP/2 response-header
+timeout for a READ-ONLY listing of the target directory.
+Server copy has **no PASS**; subsequent move/delete were
+not executed. a4 journal and cache volumes were empty when
+inspected; separate RO FUSE listing showed no destination
+copy, but may be cached. Metadata GET now has one bounded
+timeout retry, with URL privacy preserved and no write
+retries. Full details: `docs/RW_V47_READONLY_TIMEOUT_AND_A4_ACCEPTANCE.md`.

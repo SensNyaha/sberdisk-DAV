@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -43,6 +44,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	base.Path = resource
 	base.RawQuery = q.Encode()
 	unauthorizedRefreshUsed := false
+	transportTimeoutRetries := 0
 	for attempt := 0; attempt < 4; attempt++ {
 		creds, err := c.source.Credentials(ctx)
 		if err != nil {
@@ -69,8 +71,36 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		}
 		res, err := c.httpClient.Do(req)
 		if err != nil {
-			// Network failures are not retried: their semantics may be ambiguous.
-			return nil, fmt.Errorf("sberdisk %s: %w", resource, err)
+			// Only GET requests reach this method. A timed-out GET cannot
+			// mutate the cloud; retry one transport timeout to tolerate
+			// transient HTTP/2 response-header stalls. Never retry a POST.
+			// Other transport errors are still returned immediately.
+			var netErr net.Error
+			retryTimeout := errors.Is(err, context.DeadlineExceeded) ||
+				(errors.As(err, &netErr) && netErr.Timeout())
+			if !retryTimeout || transportTimeoutRetries >= 1 || attempt == 3 || ctx.Err() != nil {
+				// net/http wraps transport failures in *url.Error, whose
+				// Error() contains the full private cloud path and query.
+				// Retain the underlying error for errors.Is/As, but never
+				// expose the full URL or user filenames in diagnostics.
+				// http.Client.Do may wrap a RoundTripper's *url.Error
+				// in another *url.Error; strip every URL-bearing layer.
+				for i := 0; i < 8; i++ {
+					var urlErr *url.Error
+					if !errors.As(err, &urlErr) || urlErr.Err == nil {
+						break
+					}
+					err = urlErr.Err
+				}
+				return nil, fmt.Errorf("sberdisk %s GET transport: %w", resource, err)
+			}
+			transportTimeoutRetries++
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(200 * time.Millisecond):
+				continue
+			}
 		}
 		if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusPartialContent {
 			return res, nil
