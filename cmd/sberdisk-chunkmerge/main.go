@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -70,6 +70,7 @@ func run() error {
 	maxStage := flag.Int64("max-stage-bytes", merge.DefaultStageLimit, "max local disk bytes per stage directory")
 	sparseIndex := flag.Int("block-index", -1, "out-of-order sparse block index, zero-based")
 	sparseBlockBytes := flag.Int64("block-bytes", merge.DefaultSparseBlockBytes, "power-of-two sparse slot size, 4096..1048576 bytes")
+	approveLocalPrune := flag.Bool("approve-local-prune", false, "explicit authorization to delete verified local stage blocks only")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
@@ -243,6 +244,42 @@ func run() error {
 			return e
 		}
 		fmt.Printf("SPARSE_VERIFIED_CLOUD_UPLOAD_COMMITTED offset=%d size=%d\n", part.Offset, part.Size)
+		return nil
+	case "sparse-prune-plan", "sparse-prune":
+		// Cloud is READ ONLY. Only sparse-prune with explicit opt-in
+		// unlinks local block files after two-journal checks and GET.
+		if *stageDir == "" || *token == "" || *root == "" || *journal == "" {
+			return errors.New("sparse-prune requires -stage-dir, -token-file, -sandbox-root and -journal-dir")
+		}
+		if *mode == "sparse-prune" && !*approveLocalPrune {
+			return errors.New("local stage deletion requires explicit -approve-local-prune")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		var assessment merge.SparsePruneAssessment
+		if *mode == "sparse-prune" {
+			assessment, e = merge.PruneVerifiedSparseStage(ctx, *manifestPath, *stageDir, *root, *journal, store, *maxIngest, *approveLocalPrune)
+		} else {
+			assessment, e = merge.CheckSparsePruneEligible(ctx, *manifestPath, *stageDir, *root, *journal, store, *maxIngest)
+		}
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_LOCAL_PRUNE mode=%s verified_bytes=%d blocks=%d cloud_verified=%t no_pending=%t no_sdk_pending=%t\n",
+			*mode, assessment.Bytes, assessment.Blocks, assessment.CloudReadbackVerified, assessment.NoLocalPending, assessment.NoSDKPending)
+		if *mode == "sparse-prune-plan" {
+			fmt.Println("PLAN ONLY: no local stage deleted; no cloud mutation performed")
+		} else {
+			fmt.Println("LOCAL STAGE BLOCKS REMOVED; cloud and SDK journals unchanged")
+		}
 		return nil
 	case "sparse-review":
 		// Strictly read-only: compare the two independent pending journals,
@@ -445,7 +482,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

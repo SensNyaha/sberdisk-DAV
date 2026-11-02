@@ -734,3 +734,41 @@ func TestV60ActualSDKHTTPReadOnlyQuarantineReviewNeverPOST(t *testing.T) {
 		t.Fatal("review removed application pending", err)
 	}
 }
+
+func TestV61VerifiedSparsePruneOverActualSDKLoopbackGETOnly(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	manifest, stage, journal, spec, local := v61PruneFixture(t)
+	mock := &mockCloud{objects: map[string]mockObject{
+		testStageTarget: {id: 1, bytes: local.objects[testStageTarget]},
+	}}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	client, _, err := sdk.NewOfflineLabClientAndWriter(testStageRoot, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, testStageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := CheckSparsePruneEligible(context.Background(), manifest, stage, testStageRoot, journal, ro, DefaultStageLimit)
+	if err != nil || plan.Bytes != spec.Size || !plan.CloudReadbackVerified {
+		t.Fatalf("read-only SDK plan failed %+v %v", plan, err)
+	}
+	if _, err := os.Stat(sparseSpecPath(stage)); err != nil {
+		t.Fatal("plan deleted local stage", err)
+	}
+	done, err := PruneVerifiedSparseStage(context.Background(), manifest, stage, testStageRoot, journal, ro, DefaultStageLimit, true)
+	if err != nil || done.Bytes != spec.Size {
+		t.Fatalf("approved local cleanup failed %+v %v", done, err)
+	}
+	if _, err := os.Stat(sparseSpecPath(stage)); !os.IsNotExist(err) {
+		t.Fatalf("local stage descriptor not removed: %v", err)
+	}
+	mock.mu.Lock()
+	reads, sessions, uploads := mock.readbacks, mock.sessions, mock.uploads
+	mock.mu.Unlock()
+	if reads != 2 || sessions != 0 || uploads != 0 {
+		t.Fatalf("local cleanup unexpectedly mutated cloud: GET=%d sessions=%d uploads=%d", reads, sessions, uploads)
+	}
+}

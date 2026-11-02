@@ -913,3 +913,21 @@
 - Added race tests and actual-SDK loopback GET integration proving
   no new upload sessions/POSTs or journal deletion.
 - No real cloud traffic, no production FUSE changes.
+
+## 2026-11-02 — v61 conservative stage-space reclamation
+
+- Added `CheckSparsePruneEligible` and opt-in
+  `PruneVerifiedSparseStage`, exposed by `sparse-prune-plan`
+  (read-only) and `sparse-prune -approve-local-prune`.
+- Refuses local block deletion unless a complete stage exactly matches
+  a verified level-zero part in the durable manifest, both application
+  and SDK journals have no pending operations, and an independent cloud
+  GET verifies the same size and SHA256.
+- Requires private Linux directories, cooperating OS guards, strict
+  stage directory contents and configurable readback traffic budget.
+- Approved cleanup unlinks only stage block files and descriptor,
+  fsyncs the directory and retains stable guard/cloud manifest.
+- Crash/interruption leaves local cleanup to manual review;
+  no automatic cloud upload or remote deletion is possible.
+- Added negative safety tests and actual SDK loopback GET-only
+  integration. No live SberDisk cloud operations or production RW.
