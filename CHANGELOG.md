@@ -848,3 +848,17 @@
 - Added 16 MiB reverse-order spool stress, forced process exit and
   mock-SDK HTTP/no-mutations regression tests.
 - Production SberDisk FUSE unchanged and read-only.
+
+## 2026-11-02 — v57 verified streaming reader for random-order chunks
+
+- Added `OpenSparseVerifiedReader` for an existing completed v56
+  stage: verifies full local SHA256 before exposing any bytes and
+  rehashes all bytes as they are streamed.
+- Holds the OS stage guard until Close and reads only one block at a
+  time, without writing a second full-size file.
+- Fails closed on incomplete stage, context cancellation, changed
+  source bytes, premature Close or concurrent staging.
+- Added offline-only actual SDK HTTP integration streaming to the
+  preexisting journaled SandboxWriter against 127.0.0.1; byte-compare,
+  one upload session and independent cloud-like GET/SHA256 passed.
+- No live SberDisk uploads and no production FUSE mode changes.

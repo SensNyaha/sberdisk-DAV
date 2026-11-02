@@ -472,3 +472,72 @@ func TestV56SparseStageVerifiedSDKReadOnlyNoProviderMutation(t *testing.T) {
 		t.Fatalf("unexpected network mutation/repeated read: readbacks=%d sessions=%d uploads=%d", reads, sessions, uploads)
 	}
 }
+
+func TestV57SparseReaderStreamsToExistingSDKOfflineUploader(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v57offline"
+	raw := bytes.Repeat([]byte("V57 stream no second SSD file."), 32000)
+	hash := sha256.Sum256(raw)
+	expected := hex.EncodeToString(hash[:])
+	cloudID := path.Join(root, "streamed-stage.bin")
+	work := t.TempDir()
+	if err := os.Chmod(work, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(work, "stage")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	spec := SparseStageSpec{Version: 1, Offset: 0, Size: int64(len(raw)), SHA256: expected, BlockBytes: 64 << 10}
+	if err := InitializeSparseStage(dir, spec, DefaultStageLimit); err != nil {
+		t.Fatal(err)
+	}
+	for i := sparseBlockCount(spec) - 1; i >= 0; i-- {
+		if _, err := PutSparseBlock(context.Background(), dir, i, sparseBlock(raw, i, spec.BlockBytes)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mock := &mockCloud{objects: make(map[string]mockObject)}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, writer, err := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, gotSpec, err := OpenSparseVerifiedReader(context.Background(), dir)
+	if err != nil || gotSpec.Size != int64(len(raw)) {
+		t.Fatalf("no verified stream: %+v %v", gotSpec, err)
+	}
+	obj, uploadErr := writer.Upload(context.Background(), cloudID, "application/octet-stream", gotSpec.Size, r)
+	closeErr := r.Close()
+	if uploadErr != nil || closeErr != nil {
+		t.Fatalf("loopback stream failed upload=%v close=%v", uploadErr, closeErr)
+	}
+	if obj.Bytes != int64(len(raw)) {
+		t.Fatalf("uploaded wrong length: %+v", obj)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ro.Verify(context.Background(), cloudID, gotSpec.Size, expected); err != nil {
+		t.Fatalf("independent cloud readback failed: %v", err)
+	}
+	mock.mu.Lock()
+	contents := append([]byte(nil), mock.objects[cloudID].bytes...)
+	sessions, uploads, reads := mock.sessions, mock.uploads, mock.readbacks
+	mock.mu.Unlock()
+	if !bytes.Equal(contents, raw) {
+		t.Fatal("remote bytes differ from locally verified blocks")
+	}
+	if sessions != 1 || uploads != 1 || reads != 1 {
+		t.Fatalf("unexpected mock SDK activity: sessions=%d uploads=%d readbacks=%d", sessions, uploads, reads)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "streamed-stage.bin")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected full-sized local output: %v", err)
+	}
+}
