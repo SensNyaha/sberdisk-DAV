@@ -14,6 +14,8 @@ jobs:
       - name: Go formatting
         run: test -z "$(gofmt -l cmd pkg internal)"
       - run: go test -race ./...
+      - name: Verify chunk compactor with loopback-only real SDK HTTP protocol
+        run: go test -race -tags sberdisk_offline_lab -count=1 ./pkg/chunkmerge
       - run: go vet ./...
       - name: Verify offline HAR schema redaction
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v

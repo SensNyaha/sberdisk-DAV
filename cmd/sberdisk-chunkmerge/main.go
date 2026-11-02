@@ -46,7 +46,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "plan | compact | final")
+	mode := flag.String("mode", "plan", "plan | compact | final | recover-committed")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -65,6 +65,17 @@ func run() error {
 	}
 	policy := merge.Policy{MinParts: *minParts, MaxParts: *maxParts, MaxBytes: *maxBytes}
 	switch *mode {
+	case "recover-committed":
+		recovered, e := merge.RecoverCommittedIntent(*manifestPath)
+		if e != nil {
+			return e
+		}
+		if recovered {
+			fmt.Println("VERIFIED_MANIFEST_COMMIT_RECOVERED_LOCAL_ONLY")
+		} else {
+			fmt.Println("NO_PENDING_COMMIT")
+		}
+		return nil
 	case "plan":
 		groups, e := merge.PlanFirstPass(m.Parts, policy)
 		if e != nil {
@@ -76,8 +87,19 @@ func run() error {
 		}
 		if _, e = merge.PlanFinal(m.Parts, m.Size); e == nil {
 			fmt.Println("whole-file-coverage=ready")
+			estimate, e := merge.EstimateNetworkCost(m.Parts, m.Size, policy)
+			if e != nil {
+				return e
+			}
+			fmt.Printf("traffic-estimate-after-chunks: first-pass=%d final-pass=%d additional=%d total-including-initial=%d bytes (with independent readback)\n",
+				estimate.FirstPassBytes, estimate.FinalPassBytes, estimate.AdditionalBytes, estimate.TotalBytes)
 		} else {
 			fmt.Println("whole-file-coverage=incomplete")
+		}
+		if pending, e := merge.InspectIntent(*manifestPath); e == nil {
+			fmt.Printf("WARNING: PENDING_%s size=%d; DO NOT REPEAT CLOUD UPLOAD without reconciliation\n", pending.Mode, pending.Size)
+		} else if !os.IsNotExist(e) {
+			return e
 		}
 		return nil
 	case "compact", "final":
@@ -105,11 +127,19 @@ func run() error {
 		return e
 	}
 	if *mode == "final" {
+		destination := path.Join(*root, m.Name)
+		if len(m.Parts) == 1 && m.Parts[0].ID == destination && m.Parts[0].Verified {
+			fmt.Println("FINAL_FILE_ALREADY_VERIFIED")
+			return nil
+		}
 		g, e := merge.PlanFinal(m.Parts, m.Size)
 		if e != nil {
 			return e
 		}
-		destination := path.Join(*root, m.Name)
+		intent, e := merge.BeginIntent(*manifestPath, m, "final", destination, g)
+		if e != nil {
+			return e
+		}
 		result, e := merge.Merge(ctx, store, g, destination, 128<<10)
 		if e != nil {
 			return e
@@ -118,6 +148,9 @@ func run() error {
 		// The durable local manifest tracks its exact identity after readback.
 		m.Parts = []merge.Part{result}
 		if e = merge.SaveAtomic(*manifestPath, m); e != nil {
+			return e
+		}
+		if e = merge.CompleteIntent(*manifestPath, intent, result); e != nil {
 			return e
 		}
 		fmt.Printf("VERIFIED_FINAL_FILE_PUBLISHED size=%d level=%d\n", result.Size, result.Level)
@@ -139,6 +172,10 @@ func run() error {
 		return e
 	}
 	destination := path.Join(*root, "_chunkmerge_"+hex.EncodeToString(nonce[:])+".bin")
+	intent, e := merge.BeginIntent(*manifestPath, m, "compact", destination, g)
+	if e != nil {
+		return e
+	}
 	result, e := merge.Merge(ctx, store, g, destination, 128<<10)
 	if e != nil {
 		return e
@@ -147,6 +184,9 @@ func run() error {
 		return e
 	}
 	if e = merge.SaveAtomic(*manifestPath, m); e != nil {
+		return e
+	}
+	if e = merge.CompleteIntent(*manifestPath, intent, result); e != nil {
 		return e
 	}
 	fmt.Printf("VERIFIED_GROUP_COMPACTED offset=%d size=%d parts=%d\n", result.Offset, result.Size, len(g.Parts))

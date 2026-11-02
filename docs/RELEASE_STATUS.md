@@ -595,3 +595,17 @@ refused to declare an ambiguous result successful.
 Neither real-cloud RW FUSE nor >100 MB real SberDisk upload
 was executed in v50, and production FUSE remains RO.
 See `docs/RW_V49_V50_FUSE_AND_CHUNKMERGE.md`.
+
+### 2026-11-02 — v51 streaming chunk compactor crash safety (offline PASS)
+
+The compactor now creates an exclusive 0600 intent marker
+and fsyncs it before any cloud write. An uncertain result
+blocks all duplicate attempts until reconciliation. Verified
+manifest commits can recover local-only via
+`-mode recover-committed`. Added metadata-only transfer
+cost estimates, stale group and symlink defenses, and
+an actual SDK-to-loopback-HTTP multipart merge of 3×4 MiB,
+with 1 output SHA256 readback. Process restart, simulated
+network failure and uploader-early-return tests pass
+under Go race. No real cloud writes or production changes
+occurred. See `docs/RW_V51_CHUNKMERGE_RECOVERY_HTTP.md`.

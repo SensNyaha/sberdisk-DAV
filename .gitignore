@@ -17,6 +17,7 @@ token.json
 
 # Top-level build outputs (not tracked)
 /sberdisk-linux-amd64
+/sberdisk-chunkmerge
 /rclone-sberdisk-linux-amd64
 /integrations/rclone/rclone-sberdisk
 /sberdisk-windows-amd64.exe

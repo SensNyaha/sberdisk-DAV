@@ -1,0 +1,198 @@
+//go:build sberdisk_offline_lab
+
+package chunkmerge
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type mockObject struct {
+	id    int64
+	bytes []byte
+}
+type mockCloud struct {
+	mu          sync.Mutex
+	objects     map[string]mockObject
+	pendingName string
+	pendingSize int64
+	sessions    int
+	uploads     int
+	readbacks   int
+}
+
+func (m *mockCloud) serve(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.Method == "GET" && r.URL.Path == "/files":
+		parent := r.URL.Query().Get("parent")
+		var list []sdk.Entry
+		for k, v := range m.objects {
+			if path.Dir(k) == parent {
+				list = append(list, sdk.Entry{ID: v.id, Name: path.Base(k), FilePath: parent, Bytes: int64(len(v.bytes))})
+			}
+		}
+		if list == nil {
+			list = []sdk.Entry{}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": list, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(list)}})
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
+		id, e := strconv.ParseInt(path.Base(r.URL.Path), 10, 64)
+		if e != nil {
+			w.WriteHeader(400)
+			return
+		}
+		for _, v := range m.objects {
+			if v.id == id {
+				m.readbacks++
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write(v.bytes)
+				return
+			}
+		}
+		w.WriteHeader(404)
+	case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
+		var request struct {
+			Files []sdk.UploadFileSpec `json:"files"`
+		}
+		if e := json.NewDecoder(r.Body).Decode(&request); e != nil || len(request.Files) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		spec := request.Files[0]
+		if spec.Size <= 0 || spec.AutoRename || m.pendingName != "" {
+			w.WriteHeader(409)
+			return
+		}
+		if _, exists := m.objects[spec.FilePath]; exists {
+			w.WriteHeader(409)
+			return
+		}
+		m.pendingName = spec.FilePath
+		m.pendingSize = spec.Size
+		m.sessions++
+		_, _ = fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":"session-merge-mock","size":%d,"filePath":%q,"fileId":"105"}]}`, spec.ID, spec.Size, spec.FilePath)
+	case r.Method == "POST" && r.URL.Path == "/upload/file/session-merge-mock":
+		if m.pendingName == "" {
+			w.WriteHeader(400)
+			return
+		}
+		// Upload streaming and source GETs run concurrently. Never hold
+		// the mock provider's metadata mutex while reading multipart bytes,
+		// or the test would invent a deadlock absent from real cloud storage.
+		pendingName, pendingSize := m.pendingName, m.pendingSize
+		var content []byte
+		ok := func() bool {
+			m.mu.Unlock()
+			defer m.mu.Lock()
+			kind, params, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if e != nil || kind != "multipart/form-data" || r.ContentLength <= pendingSize {
+				w.WriteHeader(400)
+				return false
+			}
+			mr := multipart.NewReader(r.Body, params["boundary"])
+			filePart, e := mr.NextPart()
+			if e != nil || filePart.FormName() != "file" {
+				w.WriteHeader(400)
+				return false
+			}
+			content, e = io.ReadAll(io.LimitReader(filePart, pendingSize+1))
+			if e != nil || int64(len(content)) != pendingSize {
+				w.WriteHeader(400)
+				return false
+			}
+			parentPart, e := mr.NextPart()
+			if e != nil || parentPart.FormName() != "path" {
+				w.WriteHeader(400)
+				return false
+			}
+			parent, e := io.ReadAll(io.LimitReader(parentPart, 512))
+			if e != nil || string(parent) != path.Dir(pendingName) {
+				w.WriteHeader(400)
+				return false
+			}
+			return true
+		}()
+		if !ok {
+			return
+		}
+		m.objects[pendingName] = mockObject{id: 105, bytes: content}
+		m.pendingName = ""
+		m.uploads++
+		_, _ = io.WriteString(w, `{"message":"upload confirmed"}`)
+	default:
+		w.WriteHeader(404)
+	}
+}
+
+func TestV51ActualSDKHTTPMultiChunkStreamToOneFile(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v51httponly"
+	const chunkBytes = 4 << 20
+	var parts []Part
+	mock := &mockCloud{objects: make(map[string]mockObject)}
+	expected := make([]byte, 0, 3*chunkBytes)
+	for i := 0; i < 3; i++ {
+		content := bytes.Repeat([]byte{byte(0x42 + i)}, chunkBytes)
+		id := path.Join(root, fmt.Sprintf("piece-%d.bin", i))
+		mock.objects[id] = mockObject{id: int64(i + 1), bytes: content}
+		sum := sha256.Sum256(content)
+		parts = append(parts, Part{ID: id, Offset: int64(i * chunkBytes), Size: chunkBytes, SHA256: hex.EncodeToString(sum[:]), Verified: true})
+		expected = append(expected, content...)
+	}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	journal := t.TempDir()
+	if e := os.Chmod(journal, 0700); e != nil {
+		t.Fatal(e)
+	}
+	client, writer, e := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if e != nil {
+		t.Fatal(e)
+	}
+	store, e := NewSberDiskStore(client, writer, root)
+	if e != nil {
+		t.Fatal(e)
+	}
+	group, e := PlanFinal(parts, int64(len(expected)))
+	if e != nil {
+		t.Fatal(e)
+	}
+	output, e := Merge(context.Background(), store, group, root+"/merged-12mib.bin", 128<<10)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !output.Verified || output.Level != 1 || output.Size != int64(len(expected)) {
+		t.Fatal("invalid verified output metadata")
+	}
+	mock.mu.Lock()
+	actual := mock.objects[root+"/merged-12mib.bin"].bytes
+	sessions, uploads, readbacks := mock.sessions, mock.uploads, mock.readbacks
+	sourceCount := len(mock.objects)
+	mock.mu.Unlock()
+	if !bytes.Equal(actual, expected) {
+		t.Fatal("cloud mock received incorrect stream order/bytes")
+	}
+	if sessions != 1 || uploads != 1 || readbacks != 4 || sourceCount != 4 {
+		t.Fatalf("expected 3 streamed part downloads + 1 independent output SHA256 readback: sessions=%d uploads=%d reads=%d objects=%d", sessions, uploads, readbacks, sourceCount)
+	}
+}

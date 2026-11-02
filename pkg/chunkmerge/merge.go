@@ -54,6 +54,7 @@ func ordered(parts []Part) ([]Part, error) {
 	}
 	a := append([]Part(nil), parts...)
 	sort.Slice(a, func(i, j int) bool { return a[i].Offset < a[j].Offset })
+	ids := make(map[string]struct{}, len(a))
 	for i, p := range a {
 		if p.ID == "" || p.Offset < 0 || p.Size <= 0 || p.Offset > math.MaxInt64-p.Size ||
 			p.Level < 0 || !p.Verified || len(p.SHA256) != 64 || p.SHA256 != strings.ToLower(p.SHA256) {
@@ -62,6 +63,13 @@ func ordered(parts []Part) ([]Part, error) {
 		if _, e := hex.DecodeString(p.SHA256); e != nil {
 			return nil, ErrInvalid
 		}
+		if strings.ContainsAny(p.ID, "\x00\r\n") {
+			return nil, ErrInvalid
+		}
+		if _, exists := ids[p.ID]; exists {
+			return nil, ErrInvalid
+		}
+		ids[p.ID] = struct{}{}
 		if i > 0 && p.Offset < a[i-1].Offset+a[i-1].Size {
 			return nil, ErrInvalid
 		}
@@ -87,7 +95,13 @@ func PlanFirstPass(parts []Part, p Policy) ([]Group, error) {
 		return nil, e
 	}
 	var groups []Group
-	pending := make([]Part, 0, p.MaxParts)
+	// Never let an untrusted policy.MaxParts allocate an enormous slice
+	// when the input contains only a few metadata records.
+	capacity := p.MaxParts
+	if capacity > len(a) {
+		capacity = len(a)
+	}
+	pending := make([]Part, 0, capacity)
 	var total int64
 	flush := func() {
 		if len(pending) >= p.MinParts {

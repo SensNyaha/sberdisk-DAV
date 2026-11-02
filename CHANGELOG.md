@@ -746,3 +746,24 @@
   disconnect retaining all inputs, and manifest restart safety.
 - Production FUSE stays read-only. Real cloud >100 MB,
   real RW FUSE and live chunk compaction are NOT yet verified.
+
+## 2026-11-02 — v51 robust chunk compaction, intent journal & HTTP integration
+
+- Added fsynced, exclusive 0600 `<manifest>.pending` before any
+  cloud compaction POST. Crash/timeout leaves pending marker and
+  blocks re-upload; no source chunk deletion or automatic retry.
+- Added `-mode recover-committed` for LOCAL-ONLY cleanup after
+  a verified manifest was durably saved but the process ended
+  before the intent marker was removed.
+- Hardened manifest and intent symlink checks, stale input groups,
+  duplicate source IDs, and bounded planner allocations.
+- Added one-pass versus two-pass network traffic estimator
+  including SHA-256 readback: 80 GiB initial chunks costs
+  ~320 GiB direct final or ~560 GiB via 8 aggregates.
+- New tagged loopback HTTP integration verifies actual SDK
+  session creation, multipart streaming of 3×4 MiB, full
+  independent output download, SHA256 and no network secrets.
+- Race tests verify immediate upload refusal does not
+  deadlock io.Pipe, simulated disconnect keeps original
+  chunks, and separate-process restart remains fail-closed.
+- Not a real SberDisk cloud acceptance; production FUSE RO.

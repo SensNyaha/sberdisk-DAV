@@ -69,6 +69,9 @@ func (m *Manifest) ReplaceGroup(g Group, merged Part) error {
 	for _, p := range m.Parts {
 		current[p.ID] = p
 	}
+	if _, exists := current[merged.ID]; exists {
+		return fmt.Errorf("%w: output object already belongs to manifest", ErrInvalid)
+	}
 	for _, p := range expected.Parts {
 		seen, ok := current[p.ID]
 		if !ok || seen != p {
@@ -154,6 +157,13 @@ func SaveAtomic(file string, m Manifest) error {
 }
 func Load(file string) (Manifest, error) {
 	var m Manifest
+	linkInfo, e := os.Lstat(file)
+	if e != nil {
+		return m, e
+	}
+	if !linkInfo.Mode().IsRegular() || linkInfo.Mode()&os.ModeSymlink != 0 {
+		return m, ErrInvalid
+	}
 	f, e := os.Open(file)
 	if e != nil {
 		return m, e
@@ -163,7 +173,7 @@ func Load(file string) (Manifest, error) {
 	if e != nil {
 		return m, e
 	}
-	if !info.Mode().IsRegular() || info.Size() > 8<<20 {
+	if !os.SameFile(linkInfo, info) || !info.Mode().IsRegular() || info.Size() > 8<<20 {
 		return m, ErrInvalid
 	}
 	dec := json.NewDecoder(io.LimitReader(f, (8<<20)+1))

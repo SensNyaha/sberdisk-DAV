@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"testing"
+	"time"
 )
 
 var errSimulatedDisconnect = errors.New("simulated remote upload disconnect")
@@ -52,3 +53,32 @@ func TestInterruptedLargeMergePreservesAllSourcesAndRefusesSuccess(t *testing.T)
 type nilReader struct{}
 
 func (nilReader) Read(p []byte) (int, error) { return 0, io.EOF }
+
+type rejectBeforeReadingStore struct{ *localStore }
+
+func (s *rejectBeforeReadingStore) Upload(ctx context.Context, id string, size int64, src io.Reader) (string, error) {
+	return "", errSimulatedDisconnect
+}
+func TestImmediateUploadRejectionDoesNotDeadlockProducer(t *testing.T) {
+	base := &localStore{dir: t.TempDir()}
+	first := base.seed(t, "src1", 2<<20, 'x')
+	second := base.seed(t, "src2", 2<<20, 'y')
+	second.Offset = first.Size
+	group, err := PlanFinal([]Part{first, second}, first.Size+second.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := Merge(context.Background(), &rejectBeforeReadingStore{base}, group, "early-reject.tmp", 128<<10)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("immediate upload rejection returned success")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("io.Pipe producer blocked after uploader refused without reading")
+	}
+}
