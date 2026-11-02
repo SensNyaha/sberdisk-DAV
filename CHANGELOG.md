@@ -931,3 +931,21 @@
   no automatic cloud upload or remote deletion is possible.
 - Added negative safety tests and actual SDK loopback GET-only
   integration. No live SberDisk cloud operations or production RW.
+
+## 2026-11-02 — v62 quota-root logical sparse admission
+
+- Added `InitializeSparseStageWithQuota` and `InspectSparseRootQuota`
+  for private Linux quota roots with a durable OS admission guard.
+- New CLI `quota-init` atomically reserves the *whole* expected
+  chunk size before any out-of-order sparse block arrives; the
+  `quota-status` mode reports active/pruned stages, used and free
+  **logical reserved** bytes with an 8 GiB default budget.
+- A stage is initialized privately and atomically renamed into the
+  admission root, without overwriting existing paths.
+- Unsafe names, unknown files, symlinks, malformed blocks, exceeded
+  quota, orphan temporary directory and concurrent guard contention
+  fail closed. Guard-only stages after v61 prune free their reservation.
+- Added crash persistence, negative-path, and Docker Ubuntu CLI
+  smoke tests. No cloud network, deletion, or changes to FUSE RO.
+- Limitation: cooperative logical reservation, not an OS-level disk
+  quota; external files and physical filesystem overhead excluded.

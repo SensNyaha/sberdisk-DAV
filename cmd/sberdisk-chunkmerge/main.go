@@ -71,6 +71,9 @@ func run() error {
 	sparseIndex := flag.Int("block-index", -1, "out-of-order sparse block index, zero-based")
 	sparseBlockBytes := flag.Int64("block-bytes", merge.DefaultSparseBlockBytes, "power-of-two sparse slot size, 4096..1048576 bytes")
 	approveLocalPrune := flag.Bool("approve-local-prune", false, "explicit authorization to delete verified local stage blocks only")
+	quotaRoot := flag.String("quota-root", "", "pre-existing private Linux directory for admitted sparse chunks")
+	quotaBytes := flag.Int64("quota-bytes", merge.DefaultSparseRootQuota, "logical reserved-byte budget for quota-root, default 8 GiB")
+	stageName := flag.String("stage-name", "", "new stage directory name, stage-<alnum-hyphen-underscore>")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
@@ -244,6 +247,32 @@ func run() error {
 			return e
 		}
 		fmt.Printf("SPARSE_VERIFIED_CLOUD_UPLOAD_COMMITTED offset=%d size=%d\n", part.Offset, part.Size)
+		return nil
+	case "quota-status":
+		if *quotaRoot == "" {
+			return errors.New("quota-status requires -quota-root")
+		}
+		q, e := merge.InspectSparseRootQuota(*quotaRoot, *quotaBytes)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_QUOTA limit=%d reserved=%d available=%d active=%d pruned=%d\n",
+			q.LimitBytes, q.ReservedBytes, q.AvailableBytes, q.ActiveStages, q.PrunedStages)
+		return nil
+	case "quota-init":
+		if *quotaRoot == "" || *stageName == "" || *chunkOffset < 0 ||
+			*chunkSize <= 0 || *chunkOffset > m.Size || *chunkSize > m.Size-*chunkOffset {
+			return errors.New("quota-init requires -quota-root, -stage-name and valid bounded chunk range")
+		}
+		q, e := merge.InitializeSparseStageWithQuota(*quotaRoot, *stageName, merge.SparseStageSpec{
+			Version: 1, Offset: *chunkOffset, Size: *chunkSize, SHA256: *chunkSHA,
+			BlockBytes: *sparseBlockBytes,
+		}, *quotaBytes, *maxStage)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("SPARSE_QUOTA_ADMITTED name=%s reserved=%d available=%d active=%d\n",
+			*stageName, q.ReservedBytes, q.AvailableBytes, q.ActiveStages)
 		return nil
 	case "sparse-prune-plan", "sparse-prune":
 		// Cloud is READ ONLY. Only sparse-prune with explicit opt-in
@@ -482,7 +511,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")
