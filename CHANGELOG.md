@@ -1178,3 +1178,23 @@
   16 KiB piece, both single-file and multi-file.
 - No public torrent peers, discovery, trackers, DHT, real cloud
   writes or production writable FUSE.
+
+## 2026-11-02 — v75 read-only whole-piece torrent batch status
+
+- Added `InspectTorrentV1SingleBatch` and
+  `InspectTorrentV1MultiBatch`, binding existing private
+  per-slot spools to trusted v56 sparse-stage and torrent
+  piece metadata without contacting peers or the cloud.
+- Reports exact missing useful peer payload and absent fixed
+  requests, while distinguishing locally received fragments
+  from fully committed and SHA1/SHA256-verified sparse slots.
+- Added `torrent-peer-batch-status` and
+  `torrent-multi-peer-batch-status` CLI modes. Output is bounded
+  to 32 detailed slots; Go API returns the complete bounded list.
+- Fails on foreign/invalid spool metadata, unexpectedly named
+  directories, changed fragment sizes, wrong request units,
+  locked root and cancellation. No automatic repair/deletion.
+- Race and CLI tests cover multi-file boundaries, out-of-order
+  partial reception, full slot promotion and complete pieces.
+- No public peers, tracker/DHT, live SberDisk cloud operations,
+  or production writable FUSE.
