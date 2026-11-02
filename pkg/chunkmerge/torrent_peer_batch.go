@@ -109,12 +109,15 @@ func ensureBatchSpoolLocked(root string, index int) (string, error) {
 	return dir, nil
 }
 func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spoolRoot string,
-	approve bool, c TorrentPinnedBatchConfig, ref torrentReceiptExpected,
+	approve bool, c TorrentPinnedBatchConfig, ref torrentReceiptExpected, pieceCount int,
 	plan func(context.Context) (TorrentPiecePlan, error),
 	init func(context.Context, int, string) error,
 	connect func(context.Context, string, int, int, int64) (TorrentPeerSessionResult, error),
 ) (TorrentPinnedBatchProgress, error) {
 	var report TorrentPinnedBatchProgress
+	if pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces {
+		return report, ErrInvalid
+	}
 	if err := validateTorrentPinnedBatch(ctx, spoolRoot, stageDir, endpoint, allowIP, approve, c); err != nil {
 		return report, fmt.Errorf("batch preflight: %w", err)
 	}
@@ -182,32 +185,42 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 			}
 			requests := 0
 			var plannedBytes int64
-			if len(pending) == 0 {
-				requests = 1 // local-only promotion, no TCP dial
-			} else {
-				if report.Sessions >= MaxTorrentPinnedBatchSessions {
-					break
-				}
-				for _, request := range pending {
-					if request.Length > remainingBudget-plannedBytes {
-						break
-					}
-					plannedBytes += request.Length
-					requests++
-				}
-			}
-			if requests == 0 {
-				break
-			}
+			var plannedWireResponses int64
 			wireRemaining := int64(0)
 			if c.MaxWireReceivedBytes > 0 {
 				wireRemaining = c.MaxWireReceivedBytes - report.WireReceivedBytes
 				if wireRemaining < 0 {
 					return report, ErrCorrupt
 				}
-				if len(pending) > 0 && wireRemaining < 68 {
+			}
+			if len(pending) == 0 {
+				requests = 1 // local-only promotion, no TCP dial
+			} else {
+				if report.Sessions >= MaxTorrentPinnedBatchSessions {
 					break
 				}
+				// Lower bound: 68-byte handshake, 5-byte unchoke,
+				// shortest HAVE/bitfield proof and 13-byte piece frame.
+				// Extra peer controls still count against the v80 hard cap.
+				minAvailability := int64(9)
+				if bitfield := int64(5 + (pieceCount+7)/8); bitfield < minAvailability {
+					minAvailability = bitfield
+				}
+				minControl := int64(68+5) + minAvailability
+				for _, request := range pending {
+					if request.Length > remainingBudget-plannedBytes {
+						break
+					}
+					if c.MaxWireReceivedBytes > 0 && minControl+plannedWireResponses+13+request.Length > wireRemaining {
+						break // cannot fit even the minimum complete wire exchange
+					}
+					plannedBytes += request.Length
+					plannedWireResponses += 13 + request.Length
+					requests++
+				}
+			}
+			if requests == 0 {
+				break
 			}
 			response, err := connect(ctx, dir, slot, requests, wireRemaining)
 			report.WireReceivedBytes += response.WireReceivedBytes
@@ -250,7 +263,7 @@ func RunTorrentV1SinglePinnedBatch(ctx context.Context, endpoint, allowIP, stage
 	if err != nil {
 		return TorrentPinnedBatchProgress{}, err
 	}
-	return runTorrentPinnedBatch(ctx, endpoint, allowIP, stageDir, spoolRoot, approve, c, ref,
+	return runTorrentPinnedBatch(ctx, endpoint, allowIP, stageDir, spoolRoot, approve, c, ref, len(meta.PieceHashes),
 		func(ctx context.Context) (TorrentPiecePlan, error) {
 			return PlanTorrentV1SinglePiece(ctx, meta, c.PieceIndex, stageDir)
 		},
@@ -270,7 +283,7 @@ func RunTorrentV1MultiPinnedBatch(ctx context.Context, endpoint, allowIP, stageD
 	if err != nil {
 		return TorrentPinnedBatchProgress{}, err
 	}
-	return runTorrentPinnedBatch(ctx, endpoint, allowIP, stageDir, spoolRoot, approve, c, ref,
+	return runTorrentPinnedBatch(ctx, endpoint, allowIP, stageDir, spoolRoot, approve, c, ref, len(meta.PieceHashes),
 		func(ctx context.Context) (TorrentPiecePlan, error) {
 			return PlanTorrentV1MultiPiece(ctx, meta, c.PieceIndex, stageDir)
 		},

@@ -1300,3 +1300,23 @@
 - Socket RX is NOT a strict ISP accounting/quota mechanism:
   TCP/IP headers, retransmissions and connection attempts are
   not counted. No cloud write or production FUSE RW.
+
+## 2026-11-02 — v81 minimum peer-wire preflight for bounded batches
+
+- Added an exact, metadata-aware minimum RX budget calculation
+  before initiating a new v74 pinned peer session. It includes
+  a 68-byte handshake, mandatory unchoke and minimal HAVE/bitfield,
+  a 13-byte response header per request and each response's exact
+  expected useful payload size.
+- The scheduler now chooses a request prefix that fits both
+  v77's useful-payload limit and v80's remaining aggregate
+  userspace socket-RX budget; sockets are not opened when even
+  the smallest complete exchange cannot fit.
+- Fully received local spool re-promotion remains network-free.
+  The minimum-cost preflight does NOT replace the v80 hard
+  receive limiter when peers send additional control frames.
+- Local TCP race tests verify the 4187/4188-byte threshold for
+  a 4096-byte piece response and 174/175-byte threshold for
+  a short final 83-byte torrent piece.
+- No public peers, tracker/DHT, provider cloud writes or
+  production writable FUSE.
