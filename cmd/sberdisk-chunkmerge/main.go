@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -199,6 +199,23 @@ func run() error {
 		}
 		fmt.Printf("SPARSE_STAGE_STATUS received=%d total=%d blocks=%d/%d ready=%t missing=%v\n",
 			progress.ReceivedBytes, progress.Size, progress.Present, progress.Blocks, progress.Ready, progress.Missing)
+		return nil
+	case "pipeline-status":
+		// Purely local; no token, HTTP or cloud mutation is involved.
+		if *stageDir == "" || *root == "" || *journal == "" {
+			return errors.New("pipeline-status requires -stage-dir, -sandbox-root and -journal-dir")
+		}
+		state, e := merge.InspectSparsePipelineStatus(*manifestPath, *stageDir, *root, *journal, time.Now().UTC())
+		if e != nil {
+			return e
+		}
+		fmt.Printf("PIPELINE_LOCAL manifest_parts=%d verified_bytes=%d remaining_bytes=%d stage_blocks=%d/%d stage_bytes=%d/%d stage_ready=%t\n",
+			state.ManifestParts, state.ManifestVerifiedBytes, state.ManifestRemainingBytes,
+			state.StagePresentBlocks, state.StageTotalBlocks, state.StageReceivedBytes, state.StageTotalBytes, state.StageReady)
+		fmt.Printf("JOURNALS_LOCAL application_pending=%t pending_mode=%s pending_bytes=%d sdk_pending=%d sdk_bytes_known=%d sdk_missing_sha256=%d sdk_over_review_age=%d unresolved=%t\n",
+			state.ApplicationPending, state.ApplicationPendingMode, state.ApplicationPendingBytes,
+			state.SDKPendingCount, state.SDKPendingBytesKnown, state.SDKMissingSourceDigest, state.SDKOverReviewAge, state.Unresolved)
+		fmt.Println("NOTE: empty local journals do not prove cloud session absence; never automatically retry an ambiguous upload")
 		return nil
 	case "sparse-upload":
 		// Explicit opt-in ONLY. Durable local stage-upload intent is
@@ -403,7 +420,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

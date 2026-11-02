@@ -881,3 +881,18 @@
 - Tested with hard process termination, false response loss over actual
   SDK loopback HTTP, independent GET and full race regression.
 - No real SberDisk cloud operations and no production writable mount.
+
+## 2026-11-02 — v59 local dual-journal pipeline diagnostics
+
+- Added `InspectSparsePipelineStatus` combining verified local
+  manifest coverage, bounded sparse staging and aggregate SDK
+  SandboxWriter quarantine health without network calls.
+- New `pipeline-status` CLI requires only private local paths and
+  sandbox name: no token, approval flag or provider access.
+- Application `.pending` and SDK quarantine are reported separately;
+  SDK pending records remain visible even if application intent clears.
+- Reports no sensitive cloud path, token, signed URL or session ID.
+  Empty local journals never authorize an automatic upload retry.
+- Corrupt journal metadata fails closed; OS locks guard cooperative
+  manifest and stage reads. New offline unit and Linux CLI tests.
+- No production FUSE changes or live SberDisk operations.
