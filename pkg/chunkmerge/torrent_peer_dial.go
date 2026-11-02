@@ -18,24 +18,41 @@ const AuthorizedTorrentPeerDialTimeout = 5 * time.Second
 // RX/TX allowance cannot fit even the minimum complete exchange.
 var ErrTorrentPeerWirePreflight = errors.New("torrent peer minimum wire exchange exceeds budget")
 
-// This is a lower bound, NOT a prediction of all remote control frames.
-func preflightTorrentV1SingleRequest(conf TorrentPeerSessionConfig, pieceCount int,
-	first TorrentPeerRequest) error {
-	if pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces ||
-		first.Length <= 0 || first.Length > DefaultTorrentPeerRequestBytes {
-		return ErrInvalid
+// preflightTorrentV1DirectRequests selects an ordered prefix of
+// complete responses that fits BOTH userspace socket budgets. A
+// shorter final piece fragment is charged using its exact length.
+// This is a lower bound, NOT a prediction of extra peer control
+// frames, TCP retransmissions or total ISP-billed traffic.
+func preflightTorrentV1DirectRequests(conf TorrentPeerSessionConfig,
+	pieceCount int, pending []TorrentPeerRequest) (int, error) {
+	if pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces || len(pending) == 0 ||
+		len(pending) > MaxTorrentPeerSessionBatch {
+		return 0, ErrInvalid
 	}
 	proof := int64(9)
 	if b := int64(5 + (pieceCount+7)/8); b < proof {
 		proof = b
 	}
-	minRX := int64(68+5) + proof + 13 + first.Length
-	const minTX = int64(68 + 5 + 17)
-	if (conf.MaxWireReadBytes > 0 && minRX > conf.MaxWireReadBytes) ||
-		(conf.MaxWireWriteBytes > 0 && minTX > conf.MaxWireWriteBytes) {
-		return ErrTorrentPeerWirePreflight
+	minRX := int64(68+5) + proof
+	minTX := int64(68 + 5)
+	count := 0
+	for _, request := range pending {
+		if request.Length <= 0 || request.Length > DefaultTorrentPeerRequestBytes {
+			return 0, ErrInvalid
+		}
+		nextRX := minRX + 13 + request.Length
+		nextTX := minTX + 17
+		if (conf.MaxWireReadBytes > 0 && nextRX > conf.MaxWireReadBytes) ||
+			(conf.MaxWireWriteBytes > 0 && nextTX > conf.MaxWireWriteBytes) {
+			break
+		}
+		minRX, minTX = nextRX, nextTX
+		count++
 	}
-	return nil
+	if count == 0 {
+		return 0, ErrTorrentPeerWirePreflight
+	}
+	return count, nil
 }
 
 // ValidateAuthorizedTorrentPeerAddress enforces an EXACT user-provided IP
@@ -114,9 +131,13 @@ func ConnectTorrentV1SinglePeer(ctx context.Context, endpoint, allowedIP string,
 	if len(pending) == 0 {
 		return TorrentPeerSessionResult{}, ErrCorrupt
 	}
-	if err := preflightTorrentV1SingleRequest(conf, len(meta.PieceHashes), pending[0]); err != nil {
+	count, err := preflightTorrentV1DirectRequests(conf, len(meta.PieceHashes), pending)
+	if err != nil {
 		return TorrentPeerSessionResult{}, err
 	}
+	// Run the session only for complete response frames admitted by
+	// both budgets. The remaining fragments stay resumable on disk.
+	conf.MaxRequests = count
 	conn, err := DialAuthorizedTorrentPeer(ctx, endpoint, allowedIP, approve)
 	if err != nil {
 		return TorrentPeerSessionResult{}, err
@@ -147,9 +168,13 @@ func ConnectTorrentV1MultiPeer(ctx context.Context, endpoint, allowedIP string,
 	if len(pending) == 0 {
 		return TorrentPeerSessionResult{}, ErrCorrupt
 	}
-	if err := preflightTorrentV1SingleRequest(conf, len(meta.PieceHashes), pending[0]); err != nil {
+	count, err := preflightTorrentV1DirectRequests(conf, len(meta.PieceHashes), pending)
+	if err != nil {
 		return TorrentPeerSessionResult{}, err
 	}
+	// Run the session only for complete response frames admitted by
+	// both budgets. The remaining fragments stay resumable on disk.
+	conf.MaxRequests = count
 	conn, err := DialAuthorizedTorrentPeer(ctx, endpoint, allowedIP, approve)
 	if err != nil {
 		return TorrentPeerSessionResult{}, err

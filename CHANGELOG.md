@@ -1412,3 +1412,21 @@
   loopback no-dial assertion and multi-file adapter behavior.
 - RX/TX limits remain enforced at the socket layer, and
   no cloud write or production FUSE RW was enabled.
+
+## 2026-11-02 — v87 direct peer graceful multi-request budget trimming
+
+- Extended v86 direct single/multi-file peer preflight to
+  select a bounded prefix of complete PIECE response frames
+  that simultaneously fits both configured minimum socket
+  RX and TX budgets.
+- Direct sessions now reduce their actual request count
+  before dialing: one admissible response completes cleanly
+  instead of forcing a second request that is guaranteed to
+  exceed the configured allowance.
+- Preserved exact IP pinning, explicit network approval,
+  durable per-fragment spools, separate v80/v83 hard caps
+  and independent full-piece SHA256/SHA1 verification.
+- Loopback race tests cover one or two of four requests under
+  asymmetric RX/TX allowances; real single/multi-file CLI
+  tests verify partial success and correct remaining slots.
+- No cloud writes, peer discovery or production FUSE RW.
