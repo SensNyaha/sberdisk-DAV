@@ -1456,3 +1456,10 @@
 - Confirmed independent whole-file byte comparison after close/writeback and exactly one mock remote file without residual pieces.
 - Documented requirement for a chunk-aware FUSE write path (not a custom BitTorrent client), durable extent journaling, bounded staging and later verified streaming compaction.
 - No cloud requests, production RW mount, public torrent traffic or credentials used.
+
+## 2026-11-02 — public SberDisk frontend JS API reconnaissance (read-only)
+
+- Collected 16 unauthenticated public frontend JS/config assets (~2 MiB), pinned a runtime bundle snapshot and detected 69 explicit HTTP method + route pairs through static call sites.
+- Documented upload/session, upload/multisessions, upload/file/{sessionId}, file operations, share/trash APIs, selected request bodies and GET pagination options.
+- Added reusable read-only frontend scanner and source-context inspection utilities. No JWT, user data, production modifications or live API calls used.
+- API routes are client-side evidence only; backend semantics, giant uploads, server-side compose and allowed options require separate controlled verification.
