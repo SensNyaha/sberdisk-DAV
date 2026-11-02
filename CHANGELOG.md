@@ -1337,3 +1337,25 @@
   metadata and invalid input rejection.
 - All preview calls remain local-only without TCP dial,
   tracker, cloud authorization or production FUSE RW.
+
+## 2026-11-02 — v83 hard userspace torrent peer TCP TX cap
+
+- Added `ErrTorrentWireWriteLimit` and a positive optional
+  `maxWrite` budget in the existing v79 socket byte-meter.
+  Over-budget `Write` calls are rejected entirely without
+  transmitting a partial peer-wire frame.
+- Added `MaxWireWriteBytes` to peer sessions and aggregate
+  `MaxWireWrittenBytes` to whole-piece batches, preserving
+  zero-as-unspecified Go compatibility.
+- All peer network CLI modes enforce positive
+  `-peer-wire-tx-limit` (default 2 MiB, maximum 16 MiB)
+  independently of RX and useful piece payload budgets.
+- Batch preflight requires 68 handshake + 5 interested +
+  17 bytes per planned request to fit remaining TX allowance;
+  cumulative TX caps persist across successive connections.
+- Offline and local TCP race tests verify no partial writes,
+  the 67/68-byte handshake boundary, the 89/90-byte
+  connection threshold, cumulative two-session accounting,
+  invalid input rejection and offline-only spool promotion.
+- No public peers, tracker/DHT, provider cloud writes or
+  production writable FUSE.

@@ -15,10 +15,11 @@ import (
 // This code never reads the SberDisk token or initiates cloud operations.
 func runTorrentPeerNetworkCLI(mode, torrentFile, stageDir, subslotDir string,
 	piece, slot int, requestBytes int64, requestLimit int,
-	endpoint, allowIP string, approve bool, wireLimit int64) error {
-	if wireLimit <= 0 || wireLimit > merge.MaxTorrentWireReadLimit || !approve || torrentFile == "" || stageDir == "" || subslotDir == "" ||
+	endpoint, allowIP string, approve bool, wireLimit, writeLimit int64) error {
+	if wireLimit <= 0 || wireLimit > merge.MaxTorrentWireReadLimit ||
+		writeLimit <= 0 || writeLimit > merge.MaxTorrentWireWriteLimit || !approve || torrentFile == "" || stageDir == "" || subslotDir == "" ||
 		endpoint == "" || allowIP == "" || piece < 0 || slot < 0 {
-		return errors.New("torrent peer dial requires positive -peer-wire-rx-limit and -approve-peer-network, -peer-address, -peer-allow-ip, -torrent-file, -stage-dir, -subslot-dir, -torrent-piece-index and -block-index")
+		return errors.New("torrent peer dial requires positive -peer-wire-rx-limit, -peer-wire-tx-limit and -approve-peer-network, -peer-address, -peer-allow-ip, -torrent-file, -stage-dir, -subslot-dir, -torrent-piece-index and -block-index")
 	}
 	if _, err := merge.ValidateAuthorizedTorrentPeerAddress(endpoint, allowIP, approve); err != nil {
 		return err
@@ -30,7 +31,7 @@ func runTorrentPeerNetworkCLI(mode, torrentFile, stageDir, subslotDir string,
 	}
 	conf := merge.TorrentPeerSessionConfig{
 		PieceIndex: piece, SlotIndex: slot, RequestBytes: requestBytes,
-		MaxRequests: requestLimit, LocalPeerID: peerID, MaxWireReadBytes: wireLimit,
+		MaxRequests: requestLimit, LocalPeerID: peerID, MaxWireReadBytes: wireLimit, MaxWireWriteBytes: writeLimit,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

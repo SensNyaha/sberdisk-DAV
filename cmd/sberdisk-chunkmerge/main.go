@@ -90,6 +90,7 @@ func run() error {
 	peerBatchRoot := flag.String("peer-batch-root", "", "pre-existing private 0700 root for per-slot torrent fragment spools")
 	peerBatchBytes := flag.Int64("peer-batch-bytes", 64<<10, "per-run maximum useful peer response bytes (1..1048576)")
 	peerWireRXLimit := flag.Int64("peer-wire-rx-limit", 2<<20, "maximum userspace TCP read bytes per peer-run or whole batch (1..16777216), includes handshake/control/framing")
+	peerWireTXLimit := flag.Int64("peer-wire-tx-limit", 2<<20, "maximum userspace TCP written bytes per peer-run or whole batch (1..16777216), includes handshake/interested/requests")
 	flag.Parse()
 	if *mode == "torrent-peer-batch-preview" || *mode == "torrent-multi-peer-batch-preview" {
 		return runTorrentBatchPreviewCLI(*mode, *torrentFile, *stageDir,
@@ -106,12 +107,12 @@ func run() error {
 	if *mode == "torrent-peer-batch" || *mode == "torrent-multi-peer-batch" {
 		return runTorrentPeerBatchCLI(*mode, *torrentFile, *stageDir, *peerBatchRoot,
 			*torrentPieceIndex, *peerRequestBytes, *peerBatchBytes,
-			*peerAddress, *peerAllowIP, *approvePeerNetwork, *peerWireRXLimit)
+			*peerAddress, *peerAllowIP, *approvePeerNetwork, *peerWireRXLimit, *peerWireTXLimit)
 	}
 	if *mode == "torrent-peer-run" || *mode == "torrent-multi-peer-run" {
 		return runTorrentPeerNetworkCLI(*mode, *torrentFile, *stageDir, *subslotDir,
 			*torrentPieceIndex, *sparseIndex, *peerRequestBytes, *peerRequestLimit,
-			*peerAddress, *peerAllowIP, *approvePeerNetwork, *peerWireRXLimit)
+			*peerAddress, *peerAllowIP, *approvePeerNetwork, *peerWireRXLimit, *peerWireTXLimit)
 	}
 	if *mode == "torrent-subslot-init" || *mode == "torrent-subslot-put" ||
 		*mode == "torrent-subslot-promote" || *mode == "torrent-subslot-status" ||

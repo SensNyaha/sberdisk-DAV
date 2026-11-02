@@ -12,12 +12,13 @@ import (
 // sequential requests against one already initialized local subslot.
 // It NEVER creates a TCP connection or chooses a public peer.
 type TorrentPeerSessionConfig struct {
-	PieceIndex       int
-	SlotIndex        int
-	RequestBytes     int64
-	MaxRequests      int
-	MaxWireReadBytes int64 // 0: legacy unbounded Go API; CLI always positive
-	LocalPeerID      [20]byte
+	PieceIndex        int
+	SlotIndex         int
+	RequestBytes      int64
+	MaxRequests       int
+	MaxWireReadBytes  int64 // 0: legacy unbounded Go API; CLI always positive
+	MaxWireWriteBytes int64 // 0: legacy unbounded Go API; CLI always positive
+	LocalPeerID       [20]byte
 }
 
 type TorrentPeerSessionResult struct {
@@ -39,7 +40,8 @@ func validateTorrentPeerSessionConfig(c TorrentPeerSessionConfig) error {
 		c.MaxRequests > MaxTorrentPeerSessionBatch ||
 		c.RequestBytes < 1024 || c.RequestBytes > DefaultTorrentPeerRequestBytes ||
 		c.RequestBytes%1024 != 0 || c.MaxWireReadBytes < 0 ||
-		c.MaxWireReadBytes > MaxTorrentWireReadLimit {
+		c.MaxWireReadBytes > MaxTorrentWireReadLimit ||
+		c.MaxWireWriteBytes < 0 || c.MaxWireWriteBytes > MaxTorrentWireWriteLimit {
 		return ErrInvalid
 	}
 	return nil
@@ -204,7 +206,7 @@ func runTorrentV1PeerSession(ctx context.Context, conn net.Conn, ref torrentRece
 	}
 	// Record ALL bytes crossing the supplied connection during this
 	// session, including control/wire bytes even on a failed read.
-	meter := &torrentTrafficConn{Conn: conn, maxRead: conf.MaxWireReadBytes}
+	meter := &torrentTrafficConn{Conn: conn, maxRead: conf.MaxWireReadBytes, maxWrite: conf.MaxWireWriteBytes}
 	conn = meter
 	defer func() {
 		result.WireReceivedBytes, result.WireWrittenBytes = meter.totals()

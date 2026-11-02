@@ -15,6 +15,7 @@ type TorrentPinnedBatchConfig struct {
 	RequestBytes         int64
 	MaxNetworkBytes      int64
 	MaxWireReceivedBytes int64 // 0: legacy unbounded Go API; CLI positive
+	MaxWireWrittenBytes  int64 // 0: legacy unbounded Go API; CLI positive
 	LocalPeerID          [20]byte
 }
 type TorrentPinnedBatchProgress struct {
@@ -36,7 +37,8 @@ func validateTorrentPinnedBatch(ctx context.Context, root, stageDir, endpoint, a
 		c.RequestBytes > DefaultTorrentPeerRequestBytes ||
 		c.RequestBytes%1024 != 0 ||
 		c.MaxNetworkBytes < 1 || c.MaxNetworkBytes > MaxAuthorizedTorrentPeerSessionBytes ||
-		c.MaxWireReceivedBytes < 0 || c.MaxWireReceivedBytes > MaxTorrentWireReadLimit {
+		c.MaxWireReceivedBytes < 0 || c.MaxWireReceivedBytes > MaxTorrentWireReadLimit ||
+		c.MaxWireWrittenBytes < 0 || c.MaxWireWrittenBytes > MaxTorrentWireWriteLimit {
 		return ErrInvalid
 	}
 	if _, err := ValidateAuthorizedTorrentPeerAddress(endpoint, allowIP, approve); err != nil {
@@ -112,7 +114,7 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 	approve bool, c TorrentPinnedBatchConfig, ref torrentReceiptExpected, pieceCount int,
 	plan func(context.Context) (TorrentPiecePlan, error),
 	init func(context.Context, int, string) error,
-	connect func(context.Context, string, int, int, int64) (TorrentPeerSessionResult, error),
+	connect func(context.Context, string, int, int, int64, int64) (TorrentPeerSessionResult, error),
 ) (TorrentPinnedBatchProgress, error) {
 	var report TorrentPinnedBatchProgress
 	if pieceCount <= 0 || pieceCount > MaxTorrentV1Pieces {
@@ -187,6 +189,13 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 			var plannedBytes int64
 			var plannedWireResponses int64
 			wireRemaining := int64(0)
+			writeRemaining := int64(0)
+			if c.MaxWireWrittenBytes > 0 {
+				writeRemaining = c.MaxWireWrittenBytes - report.WireWrittenBytes
+				if writeRemaining < 0 {
+					return report, ErrCorrupt
+				}
+			}
 			if c.MaxWireReceivedBytes > 0 {
 				wireRemaining = c.MaxWireReceivedBytes - report.WireReceivedBytes
 				if wireRemaining < 0 {
@@ -214,6 +223,9 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 					if c.MaxWireReceivedBytes > 0 && minControl+plannedWireResponses+13+request.Length > wireRemaining {
 						break // cannot fit even the minimum complete wire exchange
 					}
+					if c.MaxWireWrittenBytes > 0 && 68+5+17*int64(requests+1) > writeRemaining {
+						break // handshake + INTERESTED + each REQUEST
+					}
 					plannedBytes += request.Length
 					plannedWireResponses += 13 + request.Length
 					requests++
@@ -222,7 +234,7 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 			if requests == 0 {
 				break
 			}
-			response, err := connect(ctx, dir, slot, requests, wireRemaining)
+			response, err := connect(ctx, dir, slot, requests, wireRemaining, writeRemaining)
 			report.WireReceivedBytes += response.WireReceivedBytes
 			report.WireWrittenBytes += response.WireWrittenBytes
 			if response.NetworkBytesExceeded(remainingBudget) {
@@ -270,11 +282,11 @@ func RunTorrentV1SinglePinnedBatch(ctx context.Context, endpoint, allowIP, stage
 		func(ctx context.Context, slot int, dir string) error {
 			return InitializeTorrentV1SingleSubslot(ctx, meta, c.PieceIndex, stageDir, dir, slot, c.RequestBytes)
 		},
-		func(ctx context.Context, dir string, slot, maxRequests int, wireLimit int64) (TorrentPeerSessionResult, error) {
+		func(ctx context.Context, dir string, slot, maxRequests int, wireLimit, writeLimit int64) (TorrentPeerSessionResult, error) {
 			return ConnectTorrentV1SinglePeer(ctx, endpoint, allowIP, approve, meta, stageDir, dir,
 				TorrentPeerSessionConfig{PieceIndex: c.PieceIndex, SlotIndex: slot,
 					RequestBytes: c.RequestBytes, MaxRequests: maxRequests, LocalPeerID: c.LocalPeerID,
-					MaxWireReadBytes: wireLimit})
+					MaxWireReadBytes: wireLimit, MaxWireWriteBytes: writeLimit})
 		})
 }
 func RunTorrentV1MultiPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spoolRoot string,
@@ -290,10 +302,10 @@ func RunTorrentV1MultiPinnedBatch(ctx context.Context, endpoint, allowIP, stageD
 		func(ctx context.Context, slot int, dir string) error {
 			return InitializeTorrentV1MultiSubslot(ctx, meta, c.PieceIndex, stageDir, dir, slot, c.RequestBytes)
 		},
-		func(ctx context.Context, dir string, slot, maxRequests int, wireLimit int64) (TorrentPeerSessionResult, error) {
+		func(ctx context.Context, dir string, slot, maxRequests int, wireLimit, writeLimit int64) (TorrentPeerSessionResult, error) {
 			return ConnectTorrentV1MultiPeer(ctx, endpoint, allowIP, approve, meta, stageDir, dir,
 				TorrentPeerSessionConfig{PieceIndex: c.PieceIndex, SlotIndex: slot,
 					RequestBytes: c.RequestBytes, MaxRequests: maxRequests, LocalPeerID: c.LocalPeerID,
-					MaxWireReadBytes: wireLimit})
+					MaxWireReadBytes: wireLimit, MaxWireWriteBytes: writeLimit})
 		})
 }
