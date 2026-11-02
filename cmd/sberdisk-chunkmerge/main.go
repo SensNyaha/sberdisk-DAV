@@ -46,7 +46,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "plan | compact | final | recover-committed")
+	mode := flag.String("mode", "plan", "plan | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -55,6 +55,7 @@ func run() error {
 	minParts := flag.Int("min-parts", 8, "minimum adjacent raw chunks to combine")
 	maxParts := flag.Int("max-parts", 100, "maximum chunks in one aggregate")
 	maxBytes := flag.Int64("max-group-bytes", 128<<20, "maximum bytes per first-pass aggregate; tune ONLY after provider tests")
+	maxReconcile := flag.Int64("max-reconcile-bytes", 100<<20, "maximum pending size for read-only reconciliation (requires two cloud reads)")
 	flag.Parse()
 	if *manifestPath == "" {
 		return errors.New("-manifest required")
@@ -102,9 +103,38 @@ func run() error {
 			return e
 		}
 		return nil
+	case "reconcile":
+		// No upload/delete capability is constructed in this mode.
+		if *token == "" || *root == "" || path.Clean(*root) != *root ||
+			path.Dir(*root) != "/" || !strings.HasPrefix(path.Base(*root), "_go_sberdisk_rwtest_") {
+			return errors.New("read-only reconciliation requires -token-file and a dedicated -sandbox-root")
+		}
+		pending, e := merge.InspectIntent(*manifestPath)
+		if e != nil {
+			return e
+		}
+		if *maxReconcile <= 0 || pending.Size > *maxReconcile {
+			return fmt.Errorf("pending size exceeds -max-reconcile-bytes: requires %d bytes of sources plus %d bytes of target readback", pending.Size, pending.Size)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		client, e := sdk.New(credentials{file: *token})
+		if e != nil {
+			return e
+		}
+		store, e := merge.NewSberDiskReadOnlyStore(client, *root)
+		if e != nil {
+			return e
+		}
+		part, e := merge.ReconcilePending(ctx, *manifestPath, store, 128<<10)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("PENDING_OUTPUT_RECONCILED_READ_ONLY size=%d level=%d; no cloud mutations performed\n", part.Size, part.Level)
+		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be plan, compact or final")
+		return errors.New("mode must be plan, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")

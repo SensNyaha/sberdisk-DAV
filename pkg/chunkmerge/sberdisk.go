@@ -31,6 +31,16 @@ func NewSberDiskStore(c *sdk.Client, w *sdk.SandboxWriter, root string) (*SberDi
 	}
 	return &SberDiskStore{Client: c, Writer: w, SandboxRoot: root}, nil
 }
+
+// NewSberDiskReadOnlyStore deliberately has no mutation-capable writer.
+// It is intended only for independent cloud readback and reconciliation.
+func NewSberDiskReadOnlyStore(c *sdk.Client, root string) (*SberDiskStore, error) {
+	if c == nil || path.Clean(root) != root || path.Dir(root) != "/" ||
+		!strings.HasPrefix(path.Base(root), "_go_sberdisk_rwtest_") {
+		return nil, errors.New("read-only chunk merger requires a validated sandbox root")
+	}
+	return &SberDiskStore{Client: c, SandboxRoot: root}, nil
+}
 func (s *SberDiskStore) allowed(p string) bool {
 	return p != "" && path.Clean(p) == p && strings.HasPrefix(p, s.SandboxRoot+"/")
 }
@@ -57,7 +67,7 @@ func (s *SberDiskStore) Open(ctx context.Context, id string) (io.ReadCloser, err
 	return response.Body, nil
 }
 func (s *SberDiskStore) Upload(ctx context.Context, name string, size int64, r io.Reader) (string, error) {
-	if !s.allowed(name) || size < 0 || r == nil {
+	if s.Writer == nil || !s.allowed(name) || size < 0 || r == nil {
 		return "", errors.New("invalid cloud compaction target")
 	}
 	object, e := s.Writer.Upload(ctx, name, "application/octet-stream", size, r)

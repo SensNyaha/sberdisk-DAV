@@ -767,3 +767,16 @@
   deadlock io.Pipe, simulated disconnect keeps original
   chunks, and separate-process restart remains fail-closed.
 - Not a real SberDisk cloud acceptance; production FUSE RO.
+
+## 2026-11-02 — v52 read-only verification and crash recovery
+
+- Added ReconcilePending to recover a cloud upload accepted before a
+  crash without new cloud writes. Reconstructs SHA256 from independently
+  verified source chunks and verifies the output by a separate read.
+- Added a writer-less SberDiskStore constructor and new sandbox-only
+  CLI `-mode reconcile` with a default 100 MiB traffic guard.
+- Failure, cancellation, stale manifest, corrupt or missing output
+  preserve the durable .pending barrier and all cloud source objects.
+- Added local unit tests and tagged real-SDK loopback HTTP integration
+  asserting recovery makes no additional upload/session POST requests.
+- This is offline validation ONLY; production FUSE remains read-only.

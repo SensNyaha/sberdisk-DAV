@@ -196,3 +196,82 @@ func TestV51ActualSDKHTTPMultiChunkStreamToOneFile(t *testing.T) {
 		t.Fatalf("expected 3 streamed part downloads + 1 independent output SHA256 readback: sessions=%d uploads=%d reads=%d objects=%d", sessions, uploads, readbacks, sourceCount)
 	}
 }
+
+func TestV52SDKReadOnlyRecoveryOfAcceptedUpload(t *testing.T) {
+	t.Setenv("SBERDISK_V17_OFFLINE_LAB", "1")
+	const root = "/_go_sberdisk_rwtest_v52httponly"
+	mock := &mockCloud{objects: make(map[string]mockObject)}
+	var parts []Part
+	for i := 0; i < 3; i++ {
+		content := bytes.Repeat([]byte{byte(0x31 + i)}, 64<<10)
+		id := path.Join(root, fmt.Sprintf("chunk-%d.bin", i))
+		mock.objects[id] = mockObject{id: int64(i + 1), bytes: content}
+		sum := sha256.Sum256(content)
+		parts = append(parts, Part{ID: id, Offset: int64(i * len(content)), Size: int64(len(content)), SHA256: hex.EncodeToString(sum[:]), Verified: true})
+	}
+	server := httptest.NewServer(http.HandlerFunc(mock.serve))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, writer, err := sdk.NewOfflineLabClientAndWriter(root, journal, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rw, err := NewSberDiskStore(client, writer, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro, err := NewSberDiskReadOnlyStore(client, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ro.Upload(context.Background(), root+"/should-not-exist.bin", 1, bytes.NewReader([]byte("x"))); err == nil {
+		t.Fatal("read-only store allowed an upload")
+	}
+	dir := t.TempDir()
+	if err = os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := path.Join(dir, "job.json")
+	manifest := Manifest{Version: 1, Name: "result.bin", Size: 3 * (64 << 10), Parts: parts}
+	if err = SaveAtomic(manifestPath, manifest); err != nil {
+		t.Fatal(err)
+	}
+	g, err := PlanFinal(parts, manifest.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := root + "/result.bin"
+	if _, err = BeginIntent(manifestPath, manifest, "final", target, g); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Merge(context.Background(), rw, g, target, 128<<10); err != nil {
+		t.Fatal(err)
+	}
+	mock.mu.Lock()
+	beforeUploads, beforeSessions, beforeReads := mock.uploads, mock.sessions, mock.readbacks
+	mock.mu.Unlock()
+	// Original caller crashes here; new process may ONLY read cloud data.
+	result, err := ReconcilePending(context.Background(), manifestPath, ro, 128<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ID != target || !result.Verified || result.Size != manifest.Size {
+		t.Fatalf("wrong result %+v", result)
+	}
+	mock.mu.Lock()
+	afterUploads, afterSessions, afterReads := mock.uploads, mock.sessions, mock.readbacks
+	mock.mu.Unlock()
+	if beforeUploads != afterUploads || beforeSessions != afterSessions || afterReads-beforeReads != 4 {
+		t.Fatalf("reconciliation performed writes or skipped independent readback: uploads=%d/%d sessions=%d/%d readbacks=%d/%d", beforeUploads, afterUploads, beforeSessions, afterSessions, beforeReads, afterReads)
+	}
+	onDisk, err := Load(manifestPath)
+	if err != nil || len(onDisk.Parts) != 1 || onDisk.Parts[0] != result {
+		t.Fatalf("invalid manifest: %+v %v", onDisk, err)
+	}
+	if _, err = InspectIntent(manifestPath); !os.IsNotExist(err) {
+		t.Fatalf("pending marker remains: %v", err)
+	}
+}
