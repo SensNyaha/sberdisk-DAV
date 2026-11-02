@@ -1121,3 +1121,19 @@
   and canceled connections, with no external network dial.
 - No tracker, magnet, swarm discovery, remote TCP, live cloud
   traffic or production FUSE RW.
+
+## 2026-11-02 — v72 bounded resume-aware torrent peer sessions
+
+- Added `RunTorrentV1SinglePeerSession` and
+  `RunTorrentV1MultiPeerSession` for caller-provided `net.Conn`.
+- Require complete v1 handshake, interested, positive piece
+  availability via HAVE/bitfield and unchoke before any request;
+  bound control frames and reject malformed bitfields.
+- Snapshot v70 spool under OS guard and request only genuinely
+  missing peer fragments. Up to 64 sequential requests per session.
+- Interrupted sessions resume from durable existing fragments;
+  complete spools may be re-promoted with no socket required.
+- Ephemeral 127.0.0.1 TCP E2E tests cover single/multi-file pieces,
+  bounded continuation, corrupted/absent availability and cancellation.
+- No remote TCP dialing, public trackers, torrent swarm, provider
+  cloud mutation or production writable FUSE.
