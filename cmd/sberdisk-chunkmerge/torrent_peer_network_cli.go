@@ -1,0 +1,65 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"time"
+
+	merge "example.com/go-sberdisk/pkg/chunkmerge"
+)
+
+// runTorrentPeerNetworkCLI is the ONLY v73 CLI entry point with a dial.
+// User must explicitly approve one exact literal peer IP and endpoint.
+// This code never reads the SberDisk token or initiates cloud operations.
+func runTorrentPeerNetworkCLI(mode, torrentFile, stageDir, subslotDir string,
+	piece, slot int, requestBytes int64, requestLimit int,
+	endpoint, allowIP string, approve bool) error {
+	if !approve || torrentFile == "" || stageDir == "" || subslotDir == "" ||
+		endpoint == "" || allowIP == "" || piece < 0 || slot < 0 {
+		return errors.New("torrent peer dial requires -approve-peer-network, -peer-address, -peer-allow-ip, -torrent-file, -stage-dir, -subslot-dir, -torrent-piece-index and -block-index")
+	}
+	if _, err := merge.ValidateAuthorizedTorrentPeerAddress(endpoint, allowIP, approve); err != nil {
+		return err
+	}
+	var peerID [20]byte
+	copy(peerID[:], "-SDV73-")
+	if _, err := rand.Read(peerID[7:]); err != nil {
+		return err
+	}
+	conf := merge.TorrentPeerSessionConfig{
+		PieceIndex: piece, SlotIndex: slot, RequestBytes: requestBytes,
+		MaxRequests: requestLimit, LocalPeerID: peerID,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	var (
+		result merge.TorrentPeerSessionResult
+		err    error
+	)
+	if mode == "torrent-peer-run" {
+		meta, e := merge.ReadTorrentV1SingleFile(torrentFile)
+		if e != nil {
+			return e
+		}
+		result, err = merge.ConnectTorrentV1SinglePeer(ctx, endpoint, allowIP, approve,
+			meta, stageDir, subslotDir, conf)
+	} else if mode == "torrent-multi-peer-run" {
+		meta, e := merge.ReadTorrentV1MultiFile(torrentFile)
+		if e != nil {
+			return e
+		}
+		result, err = merge.ConnectTorrentV1MultiPeer(ctx, endpoint, allowIP, approve,
+			meta, stageDir, subslotDir, conf)
+	} else {
+		return merge.ErrInvalid
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("TORRENT_PEER_NETWORK_SESSION piece=%d slot=%d requests=%d bytes=%d remaining=%d subslot_complete=%t stage_ready=%t; peer endpoint explicitly approved; NO SberDisk cloud access\n",
+		piece, slot, result.Requested, result.ReceivedBytes,
+		result.RemainingFragments, result.SubslotComplete, result.StageReady)
+	return nil
+}

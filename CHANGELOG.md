@@ -1137,3 +1137,24 @@
   bounded continuation, corrupted/absent availability and cancellation.
 - No remote TCP dialing, public trackers, torrent swarm, provider
   cloud mutation or production writable FUSE.
+
+## 2026-11-02 — v73 explicitly authorized pinned torrent TCP peer
+
+- Added one-shot `DialAuthorizedTorrentPeer` with explicit approval,
+  literal IP:port destination and an exactly matching IP pin.
+  DNS, CIDR wildcards, mapped/scoped IPv6, unspecified, multicast,
+  broadcast and link-local addresses are rejected before dial.
+- Added `ConnectTorrentV1SinglePeer` and
+  `ConnectTorrentV1MultiPeer`: bounded 64-request/1-MiB session
+  wrapping v72 peer exchange and v70 durable local fragment spool.
+- Verified completed spools use local re-promotion without opening
+  any TCP socket, even when an authorized endpoint was specified.
+- Added `torrent-peer-run` / `torrent-multi-peer-run` CLI modes
+  requiring separate `-approve-peer-network`, exact
+  `-peer-address` and `-peer-allow-ip`. This does not approve
+  SberDisk provider writes or access provider credentials.
+- Race and real CLI tests use only ephemeral 127.0.0.1 TCP,
+  verify v66 SHA256/SHA1 completion, deny unapproved peer targets,
+  and ensure no unnecessary network for already completed pieces.
+- No tracker/DHT, public swarm tests, provider cloud writes or
+  production FUSE RW.

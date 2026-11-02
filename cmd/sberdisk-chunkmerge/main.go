@@ -47,7 +47,7 @@ func (f credentials) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func run() error {
-	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | torrent-stage-put | torrent-multi-stage-put | torrent-proof-create | torrent-proof-verify | torrent-multi-proof-create | torrent-multi-proof-verify | torrent-piece-plan | torrent-multi-piece-plan | torrent-peer-plan | torrent-multi-peer-plan | torrent-subslot-init | torrent-subslot-put | torrent-subslot-promote | torrent-subslot-status | torrent-multi-subslot-init | torrent-multi-subslot-put | torrent-multi-subslot-promote | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
+	mode := flag.String("mode", "plan", "torrent-info | torrent-verify | torrent-verify-stage | torrent-multi-info | torrent-multi-verify | torrent-stage-put | torrent-multi-stage-put | torrent-proof-create | torrent-proof-verify | torrent-multi-proof-create | torrent-multi-proof-verify | torrent-piece-plan | torrent-multi-piece-plan | torrent-peer-plan | torrent-multi-peer-plan | torrent-subslot-init | torrent-subslot-put | torrent-subslot-promote | torrent-subslot-status | torrent-multi-subslot-init | torrent-multi-subslot-put | torrent-multi-subslot-promote | torrent-peer-run | torrent-multi-peer-run | init | ingest | plan | stage-init | stage-append | stage-status | stage-register | sparse-init | sparse-put | sparse-status | sparse-register | sparse-upload | sparse-reconcile | sparse-review | sparse-prune-plan | sparse-prune | pipeline-status | compact | final | recover-committed | reconcile")
 	manifestPath := flag.String("manifest", "", "path to private local metadata manifest")
 	root := flag.String("sandbox-root", "", "existing unique sandbox root")
 	token := flag.String("token-file", "", "private 0600 token file for mutations")
@@ -84,7 +84,15 @@ func run() error {
 	peerRequestLimit := flag.Int("peer-request-limit", 32, "maximum queued peer requests, 1..1024")
 	subslotDir := flag.String("subslot-dir", "", "pre-existing private Linux fragment spool dir, outside quota root")
 	peerBegin := flag.Int64("peer-begin", -1, "relative-to-piece byte offset of peer response fragment")
+	peerAddress := flag.String("peer-address", "", "explicit BitTorrent peer literal IP:port (no DNS)")
+	peerAllowIP := flag.String("peer-allow-ip", "", "exact authorized IP address for a single outbound peer session")
+	approvePeerNetwork := flag.Bool("approve-peer-network", false, "explicit one-shot approval for BitTorrent peer TCP dial; independent of SberDisk cloud approval")
 	flag.Parse()
+	if *mode == "torrent-peer-run" || *mode == "torrent-multi-peer-run" {
+		return runTorrentPeerNetworkCLI(*mode, *torrentFile, *stageDir, *subslotDir,
+			*torrentPieceIndex, *sparseIndex, *peerRequestBytes, *peerRequestLimit,
+			*peerAddress, *peerAllowIP, *approvePeerNetwork)
+	}
 	if *mode == "torrent-subslot-init" || *mode == "torrent-subslot-put" ||
 		*mode == "torrent-subslot-promote" || *mode == "torrent-subslot-status" ||
 		*mode == "torrent-multi-subslot-init" || *mode == "torrent-multi-subslot-put" ||
@@ -603,7 +611,7 @@ func run() error {
 		return nil
 	case "compact", "final":
 	default:
-		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, torrent-stage-put, torrent-multi-stage-put, torrent-proof-create, torrent-proof-verify, torrent-multi-proof-create, torrent-multi-proof-verify, torrent-piece-plan, torrent-multi-piece-plan, torrent-peer-plan, torrent-multi-peer-plan, torrent-subslot-init, torrent-subslot-put, torrent-subslot-promote, torrent-subslot-status, torrent-multi-subslot-init, torrent-multi-subslot-put, torrent-multi-subslot-promote, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
+		return errors.New("mode must be torrent-info, torrent-verify, torrent-verify-stage, torrent-multi-info, torrent-multi-verify, torrent-stage-put, torrent-multi-stage-put, torrent-proof-create, torrent-proof-verify, torrent-multi-proof-create, torrent-multi-proof-verify, torrent-piece-plan, torrent-multi-piece-plan, torrent-peer-plan, torrent-multi-peer-plan, torrent-subslot-init, torrent-subslot-put, torrent-subslot-promote, torrent-subslot-status, torrent-multi-subslot-init, torrent-multi-subslot-put, torrent-multi-subslot-promote, torrent-peer-run, torrent-multi-peer-run, init, ingest, plan, stage-init, stage-append, stage-status, stage-register, sparse-init, sparse-put, sparse-status, sparse-register, sparse-upload, sparse-reconcile, sparse-review, sparse-prune-plan, sparse-prune, quota-init, quota-status, pipeline-status, compact, final, recover-committed or reconcile")
 	}
 	if !*approve || *token == "" || *root == "" || *journal == "" {
 		return errors.New("cloud mutation requires explicit -approve-cloud-writes, -sandbox-root, -token-file and -journal-dir")
