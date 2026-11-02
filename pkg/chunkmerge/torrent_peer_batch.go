@@ -17,11 +17,13 @@ type TorrentPinnedBatchConfig struct {
 	LocalPeerID     [20]byte
 }
 type TorrentPinnedBatchProgress struct {
-	Sessions       int
-	NetworkBytes   int64
-	SlotsCompleted int
-	SlotsRemaining int
-	Ready          bool
+	Sessions          int
+	NetworkBytes      int64
+	WireReceivedBytes int64
+	WireWrittenBytes  int64
+	SlotsCompleted    int
+	SlotsRemaining    int
+	Ready             bool
 }
 
 func validateTorrentPinnedBatch(ctx context.Context, root, stageDir, endpoint, allowIP string,
@@ -196,9 +198,8 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 				break
 			}
 			response, err := connect(ctx, dir, slot, requests)
-			if err != nil {
-				return report, fmt.Errorf("batch slot %d peer session: %w", slot, err)
-			}
+			report.WireReceivedBytes += response.WireReceivedBytes
+			report.WireWrittenBytes += response.WireWrittenBytes
 			if response.NetworkBytesExceeded(remainingBudget) {
 				return report, ErrCorrupt
 			}
@@ -206,6 +207,11 @@ func runTorrentPinnedBatch(ctx context.Context, endpoint, allowIP, stageDir, spo
 				report.Sessions++
 			}
 			report.NetworkBytes += response.ReceivedBytes
+			if err != nil {
+				// Even an interrupted peer session may have transferred
+				// valid, durably recorded fragments before failure.
+				return report, fmt.Errorf("batch slot %d peer session: %w", slot, err)
+			}
 			if response.SubslotComplete {
 				report.SlotsCompleted++
 				break

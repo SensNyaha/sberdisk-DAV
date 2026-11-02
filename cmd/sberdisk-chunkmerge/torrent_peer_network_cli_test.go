@@ -146,7 +146,9 @@ func TestV73CLIPinnedLocalTCPPeerAndApproval(t *testing.T) {
 			authorized := exec.Command(bin, append(args, "-approve-peer-network")...)
 			out, err := authorized.CombinedOutput()
 			if err != nil || !strings.Contains(string(out), "stage_ready=true") ||
-				!strings.Contains(string(out), "bytes=16384") {
+				!strings.Contains(string(out), "bytes=16384") ||
+				!strings.Contains(string(out), "wire_rx_bytes=16515") ||
+				!strings.Contains(string(out), "wire_tx_bytes=141") {
 				t.Fatalf("CLI authorized localhost peer failed: %v %s", err, out)
 			}
 			if err := <-peerErrors; err != nil {

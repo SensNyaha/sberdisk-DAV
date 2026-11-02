@@ -58,8 +58,9 @@ func runTorrentPeerNetworkCLI(mode, torrentFile, stageDir, subslotDir string,
 	if err != nil {
 		return err
 	}
-	fmt.Printf("TORRENT_PEER_NETWORK_SESSION piece=%d slot=%d requests=%d bytes=%d remaining=%d subslot_complete=%t stage_ready=%t; peer endpoint explicitly approved; NO SberDisk cloud access\n",
+	fmt.Printf("TORRENT_PEER_NETWORK_SESSION piece=%d slot=%d requests=%d bytes=%d wire_rx_bytes=%d wire_tx_bytes=%d remaining=%d subslot_complete=%t stage_ready=%t; peer endpoint explicitly approved; NO SberDisk cloud access\n",
 		piece, slot, result.Requested, result.ReceivedBytes,
+		result.WireReceivedBytes, result.WireWrittenBytes,
 		result.RemainingFragments, result.SubslotComplete, result.StageReady)
 	return nil
 }

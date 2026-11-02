@@ -132,6 +132,8 @@ func TestV74CLIBudgetAndRestart(t *testing.T) {
 				out, err := exec.Command(bin, append(args, "-approve-peer-network")...).CombinedOutput()
 				if err != nil || !strings.Contains(string(out), "network_bytes=8192") ||
 					!strings.Contains(string(out), "sessions=2") ||
+					!strings.Contains(string(out), "wire_rx_bytes=8376") ||
+					!strings.Contains(string(out), "wire_tx_bytes=180") ||
 					!strings.Contains(string(out), "slots_completed=2") {
 					t.Fatalf("batch #%d failed %v %s", i, err, out)
 				}

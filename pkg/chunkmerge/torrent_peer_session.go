@@ -23,6 +23,8 @@ type TorrentPeerSessionResult struct {
 	RemotePeerID       [20]byte
 	Requested          int
 	ReceivedBytes      int64
+	WireReceivedBytes  int64
+	WireWrittenBytes   int64
 	RemainingFragments int
 	SubslotComplete    bool
 	StageReady         bool
@@ -174,8 +176,7 @@ func runTorrentV1PeerSession(ctx context.Context, conn net.Conn, ref torrentRece
 	stageDir, subslotDir string, conf TorrentPeerSessionConfig, pieceCount int,
 	promote func(context.Context) (TorrentSubslotProgress, error),
 	ingest func(context.Context, TorrentPeerRequest, []byte) (TorrentSubslotProgress, error),
-	infohash string) (TorrentPeerSessionResult, error) {
-	var result TorrentPeerSessionResult
+	infohash string) (result TorrentPeerSessionResult, retErr error) {
 	if err := validateTorrentPeerSessionConfig(conf); err != nil {
 		return result, err
 	}
@@ -199,6 +200,13 @@ func runTorrentV1PeerSession(ctx context.Context, conn net.Conn, ref torrentRece
 	if conn == nil {
 		return result, ErrInvalid
 	}
+	// Record ALL bytes crossing the supplied connection during this
+	// session, including control/wire bytes even on a failed read.
+	meter := &torrentTrafficConn{Conn: conn}
+	conn = meter
+	defer func() {
+		result.WireReceivedBytes, result.WireWrittenBytes = meter.totals()
+	}()
 	// Caller supplies an authorized, already connected socket.
 	if err := WriteTorrentV1PeerHandshake(ctx, conn, infohash, conf.LocalPeerID); err != nil {
 		return result, err

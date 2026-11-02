@@ -56,7 +56,9 @@ func runTorrentPeerBatchCLI(mode, torrentFile, stageDir, spoolRoot string,
 	if err != nil {
 		return err
 	}
-	fmt.Printf("TORRENT_PEER_BATCH piece=%d sessions=%d network_bytes=%d slots_completed=%d slots_remaining=%d ready=%t; approved pinned peer; no cloud access\n",
-		piece, report.Sessions, report.NetworkBytes, report.SlotsCompleted, report.SlotsRemaining, report.Ready)
+	fmt.Printf("TORRENT_PEER_BATCH piece=%d sessions=%d network_bytes=%d wire_rx_bytes=%d wire_tx_bytes=%d slots_completed=%d slots_remaining=%d ready=%t; approved pinned peer; no cloud access\n",
+		piece, report.Sessions, report.NetworkBytes,
+		report.WireReceivedBytes, report.WireWrittenBytes,
+		report.SlotsCompleted, report.SlotsRemaining, report.Ready)
 	return nil
 }

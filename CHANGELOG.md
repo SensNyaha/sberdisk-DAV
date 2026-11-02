@@ -1257,3 +1257,23 @@
   multi-file boundaries, cancellation and real CLI invocations.
 - No public torrent peers, SberDisk cloud writes, or production
   writable FUSE.
+
+## 2026-11-02 — v79 observed BitTorrent peer socket byte accounting
+
+- Added private atomic byte-accounting `net.Conn` adapter for
+  handshake, peer control, request and response frames.
+- `TorrentPeerSessionResult` reports actual socket RX/TX bytes
+  separately from accepted useful piece payload bytes; a
+  failed session retains its measured traffic in the result.
+- `TorrentPinnedBatchProgress` now aggregates socket traffic
+  across peer connections, including partial successful
+  fragment reception before a peer error.
+- Existing peer run and batch CLI outputs include
+  `wire_rx_bytes` and `wire_tx_bytes`, without exposing
+  credentials, private peer IDs or cloud URLs.
+- Offline race tests cover exact handshake/framing totals,
+  bad-infohash rejection, 4-connection batch aggregation,
+  network-free promotion, and interrupted peer sessions.
+- The counters are socket-level observability, NOT an ISP
+  traffic quota and NOT full IP/TCP retransmission accounting.
+- No live SberDisk, public torrent peer or production FUSE RW.
