@@ -1430,3 +1430,21 @@
   asymmetric RX/TX allowances; real single/multi-file CLI
   tests verify partial success and correct remaining slots.
 - No cloud writes, peer discovery or production FUSE RW.
+
+## 2026-11-02 — v88 local direct peer RX/TX budget preview
+
+- Added offline `PreviewTorrentV1SingleDirect` and
+  `PreviewTorrentV1MultiDirect` APIs to calculate v87's
+  ordered missing-fragment request prefix under independently
+  configured socket RX and TX allowances.
+- Added `torrent-peer-preview` and
+  `torrent-multi-peer-preview` CLI commands, requiring
+  private torrent/stage/spool inputs but no authorized
+  peer address or TCP permission.
+- Reports pending fragments, admitted requests/useful bytes,
+  remaining fragments, minimum wire RX/TX costs and
+  offline-only spool promotion eligibility.
+- Tests verify zero/one/two fragment budgets, partially
+  persisted spools, multi-file pieces, invalid limits and
+  CLI subprocess behavior without network or cloud writes.
+- No real SberDisk cloud traffic or production FUSE RW.
