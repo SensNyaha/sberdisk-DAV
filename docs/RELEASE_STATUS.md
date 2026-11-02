@@ -566,3 +566,17 @@ inspected; separate RO FUSE listing showed no destination
 copy, but may be cached. Metadata GET now has one bounded
 timeout retry, with URL privacy preserved and no write
 retries. Full details: `docs/RW_V47_READONLY_TIMEOUT_AND_A4_ACCEPTANCE.md`.
+
+### 2026-11-02 — v48 full isolated real-cloud rclone plugin RW PASS
+
+The a5 run printed `V43_LIVE_RCLONE_PLUGIN_RW_CYCLE_PASS`
+and `V43_MANUAL_ISOLATED_LIVE_PROVIDER_PLUGIN_RW_PASS`.
+Actual cloud mkdir, 256 KiB upload, byte-verified readback,
+rename, copy, move and delete all succeeded. Separate SDK
+smoke also completed its own upload/SHA-256/delete.
+The a5 journal and cache are empty, the sandbox root is empty
+according to the production read-only mount, and production
+FUSE remains `ro`. This confirms isolated small-file RW;
+larger uploads, direct FUSE RW, resumability and general POSIX
+semantics are not yet verified.
+Report: `docs/RW_V48_LIVE_RCLONE_RW_FULL_PASS.md`.

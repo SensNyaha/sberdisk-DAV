@@ -715,3 +715,15 @@
   RO FUSE showed renamed source only; a4 root is nonempty
   and must not be automatically resumed.
 - Offline race, vet, and timeout/privacy tests pass.
+
+## 2026-11-02 — v48 full live experimental rclone RW acceptance PASS
+
+- Operator a5 run against a fresh unique SberDisk sandbox
+  completed SDK create/upload/SHA-256/delete and the native
+  rclone plugin's complete create/rename/copy/move/delete cycle.
+- Random 256 KiB fixture was independently downloaded and
+  byte-compared after upload, rename, copy and move.
+- Read-only post-run inspection: sandbox root exists but empty;
+  both retained a5 journal and cache volumes contain no files.
+- Production FUSE remains `ro`. No general-purpose production
+  RW readiness is implied. See `docs/RW_V48_LIVE_RCLONE_RW_FULL_PASS.md`.
