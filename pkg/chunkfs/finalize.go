@@ -118,16 +118,39 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		return ErrCorrupt
 	}
 	intent := FinalRecord{Key: key, Size: size, SHA256: expectedSHA}
+	prefetchCtx, prefetchCancel := context.WithCancel(ctx)
+	defer prefetchCancel()
+	source = v.snapshotStreamLocked(prefetchCtx)
+	// Prime a fixed 8-MiB window from immutable cloud chunks BEFORE
+	// persisting a new final upload intent and starting multipart POST.
+	// The previous v104 live provider test returned HTTP 502 when the
+	// POST body stalled behind sequential GETs. This prefetch never holds
+	// a whole large torrent in memory, and does not retry uncertain POST.
+	prefetched, prefetchErr := NewPrefetchedReader(prefetchCtx, source, size, FinalPrefetchBytes)
+	if prefetchErr != nil {
+		source.Close()
+		return prefetchErr
+	}
+	if prefetchErr = prefetched.Warm(ctx); prefetchErr != nil {
+		prefetchCancel()
+		prefetched.Close()
+		return prefetchErr
+	}
+	// Only after a complete initial window is available is it safe
+	// to create the durable final intent. From this point onward any
+	// failed upload remains quarantined and cannot be blindly retried.
 	m := v.m
 	m.Final = &intent
 	if err = v.save(m); err != nil {
+		prefetchCancel()
+		prefetched.Close()
 		return err
 	}
-	source = v.snapshotStreamLocked(ctx)
 	uploadHash := sha256.New()
-	reader := io.TeeReader(source, uploadHash)
+	reader := io.TeeReader(prefetched, uploadHash)
 	err = v.finalStore.PutStreamOnce(ctx, key, size, reader)
-	source.Close()
+	prefetchCancel()
+	prefetched.Close()
 	if err != nil {
 		return fmt.Errorf("%w: final upload uncertain: %v", ErrPending, err)
 	}

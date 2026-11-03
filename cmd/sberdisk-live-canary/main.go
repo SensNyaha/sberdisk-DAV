@@ -105,6 +105,7 @@ func checksum(id string) string {
 func chunkKey(id string, i int) string { return fmt.Sprintf("chunkfs/%s/part-%02d.bin", id, i) }
 func finalKey(id string) string        { return "final/" + id + "/ordinary.bin" }
 func directProbeKey(id string) string  { return "final/" + id + "/ordinary-buffered-probe.bin" }
+func prefetchKey(id string) string     { return "final/" + id + "/ordinary-prefetch-v105.bin" }
 func privateState(state string, create bool) error {
 	if state == "" || !filepath.IsAbs(state) {
 		return errors.New("state must be absolute")
@@ -212,7 +213,7 @@ func doProbeDirect(ctx context.Context, s *chunkfs.SberDiskAdapter, id string) e
 	fmt.Println("V104_LIVE_BUFFERED_FINAL_PROBE_VERIFIED")
 	return nil
 }
-func cloudStream(ctx context.Context, s *chunkfs.SberDiskAdapter, id string) io.Reader {
+func cloudStream(ctx context.Context, s *chunkfs.SberDiskAdapter, id string) *io.PipeReader {
 	r, w := io.Pipe()
 	go func() {
 		for i := 0; i < blockCount; i++ {
@@ -235,7 +236,7 @@ func cloudStream(ctx context.Context, s *chunkfs.SberDiskAdapter, id string) io.
 	}()
 	return r
 }
-func doWrite(ctx context.Context, s *chunkfs.SberDiskAdapter, w *sdk.SandboxWriter, state, root, id string) error {
+func doWriteChunks(ctx context.Context, s *chunkfs.SberDiskAdapter, w *sdk.SandboxWriter, state, root, id string) error {
 	receipt := canaryReceipt{Version: 1, Root: root, ID: id, Bytes: finalSize, SHA256: checksum(id)}
 	// O_EXCL receipt BEFORE the first possible cloud POST. Reusing this ID
 	// after any failure is forbidden, including a lost upload response.
@@ -263,6 +264,14 @@ func doWrite(ctx context.Context, s *chunkfs.SberDiskAdapter, w *sdk.SandboxWrit
 		}
 		fmt.Printf("LIVE_CHUNK_VERIFIED index=%d bytes=%d\n", i, len(p))
 	}
+	fmt.Println("V105_LIVE_SOURCE_CHUNKS_COMPLETE")
+	return nil
+}
+func doWrite(ctx context.Context, s *chunkfs.SberDiskAdapter, w *sdk.SandboxWriter, state, root, id string) error {
+	if err := doWriteChunks(ctx, s, w, state, root, id); err != nil {
+		return err
+	}
+	receipt := canaryReceipt{SHA256: checksum(id)}
 	fmt.Println("LIVE_FINAL_STREAM_UPLOAD_STARTED")
 	if err := s.PutStreamOnce(ctx, finalKey(id), finalSize, cloudStream(ctx, s, id)); err != nil {
 		return err
@@ -432,11 +441,11 @@ func inspectTrash(ctx context.Context, c *sdk.Client, id, style string) error {
 		len(list.Data), list.Meta.Total, matches)
 	return nil
 }
-func doCleanup(ctx context.Context, s *chunkfs.SberDiskAdapter, state, id string) error {
+func doCleanup(ctx context.Context, s *chunkfs.SberDiskAdapter, state, id, verifiedFinalKey string) error {
 	// Original stream-upload name remains in quarantine after HTTP 502.
 	// Select ONLY an independently verified alternate ordinary final
 	// object, never infer publication from an accepted upload session.
-	finalName := directProbeKey(id)
+	finalName := verifiedFinalKey
 	if _, err := verifyKey(ctx, s, id, finalName); err != nil {
 		return err
 	}
@@ -499,7 +508,7 @@ func classify(err error) string {
 	return "operation_failed_inspect_private_journal"
 }
 func run() error {
-	action := flag.String("action", "preflight", "preflight,write,inspect,resume,probe-direct,trash-inspect,trash-audit,trash-purge,verify,cleanup")
+	action := flag.String("action", "preflight", "preflight,write,write-chunks,prefetch-final,verify-prefetch,cleanup-prefetch,inspect,resume,probe-direct,trash-inspect,trash-audit,trash-purge,verify,cleanup")
 	root := flag.String("root", "", "existing dedicated SberDisk test sandbox")
 	id := flag.String("id", "", "unique v104live<random> test marker")
 	trashStyle := flag.String("trash-query", "plain", "read-only virtual Trash query style: plain/bracket/index")
@@ -513,23 +522,23 @@ func run() error {
 		path.Clean(*root) != *root || path.Dir(*root) != "/" || *token == "" || !filepath.IsAbs(*token) {
 		return errors.New("invalid canary input")
 	}
-	if *action != "preflight" && *action != "write" && *action != "inspect" && *action != "resume" && *action != "probe-direct" && *action != "trash-inspect" && *action != "trash-audit" && *action != "trash-purge" && *action != "verify" && *action != "cleanup" {
+	if *action != "preflight" && *action != "write" && *action != "write-chunks" && *action != "prefetch-final" && *action != "verify-prefetch" && *action != "cleanup-prefetch" && *action != "inspect" && *action != "resume" && *action != "probe-direct" && *action != "trash-inspect" && *action != "trash-audit" && *action != "trash-purge" && *action != "verify" && *action != "cleanup" {
 		return errors.New("unknown action")
 	}
-	if (*action == "write" || *action == "resume" || *action == "probe-direct") && !*approveWrite {
+	if (*action == "write" || *action == "write-chunks" || *action == "prefetch-final" || *action == "resume" || *action == "probe-direct") && !*approveWrite {
 		return errors.New("write permission missing")
 	}
 	if *action == "trash-purge" && !*approvePermanent {
 		return errors.New("explicit permanent trash deletion approval required")
 	}
-	if *action == "cleanup" && !*approveDelete {
+	if (*action == "cleanup" || *action == "cleanup-prefetch") && !*approveDelete {
 		return errors.New("cleanup permission missing")
 	}
 	if *action != "preflight" {
-		if err := privateState(*state, *action == "write"); err != nil {
+		if err := privateState(*state, *action == "write" || *action == "write-chunks"); err != nil {
 			return err
 		}
-		if *action != "write" {
+		if *action != "write" && *action != "write-chunks" {
 			if _, err := loadReceipt(*state, *root, *id); err != nil {
 				return err
 			}
@@ -561,7 +570,7 @@ func run() error {
 		return auditTrashCandidates(ctx, c, *id, *root)
 	}
 	var writer *sdk.SandboxWriter
-	if *action == "write" || *action == "cleanup" || *action == "resume" || *action == "probe-direct" || *action == "trash-purge" {
+	if *action == "write" || *action == "write-chunks" || *action == "prefetch-final" || *action == "cleanup-prefetch" || *action == "cleanup" || *action == "resume" || *action == "probe-direct" || *action == "trash-purge" {
 		writer, err = sdk.NewSandboxWriterWithJournal(c, *root, filepath.Join(*state, "sdk-journal"))
 		if err != nil {
 			return err
@@ -574,6 +583,18 @@ func run() error {
 	switch *action {
 	case "write":
 		err = doWrite(ctx, adapter, writer, *state, *root, *id)
+	case "write-chunks":
+		err = doWriteChunks(ctx, adapter, writer, *state, *root, *id)
+	case "prefetch-final":
+		err = doV105PrefetchFinal(ctx, adapter, *state, *root, *id)
+	case "verify-prefetch":
+		var n int64
+		n, err = verifyKey(ctx, adapter, *id, prefetchKey(*id))
+		if err == nil {
+			fmt.Printf("V105_LIVE_FINAL_READONLY_SHA256_RANGE_PASS bytes=%d\n", n)
+		}
+	case "cleanup-prefetch":
+		err = doCleanup(ctx, adapter, *state, *id, prefetchKey(*id))
 	case "inspect":
 		err = doInspect(ctx, adapter, *id)
 	case "resume":
@@ -587,7 +608,7 @@ func run() error {
 			fmt.Printf("V104_LIVE_INDEPENDENT_FINAL_VERIFY_PASS bytes=%d\n", n)
 		}
 	case "cleanup":
-		err = doCleanup(ctx, adapter, *state, *id)
+		err = doCleanup(ctx, adapter, *state, *id, directProbeKey(*id))
 	case "trash-purge":
 		err = purgeExactTrashedTestChunks(ctx, c, writer, adapter, *state, *root, *id)
 	}

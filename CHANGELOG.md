@@ -1598,3 +1598,11 @@
 - Public frontend JS showed TrashPage uses GET /files with `filesGroups[]=Trash`. API read-only trash inventory worked (40 items). Do not infer original ownership from flattened names. Real permanent-delete call was blocked by safety systems and NOT executed or retried.
 - Added SDK durable pre-soft-delete receipts of original cloud IDs/sizes, sandbox-bound exact-ID eligibility checks and quarantine-preserving selective trash purge API; full offline tests exercise its exact-name/ID/size/permission/one-shot constraints. Legacy v104 deleted chunks lack original-ID receipts and are ineligible for automatic permanent purge.
 - See docs/RW_V104_REAL_PROVIDER_WRITE_AND_TRASH_AUDIT.md. Real streaming finalization, trash quota reclamation and Linux FUSE-on-provider remain to be verified.
+
+## 2026-11-03 — v105 bounded cloud chunk prefetch before streamed final publication
+
+- Added `pkg/chunkfs/prefetch.go`: a fixed 8-MiB queued source window plus one 256-KiB in-flight packet. Memory stays bounded for large final objects; Warm validates the initial window BEFORE any final multipart POST or final-intent journal write.
+- Integrated prefetch into production `Volume.Finalize` following trusted full-source SHA-256 verification. A child context allows aborting cloud GET workers when final upload fails; unknown final POST responses remain quarantined, never silently retried.
+- Added five -race-ready tests: bounded window, exact long stream, truncated source failure, cancellation, delayed cloud GET multipart first-byte admission, and failure during warm leaves no final intent or POST. Simulated slow-provider first-byte deadline passed with ~11 microsecond first Read after prefetch.
+- Added SDK-only canary actions `write-chunks`, `prefetch-final`, `verify-prefetch` and `cleanup-prefetch` for separate names in an isolated real provider sandbox.
+- Actual SberDisk: 8 immutable 128-KiB v105 canary source chunks uploaded and independently read back (1 MiB total), and account used bytes increased by exactly 1 MiB. The subsequent v105 final POST was BLOCKED before execution by tool security; not retried, not published, not cleaned up. v104 ambiguous final upload marker remains untouched. See docs/RW_V105_BOUNDED_PREFETCH_AND_LIVE_GATE.md.
