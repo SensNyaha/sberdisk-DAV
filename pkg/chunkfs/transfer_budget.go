@@ -217,6 +217,27 @@ type finalSizeReader interface {
 	FinalSize(context.Context, string) (int64, error)
 }
 
+// FinalSize is an explicit network metadata operation. Preserve the
+// durable live request-count guard even when the SDK is nested inside
+// the v110 namespace-wide network admission wrapper.
+func (b *TransferBudget) FinalSize(ctx context.Context, key string) (int64, error) {
+	siz, ok := b.underlying.(finalSizeReader)
+	if !ok {
+		return 0, ErrInvalid
+	}
+	if err := b.reserve(ctx, 0); err != nil {
+		return 0, err
+	}
+	size, err := siz.FinalSize(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	if size < 0 || size > b.maxFinal {
+		return 0, ErrBudget
+	}
+	return size, nil
+}
+
 func (b *TransferBudget) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
 	f, ok := b.underlying.(FinalStore)
 	if !ok {

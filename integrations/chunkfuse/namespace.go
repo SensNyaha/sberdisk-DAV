@@ -51,6 +51,7 @@ type namespace struct {
 	dir            string
 	store          chunkfs.Store
 	readCache      *chunkfs.ReadCache
+	networkBudget  *chunkfs.NetworkBudget
 	spoolBudget    *chunkfs.SpoolBudget
 	finalRAMBudget *chunkfs.FinalRAMBudget
 	blocks         int64
@@ -210,7 +211,26 @@ func identity(s chunkfs.Store) (string, string, error) {
 		return "", "", errNSInvalid
 	}
 }
-func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64) (*namespace, error) {
+
+// networkPolicy applies to every backend operation of one locked FUSE
+// namespace. A zero-value policy is not implicitly unlimited.
+type networkPolicy struct {
+	MaxRequests    int
+	BytesPerSecond int64
+}
+
+func defaultNetworkPolicy() networkPolicy {
+	return networkPolicy{MaxRequests: chunkfs.DefaultNetworkConcurrentRequests,
+		BytesPerSecond: chunkfs.DefaultNetworkBytesPerSecond}
+}
+func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, opts ...networkPolicy) (*namespace, error) {
+	if len(opts) > 1 {
+		return nil, errNSInvalid
+	}
+	policy := defaultNetworkPolicy()
+	if len(opts) == 1 {
+		policy = opts[0]
+	}
 	if dir == "" || store == nil || block < 4096 || budget < block || totalBudget < block || maxLogical < 0 {
 		return nil, errNSInvalid
 	}
@@ -231,9 +251,23 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, bErr
 	}
-	// One bounded immutable-block cache per mount, shared across every file.
-	// The identity is bound to the original storage before decoration.
-	cache, cacheErr := chunkfs.NewReadCache(store, 16<<20)
+	// One process-local network admission controller per locked FUSE
+	// namespace. It sits BELOW the shared read cache so cache hits are
+	// local, while all backend GET/PUT/Final/GC traffic is admitted.
+	// Offline test stores use the same constraints to prove behaviour.
+	networkBudget, netErr := chunkfs.NewNetworkBudget(policy.MaxRequests, policy.BytesPerSecond)
+	if netErr != nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		_ = lock.Close()
+		return nil, netErr
+	}
+	metered, netErr := chunkfs.NewNetworkStore(store, networkBudget, block)
+	if netErr != nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		_ = lock.Close()
+		return nil, netErr
+	}
+	cache, cacheErr := chunkfs.NewReadCache(metered, 16<<20)
 	if cacheErr != nil {
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 		_ = lock.Close()
@@ -258,7 +292,7 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, e
 	}
-	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
 	n.minFreeBytes = minFree
 	content, err := os.ReadFile(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {

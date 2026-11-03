@@ -1645,3 +1645,13 @@
 - New -race tests: 25 simultaneous reservations with two admissible, 16 provider GETs with 3 permitted, cancellation, late error release and one-post guarantee, and two independent namespace files demonstrating safe rejection/retry with a shared RAM cap.
 - Existing SDK HTTPS loopback 34-MiB final/GC and full FUSE/Transmission regressions passed. Reproducible 2-vCPU/2-GiB network-disabled acceptance observed peak 1,169,342,464 bytes. See docs/RW_V109_SHARED_FINAL_RAM_GET_BUDGET.md.
 - Real SberDisk not mutated in v109; prior blocked provider final POST and unresolved cloud session were not retried.
+
+## 2026-11-03 — v110 mount-wide backend concurrency and bandwidth admission
+
+- Added shared, cancellable `NetworkBudget` and `NetworkStore`: all file volumes in one FUSE namespace share at most eight concurrent logical backend operations and 16 MiB/s of paced application payload by default. Capped token bucket uses 64-KiB chunks; actual HTTP/TLS network bytes and internal SDK subrequests are NOT precisely metered.
+- Covers new immutable chunk GET/PUT, whole normal-file multipart uploads, full-file verification streams, range reads, metadata FinalSize, existence and GC deletion; read stream permits are held through Close and returned once. No provider POST retry behavior was changed.
+- Cache sits above the network wrapper, so warm immutable chunk reads do not consume extra network admission. Transfers remain subject to the pre-existing durable per-account live payload ledger and upload-session quarantine.
+- Added CLI `-network-max-requests` (1..64) and `-network-rate-mibps` (1..1024), mount/unmount policy diagnostics and fail-closed validation. TransferBudget.FinalSize now records a zero-byte metadata operation.
+- Offline -race tests cover global mixed GET+GC permits, streaming final Close, aggregate pacing of two concurrent uploads, cancellation before provider POST, final upload/Range/size routing and invalid config.
+- Production SDK HTTPS-loopback persistent namespace end-to-end passed: 5 uploads, 4 deletes, byte-exact final, fresh and cached FUSE reads, one ordinary final and no extra cloud chunks. Full SDK/FUSE/stock Transmission crash regression passed.
+- Isolated 2 vCPU/2 GiB network-off container passed v110 and existing v108 34-MiB SDK acceptance; peak cgroup memory 1,119,711,232 bytes. Real SberDisk untouched in v110. See docs/RW_V110_MOUNT_NETWORK_ADMISSION.md.

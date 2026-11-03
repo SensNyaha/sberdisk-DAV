@@ -237,14 +237,14 @@ func runMulti(mountpoint, state, cloud string, block, budget, totalBudget int64)
 
 // runMultiWithStore uses an explicit prevalidated Store. Selecting a
 // production-capable Store requires the CLI's independent safety gates.
-func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64) error {
+func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(state, "manifest.json")); err == nil {
 		return fmt.Errorf("legacy single-file volume cannot be used as multi-file tree")
 	}
-	ns, err := openNamespaceWithConfig(state, store, block, budget, totalBudget, maxLogical)
+	ns, err := openNamespaceWithConfig(state, store, block, budget, totalBudget, maxLogical, network...)
 	if err != nil {
 		return err
 	}
@@ -264,7 +264,17 @@ func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, bud
 	} else {
 		log.Printf("CHUNKFS_V91_OFFLINE_TREE_MOUNT_READY %s", mountpoint)
 	}
+	if ns.networkBudget != nil {
+		st := ns.networkBudget.Stats()
+		log.Printf("CHUNKFS_NETWORK_ADMISSION_ACTIVE max_requests=%d payload_mibps=%.2f",
+			st.Limit, float64(st.RateBytesPerSecond)/float64(1<<20))
+	}
 	server.Wait()
+	if ns.networkBudget != nil {
+		st := ns.networkBudget.Stats()
+		log.Printf("CHUNKFS_NETWORK_ADMISSION_STATS active=%d peak=%d admitted_application_bytes=%d rate_bytes_per_second=%d",
+			st.Active, st.Peak, st.ApplicationBytes, st.RateBytesPerSecond)
+	}
 	if ns.readCache != nil {
 		st := ns.readCache.Stats()
 		log.Printf("CHUNKFS_READ_CACHE_STATS hits=%d misses=%d evictions=%d entries=%d bytes=%d capacity=%d",

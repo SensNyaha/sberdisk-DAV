@@ -147,6 +147,8 @@ func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 func main() {
 	var mountpoint, state, offlineCloud string
 	var blockBytes, stageBytes, totalStageBytes, expectedSize, liveMaxBytes, liveTransferBytes int64
+	var networkRateMiBps int64
+	var networkMaxRequests int
 	var action, logicalFile, expectedHash, backend, sandboxRoot, tokenFile, sdkJournal, canaryID string
 	var canarySize int64
 	flag.StringVar(&canaryID, "canary-id", "", "unique v101<lowercase-alphanumeric> isolated test identifier")
@@ -174,7 +176,13 @@ func main() {
 	flag.Int64Var(&blockBytes, "block-bytes", 256<<10, "immutable block size")
 	flag.Int64Var(&stageBytes, "stage-max-bytes", 1<<20, "max per-file staged dirty payload bytes")
 	flag.Int64Var(&totalStageBytes, "total-stage-max-bytes", 64<<20, "max total staged payload across all files")
+	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
+	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
+	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
+		log.Fatal("network admission parameters out of allowed bounds")
+	}
+	network := networkPolicy{MaxRequests: networkMaxRequests, BytesPerSecond: networkRateMiBps << 20}
 	if state == "" {
 		log.Fatal("-state is required")
 	}
@@ -216,12 +224,12 @@ func main() {
 			return
 		}
 		if action != "mount" {
-			if err := runStoreAction(action, state, metered, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete); err != nil {
+			if err := runStoreAction(action, state, metered, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete, network); err != nil {
 				log.Fatal(err)
 			}
 			return
 		}
-		if err := runMultiWithStore(mountpoint, state, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes); err != nil {
+		if err := runMultiWithStore(mountpoint, state, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
 			log.Fatal(err)
 		}
 		stats := metered.Stats()
@@ -238,7 +246,7 @@ func main() {
 		if !multi {
 			log.Fatal("offline finalization actions require -multi")
 		}
-		if err := runOfflineAction(action, state, offlineCloud, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, confirmComplete, approveDelete); err != nil {
+		if err := runOfflineAction(action, state, offlineCloud, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, confirmComplete, approveDelete, network); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -247,7 +255,7 @@ func main() {
 		log.Fatal("-mountpoint is required for mount")
 	}
 	if multi {
-		if err := runMulti(mountpoint, state, offlineCloud, blockBytes, stageBytes, totalStageBytes); err != nil {
+		if err := runMultiWithStore(mountpoint, state, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
 			log.Fatal(err)
 		}
 		return

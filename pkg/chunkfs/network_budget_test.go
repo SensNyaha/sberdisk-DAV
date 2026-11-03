@@ -1,0 +1,268 @@
+package chunkfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"sync"
+	"testing"
+	"time"
+)
+
+type v110NetworkMock struct {
+	mu          sync.Mutex
+	chunkCalls  int
+	uploadCalls int
+	deleteCalls int
+	getWait     chan struct{}
+	started     chan struct{}
+}
+
+func (s *v110NetworkMock) PutOnce(context.Context, string, []byte) error {
+	s.mu.Lock()
+	s.chunkCalls++
+	s.mu.Unlock()
+	return nil
+}
+func (s *v110NetworkMock) Get(ctx context.Context, _ string) ([]byte, error) {
+	s.mu.Lock()
+	s.chunkCalls++
+	s.mu.Unlock()
+	if s.getWait != nil {
+		select {
+		case s.started <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		select {
+		case <-s.getWait:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return bytes.Repeat([]byte{7}, 4096), nil
+}
+func (s *v110NetworkMock) PutStreamOnce(ctx context.Context, _ string, n int64, r io.Reader) error {
+	s.mu.Lock()
+	s.uploadCalls++
+	s.mu.Unlock()
+	_, err := io.CopyN(io.Discard, r, n)
+	return err
+}
+func (s *v110NetworkMock) OpenFinal(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(bytes.Repeat([]byte{1}, 256<<10))), nil
+}
+func (s *v110NetworkMock) ReadFinalAt(_ context.Context, _ string, p []byte, _ int64) (int, error) {
+	for i := range p {
+		p[i] = 1
+	}
+	return len(p), nil
+}
+func (s *v110NetworkMock) FinalSize(context.Context, string) (int64, error) { return 256 << 10, nil }
+func (s *v110NetworkMock) DeleteChunk(context.Context, string) error {
+	s.mu.Lock()
+	s.deleteCalls++
+	s.mu.Unlock()
+	return nil
+}
+func (s *v110NetworkMock) ChunkExists(context.Context, string) (bool, error) { return true, nil }
+
+func TestV110GlobalRequestPermitsAcrossMixedOperations(t *testing.T) {
+	b, err := NewNetworkBudget(2, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := &v110NetworkMock{getWait: make(chan struct{}), started: make(chan struct{}, 5)}
+	net, err := NewNetworkStore(raw, b, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			defer wg.Done()
+			if _, e := net.Get(ctx, "chunkfs/hold"); e != nil {
+				t.Errorf("initial GET failed: %v", e)
+			}
+		}()
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-raw.started:
+		case <-ctx.Done():
+			t.Fatal("two admitted GETs did not begin")
+		}
+	}
+	short, stop := context.WithTimeout(ctx, 70*time.Millisecond)
+	defer stop()
+	if err := net.DeleteChunk(short, "chunkfs/d"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("GC operation bypassed two busy GET permits: %v", err)
+	}
+	if s := b.Stats(); s.Active != 2 || s.Peak != 2 {
+		t.Fatalf("global request count wrong %+v", s)
+	}
+	close(raw.getWait)
+	wg.Wait()
+	if err := net.DeleteChunk(ctx, "chunkfs/d"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := net.ChunkExists(ctx, "chunkfs/d"); err != nil {
+		t.Fatal(err)
+	}
+	s := b.Stats()
+	if s.Active != 0 || s.Peak != 2 {
+		t.Fatalf("permits leaked %+v", s)
+	}
+	raw.mu.Lock()
+	del := raw.deleteCalls
+	raw.mu.Unlock()
+	if del != 1 {
+		t.Fatalf("blocked delete mutated provider: %d", del)
+	}
+	t.Log("V110_SHARED_NETWORK_PERMITS_COVER_GET_AND_GC_PASS")
+}
+func TestV110FinalStreamHoldsPermitUntilClosed(t *testing.T) {
+	b, err := NewNetworkBudget(1, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := &v110NetworkMock{}
+	net, err := NewNetworkStore(raw, b, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := net.OpenFinal(context.Background(), "final/test/f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 55*time.Millisecond)
+	defer stop()
+	if _, err := net.Get(ctx, "chunkfs/other"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("open final did not hold slot during streaming: %v", err)
+	}
+	buf := make([]byte, 100000)
+	n, err := reader.Read(buf)
+	if err != nil || n != NetworkPaceChunk {
+		t.Fatalf("stream read chunk cap: %d %v", n, err)
+	}
+	if err = reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = reader.Close() // idempotent permit release
+	if _, err = net.Get(context.Background(), "chunkfs/other"); err != nil {
+		t.Fatal(err)
+	}
+	s := b.Stats()
+	if s.Active != 0 || s.Peak != 1 {
+		t.Fatalf("read permit leaked %+v", s)
+	}
+	t.Log("V110_FINAL_DOWNLOAD_STREAM_HOLDS_SINGLE_PERMIT_UNTIL_CLOSE_PASS")
+}
+func TestV110AggregateRateAcrossConcurrentChunkUploads(t *testing.T) {
+	b, err := NewNetworkBudget(3, 512<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := &v110NetworkMock{}
+	net, err := NewNetworkStore(raw, b, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{2}, 128<<10)
+	started := time.Now()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	for i := 0; i < 2; i++ {
+		go func(i int) {
+			defer wg.Done()
+			if err := net.PutOnce(context.Background(), "chunkfs/test", payload); err != nil {
+				t.Errorf("upload %d: %v", i, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	elapsed := time.Since(started)
+	// A shared 512KiB/s token bucket with 64KiB initial burst requires
+	// at least about 375ms to admit two 128KiB payloads together.
+	if elapsed < 300*time.Millisecond {
+		t.Fatalf("aggregate rate gate allowed 256KiB too quickly: %v", elapsed)
+	}
+	st := b.Stats()
+	if st.ApplicationBytes != 256<<10 || st.Active != 0 || st.RateBytesPerSecond != 512<<10 {
+		t.Fatalf("unexpected accounting: %+v", st)
+	}
+	t.Logf("V110_SHARED_APPLICATION_BANDWIDTH_256KIB_PASS elapsed=%s", elapsed)
+}
+func TestV110CancelledRateWaitNeverCallsProvider(t *testing.T) {
+	b, err := NewNetworkBudget(1, 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := &v110NetworkMock{}
+	net, err := NewNetworkStore(raw, b, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Millisecond)
+	defer cancel()
+	err = net.PutOnce(ctx, "chunkfs/test", bytes.Repeat([]byte{1}, 512<<10))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("rate wait ignored cancellation: %v", err)
+	}
+	raw.mu.Lock()
+	count := raw.chunkCalls
+	raw.mu.Unlock()
+	if count != 0 {
+		t.Fatal("provider mutated despite rate cancellation")
+	}
+	if b.Stats().Active != 0 {
+		t.Fatal("cancelled rate waiter held request permit")
+	}
+	t.Log("V110_RATE_ADMISSION_CANCELLED_BEFORE_REMOTE_POST_PASS")
+}
+func TestV110NetworkStoreFinalAndRangePacing(t *testing.T) {
+	b, err := NewNetworkBudget(2, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := &v110NetworkMock{}
+	net, err := NewNetworkStore(raw, b, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := net.FinalSize(context.Background(), "final/test/f"); err != nil || n != 256<<10 {
+		t.Fatalf("stat: %d %v", n, err)
+	}
+	if err := net.PutStreamOnce(context.Background(), "final/test/f", 131072, bytes.NewReader(bytes.Repeat([]byte{4}, 131072))); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 131072)
+	if n, err := net.ReadFinalAt(context.Background(), "final/test/f", buf, 0); err != nil || n != len(buf) {
+		t.Fatalf("range: %d %v", n, err)
+	}
+	st := b.Stats()
+	if st.ApplicationBytes < 256<<10 || st.Active != 0 {
+		t.Fatalf("unmetered upload/range: %+v", st)
+	}
+	raw.mu.Lock()
+	calls := raw.uploadCalls
+	raw.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("duplicate final upload: %d", calls)
+	}
+	t.Log("V110_FINAL_UPLOAD_AND_RANGE_NETWORK_PACING_PASS")
+}
+func TestV110InvalidNetworkPolicyRejects(t *testing.T) {
+	for _, c := range []struct {
+		limit int
+		rate  int64
+	}{{0, 16 << 20}, {65, 16 << 20}, {1, 1024}, {1, 2 << 30}} {
+		if _, err := NewNetworkBudget(c.limit, c.rate); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid network policy accepted %+v: %v", c, err)
+		}
+	}
+}
