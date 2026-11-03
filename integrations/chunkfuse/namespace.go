@@ -195,6 +195,8 @@ func identity(s chunkfs.Store) (string, string, error) {
 			return "", "", errNSInvalid
 		}
 		return "offline", filepath.Clean(store.Root), nil
+	case *chunkfs.TransferBudget:
+		return identity(store.Underlying())
 	case *chunkfs.SberDiskAdapter:
 		if store.SandboxRoot() == "" {
 			return "", "", errNSInvalid

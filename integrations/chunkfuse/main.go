@@ -146,7 +146,7 @@ func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 }
 func main() {
 	var mountpoint, state, offlineCloud string
-	var blockBytes, stageBytes, totalStageBytes, expectedSize, liveMaxBytes int64
+	var blockBytes, stageBytes, totalStageBytes, expectedSize, liveMaxBytes, liveTransferBytes int64
 	var action, logicalFile, expectedHash, backend, sandboxRoot, tokenFile, sdkJournal string
 	var confirmComplete, approveDelete, approveLiveWrites, approveLiveCleanup bool
 	flag.StringVar(&backend, "backend", "offline", "offline (default) or sberdisk guarded sandbox-only")
@@ -156,6 +156,7 @@ func main() {
 	flag.BoolVar(&approveLiveWrites, "approve-live-writes", false, "explicitly allow live test-sandbox uploads, separate from cleanup")
 	flag.BoolVar(&approveLiveCleanup, "approve-live-cleanup", false, "explicitly allow live test-sandbox chunk deletion, separate from writes")
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
+	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
 	var multi bool
 	flag.StringVar(&action, "action", "mount", "mount, preflight (live read-only), finalize, recover-final, cleanup, recover-cleanup")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
@@ -181,7 +182,7 @@ func main() {
 		cfg := liveConfig{State: state, Mountpoint: mountpoint, SandboxRoot: sandboxRoot,
 			TokenFile: tokenFile, JournalDir: sdkJournal, Action: action,
 			ApproveWrites: approveLiveWrites, ApproveDeletes: approveLiveCleanup,
-			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes}
+			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes, BlockBytes: blockBytes, MaxTransferBytes: liveTransferBytes}
 		if err := validateLiveConfig(cfg); err != nil {
 			log.Fatal(err)
 		}
@@ -198,15 +199,22 @@ func main() {
 				quota.AvailableBytes, quota.TotalBytes, quota.UsedBytes, liveMaxBytes)
 			return
 		}
+		metered, err := chunkfs.NewTransferBudget(store, state, sandboxRoot, liveTransferBytes, blockBytes, liveMaxBytes)
+		if err != nil {
+			log.Fatal("durable transfer budget admission: ", err)
+		}
+		defer metered.Close()
 		if action != "mount" {
-			if err := runStoreAction(action, state, store, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete); err != nil {
+			if err := runStoreAction(action, state, metered, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete); err != nil {
 				log.Fatal(err)
 			}
 			return
 		}
-		if err := runMultiWithStore(mountpoint, state, store, blockBytes, stageBytes, totalStageBytes, liveMaxBytes); err != nil {
+		if err := runMultiWithStore(mountpoint, state, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes); err != nil {
 			log.Fatal(err)
 		}
+		stats := metered.Stats()
+		log.Printf("CHUNKFS_TRANSFER_BUDGET attempted_payload_bytes=%d max_bytes=%d attempts=%d", stats.ReservedBytes, stats.MaximumBytes, stats.AttemptedOps)
 		return
 	}
 	if backend != "offline" {

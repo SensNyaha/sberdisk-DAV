@@ -31,6 +31,8 @@ type liveConfig struct {
 	ApproveDeletes     bool
 	ApproveChunkDelete bool
 	MaxFinalBytes      int64
+	BlockBytes         int64
+	MaxTransferBytes   int64
 }
 
 func privateFile(p string) (os.FileInfo, error) {
@@ -69,6 +71,12 @@ func containedPath(p, ancestor string) bool {
 func validateLiveConfig(c liveConfig) error {
 	if c.MaxFinalBytes < 4096 || c.MaxFinalBytes > chunkfs.DefaultLiveObjectMax {
 		return errors.New("maximum test file exceeds 100,000,000 bytes")
+	}
+	if c.BlockBytes != 0 && (c.BlockBytes < 4096 || c.BlockBytes > 16<<20 || c.BlockBytes&(c.BlockBytes-1) != 0) {
+		return errors.New("cloud immutable block size invalid")
+	}
+	if c.MaxTransferBytes != 0 && (c.MaxTransferBytes < 4096 || c.MaxTransferBytes > chunkfs.MaxLiveTransferBudget) {
+		return errors.New("cloud payload admission budget must be <=1,000,000,000 bytes")
 	}
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "cleanup" &&
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" {
@@ -166,7 +174,11 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 			return nil, err
 		}
 	}
-	store, err := chunkfs.NewSberDiskAdapter(client, writer, c.SandboxRoot, 16<<20, c.MaxFinalBytes)
+	block := c.BlockBytes
+	if block == 0 {
+		block = 256 << 10
+	}
+	store, err := chunkfs.NewSberDiskAdapter(client, writer, c.SandboxRoot, block, c.MaxFinalBytes)
 	if err != nil {
 		return nil, err
 	}

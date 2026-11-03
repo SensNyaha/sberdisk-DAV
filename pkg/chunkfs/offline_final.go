@@ -67,6 +67,26 @@ func (s OfflineStore) PutStreamOnce(ctx context.Context, key string, size int64,
 	}
 	return syncDir(filepath.Dir(target))
 }
+func (s OfflineStore) FinalSize(ctx context.Context, key string) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if !strings.HasPrefix(key, "final/") {
+		return 0, ErrInvalid
+	}
+	target, err := s.target(key)
+	if err != nil {
+		return 0, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, ErrCorrupt
+	}
+	return info.Size(), nil
+}
 func (s OfflineStore) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

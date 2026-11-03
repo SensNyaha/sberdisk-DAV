@@ -50,6 +50,8 @@ func TestV94LiveGuardRejectsMissingApprovalAndInvalidInputsWithoutNetwork(t *tes
 		{"root-nested", func(c *liveConfig) { c.SandboxRoot = "/_go_sberdisk_rwtest_v94strictsandbox/child" }},
 		{"root-dotdot", func(c *liveConfig) { c.SandboxRoot = "/_go_sberdisk_rwtest_v94strictsandbox/../x" }},
 		{"bad-file-cap", func(c *liveConfig) { c.MaxFinalBytes = 100_000_001 }},
+		{"bad-network-budget", func(c *liveConfig) { c.MaxTransferBytes = 1_000_000_001 }},
+		{"bad-cloud-block", func(c *liveConfig) { c.BlockBytes = 12345 }},
 		{"unsafe-token-path", func(c *liveConfig) { c.TokenFile = "/nonexistent/private.json" }},
 		{"unsafe-action", func(c *liveConfig) { c.Action = "purge" }},
 		{"cleanup-no-approval", func(c *liveConfig) { c.Action = "cleanup"; c.ApproveDeletes = false }},

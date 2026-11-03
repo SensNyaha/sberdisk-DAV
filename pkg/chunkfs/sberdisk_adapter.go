@@ -160,6 +160,23 @@ func (s *SberDiskAdapter) PutStreamOnce(ctx context.Context, key string, size in
 	}
 	return nil
 }
+
+// FinalSize uses an authenticated metadata GET; it never downloads
+// body bytes or changes cloud state. Budget reservations use this
+// known size before opening the final object read stream.
+func (s *SberDiskAdapter) FinalSize(ctx context.Context, key string) (int64, error) {
+	if !strings.HasPrefix(key, "final/") {
+		return 0, ErrInvalid
+	}
+	e, err := s.object(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	if e.Bytes < 0 || e.Bytes > s.maxFinal {
+		return 0, ErrBudget
+	}
+	return e.Bytes, nil
+}
 func (s *SberDiskAdapter) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
 	if !strings.HasPrefix(key, "final/") {
 		return nil, ErrInvalid

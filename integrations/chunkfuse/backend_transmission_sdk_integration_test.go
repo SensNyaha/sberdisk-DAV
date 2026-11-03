@@ -100,6 +100,13 @@ func TestV97RealTransmissionKernelFUSESDKHTTPSLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The v99 durable transfer admission wraps THE SAME production SDK
+	// path used by the guard-enabled cloud CLI.
+	metered, err := chunkfs.NewTransferBudget(adapter, state, root, 40_000_000, 65536, 100_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer metered.Close()
 	// Both tracker and webseed respond ONLY to loopback clients. The torrent
 	// has the private flag and the tracker returns no external peer records.
 	var webseedGets atomic.Int64
@@ -139,7 +146,7 @@ func TestV97RealTransmissionKernelFUSESDKHTTPSLoopback(t *testing.T) {
 	})
 	mount := func() chan error {
 		done := make(chan error, 1)
-		go func() { done <- runMultiWithStore(mnt, state, adapter, 65536, 262144, 524288, 100_000_000) }()
+		go func() { done <- runMultiWithStore(mnt, state, metered, 65536, 262144, 524288, 100_000_000) }()
 		for i := 0; i < 100; i++ {
 			if exec.Command("mountpoint", "-q", mnt).Run() == nil {
 				return done
@@ -241,11 +248,11 @@ func TestV97RealTransmissionKernelFUSESDKHTTPSLoopback(t *testing.T) {
 		sha := sha256.Sum256(data)
 		digest := hex.EncodeToString(sha[:])
 		logical := "Release/" + name
-		if err := runStoreAction("finalize", state, adapter, logical, digest, int64(len(data)),
+		if err := runStoreAction("finalize", state, metered, logical, digest, int64(len(data)),
 			65536, 262144, 524288, 100_000_000, true, false); err != nil {
 			t.Fatalf("finalize %s: %v", name, err)
 		}
-		if err := runStoreAction("cleanup", state, adapter, logical, digest, int64(len(data)),
+		if err := runStoreAction("cleanup", state, metered, logical, digest, int64(len(data)),
 			65536, 262144, 524288, 100_000_000, false, true); err != nil {
 			t.Fatalf("cleanup %s: %v", name, err)
 		}
@@ -285,5 +292,10 @@ func TestV97RealTransmissionKernelFUSESDKHTTPSLoopback(t *testing.T) {
 	if webseedGets.Load() == 0 {
 		t.Fatal("no loopback webseed request observed")
 	}
+	stats := metered.Stats()
+	if stats.ReservedBytes <= 0 || stats.ReservedBytes > stats.MaximumBytes || stats.AttemptedOps == 0 {
+		t.Fatalf("durable transfer admission invalid: %+v", stats)
+	}
+	t.Logf("V99_DURABLE_TRANSFER_ADMISSION_PASS pessimistic_reserved_bytes=%d max_bytes=%d ops=%d", stats.ReservedBytes, stats.MaximumBytes, stats.AttemptedOps)
 	t.Logf("V97_REAL_TRANSMISSION_KERNEL_FUSE_SDK_HTTPS_FINAL_GC_PASS files=2 bytes=%s uploads=%d deletes=%d", strconv.Itoa(1310720), uploads, deletes)
 }

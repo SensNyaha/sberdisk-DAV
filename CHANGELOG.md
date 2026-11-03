@@ -1545,3 +1545,11 @@
 - Cloud backend now fails closed before reading tokens when official DNS resolves to private/loopback IPs; offline SDK mock remains available.
 - Host Windows read-only real API audit returned 6/6 HTTP 200. Ubuntu preflight was correctly blocked because apigw.sberdisk.ru resolved to 127.0.0.1 in its container. Temporary mode-0600 tmpfs token was erased; no real mutations.
 - Tests cover bounded shared cache, concurrent stale-get/delete, quota schema, DNS misresolution, real FUSE and Transmission regressions. See docs/RW_V98_CACHE_AND_READONLY_LIVE_PREFLIGHT.md.
+
+## 2026-11-03 — v99 durable cloud payload admission ledger
+
+- Added `chunkfs.TransferBudget` with a persistent, sandbox-pinned, exclusive-lock journal, atomic fsync reservations before remote PUT/GET/final streaming/range reads, and no budget refund on ambiguous failures.
+- Guarded cloud CLI adds `-max-live-transfer-bytes` default 500,000,000 decimal bytes (max 1,000,000,000); the existing 100 MB per-file limit remains separate. Refuses lost/removed ledgers, changed sandbox/cap, concurrent writer and spent quota.
+- Full object verification reserves exact metadata-confirmed length rather than the upper file-size cap. Configured cloud block sizes now match SDK maximum chunk download size.
+- Confirmed stock Transmission -> kernel FUSE -> real SDK TLS mock with the durable budget: 9,240,576 pessimistic payload bytes reserved, 121 attempts, 24 uploads, 22 chunk deletes and two final verified objects, under a 40,000,000-byte fixture cap.
+- Tests cover concurrent admission, crash/reopen persistence, immutable upload conflict/no refund, range/full-file streaming, single-instance lock and fail-closed constraints. Real cloud API remains unmodified. See docs/RW_V99_DURABLE_TRANSFER_BUDGET.md.
