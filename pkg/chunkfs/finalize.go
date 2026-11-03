@@ -141,14 +141,27 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 			return e == nil && pos == size
 		}
 	} else {
-		// Large files use the 8-MiB fixed-window cloud producer.
-		// The queue does not scale with file size or consume local SSD.
+		// Large files retain an 8-MiB multipart prefetch. When cloud
+		// blocks are <=2 MiB, a separate four-worker ordered source
+		// fetches several immutable blocks concurrently (<=8 MiB more).
+		// A larger block falls back to the existing sequential Stream.
+		// Neither path scales its local buffers with torrent size.
 		prefetchCtx, prefetchCancel := context.WithCancel(ctx)
-		source = v.snapshotStreamLocked(prefetchCtx)
-		prefetched, e := NewPrefetchedReader(prefetchCtx, source, size, FinalPrefetchBytes)
+		var remoteSource io.ReadCloser
+		if size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes {
+			remoteSource, err = newParallelFinalSource(prefetchCtx, v.store, v.m.Blocks, size, v.m.BlockBytes)
+			if err != nil {
+				prefetchCancel()
+				return err
+			}
+		} else {
+			remoteSource = v.snapshotStreamLocked(prefetchCtx)
+		}
+		counted := &countedFinalSource{source: remoteSource}
+		prefetched, e := NewPrefetchedReader(prefetchCtx, counted, size, FinalPrefetchBytes)
 		if e != nil {
 			prefetchCancel()
-			_ = source.Close()
+			_ = counted.Close()
 			return e
 		}
 		if e = prefetched.Warm(ctx); e != nil {
@@ -157,7 +170,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 			return e
 		}
 		uploadSource = prefetched
-		consumed = func() bool { return source.pos == size }
+		consumed = func() bool { return counted.count.Load() == size }
 		finish = func() { prefetchCancel(); _ = prefetched.Close() }
 	}
 	defer finish()

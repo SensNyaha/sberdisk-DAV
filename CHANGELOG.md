@@ -1624,3 +1624,14 @@
 - No real SberDisk mutations were performed in this v107 implementation. The existing v104/v105 real API uncertainty and Trash quota limitations remain. See docs/RW_V107_SHARED_NAMESPACE_SSD_ADMISSION.md.
 - Full offline root/module race-vet/build/kernel-FUSE/stock Transmission crash regression passed. The reproducible 2-vCPU/2-GiB offline container acceptance passed both SDK HTTPS 9-MiB final+GC and 2-file shared SSD-budget tests (peak cgroup memory 749,559,808 bytes).
 - Real SberDisk READ-ONLY preflight and inventory: all eight existing 128-KiB v105 chunks remained byte-exact, no v105 final object existed, and quota/trash counts were unchanged. No real provider mutations or unapproved retries.
+
+## 2026-11-03 — v108 ordered parallel remote-chunk prefetch for >32-MiB final files
+
+- Confirmed from the public SberDisk frontend that /upload/multisessions creates independent **whole-file** sessions; no observed server-side byte-offset resume, Content-Range, compose or append. No unverified mutable endpoint was invented.
+- Added a bounded four-worker concurrent immutable GET source with <=8 MiB admitted reordering payload, per-block SHA-256, exact logical order, sparse zero-fill, last-block trimming, cancellation and sticky corruption failures. For blocks >2 MiB, continue using sequential remote reads.
+- Integrated v108 reader only for finals >32 MiB, with the existing 8-MiB pre-POST warm window and a race-safe atomic source-byte counter. All previous <=32-MiB RAM/disk strategies remain.
+- Added early source corruption and late multipart failure tests enforcing no pre-intent POST and no blind retry of ambiguous final names. Direct reader tests cover 36 blocks, ordered output, four simultaneous GETs, bounded admission and cancellation.
+- Actual production Go SDK + local TLS emulator integration passed on a 35,651,707-byte normal final: 36 uploads, 35 source deletions, four overlapping GETs, post-GC whole-file byte verification and no pending upload sessions.
+- No real SberDisk writes or permanent trash deletion in v108; prior blocked real-provider final publication was not retried. See docs/RW_V108_ORDERED_PARALLEL_PROVIDER_READS.md.
+- Full root/integrations -race, vet, Windows cross-compile, kernel FUSE v90-v92, stock Transmission crash/restart v95 passed; 2-vCPU/2-GiB strictly network-off SDK 34-MiB acceptance passed with cgroup peak 1,119,313,920 bytes. Added scripts/test_v108_parallel_limited.cmd with fail-closed markers and cgroup assertions.
+- v108 four-worker memory and request concurrency bounds are per finalization, not a global 2-GiB mount guarantee. Future work: aggregate RAM/parallel GET admission across concurrent finals, and supported real-provider final upload acceptance.
