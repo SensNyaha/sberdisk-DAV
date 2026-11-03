@@ -1,0 +1,177 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type fixtureCredentials struct{}
+
+func (fixtureCredentials) Credentials(context.Context) (sdk.Credentials, error) {
+	return sdk.Credentials{Authorization: "offline-placeholder-no-real-token"}, nil
+}
+func testLiveConfig(t *testing.T) liveConfig {
+	t.Helper()
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	journal := filepath.Join(base, "journal")
+	tok := filepath.Join(base, "token.json")
+	for _, p := range []string{state, journal} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(tok, []byte(`{"authorization":"offline-placeholder"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return liveConfig{State: state, JournalDir: journal, TokenFile: tok,
+		SandboxRoot: "/_go_sberdisk_rwtest_v94strictsandbox", MaxFinalBytes: 100_000_000,
+		Action: "mount", Mountpoint: filepath.Join(base, "mnt"), ApproveWrites: true}
+}
+func TestV94LiveGuardRejectsMissingApprovalAndInvalidInputsWithoutNetwork(t *testing.T) {
+	good := testLiveConfig(t)
+	if err := validateLiveConfig(good); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		mutate func(*liveConfig)
+	}{
+		{"no-write-permission", func(c *liveConfig) { c.ApproveWrites = false }},
+		{"root-escape", func(c *liveConfig) { c.SandboxRoot = "/personal" }},
+		{"root-nested", func(c *liveConfig) { c.SandboxRoot = "/_go_sberdisk_rwtest_v94strictsandbox/child" }},
+		{"root-dotdot", func(c *liveConfig) { c.SandboxRoot = "/_go_sberdisk_rwtest_v94strictsandbox/../x" }},
+		{"bad-file-cap", func(c *liveConfig) { c.MaxFinalBytes = 100_000_001 }},
+		{"unsafe-token-path", func(c *liveConfig) { c.TokenFile = "/nonexistent/private.json" }},
+		{"unsafe-action", func(c *liveConfig) { c.Action = "purge" }},
+		{"cleanup-no-approval", func(c *liveConfig) { c.Action = "cleanup"; c.ApproveDeletes = false }},
+		{"cleanup-no-second-approval", func(c *liveConfig) { c.Action = "cleanup"; c.ApproveDeletes = true; c.ApproveChunkDelete = false }},
+		{"mounted-inside-state", func(c *liveConfig) { c.Mountpoint = filepath.Join(c.State, "mnt") }},
+		{"journal-inside-state", func(c *liveConfig) { c.JournalDir = filepath.Join(c.State, "journal") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := good
+			tc.mutate(&c)
+			if err := validateLiveConfig(c); err == nil {
+				t.Fatal("unsafe live invocation accepted")
+			}
+		})
+	}
+	c := good
+	c.Action = "recover-final"
+	c.ApproveWrites = false
+	if err := validateLiveConfig(c); err != nil {
+		t.Fatal("read-only recovery incorrectly requires live writes:", err)
+	}
+	c = good
+	c.Action = "cleanup"
+	c.ApproveDeletes = true
+	c.ApproveChunkDelete = true
+	c.ApproveWrites = false
+	if err := validateLiveConfig(c); err != nil {
+		t.Fatal("explicit cleanup gate:", err)
+	}
+	if _, err := (privateJSONCredentials{path: good.TokenFile}).Credentials(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(good.TokenFile, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (privateJSONCredentials{path: good.TokenFile}).Credentials(context.Background()); err == nil {
+		t.Fatal("credential loader accepted permissive token file")
+	}
+}
+func TestV94PersistentNamespaceBoundToBackendAndSandbox(t *testing.T) {
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	offlineA := chunkfs.OfflineStore{Root: filepath.Join(base, "remoteA")}
+	n, err := openNamespaceWithConfig(state, offlineA, 4096, 4096, 8192, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.close()
+	offlineB := chunkfs.OfflineStore{Root: filepath.Join(base, "remoteB")}
+	if _, err := openNamespaceWithConfig(state, offlineB, 4096, 4096, 8192, 0); !errors.Is(err, errNSInvalid) {
+		t.Fatalf("offline state rebound to another storage: %v", err)
+	}
+	client, err := sdk.New(fixtureCredentials{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloudA, err := chunkfs.NewSberDiskAdapter(client, nil, "/_go_sberdisk_rwtest_v94sandboxA", 4096, 100000000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openNamespaceWithConfig(state, cloudA, 4096, 4096, 8192, 100000000); !errors.Is(err, errNSInvalid) {
+		t.Fatalf("offline state reused as cloud state: %v", err)
+	}
+	liveState := filepath.Join(base, "live-state")
+	n, err = openNamespaceWithConfig(liveState, cloudA, 4096, 4096, 8192, 100000000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.close()
+	cloudB, err := chunkfs.NewSberDiskAdapter(client, nil, "/_go_sberdisk_rwtest_v94sandboxB", 4096, 100000000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openNamespaceWithConfig(liveState, cloudB, 4096, 4096, 8192, 100000000); !errors.Is(err, errNSInvalid) {
+		t.Fatalf("cross-account cloud root rebind accepted: %v", err)
+	}
+}
+func TestV94LiveLogicalFileLimitBeforeCloudMutation(t *testing.T) {
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "cloud-emulator")}
+	ns, err := openNamespaceWithConfig(filepath.Join(root, "volume"), store, 4096, 8192, 8192, 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	file, err := ns.create(nsRoot, "limited.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ns.Truncate(context.Background(), file.ID, 10001); !errors.Is(err, chunkfs.ErrInvalid) {
+		t.Fatalf("file-size truncate cap failed: %v", err)
+	}
+	if _, err := ns.WriteAt(context.Background(), file.ID, make([]byte, 4096), 9000); !errors.Is(err, chunkfs.ErrInvalid) {
+		t.Fatalf("file-size WriteAt cap failed: %v", err)
+	}
+	if got := ns.volume(file.ID).Size(); got != 0 {
+		t.Fatalf("rejected file write changed size %d", got)
+	}
+}
+
+func TestV94PhysicalStagingFreeSpaceGuardFailsBeforeAcknowledgement(t *testing.T) {
+	base := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "remote")}
+	ns, err := openNamespaceWithConfig(filepath.Join(base, "state"), store, 4096, 8192, 8192, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	file, err := ns.create(nsRoot, "physical-budget.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns.minFreeBytes = 1 << 62 // Impossible headroom on a normal test volume.
+	if n, err := ns.WriteAt(context.Background(), file.ID, []byte("TEST"), 0); !errors.Is(err, chunkfs.ErrBudget) || n != 0 {
+		t.Fatalf("physical reserve failed closed: %d %v", n, err)
+	}
+	if ns.volume(file.ID).Size() != 0 || ns.volume(file.ID).StageBytes() != 0 {
+		t.Fatal("physical reserve rejection admitted dirty writes")
+	}
+	ns.minFreeBytes = 0
+	if n, err := ns.WriteAt(context.Background(), file.ID, []byte("TEST"), 0); err != nil || n != 4 {
+		t.Fatalf("normal write after restoration: %d %v", n, err)
+	}
+}

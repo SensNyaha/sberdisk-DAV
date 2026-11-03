@@ -39,20 +39,26 @@ type nsDisk struct {
 	Version    int
 	Items      []entryMeta
 	Tombstones []string // retired file IDs, kept for safe future cloud GC
+	Backend    string   // offline or sberdisk
+	Scope      string   // immutable backend-specific store identifier
 }
 type namespace struct {
-	lock        *os.File
-	mu          sync.Mutex
-	ioMu        sync.Mutex
-	dir         string
-	store       chunkfs.Store
-	blocks      int64
-	budget      int64
-	totalBudget int64
-	nodes       map[string]entryMeta
-	volumes     map[string]*chunkfs.Volume
-	tomb        []string
-	poison      bool
+	lock         *os.File
+	mu           sync.Mutex
+	ioMu         sync.Mutex
+	dir          string
+	store        chunkfs.Store
+	blocks       int64
+	budget       int64
+	totalBudget  int64
+	maxLogical   int64
+	minFreeBytes int64
+	backend      string
+	scope        string
+	nodes        map[string]entryMeta
+	volumes      map[string]*chunkfs.Volume
+	tomb         []string
+	poison       bool
 }
 
 func newID() (string, error) {
@@ -73,7 +79,7 @@ func (n *namespace) save(nodes map[string]entryMeta, tomb []string) error {
 		list = append(list, it)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
-	blob, err := json.Marshal(nsDisk{Version: 1, Items: list, Tombstones: tomb})
+	blob, err := json.Marshal(nsDisk{Version: 1, Items: list, Tombstones: tomb, Backend: n.backend, Scope: n.scope})
 	if err != nil {
 		return err
 	}
@@ -179,7 +185,26 @@ func openNamespace(dir string, store chunkfs.Store, block, budget int64) (*names
 	return openNamespaceWithTotal(dir, store, block, budget, budget*4)
 }
 func openNamespaceWithTotal(dir string, store chunkfs.Store, block, budget, totalBudget int64) (*namespace, error) {
-	if dir == "" || store == nil || block < 4096 || budget < block || totalBudget < block {
+	return openNamespaceWithConfig(dir, store, block, budget, totalBudget, 0)
+}
+func identity(s chunkfs.Store) (string, string, error) {
+	switch store := s.(type) {
+	case chunkfs.OfflineStore:
+		if store.Root == "" {
+			return "", "", errNSInvalid
+		}
+		return "offline", filepath.Clean(store.Root), nil
+	case *chunkfs.SberDiskAdapter:
+		if store.SandboxRoot() == "" {
+			return "", "", errNSInvalid
+		}
+		return "sberdisk", store.SandboxRoot(), nil
+	default:
+		return "", "", errNSInvalid
+	}
+}
+func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64) (*namespace, error) {
+	if dir == "" || store == nil || block < 4096 || budget < block || totalBudget < block || maxLogical < 0 {
 		return nil, errNSInvalid
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "volumes"), 0700); err != nil {
@@ -193,7 +218,16 @@ func openNamespaceWithTotal(dir string, store chunkfs.Store, block, budget, tota
 		lock.Close()
 		return nil, errNSBusy
 	}
-	n := &namespace{lock: lock, dir: dir, store: store, blocks: block, budget: budget, totalBudget: totalBudget, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	backend, scope, bErr := identity(store)
+	if bErr != nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		_ = lock.Close()
+		return nil, bErr
+	}
+	n := &namespace{lock: lock, dir: dir, store: store, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	if backend == "sberdisk" {
+		n.minFreeBytes = 2 << 30
+	}
 	content, err := os.ReadFile(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}
@@ -201,7 +235,9 @@ func openNamespaceWithTotal(dir string, store chunkfs.Store, block, budget, tota
 	} else if err == nil {
 		var data nsDisk
 		err = json.Unmarshal(content, &data)
-		if err == nil && data.Version != 1 {
+		if err == nil && (data.Version != 1 ||
+			(data.Backend == "" && backend != "offline") ||
+			(data.Backend != "" && (data.Backend != backend || data.Scope != scope))) {
 			err = errNSInvalid
 		}
 		if err == nil {
@@ -235,7 +271,7 @@ func openNamespaceWithTotal(dir string, store chunkfs.Store, block, budget, tota
 		allFileIDs[id] = true
 	}
 	for id := range allFileIDs {
-		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, Store: n.store})
+		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, Store: n.store})
 		if e != nil {
 			n.close()
 			return nil, fmt.Errorf("file volume %s: %w", id, e)
@@ -323,7 +359,7 @@ func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
 	}
 	item := entryMeta{ID: id, Parent: parent, Name: name, Kind: kind}
 	if kind == "file" {
-		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, Store: n.store})
+		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, Store: n.store})
 		if err != nil {
 			return entryMeta{}, err
 		}

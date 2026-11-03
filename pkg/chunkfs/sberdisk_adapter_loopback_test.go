@@ -1,0 +1,347 @@
+package chunkfs
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type localLoopbackCloud struct {
+	mu       sync.Mutex
+	data     map[string][]byte
+	ids      map[string]int64
+	sessions map[string]struct {
+		path string
+		size int64
+	}
+	nextID      int64
+	nextSession int64
+	uploads     int
+	deletes     int
+}
+
+func newLocalLoopbackCloud() *localLoopbackCloud {
+	return &localLoopbackCloud{data: map[string][]byte{}, ids: map[string]int64{}, sessions: map[string]struct {
+		path string
+		size int64
+	}{}}
+}
+func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// The incoming upload must be consumed WITHOUT holding the cloud
+	// metadata mutex: the source reader concurrently downloads existing
+	// immutable chunks from this same HTTPS emulator. This models a real
+	// streaming provider rather than serializing all HTTP request bodies.
+	if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/upload/file/") {
+		s.serveUploadStreaming(w, r)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := r.Cookie("Authorization"); err != nil {
+		http.Error(w, "missing mock auth", 401)
+		return
+	}
+	if r.Header.Get("Origin") != "https://files.sberdisk.ru" ||
+		r.Header.Get("Language") != "ru" {
+		http.Error(w, "wrong required browser headers", 422)
+		return
+	}
+	switch {
+	case r.Method == "GET" && r.URL.Path == "/files":
+		parent := r.URL.Query().Get("parent")
+		entries := []sdk.Entry{}
+		for p, b := range s.data {
+			if path.Dir(p) == parent {
+				entries = append(entries, sdk.Entry{
+					ID: s.ids[p], Name: path.Base(p), FilePath: parent, Bytes: int64(len(b)), IsFolder: false,
+				})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": entries, "meta": map[string]any{
+			"current_page": 1, "last_page": 1, "total": len(entries),
+		}})
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
+		id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/download/file/"), 10, 64)
+		if err != nil {
+			w.WriteHeader(404)
+			return
+		}
+		var data []byte
+		found := false
+		for p, storedID := range s.ids {
+			if storedID == id {
+				data = s.data[p]
+				found = true
+				break
+			}
+		}
+		if !found {
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		if rng := r.Header.Get("Range"); rng != "" {
+			var offset int64
+			if _, err := fmt.Sscanf(rng, "bytes=%d-", &offset); err != nil || offset < 0 || offset >= int64(len(data)) {
+				w.WriteHeader(416)
+				return
+			}
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, len(data)-1, len(data)))
+			w.WriteHeader(206)
+			_, _ = w.Write(data[offset:])
+			return
+		}
+		_, _ = w.Write(data)
+	case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
+		var body struct {
+			Files []sdk.UploadFileSpec `json:"files"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body) != nil || len(body.Files) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		it := body.Files[0]
+		if !strings.HasPrefix(it.FilePath, "/_go_sberdisk_rwtest_") || it.AutoRename || !it.CreatesFolders || it.Size < 0 {
+			w.WriteHeader(400)
+			return
+		}
+		if _, ok := s.data[it.FilePath]; ok {
+			w.WriteHeader(409)
+			return
+		}
+		s.nextSession++
+		sid := fmt.Sprintf("local-session-%d", s.nextSession)
+		s.sessions[sid] = struct {
+			path string
+			size int64
+		}{it.FilePath, it.Size}
+		_ = json.NewEncoder(w).Encode(map[string]any{"sessions": []map[string]any{{
+			"id": it.ID, "sessionId": sid, "size": it.Size, "filePath": it.FilePath, "fileId": "generated-fixture",
+		}}})
+	case r.Method == "POST" && r.URL.Path == "/files/delete":
+		var body struct {
+			IDs []string `json:"fileIds"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body) != nil || len(body.IDs) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		target, err := strconv.ParseInt(body.IDs[0], 10, 64)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		found := false
+		for p, id := range s.ids {
+			if id == target {
+				delete(s.ids, p)
+				delete(s.data, p)
+				found = true
+				break
+			}
+		}
+		if !found {
+			w.WriteHeader(404)
+			return
+		}
+		s.deletes++
+		_, _ = w.Write([]byte(`{"operationId":"local-delete","payload":{"message":"ok"}}`))
+	default:
+		http.Error(w, "unmodeled method/path", 404)
+	}
+}
+
+func TestV94PinnedSDKLoopbackChunkFinalGC(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_v94loopback123456"
+	mock := newLocalLoopbackCloud()
+	server := httptest.NewTLSServer(mock)
+	defer server.Close()
+	addr := server.Listener.Addr().String()
+	// NewWithOptions clones http.DefaultTransport. A test-only DialContext
+	// ensures ONLY known official hostnames are routed to this local TLS
+	// server; any other address is denied. No external traffic is possible.
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
+		hostname, port, err := net.SplitHostPort(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		if port != "443" || (hostname != "apigw.sberdisk.ru" &&
+			hostname != "upload.sberdisk.ru" && hostname != "download.sberdisk.ru") {
+			return nil, fmt.Errorf("test denies external network destination")
+		}
+		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, addr)
+	}
+	// The mock's self-signed certificate is allowed for this specific
+	// isolated test only; no production client option is modified.
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}
+	http.DefaultTransport = transport
+	defer func() { http.DefaultTransport = original }()
+	client, err := sdk.NewWithOptions(noNetworkSource{}, sdk.ClientOptions{InsecureSkipVerify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := NewSberDiskAdapter(client, writer, root, 4096, DefaultLiveObjectMax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	state := t.TempDir()
+	v, err := Open(Options{Dir: state, BlockBytes: 4096, MaxStageBytes: 8192, Store: adapter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]byte, 12*4096+17)
+	for i := 11; i >= 0; i-- {
+		piece := bytes.Repeat([]byte{byte(i + 10)}, 4096)
+		copy(want[i*4096:], piece)
+		if _, err := v.WriteAt(ctx, piece, int64(i*4096)); err != nil {
+			t.Fatalf("chunk write %d: %v", i, err)
+		}
+	}
+	tail := []byte("TEST-FINAL-CONTENT")
+	copy(want[len(want)-len(tail):], tail)
+	if _, err := v.WriteAt(ctx, tail, int64(len(want)-len(tail))); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := make([]byte, len(want)); true {
+		n, err := v.ReadAt(ctx, got, 0)
+		if err != nil || n != len(got) || !bytes.Equal(got, want) {
+			t.Fatalf("remote-block readback: %d %v", n, err)
+		}
+	}
+	sha := sha256.Sum256(want)
+	key := "final/" + v.VolumeID() + "/complete.bin"
+	if err := v.Finalize(ctx, key, int64(len(want)), hex.EncodeToString(sha[:])); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.GarbageCollect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err = Open(Options{Dir: state, BlockBytes: 4096, MaxStageBytes: 8192, Store: adapter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	got := make([]byte, len(want))
+	if n, err := v.ReadAt(ctx, got, 0); err != nil || n != len(want) || !bytes.Equal(got, want) {
+		t.Fatalf("final range read after GC %d %v", n, err)
+	}
+	mock.mu.Lock()
+	defer mock.mu.Unlock()
+	if mock.uploads < 3 || mock.deletes < 2 {
+		t.Fatalf("expected uploads/deletions from SDK: %d %d", mock.uploads, mock.deletes)
+	}
+	if len(mock.data) != 1 {
+		t.Fatalf("wrong final remote object count: %d", len(mock.data))
+	}
+	if content, ok := mock.data[root+"/"+key]; !ok || !bytes.Equal(content, want) {
+		t.Fatal("no correct single provider final object")
+	}
+	if pending, err := sdk.ListSandboxPendingUploads(root, journal); err != nil || len(pending) != 0 {
+		t.Fatalf("SDK upload journal was not drained: %d %v", len(pending), err)
+	}
+	t.Logf("V94_LOOPBACK_REAL_SDK_UPLOAD_FINAL_GC_PASS uploads=%d deletes=%d final_bytes=%d", mock.uploads, mock.deletes, len(want))
+}
+
+// serveUploadStreaming obtains a short metadata lock to resolve its
+// upload session, releases it while consuming multipart bytes, and
+// reacquires it only for atomic publication. It intentionally allows
+// simultaneous GETs needed by cloud-backed io.Reader.
+func (s *localLoopbackCloud) serveUploadStreaming(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := r.Cookie("Authorization"); err != nil ||
+		r.Header.Get("Origin") != "https://files.sberdisk.ru" ||
+		r.Header.Get("Language") != "ru" {
+		w.WriteHeader(401)
+		return
+	}
+	sid := strings.TrimPrefix(r.URL.Path, "/upload/file/")
+	s.mu.Lock()
+	session, ok := s.sessions[sid]
+	s.mu.Unlock()
+	if !ok || r.ContentLength < session.size || len(r.TransferEncoding) != 0 {
+		w.WriteHeader(400)
+		return
+	}
+	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/form-data" {
+		w.WriteHeader(400)
+		return
+	}
+	mr := multipart.NewReader(r.Body, params["boundary"])
+	part, err := mr.NextPart()
+	if err != nil || part.FormName() != "file" {
+		w.WriteHeader(400)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(part, DefaultLiveObjectMax+1))
+	if err != nil || int64(len(data)) != session.size {
+		w.WriteHeader(400)
+		return
+	}
+	field, err := mr.NextPart()
+	if err != nil || field.FormName() != "path" {
+		w.WriteHeader(400)
+		return
+	}
+	folder, err := io.ReadAll(io.LimitReader(field, 500))
+	if err != nil || string(folder) != path.Dir(session.path) {
+		w.WriteHeader(400)
+		return
+	}
+	if _, err = mr.NextPart(); !errors.Is(err, io.EOF) {
+		w.WriteHeader(400)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.data[session.path]; ok {
+		w.WriteHeader(409)
+		return
+	}
+	s.nextID++
+	s.ids[session.path] = s.nextID
+	s.data[session.path] = data
+	s.uploads++
+	delete(s.sessions, sid)
+	_, _ = w.Write([]byte("{\"message\":\"local uploaded\"}"))
+}

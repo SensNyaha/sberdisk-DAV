@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"sort"
+	"syscall"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
@@ -32,9 +33,39 @@ func (n *namespace) stagePressure() ([]volumePressure, int64) {
 	sort.Slice(all, func(i, j int) bool { return all[i].bytes > all[j].bytes })
 	return all, used
 }
+
+// Minimum live cloud staging disk headroom: at least 2 GiB must remain
+// after accounting for a conservative record/manifest temporary allowance.
+// This is in addition to the logical aggregate staged-payload quota.
+func (n *namespace) ensurePhysicalReserve(incoming int64) error {
+	if n.minFreeBytes == 0 {
+		return nil
+	}
+	if incoming < 0 {
+		return chunkfs.ErrBudget
+	}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(n.dir, &fs); err != nil {
+		return err
+	}
+	if fs.Bsize <= 0 {
+		return chunkfs.ErrBudget
+	}
+	available := uint64(fs.Bavail) * uint64(fs.Bsize)
+	// 2 block-size extra for a temporary read-modify-publish payload and
+	// atomic manifest snapshot, plus 1 MiB of filesystem metadata headroom.
+	required := uint64(n.minFreeBytes) + uint64(incoming) + 2*uint64(n.blocks) + (1 << 20)
+	if available < required {
+		return chunkfs.ErrBudget
+	}
+	return nil
+}
 func (n *namespace) ensureStageBudget(ctx context.Context, incoming int64) error {
 	if incoming > n.totalBudget {
 		return chunkfs.ErrBudget
+	}
+	if err := n.ensurePhysicalReserve(incoming); err != nil {
+		return err
 	}
 	for {
 		list, used := n.stagePressure()

@@ -24,7 +24,16 @@ type SberDiskAdapter struct {
 	maxFinal int64
 }
 
-const DefaultLiveObjectMax int64 = 100 << 20
+const DefaultLiveObjectMax int64 = 100_000_000
+
+// SandboxRoot is solely the strict dedicated SDK test sandbox, never an
+// arbitrary account folder. This immutable binding is persisted by FUSE.
+func (s *SberDiskAdapter) SandboxRoot() string {
+	if s == nil {
+		return ""
+	}
+	return s.sandbox
+}
 
 func validAdapterSandbox(root string) bool {
 	if path.Clean(root) != root || path.Dir(root) != "/" {

@@ -208,13 +208,15 @@ func TestGlobalStagingBudgetAcrossMultipleFiles(t *testing.T) {
 	}
 }
 
-func TestNamespaceExclusiveWriterLock(t *testing.T){
- ns,state,store:=fixtureNS(t)
- if _,err:=openNamespace(state,store,4096,4096);!errors.Is(err,errNSBusy){
-  t.Fatalf("second namespace writer not rejected: %v",err)
- }
- ns.close()
- ns,err:=openNamespace(state,store,4096,4096)
- if err!=nil{t.Fatalf("restart lock not released: %v",err)}
- ns.close()
+func TestNamespaceExclusiveWriterLock(t *testing.T) {
+	ns, state, store := fixtureNS(t)
+	if _, err := openNamespace(state, store, 4096, 4096); !errors.Is(err, errNSBusy) {
+		t.Fatalf("second namespace writer not rejected: %v", err)
+	}
+	ns.close()
+	ns, err := openNamespace(state, store, 4096, 4096)
+	if err != nil {
+		t.Fatalf("restart lock not released: %v", err)
+	}
+	ns.close()
 }

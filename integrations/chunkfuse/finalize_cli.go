@@ -15,6 +15,9 @@ import (
 // The offline finalization commands require unmounting the FUSE writer.
 // No action in this file connects to the real SberDisk provider.
 func runOfflineAction(action, state, cloud, logicalFile, expectedHash string, expectedSize, block, budget, totalBudget int64, confirmComplete, approveDelete bool) error {
+	return runStoreAction(action, state, chunkfs.OfflineStore{Root: cloud}, logicalFile, expectedHash, expectedSize, block, budget, totalBudget, 0, confirmComplete, approveDelete)
+}
+func runStoreAction(action, state string, store chunkfs.Store, logicalFile, expectedHash string, expectedSize, block, budget, totalBudget, maxLogical int64, confirmComplete, approveDelete bool) error {
 	if logicalFile == "" || strings.HasPrefix(logicalFile, "/") || strings.Contains(logicalFile, "\\") {
 		return errors.New("invalid logical filename")
 	}
@@ -24,7 +27,7 @@ func runOfflineAction(action, state, cloud, logicalFile, expectedHash string, ex
 			return errors.New("invalid path component")
 		}
 	}
-	ns, err := openNamespaceWithTotal(state, chunkfs.OfflineStore{Root: cloud}, block, budget, totalBudget)
+	ns, err := openNamespaceWithConfig(state, store, block, budget, totalBudget, maxLogical)
 	if err != nil {
 		return err
 	}

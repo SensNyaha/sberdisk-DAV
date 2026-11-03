@@ -52,7 +52,8 @@ func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
 func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if offset < 0 || offset > int64(^uint64(0)>>1)-int64(len(p)) {
+	if offset < 0 || offset > int64(^uint64(0)>>1)-int64(len(p)) ||
+		v.maxSize > 0 && offset+int64(len(p)) > v.maxSize {
 		return 0, ErrInvalid
 	}
 	if err := v.check(); err != nil {

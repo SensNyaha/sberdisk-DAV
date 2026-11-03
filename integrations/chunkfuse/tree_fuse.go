@@ -80,6 +80,31 @@ func treeErr(err error) syscall.Errno {
 		return syscall.EIO
 	}
 }
+
+// Statfs must return nonzero space to real torrent clients: go-fuse's
+// default implementation reports zeros. In offline mode use local backing
+// filesystem capacity. In guarded live mode report only a conservative
+// per-file test ceiling, not an invented 1-TB SberDisk account quota.
+func (n *treeDir) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.Errno {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(n.ns.dir, &st); err != nil {
+		return fs.ToErrno(err)
+	}
+	out.FromStatfsT(&st)
+	if n.ns.maxLogical > 0 {
+		const block = uint64(4096)
+		total := uint64(n.ns.maxLogical) / block
+		if total == 0 {
+			total = 1
+		}
+		out.Bsize = uint32(block)
+		out.Frsize = uint32(block)
+		out.Blocks = total
+		out.Bfree = total
+		out.Bavail = total
+	}
+	return 0
+}
 func (n *treeDir) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	out.Attr.Mode = syscall.S_IFDIR | 0700
 	out.Attr.Ino = inodeNumber(n.id)
@@ -205,16 +230,21 @@ func (n *treeFile) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 	return n.Getattr(ctx, fh, out)
 }
 
-// runMulti starts the experimental nested-tree facade. This is strictly
-// offline-only and will never construct the SberDisk client or use a JWT.
+// runMulti preserves the original offline-only FUSE workflow.
 func runMulti(mountpoint, state, cloud string, block, budget, totalBudget int64) error {
+	return runMultiWithStore(mountpoint, state, chunkfs.OfflineStore{Root: cloud}, block, budget, totalBudget, 0)
+}
+
+// runMultiWithStore uses an explicit prevalidated Store. Selecting a
+// production-capable Store requires the CLI's independent safety gates.
+func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64) error {
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(state, "manifest.json")); err == nil {
 		return fmt.Errorf("legacy single-file volume cannot be used as multi-file tree")
 	}
-	ns, err := openNamespaceWithTotal(state, chunkfs.OfflineStore{Root: cloud}, block, budget, totalBudget)
+	ns, err := openNamespaceWithConfig(state, store, block, budget, totalBudget, maxLogical)
 	if err != nil {
 		return err
 	}

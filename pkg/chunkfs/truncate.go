@@ -14,7 +14,7 @@ import (
 func (v *Volume) Truncate(ctx context.Context, size int64) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if size < 0 {
+	if size < 0 || v.maxSize > 0 && size > v.maxSize {
 		return ErrInvalid
 	}
 	if err := v.check(); err != nil {

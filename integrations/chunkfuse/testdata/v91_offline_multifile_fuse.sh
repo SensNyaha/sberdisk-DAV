@@ -30,6 +30,9 @@ stop_fs(){
  pid=""
 }
 mount_fs
+# A zero-statfs default makes real torrent clients reject download folders.
+[ "$(stat -f -c '%a' "$MNT")" -gt 0 ]
+echo V94_FUSE_NONZERO_FREE_SPACE_PASS
 go run "$PROBE" -root "$MNT" -mode write
 stop_fs
 mount_fs

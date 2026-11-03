@@ -146,9 +146,16 @@ func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 }
 func main() {
 	var mountpoint, state, offlineCloud string
-	var blockBytes, stageBytes, totalStageBytes, expectedSize int64
-	var action, logicalFile, expectedHash string
-	var confirmComplete, approveDelete bool
+	var blockBytes, stageBytes, totalStageBytes, expectedSize, liveMaxBytes int64
+	var action, logicalFile, expectedHash, backend, sandboxRoot, tokenFile, sdkJournal string
+	var confirmComplete, approveDelete, approveLiveWrites, approveLiveCleanup bool
+	flag.StringVar(&backend, "backend", "offline", "offline (default) or sberdisk guarded sandbox-only")
+	flag.StringVar(&sandboxRoot, "sandbox-root", "", "dedicated existing SberDisk test root, never a personal folder")
+	flag.StringVar(&tokenFile, "token-file", "", "private 0600 JSON Authorization cookie file; never logged")
+	flag.StringVar(&sdkJournal, "sdk-journal-dir", "", "pre-existing private 0700 SDK upload-session quarantine directory")
+	flag.BoolVar(&approveLiveWrites, "approve-live-writes", false, "explicitly allow live test-sandbox uploads, separate from cleanup")
+	flag.BoolVar(&approveLiveCleanup, "approve-live-cleanup", false, "explicitly allow live test-sandbox chunk deletion, separate from writes")
+	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	var multi bool
 	flag.StringVar(&action, "action", "mount", "mount, finalize, recover-final, cleanup or recover-cleanup; offline only")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
@@ -164,8 +171,40 @@ func main() {
 	flag.Int64Var(&stageBytes, "stage-max-bytes", 1<<20, "max per-file staged dirty payload bytes")
 	flag.Int64Var(&totalStageBytes, "total-stage-max-bytes", 64<<20, "max total staged payload across all files")
 	flag.Parse()
-	if state == "" || offlineCloud == "" {
-		log.Fatal("-state and -offline-cloud are required; real cloud is not supported")
+	if state == "" {
+		log.Fatal("-state is required")
+	}
+	if backend == "sberdisk" {
+		if !multi || offlineCloud != "" {
+			log.Fatal("live test backend requires -multi and forbids -offline-cloud")
+		}
+		cfg := liveConfig{State: state, Mountpoint: mountpoint, SandboxRoot: sandboxRoot,
+			TokenFile: tokenFile, JournalDir: sdkJournal, Action: action,
+			ApproveWrites: approveLiveWrites, ApproveDeletes: approveLiveCleanup,
+			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes}
+		if err := validateLiveConfig(cfg); err != nil {
+			log.Fatal(err)
+		}
+		store, err := newLiveStore(context.Background(), cfg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if action != "mount" {
+			if err := runStoreAction(action, state, store, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+		if err := runMultiWithStore(mountpoint, state, store, blockBytes, stageBytes, totalStageBytes, liveMaxBytes); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if backend != "offline" {
+		log.Fatal("unsupported backend")
+	}
+	if offlineCloud == "" {
+		log.Fatal("-offline-cloud is required for offline backend")
 	}
 	if action != "mount" {
 		if !multi {

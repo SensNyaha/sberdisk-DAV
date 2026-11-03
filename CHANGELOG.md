@@ -1502,3 +1502,12 @@
 - Explicitly validates unique sandbox roots, volume-relative keys, object size limits (<=16 MiB per chunk, <=100 MiB per final test object), and refuses writes/deletion without the SDK sandbox writer.
 - Unit tests confirm bad root/path refusal and zero-network fail-closed defaults.
 - This adapter is NOT yet connected to the FUSE command, and NO live cloud uploads/deletions were executed; production SberDisk FUSE remains RO. See docs/RW_V93_SBERDISK_SDK_ADAPTER_STAGED.md.
+
+## 2026-11-03 — v94 loopback SDK acceptance and guarded live FUSE backend
+
+- Added full HTTPS loopback protocol exercise of the actual SberDisk SDK through a pinned, test-only TLS dialer: 15 immutable/whole-file uploads, 14 scoped deletes, one SHA-256-verified 49,169-byte final file, post-GC restart/range readback and empty SDK upload journal.
+- Fixed local mock streaming deadlock by allowing concurrent GETs of source chunks during final multipart POST.
+- Enabled `integrations/chunkfuse -backend sberdisk` only behind dedicated sandbox, private token and journal, explicit write/delete approvals, existing-root verification and a hard 100,000,000-byte logical file cap. Default remains offline-only.
+- Durable namespace backend/scope binding prevents accidental offline-to-cloud or cross-sandbox state reuse; local staging reserves 2 GiB real free-space headroom for live test mode.
+- Implemented FUSE statfs capacity reporting instead of the previous zero-free-space default.
+- No real SberDisk mutation or real torrent-client session was executed. Details: docs/RW_V94_SDK_LOOPBACK_AND_LIVE_GATES.md.

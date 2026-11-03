@@ -1,0 +1,181 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+// This experimental backend is intentionally disabled unless an operator
+// supplies every required explicit test-sandbox guard. All real requests
+// use the existing pinned official SDK with TLS verification ON.
+type liveConfig struct {
+	State              string
+	Mountpoint         string
+	SandboxRoot        string
+	TokenFile          string
+	JournalDir         string
+	Action             string
+	ApproveWrites      bool
+	ApproveDeletes     bool
+	ApproveChunkDelete bool
+	MaxFinalBytes      int64
+}
+
+func privateFile(p string) (os.FileInfo, error) {
+	if p == "" || !filepath.IsAbs(p) {
+		return nil, errors.New("private file must have an absolute path")
+	}
+	st, err := os.Lstat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("private file must be regular and mode 0600")
+	}
+	if st.Size() <= 0 || st.Size() > 16<<10 {
+		return nil, errors.New("credential file size rejected")
+	}
+	return st, nil
+}
+func privateDir(p string) error {
+	if p == "" || !filepath.IsAbs(p) {
+		return errors.New("private directory needs absolute path")
+	}
+	st, err := os.Lstat(p)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || st.Mode().Perm()&0077 != 0 {
+		return errors.New("private directory must be a real directory mode 0700")
+	}
+	return nil
+}
+func containedPath(p, ancestor string) bool {
+	rel, err := filepath.Rel(ancestor, p)
+	return err == nil && (rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
+}
+func validateLiveConfig(c liveConfig) error {
+	if c.MaxFinalBytes < 4096 || c.MaxFinalBytes > chunkfs.DefaultLiveObjectMax {
+		return errors.New("maximum test file exceeds 100,000,000 bytes")
+	}
+	if c.Action != "mount" && c.Action != "finalize" && c.Action != "cleanup" &&
+		c.Action != "recover-final" && c.Action != "recover-cleanup" {
+		return errors.New("live action unsupported")
+	}
+	if path.Clean(c.SandboxRoot) != c.SandboxRoot || path.Dir(c.SandboxRoot) != "/" {
+		return errors.New("unique root-level sandbox required")
+	}
+	name := path.Base(c.SandboxRoot)
+	prefix := "_go_sberdisk_rwtest_"
+	if !strings.HasPrefix(name, prefix) || len(name) < len(prefix)+8 || len(name) > 100 {
+		return errors.New("invalid sandbox name length or prefix")
+	}
+	for _, r := range name {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_') {
+			return errors.New("invalid sandbox name characters")
+		}
+	}
+	if c.Action == "mount" || c.Action == "finalize" {
+		if !c.ApproveWrites {
+			return errors.New("cloud writes require -approve-live-writes")
+		}
+	}
+	if c.Action == "cleanup" && !c.ApproveDeletes {
+		return errors.New("cloud chunk deletion requires -approve-live-cleanup")
+	}
+	if c.Action == "cleanup" && !c.ApproveChunkDelete {
+		return errors.New("chunk GC also requires -approve-chunk-delete")
+	}
+	if err := privateDir(c.State); err != nil {
+		return fmt.Errorf("private state: %w", err)
+	}
+	if err := privateDir(c.JournalDir); err != nil {
+		return fmt.Errorf("SDK journal: %w", err)
+	}
+	if _, err := privateFile(c.TokenFile); err != nil {
+		return fmt.Errorf("private token file: %w", err)
+	}
+	if containedPath(c.State, c.JournalDir) || containedPath(c.JournalDir, c.State) ||
+		containedPath(c.TokenFile, c.State) || containedPath(c.TokenFile, c.JournalDir) {
+		return errors.New("token, state, and journal must be separate private directories")
+	}
+	if c.Action == "mount" {
+		if c.Mountpoint == "" || !filepath.IsAbs(c.Mountpoint) ||
+			containedPath(c.Mountpoint, c.State) || containedPath(c.Mountpoint, c.JournalDir) {
+			return errors.New("invalid live mountpoint")
+		}
+	}
+	return nil
+}
+
+type privateJSONCredentials struct{ path string }
+
+func (s privateJSONCredentials) Credentials(ctx context.Context) (sdk.Credentials, error) {
+	if err := ctx.Err(); err != nil {
+		return sdk.Credentials{}, err
+	}
+	if _, err := privateFile(s.path); err != nil {
+		return sdk.Credentials{}, errors.New("invalid private credential file")
+	}
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		return sdk.Credentials{}, errors.New("cannot read private credentials")
+	}
+	var c sdk.Credentials
+	if json.Unmarshal(data, &c) != nil {
+		return sdk.Credentials{}, errors.New("invalid private credential JSON")
+	}
+	c.Authorization = strings.TrimSpace(c.Authorization)
+	if c.Authorization == "" || strings.ContainsAny(c.Authorization, "\x00\r\n \t") {
+		return sdk.Credentials{}, errors.New("invalid local authorization value")
+	}
+	return c, nil
+}
+func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, error) {
+	if err := validateLiveConfig(c); err != nil {
+		return nil, err
+	}
+	source := privateJSONCredentials{path: c.TokenFile}
+	client, err := sdk.New(source) // default secure TLS; HTTPS hosts hard-pinned
+	if err != nil {
+		return nil, err
+	}
+	var writer *sdk.SandboxWriter
+	// For read-only reconciliation, no mutation-capable SDK writer exists.
+	mutating := c.Action == "mount" || c.Action == "finalize" || c.Action == "cleanup"
+	if mutating {
+		writer, err = sdk.NewSandboxWriterWithJournal(client, c.SandboxRoot, c.JournalDir)
+		if err != nil {
+			return nil, err
+		}
+	}
+	store, err := chunkfs.NewSberDiskAdapter(client, writer, c.SandboxRoot, 16<<20, c.MaxFinalBytes)
+	if err != nil {
+		return nil, err
+	}
+	// Fail closed if the unique operator test root is absent/not a directory.
+	// The code NEVER creates the root implicitly, and doesn't upload anything
+	// until the following authenticated GET confirms its existence.
+	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	entry, err := client.Find(checkCtx, c.SandboxRoot)
+	if err != nil {
+		return nil, errors.New("cannot verify the exact cloud sandbox root")
+	}
+	if !entry.IsFolder {
+		return nil, errors.New("selected sandbox root is not a directory")
+	}
+	return store, nil
+}

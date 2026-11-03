@@ -36,6 +36,7 @@ type Options struct {
 	Dir           string
 	BlockBytes    int64
 	MaxStageBytes int64
+	MaxSizeBytes  int64 // 0 means unlimited; live test mode sets 100,000,000
 	Store         Store
 	FinalStore    FinalStore
 }
@@ -75,6 +76,7 @@ type Volume struct {
 	dir        string
 	stage      string
 	maxStage   int64
+	maxSize    int64
 	store      Store
 	finalStore FinalStore
 	m          manifest
@@ -84,7 +86,7 @@ type Volume struct {
 }
 
 func Open(o Options) (*Volume, error) {
-	if o.Dir == "" || o.Store == nil {
+	if o.Dir == "" || o.Store == nil || o.MaxSizeBytes < 0 {
 		return nil, ErrInvalid
 	}
 	if o.BlockBytes == 0 {
@@ -118,7 +120,7 @@ func Open(o Options) (*Volume, error) {
 			finalStore = fs
 		}
 	}
-	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, store: o.Store, finalStore: finalStore, lock: lock}
+	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, maxSize: o.MaxSizeBytes, store: o.Store, finalStore: finalStore, lock: lock}
 	raw, err := os.ReadFile(filepath.Join(o.Dir, "manifest.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		var idBytes [16]byte
@@ -134,6 +136,9 @@ func Open(o Options) (*Volume, error) {
 		if err == nil {
 			err = v.validate()
 		}
+	}
+	if err == nil && v.maxSize > 0 && v.m.Size > v.maxSize {
+		err = ErrBudget
 	}
 	if err == nil {
 		err = v.cleanUnreferencedTemp()
