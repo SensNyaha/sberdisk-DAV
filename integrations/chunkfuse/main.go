@@ -147,7 +147,10 @@ func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 func main() {
 	var mountpoint, state, offlineCloud string
 	var blockBytes, stageBytes, totalStageBytes, expectedSize, liveMaxBytes, liveTransferBytes int64
-	var action, logicalFile, expectedHash, backend, sandboxRoot, tokenFile, sdkJournal string
+	var action, logicalFile, expectedHash, backend, sandboxRoot, tokenFile, sdkJournal, canaryID string
+	var canarySize int64
+	flag.StringVar(&canaryID, "canary-id", "", "unique v101<lowercase-alphanumeric> isolated test identifier")
+	flag.Int64Var(&canarySize, "canary-bytes", 2<<20, "canary logical size: 1..8 MiB; under the per-file and transfer caps")
 	var confirmComplete, approveDelete, approveLiveWrites, approveLiveCleanup bool
 	flag.StringVar(&backend, "backend", "offline", "offline (default) or sberdisk guarded sandbox-only")
 	flag.StringVar(&sandboxRoot, "sandbox-root", "", "dedicated existing SberDisk test root, never a personal folder")
@@ -158,7 +161,7 @@ func main() {
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
 	var multi bool
-	flag.StringVar(&action, "action", "mount", "mount, preflight (live read-only), finalize, recover-final, cleanup, recover-cleanup")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/cleanup/recover-final/recover-cleanup, finalize, recover-final, cleanup")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
 	flag.StringVar(&expectedHash, "expected-sha256", "", "independent trusted full-file SHA256 required before publication")
 	flag.Int64Var(&expectedSize, "expected-size", -1, "trusted full-file size")
@@ -204,6 +207,14 @@ func main() {
 			log.Fatal("durable transfer budget admission: ", err)
 		}
 		defer metered.Close()
+		if strings.HasPrefix(action, "canary-") {
+			if err := canaryAction(context.Background(), action, state, canaryID, canarySize, blockBytes, stageBytes, liveMaxBytes, metered); err != nil {
+				log.Fatal(err)
+			}
+			st := metered.Stats()
+			log.Printf("V101_CANARY_ADMITTED_PAYLOAD_BYTES %d / %d attempted_ops=%d", st.ReservedBytes, st.MaximumBytes, st.AttemptedOps)
+			return
+		}
 		if action != "mount" {
 			if err := runStoreAction(action, state, metered, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete); err != nil {
 				log.Fatal(err)

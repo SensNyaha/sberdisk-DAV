@@ -1560,3 +1560,12 @@
 - Authorized host read-only probe found an existing test sandbox, reported 1,090,055,924,210 free bytes and 114,907,857 trash-category bytes at the time of the check. Neither is evidence of future quota reclamation.
 - A separate restricted 2-vCPU/2-GiB Ubuntu container built the guarded FUSE CLI with correct public DNS; credential transfer was blocked by the host security system, so no real cloud mutation or bypass occurred. The temporary container and volume were removed.
 - Existing v99 complete local Transmission/FUSE/SDK acceptance remains valid; real cloud streaming and trash cleanup remain unverified. See docs/RW_V100_HOST_READONLY_PREFLIGHT.md.
+
+## 2026-11-03 — v101 isolated SberDisk canary (staged, real cloud not mutated)
+
+- Added guarded `-action canary-write` to the Linux chunkfuse CLI: one-off strictly validated test ID, 1..8 MiB deterministic non-sensitive fixture, scrambled positional writes and an overwritten generation, full SHA-256 readback, streamed ordinary final object, and independent verified publication.
+- Temporary immutable chunks are deliberately retained after `canary-write`. `canary-check` verifies final cloud object and POSIX-style logical readback; only separately approved `canary-cleanup` can delete this canary's source chunks. Added read-only `canary-recover-final` and `canary-recover-cleanup` for uncertain provider receipts.
+- One-off canary state directory and receipt are durable before first cloud PUT, with exclusive volume locks and existing v99 persistent per-sandbox transfer accounting. A repeated test ID fails closed; no duplicate automatic POST/DELETE.
+- Local HTTPS test using real SDK: one 2,097,152-byte final object, 34 uploads, 33 source deletes, 35,848,192 reserved payload bytes; no pending SDK sessions, full final readback after cleanup.
+- Injected lost final POST and source DELETE responses: confirmed read-only recovery with no repeat mutation; exhausted transfer budget quarantines the pending attempt and persists across restart.
+- Real SberDisk mutation NOT executed: authentication transfer into the separate public-DNS container was previously blocked by the security boundary; no bypass attempted. See docs/RW_V101_ISOLATED_LIVE_CANARY.md.

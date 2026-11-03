@@ -177,3 +177,39 @@ func TestV94PhysicalStagingFreeSpaceGuardFailsBeforeAcknowledgement(t *testing.T
 		t.Fatalf("normal write after restoration: %d %v", n, err)
 	}
 }
+
+func TestV101CanaryLiveApprovalsAreIndependent(t *testing.T) {
+	good := testLiveConfig(t)
+	good.Action = "canary-write"
+	good.ApproveWrites = false
+	if err := validateLiveConfig(good); err == nil {
+		t.Fatal("canary-write was allowed without explicit live write approval")
+	}
+	good.ApproveWrites = true
+	if err := validateLiveConfig(good); err != nil {
+		t.Fatal(err)
+	}
+	good.Action = "canary-cleanup"
+	good.ApproveDeletes = false
+	good.ApproveChunkDelete = false
+	if err := validateLiveConfig(good); err == nil {
+		t.Fatal("canary-cleanup was allowed without independent delete approval")
+	}
+	good.ApproveDeletes = true
+	if err := validateLiveConfig(good); err == nil {
+		t.Fatal("canary-cleanup was allowed without chunk-specific deletion approval")
+	}
+	good.ApproveChunkDelete = true
+	good.ApproveWrites = false
+	if err := validateLiveConfig(good); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"canary-check", "canary-recover-final", "canary-recover-cleanup"} {
+		good.Action = action
+		good.ApproveDeletes = false
+		good.ApproveChunkDelete = false
+		if err := validateLiveConfig(good); err != nil {
+			t.Fatalf("read-only canary action %s incorrectly required mutation approval: %v", action, err)
+		}
+	}
+}

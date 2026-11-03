@@ -79,7 +79,9 @@ func validateLiveConfig(c liveConfig) error {
 		return errors.New("cloud payload admission budget must be <=1,000,000,000 bytes")
 	}
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "cleanup" &&
-		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" {
+		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&
+		c.Action != "canary-write" && c.Action != "canary-check" && c.Action != "canary-cleanup" &&
+		c.Action != "canary-recover-final" && c.Action != "canary-recover-cleanup" {
 		return errors.New("live action unsupported")
 	}
 	if path.Clean(c.SandboxRoot) != c.SandboxRoot || path.Dir(c.SandboxRoot) != "/" {
@@ -95,15 +97,15 @@ func validateLiveConfig(c liveConfig) error {
 			return errors.New("invalid sandbox name characters")
 		}
 	}
-	if c.Action == "mount" || c.Action == "finalize" {
+	if c.Action == "mount" || c.Action == "finalize" || c.Action == "canary-write" {
 		if !c.ApproveWrites {
 			return errors.New("cloud writes require -approve-live-writes")
 		}
 	}
-	if c.Action == "cleanup" && !c.ApproveDeletes {
+	if (c.Action == "cleanup" || c.Action == "canary-cleanup") && !c.ApproveDeletes {
 		return errors.New("cloud chunk deletion requires -approve-live-cleanup")
 	}
-	if c.Action == "cleanup" && !c.ApproveChunkDelete {
+	if (c.Action == "cleanup" || c.Action == "canary-cleanup") && !c.ApproveChunkDelete {
 		return errors.New("chunk GC also requires -approve-chunk-delete")
 	}
 	if err := privateDir(c.State); err != nil {
@@ -167,7 +169,8 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 	}
 	var writer *sdk.SandboxWriter
 	// For read-only reconciliation, no mutation-capable SDK writer exists.
-	mutating := c.Action == "mount" || c.Action == "finalize" || c.Action == "cleanup"
+	mutating := c.Action == "mount" || c.Action == "finalize" || c.Action == "cleanup" ||
+		c.Action == "canary-write" || c.Action == "canary-cleanup"
 	if mutating {
 		writer, err = sdk.NewSandboxWriterWithJournal(client, c.SandboxRoot, c.JournalDir)
 		if err != nil {
