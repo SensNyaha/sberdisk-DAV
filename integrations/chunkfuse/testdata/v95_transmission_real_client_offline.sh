@@ -20,7 +20,14 @@ seedpid=""
 downpid=""
 cleanup(){
  for p in "$downpid" "$seedpid" "$trackerpid";do
-  if [ -n "$p" ];then kill "$p" 2>/dev/null || true;wait "$p" 2>/dev/null || true;fi
+  if [ -n "$p" ];then
+   # A positive crash test may have SIGSTOPped the downloader.
+   # SIGTERM alone cannot finish a stopped task; unblock it first
+   # so the cleanup trap cannot leave a live tracker or FUSE mount.
+   kill -CONT "$p" 2>/dev/null || true
+   kill "$p" 2>/dev/null || true
+   wait "$p" 2>/dev/null || true
+  fi
  done
  if mountpoint -q "$MNT";then fusermount3 -uz "$MNT" || true;fi
  if [ -n "$fusepid" ];then kill "$fusepid" 2>/dev/null || true;wait "$fusepid" 2>/dev/null || true;fi
@@ -91,10 +98,36 @@ if [ "${V95_INJECT_CRASH:-0}" = "1" ];then
   sleep 0.2
  done
  echo V95_TRANSMISSION_PARTIAL_CLOUD_CHUNKS_PASS
- kill -9 "$downpid" "$fusepid" 2>/dev/null || true
+ # Freeze the unmodified torrent client while allowing already issued
+ # FUSE requests and cloud PUTs to reach a committed or safely absent
+ # state. Hard-killing both processes simultaneously can land inside
+ # a legitimately uncertain POST that MUST NOT be blindly retried.
+ # Negative tests explicitly exercise that fail-closed case instead.
+ kill -STOP "$downpid" 2>/dev/null || true
+ sleep 0.5
+ i=0
+ while grep -Rq '"Pending":{' "$STATE/volumes" 2>/dev/null;do
+  i=$((i+1))
+  if [ "$i" -ge 100 ];then
+   echo V95_OUTSTANDING_CLOUD_PUT_CANNOT_SAFE_RESTART
+   tail -c 1200 "$BASE/fuse.log" || true
+   exit 1
+  fi
+  sleep 0.1
+ done
+ # Confirm absence of in-flight intents is stable with client STOPped.
+ sleep 0.5
+ if grep -Rq '"Pending":{' "$STATE/volumes" 2>/dev/null;then
+  echo V95_OUTSTANDING_CLOUD_PUT_CANNOT_SAFE_RESTART
+  exit 1
+ fi
+ kill -9 "$downpid" 2>/dev/null || true
  wait "$downpid" 2>/dev/null || true
- wait "$fusepid" 2>/dev/null || true
  downpid=""
+ # This is still a hard FUSE crash (not a clean unmount). Dirty writes
+ # already acknowledged only to the local journal must survive it.
+ kill -9 "$fusepid" 2>/dev/null || true
+ wait "$fusepid" 2>/dev/null || true
  fusepid=""
  fusermount3 -uz "$MNT"
  "$FUSE" -multi -mountpoint "$MNT" -state "$STATE" -offline-cloud "$CLOUD"   -block-bytes 262144 -stage-max-bytes 1048576 -total-stage-max-bytes 2097152 >>"$BASE/fuse.log" 2>&1 &

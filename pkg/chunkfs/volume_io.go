@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"time"
 )
 
 // Record payloads are fsynced before the manifest referencing them is
@@ -184,6 +185,9 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	if err := v.check(); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if len(v.m.Records) == 0 {
 		return nil
 	}
@@ -199,10 +203,17 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	if err = v.save(m); err != nil {
 		return err
 	}
-	if err = v.store.PutOnce(ctx, key, block); err != nil {
+	// Once an immutable PUT intent is fsynced, a transient cancellation
+	// of the calling FUSE request must not strand a never-started upload.
+	// Complete THIS single attempt and its independent GET under a bounded
+	// detached context. This is NOT an automatic retry of an unknown PUT:
+	// on any failed or ambiguous outcome the intent stays quarantined.
+	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer cancel()
+	if err = v.store.PutOnce(commitCtx, key, block); err != nil {
 		return fmt.Errorf("%w: immutable put uncertain: %v", ErrPending, err)
 	}
-	return v.verifyAndCommit(ctx)
+	return v.verifyAndCommit(commitCtx)
 }
 func (v *Volume) verifyAndCommit(ctx context.Context) error {
 	pending := v.m.Pending

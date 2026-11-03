@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
@@ -288,9 +290,18 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 			return nil, fmt.Errorf("file volume %s: %w", id, e)
 		}
 		if v.HasPending() {
-			v.Close()
-			n.close()
-			return nil, fmt.Errorf("file %s: uncertain cloud upload", id)
+			// A crash may happen after an immutable remote PUT committed,
+			// but before the response was journaled. Reconcile the exact
+			// known object by read-only GET and digest verification. Never
+			// replay an uncertain PUT; if absent/corrupt, refuse to mount.
+			recoveryCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			recoveryErr := v.Recover(recoveryCtx)
+			cancel()
+			if recoveryErr != nil {
+				_ = v.Close()
+				n.close()
+				return nil, fmt.Errorf("file %s: uncertain cloud upload remains quarantined: %w", id, recoveryErr)
+			}
 		}
 		n.volumes[id] = v
 	}

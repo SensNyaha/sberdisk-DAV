@@ -1577,3 +1577,14 @@
 - Prevents reinitialization with a different VolumeID after local journal loss by requiring an existing private regular manifest for every non-new canary action.
 - Race tests simulate committed-but-lost and never-committed immutable POST receipts, repeated recovery checks, missing local state, sealed final objects and partial sparse truncate. No real provider mutations in this stage.
 - Details: docs/RW_V102_CANARY_SAFE_RESUME.md.
+
+## 2026-11-03 — v103 concurrent stock Transmission in one bounded cloud-backed FUSE mount
+
+- Added real 2-process Transmission 4.0.5 integration test: two simultaneous private webseed torrents, four files in one kernel FUSE mount, production Go SDK routed to localhost HTTPS, shared bounded read cache and durable cross-file transfer budget. Webseed barrier proves concurrent requests, not sequential torrent runs.
+- All four files byte-compare against independent seed data before and after streamed finalization, explicit cloud source-chunk cleanup and remount. Final cloud mock has exactly four ordinary objects, no source chunks or pending SDK sessions.
+- Restricted Docker acceptance under 2 vCPU / 2 GiB and --network none passed: 1,835,008 final bytes, 36 uploads, 32 deletes, 13,172,736 reserved payload bytes and 179 budgeted operations; cgroup memory peak 112,844,800 bytes for that run.
+- Added reproducible Dockerfile and Windows CMD test runner; rejects skipped tests, verifies cgroup caps, and never mounts real cloud credentials. Actual SberDisk mutations remain unverified; see docs/RW_V103_CONCURRENT_TRANSMISSION_FUSE_OFFLINE.md.
+
+- v103 crash-regression hardening: once an immutable PUT intent is durable, complete its single upload and verification under an independently bounded context despite transient FUSE request cancellation; check cancellation BEFORE publishing the intent. Never retry an unknown cloud POST.
+- On FUSE namespace reopen, independently reconcile already-committed uncertain cloud blocks by read-only GET/SHA-256; missing or corrupt objects still refuse mount, with no blind retry. Added three namespace fault tests plus two context-cancellation tests.
+- Clarified v95 deterministic crash test: SIGSTOP stock Transmission to quiesce in-flight puts, then SIGKILL both torrent client and FUSE without graceful close/unmount. Fixed failure cleanup of stopped child processes. Four consecutive post-fix v95 crash-resume tests passed.
