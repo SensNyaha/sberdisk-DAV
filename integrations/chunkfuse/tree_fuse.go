@@ -249,13 +249,21 @@ func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, bud
 		return err
 	}
 	defer ns.close()
+	fsName := "chunkfs-tree-offline"
+	if ns.backend == "sberdisk" {
+		fsName = "chunkfs-sberdisk-sandbox"
+	}
 	server, err := fs.Mount(mountpoint, &treeDir{ns: ns, id: nsRoot}, &fs.Options{
-		MountOptions: fuse.MountOptions{FsName: "chunkfs-tree-offline", Name: "chunkfs-tree-offline", Debug: false},
+		MountOptions: fuse.MountOptions{FsName: fsName, Name: fsName, Debug: false},
 	})
 	if err != nil {
 		return err
 	}
-	log.Printf("CHUNKFS_V91_OFFLINE_TREE_MOUNT_READY %s", mountpoint)
+	if ns.backend == "sberdisk" {
+		log.Printf("CHUNKFS_V96_GUARDED_SBERDISK_TEST_MOUNT_READY %s", mountpoint)
+	} else {
+		log.Printf("CHUNKFS_V91_OFFLINE_TREE_MOUNT_READY %s", mountpoint)
+	}
 	server.Wait()
 	return nil
 }

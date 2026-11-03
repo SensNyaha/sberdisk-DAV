@@ -1521,3 +1521,11 @@
 - Fault-injection script waited for at least two actual immutable cloud-emulator chunks, SIGKILLed downloader and FUSE, remounted existing journal and resumed stock Transmission with verification; full download, finalization and source cleanup succeeded.
 - The peer-only local transmission test passed once but proved flaky on repeated Docker same-host peer discovery; deterministic localhost HTTP webseed is now default, with optional V95_PEER_ONLY=1.
 - Reproduction and explicit unverified real-cloud limits: docs/RW_V95_REAL_TRANSMISSION_FUSE_OFFLINE.md.
+
+## 2026-11-03 — v96 kernel FUSE + production SDK + isolated HTTPS emulator
+
+- Added a fully integrated Linux kernel FUSE → chunkfs → real SDK/SDK writer → pinned localhost HTTPS mock test with no external access.
+- Through ordinary POSIX calls, wrote a 98,421-byte file in out-of-order 4 KiB blocks, fsynced it, finalized it through SDK multipart streaming, independently verified and deleted old objects, remounted, and read the final object using the SDK's HTTP Range handling.
+- Verified 26 SDK uploads, 25 SDK delete calls, exactly one final normal object and an empty SDK upload-session journal; race detection passed.
+- Corrected FUSE fsName / mount-ready logging to distinguish guarded SberDisk test backend from offline emulator, and added test cleanup for unexpected test failures.
+- No real SberDisk requests were issued. See docs/RW_V96_KERNEL_FUSE_SDK_HTTPS_LOOPBACK.md.

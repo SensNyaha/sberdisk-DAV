@@ -1,0 +1,383 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+// V96 FUSE+SDK HTTPS emulator. All network dials target a local TLS
+// server; no SDK request or credentials are allowed to leave the container.
+type v96Cloud struct {
+	mu       sync.Mutex
+	files    map[string][]byte
+	ids      map[string]int64
+	sessions map[string]string
+	sizes    map[string]int64
+	next     int64
+	uploads  int
+	deletes  int
+}
+
+func newV96Cloud() *v96Cloud {
+	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{},
+		sessions: map[string]string{}, sizes: map[string]int64{}}
+}
+func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if _, err := r.Cookie("Authorization"); err != nil ||
+		r.Header.Get("Origin") != "https://files.sberdisk.ru" ||
+		r.Header.Get("Language") != "ru" {
+		http.Error(w, "mock credentials or header missing", 401)
+		return
+	}
+	if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/upload/file/") {
+		m.upload(w, r)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.Method == "GET" && r.URL.Path == "/files":
+		parent := r.URL.Query().Get("parent")
+		data := []sdk.Entry{}
+		for name, content := range m.files {
+			if filepath.Dir(name) == parent {
+				data = append(data, sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
+					FilePath: parent, Bytes: int64(len(content)), IsFolder: false})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data,
+			"meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(data)}})
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
+		id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/download/file/"), 10, 64)
+		if err != nil {
+			w.WriteHeader(404)
+			return
+		}
+		var body []byte
+		found := false
+		for name, n := range m.ids {
+			if n == id {
+				body = m.files[name]
+				found = true
+				break
+			}
+		}
+		if !found {
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		if rng := r.Header.Get("Range"); rng != "" {
+			var start int64
+			if _, err := fmt.Sscanf(rng, "bytes=%d-", &start); err != nil ||
+				start < 0 || start >= int64(len(body)) {
+				w.WriteHeader(416)
+				return
+			}
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(body)-1, len(body)))
+			w.WriteHeader(206)
+			_, _ = w.Write(body[start:])
+			return
+		}
+		_, _ = w.Write(body)
+	case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
+		var b struct {
+			Files []sdk.UploadFileSpec `json:"files"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&b) != nil || len(b.Files) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		request := b.Files[0]
+		if !strings.HasPrefix(request.FilePath, "/_go_sberdisk_rwtest_v96mockonly/") ||
+			request.AutoRename || !request.CreatesFolders || request.Size < 0 {
+			w.WriteHeader(400)
+			return
+		}
+		if _, ok := m.files[request.FilePath]; ok {
+			w.WriteHeader(409)
+			return
+		}
+		m.next++
+		sid := fmt.Sprintf("v96-session-%d", m.next)
+		m.sessions[sid] = request.FilePath
+		m.sizes[sid] = request.Size
+		_ = json.NewEncoder(w).Encode(map[string]any{"sessions": []map[string]any{{
+			"id": request.ID, "sessionId": sid, "size": request.Size,
+			"filePath": request.FilePath, "fileId": "local-id",
+		}}})
+	case r.Method == "POST" && r.URL.Path == "/files/delete":
+		var b struct {
+			IDs []string `json:"fileIds"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&b) != nil || len(b.IDs) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		id, err := strconv.ParseInt(b.IDs[0], 10, 64)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		found := false
+		for name, n := range m.ids {
+			if n == id {
+				delete(m.ids, name)
+				delete(m.files, name)
+				found = true
+				break
+			}
+		}
+		if !found {
+			w.WriteHeader(404)
+			return
+		}
+		m.deletes++
+		_, _ = w.Write([]byte(`{"operationId":"mock-del","payload":{"message":"ok"}}`))
+	default:
+		w.WriteHeader(404)
+	}
+}
+
+// Never hold mutex while reading POST body: finalizer concurrently GETs
+// already published chunks through the same HTTPS endpoint.
+func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
+	sid := strings.TrimPrefix(r.URL.Path, "/upload/file/")
+	m.mu.Lock()
+	name, found := m.sessions[sid]
+	size := m.sizes[sid]
+	m.mu.Unlock()
+	if !found || r.ContentLength <= size || len(r.TransferEncoding) > 0 {
+		w.WriteHeader(400)
+		return
+	}
+	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/form-data" {
+		w.WriteHeader(400)
+		return
+	}
+	reader := multipart.NewReader(r.Body, params["boundary"])
+	part, err := reader.NextPart()
+	if err != nil || part.FormName() != "file" {
+		w.WriteHeader(400)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(part, 100_000_001))
+	if err != nil || int64(len(data)) != size {
+		w.WriteHeader(400)
+		return
+	}
+	dirPart, err := reader.NextPart()
+	if err != nil || dirPart.FormName() != "path" {
+		w.WriteHeader(400)
+		return
+	}
+	dirname, err := io.ReadAll(io.LimitReader(dirPart, 512))
+	if err != nil || string(dirname) != filepath.Dir(name) {
+		w.WriteHeader(400)
+		return
+	}
+	if _, err = reader.NextPart(); !errors.Is(err, io.EOF) {
+		w.WriteHeader(400)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.files[name]; exists {
+		w.WriteHeader(409)
+		return
+	}
+	m.next++
+	m.files[name] = data
+	m.ids[name] = m.next
+	m.uploads++
+	delete(m.sessions, sid)
+	delete(m.sizes, sid)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"message":"ok"}`))
+}
+
+type v96Creds struct{}
+
+func (v96Creds) Credentials(context.Context) (sdk.Credentials, error) {
+	return sdk.Credentials{Authorization: "only-offline-loopback-fixture"}, nil
+}
+func TestV96RealKernelFUSEThroughSDKLoopback(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("no kernel FUSE device")
+	}
+	if _, err := exec.LookPath("fusermount3"); err != nil {
+		t.Skip("no fusermount3")
+	}
+	mock := newV96Cloud()
+	server := httptest.NewTLSServer(mock)
+	defer server.Close()
+	addr := server.Listener.Addr().String()
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = func(ctx context.Context, network, hostport string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(hostport)
+		if err != nil || port != "443" ||
+			!(host == "apigw.sberdisk.ru" || host == "upload.sberdisk.ru" || host == "download.sberdisk.ru") {
+			return nil, fmt.Errorf("v96 test rejects all external network")
+		}
+		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, addr)
+	}
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}
+	http.DefaultTransport = transport
+	defer func() { http.DefaultTransport = original }()
+	client, err := sdk.New(v96Creds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := "/_go_sberdisk_rwtest_v96mockonly"
+	private := t.TempDir()
+	state := filepath.Join(private, "state")
+	journal := filepath.Join(private, "journal")
+	mountpoint := filepath.Join(private, "mnt")
+	for _, p := range []string{state, journal, mountpoint} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := chunkfs.NewSberDiskAdapter(client, writer, root, 4096, 100_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A failed assertion must not leak a mounted FUSE filesystem across tests.
+	t.Cleanup(func() {
+		if exec.Command("mountpoint", "-q", mountpoint).Run() == nil {
+			_ = exec.Command("fusermount3", "-uz", mountpoint).Run()
+		}
+	})
+	start := func() chan error {
+		done := make(chan error, 1)
+		go func() { done <- runMultiWithStore(mountpoint, state, adapter, 4096, 8192, 8192, 100_000_000) }()
+		for i := 0; i < 60; i++ {
+			if exec.Command("mountpoint", "-q", mountpoint).Run() == nil {
+				return done
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("FUSE exited early: %v", err)
+			default:
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("FUSE mock mount timeout")
+		return done
+	}
+	stop := func(done chan error) {
+		if out, err := exec.Command("fusermount3", "-u", mountpoint).CombinedOutput(); err != nil {
+			t.Fatalf("mock FUSE unmount: %v %s", err, out)
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("mock FUSE server still running")
+		}
+	}
+	done := start()
+	folder := filepath.Join(mountpoint, "Release")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	filename := filepath.Join(folder, "episode.mkv")
+	f, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const size = 24*4096 + 117
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	want := make([]byte, size)
+	for i := 23; i >= 0; i-- {
+		piece := bytes.Repeat([]byte{byte(i + 1)}, 4096)
+		copy(want[i*4096:], piece)
+		if n, e := f.WriteAt(piece, int64(i*4096)); e != nil || n != 4096 {
+			t.Fatalf("real FUSE cloud-adapter write: %d %v", n, e)
+		}
+	}
+	copy(want[size-4:], []byte("LAST"))
+	if _, err := f.WriteAt([]byte("LAST"), size-4); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filename)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatal("real FUSE read differs via SDK mock:", err)
+	}
+	stop(done)
+	sha := sha256.Sum256(want)
+	expected := hex.EncodeToString(sha[:])
+	if err := runStoreAction("finalize", state, adapter, "Release/episode.mkv",
+		expected, size, 4096, 8192, 8192, 100_000_000, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := runStoreAction("cleanup", state, adapter, "Release/episode.mkv",
+		expected, size, 4096, 8192, 8192, 100_000_000, false, true); err != nil {
+		t.Fatal(err)
+	}
+	done = start()
+	got, err = os.ReadFile(filename)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatal("post-GC readback via kernel FUSE:", err)
+	}
+	stop(done)
+	mock.mu.Lock()
+	defer mock.mu.Unlock()
+	if mock.uploads < 2 || mock.deletes < 1 || len(mock.files) != 1 {
+		t.Fatalf("expected only one completed final object: uploads=%d deletes=%d files=%d",
+			mock.uploads, mock.deletes, len(mock.files))
+	}
+	for key, content := range mock.files {
+		if !strings.HasPrefix(key, root+"/final/") || !bytes.Equal(content, want) {
+			t.Fatal("unexpected final cloud file or corrupt content")
+		}
+	}
+	if pending, err := sdk.ListSandboxPendingUploads(root, journal); err != nil || len(pending) != 0 {
+		t.Fatalf("pending SDK journal after FUSE stream: %v count=%d", err, len(pending))
+	}
+	t.Logf("V96_KERNEL_FUSE_REAL_SDK_LOOPBACK_FINAL_GC_PASS bytes=%d uploads=%d deletes=%d",
+		size, mock.uploads, mock.deletes)
+}
