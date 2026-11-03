@@ -1511,3 +1511,13 @@
 - Durable namespace backend/scope binding prevents accidental offline-to-cloud or cross-sandbox state reuse; local staging reserves 2 GiB real free-space headroom for live test mode.
 - Implemented FUSE statfs capacity reporting instead of the previous zero-free-space default.
 - No real SberDisk mutation or real torrent-client session was executed. Details: docs/RW_V94_SDK_LOOPBACK_AND_LIVE_GATES.md.
+
+## 2026-11-03 — v95 real Transmission torrent client to offline chunk-aware FUSE
+
+- Installed `transmission-cli` 4.0.5 only inside the Ubuntu development Docker container (~3.2 MB package download); no production configuration changed.
+- Added a minimal loopback-only Go BitTorrent HTTP tracker and optional localhost HTTP Range webseed fixture. Both are test infrastructure, not a new torrent client, and the private torrent cannot contact public trackers.
+- Stock Transmission wrote a real private v1 multifile torrent totaling 10 MiB (6+4 MiB) to actual Linux kernel FUSE with 256 KiB block size, 1 MiB per-file and 2 MiB aggregate local dirty staging budget; independent SHA256 comparisons succeeded.
+- Both files were finalized into separate whole normal objects in the offline cloud emulator, independently hashed, and their source chunks cleared after verified publication; no real SberDisk mutation occurred.
+- Fault-injection script waited for at least two actual immutable cloud-emulator chunks, SIGKILLed downloader and FUSE, remounted existing journal and resumed stock Transmission with verification; full download, finalization and source cleanup succeeded.
+- The peer-only local transmission test passed once but proved flaky on repeated Docker same-host peer discovery; deterministic localhost HTTP webseed is now default, with optional V95_PEER_ONLY=1.
+- Reproduction and explicit unverified real-cloud limits: docs/RW_V95_REAL_TRANSMISSION_FUSE_OFFLINE.md.
