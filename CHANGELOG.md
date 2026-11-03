@@ -1615,3 +1615,12 @@
 - SDK HTTPS loopback integration exercised 9,437,283-byte final with actual SDK sessions: 11 uploads, 10 deletes, exactly one final object, no pending sessions, correct post-GC read after volume restart.
 - Real SberDisk untouched in v106. v105 provider finalization was previously blocked before execution and remains unverified; no security boundary bypass was attempted. See docs/RW_V106_BOUNDED_DISK_SPOOL_FINALIZER.md.
 - Full v106 race/vet/FUSE/real Transmission crash regression passed; reproduced the 9-MiB real Go SDK HTTPS-local integration in a strictly offline 2-vCPU/2-GiB container, with cgroup peak 280,563,712 bytes. Added scripts/test_v106_spool_limited.cmd with cgroup and no-skip assertions.
+
+## 2026-11-03 — v107 aggregate final-object scratch SSD admission
+
+- Added a per-namespace shared, concurrency-safe SSD spool budget: 64 MiB in total across FUSE file volumes, 32 MiB per finalization, plus 2 GiB actual Linux filesystem free-space headroom for live SberDisk mounts. Admission failure returns ErrBudget BEFORE durable final upload intent and cloud POST.
+- Added injected `Options.SpoolBudget` to every new/reopened/tombstoned namespace file volume. Isolated standalone volumes default to 32-MiB local scratch admission; no implicit unbounded spools.
+- Added -race tests for 16 concurrent reservations, physical free-space guard, fail-closed pre-intent rejection and retry after release, release on cloud GET failure, and two independent real namespace files (18 MiB each) proving shared cap under a blocked multipart uploader.
+- No real SberDisk mutations were performed in this v107 implementation. The existing v104/v105 real API uncertainty and Trash quota limitations remain. See docs/RW_V107_SHARED_NAMESPACE_SSD_ADMISSION.md.
+- Full offline root/module race-vet/build/kernel-FUSE/stock Transmission crash regression passed. The reproducible 2-vCPU/2-GiB offline container acceptance passed both SDK HTTPS 9-MiB final+GC and 2-file shared SSD-budget tests (peak cgroup memory 749,559,808 bytes).
+- Real SberDisk READ-ONLY preflight and inventory: all eight existing 128-KiB v105 chunks remained byte-exact, no v105 final object existed, and quota/trash counts were unchanged. No real provider mutations or unapproved retries.

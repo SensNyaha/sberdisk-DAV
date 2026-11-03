@@ -51,6 +51,7 @@ type namespace struct {
 	dir          string
 	store        chunkfs.Store
 	readCache    *chunkfs.ReadCache
+	spoolBudget  *chunkfs.SpoolBudget
 	blocks       int64
 	budget       int64
 	totalBudget  int64
@@ -237,10 +238,21 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, cacheErr
 	}
-	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	minFree := int64(0)
 	if backend == "sberdisk" {
-		n.minFreeBytes = 2 << 30
+		minFree = 2 << 30
 	}
+	// Across all file volumes of this locked namespace, no more than
+	// 64 MiB of verified intermediate finals can be resident on SSD.
+	// The cloud backend additionally preserves 2 GiB of free space.
+	sharedSpool, e := chunkfs.NewSpoolBudget(64<<20, minFree)
+	if e != nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		_ = lock.Close()
+		return nil, e
+	}
+	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, spoolBudget: sharedSpool, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	n.minFreeBytes = minFree
 	content, err := os.ReadFile(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}
@@ -284,7 +296,7 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		allFileIDs[id] = true
 	}
 	for id := range allFileIDs {
-		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, Store: n.store})
+		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, Store: n.store})
 		if e != nil {
 			n.close()
 			return nil, fmt.Errorf("file volume %s: %w", id, e)
@@ -381,7 +393,7 @@ func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
 	}
 	item := entryMeta{ID: id, Parent: parent, Name: name, Kind: kind}
 	if kind == "file" {
-		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, Store: n.store})
+		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, Store: n.store})
 		if err != nil {
 			return entryMeta{}, err
 		}

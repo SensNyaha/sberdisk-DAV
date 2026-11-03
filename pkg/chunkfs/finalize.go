@@ -125,6 +125,11 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		// Spool at most 32 MiB into a private, unlinked-on-Linux
 		// scratch inode BEFORE the final journal intent is committed.
 		// The HTTP body is now independent of remote GET latency.
+		release, e := v.spoolBudget.reserve(v.dir, size)
+		if e != nil {
+			return e
+		}
+		defer release()
 		spool, cleanup, e := spoolFinalBody(ctx, v.snapshotStreamLocked(ctx), v.dir, size, expectedSHA)
 		if e != nil {
 			return e
