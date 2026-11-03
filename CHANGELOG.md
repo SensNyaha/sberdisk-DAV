@@ -1495,3 +1495,10 @@
 - Implemented per-chunk write-ahead deletion intents, explicit `GarbageCollect` and read-only `RecoverGC` for uncertain delete receipts; old object versions are retained until final publication is verified.
 - Added separate offline-only FUSE CLI actions requiring explicit client-complete and cleanup approvals, and a real kernel FUSE end-to-end regression: 2 MiB random-write file -> ONE final streamed regular object -> zero original chunks for that file -> byte-exact readback after remount.
 - No real cloud writes/deletes; server-side object limit, genuine torrent app and production upload adapter remain pending. See docs/RW_V92_STREAM_FINALIZE_AND_SAFE_GC_OFFLINE.md.
+
+## 2026-11-03 — v93 SberDisk SDK adapter staged, network mutations disabled
+
+- Implemented `pkg/chunkfs.SberDiskAdapter` against the existing SDK sandbox writer and reader: bounded immutable chunks, exact known-length final streaming upload, independently readable final file ranges, and journal-guarded chunk removal.
+- Explicitly validates unique sandbox roots, volume-relative keys, object size limits (<=16 MiB per chunk, <=100 MiB per final test object), and refuses writes/deletion without the SDK sandbox writer.
+- Unit tests confirm bad root/path refusal and zero-network fail-closed defaults.
+- This adapter is NOT yet connected to the FUSE command, and NO live cloud uploads/deletions were executed; production SberDisk FUSE remains RO. See docs/RW_V93_SBERDISK_SDK_ADAPTER_STAGED.md.

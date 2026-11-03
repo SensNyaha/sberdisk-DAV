@@ -1,0 +1,230 @@
+package chunkfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+// SberDiskAdapter is an EXPERIMENTAL network adapter, not enabled by the
+// offline FUSE command. It can only use a caller-supplied SDK sandbox
+// writer with its own persistent mutation-session journal.
+// Nothing is sent to the real provider unless its methods are invoked.
+type SberDiskAdapter struct {
+	client   *sdk.Client
+	writer   *sdk.SandboxWriter
+	sandbox  string
+	maxChunk int64
+	maxFinal int64
+}
+
+const DefaultLiveObjectMax int64 = 100 << 20
+
+func validAdapterSandbox(root string) bool {
+	if path.Clean(root) != root || path.Dir(root) != "/" {
+		return false
+	}
+	name := path.Base(root)
+	if !strings.HasPrefix(name, "_go_sberdisk_rwtest_") || len(name) < len("_go_sberdisk_rwtest_")+8 || len(name) > 100 {
+		return false
+	}
+	for _, c := range name {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// NewSberDiskAdapter accepts a previously constructed journal-gated SDK
+// writer. maxFinal is a HARD per-test safety bound; the caller must never
+// treat a successful 100-MiB test as proof that giant files are allowed.
+func NewSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChunk, maxFinal int64) (*SberDiskAdapter, error) {
+	if c == nil || !validAdapterSandbox(root) || maxChunk < 4096 || maxChunk > 16<<20 ||
+		maxFinal < 0 || maxFinal > DefaultLiveObjectMax {
+		return nil, ErrInvalid
+	}
+	return &SberDiskAdapter{client: c, writer: w, sandbox: root, maxChunk: maxChunk, maxFinal: maxFinal}, nil
+}
+func (s *SberDiskAdapter) target(key string) (string, error) {
+	if s == nil || key == "" || len(key) > 220 || path.Clean(key) != key ||
+		strings.ContainsAny(key, "\\\x00\r\n") ||
+		strings.HasPrefix(key, "/") || strings.Contains(key, "..") ||
+		!(strings.HasPrefix(key, "chunkfs/") || strings.HasPrefix(key, "final/")) {
+		return "", ErrInvalid
+	}
+	return s.sandbox + "/" + key, nil
+}
+func (s *SberDiskAdapter) object(ctx context.Context, key string) (sdk.Entry, error) {
+	full, err := s.target(key)
+	if err != nil {
+		return sdk.Entry{}, err
+	}
+	entry, err := s.client.Find(ctx, full)
+	if err != nil {
+		return sdk.Entry{}, err
+	}
+	if entry.IsFolder || entry.ID <= 0 {
+		return sdk.Entry{}, ErrCorrupt
+	}
+	return entry, nil
+}
+func (s *SberDiskAdapter) download(ctx context.Context, e sdk.Entry, offset int64) (io.ReadCloser, error) {
+	var resp sdk.DownloadResponse
+	var err error
+	if e.DownloadURL != "" {
+		resp, err = s.client.DownloadURL(ctx, e.DownloadURL, offset)
+	} else {
+		resp, err = s.client.Download(ctx, e.ID, offset)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
+}
+func (s *SberDiskAdapter) PutOnce(ctx context.Context, key string, p []byte) error {
+	if s.writer == nil || !strings.HasPrefix(key, "chunkfs/") ||
+		len(p) == 0 || int64(len(p)) > s.maxChunk {
+		return ErrInvalid
+	}
+	full, err := s.target(key)
+	if err != nil {
+		return err
+	}
+	// SandboxWriter.Upload itself enforces create-only, a durable upload
+	// session journal, exact Content-Length and no blind retry.
+	entry, err := s.writer.Upload(ctx, full, "application/octet-stream", int64(len(p)), bytes.NewReader(p))
+	if err != nil {
+		return err
+	}
+	if entry.IsFolder || entry.Bytes != int64(len(p)) {
+		return ErrCorrupt
+	}
+	return nil
+}
+func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
+	if !strings.HasPrefix(key, "chunkfs/") {
+		return nil, ErrInvalid
+	}
+	e, err := s.object(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if e.Bytes < 0 || e.Bytes > s.maxChunk {
+		return nil, ErrBudget
+	}
+	reader, err := s.download(ctx, e, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	p, err := io.ReadAll(io.LimitReader(reader, e.Bytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(p)) != e.Bytes {
+		return nil, ErrCorrupt
+	}
+	return p, nil
+}
+func (s *SberDiskAdapter) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
+	if s.writer == nil || !strings.HasPrefix(key, "final/") || size < 0 ||
+		size > s.maxFinal || r == nil {
+		return ErrInvalid
+	}
+	full, err := s.target(key)
+	if err != nil {
+		return err
+	}
+	e, err := s.writer.Upload(ctx, full, "application/octet-stream", size, r)
+	if err != nil {
+		return err
+	}
+	if e.IsFolder || e.Bytes != size {
+		return ErrCorrupt
+	}
+	return nil
+}
+func (s *SberDiskAdapter) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
+	if !strings.HasPrefix(key, "final/") {
+		return nil, ErrInvalid
+	}
+	e, err := s.object(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if e.Bytes < 0 || e.Bytes > s.maxFinal {
+		return nil, ErrBudget
+	}
+	return s.download(ctx, e, 0)
+}
+func (s *SberDiskAdapter) ReadFinalAt(ctx context.Context, key string, p []byte, off int64) (int, error) {
+	if off < 0 || !strings.HasPrefix(key, "final/") {
+		return 0, ErrInvalid
+	}
+	e, err := s.object(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	if e.Bytes < 0 || e.Bytes > s.maxFinal {
+		return 0, ErrBudget
+	}
+	if off >= e.Bytes {
+		return 0, io.EOF
+	}
+	if int64(len(p)) > e.Bytes-off {
+		p = p[:e.Bytes-off]
+	}
+	reader, err := s.download(ctx, e, off)
+	if err != nil {
+		return 0, err
+	}
+	defer reader.Close()
+	n, err := io.ReadFull(reader, p)
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		return n, ErrCorrupt
+	}
+	return n, err
+}
+func (s *SberDiskAdapter) DeleteChunk(ctx context.Context, key string) error {
+	if s.writer == nil || !strings.HasPrefix(key, "chunkfs/") {
+		return ErrInvalid
+	}
+	full, err := s.target(key)
+	if err != nil {
+		return err
+	}
+	// Called ONLY after Final.Verify and durable per-object GC intent.
+	// SDK writer refuses a mutation while an upload session is pending.
+	return s.writer.Remove(ctx, full)
+}
+func (s *SberDiskAdapter) ChunkExists(ctx context.Context, key string) (bool, error) {
+	if !strings.HasPrefix(key, "chunkfs/") {
+		return false, ErrInvalid
+	}
+	full, err := s.target(key)
+	if err != nil {
+		return false, err
+	}
+	e, err := s.client.Find(ctx, full)
+	if sdk.IsStatus(err, 404) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if e.IsFolder {
+		return false, fmt.Errorf("%w: cloud object is a folder", ErrCorrupt)
+	}
+	return true, nil
+}
+
+var _ Store = (*SberDiskAdapter)(nil)
+var _ FinalStore = (*SberDiskAdapter)(nil)
+var _ GCStore = (*SberDiskAdapter)(nil)
