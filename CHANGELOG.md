@@ -1529,3 +1529,11 @@
 - Verified 26 SDK uploads, 25 SDK delete calls, exactly one final normal object and an empty SDK upload-session journal; race detection passed.
 - Corrected FUSE fsName / mount-ready logging to distinguish guarded SberDisk test backend from offline emulator, and added test cleanup for unexpected test failures.
 - No real SberDisk requests were issued. See docs/RW_V96_KERNEL_FUSE_SDK_HTTPS_LOOPBACK.md.
+
+## 2026-11-03 — v97 stock Transmission through actual kernel FUSE and SDK HTTPS loopback
+
+- Completed the full offline acceptance chain with stock Transmission 4.0.5: private local multi-file torrent via loopback webseed -> Linux kernel FUSE -> chunkfs -> production SberDisk SDK -> pinned TLS mock with official API schemas.
+- Two independent source files (1,310,720 bytes total) published into the emulator with 24 SDK uploads; two SHA256-verified final normal objects remained after 22 journaled immutable-chunk deletions.
+- Verified torrent completion hook, byte-for-byte data through live FUSE, finalization only after unmounting, post-GC FUSE remount/readback, exact two-final-object inventory and empty SDK upload-session journal.
+- Repeated the test three times with Go race detection and passed all three runs. No real account token or cloud API call was made.
+- Details: docs/RW_V97_REAL_TRANSMISSION_SDK_FUSE_LOOPBACK.md.
