@@ -1553,3 +1553,10 @@
 - Full object verification reserves exact metadata-confirmed length rather than the upper file-size cap. Configured cloud block sizes now match SDK maximum chunk download size.
 - Confirmed stock Transmission -> kernel FUSE -> real SDK TLS mock with the durable budget: 9,240,576 pessimistic payload bytes reserved, 121 attempts, 24 uploads, 22 chunk deletes and two final verified objects, under a 40,000,000-byte fixture cap.
 - Tests cover concurrent admission, crash/reopen persistence, immutable upload conflict/no refund, range/full-file streaming, single-instance lock and fail-closed constraints. Real cloud API remains unmodified. See docs/RW_V99_DURABLE_TRANSFER_BUDGET.md.
+
+## 2026-11-03 — v100 read-only host canary and isolated network probe
+
+- Added generic read-only Windows host script `scripts/v100_readonly_sandbox_preflight.py`: TLS-verified /quote and root /files GETs only, checks a named sandbox and quota/trash metadata without exposing account filenames or credentials.
+- Authorized host read-only probe found an existing test sandbox, reported 1,090,055,924,210 free bytes and 114,907,857 trash-category bytes at the time of the check. Neither is evidence of future quota reclamation.
+- A separate restricted 2-vCPU/2-GiB Ubuntu container built the guarded FUSE CLI with correct public DNS; credential transfer was blocked by the host security system, so no real cloud mutation or bypass occurred. The temporary container and volume were removed.
+- Existing v99 complete local Transmission/FUSE/SDK acceptance remains valid; real cloud streaming and trash cleanup remain unverified. See docs/RW_V100_HOST_READONLY_PREFLIGHT.md.
