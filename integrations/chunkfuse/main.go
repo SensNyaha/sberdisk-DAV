@@ -146,8 +146,16 @@ func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 }
 func main() {
 	var mountpoint, state, offlineCloud string
-	var blockBytes, stageBytes, totalStageBytes int64
+	var blockBytes, stageBytes, totalStageBytes, expectedSize int64
+	var action, logicalFile, expectedHash string
+	var confirmComplete, approveDelete bool
 	var multi bool
+	flag.StringVar(&action, "action", "mount", "mount, finalize, recover-final, cleanup or recover-cleanup; offline only")
+	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
+	flag.StringVar(&expectedHash, "expected-sha256", "", "independent trusted full-file SHA256 required before publication")
+	flag.Int64Var(&expectedSize, "expected-size", -1, "trusted full-file size")
+	flag.BoolVar(&confirmComplete, "confirm-client-complete", false, "operator confirms torrent client completed and verified this file")
+	flag.BoolVar(&approveDelete, "approve-chunk-delete", false, "explicit approval for offline post-publication temporary chunk cleanup")
 	flag.BoolVar(&multi, "multi", false, "experimental persistent directories and multiple offline file volumes")
 	flag.StringVar(&mountpoint, "mountpoint", "", "existing Linux mount directory")
 	flag.StringVar(&state, "state", "", "private persistent local journal directory")
@@ -156,8 +164,20 @@ func main() {
 	flag.Int64Var(&stageBytes, "stage-max-bytes", 1<<20, "max per-file staged dirty payload bytes")
 	flag.Int64Var(&totalStageBytes, "total-stage-max-bytes", 64<<20, "max total staged payload across all files")
 	flag.Parse()
-	if mountpoint == "" || state == "" || offlineCloud == "" {
-		log.Fatal("all of -mountpoint, -state, -offline-cloud must be specified; real cloud not supported")
+	if state == "" || offlineCloud == "" {
+		log.Fatal("-state and -offline-cloud are required; real cloud is not supported")
+	}
+	if action != "mount" {
+		if !multi {
+			log.Fatal("offline finalization actions require -multi")
+		}
+		if err := runOfflineAction(action, state, offlineCloud, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, confirmComplete, approveDelete); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if mountpoint == "" {
+		log.Fatal("-mountpoint is required for mount")
 	}
 	if multi {
 		if err := runMulti(mountpoint, state, offlineCloud, blockBytes, stageBytes, totalStageBytes); err != nil {

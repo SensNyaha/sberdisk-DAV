@@ -137,6 +137,22 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 	if limit > v.m.Size-offset {
 		limit = v.m.Size - offset
 	}
+	if v.m.Final != nil && v.m.Final.Pruning {
+		if v.finalStore == nil {
+			return 0, ErrPending
+		}
+		n, err := v.finalStore.ReadFinalAt(ctx, v.m.Final.Key, p[:int(limit)], offset)
+		if err != nil && !(errors.Is(err, io.EOF) && n == int(limit)) {
+			return n, err
+		}
+		if n != int(limit) {
+			return n, io.ErrUnexpectedEOF
+		}
+		if int64(len(p)) > limit {
+			return n, io.EOF
+		}
+		return n, nil
+	}
 	n := 0
 	for int64(n) < limit {
 		if err := ctx.Err(); err != nil {

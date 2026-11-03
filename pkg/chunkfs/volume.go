@@ -37,6 +37,7 @@ type Options struct {
 	BlockBytes    int64
 	MaxStageBytes int64
 	Store         Store
+	FinalStore    FinalStore
 }
 type BlockRef struct {
 	Key    string
@@ -64,20 +65,22 @@ type manifest struct {
 	Retired    []BlockRef
 	Records    []Record
 	Pending    *Intent
+	Final      *FinalRecord
 }
 
 // Volume serializes calls within one process. A kernel lock also prevents
 // a second process from opening the same directory at the same time.
 type Volume struct {
-	mu       sync.Mutex
-	dir      string
-	stage    string
-	maxStage int64
-	store    Store
-	m        manifest
-	lock     *os.File
-	closed   bool
-	poisoned bool
+	mu         sync.Mutex
+	dir        string
+	stage      string
+	maxStage   int64
+	store      Store
+	finalStore FinalStore
+	m          manifest
+	lock       *os.File
+	closed     bool
+	poisoned   bool
 }
 
 func Open(o Options) (*Volume, error) {
@@ -109,7 +112,13 @@ func Open(o Options) (*Volume, error) {
 		lock.Close()
 		return nil, err
 	}
-	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, store: o.Store, lock: lock}
+	finalStore := o.FinalStore
+	if finalStore == nil {
+		if fs, ok := o.Store.(FinalStore); ok {
+			finalStore = fs
+		}
+	}
+	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, store: o.Store, finalStore: finalStore, lock: lock}
 	raw, err := os.ReadFile(filepath.Join(o.Dir, "manifest.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		var idBytes [16]byte
@@ -193,14 +202,15 @@ func (v *Volume) validate() error {
 		v.m.Blocks == nil || v.m.Seq == ^uint64(0) {
 		return ErrInvalid
 	}
+	prefix := "chunkfs/" + v.m.VolumeID + "/"
 	for i, ref := range v.m.Blocks {
 		idx, err := strconv.ParseInt(i, 10, 64)
-		if err != nil || idx < 0 || ref.Key == "" || !validDigest(ref.SHA256) {
+		if err != nil || idx < 0 || !strings.HasPrefix(ref.Key, prefix) || !validDigest(ref.SHA256) {
 			return ErrInvalid
 		}
 	}
 	for _, ref := range v.m.Retired {
-		if ref.Key == "" || !validDigest(ref.SHA256) {
+		if !strings.HasPrefix(ref.Key, prefix) || !validDigest(ref.SHA256) {
 			return ErrInvalid
 		}
 	}
@@ -223,9 +233,22 @@ func (v *Volume) validate() error {
 			return ErrCorrupt
 		}
 	}
-	if v.m.Pending != nil && (v.m.Pending.Block < 0 || v.m.Pending.Key == "" ||
+	if v.m.Pending != nil && (v.m.Pending.Block < 0 || !strings.HasPrefix(v.m.Pending.Key, prefix) ||
 		!validDigest(v.m.Pending.SHA256)) {
 		return ErrInvalid
+	}
+	if v.m.Final != nil {
+		f := v.m.Final
+		if !validFinalKey(f.Key, v.m.VolumeID) || f.Size != v.m.Size ||
+			!validDigest(f.SHA256) || f.GCKey != "" && !strings.HasPrefix(f.GCKey, prefix) ||
+			f.Pruning && !f.Verified || f.GCDone && !f.Pruning || f.GCDone && f.GCKey != "" ||
+			f.GCDone && (len(v.m.Blocks) > 0 || len(v.m.Retired) > 0) ||
+			len(v.m.Records) > 0 {
+			return ErrInvalid
+		}
+		if f.Pruning && v.finalStore == nil {
+			return ErrInvalid
+		}
 	}
 	return nil
 }
@@ -293,7 +316,7 @@ func (v *Volume) check() error {
 	if v.closed {
 		return os.ErrClosed
 	}
-	if v.poisoned || v.m.Pending != nil {
+	if v.poisoned || v.m.Pending != nil || v.m.Final != nil {
 		return ErrPending
 	}
 	return nil
@@ -302,6 +325,11 @@ func (v *Volume) Size() int64 {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.m.Size
+}
+func (v *Volume) VolumeID() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.m.VolumeID
 }
 func (v *Volume) stagedBytes() int64 {
 	var count int64

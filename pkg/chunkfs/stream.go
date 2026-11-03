@@ -27,17 +27,23 @@ type Stream struct {
 func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if err := v.check(); err != nil {
-		return nil, err
+	if v.closed {
+		return nil, io.ErrClosedPipe
 	}
-	if len(v.m.Records) != 0 {
+	if v.poisoned || v.m.Pending != nil {
+		return nil, ErrPending
+	}
+	if len(v.m.Records) != 0 || v.m.Final != nil && v.m.Final.Pruning {
 		return nil, ErrInvalid
 	}
+	return v.snapshotStreamLocked(ctx), nil
+}
+func (v *Volume) snapshotStreamLocked(ctx context.Context) *Stream {
 	refs := make(map[string]BlockRef, len(v.m.Blocks))
 	for k, ref := range v.m.Blocks {
 		refs[k] = ref
 	}
-	return &Stream{ctx: ctx, store: v.store, blockSize: v.m.BlockBytes, size: v.m.Size, refs: refs, blockIndex: -1}, nil
+	return &Stream{ctx: ctx, store: v.store, blockSize: v.m.BlockBytes, size: v.m.Size, refs: refs, blockIndex: -1}
 }
 func (s *Stream) Read(p []byte) (int, error) {
 	if s.closed {

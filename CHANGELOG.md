@@ -1487,3 +1487,11 @@
 - Verified real kernel FUSE offline regression with multiple out-of-order files, cross-directory rename, directory rename, deletion, shrink/reextend, SIGKILL/restart and durable dirty data readback.
 - Added tests for namespace replacement/cycles/duplicate lock, cloud ref retention, aggregate budget across multiple active/tombstoned volumes, and clean restart.
 - No real SberDisk mutation, custom BitTorrent client, streaming final object or cloud object deletion in this step. See docs/RW_V91_MULTIFILE_FUSE_OFFLINE.md.
+
+## 2026-11-03 — v92 offline whole-file streaming publication and safe source cleanup
+
+- Implemented `chunkfs.FinalStore` known-length streaming output, `Volume.Finalize` with independent trusted SHA256/size preflight, durable non-retriable final upload intent and independent post-upload readback.
+- Added read-only `RecoverFinal` for lost upload responses, publication sealing, and final-object range serving after chunk deletion.
+- Implemented per-chunk write-ahead deletion intents, explicit `GarbageCollect` and read-only `RecoverGC` for uncertain delete receipts; old object versions are retained until final publication is verified.
+- Added separate offline-only FUSE CLI actions requiring explicit client-complete and cleanup approvals, and a real kernel FUSE end-to-end regression: 2 MiB random-write file -> ONE final streamed regular object -> zero original chunks for that file -> byte-exact readback after remount.
+- No real cloud writes/deletes; server-side object limit, genuine torrent app and production upload adapter remain pending. See docs/RW_V92_STREAM_FINALIZE_AND_SAFE_GC_OFFLINE.md.
