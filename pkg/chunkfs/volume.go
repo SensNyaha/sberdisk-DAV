@@ -33,13 +33,14 @@ type Store interface {
 	Get(context.Context, string) ([]byte, error)
 }
 type Options struct {
-	Dir           string
-	BlockBytes    int64
-	MaxStageBytes int64
-	MaxSizeBytes  int64        // 0 means unlimited; live test mode sets 100,000,000
-	SpoolBudget   *SpoolBudget // shared across all file volumes in a locked namespace
-	Store         Store
-	FinalStore    FinalStore
+	Dir            string
+	BlockBytes     int64
+	MaxStageBytes  int64
+	MaxSizeBytes   int64           // 0 means unlimited; live test mode sets 100,000,000
+	SpoolBudget    *SpoolBudget    // shared across all file volumes in a locked namespace
+	FinalRAMBudget *FinalRAMBudget // shared source-GET and RAM budget during finalization
+	Store          Store
+	FinalStore     FinalStore
 }
 type BlockRef struct {
 	Key    string
@@ -73,18 +74,19 @@ type manifest struct {
 // Volume serializes calls within one process. A kernel lock also prevents
 // a second process from opening the same directory at the same time.
 type Volume struct {
-	mu          sync.Mutex
-	dir         string
-	stage       string
-	maxStage    int64
-	maxSize     int64
-	spoolBudget *SpoolBudget
-	store       Store
-	finalStore  FinalStore
-	m           manifest
-	lock        *os.File
-	closed      bool
-	poisoned    bool
+	mu             sync.Mutex
+	dir            string
+	stage          string
+	maxStage       int64
+	maxSize        int64
+	spoolBudget    *SpoolBudget
+	finalRAMBudget *FinalRAMBudget
+	store          Store
+	finalStore     FinalStore
+	m              manifest
+	lock           *os.File
+	closed         bool
+	poisoned       bool
 }
 
 func Open(o Options) (*Volume, error) {
@@ -126,7 +128,11 @@ func Open(o Options) (*Volume, error) {
 	if spoolBudget == nil {
 		spoolBudget = defaultSpoolBudget()
 	}
-	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, maxSize: o.MaxSizeBytes, spoolBudget: spoolBudget, store: o.Store, finalStore: finalStore, lock: lock}
+	ramBudget := o.FinalRAMBudget
+	if ramBudget == nil {
+		ramBudget = defaultFinalRAMBudget()
+	}
+	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, maxSize: o.MaxSizeBytes, spoolBudget: spoolBudget, finalRAMBudget: ramBudget, store: o.Store, finalStore: finalStore, lock: lock}
 	raw, err := os.ReadFile(filepath.Join(o.Dir, "manifest.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		var idBytes [16]byte

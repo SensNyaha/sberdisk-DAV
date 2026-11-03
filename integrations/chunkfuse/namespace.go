@@ -45,24 +45,25 @@ type nsDisk struct {
 	Scope      string   // immutable backend-specific store identifier
 }
 type namespace struct {
-	lock         *os.File
-	mu           sync.Mutex
-	ioMu         sync.Mutex
-	dir          string
-	store        chunkfs.Store
-	readCache    *chunkfs.ReadCache
-	spoolBudget  *chunkfs.SpoolBudget
-	blocks       int64
-	budget       int64
-	totalBudget  int64
-	maxLogical   int64
-	minFreeBytes int64
-	backend      string
-	scope        string
-	nodes        map[string]entryMeta
-	volumes      map[string]*chunkfs.Volume
-	tomb         []string
-	poison       bool
+	lock           *os.File
+	mu             sync.Mutex
+	ioMu           sync.Mutex
+	dir            string
+	store          chunkfs.Store
+	readCache      *chunkfs.ReadCache
+	spoolBudget    *chunkfs.SpoolBudget
+	finalRAMBudget *chunkfs.FinalRAMBudget
+	blocks         int64
+	budget         int64
+	totalBudget    int64
+	maxLogical     int64
+	minFreeBytes   int64
+	backend        string
+	scope          string
+	nodes          map[string]entryMeta
+	volumes        map[string]*chunkfs.Volume
+	tomb           []string
+	poison         bool
 }
 
 func newID() (string, error) {
@@ -251,7 +252,13 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, e
 	}
-	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, spoolBudget: sharedSpool, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	sharedRAM, e := chunkfs.NewFinalRAMBudget(64<<20, 8)
+	if e != nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		_ = lock.Close()
+		return nil, e
+	}
+	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
 	n.minFreeBytes = minFree
 	content, err := os.ReadFile(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
@@ -296,7 +303,7 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		allFileIDs[id] = true
 	}
 	for id := range allFileIDs {
-		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, Store: n.store})
+		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget, Store: n.store})
 		if e != nil {
 			n.close()
 			return nil, fmt.Errorf("file volume %s: %w", id, e)
@@ -393,7 +400,7 @@ func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
 	}
 	item := entryMeta{ID: id, Parent: parent, Name: name, Kind: kind}
 	if kind == "file" {
-		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, Store: n.store})
+		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget, Store: n.store})
 		if err != nil {
 			return entryMeta{}, err
 		}

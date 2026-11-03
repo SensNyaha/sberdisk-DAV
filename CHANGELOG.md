@@ -1635,3 +1635,13 @@
 - No real SberDisk writes or permanent trash deletion in v108; prior blocked real-provider final publication was not retried. See docs/RW_V108_ORDERED_PARALLEL_PROVIDER_READS.md.
 - Full root/integrations -race, vet, Windows cross-compile, kernel FUSE v90-v92, stock Transmission crash/restart v95 passed; 2-vCPU/2-GiB strictly network-off SDK 34-MiB acceptance passed with cgroup peak 1,119,313,920 bytes. Added scripts/test_v108_parallel_limited.cmd with fail-closed markers and cgroup assertions.
 - v108 four-worker memory and request concurrency bounds are per finalization, not a global 2-GiB mount guarantee. Future work: aggregate RAM/parallel GET admission across concurrent finals, and supported real-provider final upload acceptance.
+
+## 2026-11-03 — v109 namespace-global RAM and immutable GET admission for multi-torrent finals
+
+- Added concurrency-safe shared `FinalRAMBudget`: total 64 MiB admitted fixed-buffer reservation and at most eight simultaneous immutable source GETs during finalization across all volumes of one FUSE namespace.
+- Per-mode accounting: 12 MiB small final, 8 MiB SSD-spooled, 24 MiB parallel large, 40 MiB large sequential. These are admission estimates for finalizer-owned buffers, not a system RSS cap.
+- Integrated the same pointer into new, restored, and tombstoned namespace volumes. Every cloud source GET for final trusted-hash verification, spool and multipart producer acquires/relinquishes a global permit. Cancellation checked both before and after permit acquisition.
+- Resource refusal returns ErrBudget BEFORE the first source GET or durable final POST intent; failures and uncertain POST outcomes always release RAM/GET permits without clearing quarantine or allowing blind re-POST.
+- New -race tests: 25 simultaneous reservations with two admissible, 16 provider GETs with 3 permitted, cancellation, late error release and one-post guarantee, and two independent namespace files demonstrating safe rejection/retry with a shared RAM cap.
+- Existing SDK HTTPS loopback 34-MiB final/GC and full FUSE/Transmission regressions passed. Reproducible 2-vCPU/2-GiB network-disabled acceptance observed peak 1,169,342,464 bytes. See docs/RW_V109_SHARED_FINAL_RAM_GET_BUDGET.md.
+- Real SberDisk not mutated in v109; prior blocked provider final POST and unresolved cloud session were not retried.
