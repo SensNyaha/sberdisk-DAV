@@ -1588,3 +1588,13 @@
 - v103 crash-regression hardening: once an immutable PUT intent is durable, complete its single upload and verification under an independently bounded context despite transient FUSE request cancellation; check cancellation BEFORE publishing the intent. Never retry an unknown cloud POST.
 - On FUSE namespace reopen, independently reconcile already-committed uncertain cloud blocks by read-only GET/SHA-256; missing or corrupt objects still refuse mount, with no blind retry. Added three namespace fault tests plus two context-cancellation tests.
 - Clarified v95 deterministic crash test: SIGSTOP stock Transmission to quiesce in-flight puts, then SIGKILL both torrent client and FUSE without graceful close/unmount. Fixed failure cleanup of stopped child processes. Four consecutive post-fix v95 crash-resume tests passed.
+
+## 2026-11-03 — v104 real SberDisk SDK write/read/GC acceptance and quota audit
+
+- First actual live SberDisk backend contract test via a Windows-native Go SDK canary; token read from existing Windows private file without moving it to Docker, with verified TLS and a unique dedicated test-sandbox subtree.
+- Eight 128-KiB immutable remote chunks (1 MiB) independently uploaded/read/byte-compared. Explicit parent mkdir fixed HTTP 422 on absent nested directories. Safe read-only inventory/resume refused duplicate existing chunk uploads.
+- Streaming final upload that concurrently fetched remote source chunks returned HTTP 502; original upload session quarantined and never retried. A NEW 1-MiB buffered-from-cloud ordinary final was successfully uploaded and independently verified by whole-file SHA-256 and HTTP Range.
+- Real SDK soft-deleted all 8 source chunks after independent final verification; exactly one ordinary final file remains active in the test's path. Trash grew exactly 1,048,576 bytes; quota USED and AVAILABLE did not change after soft-delete, proving deletion does not reclaim quota immediately.
+- Public frontend JS showed TrashPage uses GET /files with `filesGroups[]=Trash`. API read-only trash inventory worked (40 items). Do not infer original ownership from flattened names. Real permanent-delete call was blocked by safety systems and NOT executed or retried.
+- Added SDK durable pre-soft-delete receipts of original cloud IDs/sizes, sandbox-bound exact-ID eligibility checks and quarantine-preserving selective trash purge API; full offline tests exercise its exact-name/ID/size/permission/one-shot constraints. Legacy v104 deleted chunks lack original-ID receipts and are ineligible for automatic permanent purge.
+- See docs/RW_V104_REAL_PROVIDER_WRITE_AND_TRASH_AUDIT.md. Real streaming finalization, trash quota reclamation and Linux FUSE-on-provider remain to be verified.

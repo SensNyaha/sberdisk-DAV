@@ -819,6 +819,15 @@ func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 	if obj.ID <= 0 {
 		return errors.New("invalid file ID")
 	}
+	// The trash API strips the original directory from filePath.
+	// Persist the exact original cloud ID BEFORE soft-delete so a
+	// future selective purge cannot accidentally target an unrelated
+	// entry with the same generic basename.
+	if w.journal != nil {
+		if err := w.journal.recordSoftDelete(full, obj.ID, obj.Bytes); err != nil {
+			return err
+		}
+	}
 	mutation, err := BuildDeleteMutation([]string{strconv.FormatInt(obj.ID, 10)})
 	if err != nil {
 		return err

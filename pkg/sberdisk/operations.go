@@ -232,3 +232,28 @@ func (c *Client) QuoteRaw(ctx context.Context) (json.RawMessage, error) {
 	}
 	return raw, nil
 }
+
+// ProbeTrashGroup is the READ-ONLY frontend virtual Trash file group.
+// The first-party TrashPage sends fileKey="Trash" to GET /files,
+// translated to filesGroups=[ "Trash" ] by its request wrapper.
+// The serialization parameter allows validating the provider's query
+// syntax without ever returning account filenames to diagnostics.
+func (c *Client) ProbeTrashGroup(ctx context.Context, page, count int, style string) (ListResponse, error) {
+	if page < 1 || page > 100 || count < 1 || count > 100 {
+		return ListResponse{}, errors.New("invalid trash list page")
+	}
+	q := url.Values{"cnt": {strconv.Itoa(count)}, "page": {strconv.Itoa(page)},
+		"sort": {"date"}, "direction": {"desc"}}
+	switch style {
+	case "plain":
+		q.Set("filesGroups", "Trash")
+	case "bracket":
+		q.Set("filesGroups[]", "Trash")
+	case "index":
+		q.Set("filesGroups[0]", "Trash")
+	default:
+		return ListResponse{}, errors.New("invalid trash query encoding")
+	}
+	var result ListResponse
+	return result, c.getJSON(ctx, "/files", q, &result)
+}
