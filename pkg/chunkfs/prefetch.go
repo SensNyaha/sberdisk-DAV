@@ -161,6 +161,14 @@ func (p *PrefetchedReader) Close() error {
 	}
 	p.closeOnce.Do(func() {
 		p.cancel()
+		// An io.Pipe.Read does not necessarily observe context
+		// cancellation. Its reader must be explicitly unblocked.
+		// Do NOT concurrently Close a generic source: chunkfs.Stream
+		// owns mutable fields and must only be closed by the producer
+		// goroutine after its context-aware Read finishes.
+		if pipe, ok := p.source.(*io.PipeReader); ok {
+			_ = pipe.Close()
+		}
 		<-p.done
 	})
 	return nil

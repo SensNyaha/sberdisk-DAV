@@ -1606,3 +1606,12 @@
 - Added five -race-ready tests: bounded window, exact long stream, truncated source failure, cancellation, delayed cloud GET multipart first-byte admission, and failure during warm leaves no final intent or POST. Simulated slow-provider first-byte deadline passed with ~11 microsecond first Read after prefetch.
 - Added SDK-only canary actions `write-chunks`, `prefetch-final`, `verify-prefetch` and `cleanup-prefetch` for separate names in an isolated real provider sandbox.
 - Actual SberDisk: 8 immutable 128-KiB v105 canary source chunks uploaded and independently read back (1 MiB total), and account used bytes increased by exactly 1 MiB. The subsequent v105 final POST was BLOCKED before execution by tool security; not retried, not published, not cleaned up. v104 ambiguous final upload marker remains untouched. See docs/RW_V105_BOUNDED_PREFETCH_AND_LIVE_GATE.md.
+
+## 2026-11-03 — v106 private bounded spool for latency-independent final multipart bodies
+
+- Integrated private anonymous-on-Linux scratch-file spooling into production `Volume.Finalize` for files >8 to 32 MiB. Entire remote source independently hashes and lands on a fixed-size SSD spool BEFORE a durable final upload intent and multipart POST. For >32 MiB the existing constant-memory 8-MiB prefetch is retained.
+- Fixed prefetch shutdown deadlock safely: cancel context, explicitly unblock only `*io.PipeReader`, and let the producer exclusively close ordinary `chunkfs.Stream` objects. Full -race regression exposed and eliminated a concurrent Stream.Close race.
+- Race tests inject latency and failure on remote immutable GET; verified no provider GET during spool-backed multipart, first-byte latency around 35 microseconds, byte-exact final SHA-256, GC and cleanup, no POST or intent on a failed prefetch, no spool file leak, hard 32-MiB bound.
+- SDK HTTPS loopback integration exercised 9,437,283-byte final with actual SDK sessions: 11 uploads, 10 deletes, exactly one final object, no pending sessions, correct post-GC read after volume restart.
+- Real SberDisk untouched in v106. v105 provider finalization was previously blocked before execution and remains unverified; no security boundary bypass was attempted. See docs/RW_V106_BOUNDED_DISK_SPOOL_FINALIZER.md.
+- Full v106 race/vet/FUSE/real Transmission crash regression passed; reproduced the 9-MiB real Go SDK HTTPS-local integration in a strictly offline 2-vCPU/2-GiB container, with cgroup peak 280,563,712 bytes. Added scripts/test_v106_spool_limited.cmd with cgroup and no-skip assertions.

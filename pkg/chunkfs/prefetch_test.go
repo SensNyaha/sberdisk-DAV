@@ -106,3 +106,28 @@ func TestV105RejectedWindowAndCancellation(t *testing.T) {
 	}
 	t.Log("V105_PREFETCH_CANCEL_RELEASES_BOUNDED_WORKER")
 }
+
+func TestV106CloseInterruptsBlockedPipeSourceRead(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	source, writer := io.Pipe()
+	defer writer.Close()
+	p, err := NewPrefetchedReader(ctx, source, 2*prefetchPartBytes, 2*prefetchPartBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No writes are ever supplied: the producer is blocked inside
+	// io.Pipe.Read and context cancellation alone cannot unblock it.
+	time.Sleep(20 * time.Millisecond)
+	finished := make(chan struct{})
+	go func() { _ = p.Close(); close(finished) }()
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("prefetch Close deadlocked on a blocked io.Pipe.Read")
+	}
+	if err := p.Warm(context.Background()); err == nil {
+		t.Fatal("closing blocked producer incorrectly reported warm success")
+	}
+	t.Log("V106_PREFETCH_BLOCKED_PIPE_CLOSE_DOES_NOT_DEADLOCK_PASS")
+}

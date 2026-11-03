@@ -118,43 +118,58 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		return ErrCorrupt
 	}
 	intent := FinalRecord{Key: key, Size: size, SHA256: expectedSHA}
-	prefetchCtx, prefetchCancel := context.WithCancel(ctx)
-	defer prefetchCancel()
-	source = v.snapshotStreamLocked(prefetchCtx)
-	// Prime a fixed 8-MiB window from immutable cloud chunks BEFORE
-	// persisting a new final upload intent and starting multipart POST.
-	// The previous v104 live provider test returned HTTP 502 when the
-	// POST body stalled behind sequential GETs. This prefetch never holds
-	// a whole large torrent in memory, and does not retry uncertain POST.
-	prefetched, prefetchErr := NewPrefetchedReader(prefetchCtx, source, size, FinalPrefetchBytes)
-	if prefetchErr != nil {
-		source.Close()
-		return prefetchErr
+	var uploadSource io.Reader
+	var consumed func() bool
+	var finish func()
+	if size > FinalPrefetchBytes && size <= FinalDiskSpoolMaxBytes {
+		// Spool at most 32 MiB into a private, unlinked-on-Linux
+		// scratch inode BEFORE the final journal intent is committed.
+		// The HTTP body is now independent of remote GET latency.
+		spool, cleanup, e := spoolFinalBody(ctx, v.snapshotStreamLocked(ctx), v.dir, size, expectedSHA)
+		if e != nil {
+			return e
+		}
+		uploadSource = spool
+		finish = cleanup
+		consumed = func() bool {
+			pos, e := spool.Seek(0, io.SeekCurrent)
+			return e == nil && pos == size
+		}
+	} else {
+		// Large files use the 8-MiB fixed-window cloud producer.
+		// The queue does not scale with file size or consume local SSD.
+		prefetchCtx, prefetchCancel := context.WithCancel(ctx)
+		source = v.snapshotStreamLocked(prefetchCtx)
+		prefetched, e := NewPrefetchedReader(prefetchCtx, source, size, FinalPrefetchBytes)
+		if e != nil {
+			prefetchCancel()
+			_ = source.Close()
+			return e
+		}
+		if e = prefetched.Warm(ctx); e != nil {
+			prefetchCancel()
+			_ = prefetched.Close()
+			return e
+		}
+		uploadSource = prefetched
+		consumed = func() bool { return source.pos == size }
+		finish = func() { prefetchCancel(); _ = prefetched.Close() }
 	}
-	if prefetchErr = prefetched.Warm(ctx); prefetchErr != nil {
-		prefetchCancel()
-		prefetched.Close()
-		return prefetchErr
-	}
-	// Only after a complete initial window is available is it safe
-	// to create the durable final intent. From this point onward any
-	// failed upload remains quarantined and cannot be blindly retried.
+	defer finish()
+	// Both strategies prepare and verify the first upload body BEFORE
+	// creating a durable one-use intent. Unknown POST responses are
+	// still quarantined, never automatically replayed.
 	m := v.m
 	m.Final = &intent
 	if err = v.save(m); err != nil {
-		prefetchCancel()
-		prefetched.Close()
 		return err
 	}
 	uploadHash := sha256.New()
-	reader := io.TeeReader(prefetched, uploadHash)
-	err = v.finalStore.PutStreamOnce(ctx, key, size, reader)
-	prefetchCancel()
-	prefetched.Close()
+	err = v.finalStore.PutStreamOnce(ctx, key, size, io.TeeReader(uploadSource, uploadHash))
 	if err != nil {
 		return fmt.Errorf("%w: final upload uncertain: %v", ErrPending, err)
 	}
-	if source.pos != size || hex.EncodeToString(uploadHash.Sum(nil)) != expectedSHA {
+	if !consumed() || hex.EncodeToString(uploadHash.Sum(nil)) != expectedSHA {
 		return fmt.Errorf("%w: final stream does not match trusted source", ErrPending)
 	}
 	if err = v.verifyFinal(ctx, intent); err != nil {

@@ -1,0 +1,64 @@
+package chunkfs
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+)
+
+// FinalDiskSpoolMaxBytes caps the total temporary local disk required
+// by ONE finalization. Small/medium files can be fully fetched BEFORE
+// starting multipart POST, avoiding stalls on the provider's body reader.
+// Larger files keep the constant-memory streaming prefetch path.
+const FinalDiskSpoolMaxBytes int64 = 32 << 20
+
+// spoolFinalBody validates an independent cloud-backed snapshot on local
+// disk without retaining the entire file in memory. The scratch inode is
+// unlinked immediately on Linux and is always cleaned at normal exit.
+func spoolFinalBody(ctx context.Context, src io.ReadCloser, dir string, size int64, expectedSHA string) (*os.File, func(), error) {
+	if src == nil || ctx == nil || dir == "" || size < 0 || size > FinalDiskSpoolMaxBytes ||
+		!validDigest(expectedSHA) {
+		if src != nil {
+			_ = src.Close()
+		}
+		return nil, nil, ErrInvalid
+	}
+	defer src.Close()
+	f, err := os.CreateTemp(dir, ".final-spool-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	removed := os.Remove(f.Name()) == nil // POSIX anonymous temporary inode
+	clean := func() {
+		_ = f.Close()
+		if !removed {
+			_ = os.Remove(f.Name())
+		}
+	}
+	if err = f.Chmod(0600); err != nil {
+		clean()
+		return nil, nil, err
+	}
+	h := sha256.New()
+	n, err := io.CopyBuffer(io.MultiWriter(f, h), &contextReader{ctx: ctx, reader: src}, make([]byte, 256<<10))
+	if err != nil {
+		clean()
+		return nil, nil, err
+	}
+	if n != size || hex.EncodeToString(h.Sum(nil)) != expectedSHA {
+		clean()
+		return nil, nil, errors.Join(ErrCorrupt, errors.New("temporary final body does not match independently verified source"))
+	}
+	if err = f.Sync(); err != nil {
+		clean()
+		return nil, nil, err
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		clean()
+		return nil, nil, err
+	}
+	return f, clean, nil
+}
