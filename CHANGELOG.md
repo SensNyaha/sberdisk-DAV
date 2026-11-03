@@ -1471,3 +1471,11 @@
 - Confirmed 200 responses for 6 real SberDisk read-only GET routes using the operator's existing local token and proper browser Language/Origin headers. Only status and JSON key names were logged; no cookies or private file metadata values were retained.
 - Documented response pagination, quota and file-object field schemas. Added an optional fixed-allowlist read-only live probe and expanded static call-site scanner.
 - No provider write, deletion, upload, torrent transfer or production FUSE RW test performed.
+
+## 2026-11-03 — v90 cloud-backed positional write foundation (offline)
+
+- New `pkg/chunkfs`: durable WriteAt/ReadAt for arbitrary out-of-order ranges, sparse holes and overwrites; bounded dirty staging, per-volume unique object namespace, verified immutable remote block publication, crash-safe pending/quarantine and read-only reconciliation, durable superseded-object references, single-block verified streaming reader.
+- New offline-only `integrations/chunkfuse` Linux FUSE proof with independent go-fuse module. A real kernel mount accepts one created regular file, dispatches positional I/O to chunkfs, and fsyncs data to the offline immutable object emulator. Rename/truncate/delete/multifile operations are intentionally unsupported.
+- Demonstrated 8 MiB of 64 shuffled 128-KiB writes through actual kernel FUSE with 1 MiB local dirty payload budget, resulting in 32 verified 256-KiB immutable test objects; exact readback survived unmount/restart. Forced SIGKILL with dirty bytes (without fsync) then restarted and recovered/read/fsynced them.
+- Race tests, root-module regressions, Go vet, Windows cross-compilation of the portable chunkfs tests, offline nested FUSE build and kernel FUSE smoke passed. No actual SberDisk writes or token use.
+- Full delivery stages and explicit gating documented in `docs/RW_V90_CHUNKFS_PLAN_AND_OFFLINE_FUSE.md`. Production SberDisk FUSE remains read-only; real torrent application, multifile POSIX, cloud adapter, final publication and safe GC are pending.

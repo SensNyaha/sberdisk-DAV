@@ -1,0 +1,341 @@
+// Package chunkfs implements an experimental durable random-offset volume.
+// No SberDisk mutation is possible without an explicit Store implementation.
+package chunkfs
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+var (
+	ErrBusy    = errors.New("chunkfs: another writer holds the volume")
+	ErrPending = errors.New("chunkfs: uncertain remote put; reconcile before writing")
+	ErrCorrupt = errors.New("chunkfs: content differs from durable journal")
+	ErrBudget  = errors.New("chunkfs: staging budget exceeded")
+	ErrInvalid = errors.New("chunkfs: invalid configuration or state")
+)
+
+// Store must create immutable objects only. An ambiguous PutOnce error must
+// never result in an automatic retry. Get must return the entire object.
+type Store interface {
+	PutOnce(context.Context, string, []byte) error
+	Get(context.Context, string) ([]byte, error)
+}
+type Options struct {
+	Dir           string
+	BlockBytes    int64
+	MaxStageBytes int64
+	Store         Store
+}
+type BlockRef struct {
+	Key    string
+	SHA256 string
+}
+type Record struct {
+	Seq    uint64
+	Block  int64
+	Offset int64
+	Length int64
+	SHA256 string
+}
+type Intent struct {
+	Block  int64
+	Key    string
+	SHA256 string
+}
+type manifest struct {
+	VolumeID   string
+	Version    int
+	BlockBytes int64
+	Size       int64
+	Seq        uint64
+	Blocks     map[string]BlockRef
+	Retired    []BlockRef
+	Records    []Record
+	Pending    *Intent
+}
+
+// Volume serializes calls within one process. A kernel lock also prevents
+// a second process from opening the same directory at the same time.
+type Volume struct {
+	mu       sync.Mutex
+	dir      string
+	stage    string
+	maxStage int64
+	store    Store
+	m        manifest
+	lock     *os.File
+	closed   bool
+	poisoned bool
+}
+
+func Open(o Options) (*Volume, error) {
+	if o.Dir == "" || o.Store == nil {
+		return nil, ErrInvalid
+	}
+	if o.BlockBytes == 0 {
+		o.BlockBytes = 1 << 20
+	}
+	if o.MaxStageBytes == 0 {
+		o.MaxStageBytes = 32 << 20
+	}
+	if o.BlockBytes < 4096 || o.BlockBytes > 16<<20 ||
+		o.BlockBytes&(o.BlockBytes-1) != 0 ||
+		o.MaxStageBytes < o.BlockBytes || o.MaxStageBytes > 8<<30 {
+		return nil, ErrInvalid
+	}
+	if err := os.MkdirAll(o.Dir, 0700); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(o.Dir, "stage"), 0700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(filepath.Join(o.Dir, ".volume-lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = lockExclusive(lock); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, store: o.Store, lock: lock}
+	raw, err := os.ReadFile(filepath.Join(o.Dir, "manifest.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		var idBytes [16]byte
+		if _, err = rand.Read(idBytes[:]); err == nil {
+			v.m = manifest{VolumeID: hex.EncodeToString(idBytes[:]), Version: 1, BlockBytes: o.BlockBytes, Blocks: map[string]BlockRef{}, Records: []Record{}}
+			err = v.persist()
+		}
+	} else if err == nil {
+		err = json.Unmarshal(raw, &v.m)
+		if err == nil && v.m.BlockBytes != o.BlockBytes {
+			err = ErrInvalid
+		}
+		if err == nil {
+			err = v.validate()
+		}
+	}
+	if err == nil {
+		err = v.cleanUnreferencedTemp()
+	}
+	if err != nil {
+		v.Close()
+		return nil, err
+	}
+	return v, nil
+}
+func isLowerHex(s string) bool {
+	if strings.ToLower(s) != s || len(s)%2 != 0 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+func validDigest(s string) bool {
+	return len(s) == 64 && isLowerHex(s)
+}
+func digest(p []byte) string {
+	sum := sha256.Sum256(p)
+	return hex.EncodeToString(sum[:])
+}
+func (v *Volume) recPath(seq uint64) string {
+	return filepath.Join(v.stage, fmt.Sprintf("record-%020d.bin", seq))
+}
+
+// Only unreferenced record names left by pre-commit process interruption
+// may be pruned. Committed records and pending intents are never removed.
+func (v *Volume) cleanUnreferencedTemp() error {
+	live := make(map[string]bool, len(v.m.Records))
+	for _, rec := range v.m.Records {
+		live[filepath.Base(v.recPath(rec.Seq))] = true
+	}
+	entries, err := os.ReadDir(v.stage)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if live[name] || !strings.HasPrefix(name, "record-") ||
+			!strings.HasSuffix(name, ".bin") || len(name) != len("record-")+20+len(".bin") {
+			continue
+		}
+		if _, err := strconv.ParseUint(name[7:27], 10, 64); err != nil {
+			continue
+		}
+		if err := os.Remove(filepath.Join(v.stage, name)); err != nil {
+			return err
+		}
+	}
+	return syncDir(v.stage)
+}
+func syncDir(dir string) error {
+	fd, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer fd.Close()
+	return fd.Sync()
+}
+func (v *Volume) validate() error {
+	if v.m.Version != 1 || len(v.m.VolumeID) != 32 || !isLowerHex(v.m.VolumeID) ||
+		v.m.BlockBytes < 4096 || v.m.Size < 0 ||
+		v.m.Blocks == nil || v.m.Seq == ^uint64(0) {
+		return ErrInvalid
+	}
+	for i, ref := range v.m.Blocks {
+		idx, err := strconv.ParseInt(i, 10, 64)
+		if err != nil || idx < 0 || ref.Key == "" || !validDigest(ref.SHA256) {
+			return ErrInvalid
+		}
+	}
+	for _, ref := range v.m.Retired {
+		if ref.Key == "" || !validDigest(ref.SHA256) {
+			return ErrInvalid
+		}
+	}
+	var prev uint64
+	var staged int64
+	for i, rec := range v.m.Records {
+		if rec.Seq == 0 || rec.Seq > v.m.Seq || (i > 0 && rec.Seq <= prev) ||
+			rec.Block < 0 || rec.Length <= 0 || rec.Length > v.m.BlockBytes ||
+			rec.Offset < 0 || rec.Offset > v.m.BlockBytes-rec.Length ||
+			!validDigest(rec.SHA256) {
+			return ErrInvalid
+		}
+		prev = rec.Seq
+		staged += rec.Length
+		if staged > v.maxStage {
+			return ErrBudget
+		}
+		bytes, err := os.ReadFile(v.recPath(rec.Seq))
+		if err != nil || int64(len(bytes)) != rec.Length || digest(bytes) != rec.SHA256 {
+			return ErrCorrupt
+		}
+	}
+	if v.m.Pending != nil && (v.m.Pending.Block < 0 || v.m.Pending.Key == "" ||
+		!validDigest(v.m.Pending.SHA256)) {
+		return ErrInvalid
+	}
+	return nil
+}
+func (v *Volume) persist() error {
+	raw, err := json.Marshal(v.m)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(v.dir, ".manifest-next-*")
+	if err != nil {
+		return err
+	}
+	temp := f.Name()
+	defer os.Remove(temp)
+	if err = f.Chmod(0600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err = f.Write(raw); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(temp, filepath.Join(v.dir, "manifest.json")); err != nil {
+		return err
+	}
+	return syncDir(v.dir)
+}
+func (v *Volume) save(m manifest) error {
+	old := v.m
+	v.m = m
+	if err := v.persist(); err != nil {
+		// If the rename completed but directory fsync failed, memory and
+		// disk might differ. Fail closed until a fresh locked reopen.
+		v.poisoned = true
+		v.m = old
+		return err
+	}
+	return nil
+}
+func (v *Volume) Close() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return nil
+	}
+	v.closed = true
+	if v.lock == nil {
+		return nil
+	}
+	unlockErr := unlock(v.lock)
+	closeErr := v.lock.Close()
+	if unlockErr != nil {
+		return unlockErr
+	}
+	return closeErr
+}
+func (v *Volume) check() error {
+	if v.closed {
+		return os.ErrClosed
+	}
+	if v.poisoned || v.m.Pending != nil {
+		return ErrPending
+	}
+	return nil
+}
+func (v *Volume) Size() int64 {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.m.Size
+}
+func (v *Volume) stagedBytes() int64 {
+	var count int64
+	for _, rec := range v.m.Records {
+		count += rec.Length
+	}
+	return count
+}
+func (v *Volume) StageBytes() int64 {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.stagedBytes()
+}
+func (v *Volume) RemoteBlocks() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	keys := make([]string, 0, len(v.m.Blocks))
+	for _, ref := range v.m.Blocks {
+		keys = append(keys, ref.Key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// RetiredBlocks are durable references to obsolete cloud versions.
+// This component never deletes cloud objects; garbage collection is a
+// separate post-finalization step after independent output verification.
+func (v *Volume) RetiredBlocks() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	keys := make([]string, 0, len(v.m.Retired))
+	for _, ref := range v.m.Retired {
+		keys = append(keys, ref.Key)
+	}
+	sort.Strings(keys)
+	return keys
+}

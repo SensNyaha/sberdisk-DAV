@@ -1,0 +1,190 @@
+//go:build linux
+
+// This is a deliberately limited OFFLINE single-file FUSE integration.
+// It never connects to SberDisk and does not support multifile torrents.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/hanwen/go-fuse/v2/fs"
+	"github.com/hanwen/go-fuse/v2/fuse"
+)
+
+type rootNode struct {
+	fs.Inode
+	mu       sync.Mutex
+	vol      *chunkfs.Volume
+	dir      string
+	fileName string
+}
+
+func validName(name string) bool {
+	return name != "" && name != "." && name != ".." && len(name) < 240 &&
+		!strings.ContainsAny(name, "/\\\x00\r\n")
+}
+func (r *rootNode) addFile(ctx context.Context, name string) *fs.Inode {
+	node := r.NewPersistentInode(ctx, &fileNode{vol: r.vol}, fs.StableAttr{
+		Mode: syscall.S_IFREG, Ino: 2})
+	r.AddChild(name, node, true)
+	return node
+}
+func (r *rootNode) OnAdd(ctx context.Context) {
+	if r.fileName != "" {
+		r.addFile(ctx, r.fileName)
+	}
+}
+func (r *rootNode) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	out.Mode = syscall.S_IFDIR | 0700
+	return 0
+}
+func (r *rootNode) Create(ctx context.Context, name string, flags uint32, mode uint32, out *fuse.EntryOut) (*fs.Inode, fs.FileHandle, uint32, syscall.Errno) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !validName(name) {
+		return nil, nil, 0, syscall.EINVAL
+	}
+	if r.fileName != "" {
+		return nil, nil, 0, syscall.ENOSPC
+	}
+	// Persist the namespace BEFORE advertising the new inode.
+	path := filepath.Join(r.dir, "file.name")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, nil, 0, syscall.EIO
+	}
+	if _, err = f.WriteString(name); err != nil {
+		f.Close()
+		return nil, nil, 0, syscall.EIO
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return nil, nil, 0, syscall.EIO
+	}
+	if err = f.Close(); err != nil {
+		return nil, nil, 0, syscall.EIO
+	}
+	// fsync directory for durability of create.
+	dd, err := os.Open(r.dir)
+	if err != nil {
+		return nil, nil, 0, syscall.EIO
+	}
+	err = dd.Sync()
+	dd.Close()
+	if err != nil {
+		return nil, nil, 0, syscall.EIO
+	}
+	r.fileName = name
+	inode := r.addFile(ctx, name)
+	out.Attr.Mode = syscall.S_IFREG | 0600
+	return inode, nil, fuse.FOPEN_DIRECT_IO, 0
+}
+func (r *rootNode) Unlink(context.Context, string) syscall.Errno { return syscall.ENOTSUP }
+func (r *rootNode) Rmdir(context.Context, string) syscall.Errno  { return syscall.ENOTSUP }
+func (r *rootNode) Rename(context.Context, string, fs.InodeEmbedder, string, uint32) syscall.Errno {
+	return syscall.ENOTSUP
+}
+
+type fileNode struct {
+	fs.Inode
+	vol *chunkfs.Volume
+}
+
+func (f *fileNode) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	out.Mode = syscall.S_IFREG | 0600
+	out.Size = uint64(f.vol.Size())
+	return 0
+}
+func (f *fileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
+	if flags&syscall.O_TRUNC != 0 && f.vol.Size() != 0 {
+		return nil, 0, syscall.ENOTSUP
+	}
+	return nil, fuse.FOPEN_DIRECT_IO, 0
+}
+func (f *fileNode) Read(ctx context.Context, fh fs.FileHandle, buf []byte, off int64) (fuse.ReadResult, syscall.Errno) {
+	n, err := f.vol.ReadAt(ctx, buf, off)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, syscall.EIO
+	}
+	return fuse.ReadResultData(buf[:n]), 0
+}
+func (f *fileNode) Write(ctx context.Context, fh fs.FileHandle, p []byte, off int64) (uint32, syscall.Errno) {
+	n, err := f.vol.WriteAt(ctx, p, off)
+	if err != nil {
+		if errors.Is(err, chunkfs.ErrBudget) {
+			return uint32(n), syscall.ENOSPC
+		}
+		if errors.Is(err, context.Canceled) {
+			return uint32(n), syscall.EINTR
+		}
+		return uint32(n), syscall.EIO
+	}
+	return uint32(n), 0
+}
+func (f *fileNode) Fsync(ctx context.Context, fh fs.FileHandle, flags uint32) syscall.Errno {
+	if err := f.vol.Sync(ctx); err != nil {
+		return syscall.EIO
+	}
+	return 0
+}
+func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
+	if sz, ok := in.GetSize(); ok && sz != uint64(f.vol.Size()) {
+		return syscall.ENOTSUP
+	}
+	return f.Getattr(ctx, fh, out)
+}
+func main() {
+	var mountpoint, state, offlineCloud string
+	var blockBytes, stageBytes int64
+	flag.StringVar(&mountpoint, "mountpoint", "", "existing Linux mount directory")
+	flag.StringVar(&state, "state", "", "private persistent local journal directory")
+	flag.StringVar(&offlineCloud, "offline-cloud", "", "separate local filesystem emulator directory")
+	flag.Int64Var(&blockBytes, "block-bytes", 256<<10, "immutable block size")
+	flag.Int64Var(&stageBytes, "stage-max-bytes", 1<<20, "hard max of acknowledged staging payload bytes")
+	flag.Parse()
+	if mountpoint == "" || state == "" || offlineCloud == "" {
+		log.Fatal("all of -mountpoint, -state, -offline-cloud must be specified; real cloud not supported")
+	}
+	if err := os.MkdirAll(mountpoint, 0700); err != nil {
+		log.Fatal(err)
+	}
+	vol, err := chunkfs.Open(chunkfs.Options{
+		Dir: state, BlockBytes: blockBytes, MaxStageBytes: stageBytes,
+		Store: chunkfs.OfflineStore{Root: offlineCloud},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer vol.Close()
+	nameBytes, err := os.ReadFile(filepath.Join(state, "file.name"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Fatal(err)
+	}
+	name := string(nameBytes)
+	if name != "" && !validName(name) {
+		log.Fatal("corrupted persistent file name")
+	}
+	if vol.HasPending() {
+		log.Fatal("uncertain remote upload: use read-only reconciliation before mounting")
+	}
+	root := &rootNode{vol: vol, dir: state, fileName: name}
+	server, err := fs.Mount(mountpoint, root, &fs.Options{
+		MountOptions: fuse.MountOptions{FsName: "chunkfs-offline", Name: "chunkfs-offline", Debug: false},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("CHUNKFS_OFFLINE_FUSE_MOUNT_READY", mountpoint)
+	server.Wait()
+}

@@ -1,0 +1,285 @@
+package chunkfs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+)
+
+// Record payloads are fsynced before the manifest referencing them is
+// atomically persisted. Each acknowledged WriteAt span survives restart.
+func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
+	seq := v.m.Seq + 1
+	name := v.recPath(seq)
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(p); err != nil {
+		f.Close()
+		os.Remove(name)
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		os.Remove(name)
+		return err
+	}
+	if err = f.Close(); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err = syncDir(v.stage); err != nil {
+		return err
+	}
+	m := v.m
+	m.Seq = seq
+	if endSize > m.Size {
+		m.Size = endSize
+	}
+	m.Records = append(append([]Record(nil), v.m.Records...), Record{
+		Seq: seq, Block: index, Offset: offset, Length: int64(len(p)), SHA256: digest(p),
+	})
+	return v.save(m)
+}
+
+// WriteAt accepts arbitrary aligned or unaligned partial writes. It
+// acknowledges only data already recorded in the durable local journal.
+// When staging fills, it flushes one old dirty block to the cloud Store.
+func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if offset < 0 || offset > int64(^uint64(0)>>1)-int64(len(p)) {
+		return 0, ErrInvalid
+	}
+	if err := v.check(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for n < len(p) {
+		if err := ctx.Err(); err != nil {
+			return n, err
+		}
+		index := offset / v.m.BlockBytes
+		local := offset % v.m.BlockBytes
+		count := int(v.m.BlockBytes - local)
+		if count > len(p)-n {
+			count = len(p) - n
+		}
+		if v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= 2048 {
+			if err := v.flushOne(ctx); err != nil {
+				return n, err
+			}
+			if v.stagedBytes()+int64(count) > v.maxStage {
+				return n, ErrBudget
+			}
+		}
+		if v.m.Seq >= ^uint64(0)-2 {
+			return n, ErrInvalid
+		}
+		if err := v.writeRecord(p[n:n+count], index, local, offset+int64(count)); err != nil {
+			return n, err
+		}
+		n += count
+		offset += int64(count)
+	}
+	return n, nil
+}
+
+// blockBytes overlays all dirty acknowledged writes on the last verified
+// immutable remote block, in journal sequence order. Unwritten holes are 0.
+func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
+	buf := make([]byte, int(v.m.BlockBytes))
+	if ref, ok := v.m.Blocks[strconv.FormatInt(index, 10)]; ok {
+		data, err := v.store.Get(ctx, ref.Key)
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(data)) != v.m.BlockBytes || digest(data) != ref.SHA256 {
+			return nil, ErrCorrupt
+		}
+		copy(buf, data)
+	}
+	for _, rec := range v.m.Records {
+		if rec.Block != index {
+			continue
+		}
+		p, err := os.ReadFile(v.recPath(rec.Seq))
+		if err != nil || int64(len(p)) != rec.Length || digest(p) != rec.SHA256 {
+			return nil, ErrCorrupt
+		}
+		copy(buf[rec.Offset:rec.Offset+rec.Length], p)
+	}
+	return buf, nil
+}
+
+// ReadAt includes dirty journal data and clean remote chunks and correctly
+// reads sparse holes. A pending uncertain upload does not hide local writes.
+func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return 0, os.ErrClosed
+	}
+	if v.poisoned {
+		return 0, ErrPending
+	}
+	if offset < 0 {
+		return 0, ErrInvalid
+	}
+	if offset >= v.m.Size {
+		return 0, io.EOF
+	}
+	limit := int64(len(p))
+	if limit > v.m.Size-offset {
+		limit = v.m.Size - offset
+	}
+	n := 0
+	for int64(n) < limit {
+		if err := ctx.Err(); err != nil {
+			return n, err
+		}
+		idx := (offset + int64(n)) / v.m.BlockBytes
+		local := (offset + int64(n)) % v.m.BlockBytes
+		take := v.m.BlockBytes - local
+		if take > limit-int64(n) {
+			take = limit - int64(n)
+		}
+		block, err := v.blockBytes(ctx, idx)
+		if err != nil {
+			return n, err
+		}
+		copy(p[n:n+int(take)], block[local:local+take])
+		n += int(take)
+	}
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+// flushOne follows write-ahead intent -> create-only upload -> independent
+// GET/hash verification -> atomic manifest commit -> local log pruning.
+func (v *Volume) flushOne(ctx context.Context) error {
+	if err := v.check(); err != nil {
+		return err
+	}
+	if len(v.m.Records) == 0 {
+		return nil
+	}
+	index := v.m.Records[0].Block
+	block, err := v.blockBytes(ctx, index)
+	if err != nil {
+		return err
+	}
+	expected := digest(block)
+	key := fmt.Sprintf("chunkfs/%s/block-%012d-gen-%020d", v.m.VolumeID, index, v.m.Seq+1)
+	m := v.m
+	m.Pending = &Intent{Block: index, Key: key, SHA256: expected}
+	if err = v.save(m); err != nil {
+		return err
+	}
+	if err = v.store.PutOnce(ctx, key, block); err != nil {
+		return fmt.Errorf("%w: immutable put uncertain: %v", ErrPending, err)
+	}
+	return v.verifyAndCommit(ctx)
+}
+func (v *Volume) verifyAndCommit(ctx context.Context) error {
+	pending := v.m.Pending
+	if pending == nil {
+		return nil
+	}
+	data, err := v.store.Get(ctx, pending.Key)
+	if err != nil {
+		return fmt.Errorf("%w: remote verification unavailable: %v", ErrPending, err)
+	}
+	if int64(len(data)) != v.m.BlockBytes || digest(data) != pending.SHA256 {
+		return fmt.Errorf("%w: remote content mismatch", ErrPending)
+	}
+	m := v.m
+	m.Pending = nil
+	m.Blocks = make(map[string]BlockRef, len(v.m.Blocks)+1)
+	for key, ref := range v.m.Blocks {
+		m.Blocks[key] = ref
+	}
+	indexKey := strconv.FormatInt(pending.Block, 10)
+	if prior, ok := v.m.Blocks[indexKey]; ok {
+		// Preserve all historical objects for post-final-publication garbage
+		// collection; never discard the only reference to an old version.
+		m.Retired = append(append([]BlockRef(nil), v.m.Retired...), prior)
+	}
+	m.Blocks[indexKey] = BlockRef{Key: pending.Key, SHA256: pending.SHA256}
+	var retained []Record
+	var toPrune []uint64
+	for _, rec := range v.m.Records {
+		if rec.Block == pending.Block {
+			toPrune = append(toPrune, rec.Seq)
+		} else {
+			retained = append(retained, rec)
+		}
+	}
+	m.Records = retained
+	if err = v.save(m); err != nil {
+		return fmt.Errorf("%w: metadata commit uncertain: %v", ErrPending, err)
+	}
+	// An interruption here can leave redundant local records. They are
+	// unreferenced and safe to clean later; no original remote is deleted.
+	for _, seq := range toPrune {
+		_ = os.Remove(v.recPath(seq))
+	}
+	return syncDir(v.stage)
+}
+func (v *Volume) Sync(ctx context.Context) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if err := v.check(); err != nil {
+		return err
+	}
+	for len(v.m.Records) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := v.flushOne(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Recover is read-only with respect to the remote Store. It never repeats
+// an unknown upload; it only verifies a prior committed object and advances
+// the metadata journal when the bytes match.
+func (v *Volume) Recover(ctx context.Context) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return os.ErrClosed
+	}
+	if v.poisoned {
+		return ErrPending
+	}
+	if v.m.Pending == nil {
+		return nil
+	}
+	return v.verifyAndCommit(ctx)
+}
+func (v *Volume) HasPending() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.m.Pending != nil
+}
+func (v *Volume) ReadAll(ctx context.Context) ([]byte, error) {
+	size := v.Size()
+	if size > 64<<20 {
+		return nil, errors.New("chunkfs: ReadAll is debug-only, limited to 64 MiB")
+	}
+	data := make([]byte, int(size))
+	_, err := v.ReadAt(ctx, data, 0)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	return data, nil
+}
