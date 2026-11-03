@@ -1479,3 +1479,11 @@
 - Demonstrated 8 MiB of 64 shuffled 128-KiB writes through actual kernel FUSE with 1 MiB local dirty payload budget, resulting in 32 verified 256-KiB immutable test objects; exact readback survived unmount/restart. Forced SIGKILL with dirty bytes (without fsync) then restarted and recovered/read/fsynced them.
 - Race tests, root-module regressions, Go vet, Windows cross-compilation of the portable chunkfs tests, offline nested FUSE build and kernel FUSE smoke passed. No actual SberDisk writes or token use.
 - Full delivery stages and explicit gating documented in `docs/RW_V90_CHUNKFS_PLAN_AND_OFFLINE_FUSE.md`. Production SberDisk FUSE remains read-only; real torrent application, multifile POSIX, cloud adapter, final publication and safe GC are pending.
+
+## 2026-11-03 — v91 multi-file offline FUSE and aggregate staging cap
+
+- Implemented durable namespace tree (nested directories, multi-file operations, rename/replace, unlink tombstones), cross-process namespace exclusive lock and aggregate dirty staging backpressure.
+- Implemented crash-safe chunkfs shrink/extend Truncate with explicit retired immutable block generations and zeroed reextended regions.
+- Verified real kernel FUSE offline regression with multiple out-of-order files, cross-directory rename, directory rename, deletion, shrink/reextend, SIGKILL/restart and durable dirty data readback.
+- Added tests for namespace replacement/cycles/duplicate lock, cloud ref retention, aggregate budget across multiple active/tombstoned volumes, and clean restart.
+- No real SberDisk mutation, custom BitTorrent client, streaming final object or cloud object deletion in this step. See docs/RW_V91_MULTIFILE_FUSE_OFFLINE.md.

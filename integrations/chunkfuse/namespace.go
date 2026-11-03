@@ -1,0 +1,428 @@
+//go:build linux
+
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+const nsRoot = "root"
+
+var (
+	errNSExist       = errors.New("entry already exists")
+	errNSMissing     = errors.New("entry missing")
+	errNSNotDir      = errors.New("not a directory")
+	errNSDirNotEmpty = errors.New("directory not empty")
+	errNSInvalid     = errors.New("invalid namespace")
+	errNSBusy        = errors.New("namespace cannot be changed")
+)
+
+type entryMeta struct {
+	ID     string
+	Parent string
+	Name   string
+	Kind   string // "file" or "dir"
+}
+type nsDisk struct {
+	Version    int
+	Items      []entryMeta
+	Tombstones []string // retired file IDs, kept for safe future cloud GC
+}
+type namespace struct {
+	lock        *os.File
+	mu          sync.Mutex
+	ioMu        sync.Mutex
+	dir         string
+	store       chunkfs.Store
+	blocks      int64
+	budget      int64
+	totalBudget int64
+	nodes       map[string]entryMeta
+	volumes     map[string]*chunkfs.Volume
+	tomb        []string
+	poison      bool
+}
+
+func newID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+func (n *namespace) statePath() string           { return filepath.Join(n.dir, "tree.json") }
+func (n *namespace) volumePath(id string) string { return filepath.Join(n.dir, "volumes", id) }
+func (n *namespace) save(nodes map[string]entryMeta, tomb []string) error {
+	if n.poison {
+		return errNSBusy
+	}
+	list := make([]entryMeta, 0, len(nodes))
+	for _, it := range nodes {
+		list = append(list, it)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+	blob, err := json.Marshal(nsDisk{Version: 1, Items: list, Tombstones: tomb})
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(n.dir, ".tree-next-*")
+	if err != nil {
+		return err
+	}
+	temp := f.Name()
+	defer os.Remove(temp)
+	if err = f.Chmod(0600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err = f.Write(blob); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(temp, n.statePath()); err != nil {
+		return err
+	}
+	dd, err := os.Open(n.dir)
+	if err != nil {
+		n.poison = true
+		return err
+	}
+	err = dd.Sync()
+	dd.Close()
+	if err != nil {
+		n.poison = true
+		return err
+	}
+	n.nodes = nodes
+	n.tomb = tomb
+	return nil
+}
+func checkTree(nodes map[string]entryMeta, tomb []string) error {
+	root, ok := nodes[nsRoot]
+	if !ok || root.Kind != "dir" || root.Parent != "" || root.Name != "" {
+		return errNSInvalid
+	}
+	children := make(map[string]bool, len(nodes))
+	for id, it := range nodes {
+		if id != it.ID {
+			return errNSInvalid
+		}
+		if id == nsRoot {
+			continue
+		}
+		if len(id) != 32 || !isHexID(id) || !validName(it.Name) ||
+			(it.Kind != "file" && it.Kind != "dir") {
+			return errNSInvalid
+		}
+		parent, ok := nodes[it.Parent]
+		if !ok || parent.Kind != "dir" {
+			return errNSInvalid
+		}
+		key := it.Parent + "\x00" + it.Name
+		if children[key] {
+			return errNSInvalid
+		}
+		children[key] = true
+		seen := map[string]bool{id: true}
+		cursor := it.Parent
+		for cursor != nsRoot {
+			if seen[cursor] {
+				return errNSInvalid
+			}
+			seen[cursor] = true
+			ancestor, ok := nodes[cursor]
+			if !ok {
+				return errNSInvalid
+			}
+			cursor = ancestor.Parent
+		}
+	}
+	seenTomb := map[string]bool{}
+	for _, id := range tomb {
+		if len(id) != 32 || !isHexID(id) || seenTomb[id] {
+			return errNSInvalid
+		}
+		if _, exists := nodes[id]; exists {
+			return errNSInvalid
+		}
+		seenTomb[id] = true
+	}
+	return nil
+}
+func isHexID(id string) bool {
+	if strings.ToLower(id) != id {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+func openNamespace(dir string, store chunkfs.Store, block, budget int64) (*namespace, error) {
+	return openNamespaceWithTotal(dir, store, block, budget, budget*4)
+}
+func openNamespaceWithTotal(dir string, store chunkfs.Store, block, budget, totalBudget int64) (*namespace, error) {
+	if dir == "" || store == nil || block < 4096 || budget < block || totalBudget < block {
+		return nil, errNSInvalid
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "volumes"), 0700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, ".tree-lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, errNSBusy
+	}
+	n := &namespace{lock: lock, dir: dir, store: store, blocks: block, budget: budget, totalBudget: totalBudget, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	content, err := os.ReadFile(n.statePath())
+	if errors.Is(err, os.ErrNotExist) {
+		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}
+		err = n.save(n.nodes, nil)
+	} else if err == nil {
+		var data nsDisk
+		err = json.Unmarshal(content, &data)
+		if err == nil && data.Version != 1 {
+			err = errNSInvalid
+		}
+		if err == nil {
+			for _, it := range data.Items {
+				if _, ok := n.nodes[it.ID]; ok {
+					err = errNSInvalid
+					break
+				}
+				n.nodes[it.ID] = it
+			}
+			n.tomb = data.Tombstones
+			if err == nil {
+				err = checkTree(n.nodes, n.tomb)
+			}
+		}
+	}
+	if err != nil {
+		n.close()
+		return nil, err
+	}
+	allFileIDs := make(map[string]bool, len(n.nodes)+len(n.tomb))
+	for id, it := range n.nodes {
+		if it.Kind == "file" {
+			allFileIDs[id] = true
+		}
+	}
+	// Tombstoned volumes must remain accounted for until explicit GC.
+	// Otherwise deleting filenames could bypass the global staging limit
+	// while leaving their durable payloads on the VPS disk.
+	for _, id := range n.tomb {
+		allFileIDs[id] = true
+	}
+	for id := range allFileIDs {
+		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, Store: n.store})
+		if e != nil {
+			n.close()
+			return nil, fmt.Errorf("file volume %s: %w", id, e)
+		}
+		if v.HasPending() {
+			v.Close()
+			n.close()
+			return nil, fmt.Errorf("file %s: uncertain cloud upload", id)
+		}
+		n.volumes[id] = v
+	}
+	if _, used := n.stagePressure(); used > n.totalBudget {
+		n.close()
+		return nil, chunkfs.ErrBudget
+	}
+	return n, nil
+}
+func (n *namespace) close() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, v := range n.volumes {
+		_ = v.Close()
+	}
+	n.volumes = nil
+	if n.lock != nil {
+		_ = syscall.Flock(int(n.lock.Fd()), syscall.LOCK_UN)
+		_ = n.lock.Close()
+		n.lock = nil
+	}
+}
+func (n *namespace) copyNodes() map[string]entryMeta {
+	copy := make(map[string]entryMeta, len(n.nodes)+1)
+	for k, v := range n.nodes {
+		copy[k] = v
+	}
+	return copy
+}
+func (n *namespace) findChild(parent, name string) (entryMeta, bool) {
+	for _, it := range n.nodes {
+		if it.Parent == parent && it.Name == name && it.ID != nsRoot {
+			return it, true
+		}
+	}
+	return entryMeta{}, false
+}
+func (n *namespace) child(parent, name string) (entryMeta, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.findChild(parent, name)
+}
+func (n *namespace) children(parent string) []entryMeta {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := []entryMeta{}
+	for _, it := range n.nodes {
+		if it.Parent == parent && it.ID != nsRoot {
+			out = append(out, it)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.poison {
+		return entryMeta{}, errNSBusy
+	}
+	if !validName(name) || (kind != "file" && kind != "dir") {
+		return entryMeta{}, errNSInvalid
+	}
+	p, ok := n.nodes[parent]
+	if !ok || p.Kind != "dir" {
+		return entryMeta{}, errNSNotDir
+	}
+	if _, ok = n.findChild(parent, name); ok {
+		return entryMeta{}, errNSExist
+	}
+	id, err := newID()
+	if err != nil {
+		return entryMeta{}, err
+	}
+	if _, collide := n.nodes[id]; collide {
+		return entryMeta{}, errNSBusy
+	}
+	item := entryMeta{ID: id, Parent: parent, Name: name, Kind: kind}
+	if kind == "file" {
+		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, Store: n.store})
+		if err != nil {
+			return entryMeta{}, err
+		}
+		n.volumes[id] = v
+	}
+	nodes := n.copyNodes()
+	nodes[id] = item
+	if err = n.save(nodes, n.tomb); err != nil {
+		if v, ok := n.volumes[id]; ok {
+			_ = v.Close()
+			delete(n.volumes, id)
+		}
+		return entryMeta{}, err
+	}
+	return item, nil
+}
+func (n *namespace) volume(id string) *chunkfs.Volume {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.volumes[id]
+}
+func (n *namespace) unlink(parent, name string, dir bool) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.poison {
+		return errNSBusy
+	}
+	item, ok := n.findChild(parent, name)
+	if !ok {
+		return errNSMissing
+	}
+	if dir && item.Kind != "dir" || !dir && item.Kind != "file" {
+		return errNSNotDir
+	}
+	for _, child := range n.nodes {
+		if child.Parent == item.ID {
+			return errNSDirNotEmpty
+		}
+	}
+	nodes := n.copyNodes()
+	delete(nodes, item.ID)
+	tomb := append([]string(nil), n.tomb...)
+	if item.Kind == "file" {
+		tomb = append(tomb, item.ID)
+	}
+	return n.save(nodes, tomb)
+}
+func (n *namespace) rename(parent, name, destParent, destName string, noReplace bool) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.poison {
+		return errNSBusy
+	}
+	if !validName(destName) {
+		return errNSInvalid
+	}
+	src, ok := n.findChild(parent, name)
+	if !ok {
+		return errNSMissing
+	}
+	parentMeta, ok := n.nodes[destParent]
+	if !ok || parentMeta.Kind != "dir" {
+		return errNSNotDir
+	}
+	if parent == destParent && name == destName {
+		return nil
+	}
+	// Moving a directory into its own subtree would create a cycle.
+	for cur := destParent; cur != nsRoot; {
+		if cur == src.ID {
+			return errNSInvalid
+		}
+		ancestor, ok := n.nodes[cur]
+		if !ok {
+			return errNSInvalid
+		}
+		cur = ancestor.Parent
+	}
+	nodes := n.copyNodes()
+	tomb := append([]string(nil), n.tomb...)
+	if target, exists := n.findChild(destParent, destName); exists {
+		if noReplace {
+			return errNSExist
+		}
+		if target.Kind != src.Kind {
+			return errNSInvalid
+		}
+		for _, child := range nodes {
+			if child.Parent == target.ID {
+				return errNSDirNotEmpty
+			}
+		}
+		if target.Kind == "file" {
+			tomb = append(tomb, target.ID)
+		}
+		delete(nodes, target.ID)
+	}
+	src.Parent = destParent
+	src.Name = destName
+	nodes[src.ID] = src
+	return n.save(nodes, tomb)
+}

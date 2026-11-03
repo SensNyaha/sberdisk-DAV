@@ -1,0 +1,220 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+func fixtureNS(t *testing.T) (*namespace, string, chunkfs.OfflineStore) {
+	t.Helper()
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "cloud")}
+	state := filepath.Join(root, "state")
+	ns, err := openNamespace(state, store, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ns, state, store
+}
+func TestPersistentNamespaceRenameReplaceAndNoCycle(t *testing.T) {
+	ctx := context.Background()
+	ns, state, store := fixtureNS(t)
+	dir, err := ns.create(nsRoot, "Release", "dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, err := ns.create(dir.ID, "Season", "dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := ns.create(dir.ID, "episode.part", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ns.create(inner.ID, "episode.mkv", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	aVol := ns.volume(a.ID)
+	bVol := ns.volume(b.ID)
+	if _, err = aVol.WriteAt(ctx, []byte("OLD"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = bVol.WriteAt(ctx, []byte("DESTINATION"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err = aVol.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = bVol.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = ns.rename(nsRoot, "Release", inner.ID, "cyclic", false); !errors.Is(err, errNSInvalid) {
+		t.Fatalf("cycle accepted: %v", err)
+	}
+	if err = ns.rename(dir.ID, "episode.part", inner.ID, "episode.mkv", true); !errors.Is(err, errNSExist) {
+		t.Fatalf("no-replace ignored: %v", err)
+	}
+	if err = ns.rename(dir.ID, "episode.part", inner.ID, "episode.mkv", false); err != nil {
+		t.Fatal(err)
+	}
+	meta, ok := ns.child(inner.ID, "episode.mkv")
+	if !ok || meta.ID != a.ID {
+		t.Fatal("source volume changed after atomic replace")
+	}
+	if _, ok = ns.nodes[b.ID]; ok {
+		t.Fatal("replaced target still active")
+	}
+	if len(ns.tomb) != 1 || ns.tomb[0] != b.ID {
+		t.Fatal("replaced target not retained for GC")
+	}
+	if !bytes.Equal(getAll(t, aVol, 3), []byte("OLD")) {
+		t.Fatal("wrong rename content")
+	}
+	if !bytes.Equal(getAll(t, bVol, 11), []byte("DESTINATION")) {
+		t.Fatal("old target prematurely deleted")
+	}
+	if err = ns.unlink(dir.ID, "Season", true); !errors.Is(err, errNSDirNotEmpty) {
+		t.Fatalf("nonempty rmdir accepted: %v", err)
+	}
+	ns.close()
+	ns, err = openNamespace(state, store, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	meta, ok = ns.child(inner.ID, "episode.mkv")
+	if !ok || meta.ID != a.ID {
+		t.Fatal("namespace lost replacement across restart")
+	}
+	if len(ns.tomb) != 1 || ns.tomb[0] != b.ID {
+		t.Fatal("tombstone lost across restart")
+	}
+}
+func getAll(t *testing.T, v *chunkfs.Volume, n int) []byte {
+	t.Helper()
+	buf := make([]byte, n)
+	count, err := v.ReadAt(context.Background(), buf, 0)
+	if err != nil || count != n {
+		t.Fatalf("ReadAt %d: %v", count, err)
+	}
+	return buf
+}
+func TestNamespaceUniqueFileIdentityAcrossUnlink(t *testing.T) {
+	ns, state, store := fixtureNS(t)
+	a, err := ns.create(nsRoot, "retry.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = ns.unlink(nsRoot, "retry.bin", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ns.child(nsRoot, "retry.bin"); ok {
+		t.Fatal("deleted entry still visible")
+	}
+	b, err := ns.create(nsRoot, "retry.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ID == b.ID {
+		t.Fatal("new file reused old identity")
+	}
+	if err = checkTree(ns.nodes, ns.tomb); err != nil {
+		t.Fatal(err)
+	}
+	ns.close()
+	ns, err = openNamespace(state, store, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	current, ok := ns.child(nsRoot, "retry.bin")
+	if !ok || current.ID != b.ID {
+		t.Fatal("recreated name corrupted")
+	}
+	if len(ns.tomb) != 1 || ns.tomb[0] != a.ID {
+		t.Fatal("old file cleanup identity lost")
+	}
+}
+
+func TestGlobalStagingBudgetAcrossMultipleFiles(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "cloud")}
+	state := filepath.Join(root, "state")
+	ns, err := openNamespaceWithTotal(state, store, 4096, 8192, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := ns.create(nsRoot, "first.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ns.create(nsRoot, "second.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ns.WriteAt(ctx, a.ID, bytes.Repeat([]byte("A"), 4096), 0); err != nil {
+		t.Fatal(err)
+	}
+	_, used := ns.stagePressure()
+	if used != 4096 {
+		t.Fatalf("first write: usage %d", used)
+	}
+	if _, err := ns.WriteAt(ctx, b.ID, bytes.Repeat([]byte("B"), 4096), 0); err != nil {
+		t.Fatal(err)
+	}
+	_, used = ns.stagePressure()
+	if used > 4096 {
+		t.Fatalf("aggregate over budget: %d", used)
+	}
+	if got := getAll(t, ns.volume(a.ID), 4096); !bytes.Equal(got, bytes.Repeat([]byte("A"), 4096)) {
+		t.Fatal("first file changed")
+	}
+	if got := getAll(t, ns.volume(b.ID), 4096); !bytes.Equal(got, bytes.Repeat([]byte("B"), 4096)) {
+		t.Fatal("second file changed")
+	}
+	if len(ns.volume(a.ID).RemoteBlocks()) == 0 {
+		t.Fatal("backpressure did not evict first staged block")
+	}
+	// Tombstoning a dirty file must retain its staged bytes in the global
+	// accounting even after restart, not leak unaccounted SSD occupation.
+	if err := ns.unlink(nsRoot, "second.bin", false); err != nil {
+		t.Fatal(err)
+	}
+	ns.close()
+	ns, err = openNamespaceWithTotal(state, store, 4096, 8192, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	_, used = ns.stagePressure()
+	if used > 4096 || used != 4096 {
+		t.Fatalf("tombstoned journal not counted: %d", used)
+	}
+	if _, err := ns.WriteAt(ctx, a.ID, bytes.Repeat([]byte("C"), 4096), 4096); err != nil {
+		t.Fatal(err)
+	}
+	_, used = ns.stagePressure()
+	if used > 4096 {
+		t.Fatalf("global limit violated after tombstone: %d", used)
+	}
+}
+
+func TestNamespaceExclusiveWriterLock(t *testing.T){
+ ns,state,store:=fixtureNS(t)
+ if _,err:=openNamespace(state,store,4096,4096);!errors.Is(err,errNSBusy){
+  t.Fatalf("second namespace writer not rejected: %v",err)
+ }
+ ns.close()
+ ns,err:=openNamespace(state,store,4096,4096)
+ if err!=nil{t.Fatalf("restart lock not released: %v",err)}
+ ns.close()
+}

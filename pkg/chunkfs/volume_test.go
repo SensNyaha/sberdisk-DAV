@@ -324,3 +324,55 @@ func TestVolumeNamespaceIsolation(t *testing.T) {
 		t.Fatal("inter-volume object collision")
 	}
 }
+
+func TestTruncateDiscardsStaleCloudData(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(root, "remote")}
+	state := filepath.Join(root, "state")
+	v := createVolume(t, state, store, 4096, 4096)
+	old := bytes.Repeat([]byte("Q"), 3*4096)
+	if _, err := v.WriteAt(ctx, old, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Truncate(ctx, 4096+100); err != nil {
+		t.Fatal(err)
+	}
+	if v.Size() != 4196 {
+		t.Fatal("bad smaller size")
+	}
+	if len(v.RetiredBlocks()) != 2 {
+		t.Fatalf("retirement count %d", len(v.RetiredBlocks()))
+	}
+	if err := v.Truncate(ctx, int64(len(old))); err != nil {
+		t.Fatal(err)
+	}
+	got := readAll(t, v, len(old))
+	exp := append(bytes.Repeat([]byte("Q"), 4096+100), make([]byte, len(old)-(4096+100))...)
+	if !bytes.Equal(got, exp) {
+		t.Fatal("shrunk and extended region revealed stale bytes")
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = createVolume(t, state, store, 4096, 4096)
+	defer v.Close()
+	if !bytes.Equal(readAll(t, v, len(old)), exp) {
+		t.Fatal("restart exposed truncated data")
+	}
+	if err := v.Truncate(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Truncate(ctx, 3*4096); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(readAll(t, v, 3*4096), make([]byte, 3*4096)) {
+		t.Fatal("zero truncation retained bytes")
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -146,15 +146,24 @@ func (f *fileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAt
 }
 func main() {
 	var mountpoint, state, offlineCloud string
-	var blockBytes, stageBytes int64
+	var blockBytes, stageBytes, totalStageBytes int64
+	var multi bool
+	flag.BoolVar(&multi, "multi", false, "experimental persistent directories and multiple offline file volumes")
 	flag.StringVar(&mountpoint, "mountpoint", "", "existing Linux mount directory")
 	flag.StringVar(&state, "state", "", "private persistent local journal directory")
 	flag.StringVar(&offlineCloud, "offline-cloud", "", "separate local filesystem emulator directory")
 	flag.Int64Var(&blockBytes, "block-bytes", 256<<10, "immutable block size")
-	flag.Int64Var(&stageBytes, "stage-max-bytes", 1<<20, "hard max of acknowledged staging payload bytes")
+	flag.Int64Var(&stageBytes, "stage-max-bytes", 1<<20, "max per-file staged dirty payload bytes")
+	flag.Int64Var(&totalStageBytes, "total-stage-max-bytes", 64<<20, "max total staged payload across all files")
 	flag.Parse()
 	if mountpoint == "" || state == "" || offlineCloud == "" {
 		log.Fatal("all of -mountpoint, -state, -offline-cloud must be specified; real cloud not supported")
+	}
+	if multi {
+		if err := runMulti(mountpoint, state, offlineCloud, blockBytes, stageBytes, totalStageBytes); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		log.Fatal(err)
