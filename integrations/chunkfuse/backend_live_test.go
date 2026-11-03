@@ -213,3 +213,23 @@ func TestV101CanaryLiveApprovalsAreIndependent(t *testing.T) {
 		}
 	}
 }
+
+func TestV102CanaryResumeRequiresWriteApprovalButBlockRecoveryIsReadOnly(t *testing.T) {
+	cfg := testLiveConfig(t)
+	cfg.Action = "canary-resume"
+	cfg.ApproveWrites = false
+	if err := validateLiveConfig(cfg); err == nil {
+		t.Fatal("canary-resume without cloud write approval was accepted")
+	}
+	cfg.ApproveWrites = true
+	if err := validateLiveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Action = "canary-recover-block"
+	cfg.ApproveWrites = false
+	cfg.ApproveDeletes = false
+	cfg.ApproveChunkDelete = false
+	if err := validateLiveConfig(cfg); err != nil {
+		t.Fatalf("read-only immutable chunk reconciliation incorrectly requires mutation approval: %v", err)
+	}
+}

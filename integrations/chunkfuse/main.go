@@ -161,7 +161,7 @@ func main() {
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
 	var multi bool
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/cleanup/recover-final/recover-cleanup, finalize, recover-final, cleanup")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, recover-final, cleanup")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
 	flag.StringVar(&expectedHash, "expected-sha256", "", "independent trusted full-file SHA256 required before publication")
 	flag.Int64Var(&expectedSize, "expected-size", -1, "trusted full-file size")

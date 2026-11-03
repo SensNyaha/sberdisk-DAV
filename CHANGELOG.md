@@ -1569,3 +1569,11 @@
 - Local HTTPS test using real SDK: one 2,097,152-byte final object, 34 uploads, 33 source deletes, 35,848,192 reserved payload bytes; no pending SDK sessions, full final readback after cleanup.
 - Injected lost final POST and source DELETE responses: confirmed read-only recovery with no repeat mutation; exhausted transfer budget quarantines the pending attempt and persists across restart.
 - Real SberDisk mutation NOT executed: authentication transfer into the separate public-DNS container was previously blocked by the security boundary; no bypass attempted. See docs/RW_V101_ISOLATED_LIVE_CANARY.md.
+
+## 2026-11-03 — v102 read-only uncertain chunk reconciliation and safe canary resume
+
+- Added `canary-recover-block`, a strictly read-only cloud reconciliation for an uncertain immutable PUT: verifies the exact object before committing local metadata, never retries an unknown POST.
+- Added `canary-resume`, requiring cloud-write approval: reopens an existing canary journal, independently compares and writes only missing/different block spans, supports partial initial truncate recovery, fsyncs and independently publishes one normal final object. Refuses unresolved PUTs or any final upload already attempted.
+- Prevents reinitialization with a different VolumeID after local journal loss by requiring an existing private regular manifest for every non-new canary action.
+- Race tests simulate committed-but-lost and never-committed immutable POST receipts, repeated recovery checks, missing local state, sealed final objects and partial sparse truncate. No real provider mutations in this stage.
+- Details: docs/RW_V102_CANARY_SAFE_RESUME.md.

@@ -81,7 +81,8 @@ func validateLiveConfig(c liveConfig) error {
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "cleanup" &&
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&
 		c.Action != "canary-write" && c.Action != "canary-check" && c.Action != "canary-cleanup" &&
-		c.Action != "canary-recover-final" && c.Action != "canary-recover-cleanup" {
+		c.Action != "canary-recover-final" && c.Action != "canary-recover-cleanup" &&
+		c.Action != "canary-recover-block" && c.Action != "canary-resume" {
 		return errors.New("live action unsupported")
 	}
 	if path.Clean(c.SandboxRoot) != c.SandboxRoot || path.Dir(c.SandboxRoot) != "/" {
@@ -97,7 +98,7 @@ func validateLiveConfig(c liveConfig) error {
 			return errors.New("invalid sandbox name characters")
 		}
 	}
-	if c.Action == "mount" || c.Action == "finalize" || c.Action == "canary-write" {
+	if c.Action == "mount" || c.Action == "finalize" || c.Action == "canary-write" || c.Action == "canary-resume" {
 		if !c.ApproveWrites {
 			return errors.New("cloud writes require -approve-live-writes")
 		}
@@ -170,7 +171,7 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 	var writer *sdk.SandboxWriter
 	// For read-only reconciliation, no mutation-capable SDK writer exists.
 	mutating := c.Action == "mount" || c.Action == "finalize" || c.Action == "cleanup" ||
-		c.Action == "canary-write" || c.Action == "canary-cleanup"
+		c.Action == "canary-write" || c.Action == "canary-cleanup" || c.Action == "canary-resume"
 	if mutating {
 		writer, err = sdk.NewSandboxWriterWithJournal(client, c.SandboxRoot, c.JournalDir)
 		if err != nil {

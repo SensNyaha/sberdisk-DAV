@@ -182,7 +182,8 @@ func canaryAction(ctx context.Context, action, state, testID string, size, block
 		}
 	} else {
 		if action != "canary-check" && action != "canary-cleanup" &&
-			action != "canary-recover-final" && action != "canary-recover-cleanup" {
+			action != "canary-recover-final" && action != "canary-recover-cleanup" &&
+			action != "canary-recover-block" && action != "canary-resume" {
 			return chunkfs.ErrInvalid
 		}
 		var err error
@@ -191,6 +192,16 @@ func canaryAction(ctx context.Context, action, state, testID string, size, block
 			return err
 		}
 		if rec.BlockBytes != block || rec.Size > finalLimit {
+			return chunkfs.ErrInvalid
+		}
+		// Reconciliation and resume must never silently initialize a
+		// fresh VolumeID after losing local persistent cloud references.
+		manifestPath := filepath.Join(dir, "volume", "manifest.json")
+		info, e := os.Lstat(manifestPath)
+		if e != nil {
+			return e
+		}
+		if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 			return chunkfs.ErrInvalid
 		}
 	}
@@ -240,6 +251,69 @@ func canaryAction(ctx context.Context, action, state, testID string, size, block
 			return err
 		}
 		fmt.Printf("V101_CANARY_FINAL_VERIFIED bytes=%d source_blocks_retained=yes cleanup=not_requested\n", rec.Size)
+	case "canary-resume":
+		if v.HasPending() {
+			return chunkfs.ErrPending
+		}
+		if _, exists := v.FinalState(); exists {
+			// A committed or unknown final POST requires a separate
+			// read-only check/recover, NEVER another publication.
+			return chunkfs.ErrPending
+		}
+		// The process can stop after creating the new durable volume
+		// but before completing its initial sparse truncate. Extending
+		// the local logical size does not send a cloud PUT.
+		if v.Size() > rec.Size {
+			return chunkfs.ErrInvalid
+		}
+		if v.Size() < rec.Size {
+			if err := v.Truncate(ctx, rec.Size); err != nil {
+				return err
+			}
+		}
+		// All prior acknowledged spans survive in the local journal.
+		// Inspect each block and only write missing/different bytes.
+		// A failed remote GET is fatal, not evidence of a missing block.
+		for off := int64(0); off < rec.Size; off += rec.BlockBytes {
+			n := rec.BlockBytes
+			if off+n > rec.Size {
+				n = rec.Size - off
+			}
+			expected := makeCanaryBlock(rec.TestID, off/rec.BlockBytes, n)
+			current := make([]byte, n)
+			read, readErr := v.ReadAt(ctx, current, off)
+			if readErr != nil || int64(read) != n {
+				return fmt.Errorf("%w: resume read unavailable: %v", chunkfs.ErrPending, readErr)
+			}
+			if bytes.Equal(current, expected) {
+				continue
+			}
+			written, writeErr := v.WriteAt(ctx, expected, off)
+			if writeErr != nil || int64(written) != n {
+				return fmt.Errorf("%w: resume write incomplete: %v", chunkfs.ErrPending, writeErr)
+			}
+		}
+		if err := v.Sync(ctx); err != nil {
+			return err
+		}
+		if err := assertCanaryBytes(ctx, v, rec); err != nil {
+			return err
+		}
+		if err := v.Finalize(ctx, key, rec.Size, rec.SHA256); err != nil {
+			return err
+		}
+		if err := assertCanaryFinal(ctx, store, rec, key); err != nil {
+			return err
+		}
+		fmt.Printf("V102_CANARY_RESUMED_AND_VERIFIED bytes=%d source_blocks_retained=yes\n", rec.Size)
+	case "canary-recover-block":
+		if !v.HasPending() {
+			return chunkfs.ErrInvalid
+		}
+		if err := v.Recover(ctx); err != nil {
+			return err
+		}
+		fmt.Println("V102_CANARY_BLOCK_READONLY_RECOVERY_PASS")
 	case "canary-check":
 		final, ok := v.FinalState()
 		if !ok || !final.Verified || final.Key != key || final.Size != rec.Size || final.SHA256 != rec.SHA256 {
