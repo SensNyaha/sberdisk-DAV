@@ -157,7 +157,7 @@ func main() {
 	flag.BoolVar(&approveLiveCleanup, "approve-live-cleanup", false, "explicitly allow live test-sandbox chunk deletion, separate from writes")
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	var multi bool
-	flag.StringVar(&action, "action", "mount", "mount, finalize, recover-final, cleanup or recover-cleanup; offline only")
+	flag.StringVar(&action, "action", "mount", "mount, preflight (live read-only), finalize, recover-final, cleanup, recover-cleanup")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
 	flag.StringVar(&expectedHash, "expected-sha256", "", "independent trusted full-file SHA256 required before publication")
 	flag.Int64Var(&expectedSize, "expected-size", -1, "trusted full-file size")
@@ -188,6 +188,15 @@ func main() {
 		store, err := newLiveStore(context.Background(), cfg)
 		if err != nil {
 			log.Fatal(err)
+		}
+		if action == "preflight" {
+			quota, err := store.ReadQuota(context.Background())
+			if err != nil {
+				log.Fatal("read-only account quota preflight failed: ", err)
+			}
+			fmt.Printf("CHUNKFS_LIVE_READONLY_PREFLIGHT_PASS available_bytes=%d quota_bytes=%d used_bytes=%d max_test_file_bytes=%d\n",
+				quota.AvailableBytes, quota.TotalBytes, quota.UsedBytes, liveMaxBytes)
+			return
 		}
 		if action != "mount" {
 			if err := runStoreAction(action, state, store, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete); err != nil {

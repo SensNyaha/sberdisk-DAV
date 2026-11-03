@@ -48,6 +48,7 @@ type namespace struct {
 	ioMu         sync.Mutex
 	dir          string
 	store        chunkfs.Store
+	readCache    *chunkfs.ReadCache
 	blocks       int64
 	budget       int64
 	totalBudget  int64
@@ -224,7 +225,15 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, bErr
 	}
-	n := &namespace{lock: lock, dir: dir, store: store, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	// One bounded immutable-block cache per mount, shared across every file.
+	// The identity is bound to the original storage before decoration.
+	cache, cacheErr := chunkfs.NewReadCache(store, 16<<20)
+	if cacheErr != nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		_ = lock.Close()
+		return nil, cacheErr
+	}
+	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
 	if backend == "sberdisk" {
 		n.minFreeBytes = 2 << 30
 	}

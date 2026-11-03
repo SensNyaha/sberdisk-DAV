@@ -1537,3 +1537,11 @@
 - Verified torrent completion hook, byte-for-byte data through live FUSE, finalization only after unmounting, post-GC FUSE remount/readback, exact two-final-object inventory and empty SDK upload-session journal.
 - Repeated the test three times with Go race detection and passed all three runs. No real account token or cloud API call was made.
 - Details: docs/RW_V97_REAL_TRANSMISSION_SDK_FUSE_LOOPBACK.md.
+
+## 2026-11-03 — v98 bounded immutable-block cache and read-only cloud preflight
+
+- Added `chunkfs.ReadCache`, a shared 16-MiB bounded per-mount in-memory LRU for immutable block GETs, including epoch-based concurrent mutation invalidation and post-unmount hit/miss/eviction metrics. Stock Transmission + FUSE + HTTPS SDK loopback observed 35 cache hits and 18 misses.
+- Added `SberDiskAdapter.ReadQuota` via existing authorized GET /quote and strict numeric validation, plus cloud `-action preflight` that performs DNS/folder/quota GETs without write or delete approval.
+- Cloud backend now fails closed before reading tokens when official DNS resolves to private/loopback IPs; offline SDK mock remains available.
+- Host Windows read-only real API audit returned 6/6 HTTP 200. Ubuntu preflight was correctly blocked because apigw.sberdisk.ru resolved to 127.0.0.1 in its container. Temporary mode-0600 tmpfs token was erased; no real mutations.
+- Tests cover bounded shared cache, concurrent stale-get/delete, quota schema, DNS misresolution, real FUSE and Transmission regressions. See docs/RW_V98_CACHE_AND_READONLY_LIVE_PREFLIGHT.md.

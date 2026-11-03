@@ -265,5 +265,10 @@ func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, bud
 		log.Printf("CHUNKFS_V91_OFFLINE_TREE_MOUNT_READY %s", mountpoint)
 	}
 	server.Wait()
+	if ns.readCache != nil {
+		st := ns.readCache.Stats()
+		log.Printf("CHUNKFS_READ_CACHE_STATS hits=%d misses=%d evictions=%d entries=%d bytes=%d capacity=%d",
+			st.Hits, st.Misses, st.Evictions, st.Entries, st.Bytes, st.CapacityBytes)
+	}
 	return nil
 }

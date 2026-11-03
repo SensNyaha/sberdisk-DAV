@@ -71,7 +71,7 @@ func validateLiveConfig(c liveConfig) error {
 		return errors.New("maximum test file exceeds 100,000,000 bytes")
 	}
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "cleanup" &&
-		c.Action != "recover-final" && c.Action != "recover-cleanup" {
+		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" {
 		return errors.New("live action unsupported")
 	}
 	if path.Clean(c.SandboxRoot) != c.SandboxRoot || path.Dir(c.SandboxRoot) != "/" {
@@ -147,6 +147,11 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 	if err := validateLiveConfig(c); err != nil {
 		return nil, err
 	}
+	// Never direct real credentials at test-loopback or private DNS
+	// destinations, even if an earlier SDK mock changed /etc/hosts.
+	if err := validateCloudDNS(ctx); err != nil {
+		return nil, err
+	}
 	source := privateJSONCredentials{path: c.TokenFile}
 	client, err := sdk.New(source) // default secure TLS; HTTPS hosts hard-pinned
 	if err != nil {
@@ -172,6 +177,11 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 	defer cancel()
 	entry, err := client.Find(checkCtx, c.SandboxRoot)
 	if err != nil {
+		var apiErr *sdk.APIError
+		if errors.As(err, &apiErr) {
+			// Return status ONLY; cloud paths or URLs can be sensitive.
+			return nil, fmt.Errorf("sandbox root verification returned HTTP %d", apiErr.StatusCode)
+		}
 		return nil, errors.New("cannot verify the exact cloud sandbox root")
 	}
 	if !entry.IsFolder {
