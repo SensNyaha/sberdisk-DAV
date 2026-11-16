@@ -193,11 +193,20 @@ type boundedReader struct {
 	close io.Closer
 }
 
+// ID is the stable provider identity used to reject stale replacement attempts.
+func (o *Object) ID() string {
+	if o.entry.ID <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(o.entry.ID, 10)
+}
+
 func (b *boundedReader) Close() error { return b.close.Close() }
 
 var _ fs.Fs = (*Fs)(nil)
 var _ fs.Object = (*Object)(nil)
 var _ fs.MimeTyper = (*Object)(nil)
+var _ fs.IDer = (*Object)(nil)
 
 func (o *Object) download(ctx context.Context, start int64) (sdk.DownloadResponse, error) {
 	if o.entry.DownloadURL == "" {

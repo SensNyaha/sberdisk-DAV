@@ -37,7 +37,7 @@ The SDK, read-only rclone backend, manual/remote auth and experimental browser
 login/renew code are implemented. `pkg/chunkfs` and the separate Linux
 `integrations/chunkfuse` implement experimental immutable-block random writes,
 normal final-file publication, recovery and shared resource admission. They do
-not enable writes in the ordinary rclone backend. Dated v104-v123 reports
+not enable writes in the ordinary rclone backend. Dated v104-v124 reports
 distinguish real-provider observations from loopback HTTPS/FUSE tests.
 The agent can run a serial periodic browser-renewal worker independently of
 its FileSource HTTP handler. A consumer `auth remote-watch` verifies changed
@@ -54,8 +54,12 @@ The SDK also offers non-atomic ReplaceWithBackup: verified create-only
 candidate, durable reservations, original-to-backup rename, candidate-to-target
 rename and independent verification. Uncertain phases require GET-only
 inspection; no automatic retry/rollback or cloud backup deletion occurs.
-This is not yet connected to experimental rclone Object.Update.
-See RW_V123_CLIENT_MANAGED_REPLACEMENT.md, RW_V122_PUBLIC_CLIENT_CONTRACT.md,
+Experimental sberdisk_rw_test Object.Update/Put(existing) use this protocol
+with replace_with_backup=true. Wrapper metadata changes only after matching
+fresh provider ID/size, and reads snapshot an immutable delegate. Uncertain
+writes expose both rclone no-retry interfaces. Ordinary sberdisk stays RO.
+See RW_V124_RCLONE_UPDATE.md, RW_V123_CLIENT_MANAGED_REPLACEMENT.md,
+RW_V122_PUBLIC_CLIENT_CONTRACT.md,
 RW_V121_BATCH_PUBLICATION.md, RW_V120_SERVER_AUTHORITY_RENEWAL.md,
 RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md,
 RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md, RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md,

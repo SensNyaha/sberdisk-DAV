@@ -95,7 +95,14 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   with independent byte checks; exactly two uploads/two renames/no deletion.
   Applied-then-503 mocks preserve all reservations across writer restart.
   Same-writer Remove now shares the path claim. See
-  docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md. Rclone Update remains disabled.
+  docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md.
+- v124 wires SDK replacement into experimental native rclone Update/Put(existing)
+  only with replace_with_backup=true; default false and ordinary sberdisk RO
+  remain. Real plugin copyto succeeded; initial harness failed on merged
+  stderr/listing count, then a GET-only RO-backend verifier proved both versions
+  on the same fixture without replay. SDK Remove also blocks unresolved plans
+  before path markers exist. See docs/RW_V124_RCLONE_UPDATE.md. No live FUSE
+  Update or actual replacement crash/recovery acceptance yet.
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

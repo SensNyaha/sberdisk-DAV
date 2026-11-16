@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+Интеграция 16.11.2026: [v124](RW_V124_RCLONE_UPDATE.md) — native plugin
+`rclone copyto` использовал SDK non-atomic replacement с backup, а отдельный
+обычный RO backend побайтово проверил обе версии. Новых API-контрактов нет.
+Первый harness имел exit 1 на смешанном stdout/stderr; повторялась только
+read-only проверка, не запись. Реальный FUSE Update ещё не принят.
+
 SDK-проверка 16.11.2026: [v123](RW_V123_CLIENT_MANAGED_REPLACEMENT.md) —
 create-only кандидат и два подтверждённых rename заменили имя тестового
 файла с сохранением старой версии. Обе версии независимо совпали с исходными

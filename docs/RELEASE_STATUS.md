@@ -1,9 +1,14 @@
 # Release candidate audit — 2026-10-30
 
-Current checkpoint, 2026-11-16: [v123 SDK replacement with backup](RW_V123_CLIENT_MANAGED_REPLACEMENT.md).
-Real 64/128-KiB client-managed replacement retained both byte-verified versions.
-This is non-atomic and SDK-only: ordinary rclone RW/Update and actual
-mid-rename crash/recovery remain unaccepted.
+Current checkpoint, 2026-11-16: [v124 experimental native rclone Update](RW_V124_RCLONE_UPDATE.md).
+Opt-in plugin copyto replaced an existing file; fresh ordinary RO-backend
+readback verified both versions. The original writer harness exited 1 on
+mixed stderr/listing data; GET-only follow-up passed without write replay.
+Live FUSE Update, general production RW and actual replacement crash recovery
+remain unaccepted. The paragraphs/table below retain earlier dated observations.
+The preceding v123 SDK test retained both byte-verified 64/128-KiB versions.
+Experimental CLI Update is now covered by v124; ordinary production RW,
+live FUSE Update and actual mid-rename crash/recovery remain unaccepted.
 Production CLI created two concurrent >33-MiB ordinary finals, independently
 verified by full SHA-256 and Range. Shared reservation peak 48 MiB / 64 MiB;
 actual container memory peak 239,046,656 bytes. All 68 source blocks retained.

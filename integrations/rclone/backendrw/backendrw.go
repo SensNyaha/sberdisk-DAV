@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"example.com/go-sberdisk-rclone/backend"
@@ -19,19 +20,28 @@ import (
 	"github.com/rclone/rclone/fs"
 	rcloneconfig "github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/config/configmap"
+	"github.com/rclone/rclone/fs/fserrors"
 	"github.com/rclone/rclone/fs/hash"
 )
 
 type Fs struct {
-	name        string
-	sandboxRoot string
-	base        fs.Fs
-	root        string
-	writer      *sdk.SandboxWriter
-	features    *fs.Features
+	name              string
+	sandboxRoot       string
+	base              fs.Fs
+	root              string
+	writer            *sdk.SandboxWriter
+	features          *fs.Features
+	replaceWithBackup bool
+	replacer          backupReplacer
+}
+
+type backupReplacer interface {
+	ReplaceWithBackup(context.Context, string, int64, string, int64, io.Reader) (sdk.ReplacementReceipt, error)
 }
 type Object struct {
 	fs       *Fs
+	mu       sync.RWMutex
+	updateMu sync.Mutex
 	delegate fs.Object
 }
 
@@ -45,6 +55,7 @@ func init() {
 			{Name: "sandbox_root", Help: "Required pre-existing /_go_sberdisk_rwtest_<unique> cloud directory", Required: true},
 			{Name: "journal_dir", Help: "Required persistent private (0700) host-mounted directory for crash-safe pending uploads", Required: true},
 			{Name: "vfs_cache_dir", Help: "Required private persistent rclone VFS cache directory; MUST match --cache-dir at mount time", Required: true},
+			{Name: "replace_with_backup", Help: "Enable NON-ATOMIC updates: retain old file as a visible .go-sberdisk-previous-* backup; no automatic cleanup", Default: false, Advanced: true},
 			{Name: "insecure_skip_verify", Help: "INSECURE TLS server identity bypass; default false", Advanced: true, Default: false},
 		},
 	})
@@ -60,6 +71,14 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	token, ok := config.Get("token_file")
 	if !ok || token == "" {
 		return nil, errors.New("token_file is required")
+	}
+	replaceWithBackup := false
+	if raw, ok := config.Get("replace_with_backup"); ok && strings.TrimSpace(raw) != "" {
+		var err error
+		replaceWithBackup, err = strconv.ParseBool(strings.TrimSpace(raw))
+		if err != nil {
+			return nil, errors.New("replace_with_backup must be true or false")
+		}
 	}
 	// Validate both storage locations BEFORE any cloud client or credential
 	// source can be initialized. Journal must never overlap the VFS cache.
@@ -107,7 +126,7 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	}
 	// backend.NewFs can adjust its root to the parent of a file and
 	// return fs.ErrorIsFile; forward that signal unchanged to rclone.
-	f := &Fs{name: name, sandboxRoot: scope, base: base, root: "/" + strings.TrimPrefix(base.Root(), "/"), writer: writer}
+	f := &Fs{name: name, sandboxRoot: scope, base: base, root: "/" + strings.TrimPrefix(base.Root(), "/"), writer: writer, replacer: writer, replaceWithBackup: replaceWithBackup}
 	f.features = (&fs.Features{ReadMimeType: true, CanHaveEmptyDirectories: true}).Fill(ctx, f)
 	if errors.Is(err, fs.ErrorIsFile) {
 		return f, fs.ErrorIsFile
@@ -211,6 +230,18 @@ func (f *Fs) Put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options .
 	if src.Size() < 0 {
 		return nil, errors.New("unknown upload size")
 	}
+	if f.replaceWithBackup {
+		existing, e := f.NewObject(ctx, src.Remote())
+		if e == nil {
+			if e = existing.Update(ctx, in, src, options...); e != nil {
+				return existing, e
+			}
+			return existing, nil
+		}
+		if !errors.Is(e, fs.ErrorObjectNotFound) {
+			return nil, e
+		}
+	}
 	mimeType := "application/octet-stream"
 	if m, ok := src.(fs.MimeTyper); ok {
 		if typ := m.MimeType(ctx); typ != "" {
@@ -219,7 +250,7 @@ func (f *Fs) Put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options .
 	}
 	_, err = f.writer.Upload(ctx, full, mimeType, src.Size(), in)
 	if err != nil {
-		return nil, err
+		return nil, noReplayError(err)
 	}
 	obj, err := f.NewObject(ctx, src.Remote())
 	if err != nil {
@@ -286,19 +317,19 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 }
 
 func (o *Object) Fs() fs.Info                           { return o.fs }
-func (o *Object) String() string                        { return o.delegate.String() }
-func (o *Object) Remote() string                        { return o.delegate.Remote() }
-func (o *Object) ModTime(ctx context.Context) time.Time { return o.delegate.ModTime(ctx) }
-func (o *Object) Size() int64                           { return o.delegate.Size() }
+func (o *Object) String() string                        { return o.snapshot().String() }
+func (o *Object) Remote() string                        { return o.snapshot().Remote() }
+func (o *Object) ModTime(ctx context.Context) time.Time { return o.snapshot().ModTime(ctx) }
+func (o *Object) Size() int64                           { return o.snapshot().Size() }
 func (o *Object) Hash(ctx context.Context, ty hash.Type) (string, error) {
-	return o.delegate.Hash(ctx, ty)
+	return o.snapshot().Hash(ctx, ty)
 }
-func (o *Object) Storable() bool { return o.delegate.Storable() }
+func (o *Object) Storable() bool { return o.snapshot().Storable() }
 func (o *Object) Open(ctx context.Context, opts ...fs.OpenOption) (io.ReadCloser, error) {
-	return o.delegate.Open(ctx, opts...)
+	return o.snapshot().Open(ctx, opts...)
 }
 func (o *Object) MimeType(ctx context.Context) string {
-	if m, ok := o.delegate.(fs.MimeTyper); ok {
+	if m, ok := o.snapshot().(fs.MimeTyper); ok {
 		return m.MimeType(ctx)
 	}
 	return "application/octet-stream"
@@ -307,9 +338,60 @@ func (o *Object) SetModTime(ctx context.Context, t time.Time) error {
 	return sdk.ErrWriteContractUnverified
 }
 func (o *Object) Update(ctx context.Context, in io.Reader, src fs.ObjectInfo, options ...fs.OpenOption) error {
-	return errors.New("sandbox overwrite not verified; update disabled")
+	if !o.fs.replaceWithBackup {
+		return fserrors.NoRetryError(errors.New("updates require explicit replace_with_backup=true (non-atomic, retains previous file)"))
+	}
+	if in == nil || src == nil || src.Size() < 0 {
+		return fserrors.NoRetryError(errors.New("replacement requires input and known nonnegative size"))
+	}
+	o.updateMu.Lock()
+	defer o.updateMu.Unlock()
+	old := o.snapshot()
+	identity, ok := old.(fs.IDer)
+	if !ok {
+		return fserrors.NoRetryError(errors.New("replacement requires original provider ID"))
+	}
+	id, err := strconv.ParseInt(identity.ID(), 10, 64)
+	if err != nil || id <= 0 {
+		return fserrors.NoRetryError(errors.New("replacement requires original provider ID"))
+	}
+	full, err := o.fs.target(old.Remote())
+	if err != nil {
+		return err
+	}
+	replacer := o.fs.replacer
+	if replacer == nil && o.fs.writer != nil {
+		replacer = o.fs.writer
+	}
+	if replacer == nil {
+		return errors.New("replacement writer unavailable")
+	}
+	mime := "application/octet-stream"
+	if m, ok := src.(fs.MimeTyper); ok {
+		if value := m.MimeType(ctx); value != "" {
+			mime = value
+		}
+	}
+	receipt, err := replacer.ReplaceWithBackup(ctx, full, id, mime, src.Size(), in)
+	if err != nil {
+		return noReplayError(err)
+	}
+	fresh, err := o.fs.base.NewObject(ctx, old.Remote())
+	if err != nil {
+		return noReplayError(errors.Join(sdk.ErrReplacementPending, replacementMetadataError{cause: err}))
+	}
+	newIdentity, ok := fresh.(fs.IDer)
+	if !ok || newIdentity.ID() != strconv.FormatInt(receipt.Current.ID, 10) || fresh.Size() != receipt.Current.Bytes || fresh.Size() != src.Size() {
+		return noReplayError(errors.Join(sdk.ErrReplacementPending, errors.New("replacement metadata changed after verification")))
+	}
+	o.mu.Lock()
+	o.delegate = fresh
+	o.mu.Unlock()
+	return nil
 }
 func (o *Object) Remove(ctx context.Context) error {
+	o.updateMu.Lock()
+	defer o.updateMu.Unlock()
 	full, err := o.fs.target(o.Remote())
 	if err != nil {
 		return err
@@ -317,8 +399,33 @@ func (o *Object) Remove(ctx context.Context) error {
 	return o.fs.writer.Remove(ctx, full)
 }
 
+func (o *Object) snapshot() fs.Object { o.mu.RLock(); defer o.mu.RUnlock(); return o.delegate }
+func (o *Object) ID() string {
+	if id, ok := o.snapshot().(fs.IDer); ok {
+		return id.ID()
+	}
+	return ""
+}
+
+func noReplayError(err error) error {
+	if errors.Is(err, sdk.ErrReplacementPending) || errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+		return fserrors.NoRetryError(fserrors.NoLowLevelRetryError(err))
+	}
+	return err
+}
+
+// Keep transport causes available to errors.Is/As without rendering a raw
+// provider URL in the rclone error message.
+type replacementMetadataError struct{ cause error }
+
+func (replacementMetadataError) Error() string {
+	return "replacement verified but metadata refresh failed"
+}
+func (e replacementMetadataError) Unwrap() error { return e.cause }
+
 var _ fs.Fs = (*Fs)(nil)
 var _ fs.Copier = (*Fs)(nil)
 var _ fs.Mover = (*Fs)(nil)
 var _ fs.Object = (*Object)(nil)
 var _ fs.MimeTyper = (*Object)(nil)
+var _ fs.IDer = (*Object)(nil)

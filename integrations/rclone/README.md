@@ -1,5 +1,14 @@
 # Native rclone backend — read-only release candidate
 
+Current experimental update checkpoint (2026-11-16): the separate
+`sberdisk_rw_test` plugin supports client-managed non-atomic replacement
+only with `replace_with_backup=true`. It retains a visible previous-file
+backup and never automatically prunes it. Actual CLI copyto and fresh RO
+readback of both versions passed; live FUSE Update is not yet accepted.
+See [v124 configuration/results](../../docs/RW_V124_RCLONE_UPDATE.md).
+The ordinary `sberdisk` backend below remains read-only; historical claims
+about unknown mutation contracts do not describe the current sandbox SDK.
+
 The backend implements `fs.Fs` / `fs.Object` and is **read-only** while
 the undocumented mutation API remains unverified. A native dynamic Go
 plugin was successfully tested against a real SberDisk FUSE mount
