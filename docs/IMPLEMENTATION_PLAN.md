@@ -4,7 +4,8 @@
 [TODO.md](../TODO.md), [Torrent Storage](TODO_TORRENT_PIPELINE.md),
 [release](TODO_RELEASE.md). Новая [automatic completion приёмка](TORRENT_COMPLETION_ACCEPTANCE.md)
 прошла на реальном single/multifile Transmission без ручного finalize;
-sources retained, queue process-crash/GC/large-file gates открыты.
+sources retained. [Шесть queue crash cuts](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
+проверены на реальном SDK/FUSE; unknown-HTTP shutdown/GC/large-file gates открыты.
 
 **Обновление статуса 16.11.2026:** ниже сохранён исходный план и
 исторические отчёты. Утверждения «схемы неизвестны» и «SDK upload не

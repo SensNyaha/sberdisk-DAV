@@ -114,8 +114,12 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   pieces, persists file seals, derives per-file SHA256 and calls the existing
   bounded batch finalizer in the owner namespace. Stock Transmission single/
   multifile live PASS includes open-FD reading/EROFS and cold remount; sources
-  retained. See docs/TORRENT_COMPLETION_ACCEPTANCE.md. Queue process-crash,
-  automatic GC/purge and large/endurance acceptance remain open (P0-02/03).
+  retained. See docs/TORRENT_COMPLETION_ACCEPTANCE.md. Six controlled real
+  queue/FUSE SIGKILL boundaries now prove five completed recoveries and one
+  safely blocked intent without uncertain POST replay. See
+  docs/TORRENT_COMPLETION_CRASH_ACCEPTANCE.md for the exact cuts/runbook.
+  Unknown-HTTP shutdown, automatic GC/purge and large/endurance acceptance
+  remain open (P0-02/03).
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

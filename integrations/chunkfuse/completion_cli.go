@@ -49,6 +49,13 @@ func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 		hash = strings.ToLower(hash)
 		return q.enqueue(ctx, hash, os.Getenv("TR_TORRENT_DIR"), action == "retry-completion")
 	case "completion-status":
+		if hash != "" {
+			status, err := q.jobStatus(ctx, strings.ToLower(hash))
+			if err != nil {
+				return errors.New("selected completion job unavailable; retain for review")
+			}
+			return json.NewEncoder(os.Stdout).Encode(status)
+		}
 		counts := map[string]int{}
 		err = q.locked(ctx, func() error {
 			hashes, err := q.hashes()
@@ -70,4 +77,32 @@ func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 		return json.NewEncoder(os.Stdout).Encode(counts)
 	}
 	return errNSInvalid
+}
+
+// This is only durable LOCAL state. A verified queue state means the source
+// was verified/sealed, not that every remote final exists or a worker is live.
+// Do not serialize metainfo, paths, hashes, IDs or transient provider URLs.
+type completionJobStatus struct {
+	State       string `json:"state"`
+	Files       int    `json:"files"`
+	SealedFiles int    `json:"sealed_files"`
+	Attempts    int    `json:"attempts"`
+	NeedsReview bool   `json:"needs_review"`
+	LocalOnly   bool   `json:"local_state_only"`
+}
+
+func (q *completionQueue) jobStatus(ctx context.Context, hash string) (out completionJobStatus, err error) {
+	err = q.locked(ctx, func() error {
+		j, err := q.readJob(hash)
+		if err != nil {
+			return err
+		}
+		meta, err := parseCompletionTorrent(j.Metainfo)
+		if err != nil {
+			return err
+		}
+		out = completionJobStatus{State: j.State, Files: len(meta.Files), SealedFiles: len(j.Entries), Attempts: j.Attempts, NeedsReview: j.State == "blocked", LocalOnly: true}
+		return nil
+	})
+	return out, err
 }

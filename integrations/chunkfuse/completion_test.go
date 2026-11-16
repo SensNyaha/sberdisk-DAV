@@ -8,6 +8,7 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -390,5 +391,42 @@ func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
 	}
 	if err = <-renamed; !errors.Is(err, errNSSealed) {
 		t.Fatal("pending rename changed sealed path", err)
+	}
+}
+
+func TestCompletionSelectedStatusIsLocalRedactedAndDoesNotRetry(t *testing.T) {
+	_, q, m, _ := completionFixture(t, false)
+	j, err := q.readJob(m.InfoHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.State, j.Attempts = "blocked", 3
+	if err = q.save(m.InfoHash+".job", j, false); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(q.dir, m.InfoHash+".job")
+	before, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := q.jobStatus(context.Background(), m.InfoHash)
+	if err != nil || status.State != "blocked" || !status.NeedsReview || !status.LocalOnly || status.Files != 1 || status.SealedFiles != 0 || status.Attempts != 3 {
+		t.Fatal("blocked source status differs", status, err)
+	}
+	p, err := json.Marshal(status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, private := range []string{m.InfoHash, "one.bin", "Metainfo", "SHA256", "http://"} {
+		if bytes.Contains(p, []byte(private)) {
+			t.Fatal("selected status exposed private state")
+		}
+	}
+	after, err := os.ReadFile(name)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("status changed or retried blocked job")
+	}
+	if _, err = q.jobStatus(context.Background(), "../untrusted"); err == nil {
+		t.Fatal("unsafe status selector accepted")
 	}
 }

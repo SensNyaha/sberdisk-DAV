@@ -69,7 +69,10 @@ read-only проверка того же fixture, без повтора запи
 Новый completion-hook штатного Transmission автоматически финализирует
 single/multifile торрент по зарегистрированному исходному `.torrent`, без
 ручных size/SHA каждого файла. Малый live тест и cold remount прошли;
-источники сохранены, автоматический GC и аварийная приёмка очереди открыты.
+источники сохранены. Шесть реальных SIGKILL границ очереди проверены:
+5 complete, 1 безопасный blocked без повторного POST. Остановка при
+неизвестном HTTP-исходе и автоматический GC ещё не приняты.
+[Восстановление очереди и диагностика blocked](docs/TORRENT_COMPLETION_CRASH_ACCEPTANCE.md) ·
 [Автоматическая финализация: проверка и использование](docs/TORRENT_COMPLETION_ACCEPTANCE.md) ·
 [Rclone Update v124](docs/RW_V124_RCLONE_UPDATE.md) ·
 [SDK-замена v123](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md) ·

@@ -1,0 +1,198 @@
+# Completion queue: process-crash acceptance
+
+Date: 2026-11-16. Backlog [P0-02](TODO_TORRENT_PIPELINE.md#p0-02).
+This extends the [stock Transmission automatic-completion acceptance](TORRENT_COMPLETION_ACCEPTANCE.md).
+It does not certify production, power-loss durability, multipart/session
+recovery, source GC or trash reclamation.
+
+## Method and exact boundaries
+
+[The Linux test](../integrations/chunkfuse/completion_crash_test.go) uses
+the production namespace, queue worker, file seals, finalizer, SDK,
+durable transfer ledger and actual kernel FUSE. Each case first writes
+and fsyncs an independent 16,507-byte random source through FUSE. The
+original and metainfo remain in private persistent state. It registers
+the metainfo but does not enqueue until the initial mount has exited.
+Source preparation here is a bounded filesystem client, not a new torrent
+client; the preceding acceptance already covers stock Transmission/hook.
+
+An owned child opens the SAME state/journal/ledger/queue, restores seals,
+mounts FUSE, and runs the normal queue worker. Test-only Store wrappers
+observe boundaries without production fault flags or SDK protocol changes.
+No root is reset, no unknown HTTP operation is retried, no TLS verification
+is disabled. A fresh helper after each confirmed crash restores the same
+metadata before exposing its mount, compares all source bytes through FUSE,
+checks EROFS, and independently reads any completed ordinary final.
+
+| Boundary | Durable state at SIGKILL | Required fresh-process result |
+|---|---|---|
+| pending | queue pending, no seal/final intent | verify again, one first final upload |
+| sealed | queue verified/sealed, no final intent | restore seal, one first final upload |
+| intent | queue verified, Volume final intent, SDK not yet called | block, no second attempt, source readable |
+| receipt | SDK upload returned success, Volume has not observed it | GET-only final verification, no upload |
+| verified | Volume final verified, queue still verified | complete local queue commit, no upload |
+| complete | queue complete/fsynced | retain completed receipt, no upload |
+
+The **receipt** cut is after SDK return and before ChunkFS observes that
+return. The SDK has already verified its own upload metadata and cleared
+its successful marker. It is not the earlier v115 cut before SDK receipt
+observation, not a mid-body kill, and not proof of server session expiry.
+Every case asserts zero SDK pending markers at its guarded crash boundary.
+
+For the **verified** cut, a test reader checks the final readback and pauses
+its Close. The parent acquires the existing queue flock, releases Close,
+then observes the Volume's durable Verified record while queue completion
+is blocked by that flock. It fsyncs an exclusive boundary receipt, kills
+only its own child handle, waits for SIGKILL status, then releases the lock.
+Other cuts use guarded self-SIGKILL in the owned child. Receipt PID, phase,
+clean source records, final-intent/verified state and call counts are checked.
+
+Only a confirmed terminal SIGKILL permits stale mount detach. A timeout
+is never used as evidence of death or as a reason to restart a helper.
+Kernel mount IDs need not increase; lifetimes are established by owned
+process handles, successful mounts, wait status and terminal unmount.
+
+The **intent** case deliberately dies before calling the SDK. The test
+knows no HTTP was sent, but a general restarted client cannot infer this
+from a final intent alone. It therefore remains blocked. This is safe
+quarantine, **not successful publication**. Clearing the intent or
+resubmitting to turn that case into a completed download is forbidden.
+
+## Offline evidence
+
+The final focused six-case matrix passed under race in **16.622s**
+(package duration). Every SDK dial was pinned to a loopback HTTPS mock
+with its own verified CA/hostname; external Internet was disabled.
+The unmodified producer/worker/finalizer/SDK paths performed real requests
+to that mock. Five cases completed, one stayed safely blocked; no uncertain
+final upload was retried, and no immutable source upload was attempted
+by a recovery helper. The full chunkfuse module race/vet passed in
+**81.003s**, including existing kernel/stock-client acceptance.
+
+## Actual provider result
+
+The single live matrix completed through its original handle with
+**exit 0 in 505.02s**. All six source preparations, crashes, fresh-process
+mounts and expected terminal states passed. The source fixture for each
+case was independently compared through its new FUSE mount; all five
+published ordinary finals were also independently downloaded and compared.
+No crash/recovery stage or upload was replayed to obtain this result.
+
+```text
+COMPLETION_CRASH_RECOVERY_PASS stage=pending state=complete new_final_calls=1
+COMPLETION_CRASH_RECOVERY_PASS stage=sealed state=complete new_final_calls=1
+COMPLETION_CRASH_RECOVERY_PASS stage=intent state=blocked new_final_calls=0
+COMPLETION_CRASH_RECOVERY_PASS stage=receipt state=complete new_final_calls=0
+COMPLETION_CRASH_RECOVERY_PASS stage=verified state=complete new_final_calls=0
+COMPLETION_CRASH_RECOVERY_PASS stage=complete state=complete new_final_calls=0
+COMPLETION_SIX_SIGKILL_BOUNDARIES_FRESH_PROCESS_FUSE_READ_SEALS_NO_UNCERTAIN_POST_REPLAY_PASS
+--- PASS: TestCompletionRealProviderQueueSIGKILL (505.02s)
+```
+
+The first two new final calls are first attempts with no earlier durable
+final intent. The four later recovery helpers attempted **zero** final
+uploads. All recovery helpers attempted zero immutable source uploads.
+The `intent` stage's observed blocked result is intentionally retained,
+not counted as a successfully published sixth final.
+
+- Available quota: **1,086,988,051,554 → 1,086,987,846,139** bytes.
+  The **205,415-byte** difference equals all 30 padded source blocks and
+  five ordinary finals. No soft-delete or permanent purge was executed.
+- Aggregate durable ledger reservations: **718,645 / 30,000,000** payload
+  bytes. Each case kept its own original 5-MB cap across both processes.
+- Runtime: 2 CPU / 2 GiB / no additional swap / read-only root. Cgroup
+  peak: **28,499,968 bytes**, including helpers; this is not standalone RSS
+  or a prediction for large/concurrent torrents.
+- Only the service JWT entered private 0600 tmpfs through stdin. Provider
+  TLS remained verified; browser/SSO state did not enter Linux.
+- Before stopping the idle runtime, process inspection showed only sleep;
+  all six mounts had confirmed mountpoint exit 32. Explicit stop gave exit
+  137 with OOMKilled=false and discarded the tmpfs credential. The named
+  volume, source bytes, queue/Volume/SDK journals, ledger and receipts remain.
+
+The test binary uses test-only Store observers and a real kernel mount;
+this is not a new whole stock-client crash run or fault-injected production
+CLI build. No fault option was added to the production filesystem.
+
+## Resource and scope limits
+
+Six separate one-use namespace/queue/SDK-journal directories share one
+new disposable cloud root. Each ledger keeps its original 5,000,000-byte
+payload admission cap across both helpers; aggregate maximum is 30 MB.
+File ceiling is 1 MiB, stage 8/16 KiB, shared network admission four
+logical operations / 4 MiB/s. Ledger payload reservations are not WAN bytes.
+No previous source, backup, quarantined upload or user trash is touched.
+
+Five 4-KiB padded blocks per source and five expected ordinary finals
+total **205,415 retained bytes**. The sixth final is intentionally absent
+and retains its local intent/blocked job. Account-wide quota readings
+are separate observations, not a provider transactional accounting API.
+
+## Remaining work
+
+Actual interrupted multipart/session creation, cancellation during an
+unknown HTTP result, simultaneous client/FUSE crash, corrupt/missing
+local metadata and power loss remain distinct unaccepted scenarios.
+P0-02 still needs cancellable-shutdown acceptance and a usable blocked
+recovery runbook/notification. Queue history retention and large-torrent
+fairness remain open. GC must not interpret a callback or a safely blocked
+case as permission to delete sources. P0-03 destructive/live quota tests
+still require separately scoped approval.
+
+## Operator runbook: blocked completion
+
+Use the original queue and registered infohash from the torrent/client,
+not a guessed cloud basename. The local diagnostic requires no token:
+
+```sh
+sberdisk-chunkfuse -action completion-status -completion-queue /persistent/completion
+sberdisk-chunkfuse -action completion-status \
+  -completion-queue /persistent/completion -completion-infohash REGISTERED_V1_INFOHASH
+```
+
+The selected form returns only state, file/seal counts, attempt count,
+needs_review and local_state_only. It omits paths, metainfo, hashes, object
+IDs and provider URLs. It does not prove that a worker is running or the
+provider has a verified final. Confirm the actual owner process/service
+separately; a queue/lock file is not a live process handle.
+
+- `registered`: no accepted completion event yet; verify client completion
+  and the configured hook/destination. Do not mark data complete manually.
+- `pending`: waiting for independent verification; `verified`: sources
+  verified/sealed, but cloud publication may still be incomplete.
+- `blocked`: inspect sanitized worker logs and preserve the exact namespace,
+  queue, SDK journal and transfer ledger. Retain every source object.
+  The selected diagnostic distinguishes an unsealed preflight failure
+  (`sealed_files=0`) from a sealed transaction that needs reconciliation.
+- After resolving the cause or making the provider available, an explicit
+  `retry-completion` for the SAME infohash lets the owner inspect an existing
+  uncertain final with GET-only RecoverFinal. This does not authorize a
+  second POST. If the final cannot be proven, the job blocks again.
+
+```sh
+sberdisk-chunkfuse -action retry-completion \
+  -completion-queue /persistent/completion -completion-infohash REGISTERED_V1_INFOHASH
+```
+
+In particular, the intent-before-HTTP crash remains blocked even though
+the test injector knows no request was sent. A real restart has no such
+proof. Do not remove an intent/pending marker, recreate a queue or reset
+a transfer ledger. Successful readback also does not prove expiry of an
+unknown provider upload session. Unresolved SDK quarantine is separate
+from a queue status and must remain accounted for.
+
+For planned shutdown, stop the client and confirm its process terminated
+before normal unmount. If writer/HTTP termination is unconfirmed, inspect
+that SAME runtime; do not start a second owner or detach a live writer to
+force progress. The crash harness detaches a stale mount only after the
+exact owned child has a terminal SIGKILL wait status.
+
+Default aggregate status stays compatible. The selected status regression
+checks no job rewrite/retry or private-data serialization. The new CLI was
+also checked against a copy of the actual live blocked case's queue in a
+separate network-disabled container, with the original evidence volume
+read-only and no credentials. It reported one sealed file and needs_review.
+This is a local-state validation, not a new cloud mutation/acceptance run.
+After adding the selected-status branch, the complete chunkfuse race/vet
+regression passed again in **82.947s**, using the freshly built CLI for
+stock-client acceptance. Changed Go files are gofmt-clean.

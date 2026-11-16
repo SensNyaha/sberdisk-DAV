@@ -3,7 +3,10 @@
 Current source audit: [v1.0 backlog](../TODO.md), 2026-11-16. Automatic
 registered-metainfo completion passed real stock Transmission single/multi,
 independent ordinary-final bytes and cold remount in 65.38s. Sources remain;
-queue process-crash, GC/purge, >100-MB/endurance gates remain unaccepted.
+unknown-HTTP shutdown, GC/purge, >100-MB/endurance gates remain unaccepted.
+Six controlled [queue/FUSE SIGKILL cuts](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
+passed on the real provider: five completed, one safely blocked, no uncertain
+POST replay. This does not prove multipart/session-creation crash recovery.
 See [new acceptance](TORRENT_COMPLETION_ACCEPTANCE.md). v125 also proves
 healthy native FUSE Update. Superseded negative statements in this dated
 history are not current blockers; neither release gate A nor B is complete.

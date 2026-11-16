@@ -112,6 +112,11 @@
 - Уже `IMPLEMENTED/OFFLINE_TESTED` — whitelisted errors/counters;
   `LIVE_TESTED` — отдельные показатели [v121](RW_V121_BATCH_PUBLICATION.md)
   и [v125](RW_V125_FUSE_UPDATE.md); `PRODUCTION_ACCEPTED` нет.
+- В рамках P0-02 добавлен selected local status для registered infohash:
+  state/files/seals/attempts/needs_review без private metadata и без вывода
+  worker/cloud liveness. [Regression](../integrations/chunkfuse/completion_test.go)
+  и [проверка actual blocked queue](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
+  есть; это не закрывает общую observability P2-01.
 - Действия: snapshot API и CLI, bounded labels, pipeline/GC queue states,
   resource admission vs actual usage, operator alerts без private paths;
   корреляция безопасным transaction/path digest, не signed URL.

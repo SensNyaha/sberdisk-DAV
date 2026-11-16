@@ -64,7 +64,10 @@ Transmission, затем отдельная совместимость qBittorre
   `IMPLEMENTED`, focused fault/race и SDK HTTPS kernel `OFFLINE_TESTED`,
   single/multifile automatic `LIVE_TESTED` (65,38 с).
   Open FD read/EROFS, duplicate event, independent finals и cold remount
-  прошли. `PRODUCTION_ACCEPTED` — нет; process-crash queue приёмка впереди.
+  прошли. [Шесть SIGKILL границ](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
+  теперь тоже прошли offline и live (505,02 с): 5 complete и 1 safely blocked,
+  fresh FUSE bytes/EROFS, zero uncertain final replay. `PRODUCTION_ACCEPTED`
+  — нет; unknown-HTTP shutdown остаётся открытым.
 - Действия: зарегистрировать immutable metainfo/infohash до получения события;
   принять проверенный Transmission hook; сохранять queue intent до ACK;
   самостоятельно проверить все torrent pieces (включая пересечение файлов),
@@ -76,9 +79,10 @@ Transmission, затем отдельная совместимость qBittorre
 - Выполнено в текущем проходе: описанный producer/verification/seal/bounded
   worker путь; 64 jobs/128 файлов, ≤2 finals; unknown final applied/absent
   mock и explicit GET-only recovery без нового POST. Оставшиеся действия:
-  actual process SIGKILL до/после seal, final dispatch и local commit;
-  shutdown under unknown HTTP; документированный blocked recovery и
+  shutdown under unknown HTTP;
   retention/fairness. Не повторять уже реализованную очередь заново.
+  Actual SIGKILL до/после seal, final intent, SDK return, Volume Verified и
+  queue complete проверены; recovery runbook и selected local status доступны.
 - DoD: пользователь не вводит hashes/sizes; premature/spoofed/duplicate events
   не публикуют повреждённые данные; single/multi проходят callback → verified
   finals на том же живом mount; открытые FD безопасны; restart не повторяет POST.
@@ -207,6 +211,9 @@ Transmission, затем отдельная совместимость qBittorre
   [v115](RW_V115_REAL_RECEIPT_CRASH_RECOVERY.md) successful receipt loss,
   [v116](RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md) client-only kill.
   Не объявлять эти закрытые подслучаи отсутствующими. `PRODUCTION_ACCEPTED` нет.
+  Также приняты шесть completion-queue cuts в
+  [новом отчёте](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md); SDK-return cut не
+  равен v115 before-SDK-observation или mid-body/session-creation crash.
 - Действия: matrix multipart mid-body/session creation/finalization lost
   responses, active-write FUSE kill и simultaneous kill; stage publish→GC
   crash; disk reboot emulation; missing/corrupt journal. Реализовать explicit

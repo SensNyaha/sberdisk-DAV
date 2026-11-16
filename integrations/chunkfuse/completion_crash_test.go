@@ -1,0 +1,781 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/hanwen/go-fuse/v2/fs"
+	"github.com/hanwen/go-fuse/v2/fuse"
+)
+
+const completionCrashBytes = 16384 + 123
+const completionCrashBlock int64 = 4096
+const completionCrashCap int64 = 5_000_000
+
+func completionCrashPolicy() networkPolicy {
+	return networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20}
+}
+
+var completionCrashStages = []string{"pending", "sealed", "intent", "receipt", "verified", "complete"}
+
+type completionCrashConfig struct {
+	Version                             int
+	Root, Base, Stage, InfoHash, SHA256 string
+	Live                                bool
+	MockAddress, MockCA                 string
+}
+type completionCrashBoundary struct {
+	Stage, QueueState                                              string
+	PID                                                            int
+	Sealed, FinalIntent, FinalVerified, StoreReturned, CleanSource bool
+	FinalCalls                                                     int32
+	SDKPending                                                     int
+}
+type completionCrashVolume struct {
+	Final   *chunkfs.FinalRecord
+	Pending *chunkfs.Intent
+	Records []chunkfs.Record
+}
+
+func completionCrashWrite(name string, value any) error {
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	err = json.NewEncoder(f).Encode(value)
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		return err
+	}
+	d, err := os.Open(filepath.Dir(name))
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+func completionCrashManifest(n *namespace, id string) (completionCrashVolume, error) {
+	var m completionCrashVolume
+	err := completionRead(filepath.Join(n.volumePath(id), "manifest.json"), &m)
+	// Volume manifest has other established fields; only observation fields
+	// are decoded here. Strict job parsing remains in production readJob.
+	if err != nil {
+		p, e := os.ReadFile(filepath.Join(n.volumePath(id), "manifest.json"))
+		if e != nil {
+			return m, e
+		}
+		err = json.Unmarshal(p, &m)
+	}
+	return m, err
+}
+
+func completionCrashTLS(cfg completionCrashConfig) (func(), error) {
+	if cfg.Live {
+		return func() {}, nil
+	}
+	host, _, err := net.SplitHostPort(cfg.MockAddress)
+	if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
+		return nil, errors.New("loopback mock required")
+	}
+	ca, err := os.ReadFile(cfg.MockCA)
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca) {
+		return nil, errors.New("test CA unavailable")
+	}
+	old := http.DefaultTransport
+	tr := old.(*http.Transport).Clone()
+	tr.Proxy = nil
+	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool, ServerName: "example.com"}
+	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, e := net.SplitHostPort(address)
+		if e != nil || port != "443" || (host != "apigw.sberdisk.ru" && host != "upload.sberdisk.ru" && host != "download.sberdisk.ru") {
+			return nil, errors.New("external SDK dial refused")
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, cfg.MockAddress)
+	}
+	http.DefaultTransport = tr
+	return func() { tr.CloseIdleConnections(); http.DefaultTransport = old }, nil
+}
+func completionCrashStore(cfg completionCrashConfig) (*chunkfs.TransferBudget, *chunkfs.SberDiskAdapter, error) {
+	var source sdk.CredentialSource = v96Creds{}
+	if cfg.Live {
+		source = privateJSONCredentials{path: "/run/sberdisk/token.json"}
+	}
+	c, err := sdk.New(source)
+	if err != nil {
+		return nil, nil, err
+	}
+	w, err := sdk.NewSandboxWriterWithJournal(c, cfg.Root, filepath.Join(cfg.Base, "journal"))
+	if err != nil {
+		return nil, nil, err
+	}
+	a, err := chunkfs.NewSberDiskAdapter(c, w, cfg.Root, completionCrashBlock, 1<<20)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := chunkfs.NewTransferBudget(a, filepath.Join(cfg.Base, "state"), cfg.Root, completionCrashCap, completionCrashBlock, 1<<20)
+	return b, a, err
+}
+
+type completionCrashProbe struct {
+	chunkfs.Store
+	final         chunkfs.FinalStore
+	q             *completionQueue
+	n             *namespace
+	id, mode      string
+	cfg           completionCrashConfig
+	finalCalls    atomic.Int32
+	chunkCalls    atomic.Int32
+	storeReturned atomic.Bool
+}
+
+func (p *completionCrashProbe) boundary() (completionCrashBoundary, error) {
+	j, err := p.q.readJob(p.cfg.InfoHash)
+	if err != nil {
+		return completionCrashBoundary{}, err
+	}
+	m, err := completionCrashManifest(p.n, p.id)
+	if err != nil {
+		return completionCrashBoundary{}, err
+	}
+	pending, err := sdk.ListSandboxPendingUploads(p.cfg.Root, filepath.Join(p.cfg.Base, "journal"))
+	if err != nil {
+		return completionCrashBoundary{}, err
+	}
+	return completionCrashBoundary{Stage: p.cfg.Stage, QueueState: j.State, PID: os.Getpid(), Sealed: len(j.Entries) == 1, FinalIntent: m.Final != nil, FinalVerified: m.Final != nil && m.Final.Verified, StoreReturned: p.storeReturned.Load(), CleanSource: m.Pending == nil && len(m.Records) == 0, FinalCalls: p.finalCalls.Load(), SDKPending: len(pending)}, nil
+}
+func (p *completionCrashProbe) selfKill() error {
+	b, err := p.boundary()
+	if err != nil {
+		return err
+	}
+	if err = completionCrashWrite(filepath.Join(p.cfg.Base, "crash-boundary.json"), b); err != nil {
+		return err
+	}
+	if err = syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		return err
+	}
+	select {} // Only this owned helper is killed; do not return to worker.
+}
+func (p *completionCrashProbe) Get(ctx context.Context, key string) ([]byte, error) {
+	if p.mode == "crash" && (p.cfg.Stage == "pending" || p.cfg.Stage == "sealed") {
+		j, err := p.q.readJob(p.cfg.InfoHash)
+		if err != nil {
+			return nil, err
+		}
+		if p.cfg.Stage == "pending" && j.State == "pending" || p.cfg.Stage == "sealed" && j.State == "verified" {
+			return nil, p.selfKill()
+		}
+	}
+	return p.Store.Get(ctx, key)
+}
+func (p *completionCrashProbe) PutOnce(context.Context, string, []byte) error {
+	p.chunkCalls.Add(1)
+	return errors.New("crash helper sources are clean; immutable PUT refused")
+}
+func (p *completionCrashProbe) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
+	count := p.finalCalls.Add(1)
+	if err := completionCrashWrite(filepath.Join(p.cfg.Base, fmt.Sprintf("%s-final-call-%d.json", p.mode, count)), map[string]any{"size": size}); err != nil {
+		return err
+	}
+	if p.mode == "recover" && p.cfg.Stage != "pending" && p.cfg.Stage != "sealed" {
+		return errors.New("recovery final POST forbidden")
+	}
+	if p.mode == "crash" && p.cfg.Stage == "intent" {
+		return p.selfKill()
+	}
+	h := sha256.New()
+	if err := p.final.PutStreamOnce(ctx, key, size, io.TeeReader(r, h)); err != nil {
+		return err
+	}
+	if size != completionCrashBytes || hex.EncodeToString(h.Sum(nil)) != p.cfg.SHA256 {
+		return errors.New("final source differs before crash")
+	}
+	p.storeReturned.Store(true)
+	if p.mode == "crash" && p.cfg.Stage == "receipt" {
+		return p.selfKill()
+	}
+	return nil
+}
+
+type completionCrashReader struct {
+	io.ReadCloser
+	probe *completionCrashProbe
+	once  sync.Once
+	read  int64
+	hash  hash.Hash
+}
+
+func (r *completionCrashReader) Read(b []byte) (int, error) {
+	n, err := r.ReadCloser.Read(b)
+	r.read += int64(n)
+	r.hash.Write(b[:n])
+	return n, err
+}
+func (r *completionCrashReader) Close() error {
+	err := r.ReadCloser.Close()
+	r.once.Do(func() {
+		if err != nil || r.read != completionCrashBytes || hex.EncodeToString(r.hash.Sum(nil)) != r.probe.cfg.SHA256 {
+			err = errors.New("readback before commit gate differs")
+			return
+		}
+		if err = completionCrashWrite(filepath.Join(r.probe.cfg.Base, "verified-readback-ready.json"), map[string]int{"pid": os.Getpid()}); err != nil {
+			return
+		}
+		deadline := time.NewTimer(30 * time.Second)
+		defer deadline.Stop()
+		for {
+			if _, e := os.Stat(filepath.Join(r.probe.cfg.Base, "queue-guard-held.json")); e == nil {
+				return
+			}
+			select {
+			case <-deadline.C:
+				err = errors.New("same parent guard not observed")
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	})
+	return err
+}
+func (p *completionCrashProbe) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
+	r, err := p.final.OpenFinal(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if p.mode == "crash" && p.cfg.Stage == "verified" && p.storeReturned.Load() {
+		h := sha256.New()
+		return &completionCrashReader{ReadCloser: r, probe: p, hash: h}, nil
+	}
+	return r, nil
+}
+func (p *completionCrashProbe) ReadFinalAt(ctx context.Context, key string, b []byte, offset int64) (int, error) {
+	return p.final.ReadFinalAt(ctx, key, b, offset)
+}
+
+func TestCompletionCrashHelper(t *testing.T) {
+	mode := os.Getenv("SBERDISK_COMPLETION_CRASH_HELPER")
+	if mode == "" {
+		t.Skip("owned crash/recovery helper only")
+	}
+	if mode != "crash" && mode != "recover" {
+		t.Fatal("invalid helper mode")
+	}
+	base := os.Getenv("SBERDISK_COMPLETION_CRASH_BASE")
+	var cfg completionCrashConfig
+	if completionRead(filepath.Join(base, "config.json"), &cfg) != nil || cfg.Version != 1 || cfg.Base != base || !validCompletionHash(cfg.InfoHash) {
+		t.Fatal("one-use helper config invalid")
+	}
+	if cfg.Live && (os.Getenv("SBERDISK_LIVE_COMPLETION_CRASH") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || !regexp.MustCompile(`^/_go_sberdisk_rwtest_v127_[a-f0-9]{16}$`).MatchString(cfg.Root)) {
+		t.Fatal("live helper approval/scope invalid")
+	}
+	restore, err := completionCrashTLS(cfg)
+	if err != nil {
+		t.Fatal("helper TLS setup failed")
+	}
+	defer restore()
+	store, _, err := completionCrashStore(cfg)
+	if err != nil {
+		t.Fatal("same ledger unavailable")
+	}
+	defer store.Close()
+	n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, completionCrashPolicy())
+	if err != nil {
+		t.Fatal("same namespace unavailable")
+	}
+	defer n.close()
+	q, err := openCompletionQueue(filepath.Join(base, "queue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mnt := filepath.Join(base, "mnt")
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	if err = q.prepare(ctx, n, mnt); err != nil {
+		t.Fatal("seal restore failed")
+	}
+	v, id, err := n.completionVolume("payload.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := &completionCrashProbe{Store: n.store, final: n.store.(chunkfs.FinalStore), q: q, n: n, id: id, mode: mode, cfg: cfg}
+	if err = v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err = chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), Store: probe, BlockBytes: completionCrashBlock, MaxStageBytes: 8192, MaxSizeBytes: 1 << 20, SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.volumes[id] = v
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{MountOptions: fuse.MountOptions{FsName: "chunkfs-completion-crash", Name: "chunkfs-completion-crash"}})
+	if err != nil {
+		t.Fatal("helper FUSE failed")
+	}
+	defer func() { _ = server.Unmount(); server.Wait() }()
+	if err = completionCrashWrite(filepath.Join(base, mode+"-mount.json"), map[string]any{"pid": os.Getpid(), "queue_restored": true}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); q.run(ctx, n) }()
+	defer func() { cancel(); <-done }()
+	for {
+		j, err := q.readJob(cfg.InfoHash)
+		if err != nil {
+			t.Fatal("same job unavailable")
+		}
+		if mode == "crash" && cfg.Stage == "complete" && j.State == "complete" {
+			if err = probe.selfKill(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if mode == "recover" && (j.State == "complete" || j.State == "blocked") {
+			expect := "complete"
+			if cfg.Stage == "intent" {
+				expect = "blocked"
+			}
+			if j.State != expect {
+				t.Fatal("recovery state differs; no replay")
+			}
+			want, err := os.ReadFile(filepath.Join(base, "original.bin"))
+			if err != nil || len(want) != completionCrashBytes {
+				t.Fatal("independent fixture unavailable")
+			}
+			h := sha256.Sum256(want)
+			if hex.EncodeToString(h[:]) != cfg.SHA256 {
+				t.Fatal("independent fixture changed")
+			}
+			fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal("fresh FUSE FD unavailable")
+			}
+			got := make([]byte, len(want))
+			nr, readErr := fd.ReadAt(got, 0)
+			if readErr != nil || nr != len(want) || !bytes.Equal(got, want) {
+				fd.Close()
+				t.Fatal("fresh FUSE bytes differ")
+			}
+			if _, err = fd.WriteAt([]byte{0}, 0); !errors.Is(err, syscall.EROFS) {
+				fd.Close()
+				t.Fatal("restored seal permits write")
+			}
+			fd.Close()
+			if expect == "complete" {
+				rec, ok := v.FinalState()
+				if !ok || !rec.Verified {
+					t.Fatal("ordinary final not verified")
+				}
+				r, err := store.OpenFinal(ctx, rec.Key)
+				if err != nil {
+					t.Fatal("independent final unavailable")
+				}
+				got, e := io.ReadAll(io.LimitReader(r, int64(len(want))+1))
+				ce := r.Close()
+				if e != nil || ce != nil || !bytes.Equal(got, want) {
+					t.Fatal("independent ordinary final differs")
+				}
+			}
+			calls := int32(0)
+			if cfg.Stage == "pending" || cfg.Stage == "sealed" {
+				calls = 1
+			}
+			if probe.finalCalls.Load() != calls || probe.chunkCalls.Load() != 0 {
+				t.Fatal("unexpected recovery mutation attempt")
+			}
+			if err = completionCrashWrite(filepath.Join(base, "recovery-result.json"), map[string]any{"state": expect, "fresh_fuse_bytes": true, "sealed_erofs": true, "independent_final": expect == "complete", "new_final_calls": calls, "ledger_reserved": store.Stats().ReservedBytes}); err != nil {
+				t.Fatal(err)
+			}
+			t.Log("COMPLETION_CRASH_FRESH_PROCESS_FUSE_SEAL_AND_NO_REPOST_PASS")
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("same helper deadline; retain evidence")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+func TestCompletionQueueSIGKILLSDKKernelFUSE(t *testing.T) { completionCrashMatrix(t, false) }
+func TestCompletionRealProviderQueueSIGKILL(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_COMPLETION_CRASH") != "1" {
+		t.Skip("explicit live completion crash opt-in")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
+		t.Fatal("live writes require opt-in")
+	}
+	completionCrashMatrix(t, true)
+}
+
+func completionCrashMatrix(t *testing.T, live bool) {
+	for _, bin := range []string{"fusermount3", "mountpoint"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			if live {
+				t.Fatal("live FUSE dependency missing")
+			}
+			t.Skip("FUSE dependency missing")
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		if live {
+			t.Fatal("live FUSE unavailable")
+		}
+		t.Skip("FUSE unavailable")
+	}
+	base := t.TempDir()
+	root := "/_go_sberdisk_rwtest_v96mockonly"
+	if live {
+		base = "/data/completion-crash"
+		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v127_[a-f0-9]{16}$`).MatchString(root) {
+			t.Fatal("unique v127 root required")
+		}
+		if os.Mkdir(base, 0700) != nil {
+			t.Fatal("one-use fixture exists; inspect, never reset")
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	template := completionCrashConfig{Version: 1, Root: root, Live: live}
+	if !live {
+		server := httptest.NewTLSServer(newV96Cloud())
+		defer server.Close()
+		ca := filepath.Join(base, "mock-ca.crt")
+		if os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600) != nil {
+			t.Fatal("mock CA unavailable")
+		}
+		template.MockAddress, template.MockCA = server.Listener.Addr().String(), ca
+	}
+	restore, err := completionCrashTLS(template)
+	if err != nil {
+		t.Fatal("TLS setup unavailable")
+	}
+	defer restore()
+	var source sdk.CredentialSource = v96Creds{}
+	if live {
+		source = privateJSONCredentials{path: "/run/sberdisk/token.json"}
+	}
+	client, err := sdk.New(source)
+	if err != nil {
+		t.Fatal("SDK unavailable")
+	}
+	var before int64
+	quota := func() int64 {
+		t.Helper()
+		p, err := client.QuoteRaw(ctx)
+		if err != nil {
+			t.Fatal("quota unavailable")
+		}
+		var q struct{ All, Used struct{ Bytes int64 } }
+		if json.Unmarshal(p, &q) != nil || q.All.Bytes <= q.Used.Bytes {
+			t.Fatal("quota schema invalid")
+		}
+		return q.All.Bytes - q.Used.Bytes
+	}
+	if live {
+		if client.ProfileReachable(ctx) != nil {
+			t.Fatal("verified-TLS auth unavailable")
+		}
+		before = quota()
+		if before < 32<<20 {
+			t.Fatal("quota headroom unavailable")
+		}
+		setup := filepath.Join(base, "setup-journal")
+		if os.Mkdir(setup, 0700) != nil {
+			t.Fatal("setup journal unavailable")
+		}
+		writer, err := sdk.NewSandboxWriterWithJournal(client, root, setup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("fresh root setup failed; no replay")
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var totalReserved int64
+	for _, stage := range completionCrashStages {
+		cfg := template
+		cfg.Stage = stage
+		cfg.Base = filepath.Join(base, stage)
+		if os.Mkdir(cfg.Base, 0700) != nil {
+			t.Fatal("one-use stage unavailable")
+		}
+		for _, name := range []string{"state", "journal", "queue", "mnt"} {
+			if os.Mkdir(filepath.Join(cfg.Base, name), 0700) != nil {
+				t.Fatal("private stage unavailable")
+			}
+		}
+		original := make([]byte, completionCrashBytes)
+		if _, err = rand.Read(original); err != nil {
+			t.Fatal(err)
+		}
+		h := sha256.Sum256(original)
+		cfg.SHA256 = hex.EncodeToString(h[:])
+		if os.WriteFile(filepath.Join(cfg.Base, "original.bin"), original, 0600) != nil {
+			t.Fatal("independent fixture unavailable")
+		}
+		raw := completionMetainfo([]string{"payload.bin"}, [][]byte{original}, false)
+		meta, err := parseCompletionTorrent(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.InfoHash = meta.InfoHash
+		if err = completionCrashWrite(filepath.Join(cfg.Base, "config.json"), cfg); err != nil {
+			t.Fatal(err)
+		}
+		store, _, err := completionCrashStore(cfg)
+		if err != nil {
+			t.Fatal("stage ledger unavailable")
+		}
+		mnt := filepath.Join(cfg.Base, "mnt")
+		done := make(chan error, 1)
+		go func() {
+			done <- runMultiMountWithCompletion(mnt, filepath.Join(cfg.Base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, false, filepath.Join(cfg.Base, "queue"), completionCrashPolicy())
+		}()
+		mounted := false
+		for i := 0; i < 200; i++ {
+			if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+				mounted = true
+				break
+			}
+			select {
+			case <-done:
+				t.Fatal("initial mount terminal before readiness")
+			default:
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		if !mounted {
+			t.Fatal("same initial mount readiness unconfirmed")
+		}
+		q, err := openCompletionQueue(filepath.Join(cfg.Base, "queue"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = q.register(ctx, raw); err != nil {
+			t.Fatal(err)
+		}
+		fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		if err != nil {
+			t.Fatal("initial FUSE source unavailable")
+		}
+		if nr, e := fd.WriteAt(original, 0); e != nil || nr != len(original) {
+			fd.Close()
+			t.Fatal("initial FUSE source write failed; no replay")
+		}
+		if err = fd.Sync(); err != nil {
+			fd.Close()
+			t.Fatal("initial FUSE fsync failed; no replay")
+		}
+		fd.Close()
+		if exec.Command("fusermount3", "-u", mnt).Run() != nil {
+			t.Fatal("initial mount unmount failed")
+		}
+		select {
+		case err = <-done:
+			if err != nil {
+				t.Fatal("initial mount exit failed")
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("initial mount terminal state unconfirmed")
+		}
+		if err = store.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err = q.enqueue(ctx, cfg.InfoHash, "", false); err != nil {
+			t.Fatal(err)
+		}
+		start := func(mode string) (*exec.Cmd, <-chan error) {
+			t.Helper()
+			cmd := exec.CommandContext(ctx, exe, "-test.run=^TestCompletionCrashHelper$", "-test.v", "-test.timeout=14m")
+			cmd.Env = append(os.Environ(), "SBERDISK_COMPLETION_CRASH_HELPER="+mode, "SBERDISK_COMPLETION_CRASH_BASE="+cfg.Base)
+			log, err := os.OpenFile(filepath.Join(cfg.Base, mode+"-helper.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd.Stdout, cmd.Stderr = log, log
+			if cmd.Start() != nil {
+				log.Close()
+				t.Fatal("owned helper start failed")
+			}
+			wait := make(chan error, 1)
+			go func() { err := cmd.Wait(); log.Close(); wait <- err }()
+			return cmd, wait
+		}
+		cmd, wait := start("crash")
+		var killed error
+		if stage == "verified" {
+			ready := false
+			for !ready {
+				if _, e := os.Stat(filepath.Join(cfg.Base, "verified-readback-ready.json")); e == nil {
+					ready = true
+					break
+				}
+				select {
+				case <-wait:
+					t.Fatal("same verified helper exited before gate")
+				case <-ctx.Done():
+					t.Fatal("same helper gate deadline")
+				case <-time.After(20 * time.Millisecond):
+				}
+			}
+			if err = q.locked(ctx, func() error {
+				if e := completionCrashWrite(filepath.Join(cfg.Base, "queue-guard-held.json"), map[string]int{"pid": cmd.Process.Pid}); e != nil {
+					return e
+				}
+				for {
+					j, e := q.readJob(cfg.InfoHash)
+					if e != nil {
+						return e
+					}
+					if len(j.Entries) != 1 {
+						return errors.New("seal lost before local commit")
+					}
+					m, e := completionCrashManifest(&namespace{dir: filepath.Join(cfg.Base, "state")}, j.Entries[0].ID)
+					if e != nil {
+						return e
+					}
+					if m.Final != nil && m.Final.Verified {
+						pending, e := sdk.ListSandboxPendingUploads(root, filepath.Join(cfg.Base, "journal"))
+						if e != nil {
+							return e
+						}
+						b := completionCrashBoundary{Stage: stage, PID: cmd.Process.Pid, QueueState: j.State, Sealed: true, FinalIntent: true, FinalVerified: true, StoreReturned: true, CleanSource: m.Pending == nil && len(m.Records) == 0, FinalCalls: 1, SDKPending: len(pending)}
+						if e = completionCrashWrite(filepath.Join(cfg.Base, "crash-boundary.json"), b); e != nil {
+							return e
+						}
+						if e = cmd.Process.Kill(); e != nil {
+							return e
+						}
+						killed = <-wait
+						return nil
+					}
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(10 * time.Millisecond):
+					}
+				}
+			}); err != nil {
+				t.Fatal("verified local commit injection failed; preserve helper", err)
+			}
+		} else {
+			select {
+			case killed = <-wait:
+			case <-ctx.Done():
+				t.Fatal("same crash helper terminal state unconfirmed")
+			}
+		}
+		var exit *exec.ExitError
+		if !errors.As(killed, &exit) || ctx.Err() != nil {
+			t.Fatal("guarded crash not established")
+		}
+		status, ok := exit.Sys().(syscall.WaitStatus)
+		if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+			t.Fatal("owned helper did not die by SIGKILL")
+		}
+		var b completionCrashBoundary
+		if completionRead(filepath.Join(cfg.Base, "crash-boundary.json"), &b) != nil || b.Stage != stage || b.PID != cmd.Process.Pid || b.SDKPending != 0 || !b.CleanSource {
+			t.Fatal("durable crash boundary invalid")
+		}
+		expectSeal := stage != "pending"
+		expectIntent := stage != "pending" && stage != "sealed"
+		expectVerified := stage == "verified" || stage == "complete"
+		expectReturned := stage == "receipt" || stage == "verified" || stage == "complete"
+		calls := int32(0)
+		if expectIntent {
+			calls = 1
+		}
+		if b.Sealed != expectSeal || b.FinalIntent != expectIntent || b.FinalVerified != expectVerified || b.FinalCalls != calls || b.StoreReturned != expectReturned {
+			t.Fatal("crash boundary layout differs")
+		}
+		if stage == "complete" && b.QueueState != "complete" || stage != "complete" && b.QueueState != map[bool]string{true: "verified", false: "pending"}[expectSeal] {
+			t.Fatal("crash queue phase differs")
+		}
+		// Kernel process termination is authoritative; only now detach its stale mount.
+		if exec.Command("fusermount3", "-uz", mnt).Run() != nil {
+			t.Fatal("stale owned mount detach failed")
+		}
+		if e := exec.Command("mountpoint", "-q", mnt).Run(); e == nil {
+			t.Fatal("stale mount still attached")
+		}
+		mountInfo, err := os.ReadFile(filepath.Join(cfg.Base, "crash-mount.json"))
+		if err != nil || !bytes.Contains(mountInfo, []byte("queue_restored")) {
+			t.Fatal("real crash mount not established")
+		}
+		t.Logf("COMPLETION_REAL_SIGKILL_BOUNDARY_PASS stage=%s queue=%s final_intent=%t verified=%t", stage, b.QueueState, b.FinalIntent, b.FinalVerified)
+		_, recovered := start("recover")
+		select {
+		case err = <-recovered:
+			if err != nil {
+				t.Fatal("same-state fresh helper failed; inspect preserved logs")
+			}
+		case <-ctx.Done():
+			t.Fatal("same recovery helper terminal state unconfirmed")
+		}
+		p, err := os.ReadFile(filepath.Join(cfg.Base, "recover-helper.log"))
+		if err != nil || !bytes.Contains(p, []byte("COMPLETION_CRASH_FRESH_PROCESS_FUSE_SEAL_AND_NO_REPOST_PASS")) {
+			t.Fatal("fresh helper positive proof missing")
+		}
+		var result struct {
+			State            string
+			FreshFUSEBytes   bool  `json:"fresh_fuse_bytes"`
+			SealedEROFS      bool  `json:"sealed_erofs"`
+			IndependentFinal bool  `json:"independent_final"`
+			NewFinalCalls    int   `json:"new_final_calls"`
+			LedgerReserved   int64 `json:"ledger_reserved"`
+		}
+		if completionRead(filepath.Join(cfg.Base, "recovery-result.json"), &result) != nil || !result.FreshFUSEBytes || !result.SealedEROFS {
+			t.Fatal("independent recovery result unavailable")
+		}
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			t.Fatal("fresh helper mount not removed")
+		}
+		totalReserved += result.LedgerReserved
+		t.Logf("COMPLETION_CRASH_RECOVERY_PASS stage=%s state=%s new_final_calls=%d", stage, result.State, result.NewFinalCalls)
+	}
+	var after int64
+	if live {
+		after = quota()
+	}
+	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
+	result := map[string]any{"stages": len(completionCrashStages), "actual_sigkill": true, "real_kernel_fuse": true, "five_completed_one_safely_blocked": true, "uncertain_final_reposts": 0, "source_blocks_retained": true, "cloud_delete_or_purge": false, "reserved_payload_bytes": totalReserved, "quota_before": before, "quota_after": after, "expected_stored_bytes": 6*5*4096 + 5*completionCrashBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}
+	if err = completionCrashWrite(filepath.Join(base, "result.json"), result); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("COMPLETION_SIX_SIGKILL_BOUNDARIES_FRESH_PROCESS_FUSE_READ_SEALS_NO_UNCERTAIN_POST_REPLAY_PASS")
+}

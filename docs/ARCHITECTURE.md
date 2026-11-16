@@ -54,9 +54,12 @@ An opt-in completion queue now lives beside the owner namespace: stock
 Transmission emits a local registered-infohash event; the owner verifies
 original metainfo pieces across file boundaries and persists file seals
 before calling this same batch finalizer. Seals restore before remount and
-preserve open readers while rejecting mutation. Sources are retained;
-actual queue process-crash and automatic GC acceptance remain open.
-See TORRENT_COMPLETION_ACCEPTANCE.md and the current TODO.md backlog.
+preserve open readers while rejecting mutation. Six real process-kill cuts
+now cover pending/seal/intent/SDK return/Volume verification/queue commit;
+five recover to completion, one safely blocks without POST replay. Sources
+are retained. Unknown-HTTP shutdown and automatic GC remain open.
+See TORRENT_COMPLETION_ACCEPTANCE.md, TORRENT_COMPLETION_CRASH_ACCEPTANCE.md
+and the current TODO.md backlog.
 The SDK also offers non-atomic ReplaceWithBackup: verified create-only
 candidate, durable reservations, original-to-backup rename, candidate-to-target
 rename and independent verification. Uncertain phases require GET-only

@@ -40,12 +40,15 @@ real-provider цикла с GC и final-only cold remount; soft-delete **не
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,
 resource budgets, browser bootstrap/MFA fallback, selective trash purge,
 systemd/CI/packaging. Новый automatic completion queue и seal открытых FD
-прошли offline и малый live тест; process-crash приёмка очереди ещё впереди.
+прошли offline и малый live тест; шесть queue process-crash границ также
+проверены на реальном API (5 complete, 1 safely blocked без replay).
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — actual
-process-crash приёмка queue на границах seal/dispatch/local commit. Проверка
+Следующая доступная задача без участия пользователя: **P0-02** — остановка
+владельца mount при неизвестном HTTP-исходе и сохранение quarantine. Шесть
+process-crash границ seal/dispatch/local commit проверены; диагностика
+blocked job и recovery runbook добавлены. Проверка
 metainfo, queue и обработчик уже реализованы и прошли новый small live
 single/multifile сценарий. P0-01 зависит от неё. Недеструктивные small
 live-тесты разрешены в уникальных sandbox. Новое задание отдельно требует
@@ -57,7 +60,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/fault/kernel PASS | single+multi automatic PASS | queue process-crash acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/6 SIGKILL/kernel PASS | single+multi; 6 crash cuts PASS | unknown-HTTP shutdown | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -124,3 +127,16 @@ scope требует явного решения пользователя; backl
   P0-02 остаётся IN_PROGRESS: process-crash queue gates ещё не закрыты;
   P0-03 live BLOCKED, >100 МБ/destructive approvals не запрашивались и не
   использовались. Следующий шаг — owned helper SIGKILL с тем же queue/ledger.
+- 16.11.2026: [queue crash acceptance](docs/TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
+  закрыла шесть конкретных SIGKILL границ: real SDK/FUSE matrix PASS
+  505,02 с, 5 complete и 1 safely blocked. Все sources сохранены, новые
+  процессы прочитали их и вернули EROFS на запись; uncertain final не
+  пересылался. Квота +205 415 bytes занято, peak 28 499 968 bytes.
+  Focused offline race PASS 16,622 с, full chunkfuse race/vet PASS 81,003 с
+  до добавления selected-status; отдельный status race/vet и CLI на копии
+  actual blocked queue PASS без сети/credentials (оригинальный том readonly).
+  Production mutation logic не менялась; crash observers только test-only.
+  Next: unknown-HTTP shutdown/quarantine; P0-02 IN_PROGRESS, P0-03 live
+  BLOCKED до отдельно согласованного destructive scope. Лимиты не расширялись.
+  Итоговая full chunkfuse race/vet после selected-status PASS 82,947 с,
+  новый CLI участвовал в stock-client acceptance; gofmt изменённых Go чистый.

@@ -89,7 +89,12 @@ sberdisk-chunkfuse -action retry-completion \
   -completion-queue /persistent/completion -completion-infohash REGISTERED_V1_INFOHASH
 ```
 
-Status выводит только количества состояний. Jobs/metainfo содержат private
+Status по умолчанию выводит только количества состояний. С явным
+`-completion-infohash` доступна безопасная диагностика одного задания:
+state, количества files/seals, attempts и needs_review. Это только local
+state, не доказательство живого worker или remote Verified.
+[Crash/recovery runbook](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#operator-runbook-blocked-completion).
+Jobs/metainfo содержат private
 paths/trackers и остаются в private runtime state; не включать их в Git/ZIP.
 Queue нельзя заново инициализировать поверх другой namespace или терять
 при рестарте. Службы ещё не установлены; qBittorrent отдельно не проверялся.
@@ -168,9 +173,11 @@ chunkfuse race/vet (64,571 с); другие production packages не менял
 Финальный focused kernel test с fsync того же открытого FD прошёл за 8,04 с;
 изменённые sources gofmt чистые, hook прошёл sh -n.
 
-Открыты: actual queue/process SIGKILL на каждой seal/dispatch/local commit
-границе, cancellable shutdown под неизвестным HTTP, пользовательский
-recovery runbook/notification, fairness и persistent history retention.
-P0-02 остаётся IN_PROGRESS до этой fault приёмки. Полный автоматический
+Последующая [crash приёмка](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md) проверила
+шесть конкретных queue/FUSE SIGKILL границ на реальном API за 505,02 с:
+5 complete и 1 safely blocked, без uncertain POST replay. Recovery runbook
+и selected local status добавлены. Открыты cancellable shutdown под
+неизвестным HTTP, fairness, notification и persistent history retention.
+P0-02 остаётся IN_PROGRESS до shutdown/quarantine приёмки. Полный автоматический
 GC/purge, layout обычных finals, >100 МБ, endurance, SSO expiry/NAT и v1.0
 по-прежнему не приняты. Нельзя удалять источники по одному callback.
