@@ -1752,3 +1752,8 @@
 - Ledger 492,845,848 / 850,000,000 reserved bytes, 284 operations. Available quota decreased exactly 140,513,478 bytes (68 padded source blocks plus both finals). Test/CLI exited 0 before idle runtime stop discarded tmpfs token; no OOM.
 - Preserved initial pre-upload SDK writer-classification failure and its local intents. Shared action classification now controls both upload approval and writer construction; regression test covers the mismatch. Service quota rejection occurred before the corrected test began; the same unstarted scope was verified before use.
 - Unit/race tests cover preflight, key limits, simultaneous reservations, serialized larger reservations, partial failure, idempotence and no re-POST. Ordinary rclone RW, multi-GB files and full v1 remain open. See docs/RW_V121_BATCH_PUBLICATION.md.
+
+## 2026-11-16 — v122 public-client overwrite contract observation
+
+- Added explicitly gated native Windows read-only public-JS probe. Normal dedicated Chrome loaded 17 assets / 2,042,623 bytes in 7.07s; asset fetches omit credentials and reject redirects. No API bodies, DOM listings, cookies, headers or SSO URLs are persisted. Raw assets remain outside Git/releases.
+- Current captured main upload functions use autoRename=true; no dedicated overwrite flow was identified in this snapshot. No new mutation contract or provider-wide absence is claimed. Ordinary rclone Update remains disabled while client-managed replacement/recovery is designed. No cloud file mutations. See docs/RW_V122_PUBLIC_CLIENT_CONTRACT.md.

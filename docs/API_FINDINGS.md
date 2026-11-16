@@ -1,5 +1,10 @@
 # Подтверждённые наблюдения API (без секретов)
 
+Дополнение 16.11.2026: [v122](RW_V122_PUBLIC_CLIENT_CONTRACT.md) — 17 публичных
+JS-ресурсов текущего клиента получены обычным Chrome без экспорта API/SSO.
+Найденные upload-функции используют autoRename=true; отдельный overwrite
+contract не подтверждён. Новые endpoint/параметры по одному JS не включаются.
+
 Актуальная проверка 16.11.2026: [v121](RW_V121_BATCH_PUBLICATION.md) —
 production batch создал два ordinary final >33 МиБ с общим RAM/GET/network
 budget; независимые SHA/Range совпали. 68 исходных блоков сохранены;
