@@ -259,6 +259,12 @@ func (s *SberDiskAdapter) ReadFinalAt(ctx context.Context, key string, p []byte,
 	}
 	return n, err
 }
+func (s *SberDiskAdapter) CheckGCReady(ctx context.Context) error {
+	if s.writer == nil {
+		return ErrInvalid
+	}
+	return s.writer.CheckCleanupReady(ctx)
+}
 func (s *SberDiskAdapter) DeleteChunk(ctx context.Context, key string) error {
 	if s.writer == nil || !strings.HasPrefix(key, "chunkfs/") {
 		return ErrInvalid
@@ -267,8 +273,11 @@ func (s *SberDiskAdapter) DeleteChunk(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.CheckGCReady(ctx); err != nil {
+		return err
+	}
 	// Called ONLY after Final.Verify and durable per-object GC intent.
-	// SDK writer refuses a mutation while an upload session is pending.
+	// Quarantine is checked across the journal, not just the source pathname.
 	return s.writer.Remove(ctx, full)
 }
 func (s *SberDiskAdapter) ChunkExists(ctx context.Context, key string) (bool, error) {

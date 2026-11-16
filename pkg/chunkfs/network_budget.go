@@ -298,6 +298,10 @@ func (s *NetworkStore) DeleteChunk(ctx context.Context, key string) error {
 	defer release()
 	return f.DeleteChunk(ctx, key)
 }
+
+func (s *NetworkStore) CheckGCReady(ctx context.Context) error {
+	return checkGCReady(ctx, s.underlying)
+}
 func (s *NetworkStore) ChunkExists(ctx context.Context, key string) (bool, error) {
 	f, ok := s.underlying.(GCStore)
 	if !ok {

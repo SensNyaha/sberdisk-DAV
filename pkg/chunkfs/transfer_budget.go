@@ -279,6 +279,10 @@ func (b *TransferBudget) DeleteChunk(ctx context.Context, key string) error {
 	}
 	return f.DeleteChunk(ctx, key)
 }
+
+func (b *TransferBudget) CheckGCReady(ctx context.Context) error {
+	return checkGCReady(ctx, b.underlying)
+}
 func (b *TransferBudget) ChunkExists(ctx context.Context, key string) (bool, error) {
 	f, ok := b.underlying.(GCStore)
 	if !ok {

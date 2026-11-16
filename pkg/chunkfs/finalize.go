@@ -24,6 +24,24 @@ type GCStore interface {
 	DeleteChunk(context.Context, string) error
 	ChunkExists(context.Context, string) (bool, error)
 }
+
+// GCPreflight admits source cleanup before any pruning state is persisted.
+// Network-backed stores can retain uncertainty outside the Volume journal.
+type GCPreflight interface{ CheckGCReady(context.Context) error }
+
+func checkGCReady(ctx context.Context, store Store) error {
+	if ctx == nil {
+		return ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if gate, ok := store.(GCPreflight); ok {
+		return gate.CheckGCReady(ctx)
+	}
+	return nil
+}
+
 type FinalRecord struct {
 	Key      string
 	SHA256   string
@@ -301,6 +319,9 @@ func (v *Volume) GarbageCollect(ctx context.Context) error {
 	if v.m.Final.GCKey != "" {
 		return ErrPending
 	}
+	if err := checkGCReady(ctx, v.store); err != nil {
+		return fmt.Errorf("%w: source cleanup admission refused: %w", ErrPending, err)
+	}
 	if err := v.verifyFinal(ctx, *v.m.Final); err != nil {
 		return err
 	}
@@ -316,6 +337,9 @@ func (v *Volume) GarbageCollect(ctx context.Context) error {
 	for _, key := range v.gcCandidates() {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if err := checkGCReady(ctx, v.store); err != nil {
+			return fmt.Errorf("%w: source cleanup admission refused: %w", ErrPending, err)
 		}
 		current := *v.m.Final
 		current.GCKey = key

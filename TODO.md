@@ -47,8 +47,10 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 
 Следующая доступная задача без участия пользователя: **P0-02** — остановка
 владельца mount при неизвестном HTTP-исходе и сохранение quarantine. Шесть
-process-crash границ seal/dispatch/local commit проверены; диагностика
-blocked job и recovery runbook добавлены. Проверка
+границ process-crash прошли live; новая shutdown-граница прошла kernel/mock,
+а первый live остановился на source preparation. Исправлен преждевременный
+GC при SDK quarantine, см. [отчёт](docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
+Диагностика blocked job и recovery runbook добавлены. Проверка
 metainfo, queue и обработчик уже реализованы и прошли новый small live
 single/multifile сценарий. P0-01 зависит от неё. Недеструктивные small
 live-тесты разрешены в уникальных sandbox. Новое задание отдельно требует

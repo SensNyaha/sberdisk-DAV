@@ -291,11 +291,13 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 	if err != nil {
 		return err
 	}
+	var stopCompletion func()
 	if queue != nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		go func() { defer close(done); queue.run(ctx, ns) }()
-		defer func() { cancel(); <-done }()
+		stopCompletion = func() { cancel(); <-done }
+		defer stopCompletion()
 	}
 	if ns.backend == "sberdisk" {
 		log.Printf("CHUNKFS_V96_GUARDED_SBERDISK_TEST_MOUNT_READY %s", mountpoint)
@@ -308,6 +310,9 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 			st.Limit, float64(st.RateBytesPerSecond)/float64(1<<20))
 	}
 	server.Wait()
+	if stopCompletion != nil {
+		stopCompletion()
+	}
 	if ns.networkBudget != nil {
 		st := ns.networkBudget.Stats()
 		log.Printf("CHUNKFS_NETWORK_ADMISSION_STATS active=%d peak=%d admitted_application_bytes=%d rate_bytes_per_second=%d",

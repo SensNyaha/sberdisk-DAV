@@ -1,0 +1,543 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+// Test-only direct verified TLS connection. HTTP/1.1 + no keep-alive makes
+// upload attempts countable without parsing/persisting HTTP or credentials.
+// A final response is withheld only AFTER the SDK fsyncs the source checksum.
+// No proxy, certificate bypass, production SDK option or fault flag is added.
+type completionHTTPGate struct {
+	armed              func() bool
+	held, exited       chan struct{}
+	heldOnce, exitOnce sync.Once
+	dials              atomic.Int32
+	verified           atomic.Bool
+	mu                 sync.Mutex
+	connections        []*completionHTTPGateConn
+}
+type completionHTTPGateConn struct {
+	*tls.Conn
+	gate   *completionHTTPGate
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *completionHTTPGateConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 && c.gate.armed != nil && c.gate.armed() {
+		c.gate.heldOnce.Do(func() { close(c.gate.held) })
+		<-c.closed
+		c.gate.exitOnce.Do(func() { close(c.gate.exited) })
+		return 0, net.ErrClosed
+	}
+	return n, err
+}
+func (c *completionHTTPGateConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+func (g *completionHTTPGate) closeAll() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, c := range g.connections {
+		_ = c.Close()
+	}
+}
+func (g *completionHTTPGate) transport(mock *httptest.Server) func() {
+	old := http.DefaultTransport
+	tr := old.(*http.Transport).Clone()
+	tr.Proxy = nil
+	tr.ForceAttemptHTTP2 = true
+	tr.DisableKeepAlives = true
+	tr.TLSNextProto = nil
+	tr.DialTLSContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil || port != "443" || (host != "apigw.sberdisk.ru" && host != "upload.sberdisk.ru" && host != "download.sberdisk.ru") {
+			return nil, errors.New("fault test refuses unexpected HTTPS destination")
+		}
+		cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, NextProtos: []string{"http/1.1"}}
+		if host != "upload.sberdisk.ru" {
+			cfg.NextProtos = []string{"h2", "http/1.1"}
+		}
+		if mock != nil {
+			pool := x509.NewCertPool()
+			pool.AddCert(mock.Certificate())
+			cfg.RootCAs = pool
+			cfg.ServerName = mock.Certificate().DNSNames[0]
+			address = mock.Listener.Addr().String()
+		}
+		c, err := (&tls.Dialer{NetDialer: &net.Dialer{Timeout: 15 * time.Second}, Config: cfg}).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		tc := c.(*tls.Conn)
+		if len(tc.ConnectionState().VerifiedChains) == 0 {
+			c.Close()
+			return nil, errors.New("verified TLS chain required")
+		}
+		if host != "upload.sberdisk.ru" {
+			return tc, nil
+		}
+		g.dials.Add(1)
+		g.verified.Store(true)
+		wrapped := &completionHTTPGateConn{Conn: tc, gate: g, closed: make(chan struct{})}
+		g.mu.Lock()
+		g.connections = append(g.connections, wrapped)
+		g.mu.Unlock()
+		return wrapped, nil
+	}
+	http.DefaultTransport = tr
+	return func() { g.closeAll(); tr.CloseIdleConnections(); http.DefaultTransport = old }
+}
+
+func TestCompletionShutdownDuringUnknownHTTP(t *testing.T) {
+	for _, applied := range []bool{true, false} {
+		t.Run(map[bool]string{true: "applied", false: "absent"}[applied], func(t *testing.T) { completionShutdown(t, false, applied) })
+	}
+}
+func TestCompletionRealProviderShutdownUnknownHTTP(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_COMPLETION_SHUTDOWN") != "1" {
+		t.Skip("explicit live response-loss shutdown opt-in")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
+		t.Fatal("live write opt-in required")
+	}
+	completionShutdown(t, true, true)
+}
+
+// Read-only postmortem for a failed, retained source intent. It never opens
+// a writer or changes the original namespace, ledger, queue or SDK journal.
+func TestCompletionRealProviderShutdownReadOnlyAudit(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_SHUTDOWN_READONLY_AUDIT") != "1" {
+		t.Skip("explicit read-only postmortem opt-in")
+	}
+	root, full := os.Getenv("SBERDISK_LIVE_TEST_ROOT"), os.Getenv("SBERDISK_LIVE_AUDIT_PATH")
+	if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v128_[a-f0-9]{16}$`).MatchString(root) || !strings.HasPrefix(full, root+"/chunkfs/") || path.Clean(full) != full {
+		t.Fatal("retained source scope required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	for _, h1 := range []bool{false, true} {
+		var restore func()
+		if h1 {
+			g := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
+			restore = g.transport(nil)
+		}
+		c, err := sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
+		if err != nil {
+			t.Fatal("read-only client unavailable")
+		}
+		for i, target := range []string{root, root + "/chunkfs", path.Dir(full), full} {
+			entry, err := c.Find(ctx, target)
+			status := 0
+			var api *sdk.APIError
+			if errors.As(err, &api) {
+				status = api.StatusCode
+			}
+			t.Logf("READONLY h1=%t depth=%d exists=%t folder=%t bytes=%d status=%d error_type=%T", h1, i, err == nil, entry.IsFolder, entry.Bytes, status, err)
+		}
+		if restore != nil {
+			restore()
+		}
+	}
+}
+
+func completionShutdown(t *testing.T, live, applied bool) {
+	for _, bin := range []string{"mountpoint", "fusermount3"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skip("kernel test dependency unavailable")
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("FUSE unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	base := t.TempDir()
+	root := "/_go_sberdisk_rwtest_v96mockonly"
+	if live {
+		base = "/data/completion-shutdown"
+		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v128_[a-f0-9]{16}$`).MatchString(root) {
+			t.Fatal("unique v128 scope required")
+		}
+		if os.Mkdir(base, 0700) != nil {
+			t.Fatal("one-use state exists; inspect, no reset")
+		}
+	}
+	for _, name := range []string{"state", "journal", "queue", "mnt"} {
+		if os.Mkdir(filepath.Join(base, name), 0700) != nil {
+			t.Fatal("private fixture unavailable")
+		}
+	}
+	var mock *v96Cloud
+	var server *httptest.Server
+	var finalPosts atomic.Int32
+	if !live {
+		mock = newV96Cloud()
+		server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/upload/file/") {
+				mock.mu.Lock()
+				target := mock.sessions[strings.TrimPrefix(r.URL.Path, "/upload/file/")]
+				mock.mu.Unlock()
+				if strings.Contains(target, "/final/") {
+					finalPosts.Add(1)
+					if !applied {
+						_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+						r.Body.Close()
+						w.WriteHeader(503)
+						return
+					}
+				}
+			}
+			mock.ServeHTTP(w, r)
+		}))
+		defer server.Close()
+	}
+	g := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
+	restore := g.transport(server)
+	defer restore()
+	var source sdk.CredentialSource = v96Creds{}
+	if live {
+		if err := validateCloudDNS(ctx); err != nil {
+			t.Fatal("official provider DNS invalid")
+		}
+		source = privateJSONCredentials{path: "/run/sberdisk/token.json"}
+	}
+	c, err := sdk.New(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quota := func() int64 {
+		t.Helper()
+		p, err := c.QuoteRaw(ctx)
+		if err != nil {
+			t.Fatal("quota unavailable")
+		}
+		var q struct{ All, Used struct{ Bytes int64 } }
+		if json.Unmarshal(p, &q) != nil || q.All.Bytes <= q.Used.Bytes {
+			t.Fatal("quota schema invalid")
+		}
+		return q.All.Bytes - q.Used.Bytes
+	}
+	var before int64
+	if live {
+		if c.ProfileReachable(ctx) != nil {
+			t.Fatal("verified TLS authorization unavailable")
+		}
+		before = quota()
+		if before < 16<<20 {
+			t.Fatal("quota headroom unavailable")
+		}
+		w, err := sdk.NewSandboxWriterWithJournal(c, root, filepath.Join(base, "journal"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("root creation stopped; no replay")
+		}
+	}
+	cfg := completionCrashConfig{Version: 1, Root: root, Base: base, Live: live}
+	store, _, err := completionCrashStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := openCompletionQueue(filepath.Join(base, "queue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mnt := filepath.Join(base, "mnt")
+	var mounted bool
+	var done chan error
+	mount := func() {
+		done = make(chan error, 1)
+		go func() {
+			done <- runMultiMountWithCompletion(mnt, filepath.Join(base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, false, q.dir, completionCrashPolicy())
+		}()
+		for i := 0; i < 200; i++ {
+			if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+				mounted = true
+				return
+			}
+			select {
+			case <-done:
+				t.Fatal("mount ended before readiness")
+			default:
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		t.Fatal("same mount readiness unconfirmed")
+	}
+	unmount := func() {
+		if !mounted {
+			return
+		}
+		if exec.Command("fusermount3", "-u", mnt).Run() != nil {
+			t.Fatal("normal unmount failed")
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal("owner shutdown failed")
+			}
+			mounted = false
+		case <-time.After(5 * time.Second):
+			t.Fatal("owner did not cancel unknown HTTP; no replacement")
+		}
+	}
+	t.Cleanup(func() {
+		if mounted {
+			g.closeAll()
+			unmount()
+		}
+		_ = store.Close()
+	})
+	original := make([]byte, completionCrashBytes)
+	if _, err = rand.Read(original); err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(original)
+	expected := hex.EncodeToString(h[:])
+	if os.WriteFile(filepath.Join(base, "original.bin"), original, 0600) != nil {
+		t.Fatal("independent source unavailable")
+	}
+	metaRaw := completionMetainfo([]string{"payload.bin"}, [][]byte{original}, false)
+	meta, err := parseCompletionTorrent(metaRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.armed = func() bool {
+		j, err := q.readJob(meta.InfoHash)
+		if err != nil || j.State != "verified" || len(j.Entries) != 1 {
+			return false
+		}
+		var manifest struct{ VolumeID string }
+		data, err := os.ReadFile(filepath.Join(base, "state", "volumes", j.Entries[0].ID, "manifest.json"))
+		if err != nil || json.Unmarshal(data, &manifest) != nil || !isHexID(manifest.VolumeID) {
+			return false
+		}
+		full := root + "/final/" + manifest.VolumeID + "/payload.bin"
+		info, err := sdk.ReadSandboxPendingUpload(root, filepath.Join(base, "journal"), full)
+		return err == nil && info.SourceSHA256 == expected && info.ExpectedSize == completionCrashBytes
+	}
+	mount()
+	if err = q.register(ctx, metaRaw); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nr, e := f.WriteAt(original, 0); e != nil || nr != len(original) {
+		f.Close()
+		t.Fatalf("source FUSE write failed: acknowledged=%d eio=%t enospc=%t", nr, errors.Is(e, syscall.EIO), errors.Is(e, syscall.ENOSPC))
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		t.Fatal("source fsync failed")
+	}
+	f.Close()
+
+	if err = q.enqueue(ctx, meta.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	for held := false; !held; {
+		select {
+		case <-g.held:
+			held = true
+		case <-ctx.Done():
+			t.Fatal("same final HTTP response was not held; no replay")
+		case <-time.After(25 * time.Millisecond):
+			if job, e := q.readJob(meta.InfoHash); e == nil && (job.State == "complete" || job.State == "blocked") {
+				t.Fatal("observer missed the final HTTP boundary; preserve state, no replay")
+			}
+		}
+	}
+	if !g.verified.Load() {
+		t.Fatal("TLS verification not established")
+	}
+	j, err := q.readJob(meta.InfoHash)
+	if err != nil || j.State != "verified" || len(j.Entries) != 1 {
+		t.Fatal("durable seal unavailable")
+	}
+	var manifest struct{ VolumeID string }
+	data, err := os.ReadFile(filepath.Join(base, "state", "volumes", j.Entries[0].ID, "manifest.json"))
+	if err != nil || json.Unmarshal(data, &manifest) != nil {
+		t.Fatal("final volume identity unavailable")
+	}
+	key := "final/" + manifest.VolumeID + "/payload.bin"
+	full := root + "/" + key
+	if applied {
+		probeCtx, stop := context.WithTimeout(ctx, 2*time.Minute)
+		proven := false
+		for !proven && probeCtx.Err() == nil {
+			entry, e := c.Find(probeCtx, full)
+			if e == nil && entry.Bytes == completionCrashBytes {
+				r, e := c.Download(probeCtx, entry.ID, 0)
+				if e == nil {
+					p, e := io.ReadAll(io.LimitReader(r.Body, completionCrashBytes+1))
+					ce := r.Body.Close()
+					proven = e == nil && ce == nil && bytes.Equal(p, original)
+				}
+			} else if e != nil && !sdk.IsStatus(e, 404) {
+				break
+			}
+			if !proven {
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+		stop()
+		if !proven {
+			t.Fatal("independent cloud bytes not established before shutdown")
+		}
+	} else {
+		if _, e := c.Find(ctx, full); !sdk.IsStatus(e, 404) {
+			t.Fatal("absent outcome not established")
+		}
+	}
+	if err = completionCrashWrite(filepath.Join(base, "held-boundary.json"), map[string]any{"source_sha256_durable": true, "tls_verified": true, "provider_bytes_proven": applied, "sdk_receipt_unobserved": true}); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	unmount()
+	shutdownMillis := time.Since(started).Milliseconds()
+	select {
+	case <-g.exited:
+	case <-time.After(time.Second):
+		t.Fatal("held response reader did not exit without test teardown")
+	}
+	j, err = q.readJob(meta.InfoHash)
+	if err != nil || j.State != "blocked" || len(j.Entries) != 1 {
+		t.Fatal("shutdown did not retain blocked sealed job")
+	}
+	info, err := sdk.ReadSandboxPendingUpload(root, filepath.Join(base, "journal"), full)
+	if err != nil || info.SourceSHA256 != expected {
+		t.Fatal("SDK source quarantine lost during cancellation")
+	}
+	marker := filepath.Join(base, "journal", info.PathDigest+".pending")
+	markerBefore, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialsBefore := g.dials.Load()
+	if !live && finalPosts.Load() != 1 {
+		t.Fatal("final request count differs")
+	}
+	ledgerBefore := store.Stats().ReservedBytes
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, _, err = completionCrashStore(cfg)
+	if err != nil {
+		t.Fatal("same ledger reopen failed")
+	}
+	if store.Stats().ReservedBytes != ledgerBefore {
+		t.Fatal("ledger reset during reopen")
+	}
+	mount()
+	fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(original))
+	nr, e := fd.ReadAt(got, 0)
+	if e != nil || nr != len(got) || !bytes.Equal(got, original) {
+		fd.Close()
+		t.Fatal("cold source bytes differ")
+	}
+	if _, e = fd.WriteAt([]byte{0}, 0); !errors.Is(e, syscall.EROFS) {
+		fd.Close()
+		t.Fatal("restored seal permits write")
+	}
+	fd.Close()
+	if err = q.enqueue(ctx, meta.InfoHash, "", true); err != nil {
+		t.Fatal(err)
+	}
+	want := "blocked"
+	if applied {
+		want = "complete"
+	}
+	for {
+		job, e := q.readJob(meta.InfoHash)
+		if e == nil && job.State == want {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("same recovery job deadline")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if g.dials.Load() != dialsBefore || !live && finalPosts.Load() != 1 {
+		t.Fatal("recovery repeated upload HTTP")
+	}
+	markerAfter, err := os.ReadFile(marker)
+	if err != nil || !bytes.Equal(markerBefore, markerAfter) {
+		t.Fatal("read-only final recovery cleared or changed SDK quarantine")
+	}
+	unmount()
+	if !live && applied {
+		n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, completionCrashPolicy())
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, _, err := n.completionVolume("payload.bin")
+		if err != nil {
+			n.close()
+			t.Fatal(err)
+		}
+		err = v.GarbageCollect(ctx)
+		rec, ok := v.FinalState()
+		refs := len(v.RemoteBlocks())
+		n.close()
+		mock.mu.Lock()
+		deletes := mock.deletes
+		mock.mu.Unlock()
+		if !errors.Is(err, chunkfs.ErrPending) || !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) || deletes != 0 || !ok || rec.Pruning || rec.GCKey != "" || refs != 5 {
+			t.Fatal("GC ignored unresolved SDK upload quarantine", err, "deletes", deletes)
+		}
+	}
+	var after int64
+	if live {
+		after = quota()
+	}
+	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
+	stored := 5 * 4096
+	if applied {
+		stored += completionCrashBytes
+	}
+	if err = completionCrashWrite(filepath.Join(base, "result.json"), map[string]any{"provider_applied": applied, "shutdown_ms": shutdownMillis, "blocked_durable": true, "sdk_quarantine_retained": true, "response_reader_exited": true, "cold_fuse_bytes": true, "recovery_state": want, "upload_replays": 0, "quota_before": before, "quota_after": after, "expected_stored_bytes": stored, "ledger_reserved_bytes": store.Stats().ReservedBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("COMPLETION_UNKNOWN_HTTP_SHUTDOWN_QUARANTINE_COLD_FUSE_NO_REPOST_PASS applied=%t shutdown_ms=%d state=%s", applied, shutdownMillis, want)
+}

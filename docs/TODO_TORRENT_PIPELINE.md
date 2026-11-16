@@ -67,7 +67,9 @@ Transmission, затем отдельная совместимость qBittorre
   прошли. [Шесть SIGKILL границ](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
   теперь тоже прошли offline и live (505,02 с): 5 complete и 1 safely blocked,
   fresh FUSE bytes/EROFS, zero uncertain final replay. `PRODUCTION_ACCEPTED`
-  — нет; unknown-HTTP shutdown остаётся открытым.
+  — нет; unknown-HTTP shutdown прошёл kernel/mock, live остаётся открытым:
+  [новый отчёт](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md). Первый live
+  остановился на подготовке source; GET-only audit завершён без replay.
 - Действия: зарегистрировать immutable metainfo/infohash до получения события;
   принять проверенный Transmission hook; сохранять queue intent до ACK;
   самостоятельно проверить все torrent pieces (включая пересечение файлов),
@@ -108,6 +110,11 @@ Transmission, затем отдельная совместимость qBittorre
   [owned receipt](../pkg/sberdisk/sandbox_trash_receipt.go),
   [purge](../pkg/sberdisk/trash_purge.go),
   [adapter](../pkg/chunkfs/sberdisk_adapter.go).
+  Исправлен admission до Pruning/delete intent: любой pending SDK upload
+  блокирует GC через все wrappers. Kernel mock воспроизвёл прежнее удаление
+  пяти sources после GET-only final recovery и подтвердил запрет после fix.
+  [Подробности](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md); реальный GC
+  для этого воспроизведения не вызывался.
   `IMPLEMENTED/OFFLINE_TESTED` — основные примитивы;
   `LIVE_TESTED` — только отдельный soft-delete;
   `PRODUCTION_ACCEPTED` — нет.

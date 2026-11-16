@@ -147,6 +147,8 @@ func (c *ReadCache) DeleteChunk(ctx context.Context, key string) error {
 	c.invalidate(key)
 	return gc.DeleteChunk(ctx, key)
 }
+
+func (c *ReadCache) CheckGCReady(ctx context.Context) error { return checkGCReady(ctx, c.underlying) }
 func (c *ReadCache) ChunkExists(ctx context.Context, key string) (bool, error) {
 	gc, ok := c.underlying.(GCStore)
 	if !ok {

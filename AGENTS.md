@@ -120,6 +120,11 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   docs/TORRENT_COMPLETION_CRASH_ACCEPTANCE.md for the exact cuts/runbook.
   Unknown-HTTP shutdown, automatic GC/purge and large/endurance acceptance
   remain open (P0-02/03).
+- Unknown-response kernel shutdown mocks now preserve SDK quarantine after
+  GET-only final recovery. Fixed GC admission: any pending SDK upload blocks
+  source pruning before a delete intent. Real v128 stopped during first-source
+  preparation; GET-only audit preserved its failed scope. Live shutdown is
+  still open. See docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md.
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,
