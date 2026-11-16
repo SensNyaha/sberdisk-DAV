@@ -250,6 +250,10 @@ func TestV123CandidateDigestFailureDoesNotRenameOriginal(t *testing.T) {
 	if !errors.Is(err, ErrReplacementPending) || f.renames != 0 || f.entries[f.root+"/file.bin"].ID != 10 || !bytes.Equal(f.bytes[10], []byte("old-content")) {
 		t.Fatal("corrupt candidate changed original", err)
 	}
+	fresh := &SandboxWriter{c: w.c, root: w.root, offlineTest: true, journal: w.journal}
+	if err := fresh.Remove(context.Background(), f.root+"/file.bin"); !errors.Is(err, ErrReplacementPending) || f.deletes != 0 {
+		t.Fatal("failed-write cleanup could delete original before first rename", err)
+	}
 }
 
 func TestV123StaleExpectedIDDoesNotStartUpload(t *testing.T) {

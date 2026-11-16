@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -775,6 +776,12 @@ func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 		return err
 	}
 	defer release()
+	if w.journal != nil {
+		replacement, e := w.loadReplacement(full)
+		if e != nil && !errors.Is(e, os.ErrNotExist) || e == nil && replacement.Phase != "complete" {
+			return ErrReplacementPending
+		}
+	}
 	w.inflightMu.Lock()
 	_, pending := w.uncertain[full]
 	w.inflightMu.Unlock()
