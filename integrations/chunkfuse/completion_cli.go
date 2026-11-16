@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 		}
 		counts := map[string]int{}
 		err = q.locked(ctx, func() error {
-			hashes, err := q.hashes()
+			hashes, err := q.allHashes()
 			if err != nil {
 				return err
 			}
@@ -69,6 +70,17 @@ func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 				}
 				counts[j.State]++
 			}
+			active, err := q.hashes()
+			if err != nil {
+				return err
+			}
+			_, history, err := q.history()
+			if err != nil {
+				return err
+			}
+			counts["active_jobs"], counts["active_limit"] = len(active), completionQueueMax
+			counts["history_jobs"], counts["history_files"], counts["history_bytes"] = history.Jobs, history.Files, int(history.Bytes)
+			counts["history_job_limit"], counts["history_file_limit"], counts["history_byte_limit"] = completionHistoryMaxJobs, completionHistoryMaxFiles, int(completionHistoryMaxBytes)
 			return nil
 		})
 		if err != nil {
@@ -89,6 +101,7 @@ type completionJobStatus struct {
 	Attempts    int    `json:"attempts"`
 	NeedsReview bool   `json:"needs_review"`
 	LocalOnly   bool   `json:"local_state_only"`
+	Archived    bool   `json:"archived"`
 }
 
 func (q *completionQueue) jobStatus(ctx context.Context, hash string) (out completionJobStatus, err error) {
@@ -102,6 +115,11 @@ func (q *completionQueue) jobStatus(ctx context.Context, hash string) (out compl
 			return err
 		}
 		out = completionJobStatus{State: j.State, Files: len(meta.Files), SealedFiles: len(j.Entries), Attempts: j.Attempts, NeedsReview: j.State == "blocked", LocalOnly: true}
+		_, err = os.Lstat(filepath.Join(q.dir, "history", hash+".job"))
+		out.Archived = err == nil
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		return nil
 	})
 	return out, err

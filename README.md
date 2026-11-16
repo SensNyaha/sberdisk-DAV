@@ -17,6 +17,12 @@ GC теперь блокируется при незавершённой SDK-з�
 SDK writer. Полная production-приёмка открыта:
 [отчёт](docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
 
+Очередь теперь имеет 64 active slots и отдельную историю полных completed
+receipts с seals: до 1024 записей / 8192 файлов / 64 МиБ. Заполнение даёт
+backpressure, история не удаляется. Binding очереди — v2: mount и producer
+CLI обновляются вместе; при каждом mount нужно указывать ту же
+`-completion-queue`. [Проверка истории](docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md).
+
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

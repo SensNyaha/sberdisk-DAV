@@ -161,12 +161,12 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 	if containedPath(q.dir, n.dir) || containedPath(n.dir, q.dir) || containedPath(q.dir, mountpoint) || containedPath(mountpoint, q.dir) {
 		return errNSInvalid
 	}
-	b := completionBinding{1, filepath.Clean(n.dir), n.backend, n.scope, filepath.Clean(mountpoint)}
+	b := completionBinding{completionBindingVersion, filepath.Clean(n.dir), n.backend, n.scope, filepath.Clean(mountpoint)}
 	if err := q.bind(ctx, b); err != nil {
 		return err
 	}
 	return q.locked(ctx, func() error {
-		hashes, err := q.hashes()
+		hashes, err := q.allHashes()
 		if err != nil {
 			return err
 		}
@@ -190,11 +190,23 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 }
 
 func (q *completionQueue) process(ctx context.Context, n *namespace, hash string) error {
+	return q.processTracked(ctx, n, hash, nil)
+}
+
+// The worker reuses this result rather than rereading a potentially 2-MiB
+// metainfo merely to discover whether idle/registered work needs archiving.
+func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash string, complete *bool) error {
+	if complete != nil {
+		*complete = false
+	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
 	var j completionJob
 	if err := q.locked(ctx, func() error { var err error; j, err = q.readJob(hash); return err }); err != nil {
 		return err
+	}
+	if complete != nil {
+		*complete = j.State == "complete"
 	}
 	if (j.State != "pending" && j.State != "verified") || time.Now().Before(j.NotBefore) {
 		return nil
@@ -248,6 +260,9 @@ func (q *completionQueue) process(ctx context.Context, n *namespace, hash string
 	if err = q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); err != nil {
 		return err
 	}
+	if complete != nil {
+		*complete = true
+	}
 	log.Printf("CHUNKFS_COMPLETION_VERIFIED_FINALS files=%d", len(batch))
 	return nil
 }
@@ -263,6 +278,7 @@ func (q *completionQueue) block(ctx context.Context, j completionJob, cause erro
 func (q *completionQueue) run(ctx context.Context, n *namespace) {
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
+	historyFull := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -279,10 +295,21 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 				return
 			}
 			attempt, cancel := context.WithTimeout(ctx, 30*time.Minute)
-			err := q.process(attempt, n, hash)
+			complete := false
+			err := q.processTracked(attempt, n, hash, &complete)
 			cancel()
 			if err != nil {
 				log.Print("CHUNKFS_COMPLETION_RETAINED_FOR_REVIEW")
+			} else if complete && !historyFull {
+				if err = q.archive(ctx, hash); err == nil {
+					continue
+				}
+				if errors.Is(err, errCompletionHistoryFull) {
+					historyFull = true // no half-second full-history rescan storm
+					log.Print("CHUNKFS_COMPLETION_HISTORY_FULL")
+				} else {
+					log.Print("CHUNKFS_COMPLETION_HISTORY_RETAINED_FOR_REVIEW")
+				}
 			}
 		}
 	}

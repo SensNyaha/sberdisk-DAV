@@ -10,10 +10,12 @@ Sources сохранены: GC и permanent purge в этом тесте отс�
 - [Queue](../integrations/chunkfuse/completion_queue.go): private 0700
   directory, atomic 0600 job + file/directory fsync, стабильный flock только
   на локальное чтение/изменение. Queue неизменно привязана к namespace,
-  backend, cloud scope и mountpoint. Максимум 64 сохранённых jobs,
+  backend, cloud scope и mountpoint. Максимум 64 активных jobs,
   2 МиБ исходного metainfo/job и 128 файлов/job; неизвестные поля/небезопасные
-  paths/повреждённые jobs отклоняются. Completed receipts входят в лимит;
-  автоматического удаления истории пока нет.
+  paths/повреждённые jobs отклоняются. Completed receipts теперь сохраняются
+  отдельно с полными metainfo/seals: до 1024 jobs, 8192 seal entries и 64 МиБ
+  history bytes. Удаления истории нет; заполнение возвращает backpressure.
+  [Новая приёмка и binding v2](TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md).
 - [Producer CLI](../integrations/chunkfuse/completion_cli.go): регистрация
   исходного доверенного `.torrent` перед загрузкой; completion event лишь
   переводит зарегистрированный infohash в pending. Producer не получает

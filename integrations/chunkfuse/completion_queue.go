@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"time"
@@ -184,18 +185,52 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 		if errors.Is(err, os.ErrNotExist) {
 			return q.save("binding.json", b, true)
 		}
-		if err != nil || old != b {
+		if err != nil {
+			return errNSInvalid
+		}
+		if old.Version == 1 && b.Version == completionBindingVersion {
+			old.Version = completionBindingVersion
+			if old != b {
+				return errNSInvalid
+			}
+			return q.save("binding.json", b, false)
+		}
+		if old != b {
 			return errNSInvalid
 		}
 		return nil
 	})
 }
 func (q *completionQueue) readJob(hash string) (completionJob, error) {
+	a, ae := readCompletionJob(filepath.Join(q.dir, hash+".job"), hash)
+	st, err := os.Lstat(filepath.Join(q.dir, "history"))
+	if errors.Is(err, os.ErrNotExist) {
+		return a, ae
+	}
+	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+		return completionJob{}, errNSInvalid
+	}
+	h, he := readCompletionJob(filepath.Join(q.dir, "history", hash+".job"), hash)
+	if he != nil && !errors.Is(he, os.ErrNotExist) {
+		return completionJob{}, he
+	}
+	if ae != nil && !errors.Is(ae, os.ErrNotExist) {
+		return completionJob{}, ae
+	}
+	if he == nil {
+		if h.State != "complete" || (ae == nil && !reflect.DeepEqual(a, h)) {
+			return completionJob{}, errNSInvalid
+		}
+		return h, nil
+	}
+	return a, ae
+}
+func readCompletionJob(name, hash string) (completionJob, error) {
 	var j completionJob
 	if !validCompletionHash(hash) {
 		return j, errNSInvalid
 	}
-	if err := completionRead(filepath.Join(q.dir, hash+".job"), &j); err != nil {
+	if err := completionRead(name, &j); err != nil {
 		return j, err
 	}
 	m, err := parseCompletionTorrent(j.Metainfo)
@@ -268,7 +303,22 @@ func (q *completionQueue) register(ctx context.Context, raw []byte) error {
 			return err
 		}
 		if len(hashes) >= completionQueueMax {
-			return errNSBusy
+			// Retain completed evidence separately before applying active
+			// backpressure. No blocked/unknown job can be archived here.
+			for _, hash := range hashes {
+				if err := q.archiveLocked(ctx, hash); errors.Is(err, errCompletionHistoryFull) {
+					break
+				} else if err != nil {
+					return err
+				}
+			}
+			hashes, err = q.hashes()
+			if err != nil {
+				return err
+			}
+			if len(hashes) >= completionQueueMax {
+				return errNSBusy
+			}
 		}
 		return q.save(m.InfoHash+".job", completionJob{Version: 1, InfoHash: m.InfoHash, Metainfo: raw, State: "registered"}, true)
 	})

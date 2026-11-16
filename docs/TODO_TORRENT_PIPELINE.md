@@ -81,9 +81,16 @@ Transmission, затем отдельная совместимость qBittorre
   Обрабатывать повторные события, restart, backoff до первого POST и quarantine
   после неизвестного POST. Сохранять worker state и ограничить queue/parallelism.
 - Выполнено в текущем проходе: описанный producer/verification/seal/bounded
-  worker путь; 64 jobs/128 файлов, ≤2 finals; unknown final applied/absent
+  worker путь; 64 active jobs/128 файлов, ≤2 finals; unknown final applied/absent
   mock и explicit GET-only recovery без нового POST. Оставшиеся действия:
-  retention/fairness и учёт ресурсов очереди. Bounded unknown-response
+  обязательная queue identity в namespace (не допускать mount без прежней
+  очереди), mutation fairness и полный учёт ресурсов. Bounded history
+  реализована: 1024 full receipts/8192 seals/64 МиБ, no evidence deletion;
+  [offline/SIGKILL/live GET-only proof](TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md).
+  На отдельной local copy оригинального real fixture восстановлен archived
+  seal и освобождены 64 active slots без SDK writer. Binding v2 защищает
+  только queue-enabled старые mounts, не omission самого флага.
+  Bounded unknown-response
   normal shutdown проверен; general HTTP/2/mid-body/session fault acceptance
   остаётся шире этого теста. Не повторять уже реализованную очередь заново.
   Actual SIGKILL до/после seal, final intent, SDK return, Volume Verified и

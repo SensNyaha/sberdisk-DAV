@@ -127,6 +127,13 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   Same-fixture GET-only cold recovery then passed with no SDK writer: complete
   queue, unchanged SDK marker, all five source refs retained. Full writer
   harness was not rerun. See docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md.
+- Completion now retains full completed records in bounded local history
+  outside 64 active slots; seals restore from both locations. Queue binding
+  v2 rejects older queue-enabled owners. Real GET-only canary on an independent
+  v128 evidence copy passed archived-seal cold FUSE/EROFS and 64 registrations;
+  original source volume remained unchanged. History-link owned SIGKILL passed.
+  Mandatory queue-on-namespace enforcement and fairness remain open. See
+  docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md; never delete history to regain capacity.
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

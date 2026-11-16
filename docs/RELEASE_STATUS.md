@@ -16,6 +16,13 @@ all source bytes/EROFS, complete queue, unchanged SDK quarantine and five
 retained source refs. The full writer harness was not rerun. Quarantined
 verification errors emit only fixed safe categories. Complete chunkfuse
 race/vet passed after the writer-free recovery extraction (92.907s).
+Bounded [full completion history](TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md)
+now frees active slots without deleting metainfo/seals. Owned-process local
+link/fsync SIGKILL recovery and real archived-seal cold FUSE on an independent
+v128 evidence copy passed; 64 local registrations fit, cloud mutations=0.
+Final chunkfuse race/vet 99.363s. Queue binding v2 rejects older queue-enabled
+owners; mandatory queue identity in namespace and mutation fairness remain
+P0-02 gaps. Do not omit the queue flag or discard history to regain capacity.
 See [new acceptance](TORRENT_COMPLETION_ACCEPTANCE.md). v125 also proves
 healthy native FUSE Update. Superseded negative statements in this dated
 history are not current blockers; neither release gate A nor B is complete.

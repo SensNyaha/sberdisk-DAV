@@ -45,8 +45,11 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — bounded
-retention/fairness очереди и учёт её ресурсов совместно с P0-05. Шесть
+Следующая доступная задача без участия пользователя: **P0-02** — закрепить
+queue identity в namespace, чтобы пропуск `-completion-queue` не обходил
+восстановление seals; затем дать другим загрузкам progress во время публикации
+sealed finals. Bounded history реализована и прошла offline/live GET-only
+[проверку](docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md). Шесть
 границ process-crash прошли live. Потерянный ответ финала/штатная остановка
 и отдельное GET-only cold recovery на том же fixture тоже подтверждены;
 исходный writer-тест сохранил FAIL на HTTP 502. Исправлен преждевременный
@@ -63,7 +66,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/SIGKILL/HTTP-shutdown PASS | single+multi; 6 cuts; held response + GET-only recovery | retention/fairness; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/history/SIGKILL/shutdown PASS | single+multi; crash/recovery; archived seal + 64 local jobs | mandatory queue identity; fairness; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -165,3 +168,18 @@ scope требует явного решения пользователя; backl
   Исходный writer-script не перезапускался; normal HTTP/2/session/mid-body
   и полный production DoD не приняты. Next: bounded retention/fairness P0-02;
   destructive/expanded live gates остаются отдельными.
+- 16.11.2026: bounded history выносит полные complete receipts из 64 active
+  slots, сохраняет все metainfo/seals и восстанавливает их до FUSE exposure.
+  Лимиты: 1024 receipts / 8192 seal entries / 64 МиБ; full возвращает
+  backpressure без удаления evidence. Binding v2 отвергается старыми
+  queue-enabled owners; CLI обновляется вместе с mount. Actual own-process
+  SIGKILL после fsync history link/до active unlink прошёл; initial focused
+  history race 40,400 с, final full chunkfuse race/vet 99,363 с, crash race
+  1,144 с. Real GET-only canary на отдельной v128 local copy PASS 17,02 с:
+  cold FUSE 16 507 bytes/EROFS, 64 local registrations+overflow, original
+  receipt и SDK marker побайтно сохранены, original source volume unchanged.
+  Peak RAM 20 459 520 bytes; copy ledger +20 480 GET bytes. Cloud mutations 0,
+  SDK writer отсутствует; JWT discarded после terminal owner/idle stop.
+  [Отчёт](docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md). P0-02 остаётся
+  IN_PROGRESS: обязательная queue identity в namespace и mutation fairness
+  не реализованы; большие workloads/retirement и full production не приняты.
