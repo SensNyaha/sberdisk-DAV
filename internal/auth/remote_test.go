@@ -26,8 +26,8 @@ func certFile(t *testing.T, dir, name string, data []byte) string {
 	}
 	return p
 }
-func TestRemoteMTLSJWTOnly(t *testing.T) {
-	dir := t.TempDir()
+func remoteTestCertificates(t *testing.T, dir string) (string, string, string, string, string) {
+	t.Helper()
 	now := time.Now().Add(-time.Hour)
 	caKey, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if e != nil {
@@ -69,6 +69,12 @@ func TestRemoteMTLSJWTOnly(t *testing.T) {
 	}
 	serverCert, serverKey := issue(2, "server", "agent.test", x509.ExtKeyUsageServerAuth)
 	clientCert, clientKey := issue(3, "client", "vps.test", x509.ExtKeyUsageClientAuth)
+	return caFile, serverCert, serverKey, clientCert, clientKey
+}
+
+func TestRemoteMTLSJWTOnly(t *testing.T) {
+	dir := t.TempDir()
+	caFile, serverCert, serverKey, clientCert, clientKey := remoteTestCertificates(t, dir)
 	tokenFile := filepath.Join(dir, "token.json")
 	if err := Save(tokenFile, sberdisk.Credentials{Authorization: "mock-jwt", APISession: "do-not-send"}); err != nil {
 		t.Fatal(err)

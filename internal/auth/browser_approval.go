@@ -41,12 +41,26 @@ func findOneKnownAccountPage(targets []*target.Info) target.ID {
 	return result
 }
 
-const confirmationSelectorScript = `(() => {
+const confirmationSelectorFunction = `(document, location) => {
 	if (location.protocol !== "https:" ||
 		!["id.sber.ru", "online.sberbank.ru"].includes(location.hostname))
 		return "";
 
 	const text = document.body?.innerText || "";
+	const visible = el => {
+		const rect = el.getBoundingClientRect();
+		const style = window.getComputedStyle(el);
+		return rect.width > 0 && rect.height > 0 &&
+			style.display !== "none" && style.visibility !== "hidden";
+	};
+	// A known-account heading can also appear on a phone/OTP/password
+	// screen. Never activate Continue while interactive entry is present.
+	if ([...document.querySelectorAll("input, textarea, [contenteditable='true']")]
+		.some(el => visible(el) && !el.disabled &&
+			!["hidden", "button", "submit", "checkbox", "radio"].includes(el.type)))
+		return "";
+	if (/введите[\s\S]{0,60}(?:код|парол)|одноразов|капч|captcha|QR[\s-]*код|сканиру/i.test(text))
+		return "";
 	const confirmedKnownAccountScreen =
 		/это\s+вы\s*[,?!]/i.test(text) ||
 		/если\s+мы\s+угадали[\s\S]{0,150}вход\s+по\s+сбер\s*id/i.test(text) ||
@@ -77,7 +91,9 @@ const confirmationSelectorScript = `(() => {
 		old.removeAttribute(marker);
 	actionable[0].setAttribute(marker, "candidate");
 	return "[" + marker + "='candidate']";
-})()`
+}`
+
+const confirmationSelectorScript = `(` + confirmationSelectorFunction + `)(document, location)`
 
 // clickRecognizedAccountConfirmation attaches to a single, known Sber ID tab
 // and detaches without closing it. A missing or unrecognised screen is NOT an

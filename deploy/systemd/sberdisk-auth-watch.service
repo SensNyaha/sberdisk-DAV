@@ -1,0 +1,23 @@
+[Unit]
+Description=Continuously pull and validate SberDisk JWT over private mTLS
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=sberdisk
+Group=sberdisk
+ExecStart=/usr/local/bin/sberdisk auth remote-watch --endpoint https://100.80.10.20:9443 --server-name sberdisk-agent.internal --ca /home/sberdisk/.config/go-sberdisk/pki/ca.crt --cert /home/sberdisk/.config/go-sberdisk/pki/vps.crt --key /home/sberdisk/.config/go-sberdisk/pki/vps.key --token-file /home/sberdisk/.config/go-sberdisk/token.json --interval 5m --attempt-timeout 45s
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/sberdisk/.config/go-sberdisk
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -13,7 +13,7 @@ if ($args.Count -gt 0) {
 $command = if ($Renew) { 'browser-renew' } else { 'browser-login' }
 $project=(Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 # Versioned helper avoids Windows file locking while an older auth process runs.
-$helper=Join-Path $project 'dist\sberdisk-auth-windows-amd64-20261031.exe'
+$helper=Join-Path $project 'dist\sberdisk-auth-v117-windows-amd64.exe'
 $browser='C:\Program Files\Google\Chrome\Application\chrome.exe'
 if(!(Test-Path -LiteralPath $browser)){
     $browser='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'

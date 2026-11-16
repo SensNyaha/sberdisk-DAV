@@ -2,8 +2,10 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,14 +28,15 @@ func (f RenewFunc) Renew(ctx context.Context) (sberdisk.Credentials, error) { re
 // request credentials on every operation without restarting or remounting.
 // JWT payload expiration is UNVERIFIED and used only as a refresh hint.
 type Manager struct {
-	mu            sync.Mutex
-	Store         FileSource
-	Source        Renewer
-	Threshold     time.Duration
-	RetryInterval time.Duration
-	lastFailure   time.Time
-	lastError     error
-	now           func() time.Time
+	mu             sync.Mutex
+	Store          FileSource
+	Source         Renewer
+	Threshold      time.Duration
+	RetryInterval  time.Duration
+	lastFailure    time.Time
+	lastFailureFor [sha256.Size]byte // Credential generation only, never raw JWT or logs.
+	lastError      error
+	now            func() time.Time
 }
 
 func NewManager(file string, source Renewer) *Manager {
@@ -48,8 +51,12 @@ func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error)
 		if m.Source == nil {
 			return current, fmt.Errorf("%w: %v", ErrActionRequired, err)
 		}
+		if m.coolingDown("") {
+			return sberdisk.Credentials{}, ErrActionRequired
+		}
 		return m.renewLocked(ctx)
 	}
+	m.discardOldFailure(current.Authorization)
 	tt, err := Times(current.Authorization)
 	if err != nil {
 		return current, nil
@@ -64,7 +71,7 @@ func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error)
 		}
 		return current, ErrActionRequired
 	}
-	if !m.lastFailure.IsZero() && now.Sub(m.lastFailure) < m.RetryInterval {
+	if m.coolingDown(current.Authorization) {
 		if now.Before(tt.ExpiresAt) {
 			return current, nil
 		}
@@ -79,27 +86,59 @@ func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error)
 	} // use still-valid credentials
 	return current, e
 }
+
+// Called only under mu. Failure throttling is shared by preemptive renewal,
+// missing-store recovery and automatic 401 refresh. External credential
+// replacement gets its own generation; no bearer token is retained here.
+func (m *Manager) coolingDown(jwt string) bool {
+	return !m.lastFailure.IsZero() && sha256.Sum256([]byte(jwt)) == m.lastFailureFor &&
+		m.now().Sub(m.lastFailure) < m.RetryInterval
+}
+
+func (m *Manager) discardOldFailure(jwt string) {
+	if !m.lastFailure.IsZero() && sha256.Sum256([]byte(jwt)) != m.lastFailureFor {
+		// Status describes this credential generation's renewal state;
+		// it is never proof that the remote API accepts a JWT.
+		m.lastFailure = time.Time{}
+		m.lastFailureFor = [sha256.Size]byte{}
+		m.lastError = nil
+	}
+}
+
 func (m *Manager) renewLocked(ctx context.Context) (sberdisk.Credentials, error) {
+	current, readErr := m.Store.Credentials(ctx)
+	if readErr != nil {
+		// A partially decoded JSON object is not usable credentials.
+		// Use the same missing-store generation as Credentials/401 paths.
+		current = sberdisk.Credentials{}
+	}
+	failure := func(err error) {
+		m.lastFailure = m.now()
+		m.lastFailureFor = sha256.Sum256([]byte(current.Authorization))
+		m.lastError = err
+	}
 	if m.Source == nil {
+		failure(ErrActionRequired)
 		return sberdisk.Credentials{}, ErrActionRequired
 	}
 	newCreds, err := m.Source.Renew(ctx)
 	if err != nil {
-		m.lastFailure = m.now()
-		m.lastError = ErrActionRequired
+		failure(ErrActionRequired)
 		return sberdisk.Credentials{}, ErrActionRequired
 	}
-	if newCreds.Authorization == "" {
-		m.lastFailure = m.now()
-		m.lastError = ErrActionRequired
+	newCreds.Authorization = strings.TrimSpace(newCreds.Authorization)
+	if newCreds.Authorization == "" || newCreds.Authorization == current.Authorization {
+		// Returning the rejected/near-expiry JWT is not a successful
+		// renewal. Preserve the file and throttle this failure as well.
+		failure(ErrActionRequired)
 		return sberdisk.Credentials{}, ErrActionRequired
 	}
 	if err := Save(m.Store.Path, newCreds); err != nil {
-		m.lastFailure = m.now()
-		m.lastError = err
+		failure(err)
 		return sberdisk.Credentials{}, fmt.Errorf("persist renewed token: %w", err)
 	}
 	m.lastFailure = time.Time{}
+	m.lastFailureFor = [sha256.Size]byte{}
 	m.lastError = nil
 	return newCreds, nil
 }
@@ -118,7 +157,15 @@ func (m *Manager) RefreshIfUnchanged(ctx context.Context, failedJWT string) erro
 	defer m.mu.Unlock()
 	current, err := m.Store.Credentials(ctx)
 	if err == nil && current.Authorization != failedJWT {
+		m.discardOldFailure(current.Authorization)
 		return nil
+	}
+	failedGeneration := current.Authorization
+	if err != nil {
+		failedGeneration = ""
+	}
+	if m.coolingDown(failedGeneration) {
+		return ErrActionRequired
 	}
 	_, err = m.renewLocked(ctx)
 	return err

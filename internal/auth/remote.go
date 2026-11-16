@@ -58,14 +58,21 @@ type RemoteSource struct {
 	ServerName string
 }
 
-func (s RemoteSource) Renew(ctx context.Context) (sberdisk.Credentials, error) {
+func (s RemoteSource) ValidateEndpoint() error {
 	parsed, err := url.Parse(s.Endpoint)
 	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.RawQuery != "" ||
 		parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") || !OverlayIP(parsed.Hostname()) {
-		return sberdisk.Credentials{}, errors.New("remote agent must use private overlay IP over HTTPS")
+		return errors.New("remote agent must use private overlay IP over HTTPS")
 	}
 	if s.ServerName == "" {
-		return sberdisk.Credentials{}, errors.New("server certificate name required")
+		return errors.New("server certificate name required")
+	}
+	return nil
+}
+
+func (s RemoteSource) Renew(ctx context.Context) (sberdisk.Credentials, error) {
+	if err := s.ValidateEndpoint(); err != nil {
+		return sberdisk.Credentials{}, err
 	}
 	ca, err := loadCA(s.CAFile)
 	if err != nil {

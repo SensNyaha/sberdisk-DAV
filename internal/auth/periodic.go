@@ -1,0 +1,182 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type PollPolicy struct{ Interval, AttemptTimeout, MaxBackoff time.Duration }
+type PollEvent struct {
+	State    string
+	Failures int
+	NextIn   time.Duration
+}
+
+func (p PollPolicy) Validate() error {
+	if p.Interval <= 0 || p.AttemptTimeout <= 0 || p.MaxBackoff < p.Interval {
+		return errors.New("invalid credential polling policy")
+	}
+	return nil
+}
+
+// RunPeriodic executes one step at a time, including on startup. Each
+// attempt has a deadline. Failures back off; no raw error or token enters
+// the observer. The step must honor context cancellation.
+func RunPeriodic(ctx context.Context, p PollPolicy, step func(context.Context) (string, error), observe func(PollEvent)) error {
+	if p.Validate() != nil || step == nil {
+		return errors.New("invalid credential polling configuration")
+	}
+	failures := 0
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		attempt, cancel := context.WithTimeout(ctx, p.AttemptTimeout)
+		state, err := step(attempt)
+		cancel()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		delay := p.Interval
+		if err != nil {
+			if failures < 64 {
+				failures++
+			}
+			state = "retry"
+			if errors.Is(err, ErrActionRequired) {
+				state = "action_required"
+			}
+			for i := 1; i < failures && delay < p.MaxBackoff; i++ {
+				if delay > p.MaxBackoff/2 {
+					delay = p.MaxBackoff
+				} else {
+					delay *= 2
+				}
+			}
+		} else {
+			failures = 0
+			switch state {
+			case "ready", "current", "updated":
+			default:
+				state = "ready"
+			}
+		}
+		if observe != nil {
+			observe(PollEvent{State: state, Failures: failures, NextIn: delay})
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+// RenewalStep is used by an agent BACKGROUND worker. The HTTP handler
+// continues reading FileSource directly while browser renewal is in flight.
+func RenewalStep(m *Manager) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		if m == nil {
+			return "", ErrActionRequired
+		}
+		if _, err := m.Credentials(ctx); err != nil {
+			return "", err
+		}
+		if state, err := m.Status(); state != "ready" || err != nil {
+			return "", ErrActionRequired
+		}
+		return "ready", nil
+	}
+}
+
+// VerifiedRenewalStep also checks server authority, even when JWT claims
+// suggest a distant expiry. Only an actual 401 requests one bounded refresh;
+// transport errors, 403 and provider outages never launch a browser login.
+func VerifiedRenewalStep(m *Manager) func(context.Context) (string, error) {
+	return verifiedRenewalStep(m, verifyServiceToken)
+}
+
+func verifyServiceToken(ctx context.Context, creds sberdisk.Credentials) error {
+	client, err := sberdisk.New(fixedCredentials{value: creds})
+	if err != nil {
+		return err
+	}
+	return client.ProfileReachable(ctx)
+}
+
+func verifiedRenewalStep(m *Manager, verify func(context.Context, sberdisk.Credentials) error) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		if m == nil || verify == nil {
+			return "", ErrActionRequired
+		}
+		current, err := m.Credentials(ctx)
+		if err != nil {
+			return "", err
+		}
+		err = verify(ctx, current)
+		if err == nil {
+			// Do not hide a failed preemptive renewal behind a usable fallback.
+			if state, failure := m.Status(); state != "ready" || failure != nil {
+				return "", ErrActionRequired
+			}
+			return "ready", nil
+		}
+		if !sberdisk.IsStatus(err, http.StatusUnauthorized) {
+			return "", err
+		}
+		if err := m.RefreshIfUnchanged(ctx, current.Authorization); err != nil {
+			return "", err
+		}
+		next, err := m.Store.Credentials(ctx)
+		if err != nil {
+			return "", err
+		}
+		// Never retry a rejected replacement or recurse into another refresh.
+		if err := verify(ctx, next); err != nil {
+			return "", err
+		}
+		return "updated", nil
+	}
+}
+
+// SyncRemoteToken verifies a CHANGED candidate using the actual public
+// provider before atomic replacement. Unchanged credentials are not written
+// again; a transport/SSO/verification failure preserves the current file.
+func SyncRemoteToken(ctx context.Context, source Renewer, file string) (bool, error) {
+	return syncRemoteToken(ctx, source, file, verifyServiceToken)
+}
+
+func syncRemoteToken(ctx context.Context, source Renewer, file string, verify func(context.Context, sberdisk.Credentials) error) (bool, error) {
+	if source == nil || file == "" {
+		return false, errors.New("remote source and private token file required")
+	}
+	next, err := source.Renew(ctx)
+	if err != nil {
+		return false, err
+	}
+	next.Authorization = strings.TrimSpace(next.Authorization)
+	if next.Authorization == "" || next.APISession != "" {
+		return false, ErrActionRequired
+	}
+	current, readErr := (FileSource{Path: file}).Credentials(ctx)
+	if readErr == nil && current == next {
+		return false, nil
+	}
+	if verify(ctx, next) != nil {
+		return false, ErrActionRequired
+	}
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	if Save(file, next) != nil {
+		return false, errors.New("cannot persist verified remote credential")
+	}
+	return true, nil
+}
