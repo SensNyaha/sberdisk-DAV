@@ -2,7 +2,10 @@
 
 Date: 2026-11-16. [P0-02](TODO_TORRENT_PIPELINE.md#p0-02), with a
 [P0-03](TODO_TORRENT_PIPELINE.md#p0-03) cleanup admission correction.
-**OFFLINE_TESTED; live shutdown acceptance remains open.**
+**Bounded live response loss and same-fixture GET-only completion proved.**
+The original live writer harness exited 1 on a later cold-read HTTP 502;
+the separate GET-only follow-up passed. The full writer harness was not rerun.
+General production, session-creation/mid-body crashes and live GC remain open.
 
 ## Reproduced defect and correction
 
@@ -91,7 +94,7 @@ cloud root and pending local intent remain intact; private scope mapping
 and non-secret state copies are ignored under `dist/`. No real GC,
 soft-delete, purge or expanded workload was attempted.
 
-## Remaining gates
+## Gates after the first preparations
 
 Repeat the revised bounded response-loss test only in a fresh independent
 scope; never reset/reuse the failed write scope. Record actual live
@@ -99,6 +102,8 @@ shutdown, cold byte comparison, unchanged SDK marker and no upload replay
 before calling this boundary LIVE_TESTED. Actual session-creation/mid-body
 crashes, general HTTP/2 shutdown, simultaneous client/FUSE failure, live GC,
 selective purge, large/endurance workloads and full v1 remain unaccepted.
+The third attempt and its GET-only follow-up below supersede only the
+bounded response-loss gate, not the broader remaining gates.
 
 ## Revised live preparation and safe diagnostics
 
@@ -156,3 +161,76 @@ Build/test cache volumes supplied all dependencies with GOPROXY=off,
 GOSUMDB=off and external network disabled. Live opt-ins invoke only the
 exact selected test in a separate read-only-root container; token enters
 private tmpfs via stdin, never an image or command argument.
+
+## Third live attempt and same-fixture completion
+
+The third independent v128 scope committed all five source blocks and
+published the final. The test withheld the upload response after durable
+source SHA-256, independently compared the applied ordinary final, then
+normally unmounted the owner. Its guarded checks passed: owner exit within
+five seconds, withheld reader exited without test teardown, queue blocked
+with its seal, and SDK pending marker/source checksum retained. No precise
+shutdown millisecond receipt survived the later test failure; only the
+enforced bound is claimed.
+
+The next cold mount encountered a real HTTP **502** on its first source GET.
+It exited 1 after **381.38s**. This was read unavailability, not a successful
+read with different bytes. Both mount owners were terminal and resource
+statistics reported active=0. No upload was repeated to make this pass.
+
+The separately built `TestCompletionRealProviderShutdownGETOnlyFollowup`
+opened the SAME state/ledger/queue and SDK marker with the ordinary verified
+TLS transport. Its adapter is constructed with **nil SDK writer**, making
+cloud mutations unavailable. It requires the original guarded boundary,
+blocked seal, five committed sources and the unchanged unknown final intent;
+it never creates or resets a scope. It passed in **21.79s**:
+
+- Cold kernel FUSE compared all **16,507 bytes** to the independent original.
+- The restored open descriptor rejected writes with EROFS.
+- Explicit completion retry ran production GET-only `RecoverFinal`, verified
+  final SHA-256 and completed the queue; SDK upload marker remained byte-identical.
+- All **five 4-KiB source refs** remained; Final.Verified=true, Pruning=false.
+- Durable reserved application payload was **98,550 / 5,000,000 bytes**;
+  cgroup peak **26,316,800 bytes**, under 2 CPU / 2 GiB, OOM=false.
+
+Expected retained object payload is 20,480 source bytes plus the 16,507-byte
+ordinary final, **36,987 bytes**. The initial writer failed before saving its
+quota baseline/result, so no measured before/after quota delta is claimed.
+No GC, soft-delete, session replay, purge or new cloud file was used by the
+follow-up. Initial source-preparation scopes and their evidence also remain.
+
+The common test recovery procedure now uses a writer-free adapter in both
+mock and live paths. Up to three explicit read/reconciliation attempts are
+bounded and logged; a successful byte mismatch fails immediately. This is
+test-only availability handling, not a change to production retry policy.
+The applied mock reopens a writer only afterward for its zero-delete GC
+admission regression; that branch never runs live. Focused kernel race
+passed in **4.461s**, vet passed; complete chunkfuse race/vet passed after
+the extraction in **92.907s**. Root/SDK/rclone checks above cover the unchanged
+production cleanup code.
+
+The idle runtime naturally completed its 3,600-second sleep with exit 0,
+after the writer test and GET-only helper had both exited. OOM=false; tmpfs
+credentials were discarded. A host teardown check encountered the already
+stopped runtime and performed no restart. A separate network-none container
+with the evidence volume mounted read-only then independently confirmed
+queue complete, one SDK pending marker, five source refs, verified final,
+no pending source and Pruning=false. No credentials entered that audit.
+
+To reproduce the read-only follow-up, only after the original writer is
+known terminal and its guarded response-loss fixture is retained:
+
+```sh
+SBERDISK_LIVE_SHUTDOWN_GETONLY_FOLLOWUP=1 \
+SBERDISK_LIVE_TEST_ROOT=<exact-retained-v128-root> \
+./completion-shutdown-getonly-followup.test \
+  -test.run='^TestCompletionRealProviderShutdownGETOnlyFollowup$' \
+  -test.v -test.timeout=12m
+```
+
+It advances local GET-reconciled queue/Volume metadata and the existing
+transfer ledger; it does not clear the SDK quarantine. Keep all evidence.
+The acceptance is a bounded HTTP/1.1 upload-response loss with normal owner
+shutdown plus separate process cold recovery. It is not a green rerun of
+the entire writer script, a mid-body SIGKILL, HTTP/2 stream cancellation,
+session expiry, automatic source GC or production readiness.

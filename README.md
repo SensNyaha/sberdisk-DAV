@@ -10,10 +10,12 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
-Исправлен запрет GC при незавершённой SDK-загрузке; kernel-тесты остановки
-с потерянным ответом прошли offline. Первый новый live-прогон остановился
-на подготовке исходного блока; его состояние сохранено, live-приёмка этой
-границы открыта: [отчёт](docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
+GC теперь блокируется при незавершённой SDK-загрузке. На реальном API
+проверены потерянный ответ финала, штатная остановка и холодное GET-only
+восстановление с сохранённым quarantine. Исходный writer-тест завершился
+на HTTP 502 чтения; отдельное продолжение на том же fixture прошло без
+SDK writer. Полная production-приёмка открыта:
+[отчёт](docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
 
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
@@ -75,8 +77,9 @@ read-only проверка того же fixture, без повтора запи
 single/multifile торрент по зарегистрированному исходному `.torrent`, без
 ручных size/SHA каждого файла. Малый live тест и cold remount прошли;
 источники сохранены. Шесть реальных SIGKILL границ очереди проверены:
-5 complete, 1 безопасный blocked без повторного POST. Остановка при
-неизвестном HTTP-исходе и автоматический GC ещё не приняты.
+5 complete, 1 безопасный blocked без повторного POST. Дополнительно
+подтверждены bounded потеря ответа и GET-only восстановление на том же
+fixture; общий аварийный DoD и автоматический GC ещё не приняты.
 [Восстановление очереди и диагностика blocked](docs/TORRENT_COMPLETION_CRASH_ACCEPTANCE.md) ·
 [Автоматическая финализация: проверка и использование](docs/TORRENT_COMPLETION_ACCEPTANCE.md) ·
 [Rclone Update v124](docs/RW_V124_RCLONE_UPDATE.md) ·

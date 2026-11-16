@@ -45,10 +45,11 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — остановка
-владельца mount при неизвестном HTTP-исходе и сохранение quarantine. Шесть
-границ process-crash прошли live; новая shutdown-граница прошла kernel/mock,
-а первый live остановился на source preparation. Исправлен преждевременный
+Следующая доступная задача без участия пользователя: **P0-02** — bounded
+retention/fairness очереди и учёт её ресурсов совместно с P0-05. Шесть
+границ process-crash прошли live. Потерянный ответ финала/штатная остановка
+и отдельное GET-only cold recovery на том же fixture тоже подтверждены;
+исходный writer-тест сохранил FAIL на HTTP 502. Исправлен преждевременный
 GC при SDK quarantine, см. [отчёт](docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
 Диагностика blocked job и recovery runbook добавлены. Проверка
 metainfo, queue и обработчик уже реализованы и прошли новый small live
@@ -62,7 +63,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/SIGKILL/HTTP-shutdown PASS | single+multi; 6 crash cuts PASS | live HTTP-shutdown; source verification failures | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/SIGKILL/HTTP-shutdown PASS | single+multi; 6 cuts; held response + GET-only recovery | retention/fairness; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -151,3 +152,16 @@ scope требует явного решения пользователя; backl
   Добавлена безопасная диагностика generic verification failures, исправлен
   signed-URL verifier. Full chunkfuse race/vet PASS 76,051 с. P0-02 остаётся
   IN_PROGRESS; эти GET-аудиты не считаются live shutdown acceptance.
+- 16.11.2026: третий v128 дошёл до удержанного ответа и штатной остановки,
+  сохранил blocked seal/SDK marker, затем завершился FAIL на HTTP 502 первого
+  cold source GET (381,38 с). Отдельный GET-only helper на ТОМ ЖЕ fixture
+  PASS 21,79 с: FUSE 16 507 bytes/EROFS, production RecoverFinal → complete,
+  SDK marker побайтно сохранён; adapter без SDK writer. Все 5 sources
+  сохранены, Pruning=false. Reserved payload 98 550/5 000 000, peak RAM
+  26 316 800 bytes; quota delta не заявляется. Runtime idle sleep завершился
+  штатно exit 0/OOM=false после terminal helpers, tmpfs JWT удалён.
+  Network-none RO-volume audit независимо подтвердил состояние. Focused
+  kernel race PASS 4,461 с, полный chunkfuse race/vet PASS 92,907 с.
+  Исходный writer-script не перезапускался; normal HTTP/2/session/mid-body
+  и полный production DoD не приняты. Next: bounded retention/fairness P0-02;
+  destructive/expanded live gates остаются отдельными.

@@ -3,16 +3,19 @@
 Current source audit: [v1.0 backlog](../TODO.md), 2026-11-16. Automatic
 registered-metainfo completion passed real stock Transmission single/multi,
 independent ordinary-final bytes and cold remount in 65.38s. Sources remain;
-unknown-HTTP shutdown, GC/purge, >100-MB/endurance gates remain unaccepted.
+general HTTP/session failure recovery, GC/purge, >100-MB/endurance gates remain unaccepted.
 Six controlled [queue/FUSE SIGKILL cuts](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
 passed on the real provider: five completed, one safely blocked, no uncertain
 POST replay. This does not prove multipart/session-creation crash recovery.
 The new [unknown-response shutdown tests](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md)
 passed kernel/mock and exposed/fixed source GC admission across SDK quarantine.
-Two live preparations failed before that boundary; retained-source GET/SHA
-audit passed, but live shutdown is still unaccepted. Quarantined verification
-errors now emit only fixed safe categories. Full chunkfuse race/vet passed
-after these changes (76.051s).
+Two live preparations failed before that boundary. A third proved the held
+response/normal shutdown, then exited on cold-source HTTP 502. A separate
+same-fixture GET-only FUSE/queue recovery passed (21.79s) with no SDK writer:
+all source bytes/EROFS, complete queue, unchanged SDK quarantine and five
+retained source refs. The full writer harness was not rerun. Quarantined
+verification errors emit only fixed safe categories. Complete chunkfuse
+race/vet passed after the writer-free recovery extraction (92.907s).
 See [new acceptance](TORRENT_COMPLETION_ACCEPTANCE.md). v125 also proves
 healthy native FUSE Update. Superseded negative statements in this dated
 history are not current blockers; neither release gate A nor B is complete.

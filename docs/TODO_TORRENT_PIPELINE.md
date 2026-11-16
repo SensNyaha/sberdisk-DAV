@@ -67,9 +67,11 @@ Transmission, затем отдельная совместимость qBittorre
   прошли. [Шесть SIGKILL границ](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
   теперь тоже прошли offline и live (505,02 с): 5 complete и 1 safely blocked,
   fresh FUSE bytes/EROFS, zero uncertain final replay. `PRODUCTION_ACCEPTED`
-  — нет; unknown-HTTP shutdown прошёл kernel/mock, live остаётся открытым:
-  [новый отчёт](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md). Первый live
-  остановился на подготовке source; GET-only audit завершён без replay.
+  — нет. Bounded held-response shutdown и отдельный GET-only cold recovery
+  на том же реальном fixture подтверждены: [отчёт](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
+  Writer-script сохранил FAIL на cold GET HTTP 502; follow-up PASS 21,79 с
+  без SDK writer, с complete queue и неизменным SDK marker. Первые две
+  source preparations и все их intents сохранены; upload replay не было.
 - Действия: зарегистрировать immutable metainfo/infohash до получения события;
   принять проверенный Transmission hook; сохранять queue intent до ACK;
   самостоятельно проверить все torrent pieces (включая пересечение файлов),
@@ -81,8 +83,9 @@ Transmission, затем отдельная совместимость qBittorre
 - Выполнено в текущем проходе: описанный producer/verification/seal/bounded
   worker путь; 64 jobs/128 файлов, ≤2 finals; unknown final applied/absent
   mock и explicit GET-only recovery без нового POST. Оставшиеся действия:
-  shutdown under unknown HTTP;
-  retention/fairness. Не повторять уже реализованную очередь заново.
+  retention/fairness и учёт ресурсов очереди. Bounded unknown-response
+  normal shutdown проверен; general HTTP/2/mid-body/session fault acceptance
+  остаётся шире этого теста. Не повторять уже реализованную очередь заново.
   Actual SIGKILL до/после seal, final intent, SDK return, Volume Verified и
   queue complete проверены; recovery runbook и selected local status доступны.
 - DoD: пользователь не вводит hashes/sizes; premature/spoofed/duplicate events

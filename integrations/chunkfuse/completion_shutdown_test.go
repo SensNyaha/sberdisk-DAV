@@ -483,7 +483,11 @@ func completionShutdown(t *testing.T, live, applied bool) {
 	if err = store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	store, _, err = completionCrashStore(cfg)
+	readOnlyAdapter, err := chunkfs.NewSberDiskAdapter(c, nil, root, completionCrashBlock, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err = chunkfs.NewTransferBudget(readOnlyAdapter, filepath.Join(base, "state"), root, completionCrashCap, completionCrashBlock, 1<<20)
 	if err != nil {
 		t.Fatal("same ledger reopen failed")
 	}
@@ -491,39 +495,11 @@ func completionShutdown(t *testing.T, live, applied bool) {
 		t.Fatal("ledger reset during reopen")
 	}
 	mount()
-	fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := make([]byte, len(original))
-	nr, e := fd.ReadAt(got, 0)
-	if e != nil || nr != len(got) || !bytes.Equal(got, original) {
-		fd.Close()
-		t.Fatal("cold source bytes differ")
-	}
-	if _, e = fd.WriteAt([]byte{0}, 0); !errors.Is(e, syscall.EROFS) {
-		fd.Close()
-		t.Fatal("restored seal permits write")
-	}
-	fd.Close()
-	if err = q.enqueue(ctx, meta.InfoHash, "", true); err != nil {
-		t.Fatal(err)
-	}
 	want := "blocked"
 	if applied {
 		want = "complete"
 	}
-	for {
-		job, e := q.readJob(meta.InfoHash)
-		if e == nil && job.State == want {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal("same recovery job deadline")
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
+	completionShutdownColdRecovery(t, ctx, q, meta.InfoHash, mnt, original, want)
 	if g.dials.Load() != dialsBefore || !live && finalPosts.Load() != 1 {
 		t.Fatal("recovery repeated upload HTTP")
 	}
@@ -533,6 +509,13 @@ func completionShutdown(t *testing.T, live, applied bool) {
 	}
 	unmount()
 	if !live && applied {
+		if store.Close() != nil {
+			t.Fatal("read-only ledger close failed")
+		}
+		store, _, err = completionCrashStore(cfg) // mock-only GC admission probe
+		if err != nil {
+			t.Fatal(err)
+		}
 		n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, completionCrashPolicy())
 		if err != nil {
 			t.Fatal(err)
@@ -566,4 +549,179 @@ func completionShutdown(t *testing.T, live, applied bool) {
 		t.Fatal(err)
 	}
 	t.Logf("COMPLETION_UNKNOWN_HTTP_SHUTDOWN_QUARANTINE_COLD_FUSE_NO_REPOST_PASS applied=%t shutdown_ms=%d state=%s", applied, shutdownMillis, want)
+}
+
+// Only for a Store whose SDK adapter has NO writer. These bounded retries
+// repeat reads/reconciliation, never a cloud mutation. A successful byte
+// mismatch fails immediately, rather than being retried until it disappears.
+func completionShutdownColdRecovery(t *testing.T, ctx context.Context, q *completionQueue, hash, mnt string, original []byte, want string) {
+	t.Helper()
+	fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal("cold source open unavailable")
+	}
+	defer fd.Close()
+	for attempt := 1; ; attempt++ {
+		got := make([]byte, len(original))
+		nr, err := fd.ReadAt(got, 0)
+		if err == nil {
+			if nr != len(got) || !bytes.Equal(got, original) {
+				t.Fatal("cold source successful read has different bytes")
+			}
+			break
+		}
+		if attempt >= 3 || !errors.Is(err, syscall.EIO) || ctx.Err() != nil {
+			t.Fatal("cold source read unavailable; no byte comparison or upload replay")
+		}
+		t.Logf("READONLY_COLD_READ_RETRY attempt=%d eio=true", attempt)
+	}
+	if _, err = fd.WriteAt([]byte{0}, 0); !errors.Is(err, syscall.EROFS) {
+		t.Fatal("restored seal permits write")
+	}
+	for attempt := 1; attempt <= 3; attempt++ {
+		if err = q.enqueue(ctx, hash, "", true); err != nil {
+			t.Fatal("explicit read-only recovery enqueue failed")
+		}
+		for {
+			job, err := q.readJob(hash)
+			if err != nil {
+				t.Fatal("local recovery state unavailable")
+			}
+			if job.State == want {
+				return
+			}
+			if job.State == "blocked" {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal("same GET-only recovery job deadline")
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		t.Logf("READONLY_FINAL_RECOVERY_RETRY attempt=%d", attempt)
+	}
+	t.Fatal("final GET-only verification unavailable; retained blocked state")
+}
+
+func TestCompletionRealProviderShutdownGETOnlyFollowup(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_SHUTDOWN_GETONLY_FOLLOWUP") != "1" {
+		t.Skip("explicit same-fixture GET-only completion opt-in")
+	}
+	root := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v128_[a-f0-9]{16}$`).MatchString(root) {
+		t.Fatal("retained v128 scope required")
+	}
+	base := "/data/completion-shutdown"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	var boundary struct {
+		Checksum   bool `json:"source_sha256_durable"`
+		TLS        bool `json:"tls_verified"`
+		Bytes      bool `json:"provider_bytes_proven"`
+		Unobserved bool `json:"sdk_receipt_unobserved"`
+	}
+	data, err := os.ReadFile(filepath.Join(base, "held-boundary.json"))
+	if err != nil || json.Unmarshal(data, &boundary) != nil || !boundary.Checksum || !boundary.TLS || !boundary.Bytes || !boundary.Unobserved {
+		t.Fatal("original guarded response-loss boundary unavailable")
+	}
+	original, err := os.ReadFile(filepath.Join(base, "original.bin"))
+	if err != nil || len(original) != completionCrashBytes {
+		t.Fatal("independent original unavailable")
+	}
+	q, err := openCompletionQueue(filepath.Join(base, "queue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes, err := q.hashes()
+	if err != nil || len(hashes) != 1 {
+		t.Fatal("exact original queue fixture required")
+	}
+	j, err := q.readJob(hashes[0])
+	h := sha256.Sum256(original)
+	if err != nil || j.State != "blocked" || len(j.Entries) != 1 || j.Entries[0].SHA256 != hex.EncodeToString(h[:]) {
+		t.Fatal("original blocked seal unavailable; no state reset")
+	}
+	var m struct {
+		VolumeID string
+		Final    *chunkfs.FinalRecord
+		Pending  *chunkfs.Intent
+		Blocks   map[string]chunkfs.BlockRef
+	}
+	data, err = os.ReadFile(filepath.Join(base, "state", "volumes", j.Entries[0].ID, "manifest.json"))
+	if err != nil || json.Unmarshal(data, &m) != nil || m.Final == nil || m.Final.Verified || m.Pending != nil || len(m.Blocks) != 5 || m.Final.Key != "final/"+m.VolumeID+"/payload.bin" {
+		t.Fatal("same clean source/final intent required")
+	}
+	info, err := sdk.ReadSandboxPendingUpload(root, filepath.Join(base, "journal"), root+"/"+m.Final.Key)
+	if err != nil || info.SourceSHA256 != hex.EncodeToString(h[:]) || info.ExpectedSize != completionCrashBytes {
+		t.Fatal("original SDK quarantine unavailable")
+	}
+	marker := filepath.Join(base, "journal", info.PathDigest+".pending")
+	before, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := chunkfs.NewSberDiskAdapter(c, nil, root, completionCrashBlock, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := chunkfs.NewTransferBudget(a, filepath.Join(base, "state"), root, completionCrashCap, completionCrashBlock, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	mnt := filepath.Join(base, "mnt")
+	done := make(chan error, 1)
+	go func() {
+		done <- runMultiMountWithCompletion(mnt, filepath.Join(base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, false, q.dir, completionCrashPolicy())
+	}()
+	mounted := false
+	for i := 0; i < 200; i++ {
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			mounted = true
+			break
+		}
+		select {
+		case <-done:
+			t.Fatal("GET-only mount ended before readiness")
+		default:
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !mounted {
+		t.Fatal("GET-only mount readiness unavailable")
+	}
+	unmount := func() {
+		if !mounted {
+			return
+		}
+		if exec.Command("fusermount3", "-u", mnt).Run() != nil {
+			t.Fatal("GET-only unmount failed")
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal("GET-only owner exit failed")
+			}
+			mounted = false
+		case <-time.After(5 * time.Second):
+			t.Fatal("GET-only owner exit unconfirmed")
+		}
+	}
+	defer unmount()
+	completionShutdownColdRecovery(t, ctx, q, hashes[0], mnt, original, "complete")
+	unmount()
+	after, err := os.ReadFile(marker)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("GET-only completion changed SDK quarantine")
+	}
+	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
+	if err = completionCrashWrite(filepath.Join(base, "readonly-followup-result.json"), map[string]any{"same_fixture": true, "original_writer_test_exit": 1, "source_bytes": len(original), "cold_fuse_bytes": true, "seal_erofs": true, "recovery_state": "complete", "sdk_quarantine_unchanged": true, "sdk_writer_present": false, "ledger_reserved_bytes": store.Stats().ReservedBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("SAME_FIXTURE_GET_ONLY_COLD_FUSE_COMPLETION_QUARANTINE_PASS")
 }
