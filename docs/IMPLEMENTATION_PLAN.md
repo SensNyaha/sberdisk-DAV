@@ -1,5 +1,11 @@
 # План реализации полноценной v1
 
+Текущая очередь работ и два независимых release gate A/B:
+[TODO.md](../TODO.md), [Torrent Storage](TODO_TORRENT_PIPELINE.md),
+[release](TODO_RELEASE.md). Новая [automatic completion приёмка](TORRENT_COMPLETION_ACCEPTANCE.md)
+прошла на реальном single/multifile Transmission без ручного finalize;
+sources retained, queue process-crash/GC/large-file gates открыты.
+
 **Обновление статуса 16.11.2026:** ниже сохранён исходный план и
 исторические отчёты. Утверждения «схемы неизвестны» и «SDK upload не
 реализован» в старых разделах больше не описывают текущий код.
@@ -9,7 +15,8 @@
 v124: opt-in native rclone Update и Put(existing) через SDK ReplaceWithBackup.
 CLI copyto заменил тестовый файл; GET-only verifier основного RO backend
 подтвердил обе версии после ошибки harness на stdout/stderr. Запись не
-повторялась. Live FUSE writeback/Update и настоящий crash/recovery ещё впереди.
+повторялась. Штатный FUSE Update принят отдельно в v125; настоящий
+replacement crash/recovery ещё впереди.
 v123: SDK ReplaceWithBackup + read-only Inspector; реальная неатомарная
 замена 64/128 КиБ сохранила старый backup и новый target с побайтовой проверкой.
 Потерянные ответы rename моделируются без повторов и с сохранением журналов.

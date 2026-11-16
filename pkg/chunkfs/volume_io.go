@@ -263,6 +263,12 @@ func (v *Volume) verifyAndCommit(ctx context.Context) error {
 func (v *Volume) Sync(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	// An open client FD may fsync after automatic finalization. Only a
+	// healthy, clean, durably verified final permits this idempotent no-op.
+	// Keep the check under the Volume lock so poison/close cannot be hidden.
+	if !v.closed && !v.poisoned && v.m.Pending == nil && len(v.m.Records) == 0 && v.m.Final != nil && v.m.Final.Verified {
+		return ctx.Err()
+	}
 	if err := v.check(); err != nil {
 		return err
 	}

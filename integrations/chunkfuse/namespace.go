@@ -29,6 +29,7 @@ var (
 	errNSDirNotEmpty = errors.New("directory not empty")
 	errNSInvalid     = errors.New("invalid namespace")
 	errNSBusy        = errors.New("namespace cannot be changed")
+	errNSSealed      = errors.New("completed torrent data is sealed")
 )
 
 type entryMeta struct {
@@ -65,6 +66,7 @@ type namespace struct {
 	volumes        map[string]*chunkfs.Volume
 	tomb           []string
 	poison         bool
+	sealed         map[string]bool // restored durable completion jobs; protected by mu
 }
 
 func newID() (string, error) {
@@ -410,6 +412,8 @@ func (n *namespace) children(parent string) []entryMeta {
 	return out
 }
 func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
+	n.ioMu.Lock()
+	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.poison {
@@ -457,6 +461,8 @@ func (n *namespace) volume(id string) *chunkfs.Volume {
 	return n.volumes[id]
 }
 func (n *namespace) unlink(parent, name string, dir bool) error {
+	n.ioMu.Lock()
+	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.poison {
@@ -465,6 +471,9 @@ func (n *namespace) unlink(parent, name string, dir bool) error {
 	item, ok := n.findChild(parent, name)
 	if !ok {
 		return errNSMissing
+	}
+	if n.hasCompletionSeal(item.ID) {
+		return errNSSealed
 	}
 	if dir && item.Kind != "dir" || !dir && item.Kind != "file" {
 		return errNSNotDir
@@ -483,6 +492,8 @@ func (n *namespace) unlink(parent, name string, dir bool) error {
 	return n.save(nodes, tomb)
 }
 func (n *namespace) rename(parent, name, destParent, destName string, noReplace bool) error {
+	n.ioMu.Lock()
+	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.poison {
@@ -494,6 +505,9 @@ func (n *namespace) rename(parent, name, destParent, destName string, noReplace 
 	src, ok := n.findChild(parent, name)
 	if !ok {
 		return errNSMissing
+	}
+	if n.hasCompletionSeal(src.ID) {
+		return errNSSealed
 	}
 	parentMeta, ok := n.nodes[destParent]
 	if !ok || parentMeta.Kind != "dir" {
@@ -516,6 +530,9 @@ func (n *namespace) rename(parent, name, destParent, destName string, noReplace 
 	nodes := n.copyNodes()
 	tomb := append([]string(nil), n.tomb...)
 	if target, exists := n.findChild(destParent, destName); exists {
+		if n.hasCompletionSeal(target.ID) {
+			return errNSSealed
+		}
 		if noReplace {
 			return errNSExist
 		}

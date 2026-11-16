@@ -1,0 +1,394 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+func completionMetainfo(names []string, data [][]byte, multi bool) []byte {
+	str := func(p []byte) string { return fmt.Sprintf("%d:", len(p)) + string(p) }
+	var layout string
+	if multi {
+		layout = "5:filesl"
+		for i, name := range names {
+			layout += fmt.Sprintf("d6:lengthi%de4:pathl%see", len(data[i]), str([]byte(name)))
+		}
+		layout += "e4:name7:Release"
+	} else {
+		layout = fmt.Sprintf("6:lengthi%de4:name%s", len(data[0]), str([]byte(names[0])))
+	}
+	all := bytes.Join(data, nil)
+	var hashes []byte
+	for at := 0; at < len(all); at += 16384 {
+		h := sha1.Sum(all[at:min(at+16384, len(all))])
+		hashes = append(hashes, h[:]...)
+	}
+	return []byte("d4:infod" + layout + "12:piece lengthi16384e6:pieces" + str(hashes) + "ee")
+}
+
+func completionFixture(t *testing.T, multi bool) (*namespace, *completionQueue, completionTorrent, [][]byte) {
+	t.Helper()
+	base := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store, 4096, 8192, 16384, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.close)
+	dir := filepath.Join(base, "queue")
+	if os.Mkdir(dir, 0700) != nil {
+		t.Fatal("queue fixture")
+	}
+	q, err := openCompletionQueue(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = q.prepare(context.Background(), n, filepath.Join(base, "mnt")); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"one.bin"}
+	data := [][]byte{bytes.Repeat([]byte{17}, 19003)}
+	parent := nsRoot
+	if multi {
+		names = []string{"one.bin", "empty.bin", "two.bin"}
+		data = [][]byte{bytes.Repeat([]byte{17}, 19003), {}, bytes.Repeat([]byte{29}, 25017)}
+		d, err := n.create(nsRoot, "Release", "dir")
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent = d.ID
+	}
+	for i, name := range names {
+		it, err := n.create(parent, name, "file")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = n.WriteAt(context.Background(), it.ID, data[i], 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw := completionMetainfo(names, data, multi)
+	m, err := parseCompletionTorrent(raw)
+	if err != nil {
+		t.Fatal("metadata fixture", err)
+	}
+	if err = q.register(context.Background(), raw); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.enqueue(context.Background(), m.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	return n, q, m, data
+}
+
+func TestCompletionSingleAndCrossFilePiecesPublishAndSeal(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		t.Run(fmt.Sprint(multi), func(t *testing.T) {
+			n, q, m, data := completionFixture(t, multi)
+			ctx := context.Background()
+			if err := q.process(ctx, n, m.InfoHash); err != nil {
+				t.Fatal(err)
+			}
+			j, err := q.readJob(m.InfoHash)
+			if err != nil || j.State != "complete" {
+				t.Fatal("not completed", err)
+			}
+			for i, e := range j.Entries {
+				h := sha256.Sum256(data[i])
+				if e.SHA256 != hex.EncodeToString(h[:]) {
+					t.Fatal("independent SHA differs")
+				}
+				v := n.volume(e.ID)
+				f, ok := v.FinalState()
+				if !ok || !f.Verified {
+					t.Fatal("unverified final")
+				}
+				r, err := n.store.(chunkfs.FinalStore).OpenFinal(ctx, f.Key)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := io.ReadAll(r)
+				r.Close()
+				if err != nil || !bytes.Equal(got, data[i]) {
+					t.Fatal("ordinary final bytes differ")
+				}
+				if _, err = n.WriteAt(ctx, e.ID, []byte{1}, 0); !errors.Is(err, errNSSealed) {
+					t.Fatal("seal permits write")
+				}
+				if err = n.Truncate(ctx, e.ID, 0); !errors.Is(err, errNSSealed) {
+					t.Fatal("seal permits truncate")
+				}
+				if err = n.Sync(ctx, e.ID); err != nil {
+					t.Fatal("completed fsync failed")
+				}
+			}
+			if multi {
+				if err = n.rename(nsRoot, "Release", nsRoot, "Moved", false); !errors.Is(err, errNSSealed) {
+					t.Fatal("sealed parent renamed")
+				}
+				d, _ := n.child(nsRoot, "Release")
+				if err = n.unlink(d.ID, "one.bin", false); !errors.Is(err, errNSSealed) {
+					t.Fatal("sealed child unlinked")
+				}
+			}
+			before, _ := os.ReadFile(filepath.Join(q.dir, m.InfoHash+".job"))
+			if err = q.enqueue(ctx, m.InfoHash, "", false); err != nil {
+				t.Fatal(err)
+			}
+			if err = q.process(ctx, n, m.InfoHash); err != nil {
+				t.Fatal(err)
+			}
+			after, _ := os.ReadFile(filepath.Join(q.dir, m.InfoHash+".job"))
+			if !bytes.Equal(before, after) {
+				t.Fatal("duplicate completion rewrote receipt")
+			}
+			state, store, mnt := n.dir, chunkfs.OfflineStore{Root: n.scope}, filepath.Join(filepath.Dir(n.dir), "mnt")
+			n.close()
+			n2, err := openNamespaceWithConfig(state, store, 4096, 8192, 16384, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer n2.close()
+			if err = q.prepare(ctx, n2, mnt); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = n2.WriteAt(ctx, j.Entries[0].ID, []byte{2}, 0); !errors.Is(err, errNSSealed) {
+				t.Fatal("seal lost on restart")
+			}
+		})
+	}
+}
+
+func TestCompletionFalseEventCannotPublishOrResetBlockedState(t *testing.T) {
+	n, q, m, _ := completionFixture(t, true)
+	ctx := context.Background()
+	v, id, err := n.completionVolume(m.Files[0].File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.WriteAt(ctx, id, []byte{99}, 17); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		j, _ := q.readJob(m.InfoHash)
+		j.NotBefore = time.Time{}
+		if q.save(m.InfoHash+".job", j, false) != nil {
+			t.Fatal("fixture")
+		}
+		if err = q.process(ctx, n, m.InfoHash); err == nil {
+			t.Fatal("corrupt torrent accepted")
+		}
+	}
+	j, err := q.readJob(m.InfoHash)
+	if err != nil || j.State != "blocked" || len(j.Entries) != 0 {
+		t.Fatal("failed verifier not blocked")
+	}
+	if _, ok := v.FinalState(); ok {
+		t.Fatal("false completion created final intent")
+	}
+	if err = q.enqueue(ctx, m.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	j, _ = q.readJob(m.InfoHash)
+	if j.State != "blocked" {
+		t.Fatal("duplicate unblocked corrupt data")
+	}
+	if err = q.enqueue(ctx, strings.Repeat("f", 40), "", false); err == nil {
+		t.Fatal("unregistered event accepted")
+	}
+	if err = q.enqueue(ctx, m.InfoHash, "/foreign/mount", true); err == nil {
+		t.Fatal("wrong client destination accepted")
+	}
+}
+
+type completionFaultStore struct {
+	chunkfs.OfflineStore
+	applied bool
+	posts   atomic.Int32
+}
+
+func (s *completionFaultStore) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
+	s.posts.Add(1)
+	if s.applied {
+		if err := s.OfflineStore.PutStreamOnce(ctx, key, size, r); err != nil {
+			return err
+		}
+	}
+	return io.ErrUnexpectedEOF
+}
+func TestCompletionUnknownFinalRecoveryNeverReposts(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(fmt.Sprint(applied), func(t *testing.T) {
+			n, q, m, _ := completionFixture(t, false)
+			ctx := context.Background()
+			// Inject only the final-store operation of the real Volume implementation.
+			v, id, _ := n.completionVolume(m.Files[0].File)
+			if err := v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			state, cloud := n.dir, n.scope
+			n.close()
+			fault := &completionFaultStore{OfflineStore: chunkfs.OfflineStore{Root: cloud}, applied: applied}
+			n, err := openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, 4096, 8192, 16384, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer n.close()
+			// Reopen this exact volume with the fault store; namespace identity stays bound.
+			v = n.volume(id)
+			v.Close()
+			v, err = chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), Store: fault, BlockBytes: 4096, MaxStageBytes: 8192})
+			if err != nil {
+				t.Fatal(err)
+			}
+			n.volumes[id] = v
+			if err = q.process(ctx, n, m.InfoHash); !errors.Is(err, chunkfs.ErrPending) {
+				t.Fatal("unknown final not retained", err)
+			}
+			j, _ := q.readJob(m.InfoHash)
+			if j.State != "blocked" || len(j.Entries) != 1 || fault.posts.Load() != 1 {
+				t.Fatal("dispatch proof missing")
+			}
+			n.close()
+			n, err = openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, 4096, 8192, 16384, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer n.close()
+			if err = q.prepare(ctx, n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+				t.Fatal(err)
+			}
+			if err = q.enqueue(ctx, m.InfoHash, "", false); err != nil {
+				t.Fatal(err)
+			}
+			if err = q.process(ctx, n, m.InfoHash); err != nil {
+				t.Fatal(err)
+			}
+			j, _ = q.readJob(m.InfoHash)
+			if j.State != "blocked" {
+				t.Fatal("duplicate retried blocked final")
+			}
+			if err = q.enqueue(ctx, m.InfoHash, "", true); err != nil {
+				t.Fatal(err)
+			}
+			err = q.process(ctx, n, m.InfoHash)
+			if (err == nil) != applied {
+				t.Fatal("recovery proof result", err)
+			}
+			j, _ = q.readJob(m.InfoHash)
+			if applied && j.State != "complete" || !applied && j.State != "blocked" || fault.posts.Load() != 1 {
+				t.Fatal("uncertain final replay or false recovery")
+			}
+		})
+	}
+}
+
+func TestCompletionQueueRejectsCorruptionRebindingAndOverflow(t *testing.T) {
+	for _, name := range []string{strings.Repeat("x", 182), "a..bin"} {
+		if _, err := parseCompletionTorrent(completionMetainfo([]string{name}, [][]byte{{1}}, false)); err == nil {
+			t.Fatal("unpublishable final name accepted before seal")
+		}
+	}
+	n, q, m, _ := completionFixture(t, false)
+	ctx := context.Background()
+	if err := q.bind(ctx, completionBinding{1, "/other-state", n.backend, n.scope, "/mnt"}); err == nil {
+		t.Fatal("queue rebound")
+	}
+	for i := 1; i < completionQueueMax; i++ {
+		raw := completionMetainfo([]string{fmt.Sprintf("f%d.bin", i)}, [][]byte{{byte(i)}}, false)
+		if err := q.register(ctx, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := q.register(ctx, completionMetainfo([]string{"overflow.bin"}, [][]byte{{1}}, false)); err == nil {
+		t.Fatal("unbounded queue")
+	}
+	if err := os.WriteFile(filepath.Join(q.dir, m.InfoHash+".job"), []byte(`{"Version":1,"State":"complete"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.readJob(m.InfoHash); err == nil {
+		t.Fatal("corrupt job accepted")
+	}
+}
+
+func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
+	n, q, m, _ := completionFixture(t, false)
+	v, id, err := n.completionVolume(m.Files[0].File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = v.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	state, cloud := n.dir, n.scope
+	n.close()
+	n, err = openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, 4096, 8192, 16384, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	release := make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	store := &batchProbeStore{OfflineStore: chunkfs.OfflineStore{Root: cloud}, entered: make(chan struct{}, 1), release: release}
+	n.volume(id).Close()
+	v, err = chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), Store: store, BlockBytes: 4096, MaxStageBytes: 8192})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.volumes[id] = v
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	completed := make(chan error, 1)
+	go func() { completed <- q.process(ctx, n, m.InfoHash) }()
+	select {
+	case <-store.entered:
+	case <-ctx.Done():
+		t.Fatal("final dispatch not reached")
+	}
+	j, err := q.readJob(m.InfoHash)
+	if err != nil || j.State != "verified" || len(j.Entries) != 1 {
+		t.Fatal("seal not durable before final dispatch")
+	}
+	written, renamed := make(chan error, 1), make(chan error, 1)
+	go func() { _, err := n.WriteAt(ctx, id, []byte{9}, 0); written <- err }()
+	go func() { renamed <- n.rename(nsRoot, "one.bin", nsRoot, "moved.bin", false) }()
+	select {
+	case <-written:
+		t.Fatal("write bypassed active finalization")
+	case <-renamed:
+		t.Fatal("rename bypassed active finalization")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	if err = <-completed; err != nil {
+		t.Fatal(err)
+	}
+	if err = <-written; !errors.Is(err, errNSSealed) {
+		t.Fatal("pending writer changed sealed data", err)
+	}
+	if err = <-renamed; !errors.Is(err, errNSSealed) {
+		t.Fatal("pending rename changed sealed path", err)
+	}
+}

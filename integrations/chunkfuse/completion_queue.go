@@ -1,0 +1,307 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkmerge"
+)
+
+const completionQueueMax = 64
+
+type completionFile struct {
+	File string
+	Size int64
+}
+type completionTorrent struct {
+	InfoHash    string
+	PieceLength int64
+	Hashes      [][20]byte
+	Files       []completionFile
+}
+type completionBinding struct {
+	Version                           int
+	State, Backend, Scope, Mountpoint string
+}
+type completionEntry struct {
+	File       string
+	Size       int64
+	SHA256, ID string
+}
+type completionJob struct {
+	Version   int
+	InfoHash  string
+	Metainfo  []byte
+	State     string // registered, pending, verified, blocked, complete
+	Attempts  int
+	NotBefore time.Time
+	Entries   []completionEntry // durable seal BEFORE any final publication
+}
+type completionQueue struct{ dir string }
+
+func parseCompletionTorrent(raw []byte) (completionTorrent, error) {
+	var out completionTorrent
+	if s, err := chunkmerge.ParseTorrentV1SingleFile(raw); err == nil {
+		out = completionTorrent{s.InfoHash, s.PieceLength, s.PieceHashes, []completionFile{{s.Name, s.Length}}}
+	} else {
+		m, err := chunkmerge.ParseTorrentV1MultiFile(raw)
+		if err != nil {
+			return out, errNSInvalid
+		}
+		out = completionTorrent{InfoHash: m.InfoHash, PieceLength: m.PieceLength, Hashes: m.PieceHashes}
+		for _, f := range m.Files {
+			out.Files = append(out.Files, completionFile{m.Name + "/" + strings.Join(f.Path, "/"), f.Length})
+		}
+	}
+	if len(out.Files) > 128 {
+		return completionTorrent{}, errNSInvalid
+	}
+	// Match the existing finalizer's namespace/key restrictions early.
+	for _, f := range out.Files {
+		base := path.Base(f.File)
+		if len("final/")+32+1+len(base) > 220 || strings.Contains(base, "..") {
+			return completionTorrent{}, errNSInvalid
+		}
+		for _, part := range strings.Split(f.File, "/") {
+			if !validName(part) {
+				return completionTorrent{}, errNSInvalid
+			}
+		}
+	}
+	return out, nil
+}
+func validCompletionHash(s string) bool {
+	p, err := hex.DecodeString(s)
+	return err == nil && len(p) == 20 && s == strings.ToLower(s)
+}
+func openCompletionQueue(dir string) (*completionQueue, error) {
+	if err := privateDir(dir); err != nil {
+		return nil, err
+	}
+	return &completionQueue{dir: dir}, nil
+}
+func completionRead(name string, out any) error {
+	st, err := os.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() <= 0 || st.Size() > 4<<20 {
+		return errNSInvalid
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !os.SameFile(st, info) {
+		return errNSInvalid
+	}
+	d := json.NewDecoder(io.LimitReader(f, (4<<20)+1))
+	d.DisallowUnknownFields()
+	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
+		return errNSInvalid
+	}
+	return nil
+}
+func (q *completionQueue) save(name string, value any, exclusive bool) error {
+	f, err := os.CreateTemp(q.dir, ".completion-next-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	err = json.NewEncoder(f).Encode(value)
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		return err
+	}
+	if exclusive {
+		err = os.Link(tmp, filepath.Join(q.dir, name))
+	} else {
+		err = os.Rename(tmp, filepath.Join(q.dir, name))
+	}
+	if err != nil {
+		return err
+	}
+	d, err := os.Open(q.dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// Lock is held only across local bounded queue IO, never cloud requests.
+func (q *completionQueue) locked(ctx context.Context, fn func() error) error {
+	name := filepath.Join(q.dir, ".completion-lock")
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := os.Lstat(name)
+	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || !os.SameFile(st, info) || st.Mode().Perm()&0077 != 0 {
+		return errNSInvalid
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	return fn()
+}
+func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
+	return q.locked(ctx, func() error {
+		var old completionBinding
+		err := completionRead(filepath.Join(q.dir, "binding.json"), &old)
+		if errors.Is(err, os.ErrNotExist) {
+			return q.save("binding.json", b, true)
+		}
+		if err != nil || old != b {
+			return errNSInvalid
+		}
+		return nil
+	})
+}
+func (q *completionQueue) readJob(hash string) (completionJob, error) {
+	var j completionJob
+	if !validCompletionHash(hash) {
+		return j, errNSInvalid
+	}
+	if err := completionRead(filepath.Join(q.dir, hash+".job"), &j); err != nil {
+		return j, err
+	}
+	m, err := parseCompletionTorrent(j.Metainfo)
+	if err != nil || j.Version != 1 || j.InfoHash != hash || m.InfoHash != hash || j.Attempts < 0 || j.Attempts > 3 {
+		return completionJob{}, errNSInvalid
+	}
+	switch j.State {
+	case "registered", "pending", "verified", "blocked", "complete":
+	default:
+		return completionJob{}, errNSInvalid
+	}
+	if len(j.Entries) > 0 {
+		if len(j.Entries) != len(m.Files) || (j.State != "verified" && j.State != "blocked" && j.State != "complete") {
+			return completionJob{}, errNSInvalid
+		}
+		seen := map[string]bool{}
+		for i, e := range j.Entries {
+			h, err := hex.DecodeString(e.SHA256)
+			if e.File != m.Files[i].File || e.Size != m.Files[i].Size || len(e.ID) != 32 || !isHexID(e.ID) || seen[e.ID] || err != nil || len(h) != 32 || e.SHA256 != strings.ToLower(e.SHA256) {
+				return completionJob{}, errNSInvalid
+			}
+			seen[e.ID] = true
+		}
+	} else if j.State == "verified" || j.State == "complete" {
+		return completionJob{}, errNSInvalid
+	}
+	return j, nil
+}
+func (q *completionQueue) hashes() ([]string, error) {
+	files, err := os.ReadDir(q.dir)
+	if err != nil {
+		return nil, err
+	}
+	var hashes []string
+	for _, f := range files {
+		if !strings.HasSuffix(f.Name(), ".job") {
+			continue
+		}
+		h := strings.TrimSuffix(f.Name(), ".job")
+		if !validCompletionHash(h) || !f.Type().IsRegular() {
+			return nil, errNSInvalid
+		}
+		hashes = append(hashes, h)
+	}
+	if len(hashes) > completionQueueMax {
+		return nil, errNSInvalid
+	}
+	return hashes, nil
+}
+func (q *completionQueue) register(ctx context.Context, raw []byte) error {
+	m, err := parseCompletionTorrent(raw)
+	if err != nil {
+		return err
+	}
+	return q.locked(ctx, func() error {
+		var binding completionBinding
+		if err := completionRead(filepath.Join(q.dir, "binding.json"), &binding); err != nil {
+			return err
+		}
+		if old, err := q.readJob(m.InfoHash); err == nil {
+			if !bytes.Equal(old.Metainfo, raw) {
+				return errNSInvalid
+			}
+			return nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		hashes, err := q.hashes()
+		if err != nil {
+			return err
+		}
+		if len(hashes) >= completionQueueMax {
+			return errNSBusy
+		}
+		return q.save(m.InfoHash+".job", completionJob{Version: 1, InfoHash: m.InfoHash, Metainfo: raw, State: "registered"}, true)
+	})
+}
+func (q *completionQueue) enqueue(ctx context.Context, hash, downloadDir string, retry bool) error {
+	return q.locked(ctx, func() error {
+		var b completionBinding
+		if err := completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {
+			return err
+		}
+		if downloadDir != "" && downloadDir != b.Mountpoint {
+			return errNSInvalid
+		}
+		j, err := q.readJob(hash)
+		if err != nil {
+			return err
+		}
+		if retry {
+			if j.State != "blocked" {
+				return errNSBusy
+			}
+			j.State = "pending"
+			if len(j.Entries) > 0 {
+				j.State = "verified"
+			}
+			j.Attempts = 0
+			j.NotBefore = time.Time{}
+		} else {
+			if j.State != "registered" {
+				return nil
+			} // duplicate events never reset state
+			j.State = "pending"
+		}
+		return q.save(hash+".job", j, false)
+	})
+}

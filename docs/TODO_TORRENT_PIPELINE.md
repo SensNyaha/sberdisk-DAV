@@ -39,7 +39,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-02
 
-**Автоматическая финализация. Приоритет P0; статус TODO.**
+**Автоматическая финализация. Приоритет P0; статус IN_PROGRESS.**
 
 - Результат: completion hook лишь ставит bounded durable задание; независимая
   проверка исходного `.torrent` и текущих данных автоматически получает
@@ -55,7 +55,16 @@ Transmission, затем отдельная совместимость qBittorre
   `IMPLEMENTED` — ручной путь; `OFFLINE_TESTED/LIVE_TESTED` —
   [v121](RW_V121_BATCH_PUBLICATION.md),
   [batch regression](../integrations/chunkfuse/finalize_batch_test.go).
-  Автоматическая очередь отсутствует; `PRODUCTION_ACCEPTED` — нет.
+  Добавлены [queue](../integrations/chunkfuse/completion_queue.go),
+  [worker/seal](../integrations/chunkfuse/completion_worker.go),
+  [producer CLI](../integrations/chunkfuse/completion_cli.go),
+  [stock hook](../deploy/transmission/sberdisk-complete.sh).
+  Новый [отчёт](TORRENT_COMPLETION_ACCEPTANCE.md) и
+  [тесты](../integrations/chunkfuse/completion_test.go) подтверждают
+  `IMPLEMENTED`, focused fault/race и SDK HTTPS kernel `OFFLINE_TESTED`,
+  single/multifile automatic `LIVE_TESTED` (65,38 с).
+  Open FD read/EROFS, duplicate event, independent finals и cold remount
+  прошли. `PRODUCTION_ACCEPTED` — нет; process-crash queue приёмка впереди.
 - Действия: зарегистрировать immutable metainfo/infohash до получения события;
   принять проверенный Transmission hook; сохранять queue intent до ACK;
   самостоятельно проверить все torrent pieces (включая пересечение файлов),
@@ -64,6 +73,12 @@ Transmission, затем отдельная совместимость qBittorre
   поверх `.tree-lock`. Открытый FD должен читать, но не менять sealed data.
   Обрабатывать повторные события, restart, backoff до первого POST и quarantine
   после неизвестного POST. Сохранять worker state и ограничить queue/parallelism.
+- Выполнено в текущем проходе: описанный producer/verification/seal/bounded
+  worker путь; 64 jobs/128 файлов, ≤2 finals; unknown final applied/absent
+  mock и explicit GET-only recovery без нового POST. Оставшиеся действия:
+  actual process SIGKILL до/после seal, final dispatch и local commit;
+  shutdown under unknown HTTP; документированный blocked recovery и
+  retention/fairness. Не повторять уже реализованную очередь заново.
 - DoD: пользователь не вводит hashes/sizes; premature/spoofed/duplicate events
   не публикуют повреждённые данные; single/multi проходят callback → verified
   finals на том же живом mount; открытые FD безопасны; restart не повторяет POST.

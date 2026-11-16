@@ -10,7 +10,7 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
-Актуальный этап: **v124, 16.11.2026**. В `pkg/chunkfs` и
+Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.
 Это номера этапов разработки, не готовые версии продукта.
@@ -64,7 +64,13 @@ v124 подключил SDK-замену к native `rclone Update` при явн
 `replace_with_backup=true` в `sberdisk_rw_test`. Реальный `copyto` заменил
 файл, а основной RO backend независимо проверил новый target и старый backup.
 Первый harness завершился ошибкой подсчёта stdout/stderr; завершена только
-read-only проверка того же fixture, без повтора записи. FUSE Update ещё не принят.
+read-only проверка того же fixture, без повтора записи. В v125 отдельно
+прошли штатный FUSE Update и cold RO проверка обеих версий.
+Новый completion-hook штатного Transmission автоматически финализирует
+single/multifile торрент по зарегистрированному исходному `.torrent`, без
+ручных size/SHA каждого файла. Малый live тест и cold remount прошли;
+источники сохранены, автоматический GC и аварийная приёмка очереди открыты.
+[Автоматическая финализация: проверка и использование](docs/TORRENT_COMPLETION_ACCEPTANCE.md) ·
 [Rclone Update v124](docs/RW_V124_RCLONE_UPDATE.md) ·
 [SDK-замена v123](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md) ·
 [Наблюдения клиента v122](docs/RW_V122_PUBLIC_CLIENT_CONTRACT.md) ·

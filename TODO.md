@@ -39,13 +39,15 @@ real-provider цикла с GC и final-only cold remount; soft-delete **не
 
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,
 resource budgets, browser bootstrap/MFA fallback, selective trash purge,
-systemd/CI/packaging. Не реализованы: автоматическая очередь completion,
-проверенная работа с открытыми клиентом файлами при публикации, полный
-цикл нескольких крупных торрентов. Необходимые детали ниже по ID.
+systemd/CI/packaging. Новый automatic completion queue и seal открытых FD
+прошли offline и малый live тест; process-crash приёмка очереди ещё впереди.
+Не реализован полный автоматический цикл с GC и несколькими крупными
+торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — проверка
-completion по исходному `.torrent`, durable queue и обработчик в процессе
-владельца namespace. P0-01 зависит от неё. Обычные недеструктивные small
+Следующая доступная задача без участия пользователя: **P0-02** — actual
+process-crash приёмка queue на границах seal/dispatch/local commit. Проверка
+metainfo, queue и обработчик уже реализованы и прошли новый small live
+single/multifile сценарий. P0-01 зависит от неё. Недеструктивные small
 live-тесты разрешены в уникальных sandbox. Новое задание отдельно требует
 согласовать реальные удаления и расширение live-лимитов; эти gates не
 считаются разрешёнными прежним общим RW-согласием.
@@ -55,7 +57,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | TODO | manual batch | manual batch | отсутствует completion queue | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/fault/kernel PASS | single+multi automatic PASS | queue process-crash acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -104,3 +106,21 @@ scope требует явного решения пользователя; backl
   отрицаниям старых отчётов. Новый P1 recovery draft сохранён локально в
   ignored dist и не включён в реализацию: сначала P0 по новому заданию.
   Никакие облачные удаления или увеличенные live-тесты в ходе аудита не выполнялись.
+- 16.11.2026: backlog зафиксирован `4135275`; затем реализован P0-02
+  automatic completion с durable seals и штатным Transmission hook.
+  [Новый отчёт](docs/TORRENT_COMPLETION_ACCEPTANCE.md): offline SDK HTTPS/
+  kernel/client race PASS 7,94 с; live single+multi PASS 65,38 с, independent
+  finals/cold remount/open FD/EROFS, sources retained. Fresh full root
+  race/vet, full chunkfuse race/vet (60,207 с), rclone backend/mockrw race/vet
+  PASS. Первый root-run не прошёл из-за `.go` отложенного draft в dist;
+  после nested-module isolation повторный run завершился 0.
+  Финальный name preflight проверен focused race/vet после live.
+  После review fsync перенесён под Volume lock с poison/closed/cancellation
+  regression: full chunkfs race/vet 27,264 с и dependent full chunkfuse
+  race/vet 64,571 с PASS; CLI пересобран. Финальный kernel FD fsync PASS
+  8,04 с; изменённые sources gofmt чистые; hook sh -n PASS.
+  `gofmt -l .` также выявил три существующих testdata probe файла вне
+  изменённых sources; они учтены в P1-05 и не переформатированы молча.
+  P0-02 остаётся IN_PROGRESS: process-crash queue gates ещё не закрыты;
+  P0-03 live BLOCKED, >100 МБ/destructive approvals не запрашивались и не
+  использовались. Следующий шаг — owned helper SIGKILL с тем же queue/ledger.

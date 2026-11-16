@@ -73,6 +73,8 @@ func treeErr(err error) syscall.Errno {
 		return syscall.ENOTEMPTY
 	case errors.Is(err, errNSInvalid):
 		return syscall.EINVAL
+	case errors.Is(err, errNSSealed):
+		return syscall.EROFS
 	case errors.Is(err, chunkfs.ErrBudget):
 		return syscall.ENOSPC
 	case errors.Is(err, context.Canceled):
@@ -247,6 +249,13 @@ func runMultiReadOnlyWithStore(mountpoint, state string, store chunkfs.Store, bl
 }
 
 func runMultiMountWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, network ...networkPolicy) error {
+	return runMultiMountWithCompletion(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, "", network...)
+}
+
+func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, network ...networkPolicy) error {
+	if readOnly && queueDir != "" {
+		return errNSInvalid
+	}
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
@@ -258,6 +267,16 @@ func runMultiMountWithStore(mountpoint, state string, store chunkfs.Store, block
 		return err
 	}
 	defer ns.close()
+	var queue *completionQueue
+	if queueDir != "" {
+		queue, err = openCompletionQueue(queueDir)
+		if err != nil {
+			return err
+		}
+		if err = queue.prepare(context.Background(), ns, mountpoint); err != nil {
+			return err
+		}
+	}
 	fsName := "chunkfs-tree-offline"
 	if ns.backend == "sberdisk" {
 		fsName = "chunkfs-sberdisk-sandbox"
@@ -271,6 +290,12 @@ func runMultiMountWithStore(mountpoint, state string, store chunkfs.Store, block
 	})
 	if err != nil {
 		return err
+	}
+	if queue != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); queue.run(ctx, ns) }()
+		defer func() { cancel(); <-done }()
 	}
 	if ns.backend == "sberdisk" {
 		log.Printf("CHUNKFS_V96_GUARDED_SBERDISK_TEST_MOUNT_READY %s", mountpoint)

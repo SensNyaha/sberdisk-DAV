@@ -88,6 +88,12 @@ func (n *namespace) ensureStageBudget(ctx context.Context, incoming int64) error
 func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) (int, error) {
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	n.mu.Lock()
+	sealed := n.sealed[id]
+	n.mu.Unlock()
+	if sealed {
+		return 0, errNSSealed
+	}
 	v := n.volume(id)
 	if v == nil {
 		return 0, os.ErrNotExist
@@ -122,6 +128,12 @@ func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) 
 func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	n.mu.Lock()
+	sealed := n.sealed[id]
+	n.mu.Unlock()
+	if sealed {
+		return errNSSealed
+	}
 	v := n.volume(id)
 	if v == nil {
 		return os.ErrNotExist

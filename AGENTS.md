@@ -12,8 +12,11 @@ Read in order:
 6. README.md and CHANGELOG.md (current implementation, tests and gaps)
 
 Maintainer workflow:
-- Continue real-API development; full read/write testing is authorized.
-  Use independent disposable scopes and preserve uncertain-operation evidence.
+- Continue real-API development within independent disposable scopes;
+  preserve uncertain-operation evidence. The latest task requires separate
+  scoped approval for destructive tests and expanded live size/traffic limits.
+- Follow TODO.md priority/dependency order: P0 torrent storage first, then
+  P1/P2. Use stock Transmission; do not build a new torrent client.
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
@@ -107,6 +110,12 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   ordinary RO readback of new target/old backup. Initial harness failed on
   reused kernel mount ID; GET-only completion passed without write replay.
   See docs/RW_V125_FUSE_UPDATE.md. This is not production/failure acceptance.
+- Automatic completion queue/worker now verifies registered original torrent
+  pieces, persists file seals, derives per-file SHA256 and calls the existing
+  bounded batch finalizer in the owner namespace. Stock Transmission single/
+  multifile live PASS includes open-FD reading/EROFS and cold remount; sources
+  retained. See docs/TORRENT_COMPLETION_ACCEPTANCE.md. Queue process-crash,
+  automatic GC/purge and large/endurance acceptance remain open (P0-02/03).
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

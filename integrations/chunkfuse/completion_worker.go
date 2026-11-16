@@ -1,0 +1,289 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, error) {
+	id := nsRoot
+	for _, part := range strings.Split(file, "/") {
+		entry, ok := n.child(id, part)
+		if !ok {
+			return nil, "", errNSMissing
+		}
+		id = entry.ID
+	}
+	v := n.volume(id)
+	if v == nil {
+		return nil, "", errNSInvalid
+	}
+	return v, id, nil
+}
+
+// Reads bounded streams directly from the owner namespace, NOT from the
+// mounted path (which could deadlock on a waiting FUSE mutation). Piece
+// verification crosses file boundaries, SHA256 is computed per file.
+func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent) ([]completionEntry, error) {
+	vols := make([]*chunkfs.Volume, len(meta.Files))
+	entries := make([]completionEntry, len(meta.Files))
+	for i, f := range meta.Files {
+		v, id, err := n.completionVolume(f.File)
+		if err != nil {
+			return nil, err
+		}
+		if v.Size() != f.Size || v.HasPending() {
+			return nil, chunkfs.ErrPending
+		}
+		if _, exists := v.FinalState(); exists {
+			return nil, chunkfs.ErrPending
+		}
+		vols[i] = v
+		entries[i] = completionEntry{File: f.File, Size: f.Size, ID: id}
+	}
+	// Only flush existing acknowledged bytes after the whole layout preflight.
+	for _, v := range vols {
+		if err := v.Sync(ctx); err != nil {
+			return nil, err
+		}
+	}
+	piece, pieceBytes := 0, int64(0)
+	ph := sha1.New()
+	buf := make([]byte, 128<<10)
+	for i, v := range vols {
+		r, err := v.OpenStream(ctx)
+		if err != nil {
+			return nil, err
+		}
+		h := sha256.New()
+		var count int64
+		for {
+			if err = ctx.Err(); err != nil {
+				break
+			}
+			var nr int
+			nr, err = r.Read(buf)
+			if nr > 0 {
+				count += int64(nr)
+				h.Write(buf[:nr])
+				for at := 0; at < nr; {
+					take := min(int64(nr-at), meta.PieceLength-pieceBytes)
+					ph.Write(buf[at : at+int(take)])
+					pieceBytes += take
+					at += int(take)
+					if pieceBytes == meta.PieceLength {
+						if piece >= len(meta.Hashes) || !bytes.Equal(ph.Sum(nil), meta.Hashes[piece][:]) {
+							err = chunkfs.ErrCorrupt
+							break
+						}
+						piece++
+						pieceBytes = 0
+						ph.Reset()
+					}
+				}
+			}
+			if err != nil {
+				break
+			}
+			if nr == 0 {
+				err = io.ErrNoProgress
+				break
+			}
+		}
+		closeErr := r.Close()
+		if !errors.Is(err, io.EOF) || closeErr != nil || count != meta.Files[i].Size {
+			return nil, chunkfs.ErrCorrupt
+		}
+		entries[i].SHA256 = hex.EncodeToString(h.Sum(nil))
+	}
+	if pieceBytes > 0 {
+		if piece >= len(meta.Hashes) || !bytes.Equal(ph.Sum(nil), meta.Hashes[piece][:]) {
+			return nil, chunkfs.ErrCorrupt
+		}
+		piece++
+	}
+	if piece != len(meta.Hashes) {
+		return nil, chunkfs.ErrCorrupt
+	}
+	return entries, nil
+}
+
+func (n *namespace) addCompletionSeals(entries []completionEntry) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, e := range entries {
+		v := n.volumes[e.ID]
+		if v == nil {
+			return errNSInvalid
+		}
+	}
+	if n.sealed == nil {
+		n.sealed = map[string]bool{}
+	}
+	for _, e := range entries {
+		n.sealed[e.ID] = true
+	}
+	return nil
+}
+
+// Called under n.mu. Sealing a file also prevents moving/unlinking a parent
+// directory or replacing a sealed destination while client FDs remain open.
+func (n *namespace) hasCompletionSeal(id string) bool {
+	for sealed := range n.sealed {
+		for at := sealed; at != ""; {
+			if at == id {
+				return true
+			}
+			entry, ok := n.nodes[at]
+			if !ok {
+				break
+			}
+			at = entry.Parent
+		}
+	}
+	return false
+}
+
+func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint string) error {
+	if containedPath(q.dir, n.dir) || containedPath(n.dir, q.dir) || containedPath(q.dir, mountpoint) || containedPath(mountpoint, q.dir) {
+		return errNSInvalid
+	}
+	b := completionBinding{1, filepath.Clean(n.dir), n.backend, n.scope, filepath.Clean(mountpoint)}
+	if err := q.bind(ctx, b); err != nil {
+		return err
+	}
+	return q.locked(ctx, func() error {
+		hashes, err := q.hashes()
+		if err != nil {
+			return err
+		}
+		for _, hash := range hashes {
+			j, err := q.readJob(hash)
+			if err != nil {
+				return err
+			}
+			for _, e := range j.Entries {
+				v, id, err := n.completionVolume(e.File)
+				if err != nil || id != e.ID || v.Size() != e.Size {
+					return errNSInvalid
+				}
+			}
+			if err = n.addCompletionSeals(j.Entries); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (q *completionQueue) process(ctx context.Context, n *namespace, hash string) error {
+	n.ioMu.Lock()
+	defer n.ioMu.Unlock()
+	var j completionJob
+	if err := q.locked(ctx, func() error { var err error; j, err = q.readJob(hash); return err }); err != nil {
+		return err
+	}
+	if (j.State != "pending" && j.State != "verified") || time.Now().Before(j.NotBefore) {
+		return nil
+	}
+	meta, err := parseCompletionTorrent(j.Metainfo)
+	if err != nil {
+		return err
+	}
+	if j.State == "pending" {
+		entries, err := n.verifyCompletion(ctx, meta)
+		if err != nil {
+			j.Attempts++
+			if j.Attempts >= 3 || errors.Is(err, chunkfs.ErrPending) {
+				j.State = "blocked"
+			} else {
+				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
+			}
+			if save := q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); save != nil {
+				return save
+			}
+			return err
+		}
+		j.Entries, j.State = entries, "verified"
+		// Durable seal before any final POST; restored before exposing a new mount.
+		if err = q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); err != nil {
+			return err
+		}
+		if err = n.addCompletionSeals(entries); err != nil {
+			return err
+		}
+	}
+	batch := make([]finalBatchEntry, len(j.Entries))
+	for i, e := range j.Entries {
+		v, id, err := n.completionVolume(e.File)
+		if err != nil || id != e.ID || v.Size() != e.Size {
+			return errNSInvalid
+		}
+		if f, ok := v.FinalState(); ok && !f.Verified {
+			// Explicit retry/restart may observe a successful lost receipt.
+			// RecoverFinal performs GET only. Missing/unknown results stay blocked.
+			if err = v.RecoverFinal(ctx); err != nil {
+				return q.block(ctx, j, err)
+			}
+		}
+		batch[i] = finalBatchEntry{e.File, e.Size, e.SHA256}
+	}
+	if err = finalizeBatch(ctx, n, batch); err != nil {
+		return q.block(ctx, j, err)
+	}
+	j.State = "complete"
+	if err = q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); err != nil {
+		return err
+	}
+	log.Printf("CHUNKFS_COMPLETION_VERIFIED_FINALS files=%d", len(batch))
+	return nil
+}
+func (q *completionQueue) block(ctx context.Context, j completionJob, cause error) error {
+	j.State = "blocked"
+	// Retain a failed local commit as verified too: restart can only recheck,
+	// never re-upload an existing uncertain FinalRecord.
+	if err := q.locked(ctx, func() error { return q.save(j.InfoHash+".job", j, false) }); err != nil {
+		return err
+	}
+	return cause
+}
+func (q *completionQueue) run(ctx context.Context, n *namespace) {
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		var hashes []string
+		if err := q.locked(ctx, func() error { var err error; hashes, err = q.hashes(); return err }); err != nil {
+			log.Print("CHUNKFS_COMPLETION_QUEUE_INVALID")
+			return
+		}
+		for _, hash := range hashes {
+			if ctx.Err() != nil {
+				return
+			}
+			attempt, cancel := context.WithTimeout(ctx, 30*time.Minute)
+			err := q.process(attempt, n, hash)
+			cancel()
+			if err != nil {
+				log.Print("CHUNKFS_COMPLETION_RETAINED_FOR_REVIEW")
+			}
+		}
+	}
+}

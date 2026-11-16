@@ -84,6 +84,11 @@
   CI для всех modules и actual FUSE gates с skip detection; config failures,
   test rootless/least privilege; installation/update rollback. ZIP allowlist,
   secret/private-state scan и licensing/TOS review.
+- Fresh audit: `gofmt -l .` в chunkfuse выявил существующие
+  `testdata/v90_check_manifest.go`, `testdata/v90_dirty_crash_probe.go`,
+  `testdata/v91_tree_probe.go`. Изменённые completion sources gofmt чистые;
+  эти три probes отдельно включить в formatting/release gate, не объявлять
+  весь repository formatting принятым по проверке только новых файлов.
 - DoD: fresh checkout воспроизводит artifacts; missing plugin/ABI mismatch
   fail closed; go test/race/vet/gofmt во всех modules, RO регрессия; CI run
   и source archive audited; A и B приняты, recovery instructions выполнены.

@@ -168,6 +168,10 @@ func main() {
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
 	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup")
 	var finalBatchFile string
+	var completionQueueDir, completionTorrentFile, completionInfoHash string
+	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable automatic-finalization queue; opt-in on multi RW mount")
+	flag.StringVar(&completionTorrentFile, "completion-torrent", "", "original private .torrent for register-completion")
+	flag.StringVar(&completionInfoHash, "completion-infohash", "", "registered v1 infohash; enqueue defaults to TR_TORRENT_HASH")
 	flag.StringVar(&finalBatchFile, "final-manifest", "", "private JSON list of completed file/size/sha256 entries for finalize-batch")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
 	flag.StringVar(&expectedHash, "expected-sha256", "", "independent trusted full-file SHA256 required before publication")
@@ -184,6 +188,25 @@ func main() {
 	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
+	switch action {
+	case "register-completion", "enqueue-completion", "retry-completion", "completion-status":
+		if approveLiveWrites || approveLiveCleanup || approveDelete {
+			log.Fatal("local completion actions forbid cloud mutation approvals")
+		}
+		if err := runCompletionCLI(action, completionQueueDir, completionTorrentFile, completionInfoHash); err != nil {
+			log.Fatal("local completion action failed; queue retained")
+		}
+		return
+	}
+	if completionQueueDir != "" && (!multi || action != "mount" || readOnly) {
+		log.Fatal("completion queue requires an explicit multi-file RW mount")
+	}
+	if completionTorrentFile != "" || completionInfoHash != "" {
+		log.Fatal("completion producer options require a local completion action")
+	}
+	if completionQueueDir != "" && backend == "sberdisk" && (containedPath(completionQueueDir, sdkJournal) || containedPath(sdkJournal, completionQueueDir) || containedPath(tokenFile, completionQueueDir)) {
+		log.Fatal("completion queue must be separate from credentials and SDK journal")
+	}
 	var finalBatch []finalBatchEntry
 	if action == "finalize-batch" || finalBatchFile != "" {
 		if action != "finalize-batch" || finalBatchFile == "" || !multi || !confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || approveDelete || approveLiveCleanup {
@@ -204,9 +227,8 @@ func main() {
 	if readOnly && (!multi || action != "mount" || approveLiveWrites || approveLiveCleanup || approveDelete) {
 		log.Fatal("-read-only requires a multi-file mount without mutation approvals")
 	}
-	mountWithStore := runMultiWithStore
-	if readOnly {
-		mountWithStore = runMultiReadOnlyWithStore
+	mountWithStore := func(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
+		return runMultiMountWithCompletion(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, network...)
 	}
 	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
 		log.Fatal("network admission parameters out of allowed bounds")

@@ -110,6 +110,39 @@ func TestFinalStreamingVerificationAndCleanup(t *testing.T) {
 	}
 }
 
+func TestFinalizedSyncPreservesPoisonCloseAndCancellation(t *testing.T) {
+	v, _, expected, _ := finalFixture(t)
+	defer v.Close()
+	key := fmt.Sprintf("final/%s/fsync.bin", v.VolumeID())
+	ctx := context.Background()
+	if err := v.Finalize(ctx, key, int64(len(expected)), digest(expected)); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal("healthy verified final fsync", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := v.Sync(cancelled); !errors.Is(err, context.Canceled) {
+		t.Fatal("cancelled finalized fsync accepted", err)
+	}
+	v.mu.Lock()
+	v.poisoned = true
+	v.mu.Unlock()
+	if err := v.Sync(ctx); !errors.Is(err, ErrPending) {
+		t.Fatal("finalized fsync hid poisoned state", err)
+	}
+	v.mu.Lock()
+	v.poisoned = false
+	v.mu.Unlock()
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Sync(ctx); !errors.Is(err, os.ErrClosed) {
+		t.Fatal("finalized fsync hid closed state", err)
+	}
+}
+
 type uncertainFinalStore struct {
 	FinalStore
 	count int
