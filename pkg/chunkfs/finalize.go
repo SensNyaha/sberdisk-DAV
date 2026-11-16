@@ -19,7 +19,7 @@ type FinalStore interface {
 }
 
 // GCStore is separately gated and only used after independently verified
-// publication. Production cloud deletion remains unimplemented.
+// publication. The sandbox SDK records exact ownership before soft-delete.
 type GCStore interface {
 	DeleteChunk(context.Context, string) error
 	ChunkExists(context.Context, string) (bool, error)
@@ -48,13 +48,13 @@ func (v *Volume) verifyFinal(ctx context.Context, rec FinalRecord) error {
 	}
 	reader, err := v.finalStore.OpenFinal(ctx, rec.Key)
 	if err != nil {
-		return fmt.Errorf("%w: final read unavailable: %v", ErrPending, err)
+		return fmt.Errorf("%w: final read unavailable: %w", ErrPending, err)
 	}
 	defer reader.Close()
 	h := sha256.New()
 	count, err := io.CopyBuffer(h, reader, make([]byte, 256<<10))
 	if err != nil {
-		return fmt.Errorf("%w: final read failed: %v", ErrPending, err)
+		return fmt.Errorf("%w: final read failed: %w", ErrPending, err)
 	}
 	if count != rec.Size || hex.EncodeToString(h.Sum(nil)) != rec.SHA256 {
 		return ErrCorrupt
@@ -142,7 +142,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		defer release()
 		spoolSource := v.snapshotStreamLocked(ctx)
 		spoolSource.store = limitedStore
-		spool, cleanup, e := spoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA)
+		spool, cleanup, e := SpoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA)
 		if e != nil {
 			return e
 		}
@@ -199,7 +199,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	uploadHash := sha256.New()
 	err = v.finalStore.PutStreamOnce(ctx, key, size, io.TeeReader(uploadSource, uploadHash))
 	if err != nil {
-		return fmt.Errorf("%w: final upload uncertain: %v", ErrPending, err)
+		return fmt.Errorf("%w: final upload uncertain: %w", ErrPending, err)
 	}
 	if !consumed() || hex.EncodeToString(uploadHash.Sum(nil)) != expectedSHA {
 		return fmt.Errorf("%w: final stream does not match trusted source", ErrPending)
@@ -325,7 +325,7 @@ func (v *Volume) GarbageCollect(ctx context.Context) error {
 			return err
 		}
 		if err := gc.DeleteChunk(ctx, key); err != nil {
-			return fmt.Errorf("%w: cloud chunk delete uncertain: %v", ErrPending, err)
+			return fmt.Errorf("%w: cloud chunk delete uncertain: %w", ErrPending, err)
 		}
 		exists, err := gc.ChunkExists(ctx, key)
 		if err != nil || exists {

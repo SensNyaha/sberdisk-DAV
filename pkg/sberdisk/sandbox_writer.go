@@ -473,10 +473,10 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		// Do not blindly request a second session for the same pathname.
 		w.quarantineUpload(full)
 		if ctx.Err() != nil {
-			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, ctx.Err())
+			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("session", err), ctx.Err())
 		}
 		// Avoid forwarding a transport URL containing sensitive diagnostics.
-		return Entry{}, ErrSandboxUploadOutcomeUncertain
+		return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("session", err))
 	}
 	if res.StatusCode != http.StatusOK {
 		status := res.StatusCode
@@ -503,31 +503,31 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	err = json.NewDecoder(io.LimitReader(res.Body, maxJSONBody+1)).Decode(&sessions)
 	res.Body.Close()
 	if err != nil {
-		return Entry{}, fmt.Errorf("decode session response: %w", err)
+		return Entry{}, &UploadProtocolError{Stage: "session_response", Kind: "json"}
 	}
 	if len(sessions.Sessions) != 1 {
-		return Entry{}, errors.New("expected one upload session")
+		return Entry{}, &UploadProtocolError{Stage: "session_response", Kind: "session_count"}
 	}
 	s := sessions.Sessions[0]
 	// Report only the field name, never private file paths, session IDs,
 	// JWT values or response bodies. This is safe for INFO-level VFS logs.
 	if s.ID != requestID {
-		return Entry{}, errors.New("upload session correlation mismatch: client ID")
+		return Entry{}, &UploadProtocolError{Stage: "session_response", Kind: "client_id"}
 	}
 	if s.Size != size {
-		return Entry{}, errors.New("upload session correlation mismatch: size")
+		return Entry{}, &UploadProtocolError{Stage: "session_response", Kind: "size"}
 	}
 	if s.FilePath != full {
 		// Safe structural diagnostics only: never log private path contents.
-		return Entry{}, fmt.Errorf("upload session correlation mismatch: filePath (sameParent=%t sameName=%t absolute=%t inSandbox=%t gotLen=%d expectedLen=%d)",
+		return Entry{}, fmt.Errorf("%w: filePath (sameParent=%t sameName=%t absolute=%t inSandbox=%t gotLen=%d expectedLen=%d)", &UploadProtocolError{Stage: "session_response", Kind: "file_path"},
 			path.Dir(s.FilePath) == parent, path.Base(s.FilePath) == path.Base(full),
 			strings.HasPrefix(s.FilePath, "/"), w.scope(s.FilePath), len(s.FilePath), len(full))
 	}
 	if !validUploadSessionID(s.SessionID) {
-		return Entry{}, errors.New("upload session correlation mismatch: sessionId")
+		return Entry{}, &UploadProtocolError{Stage: "session_response", Kind: "session_id"}
 	}
 	if s.FileID == "" {
-		return Entry{}, errors.New("upload session correlation mismatch: fileId")
+		return Entry{}, &UploadProtocolError{Stage: "session_response", Kind: "file_id"}
 	}
 	// Calculate exact multipart length without buffering the file, so net/http
 	// sends Content-Length rather than Transfer-Encoding: chunked.
@@ -539,11 +539,7 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		pipeW.Close()
 		return Entry{}, errors.New("cannot set multipart boundary")
 	}
-	type streamOutcome struct {
-		err    error
-		digest string
-	}
-	done := make(chan streamOutcome, 1)
+	done := make(chan error, 1)
 	go func() {
 		h := sha256.New()
 		header := make(textproto.MIMEHeader)
@@ -553,6 +549,16 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 		if e == nil {
 			_, e = io.CopyN(part, io.TeeReader(source, h), size)
 		}
+		// Persist proof of the complete source BEFORE sending the trailing
+		// multipart fields/boundary. Waiting for send to return loses this
+		// digest if the process dies while awaiting the provider receipt.
+		// This records source bytes only; it never confirms remote success
+		// or releases the pending pathname reservation.
+		if e == nil && w.journal != nil {
+			if digestErr := w.journal.setSourceChecksum(full, hex.EncodeToString(h.Sum(nil))); digestErr != nil {
+				e = errors.New("cannot persist upload source checksum")
+			}
+		}
 		if e == nil {
 			e = multi.WriteField("path", parent)
 		}
@@ -560,56 +566,39 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 			e = multi.Close()
 		}
 		pipeW.CloseWithError(e)
-		outcome := streamOutcome{err: e}
-		if e == nil {
-			outcome.digest = hex.EncodeToString(h.Sum(nil))
-		}
-		done <- outcome
+		done <- e
 	}()
 	response, err := w.send(ctx, w.c.uploadEndpoint, "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
 		pipeR.CloseWithError(err)
-		stream := <-done
-		// A fully consumed local source is useful for future read-only
-		// comparison even when the HTTP response was lost.
-		if stream.digest != "" && w.journal != nil {
-			if digestErr := w.journal.setSourceChecksum(full, stream.digest); digestErr != nil {
-				return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, errors.New("cannot persist upload source checksum"))
-			}
-		}
+		<-done
 		if ctx.Err() != nil {
-			return Entry{}, ctx.Err()
+			return Entry{}, errors.Join(safeUploadTransportError("multipart", err), ctx.Err())
 		}
 		// The underlying *url.Error includes the upload session URL.
 		// Avoid leaking its ID in logs or displaying the server URL.
-		return Entry{}, errors.New("multipart transport failure; server outcome not confirmed")
+		return Entry{}, safeUploadTransportError("multipart", err)
 	}
 	defer response.Body.Close()
-	stream := <-done
-	if stream.digest != "" && w.journal != nil {
-		if err := w.journal.setSourceChecksum(full, stream.digest); err != nil {
-			return Entry{}, errors.New("cannot persist upload source checksum")
-		}
-	}
-	if stream.err != nil {
-		return Entry{}, fmt.Errorf("upload file body: %w", stream.err)
+	if streamErr := <-done; streamErr != nil {
+		return Entry{}, &UploadProtocolError{Stage: "multipart_source", Kind: "read"}
 	}
 	if response.StatusCode != http.StatusOK {
 		return Entry{}, &APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}
 	}
 	var confirm UploadReceipt
 	if err := json.NewDecoder(io.LimitReader(response.Body, maxJSONBody+1)).Decode(&confirm); err != nil {
-		return Entry{}, fmt.Errorf("decode upload response: %w", err)
+		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "json"}
 	}
 	if confirm.Message == "" {
-		return Entry{}, errors.New("missing upload confirmation")
+		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "confirmation"}
 	}
 	obj, err := w.awaitObject(ctx, full, true)
 	if err != nil {
 		return Entry{}, err
 	}
 	if obj.IsFolder || obj.Bytes != size {
-		return Entry{}, errors.New("uploaded file metadata mismatch")
+		return Entry{}, &UploadProtocolError{Stage: "visibility", Kind: "metadata"}
 	}
 	journalRelease = true // confirmed receipt and expected cloud metadata
 	return obj, nil

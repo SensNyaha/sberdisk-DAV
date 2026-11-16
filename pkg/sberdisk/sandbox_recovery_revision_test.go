@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,9 @@ func TestSandboxRecoveryDetectsReplacementDuringReadback(t *testing.T) {
 		want        UploadVerificationStatus
 	}{
 		{name: "stable_metadata", after: "stable", want: UploadVerificationMatch},
+		{name: "legacy_full_metadata_path", after: "full", want: UploadVerificationMatch},
+		{name: "wrong_initial_parent", after: "wrong_initial_parent", want: UploadVerificationWrongMetadata},
+		{name: "parent_changed_during_read", after: "parent", want: UploadVerificationChangedDuringRead},
 		{name: "object_id_changed", after: "id", want: UploadVerificationChangedDuringRead},
 		{name: "revision_changed_same_id", after: "revision", want: UploadVerificationChangedDuringRead},
 		{name: "object_disappeared", after: "absent", want: UploadVerificationChangedDuringRead},
@@ -47,7 +51,14 @@ func TestSandboxRecoveryDetectsReplacementDuringReadback(t *testing.T) {
 					if downloaded.Load() && tc.after == "revision" {
 						revision = "revision-two"
 					}
-					fmt.Fprintf(w, `{"data":[{"id":%d,"name":"revision.bin","filePath":%q,"isFolder":false,"bytes":4,"lastChangeAt":%q}],"meta":{"current_page":1,"last_page":1,"total":1}}`, id, p, revision)
+					listedPath := path.Dir(p)
+					if tc.after == "full" {
+						listedPath = p
+					}
+					if tc.after == "wrong_initial_parent" || (downloaded.Load() && tc.after == "parent") {
+						listedPath = "/unrelated"
+					}
+					fmt.Fprintf(w, `{"data":[{"id":%d,"name":"revision.bin","filePath":%q,"isFolder":false,"bytes":4,"lastChangeAt":%q}],"meta":{"current_page":1,"last_page":1,"total":1}}`, id, listedPath, revision)
 				case "/download/file/77":
 					downloaded.Store(true)
 					fmt.Fprint(w, "DATA")
@@ -73,11 +84,15 @@ func TestSandboxRecoveryDetectsReplacementDuringReadback(t *testing.T) {
 			if err != nil || !pending {
 				t.Fatalf("read-only verification released marker: %v %v", pending, err)
 			}
-			if postCount.Load() != 0 || getCount.Load() != 2 {
+			wantGets := int32(2)
+			if tc.want == UploadVerificationWrongMetadata {
+				wantGets = 1
+			}
+			if postCount.Load() != 0 || getCount.Load() != wantGets {
 				t.Fatalf("expected exactly two listing GETs and zero POSTs: GET=%d POST=%d",
 					getCount.Load(), postCount.Load())
 			}
-			if strings.TrimSpace(result.DownloadedSHA256) == "" {
+			if tc.want != UploadVerificationWrongMetadata && strings.TrimSpace(result.DownloadedSHA256) == "" {
 				t.Fatal("download checksum missing from diagnostic result")
 			}
 		})

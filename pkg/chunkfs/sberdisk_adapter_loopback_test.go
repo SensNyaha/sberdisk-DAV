@@ -30,6 +30,7 @@ type localLoopbackCloud struct {
 	mu       sync.Mutex
 	data     map[string][]byte
 	ids      map[string]int64
+	dirs     map[string]int64
 	sessions map[string]struct {
 		path string
 		size int64
@@ -41,7 +42,7 @@ type localLoopbackCloud struct {
 }
 
 func newLocalLoopbackCloud() *localLoopbackCloud {
-	return &localLoopbackCloud{data: map[string][]byte{}, ids: map[string]int64{}, sessions: map[string]struct {
+	return &localLoopbackCloud{data: map[string][]byte{}, ids: map[string]int64{}, dirs: map[string]int64{}, sessions: map[string]struct {
 		path string
 		size int64
 	}{}}
@@ -70,7 +71,18 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/files":
 		parent := r.URL.Query().Get("parent")
+		if parent != "/" && !validAdapterSandbox(parent) {
+			if _, ok := s.dirs[parent]; !ok {
+				w.WriteHeader(422)
+				return
+			}
+		}
 		entries := []sdk.Entry{}
+		for p, id := range s.dirs {
+			if path.Dir(p) == parent {
+				entries = append(entries, sdk.Entry{ID: id, Name: path.Base(p), FilePath: parent, IsFolder: true})
+			}
+		}
 		for p, b := range s.data {
 			if path.Dir(p) == parent {
 				entries = append(entries, sdk.Entry{
@@ -81,6 +93,30 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": entries, "meta": map[string]any{
 			"current_page": 1, "last_page": 1, "total": len(entries),
 		}})
+	case r.Method == "POST" && r.URL.Path == "/files/create":
+		var b struct {
+			FileName, FilePath string
+			AutoRename         bool
+		}
+		if json.NewDecoder(r.Body).Decode(&b) != nil || b.AutoRename || path.Base(b.FileName) != b.FileName {
+			w.WriteHeader(400)
+			return
+		}
+		if !validAdapterSandbox(b.FilePath) {
+			if _, ok := s.dirs[b.FilePath]; !ok {
+				w.WriteHeader(422)
+				return
+			}
+		}
+		p := path.Join(b.FilePath, b.FileName)
+		if _, ok := s.dirs[p]; ok {
+			w.WriteHeader(409)
+			return
+		}
+		s.nextID++
+		s.dirs[p] = s.nextID
+		w.WriteHeader(201)
+		_, _ = w.Write([]byte(`{"operationId":"local-mkdir","payload":{"message":"ok"}}`))
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
 		id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/download/file/"), 10, 64)
 		if err != nil {
@@ -122,6 +158,10 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		it := body.Files[0]
+		if _, ok := s.dirs[path.Dir(it.FilePath)]; !ok {
+			w.WriteHeader(422)
+			return
+		}
 		if !strings.HasPrefix(it.FilePath, "/_go_sberdisk_rwtest_") || it.AutoRename || !it.CreatesFolders || it.Size < 0 {
 			w.WriteHeader(400)
 			return
@@ -218,6 +258,12 @@ func TestV94PinnedSDKLoopbackChunkFinalGC(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// Match the actual provider: a missing parent is HTTP 422, not an
+	// empty directory. The subsequent random-write/final/GC cycle must
+	// create its own immutable/final parents before any upload lookup.
+	if _, err := client.List(ctx, root+"/chunkfs/missing-parent", 1, 50); !sdk.IsStatus(err, 422) {
+		t.Fatalf("emulator failed to model the real missing-parent contract: %v", err)
+	}
 	state := t.TempDir()
 	v, err := Open(Options{Dir: state, BlockBytes: 4096, MaxStageBytes: 8192, Store: adapter})
 	if err != nil {

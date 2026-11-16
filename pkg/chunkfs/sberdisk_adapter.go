@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
@@ -17,11 +18,13 @@ import (
 // writer with its own persistent mutation-session journal.
 // Nothing is sent to the real provider unless its methods are invoked.
 type SberDiskAdapter struct {
-	client   *sdk.Client
-	writer   *sdk.SandboxWriter
-	sandbox  string
-	maxChunk int64
-	maxFinal int64
+	client    *sdk.Client
+	writer    *sdk.SandboxWriter
+	sandbox   string
+	maxChunk  int64
+	maxFinal  int64
+	parentsMu sync.Mutex
+	parents   map[string]struct{}
 }
 
 const DefaultLiveObjectMax int64 = 100_000_000
@@ -97,6 +100,38 @@ func (s *SberDiskAdapter) download(ctx context.Context, e sdk.Entry, offset int6
 	}
 	return resp.Body, nil
 }
+
+// The real provider returns 422 when listing children of a nonexistent
+// parent. createsFolders in a later upload session cannot repair that
+// earlier metadata lookup. Prepare scoped parents in ancestor order before
+// Upload, serializing directory setup across concurrent file volumes.
+func (s *SberDiskAdapter) ensureParents(ctx context.Context, full string) error {
+	s.parentsMu.Lock()
+	defer s.parentsMu.Unlock()
+	parent := path.Dir(full)
+	if parent == s.sandbox {
+		return nil
+	}
+	if !strings.HasPrefix(parent, s.sandbox+"/") || s.writer == nil {
+		return ErrInvalid
+	}
+	current := s.sandbox
+	for _, component := range strings.Split(strings.TrimPrefix(parent, s.sandbox+"/"), "/") {
+		current += "/" + component
+		if _, known := s.parents[current]; known {
+			continue
+		}
+		if err := s.writer.EnsureDirectory(ctx, current); err != nil {
+			return err
+		}
+		if s.parents == nil {
+			s.parents = make(map[string]struct{})
+		}
+		s.parents[current] = struct{}{}
+	}
+	return nil
+}
+
 func (s *SberDiskAdapter) PutOnce(ctx context.Context, key string, p []byte) error {
 	if s.writer == nil || !strings.HasPrefix(key, "chunkfs/") ||
 		len(p) == 0 || int64(len(p)) > s.maxChunk {
@@ -104,6 +139,9 @@ func (s *SberDiskAdapter) PutOnce(ctx context.Context, key string, p []byte) err
 	}
 	full, err := s.target(key)
 	if err != nil {
+		return err
+	}
+	if err := s.ensureParents(ctx, full); err != nil {
 		return err
 	}
 	// SandboxWriter.Upload itself enforces create-only, a durable upload
@@ -149,6 +187,9 @@ func (s *SberDiskAdapter) PutStreamOnce(ctx context.Context, key string, size in
 	}
 	full, err := s.target(key)
 	if err != nil {
+		return err
+	}
+	if err := s.ensureParents(ctx, full); err != nil {
 		return err
 	}
 	e, err := s.writer.Upload(ctx, full, "application/octet-stream", size, r)

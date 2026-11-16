@@ -169,8 +169,33 @@ func TestV106SpoolRemoteGETFailureBeforePOSTFailsClosed(t *testing.T) {
 }
 func TestV106DiskSpoolHardByteLimit(t *testing.T) {
 	src := io.NopCloser(bytes.NewReader([]byte("no upload")))
-	_, _, err := spoolFinalBody(context.Background(), src, t.TempDir(), FinalDiskSpoolMaxBytes+1, digest([]byte("x")))
+	_, _, err := SpoolFinalBody(context.Background(), src, t.TempDir(), FinalDiskSpoolMaxBytes+1, digest([]byte("x")))
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("spool >32 MiB admitted: %v", err)
+	}
+}
+
+type oversizedSpoolSource struct {
+	read   int
+	closed bool
+}
+
+func (s *oversizedSpoolSource) Read(p []byte) (int, error) {
+	clear(p)
+	s.read += len(p)
+	return len(p), nil // An unbounded faulty provider stream must terminate.
+}
+func (s *oversizedSpoolSource) Close() error { s.closed = true; return nil }
+
+func TestV111SpoolOversizedSourceHasHardReadAndDiskBound(t *testing.T) {
+	src := &oversizedSpoolSource{}
+	dir := t.TempDir()
+	_, _, err := SpoolFinalBody(context.Background(), src, dir, 4096, digest(make([]byte, 4096)))
+	if !errors.Is(err, ErrCorrupt) || src.read != 4097 || !src.closed {
+		t.Fatalf("unbounded source: reads=%d closed=%v err=%v", src.read, src.closed, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("failed spool leaked scratch: %v %v", entries, err)
 	}
 }

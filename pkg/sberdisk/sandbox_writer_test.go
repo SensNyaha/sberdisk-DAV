@@ -322,6 +322,10 @@ func TestSandboxWriterRejectsServerAutoRenameWithoutTransferringBytes(t *testing
 	if err == nil || !strings.Contains(err.Error(), "sameName=false") {
 		t.Fatalf("server-side rename must fail closed: %v", err)
 	}
+	var protocol *UploadProtocolError
+	if !errors.As(err, &protocol) || protocol.Stage != "session_response" || protocol.Kind != "file_path" {
+		t.Fatalf("missing safe response invariant: %v", err)
+	}
 	if chunks.Load() != 0 {
 		t.Fatal("multipart upload was sent despite filePath mismatch")
 	}

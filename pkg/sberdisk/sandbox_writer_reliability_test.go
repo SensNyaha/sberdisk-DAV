@@ -533,6 +533,10 @@ func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
 		strings.Contains(err.Error(), "fixture-no-secret") {
 		t.Fatal("session identifier or authentication cookie leaked to error")
 	}
+	var diagnostic *UploadTransportError
+	if !errors.As(err, &diagnostic) || diagnostic.Stage != "multipart" {
+		t.Fatalf("multipart failure lost its safe stage: %v", err)
+	}
 	_, err = writer.Upload(context.Background(), file, "application/octet-stream", 8, forbiddenInputReader{})
 	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) ||
 		sessions.Load() != 1 || files.Load() != 1 {

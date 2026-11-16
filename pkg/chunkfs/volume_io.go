@@ -211,7 +211,7 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
 	if err = v.store.PutOnce(commitCtx, key, block); err != nil {
-		return fmt.Errorf("%w: immutable put uncertain: %v", ErrPending, err)
+		return fmt.Errorf("%w: immutable put uncertain: %w", ErrPending, err)
 	}
 	return v.verifyAndCommit(commitCtx)
 }
@@ -222,7 +222,7 @@ func (v *Volume) verifyAndCommit(ctx context.Context) error {
 	}
 	data, err := v.store.Get(ctx, pending.Key)
 	if err != nil {
-		return fmt.Errorf("%w: remote verification unavailable: %v", ErrPending, err)
+		return fmt.Errorf("%w: remote verification unavailable: %w", ErrPending, err)
 	}
 	if int64(len(data)) != v.m.BlockBytes || digest(data) != pending.SHA256 {
 		return fmt.Errorf("%w: remote content mismatch", ErrPending)
@@ -251,7 +251,7 @@ func (v *Volume) verifyAndCommit(ctx context.Context) error {
 	}
 	m.Records = retained
 	if err = v.save(m); err != nil {
-		return fmt.Errorf("%w: metadata commit uncertain: %v", ErrPending, err)
+		return fmt.Errorf("%w: metadata commit uncertain: %w", ErrPending, err)
 	}
 	// An interruption here can leave redundant local records. They are
 	// unreferenced and safe to clean later; no original remote is deleted.

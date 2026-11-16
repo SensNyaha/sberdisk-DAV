@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 )
 
 // UploadVerificationStatus is a READ-ONLY observation. No status allows
@@ -70,7 +71,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 		return UploadVerification{}, err
 	}
 	if obj.IsFolder || obj.ID <= 0 || obj.Bytes != record.ExpectedSize ||
-		(obj.FilePath != "" && obj.FilePath != full) {
+		!recoveryEntryMatchesPath(obj, full) {
 		result.Status = UploadVerificationWrongMetadata
 		return result, nil
 	}
@@ -108,7 +109,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 		return UploadVerification{}, err
 	}
 	if fresh.IsFolder || fresh.ID != obj.ID || fresh.Bytes != obj.Bytes ||
-		(fresh.FilePath != "" && fresh.FilePath != full) ||
+		!recoveryEntryMatchesPath(fresh, full) ||
 		(obj.ChangedAt != "" && fresh.ChangedAt != obj.ChangedAt) ||
 		(obj.CreatedAt != "" && fresh.CreatedAt != obj.CreatedAt) {
 		result.Status = UploadVerificationChangedDuringRead
@@ -133,8 +134,18 @@ func (w *SandboxWriter) downloadForReadback(ctx context.Context, full string, ob
 		return DownloadResponse{}, getErr
 	}
 	if fresh.ID != obj.ID || fresh.IsFolder || fresh.Bytes != obj.Bytes || fresh.DownloadURL == "" ||
-		(fresh.FilePath != "" && fresh.FilePath != full) {
+		!recoveryEntryMatchesPath(fresh, full) {
 		return DownloadResponse{}, errors.New("cloud object changed while verifying")
 	}
 	return w.c.DownloadURL(ctx, fresh.DownloadURL, 0)
+}
+
+// Find selects the exact basename from the requested parent listing.
+// Actual /files entries report filePath as that PARENT, unlike upload
+// session responses, which contain the full destination. Retain support
+// for empty/full metadata used by older responses and offline fixtures,
+// but never accept an unrelated parent or a different basename.
+func recoveryEntryMatchesPath(e Entry, full string) bool {
+	return e.Name == path.Base(full) &&
+		(e.FilePath == "" || e.FilePath == full || e.FilePath == path.Dir(full))
 }

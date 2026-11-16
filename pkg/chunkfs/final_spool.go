@@ -15,10 +15,13 @@ import (
 // Larger files keep the constant-memory streaming prefetch path.
 const FinalDiskSpoolMaxBytes int64 = 32 << 20
 
-// spoolFinalBody validates an independent cloud-backed snapshot on local
+// SpoolFinalBody validates an independent cloud-backed snapshot on local
 // disk without retaining the entire file in memory. The scratch inode is
 // unlinked immediately on Linux and is always cleaned at normal exit.
-func spoolFinalBody(ctx context.Context, src io.ReadCloser, dir string, size int64, expectedSHA string) (*os.File, func(), error) {
+// It takes ownership of src, including on failure. The caller must invoke
+// cleanup after success. Callers admit scratch space before invoking it;
+// this helper reads/writes at most size+1 bytes to detect an oversized source.
+func SpoolFinalBody(ctx context.Context, src io.ReadCloser, dir string, size int64, expectedSHA string) (*os.File, func(), error) {
 	if src == nil || ctx == nil || dir == "" || size < 0 || size > FinalDiskSpoolMaxBytes ||
 		!validDigest(expectedSHA) {
 		if src != nil {
@@ -43,7 +46,7 @@ func spoolFinalBody(ctx context.Context, src io.ReadCloser, dir string, size int
 		return nil, nil, err
 	}
 	h := sha256.New()
-	n, err := io.CopyBuffer(io.MultiWriter(f, h), &contextReader{ctx: ctx, reader: src}, make([]byte, 256<<10))
+	n, err := io.CopyBuffer(io.MultiWriter(f, h), io.LimitReader(&contextReader{ctx: ctx, reader: src}, size+1), make([]byte, 256<<10))
 	if err != nil {
 		clean()
 		return nil, nil, err
