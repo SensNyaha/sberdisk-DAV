@@ -1,0 +1,230 @@
+# Torrent Storage: подробные задачи
+
+[Общий backlog и правила доказательств](../TODO.md). Цель — существующий
+Transmission, затем отдельная совместимость qBittorrent. Собственный
+торрент-клиент не разрабатывается; исторические peer-wire эксперименты
+в chunkmerge не являются целевой реализацией.
+
+## P0-01
+
+**Полный жизненный цикл. Приоритет P0; статус TODO.**
+
+- Результат: single/multifile торрент автоматически проходит Transmission →
+  ChunkFS → immutable blocks → completed verification → final publication →
+  independent readback → GC → cold remount, без ручных size/SHA на каждый файл.
+- Реализовано: [FUSE](../integrations/chunkfuse/tree_fuse.go),
+  [namespace](../integrations/chunkfuse/namespace.go),
+  [final/GC](../pkg/chunkfs/finalize.go),
+  [SDK adapter](../pkg/chunkfs/sberdisk_adapter.go).
+  `IMPLEMENTED/OFFLINE_TESTED/LIVE_TESTED` — частично;
+  `PRODUCTION_ACCEPTED` — нет.
+- Доказательства: [v112](RW_V112_REAL_FUSE_AND_TRANSMISSION.md),
+  [v116](RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md),
+  [v121](RW_V121_BATCH_PUBLICATION.md),
+  [offline full chain](../integrations/chunkfuse/backend_transmission_sdk_integration_test.go).
+  Исторический v97 вручную вызывает final/GC; это не automatic live pipeline.
+- Осталось / действия: соединить P0-02 с существующим finalizer/GC; сохранить
+  логические пути multi-file в ordinary layout; спрятать служебное пространство
+  из пользовательской директории; доказать чтение final после pruning.
+  Сейчас `final/<volume-id>/<basename>` не равно целевой структуре торрента.
+- DoD: оба layout проходят полный цикл автоматически и повторно после
+  restart; final bytes независимы; повторный completion не создаёт копий;
+  только finals видны пользователю; manifests/receipts/ledger сохранены.
+- Тесты: unit path mapping/idempotence; kernel FUSE + stock Transmission;
+  fault между каждым durable stage; live single и multi, затем cold remount
+  и GET-only inventory. Новый destructive gate отдельно согласовать.
+- Зависимости: P0-02/03/04/05, P1-01; P1-04 для production endurance.
+- Риски: публикация нескольких файлов не атомарна; callback/100% клиента
+  сами по себе не доказывают содержимое; разрыв журнала нельзя скрывать.
+
+## P0-02
+
+**Автоматическая финализация. Приоритет P0; статус TODO.**
+
+- Результат: completion hook лишь ставит bounded durable задание; независимая
+  проверка исходного `.torrent` и текущих данных автоматически получает
+  size/SHA-256, запускает существующий finalizer и фиксирует результат.
+- Код: [batch CLI](../integrations/chunkfuse/finalize_batch.go),
+  [manual action](../integrations/chunkfuse/finalize_cli.go),
+  [Volume.Finalize](../pkg/chunkfs/finalize.go),
+  [single parser](../pkg/chunkmerge/torrent_v1.go),
+  [multi parser](../pkg/chunkmerge/torrent_v1_multi.go),
+  [tree IO](../integrations/chunkfuse/namespace_io.go).
+- Уже есть: clean-source preflight всего batch, ≤2 finalizers, общий RAM/GET
+  budget, durable final intent, read-only RecoverFinal, запрет повторного POST.
+  `IMPLEMENTED` — ручной путь; `OFFLINE_TESTED/LIVE_TESTED` —
+  [v121](RW_V121_BATCH_PUBLICATION.md),
+  [batch regression](../integrations/chunkfuse/finalize_batch_test.go).
+  Автоматическая очередь отсутствует; `PRODUCTION_ACCEPTED` — нет.
+- Действия: зарегистрировать immutable metainfo/infohash до получения события;
+  принять проверенный Transmission hook; сохранять queue intent до ACK;
+  самостоятельно проверить все torrent pieces (включая пересечение файлов),
+  затем SHA-256 каждого файла ограниченным буфером. Владелец namespace должен
+  сериализовать seal с Write/Truncate/Rename/Unlink; не открывать второй writer
+  поверх `.tree-lock`. Открытый FD должен читать, но не менять sealed data.
+  Обрабатывать повторные события, restart, backoff до первого POST и quarantine
+  после неизвестного POST. Сохранять worker state и ограничить queue/parallelism.
+- DoD: пользователь не вводит hashes/sizes; premature/spoofed/duplicate events
+  не публикуют повреждённые данные; single/multi проходят callback → verified
+  finals на том же живом mount; открытые FD безопасны; restart не повторяет POST.
+- Тесты: unit metainfo/paths/piece verification/dedup/limits/cancellation;
+  race seal против writers/rename; durable queue fault at persist/dispatch/
+  commit; offline stock Transmission hook; малый live недеструктивный тест
+  с independent fixture. Сохранить sources до отдельного GC-согласия.
+- Зависимости: существующие parsers/FinalRAMBudget/Finalize; P0-05 limits.
+  Не ждать GC, больших live-нагрузок или VPS, чтобы реализовать этот этап.
+- Риски: SHA-1 v1 — проверка протокола, не криптографическая доверенность
+  metainfo; не брать ожидаемый hash из непроверенного облачного объекта.
+  v2/hybrid, renaming в клиенте, incomplete-dir и selected-files требуют
+  явной поддержки либо отказа, а не ложного completion.
+
+## P0-03
+
+**Owned GC, selective purge и квота. Приоритет P0; статус BLOCKED (live gate).**
+
+- Результат: удаляются только точные временные объекты без активных ссылок,
+  после свежего независимого подтверждения final; dry-run и durable audit;
+  адресный purge освобождает измеренную квоту либо остаётся BLOCKED.
+- Реализовано: [GC/RecoverGC](../pkg/chunkfs/finalize.go),
+  [owned receipt](../pkg/sberdisk/sandbox_trash_receipt.go),
+  [purge](../pkg/sberdisk/trash_purge.go),
+  [adapter](../pkg/chunkfs/sberdisk_adapter.go).
+  `IMPLEMENTED/OFFLINE_TESTED` — основные примитивы;
+  `LIVE_TESTED` — только отдельный soft-delete;
+  `PRODUCTION_ACCEPTED` — нет.
+- Evidence: [v104 audit](RW_V104_REAL_PROVIDER_WRITE_AND_TRASH_AUDIT.md),
+  [finalize tests](../pkg/chunkfs/finalize_test.go),
+  [SDK purge tests](../pkg/sberdisk/sandbox_trash_receipt_test.go),
+  [HTTPS final/GC](../integrations/chunkfuse/backend_network_budget_sdk_integration_test.go).
+  v104: Trash +1 МиБ, used unchanged. У старых v104 объектов нет нового
+  pre-delete ownership receipt: не считать их пригодными для autopurge.
+- Действия: immutable dry-run plan exact ID/size/path-digest/dependencies;
+  повторная проверка final и ссылок; интеграция queue/GC state; каждое
+  удаление с intent → отсутствие → commit. Для purge создать новый маленький
+  owned fixture с receipt **до** soft-delete; подтвердить совпадение original
+  и trash ID, ограниченный `/trash/files/delete`, затем quota/trash probes.
+- DoD: чужие/активные/непроверенные объекты никогда не удаляются; неизвестный
+  ответ не повторяется; restart завершает local commit по GET proof;
+  final-only cold read совпадает; measured quota/trash и точный scope в отчёте.
+- Тесты: unit ref-count/ownership/stale-plan/dry-run/no POST; fault applied
+  delete + lost response, corrupted receipt и missing final; integration
+  GC с открытыми final readers; только отдельно разрешённый bounded live
+  soft-delete/purge. Account-wide `/trash/delete` запрещён без исключений.
+- Зависимости: P0-02 seal; P1-01 reconciliation. Live gate: новое явное
+  согласие на конкретный destructive plan и подтверждённый selective contract.
+  Независимые offline dry-run/ref checks доступны без этого согласия.
+- Риски: flattened trash path и basename недостаточны; soft-delete не
+  освобождает квоту; расход sources+final+trash входит в quota preflight.
+
+## P0-04
+
+**Файлы существенно >100 МБ. Приоритет P0; статус TODO.**
+
+- Результат: streaming финализация 100 МБ → 256/512 МБ → 1 ГБ → несколько
+  ГБ и большие multi-file без RAM/SSD полного размера, с budget/quota audit.
+- Код: [live cap](../integrations/chunkfuse/backend_live.go),
+  [adapter cap](../pkg/chunkfs/sberdisk_adapter.go),
+  [ledger](../pkg/chunkfs/transfer_budget.go),
+  [parallel final](../pkg/chunkfs/parallel_source.go),
+  [spool](../pkg/chunkfs/final_spool.go), [SDK upload](../pkg/sberdisk/sandbox_writer.go).
+- Уже есть: SDK не ограничен 100 МБ; ChunkFS adapter/CLI всё ещё ограничены
+  100 000 000 байт, transfer ledger — 1 000 000 000. Это test policy, не
+  доказанный предел SberDisk. >32 МиБ используют bounded prefetch, не whole RAM.
+  `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
+  [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);
+  `PRODUCTION_ACCEPTED` — нет.
+- Действия: разнести policy и provider capability; рассчитать upload+source
+  prepass+readback+resume worst-case traffic; int64/overflow/metadata count
+  audit; configurable opt-in tiers без изменения старого ledger/cap; сперва
+  offline большие streams и failures, затем отдельное разрешение каждого tier.
+- DoD: каждый tier имеет exact bytes/hash, RSS/cgroup/SSD/traffic/quota,
+  interruption/restart evidence; multi-file не требует локального места
+  полного торрента; неподтверждённый provider session resume не выдуман.
+- Тесты: unit overflow/ceilings/huge logical sparse; integration 128/512 МБ
+  и GiB streamed mock без huge buffers; fault slow GET/multipart/session;
+  staged live только после согласия. Историческая остановленная ~447 МиБ
+  передача не PASS и не доказательство серверного лимита.
+- Зависимости: P0-05/P1-01; enlarged live gate BLOCKED до отдельного согласия.
+- Риски: streaming session может быть одноразовой; после неизвестного POST
+  большой файл остаётся quarantined, а не перезапускается за счёт quota.
+
+## P0-05
+
+**Глобальные ресурсы. Приоритет P0; статус TODO.**
+
+- Результат: 2 vCPU / 2 ГиБ / около 40 ГБ SSD / 1 ТБ cloud; bounded RAM,
+  dirty stage/cache/spool/journals, shared upload/GET/pacing и backpressure.
+- Код: [namespace IO](../integrations/chunkfuse/namespace_io.go),
+  [RAM](../pkg/chunkfs/final_ram_budget.go), [SSD](../pkg/chunkfs/spool_budget.go),
+  [network](../pkg/chunkfs/network_budget.go), [ledger](../pkg/chunkfs/transfer_budget.go).
+- Уже есть: общий stage, 2-ГиБ free reserve live, bounded cache/spool,
+  shared admission, ≤2 batch jobs. `IMPLEMENTED/OFFLINE_TESTED` — частично;
+  `LIVE_TESTED` — [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md),
+  [v121](RW_V121_BATCH_PUBLICATION.md) под cgroup; `PRODUCTION_ACCEPTED` — нет.
+  [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go)
+  offline, не доказательство fairness/гигабайтного live.
+- Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
+  число file volumes и освобождение журналов; bounded waiter queues и
+  справедливость между торрентами; reproducible disk-full тесты в отдельной
+  ограниченной FS. Не заполнять пользовательский SSD для такого теста.
+- DoD: длительная смешанная нагрузка при cap SSD существенно меньше общего
+  размера, zero OOM, bounded disk/RSS, progress каждого торрента; ENOSPC
+  замедляет/возвращает безопасную ошибку без потери ACK writes; ledger не reset.
+- Тесты: unit budget/overflow/release/cancel/fairness; race resource pressure;
+  kernel multi-file integration; fault ENOSPC/quota/slow remote; metered
+  live small concurrency, затем согласованные tiers P0-04 и soak P1-04.
+- Зависимости: нет для аудита/инструментов; совместно P0-02 и P0-04 для DoD.
+- Риски: application admitted bytes ≠ WAN traffic; reservation ≠ RSS;
+  измерение одного small fixture не гарантирует произвольную нагрузку.
+
+## P1-01
+
+**Crash recovery. Приоритет P1; статус TODO.**
+
+- Результат: durable known/uncertain state переживает crash клиента/FUSE/
+  VPS и сети, не повторяет потенциально выполненный POST и не теряет ACK bytes.
+- Код: [records/recovery](../pkg/chunkfs/volume_io.go),
+  [final/GC recovery](../pkg/chunkfs/finalize.go),
+  [SDK recovery](../pkg/sberdisk/sandbox_upload_recovery.go),
+  [pending namespace](../integrations/chunkfuse/namespace_pending_recovery_test.go).
+- Уже: `IMPLEMENTED/OFFLINE_TESTED/LIVE_TESTED` частично;
+  [v113](RW_V113_REAL_DIRTY_SIGKILL_RECOVERY.md) dirty quiescent kill,
+  [v115](RW_V115_REAL_RECEIPT_CRASH_RECOVERY.md) successful receipt loss,
+  [v116](RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md) client-only kill.
+  Не объявлять эти закрытые подслучаи отсутствующими. `PRODUCTION_ACCEPTED` нет.
+- Действия: matrix multipart mid-body/session creation/finalization lost
+  responses, active-write FUSE kill и simultaneous kill; stage publish→GC
+  crash; disk reboot emulation; missing/corrupt journal. Реализовать explicit
+  reconciliation только при independent proof, retained quarantine иначе.
+- DoD: на каждой границе новый процесс открывает тот же ledger/journal;
+  ACK bytes восстановлены либо точный недоказанный state блокирует запись;
+  нет duplicate POST/data loss. Missing source нельзя объявить recovered.
+- Тесты: fault unit/integration 401/403/409/429/5xx, cancellation/network
+  loss, corrupted manifest/records; actual owned process SIGKILL; bounded
+  live матрица с independent sources и exact signal wait status.
+- Зависимости: P0-02 durable queue/ownership; P1-02 для replacement части.
+- Риски: успешный GET не доказывает истечение всех upload sessions;
+  timeout наблюдения процесса не повод его перезапускать.
+
+## P1-04
+
+**Endurance/несколько торрентов. Приоритет P1; статус TODO.**
+
+- Результат: одновременно несколько stock clients, files, final jobs и GC
+  с bounded ресурсами, перезапуском и медленным/недоступным provider.
+- Код: [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go),
+  [batch](../integrations/chunkfuse/finalize_batch.go), [network](../pkg/chunkfs/network_budget.go).
+- Уже: `IMPLEMENTED/OFFLINE_TESTED` — two private torrents через kernel;
+  `LIVE_TESTED` — только two finals [v121](RW_V121_BATCH_PUBLICATION.md);
+  `PRODUCTION_ACCEPTED` нет. qBittorrent отдельно не принят.
+- Действия: bounded-duration workload/stop rules, quota/traffic forecast,
+  RSS/SSD/queue metrics, stable fixture IDs и error budgets; run short
+  offline stress → approved metered live soak → restart under load.
+- DoD: нет голодания, повреждения/роста RAM/журнала без bound, корректные
+  hashes после cold restart и GC; все процессы терминальны после shutdown.
+- Тесты: unit scheduling/cancel; mixed integration with paused/slow provider;
+  fault auth/network/GC interruption; live несколько торрентов; qBittorrent
+  отдельный compatibility run без обещания по одному Transmission PASS.
+- Зависимости: P0-01..05, P1-01, P1-03; отдельное согласование больших
+  трафика/удалений. Никакого бесконтрольного недельного цикла.
+- Риски: tiny repeated files не заменяют large-file sustained workload.

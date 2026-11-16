@@ -6,6 +6,10 @@
 **динамический Go-плагин rclone** (Linux `.so`, `-buildmode=plugin`),
 а не отдельное файловое приложение.
 
+Текущие задачи и критерии v1.0: [общий backlog](TODO.md),
+[Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
+[авторизация и выпуск](docs/TODO_RELEASE.md).
+
 Актуальный этап: **v124, 16.11.2026**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

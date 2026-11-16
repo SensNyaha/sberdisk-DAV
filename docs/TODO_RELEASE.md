@@ -1,0 +1,142 @@
+# Общая интеграция и release backlog
+
+[Общий backlog / gates A и B](../TODO.md).
+
+## P1-02
+
+**Retained-backup replacement. Приоритет P1; статус TODO.**
+
+- Результат: проверенная неатомарная замена с explicit recovery каждой
+  стадии, защитой конфликтов и безопасным учётом backups.
+- Код: [SDK](../pkg/sberdisk/sandbox_replace.go),
+  [rclone](../integrations/rclone/backendrw/backendrw.go),
+  [CLI harness](../scripts/test_v124_real_rclone_update.sh).
+- Уже `IMPLEMENTED/OFFLINE_TESTED/LIVE_TESTED` частично:
+  [v123](RW_V123_CLIENT_MANAGED_REPLACEMENT.md),
+  [v124](RW_V124_RCLONE_UPDATE.md), [v125](RW_V125_FUSE_UPDATE.md).
+  Applied-then-503 mocks сохраняют markers; initial harness failures
+  сохранены, same-fixture RO verification прошла без replay.
+  v124 stdout/stderr исправлен; v125 live FUSE Update доказан штатно.
+  Не требовать заново «добавить Update». `PRODUCTION_ACCEPTED` нет.
+- Действия: durable dispatch intent до каждого rename и process guard;
+  explicit inspect/resume с expected transaction; GET proof ID/size/hash
+  и layout; неизвестный rename не повторять. Исследовать server rename/move
+  гарантии только по primary/real evidence; документировать gap отсутствия
+  имени. Backup lifecycle/dry-run отдельно от удаления, stale generations
+  и independent-client races должны блокировать изменение.
+- DoD: crash на всех стадиях либо безопасно продолжен, либо блокирован с
+  воспроизводимым recovery; оригинал/новая версия сохранены; uncertain VFS
+  retry не удаляет старое; same/wider-process conflicts проверены.
+- Тесты: unit phase/legacy/corrupt/stale/locking; fault каждой dispatch/
+  commit границы; kernel VFS uncertainty; live controlled mid-rename
+  helper kill и independent readback. Не rerun old writes ради green.
+- Зависимости: P0 приоритетнее; P1-01 общие crash guards. Черновик нового
+  recovery отложен локально до аудита/P0, не считать implemented production.
+- Риски: provider CAS/atomic overwrite не подтверждены; local lock не
+  защищает от независимого веб-клиента; backups видны и расходуют квоту.
+
+## P1-03
+
+**Auth/JWT/services/NAT. Приоритет P1; статус TODO.**
+
+- Результат: штатный bootstrap, bounded renewal, action_required при MFA/
+  expired SSO; same-mount credential swap; restartable services и настоящий
+  outbound-only VPS → private-overlay → trusted-PC mTLS.
+- Код: [auth](../internal/auth), [browser CLI](../cmd/sberdisk/browser.go),
+  [watch](../cmd/sberdisk/watch.go), [units](../deploy/systemd).
+- Уже: `IMPLEMENTED/OFFLINE_TESTED` основные механизмы;
+  `LIVE_TESTED` — [v117](RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md),
+  [v119](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md),
+  [v120](RW_V120_SERVER_AUTHORITY_RENEWAL.md) с существующим Windows SSO,
+  Docker gateway и реальным 401 synthetic token. `PRODUCTION_ACCEPTED` нет.
+- Действия: чистый профиль с attended bootstrap; настоящие MFA/account
+  confirmation и expired SSO fallback; non-Windows browser; installation/
+  restart/cooldown/notify tests; overlay topology с disconnect/reconnect
+  и ACL/revocation. Не выдавать localhost gateway за dual-NAT test.
+- DoD: fresh login и documented user action, reauth не петляет; сеть/403/
+  429/5xx не запускают лишний browser; mount читает после rotation; service
+  reboot и реальная outbound-only связь доказаны без SSO на VPS.
+- Тесты: auth/DOM/mTLS unit/race, service integration, injected transport/
+  wrong TLS identity, live renewed JWT/revoked/expired cases и NAT; долгий
+  expiry soak. Не запрашивать OTP/SSO cookie в чате.
+- Зависимости: P1-05 packaging; пользователь нужен для fresh attended login,
+  реального VPS/overlay доступа и штатной MFA, когда наступит этот этап.
+- Риски: внешний provider требует reauth; автоматика не гарантирует
+  вечный login. MFA/CAPTCHA/TLS/Chromium sandbox bypass запрещены.
+
+## P1-05
+
+**Полноценный воспроизводимый релиз. Приоритет P1; статус TODO.**
+
+- Результат: проверенные linux/amd64 CLI и парные host/plugin, текущие
+  source/CI/docs/units, installation/update/recovery и чистый release ZIP.
+- Код: [go.mod](../go.mod), [rclone module](../integrations/rclone/go.mod),
+  [CI](../.github/workflows/ci.yml), [integration docs](../integrations/rclone/README.md),
+  [systemd](../deploy/systemd), [SECURITY](../SECURITY.md).
+- Уже `IMPLEMENTED/OFFLINE_TESTED` — build/test/race/vet и ABI pairing
+  в отчётах; `LIVE_TESTED` — отдельные binaries, без deployment;
+  `PRODUCTION_ACCEPTED` нет. CI использует floating 1.26.x, а требуемый
+  paired toolchain — 1.26.10: сделать версию воспроизводимой, не менять
+  dependency без отдельной совместимости. Chunkfuse CI job требует аудита.
+- Действия: module-path impact analysis (example.com пока placeholder);
+  выбрать реальный URL после известного ownership, не массовый rename
+  на выдуманный домен; exact toolchain/build flags/dependencies/ABI manifests;
+  CI для всех modules и actual FUSE gates с skip detection; config failures,
+  test rootless/least privilege; installation/update rollback. ZIP allowlist,
+  secret/private-state scan и licensing/TOS review.
+- DoD: fresh checkout воспроизводит artifacts; missing plugin/ABI mismatch
+  fail closed; go test/race/vet/gofmt во всех modules, RO регрессия; CI run
+  и source archive audited; A и B приняты, recovery instructions выполнены.
+- Тесты: unit config; integration install/upgrade/rollback; fault corrupt
+  config/plugin/credentials; live authorized deployment только после Docker
+  gates, без самовольного VPS доступа; secret negative fixtures.
+- Зависимости: все P0, P1-01..04, P2 docs/metrics; URL/account topology от
+  пользователя при необходимости. Не менять module path сейчас без анализа.
+- Риски: Go plugin ABI version-sensitive; CI green/ZIP сам по себе не v1.
+
+## P2-01
+
+**Наблюдаемость. Приоритет P2; статус TODO.**
+
+- Результат: active/sealed/finalizing/verified/GC/quarantine состояния,
+  source counts, RAM/SSD budgets и measured usage, queue progress, auth/
+  last success/error counts; безопасный operator status.
+- Код: [provider diagnostics](../integrations/chunkfuse/provider_diagnostics.go),
+  [quarantine](../pkg/sberdisk/sandbox_quarantine_health.go),
+  [network](../pkg/chunkfs/network_budget.go), [auth watch](../cmd/sberdisk/watch.go).
+- Уже `IMPLEMENTED/OFFLINE_TESTED` — whitelisted errors/counters;
+  `LIVE_TESTED` — отдельные показатели [v121](RW_V121_BATCH_PUBLICATION.md)
+  и [v125](RW_V125_FUSE_UPDATE.md); `PRODUCTION_ACCEPTED` нет.
+- Действия: snapshot API и CLI, bounded labels, pipeline/GC queue states,
+  resource admission vs actual usage, operator alerts без private paths;
+  корреляция безопасным transaction/path digest, не signed URL.
+- DoD: pending reason и безопасное следующее действие видимы; unhealthy
+  state не выглядит ready; JWT/cookie/phone/email/OIDC/private URL никогда
+  не попадают в logs/metrics; status чтение не запускает mutation/renewal.
+- Тесты: unit hostile secret strings/redaction, race snapshots; integration
+  queue transitions/pressure; fault stale/corrupt journal; live aggregate
+  status на bounded pipeline. Зависимости P0-02/03, P1-03.
+- Риски: unlimited path labels утекут данными/памятью; counters ≠ wire bytes.
+
+## P2-02
+
+**Руководство пользователя. Приоритет P2; статус TODO.**
+
+- Результат: Ubuntu 24.04 → install → auth → mount → Transmission destination
+  → automatic final/GC/quota → network failure → VPS reboot → pending diagnosis.
+- Код/основа: [README](../README.md), [architecture](ARCHITECTURE.md),
+  [units](../deploy/systemd), [security](../SECURITY.md), [release status](RELEASE_STATUS.md).
+- Уже `IMPLEMENTED` — частичные инструкции/примеры; `OFFLINE_TESTED` —
+  отдельные templates; `LIVE_TESTED` — пользовательский full install нет;
+  `PRODUCTION_ACCEPTED` нет.
+- Действия: короткий happy path с точными artifacts/options и recovery
+  runbook; qBittorrent отдельный status; согласованный private auth topology;
+  показать ограничения quotas/trash и experimental status; исторические
+  отрицания пометить датами/ссылкой на текущий backlog, не переписывать PASS.
+- DoD: fresh Ubuntu operator выполняет весь сценарий без reverse engineering
+  docs и ручных SHA/size; после аварии state не сбрасывает; ясно, какой
+  endpoint/operation запрещён или требует нового согласия.
+- Тесты: docs links/commands/config consistency; scripted install on clean
+  offline fixture; fault runbook rehearsal; authorized live user acceptance.
+- Зависимости P0-01..05/P1-01/03/05; риски: документировать ещё не принятое
+  как обычный production flow недопустимо.

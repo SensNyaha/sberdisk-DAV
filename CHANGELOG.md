@@ -1778,3 +1778,9 @@
 - Added opt-in real native FUSE truncate/writeback/cold-RO test with authenticated loopback VFS statistics. The writer queue drained and SDK replacement completed; fresh cache-off RO mount verified both independent versions and EROFS.
 - Initial harness exited 1 on an invalid assumption that kernel mount IDs cannot be reused. Preserved that attempt and corrected lifetime proof; a GET-only verifier completed the same RO mount in 18.09s without replaying writes. Original writer was reaped, RO process terminal before runtime stop.
 - Stored 131,083-byte old backup and 98,333-byte new target; measured quota delta 229,416 bytes, no deletion. Runtime peak 72,921,088 bytes under 2 CPU/2 GiB, no OOM. Tmpfs JWT/RC credentials discarded. Production/failure recovery remains incomplete; see docs/RW_V125_FUSE_UPDATE.md.
+
+## 2026-11-16 — v1.0 Torrent Storage backlog audit
+
+- Added TODO.md and detailed torrent/release backlogs with the requested stable IDs: five P0, five P1 and two P2 tasks. Implementation, offline/live evidence and production acceptance are recorded separately; no full lifecycle task is declared complete from a historical subtest.
+- Confirmed the existing SDK/ChunkFS/Transmission/finalizer/budgets/GC/auth foundations. The next independent P0 is automatic completion verification and finalization, using stock clients and the existing finalizer. Native FUSE Update already has bounded healthy-path evidence in v125.
+- Recorded actual soft-delete quota behavior, unaccepted selective permanent purge, the still-active ChunkFS/ledger test caps, and separate approval gates for destructive and expanded live tests. Historical reports remain evidence of their exact scope, not current blanket readiness claims.
