@@ -1,5 +1,18 @@
 # Браузерная авторизация SberDisk для rclone (экспериментальная)
 
+Проверка 16.11.2026: headless renewal через существующий выделенный
+Windows Chrome профиль реально выдал два последовательных новых JWT;
+`GET /profile` и read-only mTLS/401/Range проверка прошли с TLS validation.
+Подробности и ограничения: [v117](RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md).
+Первичный интерактивный bootstrap и реальная NAT-топология ещё не приняты.
+В [v118](RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md) новый JWT получен от
+нативного Windows-agent по mTLS и восстановил чтение на уже подключённом
+Linux FUSE. Это Docker Desktop маршрут; renewal/pull запускались контроллером.
+В [v119](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) фоновый agent самостоятельно
+обновил отдельную тестовую копию токена, а production `auth remote-watch`
+получил JWT и восстановил то же чтение без ручных команд renewal/pull.
+Настройка фоновых режимов: [REMOTE_AUTH.md](REMOTE_AUTH.md). Службы не установлены.
+
 Этот механизм **не заменяет rclone**. Он обновляет единственный JWT
 `Authorization` в защищённом файле, который динамический Go-плагин
 rclone перечитывает при HTTP-запросах. Никакие SSO-cookie или пароли
@@ -7,7 +20,7 @@ rclone перечитывает при HTTP-запросах. Никакие SSO
 
 ## Подготовка (Windows, доверенный ПК)
 
-Требуется Chrome/Edge, `dist/sberdisk-auth-windows-amd64.exe`,
+Требуется Chrome/Edge, `dist/sberdisk-auth-v117-windows-amd64.exe`,
 отдельный каталог профиля и обычный интерактивный вход в Сбер ID.
 Скрипт настраивает ACL только для каталогов в
 `%LOCALAPPDATA%\go-sberdisk` и не изменяет системные корневые CA.
@@ -16,7 +29,7 @@ rclone перечитывает при HTTP-запросах. Никакие SSO
 
 ```powershell
 .\deploy\docker\ubuntu-rclone-test\browser-auth-windows.ps1 -CheckOnly
-.\deploy\docker\ubuntu-rclone-test\browser-auth-windows.ps1 -InsecureSkipVerify
+.\deploy\docker\ubuntu-rclone-test\browser-auth-windows.ps1
 ```
 
 Второй вызов открывает **отдельное окно Chrome** с чистым профилем.
@@ -30,9 +43,9 @@ JWT, телефон и другие данные профиля не вывод�
 
 При успехе файл находится по пути
 `%LOCALAPPDATA%\go-sberdisk\secrets\token.json`.
-Важное ограничение: интерактивная SSO-авторизация с настоящим
-Сбер ID **ещё не проверена**. Стабильность селекторов, редиректов
-и поведения защиты Сбер ID не гарантируется.
+Первичный интерактивный bootstrap с новым профилем ещё не принят.
+Проверенное headless renewal использовало уже существующий профиль;
+срок его SSO-сессии и будущие изменения страниц неизвестны.
 
 ## Передача JWT в Docker с внешним rclone-плагином
 
@@ -51,7 +64,7 @@ JWT, телефон и другие данные профиля не вывод�
 После однократного входа для периодического обновления можно запускать:
 
 ```powershell
-.\deploy\docker\ubuntu-rclone-test\renew-and-sync.ps1 -InsecureSkipVerify
+.\deploy\docker\ubuntu-rclone-test\renew-and-sync.ps1
 ```
 
 Скрипт использует `auth browser-renew` в headless-режиме.
@@ -63,7 +76,7 @@ JWT, телефон и другие данные профиля не вывод�
 
 **Планировщик Windows:** после подтверждения работы входа создайте
 задание от текущего пользователя, например ежедневно, с командой
-`powershell.exe -NoProfile -File "<путь>\renew-and-sync.ps1" -InsecureSkipVerify`.
+`powershell.exe -NoProfile -File "<путь>\renew-and-sync.ps1"`.
 Не указывайте JWT, пароль или SSO-cookie в аргументах. Автоматическое
 задание здесь **не регистрировалось**.
 

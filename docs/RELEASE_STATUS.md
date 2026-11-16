@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+Current checkpoint, 2026-11-16: [v121 bounded batch publication](RW_V121_BATCH_PUBLICATION.md).
+Production CLI created two concurrent >33-MiB ordinary finals, independently
+verified by full SHA-256 and Range. Shared reservation peak 48 MiB / 64 MiB;
+actual container memory peak 239,046,656 bytes. All 68 source blocks retained.
+This does not establish multi-GB or ordinary rclone RW acceptance.
+Actual provider 401 for a synthetic distant-expiry agent candidate caused
+one background SSO renewal and automatic same-mount recovery. No actual
+account-wide revocation was performed. The v119 missing-candidate scenario
+also passed.
+Native Windows background SSO renewal and production Linux periodic mTLS
+pull recovered real reading on the same kernel RO mount without manual
+renewal/second pull. This used loss of a separate test candidate; fresh
+bootstrap, SSO expiry cycles, installed scheduling and actual Internet
+NAT/overlay remain open. Ordinary rclone remains RO; SDK/chunkfuse RW is experimental.
+The table below is the historical 2026-10-30 audit, not the current API inventory.
+
 This artifact is **pre-v1**, **read-only**, not full production v1.
 
 | Milestone | Implemented | Tested | Blocked |

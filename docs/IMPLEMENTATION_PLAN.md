@@ -1,5 +1,44 @@
 # План реализации полноценной v1
 
+**Обновление статуса 16.11.2026:** ниже сохранён исходный план и
+исторические отчёты. Утверждения «схемы неизвестны» и «SDK upload не
+реализован» в старых разделах больше не описывают текущий код.
+Основной rclone backend остаётся RO; экспериментальная запись находится
+в SDK/chunkfuse. Последний этап и фактические проверки:
+[RW_V121_BATCH_PUBLICATION.md](RW_V121_BATCH_PUBLICATION.md).
+v121: production `finalize-batch`, до двух финалов с общими RAM/GET/network
+лимитами, полный preflight списка и сохранение per-file результатов/intent.
+Два real-provider файла >33 МиБ прошли независимые SHA/Range; 68 источников
+сохранены, peak 239 046 656 байт. Исходный сбой SDK writer gate сохранён,
+исправлен и покрыт тестом; неизвестные POST не повторялись.
+v120 подтвердил actual profile 401 для future-expiry синтетического кандидата
+агента → одно фоновое SSO renewal → watcher → восстановление того же FD/mount.
+JWT claims больше не заменяют серверную проверку в фоновом агенте; сетевые
+ошибки и 403/429/503 не запускают браузер. Настоящий отзыв JWT не выполнялся.
+v119 добавил periodic renewal в agent и production `auth remote-watch`;
+реальный controlled missing-candidate сценарий восстановил тот же RO mount
+через фоновый SSO/mTLS/watcher без ручного renewal/второго pull. Службы не
+установлены, expiry soak не выполнен; первый запуск имел host deadline,
+после исправления завершения оба согласованных процесса прошли.
+v118 подтвердил native Windows-agent → Linux mTLS pull и восстановление
+реального чтения на том же kernel RO mount/дескрипторе после ротации JWT.
+Исходный v116 том защищён readonly; счётчик менялся в audit-копии состояния.
+v117 подтвердил headless SSO через существующий Windows профиль, штатное
+обновление рабочего token store и локальный mTLS/401/206 handoff. Fresh-profile
+bootstrap, expired SSO/MFA и настоящая outbound-only NAT-топология ещё открыты.
+v116 подтвердил SIGKILL/recheck/resume stock Transmission на реальном
+8-МиБ FUSE-файле, cold SHA-256 и обычный final без удаления блоков.
+v115 подтвердил потерю успешного upload receipt/SIGKILL и readonly
+восстановление с сохранением quarantine; v114 — реальный final 33 МиБ +
+99 байт через параллельный production-путь; v113 — SIGKILL с durable dirty.
+Полная v1, unattended SSO expiry cycles, mid-body/session-creation crash recovery, pending-FUSE
+reconciliation, simultaneous client/FUSE hard crash и освобождение квоты корзины
+не считаются принятыми.
+
+Исправленный 8-МиБ offline-сценарий, воспроизводимый CMD-запуск и полная
+race/vet-регрессия прошли. Единственный real API запуск завершился PASS за
+455,21 с; квота выросла ровно на 16 МиБ (блоки + final), корзина не изменилась.
+
 ## P0 — API контракт и тесты
 1. Проверить компиляцию/тесты каркаса; сохранить модульную структуру и чистую git-историю.
 2. Из HAR извлекать ТОЛЬКО обезличенные схемы; fixtures без cookies, JWT, code/state, phone/email, SID. Разделять наблюдение и предположение.

@@ -1,4 +1,4 @@
-# Maintainer notes — pre-v1 read-only release candidate
+# Maintainer notes — pre-v1, read-only rclone and experimental chunkfs
 
 This repository originated from the supplied, verified Go starter. Do NOT
 overwrite the working source or mistake it for an empty skeleton.
@@ -11,19 +11,93 @@ Read in order:
 5. SECURITY.md
 6. README.md and CHANGELOG.md (current implementation, tests and gaps)
 
-Implemented in this iteration:
+Maintainer workflow:
+- Continue real-API development; full read/write testing is authorized.
+  Use independent disposable scopes and preserve uncertain-operation evidence.
+- Commit each reviewed block of changes promptly, including its validation
+  and material limits. Never include private runtime data or credentials.
+
+Implemented (updated 2026-11-16; historical notes below are not the current API inventory):
 - Go SDK: pagination, parent-based stat, stream download, 206/Range guard,
   typed errors, GET retries, cancellation, 401 refresh-source hook.
 - AuthManager and manual token store, remote pull + mTLS auth-agent.
 - Native out-of-tree rclone backend (read-only); custom linux/amd64 binary
   built against rclone v1.75.2 / Go 1.26.10.
 - Mocked SDK tests, mTLS test, backend mock tests and CI/config/systemd docs.
+- Observed mkdir/upload/rename/move/copy/delete schemas and a sandbox-bound
+  SDK writer with durable uncertain-upload quarantine. Never blindly retry POST.
+- Experimental `pkg/chunkfs` and `integrations/chunkfuse`: immutable blocks,
+  random writes, restart/reconciliation, normal final publication, and shared
+  RAM/SSD/network budgets. The ordinary rclone backend remains read-only.
+- Browser login/renew code exists; automatic real SSO acceptance is incomplete.
+- Real SDK and FUSE read/write observations are recorded in dated reports;
+  distinguish historical TLS bypass tests from current verified-TLS tests.
+- v111 adds a Windows-host 9-MiB spool canary and a strict read bound for
+  the production spool helper. See docs/RW_V111_REAL_SPOOL_CANARY.md.
+- v112 fixes missing-parent HTTP 422 before SDK uploads, adds redacted
+  transport/protocol diagnostics and verifies actual 9-MiB spool publication,
+  Linux FUSE writes/sparse/clean restart and stock Transmission on the real
+  provider with verified TLS. See docs/RW_V112_REAL_FUSE_AND_TRANSMISSION.md.
+- v113 proves a controlled real FUSE SIGKILL with one committed 64-KiB
+  source and 128 KiB acknowledged in the durable journal: reopen, full
+  comparison, recovery fsync, cold cloud readback and ordinary final pass.
+  No pending HTTP operation was killed. See docs/RW_V113_REAL_DIRTY_SIGKILL_RECOVERY.md.
+- v114 proves actual 33-MiB+99-byte FUSE write/cold read and production
+  >32-MiB parallel final publication with independent SHA-256/Range checks.
+  Provider error chains and redacted FUSE diagnostics retain uncertainty.
+  Sources are retained. See docs/RW_V114_REAL_LARGE_PARALLEL_FINAL.md.
+- v115 persists source SHA-256 before multipart completion and fixes
+  recovery metadata checks for actual parent-style filePath. Real own
+  helper SIGKILL after provider 200 but before SDK receipt observation:
+  fresh-process read-only SHA verification passes; pending marker retained.
+  See docs/RW_V115_REAL_RECEIPT_CRASH_RECOVERY.md for the initial failure/fix.
+- v116 proves actual stock Transmission SIGKILL/recheck/resume on an 8-MiB
+  private torrent through real SberDisk FUSE: cold partial reuse, unchanged
+  old source refs, completion fsync, cold whole-file SHA and ordinary final.
+  FUSE itself remounts gracefully; no mid-POST kill. See
+  docs/RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md. Sources remain intact.
+- v117 fixes failed-refresh storms, unchanged-JWT false success and stale
+  credential-generation status. Real Windows headless SSO renewal passed
+  twice to a private candidate and then through the standard working-store
+  wrapper. Local mTLS 401 handoff and real-file 206 Range passed; no file writes.
+  See docs/RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md for topology/bootstrap limits.
+- v118 adds kernel `-read-only` multi-file FUSE mounts without an SDK writer.
+  Native localhost Windows agent → Docker Linux mTLS pulls, real SSO renewal,
+  uncached 401/EIO and recovery on the same kernel mount/open descriptor passed.
+  Original v116 volume is readonly; only a separate audit ledger copy advances.
+  See docs/RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md. No scheduler/NAT-mesh claim.
+
+- v119 adds background agent renewal and production `auth remote-watch`.
+  Real missing-test-candidate → Windows headless SSO → Linux mTLS watcher →
+  same kernel mount/FD read recovery passed without manual renewal/second pull.
+  Working token untouched; no cloud file writes. Both coordinated processes
+  exited cleanly after a test-only completion protocol corrected an earlier
+  host deadline failure. See docs/RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md.
+
+- v120 makes the browser-enabled background agent verify server authority.
+  Actual profile 401 for a synthetic future-expiry candidate caused one
+  SSO renewal and watcher recovery on the same real RO mount/FD. Working
+  token untouched; no actual server-session revocation or file mutations.
+  Network errors/403/429/503 do not launch the browser. See
+  docs/RW_V120_SERVER_AUTHORITY_RENEWAL.md.
+
+- v121 adds production `finalize-batch` for clean completed-file manifests,
+  with whole-list preflight, at most two finals and shared RAM/GET/network
+  budgets. Real two-file >33-MiB ordinary publication and independent RO
+  SHA/Range passed in 648.68s; all 68 sources retained. First writer-action
+  classification failure was preserved, fixed and regression-tested; no
+  pending POST replay. See docs/RW_V121_BATCH_PUBLICATION.md.
 
 Not implemented or not verified:
-- Local chromedp auth/bootstrap and headless SSO renewal.
-- Automatic SSO renewal at trusted auth-agent PC.
-- Mutating HTTP APIs (upload, mkdir, rename, move, delete): schemas unknown.
-- Real SberDisk JWT/rclone/FUSE end-to-end and full NAT topology tests.
+- Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,
+  expired/revoked SSO and non-Windows browser acceptance.
+- Persistent auth-agent scheduling and actual outbound-only overlay topology.
+- General-purpose production RW acceptance, multi-GB real-provider workloads,
+  permanent-trash quota reclamation and full NAT topology tests. v121 covers
+  two simultaneous finals around 33 MiB each, not arbitrary-scale concurrency.
+- Real mid-body/session-creation crash recovery, pending-FUSE reconciliation
+  and simultaneous client/FUSE hard-crash recovery (v116 covers client-only
+  SIGKILL/recheck, v115 lost successful SDK receipt, v113 quiescent dirty FUSE).
 - Real module path (example.com/go-sberdisk is a starter placeholder).
 
 Security:

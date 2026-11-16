@@ -33,4 +33,29 @@ cmd/sberdisk       rclone out-of-tree backend
 
 ## Source of truth
 
-Existing Go starter provides read-only API operations; integration code and local/remote auth agents are to be implemented by coding model. See IMPLEMENTATION_PLAN.md.
+The SDK, read-only rclone backend, manual/remote auth and experimental browser
+login/renew code are implemented. `pkg/chunkfs` and the separate Linux
+`integrations/chunkfuse` implement experimental immutable-block random writes,
+normal final-file publication, recovery and shared resource admission. They do
+not enable writes in the ordinary rclone backend. Dated v104-v121 reports
+distinguish real-provider observations from loopback HTTPS/FUSE tests.
+The agent can run a serial periodic browser-renewal worker independently of
+its FileSource HTTP handler. A consumer `auth remote-watch` verifies changed
+JWTs with the provider before atomic replacement; both loops have bounded
+attempts/backoff and cancellation. They transfer no SSO profile.
+The browser-enabled agent also probes current credentials with the provider;
+only actual 401 requests a generation-aware, cooldown-limited refresh.
+Network errors/403/429/5xx preserve the credential and back off.
+`finalize-batch` locks one namespace, preflights a completed-file manifest
+and schedules groups of up to two finals that fit the shared RAM policy.
+Each file retains its own durable final intent and independent verification;
+partial completion is not atomic across the batch and never retries a POST.
+See RW_V121_BATCH_PUBLICATION.md, RW_V120_SERVER_AUTHORITY_RENEWAL.md,
+RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md,
+RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md, RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md,
+RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md,
+RW_V115_REAL_RECEIPT_CRASH_RECOVERY.md,
+RW_V114_REAL_LARGE_PARALLEL_FINAL.md,
+RW_V113_REAL_DIRTY_SIGKILL_RECOVERY.md
+and RW_V112_REAL_FUSE_AND_TRANSMISSION.md
+for current actual-provider acceptance and limits. Ordinary rclone remains read-only.

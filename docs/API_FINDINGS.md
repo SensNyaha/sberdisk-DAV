@@ -1,5 +1,41 @@
 # Подтверждённые наблюдения API (без секретов)
 
+Актуальная проверка 16.11.2026: [v121](RW_V121_BATCH_PUBLICATION.md) —
+production batch создал два ordinary final >33 МиБ с общим RAM/GET/network
+budget; независимые SHA/Range совпали. 68 исходных блоков сохранены;
+прирост занятой квоты 140 513 478 байт равен источникам и финалам. Новых
+схем mutation API или server-side overwrite этот тест не подтверждает.
+Предыдущая проверка: [v120](RW_V120_SERVER_AUTHORITY_RENEWAL.md) —
+реальный `GET /profile` вернул 401 для синтетического JWT с будущим expiry.
+Одно фоновое SSO renewal и Linux mTLS watcher восстановили то же FUSE чтение.
+Рабочий JWT не менялся; настоящий отзыв серверной сессии не выполнялся.
+[v119](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) подтвердил автоматическое
+восстановление при потере отдельного кандидата. Новых mutation-схем нет.
+Предыдущая проверка: [v118](RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md) —
+новый JWT от native Windows mTLS-agent восстановил некэшированное чтение
+на том же Linux FUSE mount после реального 401. Запись в облако не выполнялась.
+Предыдущая проверка: [v117](RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md) —
+headless SSO выдало новые JWT, проверенные `GET /profile`; реальный 401,
+единственный локальный mTLS pull и HTTP 206 чтение тестового файла прошли.
+Новых файловых mutation-схем это не добавляет; TLS validation включена.
+Предыдущая проверка: [v116](RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md) —
+реальный stock Transmission SIGKILL/recheck/resume, 8 МиБ на kernel FUSE,
+полное cold SHA-256 чтение и обычный final. TLS проверялся, блоки сохранены.
+Предыдущая проверка: [v115](RW_V115_REAL_RECEIPT_CRASH_RECOVERY.md) —
+реальный потерянный успешный upload receipt/SIGKILL и readonly SHA-256
+проверка без повторного POST. В `GET /files` поле `filePath` содержит
+**каталог**, имя — отдельное поле `name`; не путать с полным `filePath`
+в ответе создания upload session. Исправлена проверка восстановления.
+Предыдущая проверка: [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md) —
+реальный final 33 МиБ + 99 байт через параллельный потоковый production-путь,
+полный SHA-256 и Range; TLS validation включена.
+Предыдущая проверка 15.11.2026: [v112](RW_V112_REAL_FUSE_AND_TRANSMISSION.md).
+Реальный `GET /files` с несуществующим parent вернул **422**, а не пустой
+список; перед session upload адаптер теперь создаёт служебных родителей
+в порядке от предка к потомку. Реально проверены 9-МиБ обычный final,
+Linux FUSE с частичной записью/sparse/remount и собственный private torrent
+через stock Transmission. Проверка сертификатов оставалась включена.
+
 Источник: наблюдения в предоставленных пользователем HAR и успешные проверки API непосредственно с VPS. В архив **не включены** HAR, cookie, JWT, OIDC code/state или персональные сведения.
 
 Базовый адрес метаданных: `https://apigw.sberdisk.ru`. Запись содержимого файлов: `https://upload.sberdisk.ru`; скачивание: `https://download.sberdisk.ru`.
@@ -8,7 +44,7 @@
 |---|---|---|
 | Профиль | `GET /profile` | успешно проверен JWT на VPS, HTTP 200 |
 | Список файлов | `GET /files?parent=%2F&page=1&cnt=50&sort=date&direction=desc` | HTTP 200, JSON `data[]`, `meta` |
-| Квота | `GET /quote` | наблюдался HTTP 200; схема не зафиксирована |
+| Квота | `GET /quote` | HTTP 200; `all.bytes`, `used.bytes`, `categories.trash.bytes`; available = all - used, повторно проверено v112–v117 |
 | Создать папку | `POST /files/create` | подтверждён HTTP 201; JSON `filePath`, `fileName`, `autoRename`; ответ `operationId`, `payload.message`. Реальный Docker smoke PASS |
 | Переименовать | `POST /files/rename/{id}` | HTTP 200, JSON `fileName:string`, `autoRename:boolean`; ответ `operationId`, `payload.message` |
 | Удалить | `POST /files/delete` | HTTP 200, JSON `fileIds:string[]`; ответ `operationId`, `payload.message` |

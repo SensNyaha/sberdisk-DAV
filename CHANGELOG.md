@@ -1655,3 +1655,100 @@
 - Offline -race tests cover global mixed GET+GC permits, streaming final Close, aggregate pacing of two concurrent uploads, cancellation before provider POST, final upload/Range/size routing and invalid config.
 - Production SDK HTTPS-loopback persistent namespace end-to-end passed: 5 uploads, 4 deletes, byte-exact final, fresh and cached FUSE reads, one ordinary final and no extra cloud chunks. Full SDK/FUSE/stock Transmission crash regression passed.
 - Isolated 2 vCPU/2 GiB network-off container passed v110 and existing v108 34-MiB SDK acceptance; peak cgroup memory 1,119,711,232 bytes. Real SberDisk untouched in v110. See docs/RW_V110_MOUNT_NETWORK_ADMISSION.md.
+
+## 2026-11-15 — v111 bounded spool and real-provider host canary
+
+- Fixed production spool input admission: faulty/unbounded sources are read at most declared size+1 bytes, rejected and cleaned instead of filling disk before size validation. The same exported helper serves production finalization and the new host canary.
+- Added a fixed 9-MiB+99-byte Windows SDK canary with unique sandbox scope, private exclusive receipts, shared network admission, independent block/SHA-256/Range verification and one-use final upload intent. Read-only inspection preserves all uncertain-upload state; no deletion action exists.
+- New race tests cover oversized/corrupt sources, source failure before POST, lost-final-response no-retry, receipt binding and sanitized status diagnostics. Root and integration test/race/vet/build checks and actual kernel FUSE/stock Transmission loopback regression passed.
+- Existing real JWT and verified TLS worked. Created one new isolated test root and its child directories; first 1-MiB upload had an uncertain outcome, so no final upload was attempted. Independent read-only inventory found zero visible chunks, no final, one preserved pending marker and unchanged reported quota/trash. No upload retry or cloud deletion.
+- Updated stale maintainer/README/architecture/plan status. Real spool publication and full v1 remain unverified. See docs/RW_V111_REAL_SPOOL_CANARY.md.
+
+## 2026-11-15 — v112 real FUSE parent fix, spool and stock Transmission
+
+- Reproduced actual FUSE fsync EIO: real GET /files rejects a nonexistent volume parent with HTTP 422 before an upload session can honor createsFolders. The SDK adapter now creates scoped ancestors in order, serializing/caching confirmed parent setup for immutable and final uploads.
+- Made both HTTPS emulators strict about missing parents and added an explicit regression assertion; full SDK/FUSE/Transmission offline race/vet regression passes.
+- Added redacted transport/protocol diagnostics and a single pinned GET upload probe. Host canary supports setup and guarded resume: verify all existing chunks first, refuse pending sessions/final intents, upload only missing names.
+- Actual verified-TLS provider: 9-MiB+99-byte bounded spool ordinary final and independent full SHA-256/Range pass; separate new-process readback passes. Old v111 pending upload remains untouched.
+- Actual Linux FUSE under 2 CPU/2 GiB: exclusive 64-KiB create/fsync, positional overwrite, sparse expansion to 132 KiB, namespace move and fresh-process cloud comparison pass; production Linux ordinary-final publication and independent readback pass.
+- Added opt-in real-provider stock Transmission script. Own private localhost torrent 256 KiB completed into real SberDisk FUSE, explicit fsync/byte comparison and fresh-process cloud comparison passed; its ordinary final was independently verified too. Live cgroup peak 30,093,312 bytes for these small fixtures; reserved payload ledger 2,760,704/40,000,000 bytes.
+- Read-only quota delta equals retained fixture payload (19,730,630 bytes), Trash unchanged. Prepared exact-ID plan for three 64-KiB temporary blocks and requested explicit approval; no cloud soft/permanent deletion performed. Full v1 and abrupt real-provider crash recovery remain incomplete. See docs/RW_V112_REAL_FUSE_AND_TRANSMISSION.md.
+
+## 2026-11-15 — v113 real acknowledged-dirty SIGKILL recovery
+
+- Added Linux-only guarded crash-probe client: independently fsynced 192-KiB source/receipt, one real 64-KiB source fsync, then 128 KiB acknowledged but not remotely flushed. Crash-point guards reject pending operations, incomplete/overlapping ranges, wrong indices and integer-overflow offsets.
+- Actual provider FUSE process was SIGKILLed after exact PID/exe/sandbox/state verification and a one-use receipt. No graceful FUSE close preceded the kill. The same named-volume namespace and unchanged 40-MB ledger reopened; all 192 KiB matched the independent fixture with dirty records intact.
+- Recovery fsync uploaded only two new blocks. Original source unchanged; independent provider listing had exactly three source objects. A fresh process cold-read all remote bytes; ordinary 192-KiB final publication and independent SHA-256 readback passed.
+- Root test/race/vet and focused safety-guard tests/build passed. Live runtime remained 2 CPU/2 GiB/zero swap; peak 24,985,600 bytes for the small fixture. Ledger progressed to 4,005,888 reserved bytes/49 operations without reset; quota grew exactly 393,216 bytes, Trash unchanged, no cloud deletion.
+- In-flight uncertain POST crash/reconciliation, real Transmission crash/resume and larger actual streamed finals remain unverified. See docs/RW_V113_REAL_DIRTY_SIGKILL_RECOVERY.md.
+
+## 2026-11-16 — v114 real >32-MiB parallel final and provider diagnostics
+
+- Preserved typed provider causes through chunkfs pending errors. Added fixed-whitelist FUSE status/stage/cause diagnostics without raw error/URL/session leakage; uncertainty retains EIO precedence over wrapped cancellation or budget errors.
+- Added negative race tests for error chains, redaction, quarantine/no second POST, and read-only verification recovery. Full offline root/chunkfuse race/vet and kernel FUSE/stock Transmission regression passed.
+- Added explicitly gated one-use real-provider large test. Actual 33-MiB+99-byte FUSE write/fsync, cold full read, production four-worker >32-MiB final stream, independent full SHA-256 and three Range comparisons passed in 1,059.87 seconds with verified TLS.
+- Runtime: 2 CPU/2 GiB/zero swap, measured cgroup peak 119,848,960 bytes. Persistent ledger ended at 282,069,388/350,000,000 payload bytes and 176 logical operations; peak logical network admission five of eight. These are not exact wire/request measurements.
+- Preserved 34 padded source objects plus the ordinary final; no pending/dirty state. Actual quota delta exactly 70,254,691 bytes, Trash unchanged. Stopped dedicated runtime after completion to discard tmpfs JWT; named data volume retained. No cloud deletion.
+- Multi-GB/concurrent live finals, real in-flight upload crash/reconciliation, final-only FUSE after pruning, SSO/NAT and ordinary rclone RW acceptance remain open. See docs/RW_V114_REAL_LARGE_PARALLEL_FINAL.md.
+
+## 2026-11-16 — v115 durable source digest before receipt and real SIGKILL recovery
+
+- Moved source SHA-256 journal fsync into the multipart producer before trailing fields/boundary. A killed process awaiting a receipt retains proof of complete declared source input; remote success/quarantine semantics remain separate.
+- Actual 256-KiB SDK upload received a verified-TLS provider HTTP 200. A guarded test-only transport fsynced an exclusive boundary receipt and SIGKILLed its own helper before returning that receipt to Upload. Exactly one session and one multipart POST were sent.
+- The first fresh-process verifier exposed a real defect: listing filePath is the parent, unlike full-path upload-session responses. Fixed initial/refresh/post-read metadata checks while retaining exact basename, ID, size and revision checks. Added negative initial/changed-parent cases.
+- Without replaying upload or SIGKILL, the corrected verifier read the SAME object in a fresh process: remote SHA-256 matched original journal and independent fixture, six GETs, zero upload requests, marker unchanged byte-for-byte; duplicate Upload remained blocked. The initial combined parent run failed; the resumed verify phase passed. See docs/RW_V115_REAL_RECEIPT_CRASH_RECOVERY.md.
+- Added receipt-wait, short-source and failed-checksum-durability regressions. Root race/vet/Windows build, chunkfuse kernel-FUSE/Transmission regression and rclone backend race/vet passed.
+- Retained one 262,144-byte cloud object and the pending marker. Quota delta exactly 262,144, Trash unchanged; 2 CPU/2 GiB/zero swap, measured live peak 23,494,656 bytes. Stopped runtime after verification to discard tmpfs credential; named data volume retained. No cloud deletion.
+- Mid-body/session-creation crashes, pending-FUSE recovery, actual Transmission crash/resume and full v1 remain open; content verification never automatically clears a server-session quarantine.
+
+## 2026-11-16 — v116 real stock Transmission SIGKILL/recheck/resume
+
+- Added explicit opt-in offline/live crash harness using stock Transmission, a private loopback webseed torrent, kernel FUSE and an independent random source. Own-client SIGSTOP/quiescent checks and fsynced exclusive receipt precede one verified SIGKILL. FUSE has a graceful remount lifecycle; no provider POST is killed or replayed.
+- Diagnosed original 1-MiB harness deadlock: its aggregate half-file gate prevented Transmission from finishing the HTTP response and publishing fetched blocks. The 8-MiB fixture allows a complete 4-MiB batch before gating; backend blocks/torrent pieces are 256 KiB. Production provider code was unchanged.
+- Corrected offline focused race test, reproducible 2-CPU/2-GiB/no-network CMD acceptance and full module race/vet/build/gofmt checks passed. Offline script peak 164,696,064 bytes; full module race run 78.302 seconds.
+- Sole real-provider run passed in 455.21 seconds with verified TLS: 10 committed source pieces plus 49 dirty records before client kill; fresh namespace/cache verified all 10 pieces. Same torrent/config/data recheck fetched 4,980,736 additional webseed bytes; old verified source keys/hashes stayed unchanged. Explicit fsync, cold whole-file SHA-256 and production ordinary-final verification passed.
+- Persistent ledger ended at 52,953,088/150,000,000 reserved payload bytes and 140 operations. Final state: 32 source refs, zero retired/dirty/pending state, final verified, no SDK pending files. Live 2 CPU/2 GiB/zero swap peak 54,837,248 bytes for this small case.
+- Actual quota delta exactly 16,777,216 bytes (8-MiB sources plus 8-MiB ordinary final), Trash unchanged. No cloud deletion, source reset or uncertain upload replay. Stopped dedicated runtime after terminal/mount checks; named data volume retained. See docs/RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md.
+- Simultaneous client/FUSE hard crash, mid-body/session-creation recovery, multi-GB/concurrent traffic, SSO/NAT and ordinary rclone RW remain open. Full v1 is incomplete.
+
+## 2026-11-16 — v117 real headless SSO and bounded automatic refresh
+
+- Reproduced automatic 401 refresh storms (32 failed concurrent renewals, 10 missing-store attempts, six mixed preemptive/401 attempts). AuthManager now shares cooldown by failed credential fingerprint across these paths; external token generations recover immediately and discard obsolete failure status. Explicit operator force still works.
+- Returning the unchanged JWT no longer counts as successful renewal. Invalid/partially decoded stores retain one missing-store failure generation. Added concurrent, cooldown/recovery, preemptive, unchanged-token and external-replacement tests.
+- Hardened account-confirmation DOM selection against visible credential entry and QR/CAPTCHA prompts. Nine actual Chrome DOM fixture cases passed in a fresh empty headless profile on Windows, without contacting Sber ID.
+- Existing dedicated Windows Chrome 157.0.8103.78 profile completed two real headless renewals to a protected candidate, issuing distinct server-validated JWTs. Updated versioned standard wrapper then renewed the working token store; a separate doctor returned HTTP 200. TLS validation and browser sandbox remained enabled; no MFA input or SSO/profile transfer.
+- Actual provider 401 → one production loopback mTLS agent pull → authorized retry → real v116 final tail 206 passed with the same SDK object. Exactly one refresh/pull; 16 late old-token notifications did not renew again. No provider file mutations; quota/Trash unchanged. Runtime stopped, tmpfs credentials/test keys discarded, non-secret result volume retained.
+- Full root race/vet, focused auth race/vet after final corrections, native Windows auth/DOM tests and rclone backend race/vet passed. Current versioned Windows helper built and used. See docs/RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md.
+- Fresh-profile attended bootstrap, real confirmation/MFA/expiry cycles, persistent agent scheduling, real outbound-only NAT and ordinary rclone RW remain open. Full v1 is incomplete.
+
+## 2026-11-16 — v118 kernel RO mode and Windows-agent mounted JWT rotation
+
+- Added `-read-only` multi-file FUSE mode: kernel ro option, no live SDK writer, mutation approvals/actions rejected. Offline actual-kernel race tests require EROFS for six mutation classes and unchanged data manifest; existing RW mode preserved.
+- Native Windows production mTLS-agent on localhost served a separate Linux consumer through Docker Desktop's private host gateway. Wrong server identity rejected; only consumer test PKI was provisioned, JWTs arrived over mTLS. No firewall/system-CA/service changes.
+- Real RO FUSE read succeeded, an invalid local consumer credential caused uncached HTTP 401/EIO, Windows headless SSO renewed the working JWT, and a second pull restored that same block on the same kernel mount/open descriptor. Consumer PASS 139.49 seconds; native agent independently recorded two authenticated requests and clean shutdown.
+- Auto-review rejected a writable attachment of the old fixture. Safer approved runtime attached it readonly and used a separate exact audit state/ledger copy. Original tree/manifest and 52,953,088-byte/140-op budget unchanged; audit reads advanced to 53,739,520 bytes under the copied 150-MB cap. No cloud file mutation or budget baseline reset.
+- Full module race/vet (52.054s), kernel RO tests, auth compatibility and current CLI build passed. Linux live peak 28,807,168 bytes under 2 CPU/2 GiB/zero swap. Quota/Trash unchanged; consumer runtime stopped after terminal checks, source volume preserved. See docs/RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md.
+- This proves controlled Docker Desktop cross-OS pull/hot reload, not Internet dual-NAT/mesh, unattended scheduling, fresh bootstrap or perpetual SSO. Ordinary rclone RW and full v1 remain incomplete.
+
+## 2026-11-16 — v119 background agent renewal and periodic consumer sync
+
+- Added optional browser worker to `auth-agent serve` and production `auth remote-watch`, with serial bounded attempts, backoff, cancellation and redacted status. The agent serves FileSource independently of browser activity. Watcher verifies changed candidates against the provider before atomic replacement; unchanged credentials are not rewritten and failures preserve the current file.
+- Real native Windows background SSO → production Linux mTLS watcher recovered an actual uncached 401/EIO on the same RO FUSE mount/open FD, without manual renewal or a second pull. Coordinated consumer PASS 103.85s, native host PASS 148.85s; one background renewal, two authenticated requests. Only a separate test candidate was moved; working secrets untouched. No provider file writes/deletes.
+- Earlier consumer PASS 215.94s had a host deadline failure because its stop receipt was not delivered. Preserved that run and corrected test lifecycle with authenticated automatic completion; no production completion route was added.
+- Original v116 volume readonly, separate audit ledger 52,953,088 → 53,739,520 / 150,000,000 bytes; original tree unchanged. Linux peak 38,838,272 bytes, no OOM. Both tests returned 0 before idle runtime stop discarded tmpfs credentials.
+- Added continuous-pull systemd template and operations guide. Full root/chunkfuse race/vet passed; Linux/Windows production auth CLIs rebuilt. Fresh bootstrap, expiry/MFA soak, installed scheduling, actual Internet NAT and ordinary rclone RW remain open. See docs/RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md.
+
+## 2026-11-16 — v120 server-authoritative background renewal
+
+- Browser-enabled agent now checks the current token using real profile GET. Actual 401 triggers one generation-aware refresh and one replacement check; TLS/network errors and 403/429/503 preserve credentials and back off without browser login. Usable fallback does not hide failed preemptive renewal.
+- Real future-expiry synthetic Windows candidate → profile 401 → one background headless SSO → Linux periodic mTLS watcher → same RO mount/FD read recovery passed. Consumer 117.64s, native host 164.13s; exactly one observed profile 401, one browser renewal, two authenticated pulls. Working JWT untouched; this was not actual account-wide revocation.
+- No provider file writes/deletes. Original fixture readonly, tree/manifest identical; audit ledger 52,953,088 → 53,739,520 / 150,000,000. Linux peak 38,060,032 bytes; tests exited 0, tmpfs credentials discarded after runtime stop, no OOM.
+- Focused auth/CLI race/vet and concurrency/cooldown/fallback/failure classification tests passed; current Linux/Windows CLIs built. Persistent deployment, real SSO expiry/MFA, Internet NAT and full v1 remain open. See docs/RW_V120_SERVER_AUTHORITY_RENEWAL.md.
+
+## 2026-11-16 — v121 bounded multi-file final publication
+
+- Added `finalize-batch` with private completed-file/size/SHA manifest, whole-list preflight, clean-source requirement, at most two jobs and existing shared RAM/source-GET/network limits. Groups that cannot fit run singly. Cancellation is confined to batch commands; per-file durable results survive partial failure and uncertain POSTs are never replayed.
+- Real production CLI published 33 MiB + 99 and 33 MiB + 4,195 bytes concurrently; fresh RO-adapter whole SHA-256 and three Range comparisons per final passed in 648.68s. All 68 immutable sources retained; no deletion. Observed reservation peak 48 MiB / 64 MiB and eight source GET permits; actual cgroup peak 239,046,656 bytes.
+- Ledger 492,845,848 / 850,000,000 reserved bytes, 284 operations. Available quota decreased exactly 140,513,478 bytes (68 padded source blocks plus both finals). Test/CLI exited 0 before idle runtime stop discarded tmpfs token; no OOM.
+- Preserved initial pre-upload SDK writer-classification failure and its local intents. Shared action classification now controls both upload approval and writer construction; regression test covers the mismatch. Service quota rejection occurred before the corrected test began; the same unstarted scope was verified before use.
+- Unit/race tests cover preflight, key limits, simultaneous reservations, serialized larger reservations, partial failure, idempotence and no re-POST. Ordinary rclone RW, multi-GB files and full v1 remain open. See docs/RW_V121_BATCH_PUBLICATION.md.

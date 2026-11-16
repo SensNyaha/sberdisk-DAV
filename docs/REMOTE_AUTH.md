@@ -37,17 +37,55 @@ sberdisk auth remote-pull \
   --token-file /home/sberdisk/.config/go-sberdisk/token.json
 ```
 
-A timer can run this pull daily (see deploy/systemd). The agent must already
-have a valid SberDisk JWT. A trusted Windows PC can now *attempt* normal
-browser SSO renewal with a dedicated Chrome profile:
-`docs/BROWSER_AUTH.md`. This mechanism is implemented and unit-tested
-but **has not completed a live Sber ID SSO or unattended renewal test**.
-When normal SSO requires user confirmation or MFA, manual interactive
-sign-in is still necessary. The agent never provides SSO cookies to VPS.
+A one-shot timer can run `remote-pull` (see deploy/systemd). For continuous
+synchronization, use the production watcher instead of that timer:
+
+```bash
+sberdisk auth remote-watch \
+  --endpoint https://100.80.10.20:9443 \
+  --server-name sberdisk-agent.internal \
+  --ca /secure/ca.crt --cert /secure/vps.crt --key /secure/vps.key \
+  --token-file /home/sberdisk/.config/go-sberdisk/token.json \
+  --interval 5m --attempt-timeout 45s
+```
+
+`deploy/systemd/sberdisk-auth-watch.service` is an example foreground
+service; adapt its addresses, paths and permissions before installation.
+Do not run the watcher and the old pull timer against the same file. It
+validates changed JWTs against the provider before atomic replacement,
+preserves the old file on failure, and skips rewriting unchanged tokens.
+Polling failures back off with redacted status output. SIGINT/SIGTERM stops
+the process; service restart is bounded in the template.
+
+To enable PC-side background renewal, add the following paired options to
+`auth-agent serve` using the dedicated profile from `BROWSER_AUTH.md`:
+
+```text
+--browser-path ABSOLUTE_CHROME_PATH --profile-dir ABSOLUTE_DEDICATED_PROFILE
+--renew-check-interval 1h --renew-timeout 45s
+```
+
+The token-file must also be absolute in this mode. The agent checks renewal
+eligibility immediately, then periodically; the default AuthManager
+threshold is five days before JWT expiry. HTTP serving remains independent
+of the browser worker. Failed renewal retains an available old token and
+reports `action_required`; normal interactive sign-in is needed when SSO
+requires MFA/CAPTCHA/confirmation. Never operate the same dedicated profile
+from multiple browser-renewal processes.
+
+Real Windows headless SSO and automatic missing-test-candidate renewal plus
+Linux watcher recovery passed in [v119](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md).
+Fresh bootstrap, real SSO expiry cycles, permanent scheduling and Internet
+NAT/overlay acceptance remain open. No service/task was installed by those
+tests. The agent never supplies SSO cookies to VPS.
 
 Rclone reads the token file on each API call, so its mount does not have to
-restart for a successful remote-pull. If server rejects the JWT despite a
-locally later expiry, operator action is needed.
+restart after successful replacement. A still-unexpired JWT rejected by
+the provider is checked independently by the PC background worker in v120:
+an actual profile 401 requests one cooldown-limited renewal. Other failures
+back off without launching a browser. This occurs on the PC check interval
+(default 1h), not immediately upon a consumer error. See
+[v120 results and limits](RW_V120_SERVER_AUTHORITY_RENEWAL.md).
 
 Windows: protect token and mTLS private keys with a user-specific NTFS ACL.
 Example for a dedicated account (adapt account and path):
