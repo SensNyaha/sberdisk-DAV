@@ -57,9 +57,12 @@ func (n *treeDir) instantiate(ctx context.Context, it entryMeta) *fs.Inode {
 	return n.NewPersistentInode(ctx, node, fs.StableAttr{Mode: mode, Ino: inodeNumber(it.ID)})
 }
 func treeErr(err error) syscall.Errno {
+	logProviderFailure(err)
 	switch {
 	case err == nil:
 		return 0
+	case errors.Is(err, chunkfs.ErrPending):
+		return syscall.EIO // Uncertainty dominates wrapped cancellation/budget causes.
 	case errors.Is(err, errNSExist):
 		return syscall.EEXIST
 	case errors.Is(err, errNSMissing):
@@ -74,8 +77,6 @@ func treeErr(err error) syscall.Errno {
 		return syscall.ENOSPC
 	case errors.Is(err, context.Canceled):
 		return syscall.EINTR
-	case errors.Is(err, chunkfs.ErrPending):
-		return syscall.EIO
 	default:
 		return syscall.EIO
 	}
@@ -238,6 +239,14 @@ func runMulti(mountpoint, state, cloud string, block, budget, totalBudget int64)
 // runMultiWithStore uses an explicit prevalidated Store. Selecting a
 // production-capable Store requires the CLI's independent safety gates.
 func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
+	return runMultiMountWithStore(mountpoint, state, store, block, budget, totalBudget, maxLogical, false, network...)
+}
+
+func runMultiReadOnlyWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
+	return runMultiMountWithStore(mountpoint, state, store, block, budget, totalBudget, maxLogical, true, network...)
+}
+
+func runMultiMountWithStore(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, network ...networkPolicy) error {
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
@@ -253,8 +262,12 @@ func runMultiWithStore(mountpoint, state string, store chunkfs.Store, block, bud
 	if ns.backend == "sberdisk" {
 		fsName = "chunkfs-sberdisk-sandbox"
 	}
+	mountOptions := fuse.MountOptions{FsName: fsName, Name: fsName, Debug: false}
+	if readOnly {
+		mountOptions.Options = []string{"ro"}
+	}
 	server, err := fs.Mount(mountpoint, &treeDir{ns: ns, id: nsRoot}, &fs.Options{
-		MountOptions: fuse.MountOptions{FsName: fsName, Name: fsName, Debug: false},
+		MountOptions: mountOptions,
 	})
 	if err != nil {
 		return err

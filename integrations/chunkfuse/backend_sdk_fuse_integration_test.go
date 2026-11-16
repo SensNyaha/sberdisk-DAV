@@ -36,6 +36,7 @@ type v96Cloud struct {
 	mu       sync.Mutex
 	files    map[string][]byte
 	ids      map[string]int64
+	dirs     map[string]int64
 	sessions map[string]string
 	sizes    map[string]int64
 	next     int64
@@ -44,7 +45,7 @@ type v96Cloud struct {
 }
 
 func newV96Cloud() *v96Cloud {
-	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{},
+	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{}, dirs: map[string]int64{"/_go_sberdisk_rwtest_v96mockonly": 1}, next: 1,
 		sessions: map[string]string{}, sizes: map[string]int64{}}
 }
 func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +65,18 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/files":
 		parent := r.URL.Query().Get("parent")
+		if parent != "/" {
+			if _, ok := m.dirs[parent]; !ok {
+				w.WriteHeader(422)
+				return
+			}
+		}
 		data := []sdk.Entry{}
+		for name, id := range m.dirs {
+			if filepath.Dir(name) == parent {
+				data = append(data, sdk.Entry{ID: id, Name: filepath.Base(name), FilePath: parent, IsFolder: true})
+			}
+		}
 		for name, content := range m.files {
 			if filepath.Dir(name) == parent {
 				data = append(data, sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
@@ -73,6 +85,28 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data,
 			"meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(data)}})
+	case r.Method == "POST" && r.URL.Path == "/files/create":
+		var b struct {
+			FileName, FilePath string
+			AutoRename         bool
+		}
+		if json.NewDecoder(r.Body).Decode(&b) != nil || b.AutoRename || filepath.Base(b.FileName) != b.FileName {
+			w.WriteHeader(400)
+			return
+		}
+		if _, ok := m.dirs[b.FilePath]; !ok {
+			w.WriteHeader(422)
+			return
+		}
+		name := filepath.Join(b.FilePath, b.FileName)
+		if _, ok := m.dirs[name]; ok {
+			w.WriteHeader(409)
+			return
+		}
+		m.next++
+		m.dirs[name] = m.next
+		w.WriteHeader(201)
+		_, _ = w.Write([]byte(`{"operationId":"mock-mkdir","payload":{"message":"ok"}}`))
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
 		id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/download/file/"), 10, 64)
 		if err != nil {
@@ -115,6 +149,10 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		request := b.Files[0]
+		if _, ok := m.dirs[filepath.Dir(request.FilePath)]; !ok {
+			w.WriteHeader(422)
+			return
+		}
 		if !strings.HasPrefix(request.FilePath, "/_go_sberdisk_rwtest_v96mockonly/") ||
 			request.AutoRename || !request.CreatesFolders || request.Size < 0 {
 			w.WriteHeader(400)

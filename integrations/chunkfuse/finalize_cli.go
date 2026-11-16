@@ -12,8 +12,8 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
-// The offline finalization commands require unmounting the FUSE writer.
-// No action in this file connects to the real SberDisk provider.
+// Finalization requires unmounting the FUSE writer. The offline entry point
+// supplies an OfflineStore; the guarded live CLI supplies the SDK Store.
 func runOfflineAction(action, state, cloud, logicalFile, expectedHash string, expectedSize, block, budget, totalBudget int64, confirmComplete, approveDelete bool, network ...networkPolicy) error {
 	return runStoreAction(action, state, chunkfs.OfflineStore{Root: cloud}, logicalFile, expectedHash, expectedSize, block, budget, totalBudget, 0, confirmComplete, approveDelete, network...)
 }

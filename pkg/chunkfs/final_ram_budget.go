@@ -14,6 +14,7 @@ type FinalRAMBudget struct {
 	mu         sync.Mutex
 	limit      int64
 	used       int64
+	peakBytes  int64
 	getSlots   chan struct{}
 	activeGets int64
 	peakGets   int64
@@ -51,6 +52,9 @@ func (b *FinalRAMBudget) reserve(bytes int64) (func(), error) {
 		return nil, ErrBudget
 	}
 	b.used += bytes
+	if b.used > b.peakBytes {
+		b.peakBytes = b.used
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -59,6 +63,14 @@ func (b *FinalRAMBudget) reserve(bytes int64) (func(), error) {
 			b.mu.Unlock()
 		})
 	}, nil
+}
+
+// PeakBytes reports the highest aggregate admitted finalizer reservation.
+// This is an application estimate, not process memory usage.
+func (b *FinalRAMBudget) PeakBytes() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.peakBytes
 }
 
 func (b *FinalRAMBudget) immutableGet(ctx context.Context, store Store, key string) ([]byte, error) {
@@ -115,6 +127,15 @@ func finalRAMReservation(size, block int64) int64 {
 	default:
 		return 12 << 20
 	}
+}
+
+// FinalRAMBytes is the fixed reservation required by this volume's current
+// finalization strategy. It excludes process RSS, cache and HTTP buffers.
+// A batch scheduler can use it to avoid launching a group that cannot fit.
+func (v *Volume) FinalRAMBytes() int64 {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return finalRAMReservation(v.m.Size, v.m.BlockBytes)
 }
 func defaultFinalRAMBudget() *FinalRAMBudget {
 	b, _ := NewFinalRAMBudget(64<<20, 8)

@@ -28,6 +28,7 @@ type liveConfig struct {
 	JournalDir         string
 	Action             string
 	ApproveWrites      bool
+	ReadOnly           bool
 	ApproveDeletes     bool
 	ApproveChunkDelete bool
 	MaxFinalBytes      int64
@@ -68,7 +69,18 @@ func containedPath(p, ancestor string) bool {
 	rel, err := filepath.Rel(ancestor, p)
 	return err == nil && (rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
 }
+
+func (c liveConfig) uploads() bool {
+	return c.Action == "mount" || c.Action == "finalize" || c.Action == "finalize-batch" || c.Action == "canary-write" || c.Action == "canary-resume"
+}
+func (c liveConfig) deletes() bool {
+	return c.Action == "cleanup" || c.Action == "canary-cleanup"
+}
+func (c liveConfig) needsWriter() bool { return !c.ReadOnly && (c.uploads() || c.deletes()) }
 func validateLiveConfig(c liveConfig) error {
+	if c.ReadOnly && (c.Action != "mount" || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {
+		return errors.New("read-only mount cannot be combined with mutation actions or approvals")
+	}
 	if c.MaxFinalBytes < 4096 || c.MaxFinalBytes > chunkfs.DefaultLiveObjectMax {
 		return errors.New("maximum test file exceeds 100,000,000 bytes")
 	}
@@ -78,7 +90,7 @@ func validateLiveConfig(c liveConfig) error {
 	if c.MaxTransferBytes != 0 && (c.MaxTransferBytes < 4096 || c.MaxTransferBytes > chunkfs.MaxLiveTransferBudget) {
 		return errors.New("cloud payload admission budget must be <=1,000,000,000 bytes")
 	}
-	if c.Action != "mount" && c.Action != "finalize" && c.Action != "cleanup" &&
+	if c.Action != "mount" && c.Action != "finalize" && c.Action != "finalize-batch" && c.Action != "cleanup" &&
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&
 		c.Action != "canary-write" && c.Action != "canary-check" && c.Action != "canary-cleanup" &&
 		c.Action != "canary-recover-final" && c.Action != "canary-recover-cleanup" &&
@@ -98,15 +110,15 @@ func validateLiveConfig(c liveConfig) error {
 			return errors.New("invalid sandbox name characters")
 		}
 	}
-	if c.Action == "mount" || c.Action == "finalize" || c.Action == "canary-write" || c.Action == "canary-resume" {
-		if !c.ApproveWrites {
+	if c.uploads() {
+		if !c.ApproveWrites && !c.ReadOnly {
 			return errors.New("cloud writes require -approve-live-writes")
 		}
 	}
-	if (c.Action == "cleanup" || c.Action == "canary-cleanup") && !c.ApproveDeletes {
+	if c.deletes() && !c.ApproveDeletes {
 		return errors.New("cloud chunk deletion requires -approve-live-cleanup")
 	}
-	if (c.Action == "cleanup" || c.Action == "canary-cleanup") && !c.ApproveChunkDelete {
+	if c.deletes() && !c.ApproveChunkDelete {
 		return errors.New("chunk GC also requires -approve-chunk-delete")
 	}
 	if err := privateDir(c.State); err != nil {
@@ -170,9 +182,7 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 	}
 	var writer *sdk.SandboxWriter
 	// For read-only reconciliation, no mutation-capable SDK writer exists.
-	mutating := c.Action == "mount" || c.Action == "finalize" || c.Action == "cleanup" ||
-		c.Action == "canary-write" || c.Action == "canary-cleanup" || c.Action == "canary-resume"
-	if mutating {
+	if c.needsWriter() {
 		writer, err = sdk.NewSandboxWriterWithJournal(client, c.SandboxRoot, c.JournalDir)
 		if err != nil {
 			return nil, err

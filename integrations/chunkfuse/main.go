@@ -1,7 +1,8 @@
 //go:build linux
 
-// This is a deliberately limited OFFLINE single-file FUSE integration.
-// It never connects to SberDisk and does not support multifile torrents.
+// Offline is the default backend. Explicit sandbox, credential, journal,
+// resource and write-approval gates enable the experimental real-provider
+// multi-file FUSE backend; ordinary rclone remains read-only.
 package main
 
 import (
@@ -12,6 +13,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -162,8 +164,11 @@ func main() {
 	flag.BoolVar(&approveLiveCleanup, "approve-live-cleanup", false, "explicitly allow live test-sandbox chunk deletion, separate from writes")
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
-	var multi bool
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, recover-final, cleanup")
+	var multi, readOnly bool
+	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup")
+	var finalBatchFile string
+	flag.StringVar(&finalBatchFile, "final-manifest", "", "private JSON list of completed file/size/sha256 entries for finalize-batch")
 	flag.StringVar(&logicalFile, "file", "", "relative logical file path for finalization")
 	flag.StringVar(&expectedHash, "expected-sha256", "", "independent trusted full-file SHA256 required before publication")
 	flag.Int64Var(&expectedSize, "expected-size", -1, "trusted full-file size")
@@ -179,6 +184,30 @@ func main() {
 	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
+	var finalBatch []finalBatchEntry
+	if action == "finalize-batch" || finalBatchFile != "" {
+		if action != "finalize-batch" || finalBatchFile == "" || !multi || !confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || approveDelete || approveLiveCleanup {
+			log.Fatal("finalize-batch requires -multi -confirm-client-complete -final-manifest; omit single-file/deletion options")
+		}
+		var err error
+		finalBatch, err = readFinalBatch(finalBatchFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	batchCtx := context.Background()
+	if action == "finalize-batch" {
+		var stopBatch context.CancelFunc
+		batchCtx, stopBatch = signal.NotifyContext(batchCtx, os.Interrupt, syscall.SIGTERM)
+		defer stopBatch()
+	}
+	if readOnly && (!multi || action != "mount" || approveLiveWrites || approveLiveCleanup || approveDelete) {
+		log.Fatal("-read-only requires a multi-file mount without mutation approvals")
+	}
+	mountWithStore := runMultiWithStore
+	if readOnly {
+		mountWithStore = runMultiReadOnlyWithStore
+	}
 	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
 		log.Fatal("network admission parameters out of allowed bounds")
 	}
@@ -192,7 +221,7 @@ func main() {
 		}
 		cfg := liveConfig{State: state, Mountpoint: mountpoint, SandboxRoot: sandboxRoot,
 			TokenFile: tokenFile, JournalDir: sdkJournal, Action: action,
-			ApproveWrites: approveLiveWrites, ApproveDeletes: approveLiveCleanup,
+			ApproveWrites: approveLiveWrites, ReadOnly: readOnly, ApproveDeletes: approveLiveCleanup,
 			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes, BlockBytes: blockBytes, MaxTransferBytes: liveTransferBytes}
 		if err := validateLiveConfig(cfg); err != nil {
 			log.Fatal(err)
@@ -224,12 +253,18 @@ func main() {
 			return
 		}
 		if action != "mount" {
+			if action == "finalize-batch" {
+				if err := runBatchAction(batchCtx, state, metered, finalBatch, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+					log.Fatal(err)
+				}
+				return
+			}
 			if err := runStoreAction(action, state, metered, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, confirmComplete, approveDelete, network); err != nil {
 				log.Fatal(err)
 			}
 			return
 		}
-		if err := runMultiWithStore(mountpoint, state, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+		if err := mountWithStore(mountpoint, state, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
 			log.Fatal(err)
 		}
 		stats := metered.Stats()
@@ -246,6 +281,12 @@ func main() {
 		if !multi {
 			log.Fatal("offline finalization actions require -multi")
 		}
+		if action == "finalize-batch" {
+			if err := runBatchAction(batchCtx, state, chunkfs.OfflineStore{Root: offlineCloud}, finalBatch, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
 		if err := runOfflineAction(action, state, offlineCloud, logicalFile, expectedHash, expectedSize, blockBytes, stageBytes, totalStageBytes, confirmComplete, approveDelete, network); err != nil {
 			log.Fatal(err)
 		}
@@ -255,7 +296,7 @@ func main() {
 		log.Fatal("-mountpoint is required for mount")
 	}
 	if multi {
-		if err := runMultiWithStore(mountpoint, state, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+		if err := mountWithStore(mountpoint, state, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
 			log.Fatal(err)
 		}
 		return
