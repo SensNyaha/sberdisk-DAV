@@ -5,7 +5,11 @@
 реализован» в старых разделах больше не описывают текущий код.
 Основной rclone backend остаётся RO; экспериментальная запись находится
 в SDK/chunkfuse. Последний этап и фактические проверки:
-[RW_V121_BATCH_PUBLICATION.md](RW_V121_BATCH_PUBLICATION.md).
+[RW_V123_CLIENT_MANAGED_REPLACEMENT.md](RW_V123_CLIENT_MANAGED_REPLACEMENT.md).
+v123: SDK ReplaceWithBackup + read-only Inspector; реальная неатомарная
+замена 64/128 КиБ сохранила старый backup и новый target с побайтовой проверкой.
+Потерянные ответы rename моделируются без повторов и с сохранением журналов.
+Rclone Update, настоящий mid-rename crash и resume ещё не подключены/приняты.
 v121: production `finalize-batch`, до двух финалов с общими RAM/GET/network
 лимитами, полный preflight списка и сохранение per-file результатов/intent.
 Два real-provider файла >33 МиБ прошли независимые SHA/Range; 68 источников

@@ -1,6 +1,9 @@
 # Release candidate audit — 2026-10-30
 
-Current checkpoint, 2026-11-16: [v121 bounded batch publication](RW_V121_BATCH_PUBLICATION.md).
+Current checkpoint, 2026-11-16: [v123 SDK replacement with backup](RW_V123_CLIENT_MANAGED_REPLACEMENT.md).
+Real 64/128-KiB client-managed replacement retained both byte-verified versions.
+This is non-atomic and SDK-only: ordinary rclone RW/Update and actual
+mid-rename crash/recovery remain unaccepted.
 Production CLI created two concurrent >33-MiB ordinary finals, independently
 verified by full SHA-256 and Range. Shared reservation peak 48 MiB / 64 MiB;
 actual container memory peak 239,046,656 bytes. All 68 source blocks retained.

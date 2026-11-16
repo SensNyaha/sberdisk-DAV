@@ -770,6 +770,11 @@ func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 	if !w.scope(full) || full == w.root {
 		return ErrWriteContractUnverified
 	}
+	release, err := w.claimUpload(full)
+	if err != nil {
+		return err
+	}
+	defer release()
 	w.inflightMu.Lock()
 	_, pending := w.uncertain[full]
 	w.inflightMu.Unlock()

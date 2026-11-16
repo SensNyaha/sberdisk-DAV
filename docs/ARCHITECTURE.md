@@ -37,7 +37,7 @@ The SDK, read-only rclone backend, manual/remote auth and experimental browser
 login/renew code are implemented. `pkg/chunkfs` and the separate Linux
 `integrations/chunkfuse` implement experimental immutable-block random writes,
 normal final-file publication, recovery and shared resource admission. They do
-not enable writes in the ordinary rclone backend. Dated v104-v121 reports
+not enable writes in the ordinary rclone backend. Dated v104-v123 reports
 distinguish real-provider observations from loopback HTTPS/FUSE tests.
 The agent can run a serial periodic browser-renewal worker independently of
 its FileSource HTTP handler. A consumer `auth remote-watch` verifies changed
@@ -50,7 +50,13 @@ Network errors/403/429/5xx preserve the credential and back off.
 and schedules groups of up to two finals that fit the shared RAM policy.
 Each file retains its own durable final intent and independent verification;
 partial completion is not atomic across the batch and never retries a POST.
-See RW_V121_BATCH_PUBLICATION.md, RW_V120_SERVER_AUTHORITY_RENEWAL.md,
+The SDK also offers non-atomic ReplaceWithBackup: verified create-only
+candidate, durable reservations, original-to-backup rename, candidate-to-target
+rename and independent verification. Uncertain phases require GET-only
+inspection; no automatic retry/rollback or cloud backup deletion occurs.
+This is not yet connected to experimental rclone Object.Update.
+See RW_V123_CLIENT_MANAGED_REPLACEMENT.md, RW_V122_PUBLIC_CLIENT_CONTRACT.md,
+RW_V121_BATCH_PUBLICATION.md, RW_V120_SERVER_AUTHORITY_RENEWAL.md,
 RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md,
 RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md, RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md,
 RW_V116_REAL_TRANSMISSION_CRASH_RESUME.md,

@@ -1757,3 +1757,11 @@
 
 - Added explicitly gated native Windows read-only public-JS probe. Normal dedicated Chrome loaded 17 assets / 2,042,623 bytes in 7.07s; asset fetches omit credentials and reject redirects. No API bodies, DOM listings, cookies, headers or SSO URLs are persisted. Raw assets remain outside Git/releases.
 - Current captured main upload functions use autoRename=true; no dedicated overwrite flow was identified in this snapshot. No new mutation contract or provider-wide absence is claimed. Ordinary rclone Update remains disabled while client-managed replacement/recovery is designed. No cloud file mutations. See docs/RW_V122_PUBLIC_CLIENT_CONTRACT.md.
+
+## 2026-11-16 — v123 SDK client-managed replacement with retained backup
+
+- Added journal-gated ReplaceWithBackup: expected-ID/original hash preflight, create-only candidate plus independent digest verification, three durable path reservations, two observed rename calls and independent target/backup verification. Completion archives support later independent generations. This is non-atomic, retains old content and never deletes/rolls back/replays uncertain POSTs.
+- GET-only InspectReplacement reports proof flags without paths/secrets and never changes markers. Malformed/active transactions block restart. Stale expected IDs preserve completed receipts. Same-writer Remove now participates in the path claim, blocking deletion during replacement preparation.
+- Real 65,549-byte → 131,109-byte replacement passed in 50.05s; fresh POST-forbidden client independently compared both versions. Exactly two session/file upload POSTs and two renames, zero deletion; no pending markers. Quota decrease 196,658 bytes equals both versions; runtime peak 18,812,928 bytes. Test exited 0, tmpfs credentials discarded, both cloud versions retained.
+- SDK race/vet passed (8.231s), including both applied-then-503 rename outcomes, fresh-writer no-replay inspection, candidate corruption, history, stale IDs and Remove concurrency. Actual crash/recovery, large files and rclone Update integration remain open. See docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md.
+- Complete root, chunkfuse (55.895s) and both rclone backend race/vet regressions passed; the v123 mocks also passed natively on Windows, covering receipt replacement/history filesystem behavior.

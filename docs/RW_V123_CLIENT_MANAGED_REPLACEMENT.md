@@ -1,0 +1,108 @@
+# v123 — SDK replacement with retained previous content
+
+Date: 2026-11-16. Real SDK replacement passed in **50.05s**. This is a
+client-managed non-atomic protocol built from previously observed upload
+and rename operations. It does not establish server-side overwrite/CAS,
+and `rclone Object.Update` is not enabled by this SDK-only milestone.
+
+## SDK protocol
+
+`SandboxWriter.ReplaceWithBackup(ctx, full, expectedID, mime, size, source)`
+requires a persistent private journal and an existing regular file with
+the caller's expected ID. It is confined to the dedicated SDK sandbox.
+
+1. Stream-hash the original and confirm its ID, size and parent/basename
+   before and after downloading. Save an exclusive private replacement plan.
+2. Create a unique same-directory `.go-sberdisk-new-<transaction>.bin` using
+   ordinary create-only Upload. Hash the source stream and independently
+   download/verify the candidate before changing the original name.
+3. Acquire durable reservations for target, candidate and backup names.
+   Recheck the original content/identity and backup-name absence.
+4. Rename the original to `.go-sberdisk-previous-<transaction>.bin`, verify
+   its old ID/content, then rename the candidate to the original basename.
+5. Independently verify both published new content and retained backup.
+   Persist verified state, release path markers, then mark completion.
+
+There is a window where the target name is absent between renames. The
+method is not atomic across cloud names and does not claim protection
+against independent external clients. Use exclusive access to the fixture
+and a shared durable SDK journal. In-process Remove now also claims the
+same path, preventing it from deleting the original during preparation.
+
+No cloud delete or rollback is issued. Every failure after the initial
+plan requires reconciliation, including failures before the first rename.
+A lost rename response preserves all three reservations and the current
+plan. A fresh writer refuses to start that target again. Another independent
+replacement after verified completion archives the prior local receipt;
+an outdated expected ID does not rotate that receipt or start an upload.
+
+The private `.replacement` record contains paths, IDs, sizes, digests and
+phase, but no JWT, upload session or signed URL. Updates are file-synced and
+atomically renamed, with directory fsync on Linux, following existing SDK
+journal conventions. Completed receipts use `.completed-replacement`.
+Do not reset/delete these records to retry an uncertain operation.
+
+`InspectReplacement(ctx, full)` performs GET-only identity/hash checks of
+the involved names. It does not resume POST, clear markers or roll back.
+Its public result omits paths and secrets; a false match flag means proof
+is unavailable, not necessarily that the name is absent. Transport errors
+are returned. A candidate digest may be unavailable if preparation failed
+before its verified record was saved.
+
+The mutation receipt returns current and backup SDK Entries to the caller;
+as with other SDK Entries, transient download URLs must not be logged or
+included in release artifacts. Private fixture results store only booleans,
+sizes, counters, hashes and quota values.
+
+## Actual SberDisk test
+
+A fresh runtime used a new strictly named v123 disposable root. It created
+a **65,549-byte** random original and replaced it with a **131,109-byte**
+random candidate. All original/new fixture bytes were independently saved
+before mutation. Default verified TLS remained enabled.
+
+The test observed exactly two upload-session POSTs, two upload-file POSTs
+(original and candidate) and two rename POSTs. The rename operations retained
+the observed object IDs in this fixture. A fresh client prohibited POST on
+both metadata and upload transports, inspected the completed transaction,
+then downloaded new target and backup for independent byte-for-byte checks.
+The candidate name was no longer present; both required versions remained.
+
+```text
+V123_ORIGINAL_CREATE_PASS
+V123_REAL_REPLACEMENT_OLD_BACKUP_AND_NEW_TARGET_INDEPENDENT_BYTES_PASS_NO_DELETE
+--- PASS: TestV123RealReplacementRetainsOriginal (50.05s)
+```
+
+- Available quota: **1,086,989,120,451 → 1,086,988,923,793** bytes. The
+  **196,658-byte** decrease exactly equals original + new content.
+- Deletion POSTs: **zero**. SDK pending path markers after success: **zero**.
+- Runtime: 2 CPU / 2 GiB, no additional swap, read-only root. Measured
+  cgroup memory peak **18,812,928 bytes**. This small fixture does not
+  establish large-file memory/performance behavior.
+- Test process exited 0 before stopping its idle sleep runtime. Runtime
+  stop yielded exit 137 with OOMKilled=false and discarded the tmpfs JWT.
+  Both cloud versions and the private non-secret result/journal volume remain.
+- This storage test provisioned the service JWT through stdin into private
+  tmpfs; it was not a new mTLS or browser-auth acceptance test.
+
+## Offline validation and open work
+
+SDK race/vet passed after final changes (8.231s). Tests cover verified
+replacement, repeated independent generations/history, stale expected IDs,
+candidate corruption, malformed active records, and Remove racing preparation.
+For each rename, the mock applies the operation then returns HTTP 503:
+a fresh writer remains blocked and GET-only inspection proves the retained
+state without changing markers or replaying any POST.
+
+Final broader regression also passed: complete root-module race/vet,
+chunkfuse race/vet (55.895s), and both rclone backend packages' race/vet.
+The same v123 mock cases additionally passed in a native Windows test
+binary, including active-record replacement and completed-history archival.
+Windows filesystem tests do not establish Linux directory-fsync guarantees.
+
+The completed-receipt stale-ID check and same-writer Remove guard were added
+after the real happy-path run and validated by these tests. Actual mid-rename
+process crash/recovery, interrupted candidate-upload recovery, external
+concurrent mutation, multi-GB replacement, rclone Update integration and full
+v1 remain open. There is no automatic resume or backup pruning command.

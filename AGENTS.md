@@ -88,6 +88,15 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   classification failure was preserved, fixed and regression-tested; no
   pending POST replay. See docs/RW_V121_BATCH_PUBLICATION.md.
 
+- v122 observed public client assets without exporting API/SSO data; no
+  server overwrite contract was inferred from an auto-rename upload flow.
+- v123 adds SDK ReplaceWithBackup and GET-only InspectReplacement. Real
+  64/128-KiB client-managed non-atomic replacement retained both versions
+  with independent byte checks; exactly two uploads/two renames/no deletion.
+  Applied-then-503 mocks preserve all reservations across writer restart.
+  Same-writer Remove now shares the path claim. See
+  docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md. Rclone Update remains disabled.
+
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,
   expired/revoked SSO and non-Windows browser acceptance.

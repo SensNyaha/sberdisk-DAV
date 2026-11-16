@@ -26,6 +26,12 @@ token.json
 *.prof
 *.test
 
+# Private SDK operation journals (paths/IDs and recovery state)
+*.pending
+*.replacement
+*.completed-replacement
+.replacement-update-*
+
 # Local credentials and browser state
 **/.env.*
 **/credentials.json
