@@ -21,8 +21,13 @@ now frees active slots without deleting metainfo/seals. Owned-process local
 link/fsync SIGKILL recovery and real archived-seal cold FUSE on an independent
 v128 evidence copy passed; 64 local registrations fit, cloud mutations=0.
 Final chunkfuse race/vet 99.363s. Queue binding v2 rejects older queue-enabled
-owners; mandatory queue identity in namespace and mutation fairness remain
-P0-02 gaps. Do not omit the queue flag or discard history to regain capacity.
+owners. Subsequent [namespace format-v2 guard](TORRENT_COMPLETION_BINDING_ACCEPTANCE.md)
+now enforces original queue identity/seals and refuses omission/replacement.
+Full kernel race/vet PASS 136.787s; real independent-copy RO/RW remount,
+missing-ID and old/new actual CLI controls passed (canary 30.61s). Kernel
+RO can restore seals without a worker; original evidence remains unchanged.
+Mutation fairness remains a P0-02 gap. Do not strip guards, reset identity
+or discard history to regain capacity; full v1 remains unaccepted.
 See [new acceptance](TORRENT_COMPLETION_ACCEPTANCE.md). v125 also proves
 healthy native FUSE Update. Superseded negative statements in this dated
 history are not current blockers; neither release gate A nor B is complete.

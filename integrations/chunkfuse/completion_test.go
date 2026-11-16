@@ -259,6 +259,9 @@ func TestCompletionUnknownFinalRecoveryNeverReposts(t *testing.T) {
 				t.Fatal(err)
 			}
 			n.volumes[id] = v
+			if err = q.prepare(ctx, n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+				t.Fatal(err)
+			}
 			if err = q.process(ctx, n, m.InfoHash); !errors.Is(err, chunkfs.ErrPending) {
 				t.Fatal("unknown final not retained", err)
 			}
@@ -359,6 +362,9 @@ func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.volumes[id] = v
+	if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	completed := make(chan error, 1)

@@ -121,24 +121,6 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 	return entries, nil
 }
 
-func (n *namespace) addCompletionSeals(entries []completionEntry) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	for _, e := range entries {
-		v := n.volumes[e.ID]
-		if v == nil {
-			return errNSInvalid
-		}
-	}
-	if n.sealed == nil {
-		n.sealed = map[string]bool{}
-	}
-	for _, e := range entries {
-		n.sealed[e.ID] = true
-	}
-	return nil
-}
-
 // Called under n.mu. Sealing a file also prevents moving/unlinking a parent
 // directory or replacing a sealed destination while client FDs remain open.
 func (n *namespace) hasCompletionSeal(id string) bool {
@@ -158,6 +140,18 @@ func (n *namespace) hasCompletionSeal(id string) bool {
 }
 
 func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint string) error {
+	n.ioMu.Lock()
+	defer n.ioMu.Unlock()
+	n.mu.Lock()
+	if n.completionQueue != "" {
+		n.completionReady = false
+	}
+	if n.completionQueue != "" && n.completionQueue != filepath.Clean(q.dir) {
+		n.mu.Unlock()
+		return errNSCompletionRequired
+	}
+	boundID := n.completionQueueID
+	n.mu.Unlock()
 	if containedPath(q.dir, n.dir) || containedPath(n.dir, q.dir) || containedPath(q.dir, mountpoint) || containedPath(mountpoint, q.dir) {
 		return errNSInvalid
 	}
@@ -166,10 +160,15 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 		return err
 	}
 	return q.locked(ctx, func() error {
+		identity, err := q.identityLocked(boundID == "")
+		if err != nil || boundID != "" && boundID != identity {
+			return errNSCompletionRequired
+		}
 		hashes, err := q.allHashes()
 		if err != nil {
 			return err
 		}
+		var allEntries []completionEntry
 		for _, hash := range hashes {
 			j, err := q.readJob(hash)
 			if err != nil {
@@ -181,11 +180,9 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 					return errNSInvalid
 				}
 			}
-			if err = n.addCompletionSeals(j.Entries); err != nil {
-				return err
-			}
+			allEntries = append(allEntries, j.Entries...)
 		}
-		return nil
+		return n.attachCompletion(q.dir, identity, allEntries)
 	})
 }
 
@@ -201,6 +198,15 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	if err := n.completionGuard(); err != nil {
+		return err
+	}
+	n.mu.Lock()
+	sameQueue := n.completionQueue == filepath.Clean(q.dir)
+	n.mu.Unlock()
+	if !sameQueue {
+		return errNSCompletionRequired
+	}
 	var j completionJob
 	if err := q.locked(ctx, func() error { var err error; j, err = q.readJob(hash); return err }); err != nil {
 		return err

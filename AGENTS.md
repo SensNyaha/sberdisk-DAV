@@ -132,8 +132,15 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   v2 rejects older queue-enabled owners. Real GET-only canary on an independent
   v128 evidence copy passed archived-seal cold FUSE/EROFS and 64 registrations;
   original source volume remained unchanged. History-link owned SIGKILL passed.
-  Mandatory queue-on-namespace enforcement and fairness remain open. See
+  Mandatory queue-on-namespace enforcement was added subsequently; fairness remains open. See
   docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md; never delete history to regain capacity.
+- Namespace format v2 now persists queue path/random ID and compact seals.
+  Missing/replaced queue/identity or lost seal proof refuses mount/mutations;
+  older owners reject the namespace even without queue flags. Queue-bound
+  kernel RO mounts restore seals without running a worker. Real independent
+  v128 copy passed RO/RW remount, omission/identity-loss and old/new CLI controls
+  with writer-free SDK; original volume unchanged. See
+  docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md. No full production claim.
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

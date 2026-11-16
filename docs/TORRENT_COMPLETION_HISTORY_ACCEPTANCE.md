@@ -3,6 +3,10 @@
 Date: 2026-11-16. [P0-02](TODO_TORRENT_PIPELINE.md#p0-02), resource work
 shared with P0-05. Experimental; no production or full v1 acceptance.
 
+Subsequent [namespace identity enforcement](TORRENT_COMPLETION_BINDING_ACCEPTANCE.md)
+closes the queue-omission gap recorded below. The history experiment and
+its stated limits remain evidence of their original checkpoint.
+
 ## Problem and resulting behavior
 
 Previously all 64 slots included completed receipts. After 64 torrents the

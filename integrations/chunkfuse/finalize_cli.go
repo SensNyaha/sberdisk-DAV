@@ -32,6 +32,11 @@ func runStoreAction(action, state string, store chunkfs.Store, logicalFile, expe
 		return err
 	}
 	defer ns.close()
+	if action == "finalize" || action == "cleanup" {
+		if err := ns.completionGuard(); err != nil {
+			return err
+		}
+	}
 	id := nsRoot
 	var item entryMeta
 	for i, name := range components {

@@ -169,7 +169,7 @@ func main() {
 	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup")
 	var finalBatchFile string
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
-	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable automatic-finalization queue; opt-in on multi RW mount")
+	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
 	flag.StringVar(&completionTorrentFile, "completion-torrent", "", "original private .torrent for register-completion")
 	flag.StringVar(&completionInfoHash, "completion-infohash", "", "registered v1 infohash; enqueue defaults to TR_TORRENT_HASH")
 	flag.StringVar(&finalBatchFile, "final-manifest", "", "private JSON list of completed file/size/sha256 entries for finalize-batch")
@@ -198,8 +198,8 @@ func main() {
 		}
 		return
 	}
-	if completionQueueDir != "" && (!multi || action != "mount" || readOnly) {
-		log.Fatal("completion queue requires an explicit multi-file RW mount")
+	if completionQueueDir != "" && (!multi || action != "mount") {
+		log.Fatal("completion queue requires an explicit multi-file mount")
 	}
 	if completionTorrentFile != "" || completionInfoHash != "" {
 		log.Fatal("completion producer options require a local completion action")

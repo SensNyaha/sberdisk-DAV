@@ -253,9 +253,6 @@ func runMultiMountWithStore(mountpoint, state string, store chunkfs.Store, block
 }
 
 func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, network ...networkPolicy) error {
-	if readOnly && queueDir != "" {
-		return errNSInvalid
-	}
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
@@ -277,6 +274,9 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 			return err
 		}
 	}
+	if err := ns.completionGuard(); err != nil {
+		return err
+	}
 	fsName := "chunkfs-tree-offline"
 	if ns.backend == "sberdisk" {
 		fsName = "chunkfs-sberdisk-sandbox"
@@ -292,7 +292,7 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 		return err
 	}
 	var stopCompletion func()
-	if queue != nil {
+	if queue != nil && !readOnly {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		go func() { defer close(done); queue.run(ctx, ns) }()

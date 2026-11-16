@@ -39,34 +39,41 @@ type entryMeta struct {
 	Kind   string // "file" or "dir"
 }
 type nsDisk struct {
-	Version    int
-	Items      []entryMeta
-	Tombstones []string // retired file IDs, kept for safe future cloud GC
-	Backend    string   // offline or sberdisk
-	Scope      string   // immutable backend-specific store identifier
+	Version           int // v1 unbound; v2 requires queue identity and durable seals
+	Items             []entryMeta
+	Tombstones        []string                  // retired file IDs, kept for safe future cloud GC
+	Backend           string                    // offline or sberdisk
+	Scope             string                    // immutable backend-specific store identifier
+	CompletionQueue   string                    `json:",omitempty"`
+	CompletionQueueID string                    `json:",omitempty"`
+	CompletionSeals   []namespaceCompletionSeal `json:",omitempty"`
 }
 type namespace struct {
-	lock           *os.File
-	mu             sync.Mutex
-	ioMu           sync.Mutex
-	dir            string
-	store          chunkfs.Store
-	readCache      *chunkfs.ReadCache
-	networkBudget  *chunkfs.NetworkBudget
-	spoolBudget    *chunkfs.SpoolBudget
-	finalRAMBudget *chunkfs.FinalRAMBudget
-	blocks         int64
-	budget         int64
-	totalBudget    int64
-	maxLogical     int64
-	minFreeBytes   int64
-	backend        string
-	scope          string
-	nodes          map[string]entryMeta
-	volumes        map[string]*chunkfs.Volume
-	tomb           []string
-	poison         bool
-	sealed         map[string]bool // restored durable completion jobs; protected by mu
+	lock              *os.File
+	mu                sync.Mutex
+	ioMu              sync.Mutex
+	dir               string
+	store             chunkfs.Store
+	readCache         *chunkfs.ReadCache
+	networkBudget     *chunkfs.NetworkBudget
+	spoolBudget       *chunkfs.SpoolBudget
+	finalRAMBudget    *chunkfs.FinalRAMBudget
+	blocks            int64
+	budget            int64
+	totalBudget       int64
+	maxLogical        int64
+	minFreeBytes      int64
+	backend           string
+	scope             string
+	nodes             map[string]entryMeta
+	volumes           map[string]*chunkfs.Volume
+	tomb              []string
+	poison            bool
+	sealed            map[string]bool // durable namespace seals, attested against queue; protected by mu
+	completionQueue   string
+	completionQueueID string
+	completionSeals   map[string]namespaceCompletionSeal
+	completionReady   bool
 }
 
 func newID() (string, error) {
@@ -87,7 +94,15 @@ func (n *namespace) save(nodes map[string]entryMeta, tomb []string) error {
 		list = append(list, it)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
-	blob, err := json.Marshal(nsDisk{Version: 1, Items: list, Tombstones: tomb, Backend: n.backend, Scope: n.scope})
+	disk := nsDisk{Version: 1, Items: list, Tombstones: tomb, Backend: n.backend, Scope: n.scope}
+	if n.completionQueue != "" {
+		disk.Version, disk.CompletionQueue, disk.CompletionQueueID = 2, n.completionQueue, n.completionQueueID
+		for _, seal := range n.completionSeals {
+			disk.CompletionSeals = append(disk.CompletionSeals, seal)
+		}
+		sort.Slice(disk.CompletionSeals, func(i, j int) bool { return disk.CompletionSeals[i].ID < disk.CompletionSeals[j].ID })
+	}
+	blob, err := json.Marshal(disk)
 	if err != nil {
 		return err
 	}
@@ -303,7 +318,7 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 	} else if err == nil {
 		var data nsDisk
 		err = json.Unmarshal(content, &data)
-		if err == nil && (data.Version != 1 ||
+		if err == nil && (!validCompletionDisk(data) ||
 			(data.Backend == "" && backend != "offline") ||
 			(data.Backend != "" && (data.Backend != backend || data.Scope != scope))) {
 			err = errNSInvalid
@@ -319,6 +334,9 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 			n.tomb = data.Tombstones
 			if err == nil {
 				err = checkTree(n.nodes, n.tomb)
+			}
+			if err == nil {
+				n.loadCompletionDisk(data)
 			}
 		}
 	}
@@ -363,6 +381,14 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 	if _, used := n.stagePressure(); used > n.totalBudget {
 		n.close()
 		return nil, chunkfs.ErrBudget
+	}
+	for id, seal := range n.completionSeals {
+		v := n.volumes[id]
+		item, ok := n.nodes[id]
+		if v == nil || !ok || item.Kind != "file" || v.Size() != seal.Size {
+			n.close()
+			return nil, errNSInvalid
+		}
 	}
 	return n, nil
 }
@@ -416,8 +442,8 @@ func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.poison {
-		return entryMeta{}, errNSBusy
+	if err := n.completionGuardLocked(); err != nil {
+		return entryMeta{}, err
 	}
 	if !validName(name) || (kind != "file" && kind != "dir") {
 		return entryMeta{}, errNSInvalid
@@ -465,8 +491,8 @@ func (n *namespace) unlink(parent, name string, dir bool) error {
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.poison {
-		return errNSBusy
+	if err := n.completionGuardLocked(); err != nil {
+		return err
 	}
 	item, ok := n.findChild(parent, name)
 	if !ok {
@@ -496,8 +522,8 @@ func (n *namespace) rename(parent, name, destParent, destName string, noReplace 
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.poison {
-		return errNSBusy
+	if err := n.completionGuardLocked(); err != nil {
+		return err
 	}
 	if !validName(destName) {
 		return errNSInvalid

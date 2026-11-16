@@ -47,6 +47,11 @@ Sources сохранены: GC и permanent purge в этом тесте отс�
   завершиться локально. Удаление marker/сброс ledger для retry недопустимы.
 
 State: `registered → pending → verified → complete`, при ошибке `blocked`.
+
+Namespace format v2 сохраняет обязательную queue identity и compact seals.
+После миграции запуск без исходной очереди отклоняется. `-read-only` с той
+же очередью восстанавливает seals без worker; старый owner не открывает
+новый namespace. [Приёмка привязки](TORRENT_COMPLETION_BINDING_ACCEPTANCE.md).
 Потерянный local completion commit оставляет verified и допускает только
 проверку существующих durable final intents. Один `.tree-lock` сохраняется;
 второй finalizer процесс поверх живого namespace не запускается.

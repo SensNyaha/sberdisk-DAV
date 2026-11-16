@@ -76,6 +76,9 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 	if ctx == nil || ns == nil {
 		return chunkfs.ErrInvalid
 	}
+	if err := ns.completionGuard(); err != nil {
+		return err
+	}
 	if err := validateFinalBatch(entries); err != nil {
 		return err
 	}

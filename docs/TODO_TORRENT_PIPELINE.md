@@ -83,13 +83,17 @@ Transmission, затем отдельная совместимость qBittorre
 - Выполнено в текущем проходе: описанный producer/verification/seal/bounded
   worker путь; 64 active jobs/128 файлов, ≤2 finals; unknown final applied/absent
   mock и explicit GET-only recovery без нового POST. Оставшиеся действия:
-  обязательная queue identity в namespace (не допускать mount без прежней
-  очереди), mutation fairness и полный учёт ресурсов. Bounded history
+  mutation fairness и полный учёт ресурсов. Обязательная original queue
+  identity и compact seals теперь сохраняются в namespace format v2;
+  omission/identity replacement/lost seal proof отклоняются до mount.
+  [Kernel/offline/live old-new CLI proof](TORRENT_COMPLETION_BINDING_ACCEPTANCE.md).
+  RO queue-bound mount восстанавливает seals без worker. Bounded history
   реализована: 1024 full receipts/8192 seals/64 МиБ, no evidence deletion;
   [offline/SIGKILL/live GET-only proof](TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md).
   На отдельной local copy оригинального real fixture восстановлен archived
   seal и освобождены 64 active slots без SDK writer. Binding v2 защищает
-  только queue-enabled старые mounts, не omission самого флага.
+  только queue-enabled старые mounts; новый namespace v2 закрывает также
+  omission и отвергается предыдущим owner даже без queue flag.
   Bounded unknown-response
   normal shutdown проверен; general HTTP/2/mid-body/session fault acceptance
   остаётся шире этого теста. Не повторять уже реализованную очередь заново.

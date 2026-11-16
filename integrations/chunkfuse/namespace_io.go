@@ -89,6 +89,10 @@ func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) 
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
+	if err := n.completionGuardLocked(); err != nil {
+		n.mu.Unlock()
+		return 0, err
+	}
 	sealed := n.sealed[id]
 	n.mu.Unlock()
 	if sealed {
@@ -129,6 +133,10 @@ func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
+	if err := n.completionGuardLocked(); err != nil {
+		n.mu.Unlock()
+		return err
+	}
 	sealed := n.sealed[id]
 	n.mu.Unlock()
 	if sealed {
@@ -149,6 +157,9 @@ func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 func (n *namespace) Sync(ctx context.Context, id string) error {
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	if err := n.completionGuard(); err != nil {
+		return err
+	}
 	v := n.volume(id)
 	if v == nil {
 		return os.ErrNotExist

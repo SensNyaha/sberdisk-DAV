@@ -45,10 +45,12 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — закрепить
-queue identity в namespace, чтобы пропуск `-completion-queue` не обходил
-восстановление seals; затем дать другим загрузкам progress во время публикации
-sealed finals. Bounded history реализована и прошла offline/live GET-only
+Следующая доступная задача без участия пользователя: **P0-02** — дать другим
+загрузкам progress во время публикации sealed finals, сохранив общие лимиты
+и запрет изменения sealed данных. Namespace format v2 уже закрепляет
+original queue identity и durable seals; omission/замена очереди закрыты
+[новой приёмкой](docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md).
+Bounded history реализована и прошла offline/live GET-only
 [проверку](docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md). Шесть
 границ process-crash прошли live. Потерянный ответ финала/штатная остановка
 и отдельное GET-only cold recovery на том же fixture тоже подтверждены;
@@ -66,7 +68,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/history/SIGKILL/shutdown PASS | single+multi; crash/recovery; archived seal + 64 local jobs | mandatory queue identity; fairness; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown PASS | single+multi; crash/recovery; namespace guard + old/new CLI | mutation fairness; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -183,3 +185,18 @@ scope требует явного решения пользователя; backl
   [Отчёт](docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md). P0-02 остаётся
   IN_PROGRESS: обязательная queue identity в namespace и mutation fairness
   не реализованы; большие workloads/retirement и full production не приняты.
+- 16.11.2026: namespace format v2 хранит original queue path/128-bit ID и
+  compact durable seals до первого final POST. Omission, missing/changed ID,
+  lost historical proof и незавершённая attestation блокируют mount/mutations;
+  ручной finalize/cleanup тоже не обходят guard. Queue-bound kernel RO
+  восстанавливает seals без worker. Focused completion race PASS 52,304 с,
+  full kernel FUSE/Transmission/crash race/vet PASS 136,787 с.
+  Real independent legacy v128 copy PASS 30,61 с: RO/RW cold reads 16 507
+  bytes/EROFS, omission/missing ID refused without recreation/source payload,
+  metadata/job/SDK marker unchanged on valid remount. Copy ledger
+  98 550→139 510 (10 GET blocks), canary cgroup peak 27 234 304 bytes.
+  Actual old-owner positive legacy control exit 0; after migration old owner
+  rejects format 2, new CLI without queue rejects, correct new RO CLI exit 0.
+  Original volume RO audit unchanged; terminal owners/idle stop erased JWT.
+  [Отчёт](docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md). Next: mutation
+  fairness P0-02; actual GC/purge/expanded tiers и full v1 остаются открыты.
