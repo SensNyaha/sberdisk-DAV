@@ -101,8 +101,12 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   remain. Real plugin copyto succeeded; initial harness failed on merged
   stderr/listing count, then a GET-only RO-backend verifier proved both versions
   on the same fixture without replay. SDK Remove also blocks unresolved plans
-  before path markers exist. See docs/RW_V124_RCLONE_UPDATE.md. No live FUSE
-  Update or actual replacement crash/recovery acceptance yet.
+  before path markers exist. See docs/RW_V124_RCLONE_UPDATE.md. Actual
+  replacement crash/recovery acceptance remains open.
+- v125 proves healthy native FUSE truncate/writeback and same-fixture cold
+  ordinary RO readback of new target/old backup. Initial harness failed on
+  reused kernel mount ID; GET-only completion passed without write replay.
+  See docs/RW_V125_FUSE_UPDATE.md. This is not production/failure acceptance.
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

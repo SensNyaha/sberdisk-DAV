@@ -1772,3 +1772,9 @@
 - Real paired Go plugin/host copyto replaced a 65,549-byte original with 131,109 bytes. Initial harness exited 1 on a listing assertion because nonfatal overview warnings were merged into stdout. No update was replayed: a fresh ordinary RO-backend verifier listed/downloaded both versions and compared exact bytes, exiting 0. Scripts now separate stderr. Full corrected writer script was not rerun.
 - SDK Remove now blocks incomplete/corrupt replacement plans before path reservations exist, preventing failed-write cleanup from deleting the original. Fresh-writer corruption regression verifies zero deletion POSTs; committed separately as c725160.
 - SDK and backend race/vet, Update contract/concurrency tests and shell syntax checks passed. Runtime peak 48,242,688 bytes under 2 CPU/2 GiB; no pending markers/deletion stages. Runtime stopped and tmpfs JWT discarded. Both cloud versions retained. Live FUSE Update, actual replacement crash/recovery and full v1 remain open. See docs/RW_V124_RCLONE_UPDATE.md.
+
+## 2026-11-16 — v125 healthy native FUSE Update proof
+
+- Added opt-in real native FUSE truncate/writeback/cold-RO test with authenticated loopback VFS statistics. The writer queue drained and SDK replacement completed; fresh cache-off RO mount verified both independent versions and EROFS.
+- Initial harness exited 1 on an invalid assumption that kernel mount IDs cannot be reused. Preserved that attempt and corrected lifetime proof; a GET-only verifier completed the same RO mount in 18.09s without replaying writes. Original writer was reaped, RO process terminal before runtime stop.
+- Stored 131,083-byte old backup and 98,333-byte new target; measured quota delta 229,416 bytes, no deletion. Runtime peak 72,921,088 bytes under 2 CPU/2 GiB, no OOM. Tmpfs JWT/RC credentials discarded. Production/failure recovery remains incomplete; see docs/RW_V125_FUSE_UPDATE.md.
