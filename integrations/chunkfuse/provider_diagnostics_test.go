@@ -6,7 +6,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log"
+	"net/url"
 	"strings"
 	"syscall"
 	"testing"
@@ -42,5 +45,28 @@ func TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine(t *testing.T
 	}
 	if treeErr(errors.Join(chunkfs.ErrPending, chunkfs.ErrBudget)) != syscall.EIO {
 		t.Fatal("quarantine softened into disk-full retry")
+	}
+}
+
+func TestUncertainPreUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(old)
+	// A metadata GET before session creation can fail without an SDK pending
+	// marker or typed upload error. The Volume intent is still quarantined.
+	err := fmt.Errorf("%w: cloud upload uncertain: %w", chunkfs.ErrPending,
+		&url.Error{Op: "GET", URL: "https://private-host/path?token=secret-value", Err: io.ErrUnexpectedEOF})
+	if treeErr(err) != syscall.EIO {
+		t.Fatal("unknown operation was made retryable")
+	}
+	got := buf.String()
+	if !strings.Contains(got, "http=0 uncertain=true stage=provider cause=unexpected_eof") || strings.Contains(got, "private") || strings.Contains(got, "secret") || strings.Contains(got, "GET") {
+		t.Fatal("missing or unsafe pre-upload diagnostic")
+	}
+	buf.Reset()
+	treeErr(errors.Join(chunkfs.ErrPending, errors.New("private-host secret-value")))
+	if !strings.Contains(buf.String(), "cause=transport") || strings.Contains(buf.String(), "private") || strings.Contains(buf.String(), "secret") {
+		t.Fatal("generic unknown cause leaked raw values")
 	}
 }

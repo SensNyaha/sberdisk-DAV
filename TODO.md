@@ -62,7 +62,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/6 SIGKILL/kernel PASS | single+multi; 6 crash cuts PASS | unknown-HTTP shutdown | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | queue/SIGKILL/HTTP-shutdown PASS | single+multi; 6 crash cuts PASS | live HTTP-shutdown; source verification failures | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -142,3 +142,12 @@ scope требует явного решения пользователя; backl
   BLOCKED до отдельно согласованного destructive scope. Лимиты не расширялись.
   Итоговая full chunkfuse race/vet после selected-status PASS 82,947 с,
   новый CLI участвовал в stock-client acceptance; gofmt изменённых Go чистый.
+- 16.11.2026: `5e276f9` закрывает преждевременный GC при SDK quarantine.
+  Kernel shutdown applied/absent и zero-delete regression PASS; все источники
+  сохраняются до разрешения неизвестного SDK исхода. Два независимых live
+  v128 не дошли до нужной границы: source preparation/verification failed,
+  intents и cloud fixtures сохранены. Pending source второго прогона
+  независимо прочитан только GET и SHA совпал (ordinary/unarmed gate).
+  Добавлена безопасная диагностика generic verification failures, исправлен
+  signed-URL verifier. Full chunkfuse race/vet PASS 76,051 с. P0-02 остаётся
+  IN_PROGRESS; эти GET-аудиты не считаются live shutdown acceptance.

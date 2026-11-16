@@ -31,11 +31,12 @@ func logProviderFailure(err error) {
 	transportFound := errors.As(err, &transport)
 	protocolFound := errors.As(err, &protocol)
 	uncertain := errors.Is(err, chunkfs.ErrPending) || errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain)
-	if !httpFound && !transportFound && !protocolFound && !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+	if !httpFound && !transportFound && !protocolFound && !uncertain {
 		return
 	}
-	status, stage, kind := 0, "provider", "http"
+	status, stage, kind := 0, "provider", safeProviderLabel(sdk.TransportFailureKind(err))
 	if httpFound {
+		kind = "http"
 		if api.StatusCode >= 100 && api.StatusCode <= 599 {
 			status = api.StatusCode
 		}

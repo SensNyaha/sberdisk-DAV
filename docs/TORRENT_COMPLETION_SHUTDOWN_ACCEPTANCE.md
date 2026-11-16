@@ -99,3 +99,60 @@ shutdown, cold byte comparison, unchanged SDK marker and no upload replay
 before calling this boundary LIVE_TESTED. Actual session-creation/mid-body
 crashes, general HTTP/2 shutdown, simultaneous client/FUSE failure, live GC,
 selective purge, large/endurance workloads and full v1 remain unaccepted.
+
+## Revised live preparation and safe diagnostics
+
+A second independent v128 scope used the upload-only HTTP/1.1 gate and
+normal metadata/download ALPN. It also failed before enqueue/response loss,
+after 183.80s: FUSE returned EIO, not ENOSPC. Shutdown drained all network
+operations; admitted application payload was 16,384 bytes. The retained
+manifest had one committed 4-KiB block, a second pending source intent,
+two staged records, logical size 12,288 and no final. SDK pending count
+was zero. Both scopes remain independent and neither upload was replayed.
+
+GET-only metadata found both exact source objects, each 4,096 bytes. An
+initial verifier incorrectly used the legacy ID download endpoint instead
+of the metadata's signed URL; both checks failed at download, not metadata.
+The verifier now uses the existing SDK pinned-host `DownloadURL` when
+present, with the ID endpoint only as fallback. This also corrects its
+independent final readback. A fresh GET-only pending-source read through
+the ordinary transport passed full SHA-256 comparison in 34.10s. Original
+state/journal were not opened by a writer or modified by recovery.
+The same bounded SHA-256 read also passed with the unarmed gate transport
+in 33.34s. Thus the original transient failure did not reproduce on these
+reads; neither comparison establishes its precise cause.
+Both diagnostic processes were terminal before idle runtime stop. Its
+cgroup peak was 25,575,424 bytes, OOM=false; tmpfs JWT was discarded and
+the source objects/evidence volume remain. Full chunkfuse race/vet after
+the logger/signed-verifier changes passed in 76.051s. Focused redaction
+race passed in 1.019s and both kernel shutdown outcomes in 4.019s.
+
+The runtime's source failure was silent because the logger recognized SDK
+upload/HTTP errors but excluded a generic `ErrPending` wrapping remote
+verification failure. The logger now includes those quarantined errors and
+uses only the existing fixed transport category. It still never formats
+Error(), URL, path, session/response text or credentials; EIO/retry behavior
+is unchanged. Regression tests pass a secret-bearing URL error and generic
+cause and verify safe output plus EIO. This exposes the category for future
+failures; it does not retroactively establish the missing original cause.
+
+Commands used within the pinned offline Docker build/runtime:
+
+```sh
+# Root module; SDK/ChunkFS and normal GC regression.
+go test -race ./...
+go vet ./...
+# integrations/chunkfuse, with actual /dev/fuse and SYS_ADMIN.
+go test -race -run Diagnostics -count=1 -v
+go test -race -run TestCompletionShutdownDuringUnknownHTTP -count=1 -v
+go test -race ./...
+go vet ./...
+# integrations/rclone
+go test -race ./backend ./backendrw ./mockrw
+go vet ./backend ./backendrw ./mockrw
+```
+
+Build/test cache volumes supplied all dependencies with GOPROXY=off,
+GOSUMDB=off and external network disabled. Live opt-ins invoke only the
+exact selected test in a separate read-only-root container; token enters
+private tmpfs via stdin, never an image or command argument.

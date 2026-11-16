@@ -147,27 +147,48 @@ func TestCompletionRealProviderShutdownReadOnlyAudit(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	for _, h1 := range []bool{false, true} {
-		var restore func()
-		if h1 {
-			g := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
-			restore = g.transport(nil)
-		}
+	if os.Getenv("SBERDISK_LIVE_AUDIT_GATE_TRANSPORT") == "1" {
+		g := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
+		restore := g.transport(nil) // unarmed: never withhold a response
+		defer restore()
+	}
+	for _, target := range []string{root, root + "/chunkfs", path.Dir(full), full} {
 		c, err := sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
 		if err != nil {
 			t.Fatal("read-only client unavailable")
 		}
-		for i, target := range []string{root, root + "/chunkfs", path.Dir(full), full} {
-			entry, err := c.Find(ctx, target)
-			status := 0
-			var api *sdk.APIError
-			if errors.As(err, &api) {
-				status = api.StatusCode
-			}
-			t.Logf("READONLY h1=%t depth=%d exists=%t folder=%t bytes=%d status=%d error_type=%T", h1, i, err == nil, entry.IsFolder, entry.Bytes, status, err)
+		entry, err := c.Find(ctx, target)
+		status := 0
+		var api *sdk.APIError
+		if errors.As(err, &api) {
+			status = api.StatusCode
 		}
-		if restore != nil {
-			restore()
+		t.Logf("READONLY exists=%t folder=%t bytes=%d status=%d cause=%s error_type=%T", err == nil, entry.IsFolder, entry.Bytes, status, sdk.TransportFailureKind(err), err)
+		if target == full && err == nil {
+			if entry.IsFolder || entry.Bytes < 0 || entry.Bytes > completionCrashBlock {
+				t.Fatal("retained source exceeds audit read bound")
+			}
+			var r sdk.DownloadResponse
+			if entry.DownloadURL != "" {
+				r, err = c.DownloadURL(ctx, entry.DownloadURL, 0)
+			} else {
+				r, err = c.Download(ctx, entry.ID, 0)
+			}
+			if err != nil {
+				status = 0
+				if errors.As(err, &api) {
+					status = api.StatusCode
+				}
+				t.Fatalf("read-only source download failed: http=%d cause=%s error_type=%T signed=%t unsafe=%t", status, sdk.TransportFailureKind(err), err, entry.DownloadURL != "", errors.Is(err, sdk.ErrUnsafeDownloadURL))
+			}
+			data, err := io.ReadAll(io.LimitReader(r.Body, completionCrashBlock+1))
+			ce := r.Body.Close()
+			h := sha256.Sum256(data)
+			want := os.Getenv("SBERDISK_LIVE_AUDIT_SHA256")
+			if !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(want) || err != nil || ce != nil || int64(len(data)) != entry.Bytes || hex.EncodeToString(h[:]) != want {
+				t.Fatal("retained source bounded SHA-256 comparison failed")
+			}
+			t.Log("READONLY_SOURCE_SHA256_PASS")
 		}
 	}
 }
@@ -403,7 +424,12 @@ func completionShutdown(t *testing.T, live, applied bool) {
 		for !proven && probeCtx.Err() == nil {
 			entry, e := c.Find(probeCtx, full)
 			if e == nil && entry.Bytes == completionCrashBytes {
-				r, e := c.Download(probeCtx, entry.ID, 0)
+				var r sdk.DownloadResponse
+				if entry.DownloadURL != "" {
+					r, e = c.DownloadURL(probeCtx, entry.DownloadURL, 0)
+				} else {
+					r, e = c.Download(probeCtx, entry.ID, 0)
+				}
 				if e == nil {
 					p, e := io.ReadAll(io.LimitReader(r.Body, completionCrashBytes+1))
 					ce := r.Body.Close()
