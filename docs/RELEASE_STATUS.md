@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [user-approved real GC](TORRENT_COMPLETION_REAL_REVIEWED_GC.md):
+four exact sources soft-deleted; two complete transactions, refreshed second
+plan preserved approved identities. Writer-free owned-trash/final-ID/SHA and
+kernel final-only cold/EROFS PASS 31.09s; both completed recovery CLIs 56.89s.
+Ledger 3,798,168/5,000,000 without reset. No quota reclaimed/permanent purge.
+First read-only cold helper hung in bootstrap and was retained/terminated
+with own-mount cleanup; early test logging is not a production startup fix.
+Automatic GC/layout, purge/quota, failure matrix and full v1 remain open.
+
 2026-11-17 subsequent normal-path [GC preparation](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
 PASS 131.69s on a fresh real scope: stock single/multifile, three ordinary
 finals/cold reads, four retained sources and actual CLI private plans under

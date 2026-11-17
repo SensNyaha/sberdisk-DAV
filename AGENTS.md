@@ -21,17 +21,26 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- User-approved real unmounted GC retired exactly four 64-KiB sources from
+  stock single/multifile jobs. Both txs complete; second plan freshly reviewed
+  with unchanged approved identities. Writer-free exact owned-trash/final-ID/
+  SHA and kernel final-only cold/EROFS audit PASS 31.09s, completed recovery
+  CLIs PASS 56.89s; ledger retained 3,798,168/5,000,000. No quota reclaimed or
+  permanent purge. A prior cold bootstrap hang/Go stack is retained; early
+  test logging is not production bootstrap acceptance. Other destructive
+  scopes and permanent purge still need separate approval.
+  See docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md.
 - A new normal-transport stock single/multifile fixture and actual CLI GC
   plans passed on the real provider (131.69s): 3 finals/4 retained sources,
   5-MB policy, no pending SDK operation. Full chunkfuse race/vet 171.312s,
-  144 pass/22 gated skips. Exact-ID source soft-delete still needs separate
-  scoped approval; no purge/quota claim. Earlier uncertain scopes remain.
+  144 pass/22 gated skips. Its exact four-source soft-delete scope was later
+  separately approved and completed; no purge/quota claim. Old uncertain scopes remain.
   See docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md.
 - Explicit unmounted completed-torrent GC execution now has exact plan-SHA/
   fresh review, expected provider IDs, durable per-delete intent/owned receipt,
   writer-free GET recovery and untouched-only resume. Offline race, SDK HTTPS,
-  kernel RO/fence, actual CLI and owned-process SIGKILL tests pass; real
-  destructive acceptance is still separately gated. First execution adds
+  kernel RO/fence, actual CLI and owned-process SIGKILL tests pass; bounded
+  real four-source acceptance is recorded above. New destructive scopes stay gated. First execution adds
   GCProtocol=1 to queue binding: upgrade mount and producer CLI together.
   External OpenStream source pins now block GC and retain a closed Volume's
   owner lock until the last stream closes. Full root/chunkfuse race/vet and

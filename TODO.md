@@ -31,9 +31,10 @@
 SDK и основной rclone RO backend работоспособны; opt-in native Update
 с backup прошёл CLI и штатный FUSE путь. Это не означает общей RW готовности.
 
-P0 blockers: нет автоматического полного completion pipeline; нет нового
-real-provider цикла с GC и final-only cold remount; soft-delete **не
-освобождает квоту**; selective permanent purge не принят; live ChunkFS
+P0 blockers: нет автоматического полного completion pipeline. Новый scoped
+real-provider цикл с ручным GC и final-only cold remount прошёл, но automatic
+GC ещё не подключён. Soft-delete **не освобождает квоту**;
+selective permanent purge не принят; live ChunkFS
 ограничен 100 000 000 байт/файл и 1 000 000 000 байт ledger; нет приёмки
 гигабайтных/длительных нагрузок на целевом VPS.
 
@@ -45,10 +46,11 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: согласовать конкретный real soft-delete scope
-нового [normal stock-client fixture](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md):
-single/multifile, три verified finals и два private плана / четыре source IDs.
-Normal-path preparation PASS 131,69 с, удалений пока не было. Exact-ID
+Следующая работа **P0-03**: durable owned selective purge/reconciliation и
+automatic cleanup admission/events. Согласованный [четырёх-source GC](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+прошёл на real single/multifile fixture: source refs=0, все три ordinary finals
+и exact owned-trash IDs проверены, cold RO kernel audit PASS 31,09 с.
+Квота не освободилась, permanent purge этим согласием не разрешён. Exact-ID
 исполнитель с fresh review, durable intent/receipt, GET-only recovery и
 untouched-only resume уже прошёл offline race/SDK/kernel/SIGKILL проверки:
 [отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
@@ -82,9 +84,9 @@ live-тесты разрешены в уникальных sandbox. Новое �
 
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
-| P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
+| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | reviewed exact-ID executor; GET recovery/SIGKILL/no replay | normal single/multi fixture+CLI plans; historical soft-delete | destructive approval; automatic admission/events; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | reviewed exact-ID executor; GET recovery/SIGKILL/no replay | approved single/multi GC + owned trash + final-only cold | automatic admission/events; purge/quota; wider crashes | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -301,3 +303,17 @@ scope требует явного решения пользователя; backl
   после первого job второй план должен быть обновлён без изменения точных
   approved target IDs/paths/sizes/SHA. Удалений/purge не было, старые uncertain
   scopes сохранены. P0-03 IN_PROGRESS / destructive live gate BLOCKED.
+- 17.11.2026: пользователь отдельно одобрил exact four-source soft-delete;
+  actual CLI завершил multi затем single GC: 4×64 КиБ, 2 complete tx,
+  second fresh GET-only review 40,73 с сохранил approved identities, second
+  execution 47,33 с. Writer-free owned-trash/final IDs/SHA и cold kernel
+  final-only/EROFS PASS 31,09 с: 3 finals / 184 021 bytes, source refs=0.
+  Первый cold helper hang сохранён через SIGQUIT и exact own RO mount
+  force-detach; helper завершён до нового owner, ранний test logger не
+  считается production bootstrap fix. Completed recovery CLI обоих tx
+  PASS 56,89 с без writer/approval flags/новых delete. Ledger со всеми failed
+  и successful audits 3 798 168/5 000 000 без reset; quota unchanged, purge
+  не выполнялся и текущим согласием не разрешён. Все4 runtimes terminal/
+  OOM=false/JWT discarded. [Отчёт](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md).
+  P0-01 и P0-03 IN_PROGRESS: automatic GC/layout, durable purge recovery/
+  отдельное irreversible согласие, crash/bootstrap/large/endurance остаются.

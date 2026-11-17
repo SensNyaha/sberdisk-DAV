@@ -46,7 +46,8 @@ writer и сброса ledger. [Проверка и ограничения](docs
 и `resume-completion-gc`: точный SHA плана, повторный review, ID/size,
 durable intent и GET-only recovery без writer. Исполнение требует отдельных
 delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGKILL
-проверки прошли, real deletion и автоматический GC ещё не приняты.
+проверки прошли; ограниченный real four-source GC принят отдельно,
+автоматический GC и общий RW production ещё не приняты.
 Первый запуск обновляет binding до GCProtocol=1: mount и producer CLI
 обновляются вместе. [Команды, доказательства и ограничения](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
 
@@ -56,14 +57,16 @@ delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGK
 автоматическая очистка ещё не включена. [Приёмка](docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md).
 
 Новая обычная stock Transmission подготовка single/multifile прошла на
-реальном API: три verified finals и два private GC-плана, четыре sources
-сохранены. Удаление ожидает отдельного согласования конкретных ID;
-purge/квота и production не приняты. [Подготовка](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md).
+реальном API. После отдельного согласия четыре sources перемещены в корзину;
+три verified finals сохранили IDs/SHA и читаются через cold kernel RO mount.
+Квота не освободилась; permanent purge и production не приняты.
+[Подготовка](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md) ·
+[GC и ограничения](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md).
 
-Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
+Контрольная точка: **17.11.2026, после reviewed source GC**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.
-Это номера этапов разработки, не готовые версии продукта.
+Обозначения v125 и подобные — номера этапов разработки, не готовые версии продукта.
 На реальном API прошли обычный итоговый файл 9 МиБ, Linux FUSE
 с записью/частичной перезаписью/sparse gap/перемонтированием и настоящий
 Transmission с собственным private torrent 256 КиБ. Исправлено создание

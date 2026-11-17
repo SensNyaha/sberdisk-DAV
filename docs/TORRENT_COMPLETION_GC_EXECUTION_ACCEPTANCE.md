@@ -1,5 +1,11 @@
 # Reviewed completed-torrent cleanup — 2026-11-17
 
+Subsequent [real reviewed four-source GC](TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+passed under explicit user consent, followed by exact owned-trash proof,
+final-only kernel reads and writer-free completed recovery. The offline-only
+status below describes this earlier implementation checkpoint. General
+automatic GC, purge/quota and production acceptance remain open.
+
 Subsequent component: [external source-reader pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
 now protect Stream dependencies/owner lifetime, with offline and real GET-only
 coverage. Automatic worker/admission integration remains open.

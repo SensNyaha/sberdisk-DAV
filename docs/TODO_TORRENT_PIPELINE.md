@@ -7,7 +7,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-01
 
-**Полный жизненный цикл. Приоритет P0; статус TODO.**
+**Полный жизненный цикл. Приоритет P0; статус IN_PROGRESS.**
 
 - Результат: single/multifile торрент автоматически проходит Transmission →
   ChunkFS → immutable blocks → completed verification → final publication →
@@ -23,6 +23,9 @@ Transmission, затем отдельная совместимость qBittorre
   [v121](RW_V121_BATCH_PUBLICATION.md),
   [offline full chain](../integrations/chunkfuse/backend_transmission_sdk_integration_test.go).
   Исторический v97 вручную вызывает final/GC; это не automatic live pipeline.
+  Новый [approved manual GC + final-only cold](TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+  прошёл на real stock single/multi, source refs=0 и exact owned trash proof.
+  Finalization автоматическая; GC пока отдельное unmounted действие.
 - Осталось / действия: соединить P0-02 с существующим finalizer/GC; сохранить
   логические пути multi-file в ordinary layout; спрятать служебное пространство
   из пользовательской директории; доказать чтение final после pruning.
@@ -124,7 +127,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-03
 
-**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; destructive live gate BLOCKED.**
+**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; purge live gate BLOCKED.**
 
 - Результат: удаляются только точные временные объекты без активных ссылок,
   после свежего независимого подтверждения final; dry-run и durable audit;
@@ -139,7 +142,7 @@ Transmission, затем отдельная совместимость qBittorre
   [Подробности](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md); реальный GC
   для этого воспроизведения не вызывался.
   `IMPLEMENTED/OFFLINE_TESTED` — основные примитивы;
-  `LIVE_TESTED` — отдельный historical soft-delete и новый GET-only dry-run;
+  `LIVE_TESTED` — scoped exact-ID GC, owned-trash/final-only cold и completed recovery;
   `PRODUCTION_ACCEPTED` — нет.
 - Добавлен [read-only plan](../integrations/chunkfuse/completion_gc_plan.go)
   и [detached references/metadata admission](../pkg/chunkfs/cleanup_review.go):
@@ -161,22 +164,31 @@ Transmission, затем отдельная совместимость qBittorre
   до commit. Durable queue fence/GCProtocol=1 блокируют RW и старые producer
   CLI; RO чтение final доступно. GET-only recovery без writer и resume только
   untouched keys прошли race/verified-CA SDK/actual offline SIGKILL/kernel/CLI
-  проверки. Full chunkfuse race/vet 157,391 с, final focused 7,488 с;
-  это `IMPLEMENTED/OFFLINE_TESTED`, не real deletion acceptance.
-- Действия: отдельно согласовать конкретный fresh real plan после подготовки;
+  проверки. Исходная offline контрольная точка: full chunkfuse race/vet
+  157,391 с, final focused 7,488 с. Новая live приёмка записана ниже.
+- [Новая approved GC приёмка](TORRENT_COMPLETION_REAL_REVIEWED_GC.md): четыре
+  точных 64-КиБ источника soft-deleted, два complete tx; fresh второй план
+  совпал с approved identity set. Writer-free final-ID/SHA/owned-trash и
+  kernel final-only cold/EROFS PASS 31,09 с, completed recovery CLI 56,89 с.
+  Ledger 3 798 168/5 000 000 без reset. Квота не освобождена; purge не разрешён.
+  Первый cold helper bootstrap hang сохранён: logger/time.Local stack;
+  поздний helper с ранним логом не доказывает production bootstrap fix.
+- Действия: durable selective-purge reconciliation, automatic admission/events,
+  отдельное согласие на новый необратимый purge scope. Предшествующая
   [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
   PASS 131,69 с: stock single/multi, три finals/четыре sources, два private
   actual-CLI плана. Ledger 1 338 495→1 784 660/5 000 000; SDK pending 0;
-  originals/finals/sources retained. Это не delete/quota acceptance.
-  выполнить cold final-only verification. [Source snapshot pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
+  originals/finals/sources retained на этапе подготовки; последующий scoped
+  GC/cold принят отдельно выше. [Source snapshot pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
   уже защищают старые поколения и ownership lock до stream Close; red/green,
   full race/vet и real GET-only copy canary PASS 11,94 с. Для automatic GC
   нужны интеграция admission и durable completion events; current executor
   работает unmounted. Real source read не заменяет delete/trash acceptance.
   Проверить оставшиеся unsent/mid-request crash cuts без replay.
-  Для purge создать новый маленький
-  owned fixture с receipt **до** soft-delete; подтвердить совпадение original
-  и trash ID, ограниченный `/trash/files/delete`, затем quota/trash probes.
+  Для purge использовать только новые owned candidates с receipt **до**
+  soft-delete: четыре таких ID уже подтверждены в этом fixture. Подготовить
+  exact owned plan/восстановление и отдельно согласовать irreversible scope,
+  затем ограниченный `/trash/files/delete` и quota/trash probes.
 - DoD: чужие/активные/непроверенные объекты никогда не удаляются; неизвестный
   ответ не повторяется; restart завершает local commit по GET proof;
   final-only cold read совпадает; measured quota/trash и точный scope в отчёте.
@@ -269,6 +281,10 @@ Transmission, затем отдельная совместимость qBittorre
   Также приняты шесть completion-queue cuts в
   [новом отчёте](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md); SDK-return cut не
   равен v115 before-SDK-observation или mid-body/session-creation crash.
+  Первая новая post-GC cold RO проверка зависла в kernel/FUSE; сохранены
+  SIGQUIT/logger-time.Local frames и exact own-mount cleanup. Поздний helper
+  с ранним logger init прошёл, но clean-process production CLI bootstrap
+  остаётся отдельным воспроизведением/DoD, root cause не доказан.
 - Действия: matrix multipart mid-body/session creation/finalization lost
   responses, active-write FUSE kill и simultaneous kill; stage publish→GC
   crash; disk reboot emulation; missing/corrupt journal. Реализовать explicit

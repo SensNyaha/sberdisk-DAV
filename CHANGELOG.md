@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-17 — approved real source GC and independent final-only reads
+
+- Under explicit four-ID soft-delete consent, actual production CLI completed
+  multifile then single-file GC (two 64-KiB sources each). Refreshed second
+  plan in 40.73s, preserving every approved source/final identity; execution
+  47.33s. Two durable complete txs/four confirmed keys, no delete retry/purge.
+- New writer-free verifier checked owned trash IDs/receipts, unchanged final
+  IDs/SHA against originals, zero source refs and cold kernel RO/EROFS for
+  all three finals/184,021 bytes: PASS 31.09s. Initial cold bootstrap hang
+  preserved via SIGQUIT/own exact RO mount detach, then helper termination.
+  Early test logger initialization preceded the successful same-fixture GET
+  audit; no production bootstrap fix is claimed.
+- Both actual completed-recovery CLIs passed writer-free in 56.89s. Original
+  ledger retained through all audits at 3,798,168/5,000,000; no quota reclaimed.
+  No permanent purge. Automatic GC/layout, purge reconciliation, real crash
+  matrix and production remain open. See docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md.
+
 ## 2026-11-17 — normal stock-client cleanup fixture and private plans
 
 - Added normal-transport single/multifile stock Transmission GC preparation,

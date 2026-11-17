@@ -1,5 +1,12 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: [approved exact-ID source GC](TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+на новом single/multifile fixture подтвердил четыре soft-delete и GET-only
+наблюдение тех же original ID/имён/размеров в Trash с pre-delete owned receipts.
+Три ordinary finals сохранили IDs/SHA, source refs=0, cold kernel RO reads
+прошли. Квота не освободилась; `/trash/files/delete` здесь не вызывался.
+Это ограниченное наблюдение, не серверный CAS/атомарность или общий trash контракт.
+
 Текущая проверка 16.11.2026: [automatic completion](TORRENT_COMPLETION_ACCEPTANCE.md)
 штатного Transmission single/multifile прошёл через реальный SDK/FUSE,
 independent ordinary finals и cold remount; sources сохранены. Новых API

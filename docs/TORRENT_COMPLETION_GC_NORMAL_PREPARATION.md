@@ -1,5 +1,10 @@
 # Normal stock-client cleanup preparation — 2026-11-17
 
+Subsequent [approved real source GC](TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+completed this exact four-source soft-delete scope and independent final-only
+reads. No permanent purge/quota reclamation is accepted; the preparation-only
+statements below describe the earlier checkpoint.
+
 The earlier [preparation failures](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md)
 remain retained failures. A new independent normal-transport run now has
 completed single/multifile stock Transmission evidence and concrete private
