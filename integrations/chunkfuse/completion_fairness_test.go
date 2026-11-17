@@ -170,10 +170,19 @@ func completionFairness(t *testing.T, live bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	allowB := make(chan struct{})
+	var allowBOnce sync.Once
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/announce" {
 			fmt.Fprint(w, "d8:intervali2e5:peers0:e")
 			return
+		}
+		if r.URL.Path == "/"+names[1] {
+			select {
+			case <-allowB:
+			case <-r.Context().Done():
+				return
+			}
 		}
 		http.FileServer(http.Dir(seed)).ServeHTTP(w, r)
 	}))
@@ -232,6 +241,7 @@ func completionFairness(t *testing.T, live bool) {
 	}
 	t.Cleanup(func() {
 		resumeOnce.Do(func() { close(resume) })
+		allowBOnce.Do(func() { close(allowB) })
 		for _, client := range clients {
 			client.stop(t)
 		}
@@ -317,7 +327,20 @@ func completionFairness(t *testing.T, live bool) {
 	if err != nil {
 		t.Fatal("pre-seal descriptor unavailable")
 	}
-	defer fdA.Close()
+	var sealedSyncDone chan struct{}
+	var sealedSyncErr error
+	defer func() {
+		resumeOnce.Do(func() { close(resume) })
+		if sealedSyncDone != nil {
+			select {
+			case <-sealedSyncDone:
+			case <-time.After(20 * time.Second):
+				t.Error("owned sealed fsync exit unconfirmed")
+				return
+			}
+		}
+		fdA.Close()
+	}()
 	if os.WriteFile(releaseHookA, []byte("ready"), 0600) != nil {
 		t.Fatal("first hook release failed")
 	}
@@ -337,8 +360,19 @@ func completionFairness(t *testing.T, live bool) {
 		t.Fatal("verified upload TLS chain missing")
 	}
 	t.Log("FIRST_FINAL_HTTP_HELD_SOURCE_SHA_DURABLE")
-	startedB := time.Now()
+	// Exec B before starting the parent FD's blocked fsync: closing an
+	// inherited FUSE FD during exec can itself wait on that fsync. Its
+	// independent webseed body stays gated until fsync is actually pending.
 	clientB, enteredB, _ := start(1, false)
+	sealedSyncDone = make(chan struct{})
+	go func() { sealedSyncErr = fdA.Sync(); close(sealedSyncDone) }()
+	select {
+	case <-sealedSyncDone:
+		t.Fatal("existing sealed FD fsync bypassed in-flight final")
+	case <-time.After(50 * time.Millisecond):
+	}
+	startedB := time.Now()
+	allowBOnce.Do(func() { close(allowB) })
 	waitHook(clientB, enteredB)
 	fdB, err := os.OpenFile(filepath.Join(mnt, names[1]), os.O_RDWR, 0)
 	if err != nil {
@@ -412,8 +446,13 @@ func completionFairness(t *testing.T, live bool) {
 		t.Fatal("first HTTP response resumed prematurely")
 	default:
 	}
+	select {
+	case <-sealedSyncDone:
+		t.Fatal("sealed FD fsync completed before original final response")
+	default:
+	}
 	progressMillis := time.Since(startedB).Milliseconds()
-	if err = completionCrashWrite(filepath.Join(base, "second-progress-boundary.json"), map[string]any{"first_http_held": true, "second_stock_hook": true, "second_fsync": true, "second_read": true, "second_cloud_block_verified": true, "second_progress_ms": progressMillis}); err != nil {
+	if err = completionCrashWrite(filepath.Join(base, "second-progress-boundary.json"), map[string]any{"first_http_held": true, "sealed_fd_fsync_inflight": true, "second_stock_hook": true, "second_fsync": true, "second_read": true, "second_cloud_block_verified": true, "second_progress_ms": progressMillis}); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("SECOND_STOCK_DOWNLOAD_FSYNC_CLOUD_READ_PASS_WHILE_FIRST_FINAL_HELD elapsed_ms=%d", progressMillis)
@@ -442,6 +481,14 @@ func completionFairness(t *testing.T, live bool) {
 	}
 	if _, err = fdB.WriteAt([]byte{0}, 0); !errors.Is(err, syscall.EROFS) {
 		t.Fatal("second seal lost after publication")
+	}
+	select {
+	case <-sealedSyncDone:
+		if sealedSyncErr != nil {
+			t.Fatal("sealed FD fsync failed after successful final")
+		}
+	case <-ctx.Done():
+		t.Fatal("sealed FD fsync did not drain after final response")
 	}
 	fdA.Close()
 	fdB.Close()
@@ -481,7 +528,7 @@ func completionFairness(t *testing.T, live bool) {
 		after = quota()
 	}
 	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
-	if err = completionCrashWrite(filepath.Join(base, "result.json"), map[string]any{"stock_clients": 2, "first_final_http_held": true, "second_progress_before_response": true, "second_progress_ms": progressMillis, "second_source_cloud_verified": true, "both_automatic_finals": true, "both_cold_bytes": true, "both_seals_erofs": true, "sdk_pending": len(pending), "source_blocks_retained": 2, "expected_stored_bytes": 2*block + int64(len(originals[0])+len(originals[1])), "reserved_payload_bytes": store.Stats().ReservedBytes, "payload_cap_bytes": capBytes, "independent_read_bytes": independentBytes, "quota_before": before, "quota_after": after, "memory_peak_bytes": strings.TrimSpace(string(peak))}); err != nil {
+	if err = completionCrashWrite(filepath.Join(base, "result.json"), map[string]any{"stock_clients": 2, "first_final_http_held": true, "sealed_fd_fsync_inflight": true, "sealed_fd_fsync_drained": true, "second_progress_before_response": true, "second_progress_ms": progressMillis, "second_source_cloud_verified": true, "both_automatic_finals": true, "both_cold_bytes": true, "both_seals_erofs": true, "sdk_pending": len(pending), "source_blocks_retained": 2, "expected_stored_bytes": 2*block + int64(len(originals[0])+len(originals[1])), "reserved_payload_bytes": store.Stats().ReservedBytes, "payload_cap_bytes": capBytes, "independent_read_bytes": independentBytes, "quota_before": before, "quota_after": after, "memory_peak_bytes": strings.TrimSpace(string(peak))}); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("STOCK_TRANSMISSION_CONCURRENT_DOWNLOAD_DURING_FINAL_HTTP_HOLD_AUTOMATIC_FINALS_COLD_PASS")

@@ -163,13 +163,26 @@ func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 }
 func (n *namespace) Sync(ctx context.Context, id string) error {
 	n.ioMu.Lock()
-	defer n.ioMu.Unlock()
-	if err := n.completionGuard(); err != nil {
+	n.mu.Lock()
+	err := n.completionGuardLocked()
+	v, sealed := n.volumes[id], n.sealed[id]
+	n.mu.Unlock()
+	if err != nil {
+		n.ioMu.Unlock()
 		return err
 	}
-	v := n.volume(id)
 	if v == nil {
+		n.ioMu.Unlock()
 		return os.ErrNotExist
 	}
+	if sealed {
+		// The durable clean seal excludes namespace writes/removal, so this
+		// Volume cannot acquire dirty source state. Its own Sync still checks
+		// final/poison/closed state under the Volume mutex; waiting for a final
+		// must not retain global admission needed by unrelated writers.
+		n.ioMu.Unlock()
+		return v.Sync(ctx)
+	}
+	defer n.ioMu.Unlock()
 	return v.Sync(ctx)
 }

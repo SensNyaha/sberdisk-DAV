@@ -45,8 +45,12 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — убрать
-удержание global mutation admission при fsync уже sealed FD. Публикация
+Следующая доступная задача без участия пользователя: **P0-03** — подготовить
+read-only GC dry-run plan с exact ownership/dependency проверками completed
+queue и offline fault tests; реальные удаления требуют отдельного согласия.
+Ожидающий fsync уже sealed FD теперь освобождает global mutation admission,
+сохраняя Volume checks. Усиленный real two-client/final/cold PASS 422,75 с:
+[отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md). Публикация
 финала больше не держит этот lock; второй stock Transmission прошёл реальный
 download/fsync/cloud read во время удержанного ответа первого финала,
 затем оба automatic finals/cold remount PASS 446,24 с. Это конкретная
@@ -72,7 +76,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress PASS | single+multi; crash/recovery; namespace guard; second-client progress during held final | sealed-FD fsync; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -219,3 +223,18 @@ scope требует явного решения пользователя; backl
   Next P0-02: sealed-FD fsync может вновь удерживать global admission;
   общего fairness/endurance PASS нет. Destructive/expanded gates прежние;
   5 P0 / 5 P1 / 2 P2, составных PRODUCTION_ACCEPTED по-прежнему 0.
+- 17.11.2026: sealed-FD fsync теперь освобождает global mutation admission,
+  но ждёт и проверяет собственный Volume. Red 2,517 с → green 1,540 с;
+  corrected kernel two-client race PASS 8,295 с package. Первый усиленный
+  harness завис в pre-exec/fuse_flush; stack evidence сохранено, только его
+  own FUSE connection освобождён после SIGQUIT. Также очищен прежний stale
+  mock. Оба контейнера terminal/removed; чужие службы и Docker не restart.
+  Final full chunkfuse race/vet PASS 148,368 с, 110 pass/15 gated skips,
+  включая explicit v116 client crash/resume. Новый bounded real PASS
+  422,75 с: второй download/fsync/cloud read при pending sealed fsync,
+  затем оба automatic finals/EROFS/cold bytes; quota +213 000, SDK pending 0,
+  sources retained, peak 34 377 728 bytes. Runtime естественно exit 0/OOM=false;
+  после удаления tmpfs JWT независимый network-none RO-volume audit подтвердил
+  два complete jobs/seals и intact sources. [Отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md).
+  Next independent P0-03: offline/read-only GC plan; реальный destructive gate
+  и expanded live tiers отдельно, production acceptance 0/12.

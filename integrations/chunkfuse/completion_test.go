@@ -380,8 +380,10 @@ func TestCompletionVerificationSealAndUnrelatedWriterProgress(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	completed, written, renamed, progress := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	syncDone, continued := make(chan struct{}), make(chan struct{})
 	var completeErr, writeErr, renameErr, progressErr error
-	started := false
+	var sealedSyncErr, continuedErr error
+	started, syncStarted := false, false
 	defer func() {
 		sourceOnce.Do(func() { close(sourceRelease) })
 		releaseOnce.Do(func() { close(release) })
@@ -389,6 +391,9 @@ func TestCompletionVerificationSealAndUnrelatedWriterProgress(t *testing.T) {
 		channels := []chan struct{}{completed}
 		if started {
 			channels = append(channels, written, renamed, progress)
+		}
+		if syncStarted {
+			channels = append(channels, syncDone, continued)
 		}
 		for _, done := range channels {
 			select {
@@ -468,6 +473,33 @@ func TestCompletionVerificationSealAndUnrelatedWriterProgress(t *testing.T) {
 	if !errors.Is(writeErr, errNSSealed) || !errors.Is(renameErr, errNSSealed) {
 		t.Fatal("sealed data mutation admitted", writeErr, renameErr)
 	}
+	_, otherID, err := n.completionVolume("other.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncStarted = true
+	go func() { sealedSyncErr = n.Sync(ctx, id); close(syncDone) }()
+	select {
+	case <-syncDone:
+		t.Fatal("sealed fsync bypassed the in-flight Volume state check")
+	case <-time.After(30 * time.Millisecond):
+	}
+	go func() {
+		defer close(continued)
+		if nr, e := n.WriteAt(ctx, otherID, []byte{99}, 0); e != nil || nr != 1 {
+			continuedErr = errors.New("continued unrelated write failed")
+			return
+		}
+		continuedErr = n.Sync(ctx, otherID)
+	}()
+	select {
+	case <-continued:
+		if continuedErr != nil {
+			t.Fatal(continuedErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("sealed fsync held global admission and starved another writer")
+	}
 	select {
 	case <-completed:
 		t.Fatal("final completed before guarded release")
@@ -481,6 +513,14 @@ func TestCompletionVerificationSealAndUnrelatedWriterProgress(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("final did not finish after release")
+	}
+	select {
+	case <-syncDone:
+		if sealedSyncErr != nil {
+			t.Fatal("sealed fsync did not observe the successful final", sealedSyncErr)
+		}
+	case <-ctx.Done():
+		t.Fatal("sealed fsync did not drain after final release")
 	}
 }
 

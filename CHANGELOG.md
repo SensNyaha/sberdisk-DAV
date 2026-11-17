@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-17 — pending sealed fsync no longer stops another torrent
+
+- namespace.Sync releases global admission for a durably clean sealed
+  Volume, retaining its own final/poison/closed/cancellation checks. Unsealed
+  fsync remains exclusive. Red regression PASS after fix (1.540s package;
+  before fix FAIL 2.517s); kernel stock clients also prove pending sealed
+  fsync alongside B download/fsync/cloud read and both final/cold results.
+- Initial strengthened offline harness stalled in pre-exec/fuse_flush.
+  Corrected client launch/webseed gating without bypassing the fsync check.
+  Preserved stacks; exact own-connection abort after owner SIGQUIT released
+  all tasks. The older wrong-root mock residual was similarly cleaned.
+  Both containers removed; no other service, daemon restart or real API.
+- Final full chunkfuse race/vet PASS 148.368s: 110 passed/15 gated skips,
+  including explicit stock Transmission crash/recheck/resume. Corrected
+  focused kernel test PASS 8.295s package; current immutable artifacts built.
+- Strengthened real-provider PASS 422.75s with verified TLS: B cloud progress
+  in 89,489ms while A response and descriptor fsync remain pending, then
+  both automatic finals/EROFS/cold bytes. SDK pending=0, two sources retained,
+  quota +213,000 bytes, ledger 557,072/5,000,000 plus independent 147,464 GET
+  bytes, cgroup peak 34,377,728 bytes at 2 CPU/2 GiB. Idle runtime naturally
+  exited 0/OOM=false and discarded JWT; credential-free network-none RO-volume
+  audit independently confirmed both complete jobs/seals/retained blocks.
+- P0-03 read-only GC planning is next; destructive/expanded live gates,
+  scale/endurance and full v1 remain open. See
+  docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md.
+
 ## 2026-11-17 — unrelated torrent progress during final publication
 
 - Completion now releases global mutation admission only after original

@@ -146,8 +146,12 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   seals; stage accounting skips only validated clean sealed sources. Real
   two-stock-client test passed B download/fsync/cloud read while A's actual
   final response was held, then both automatic finals/cold bytes/EROFS.
-  See docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md. Sealed-FD fsync still
-  needs admission-lock work; this is not general fairness/endurance acceptance.
+  See docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md. Sealed-FD fsync now
+  also releases global admission while retaining Volume state checks. A
+  strengthened real two-client/fsync/held-response/final/cold test passed
+  in 422.75s. See docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md; this is
+  not general fairness/endurance acceptance. Both failed offline containers
+  were cleaned by exact own-connection FUSE abort, without daemon restart.
   Offline completion CLI tests now build current CLI instead of silently
   skipping when its path is absent; prior history/binding coverage clarified.
 

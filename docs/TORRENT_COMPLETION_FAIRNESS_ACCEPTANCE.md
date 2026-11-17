@@ -3,6 +3,11 @@
 P0-02/P0-05 bounded acceptance. Experimental pre-v1; neither release gate
 A nor B is accepted. No source deletion, purge or enlarged live tier.
 
+Subsequent [sealed-descriptor fsync work](TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md)
+addresses the remaining admission dependency identified below and records
+cleanup of both failed offline harnesses without restarting Docker. This
+report retains the evidence and limits of its original schedule.
+
 ## Problem and change
 
 The completion worker held the namespace mutation mutex throughout remote
