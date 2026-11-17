@@ -197,7 +197,15 @@ Transmission, затем отдельная совместимость qBittorre
     все runtimes terminal/stopped/OOM=false/JWT discarded. Пять actual SIGKILL
     cuts прошли OFFLINE на verified loopback SDK HTTPS, не real-provider.
     Automatic cleanup/layout и production не приняты.
-  - Действия: automatic admission/events, wider fault acceptance,
+  - [Durable cleanup events](TORRENT_COMPLETION_CLEANUP_EVENTS.md) реализованы:
+    completion сохраняет queue/job/seal-bound immutable event до archive;
+    RW startup восстанавливает gaps из completed/history без callback.
+    Local reconcile/status, bounds 1088/4 MiB, corruption/backpressure и actual
+    local outbox SIGKILL проверены. Full chunkfuse race/vet 295,663 с; real
+    duplicate current-CLI producer + metadata-only SDK audit PASS 10,76 с,
+    ledger 4 902 294/5 000 000 без payload/mutations. Это не cleanup authority;
+    consumer и fresh dependency/final admission ещё не подключены.
+  - Действия: bounded automatic admission/consumer, wider fault acceptance,
   отдельное согласие на новый необратимый purge scope. Предшествующая
   [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
   PASS 131,69 с: stock single/multi, три finals/четыре sources, два private
@@ -206,7 +214,7 @@ Transmission, затем отдельная совместимость qBittorre
   GC/cold принят отдельно выше. [Source snapshot pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
   уже защищают старые поколения и ownership lock до stream Close; red/green,
   full race/vet и real GET-only copy canary PASS 11,94 с. Для automatic GC
-  нужны интеграция admission и durable completion events; current executor
+  нужны интеграция admission и consumer готовых durable events; current executor
   работает unmounted. Real source read не заменяет delete/trash acceptance.
   Остальные real-provider unsent/mid-request crash cuts требуют новых
   отдельных scoped fixtures/согласий. Для любых новых purge scopes использовать

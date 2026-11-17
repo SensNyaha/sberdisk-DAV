@@ -31,6 +31,7 @@ token.json
 *.replacement
 *.completed-replacement
 .replacement-update-*
+cleanup-event-*.json
 
 # Local credentials and browser state
 **/.env.*

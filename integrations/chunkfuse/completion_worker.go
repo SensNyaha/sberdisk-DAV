@@ -219,6 +219,9 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	if complete != nil {
 		*complete = j.State == "complete"
 	}
+	if j.State == "complete" {
+		return q.publishCleanupEvent(ctx, hash)
+	}
 	if (j.State != "pending" && j.State != "verified") || time.Now().Before(j.NotBefore) {
 		return nil
 	}
@@ -279,6 +282,9 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	if complete != nil {
 		*complete = true
 	}
+	if err = q.publishCleanupEvent(ctx, hash); err != nil {
+		return err
+	}
 	log.Printf("CHUNKFS_COMPLETION_VERIFIED_FINALS files=%d", len(batch))
 	return nil
 }
@@ -292,6 +298,10 @@ func (q *completionQueue) block(ctx context.Context, j completionJob, cause erro
 	return cause
 }
 func (q *completionQueue) run(ctx context.Context, n *namespace) {
+	if err := q.reconcileCleanupEvents(ctx); err != nil {
+		log.Print("CHUNKFS_COMPLETION_CLEANUP_EVENTS_RETAINED_FOR_REVIEW")
+		return
+	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	historyFull := false
@@ -315,6 +325,14 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 			err := q.processTracked(attempt, n, hash, &complete)
 			cancel()
 			if err != nil {
+				if errors.Is(err, errCompletionCleanupFull) {
+					log.Print("CHUNKFS_COMPLETION_CLEANUP_EVENTS_FULL")
+					return // completed records remain; no half-second rescan storm
+				}
+				if complete {
+					log.Print("CHUNKFS_COMPLETION_CLEANUP_EVENTS_RETAINED_FOR_REVIEW")
+					return // do not repeatedly retry a corrupt/failed durable event
+				}
 				logProviderFailure(err)
 				log.Print("CHUNKFS_COMPLETION_RETAINED_FOR_REVIEW")
 			} else if complete && !historyFull {

@@ -179,6 +179,11 @@ func (q *completionQueue) archiveLocked(ctx context.Context, hash string) error 
 	if b.Version != completionBindingVersion {
 		return errNSInvalid
 	}
+	// The event must be durable before the active link can disappear. Startup
+	// reconciliation also covers older already-archived completed records.
+	if err := q.publishCleanupEventLocked(ctx, j); err != nil {
+		return err
+	}
 	if err := os.Mkdir(filepath.Join(q.dir, "history"), 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}

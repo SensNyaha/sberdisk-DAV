@@ -1,5 +1,10 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: [cleanup-event outbox](TORRENT_COMPLETION_CLEANUP_EVENTS.md) проверен
+actual local CLI на retained queue и verified-TLS metadata GETs трёх final
+ID/size и четырёх completed-purge IDs. PASS 10,76 с, без payload/cloud mutation,
+ledger unchanged. Whole-file SHA заново не читался; новых API-контрактов нет.
+
 17.11.2026: отдельно разрешённый [адресный permanent purge](TORRENT_COMPLETION_REAL_PURGE.md)
 четырёх owned ID прошёл на реальном API: production CLI exit0 / 68,25 с,
 `POST /trash/files/delete` с одним `fileIds` на вызов, GET-observed absence и

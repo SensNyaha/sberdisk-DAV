@@ -235,7 +235,7 @@ func main() {
 		}
 	}
 	switch action {
-	case "register-completion", "enqueue-completion", "retry-completion", "completion-status":
+	case "register-completion", "enqueue-completion", "retry-completion", "completion-status", "reconcile-cleanup-events":
 		if approveLiveWrites || approveLiveCleanup || approveDelete {
 			log.Fatal("local completion actions forbid cloud mutation approvals")
 		}

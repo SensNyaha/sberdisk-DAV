@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-17 — durable completion-to-cleanup event outbox
+
+- Completion emits immutable queue/job/seal-bound review events before
+  archive. RW worker startup repairs completed/history gaps without another
+  callback; duplicate delivery retains exact event bytes. Added local-only
+  reconcile-cleanup-events and safe status counts; no SDK mutation authority.
+- Bound events to 1088 records/4 MiB/16 KiB each; corruption/backpressure retain
+  completed proof and stop worker retry storms. Bulk startup accounts capacity
+  once; RO mounts do not backfill. Legacy status does not invent queue identity.
+- Full chunkfuse race/vet PASS 295.663s (172 named passes/25 skips); additional
+  targeted race/vet PASS 7.674s includes actual metadata-only owned SIGKILL,
+  byte-cap backpressure and actual legacy CLI. Real current-CLI duplicate
+  producer plus verified-TLS SDK metadata audit PASS 10.76s / host 11.19s:
+  2 events, 3 original final identities, 4 owned-purge IDs absent, no payload
+  or cloud mutation; original ledger unchanged 4,902,294/5,000,000. Runtime
+  terminal/stopped/OOM=false/JWT discarded. Automatic cleanup consumer,
+  ordinary final layout and production remain open. See
+  docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md.
+
 ## 2026-11-17 — approved real selective purge, quota and cold final-only proof
 
 - Separate exact four-ID irreversible consent completed through the reviewed

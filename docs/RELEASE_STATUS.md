@@ -1,5 +1,13 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [cleanup review outbox](TORRENT_COMPLETION_CLEANUP_EVENTS.md)
+now durably connects completion/history to future cleanup review, with bounded
+immutable events, startup replay and local-only reconcile/status. Full
+chunkfuse race/vet 295.663s, additional metadata-only owned-SIGKILL/limits/legacy
+CLI race 7.674s passed. Real actual-CLI duplicate + provider metadata GET audit
+PASS 10.76s, no payload/mutation, ledger unchanged 4,902,294/5,000,000. Automatic
+cleanup consumer/admission and both full release gates remain open.
+
 2026-11-17 subsequent [approved real selective purge](TORRENT_COMPLETION_REAL_PURGE.md)
 completed four owned IDs/262,144 bytes in 68.25s, with measured quota recovery
 of the same size, completion receipts/pending=0. Independent writer-free

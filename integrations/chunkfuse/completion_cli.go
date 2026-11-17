@@ -49,6 +49,11 @@ func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 		}
 		hash = strings.ToLower(hash)
 		return q.enqueue(ctx, hash, os.Getenv("TR_TORRENT_DIR"), action == "retry-completion")
+	case "reconcile-cleanup-events":
+		if torrentFile != "" || hash != "" {
+			return errNSInvalid
+		}
+		return q.reconcileCleanupEvents(ctx)
 	case "completion-status":
 		if hash != "" {
 			status, err := q.jobStatus(ctx, strings.ToLower(hash))
@@ -81,6 +86,12 @@ func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 			counts["active_jobs"], counts["active_limit"] = len(active), completionQueueMax
 			counts["history_jobs"], counts["history_files"], counts["history_bytes"] = history.Jobs, history.Files, int(history.Bytes)
 			counts["history_job_limit"], counts["history_file_limit"], counts["history_byte_limit"] = completionHistoryMaxJobs, completionHistoryMaxFiles, int(completionHistoryMaxBytes)
+			used, err := q.cleanupUsageLocked(ctx)
+			if err != nil {
+				return err
+			}
+			counts["cleanup_review_events"], counts["cleanup_event_bytes"] = used.Events, int(used.Bytes)
+			counts["cleanup_event_limit"], counts["cleanup_event_byte_limit"] = completionCleanupMaxEvents, int(completionCleanupMaxBytes)
 			return nil
 		})
 		if err != nil {

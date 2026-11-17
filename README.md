@@ -84,6 +84,13 @@ original final ID/SHA и cold kernel RO/EROFS для всех трёх файл�
 приёмка: automatic cleanup и production ещё открыты.
 [Purge, квота и crash-проверки](docs/TORRENT_COMPLETION_REAL_PURGE.md).
 
+Completion теперь сохраняет durable-событие готовности к проверке очистки;
+RW worker восстанавливает пропущенные события из completed history без
+нового callback. Локальные `reconcile-cleanup-events` и `completion-status`
+проверены на реальном retained fixture без скачивания данных или удаления.
+Consumer автоматического GC/purge ещё не подключён; событие не разрешает
+удалять файлы. [Протокол и пределы](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md).
+
 Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

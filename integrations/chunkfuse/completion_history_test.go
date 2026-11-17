@@ -257,6 +257,9 @@ func historyQueue(t *testing.T) *completionQueue {
 	if err = q.bind(context.Background(), completionBinding{completionBindingVersion, "/private-state", "offline", "/private-cloud", "/mnt", 0, 0}); err != nil {
 		t.Fatal(err)
 	}
+	if err = q.locked(context.Background(), func() error { _, err := q.identityLocked(true); return err }); err != nil {
+		t.Fatal(err)
+	}
 	return q
 }
 
