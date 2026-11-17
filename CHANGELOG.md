@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-17 — approved real selective purge, quota and cold final-only proof
+
+- Separate exact four-ID irreversible consent completed through the reviewed
+  production CLI in 68.25s: four owned 64-KiB sources confirmed absent, SDK
+  completion receipts retained, no pending/replay, quota available +262,144
+  bytes / used -262,144. No other destructive scope is authorized by this.
+- Writer-free independent original final IDs/SHA/seeds and all-three-file
+  cold kernel RO/EROFS audit PASS 25.21s (host 25.62s). Completed production
+  GET-only recovery PASS 33.06s, byte-identical tx. Original ledger retained
+  at 4,902,294/5,000,000 without reset; all 3 runtimes terminal/stopped/OOM=false,
+  tmpfs JWT discarded. No full-file scan fits remaining 97,706 bytes.
+- Added five actual owned-child SIGKILL cuts on verified loopback SDK HTTPS:
+  queue intent, unapplied/applied held response, SDK completion and queue
+  complete. Fresh GET-only recovery never replays; untouched-only resume
+  preserves foreign trash/finals. Crash race 24.48s / all-purge 65.095s and vet
+  PASS. Initial harness mode/body-drain failures retained; production code
+  unchanged. Pending-purge kernel RO guard PASS 4.28s; final full chunkfuse
+  race/vet PASS 289.602s. See
+  docs/TORRENT_COMPLETION_REAL_PURGE.md. Automatic cleanup/layout, real purge
+  crash, large/endurance and production acceptance remain open.
+
 ## 2026-11-17 — reviewed whole-list completed-torrent purge actions
 
 - Added unmounted plan/execute/recover/resume-completion-purge: exact retained

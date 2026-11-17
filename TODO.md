@@ -46,20 +46,23 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: отдельно согласуемый irreversible live scope для
-[готовых whole-list purge actions](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md).
-План/executor/recovery/resume с fresh final/dependency review реализованы;
-offline SDK HTTPS/race и full root/chunkfuse/rclone race/vet прошли. Actual
-GET-only CLI planner PASS 34,09 с: четыре owned trash ID, три verified finals,
-ledger 3 982 189/5 000 000. Permanent POST/quota и purge crash/kernel acceptance
-ещё не проверены; automatic cleanup admission/events остаются.
+Следующая работа **P0-03**: automatic cleanup admission и durable events.
+[Whole-list purge actions](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md) уже
+реализованы; отдельно разрешённый healthy four-ID permanent purge прошёл
+за 68,25 с, available quota +262 144 bytes. Независимый final-ID/SHA/cold
+kernel RO/EROFS audit PASS 25,21 с и completed GET-only CLI PASS 33,06 с,
+receipt bytes unchanged. [Приёмка и пределы](docs/TORRENT_COMPLETION_REAL_PURGE.md).
+Пять actual SIGKILL cuts прошли offline; real-provider purge crash,
+расширенные размеры/ресурсы и production ещё открыты. Ledger сохранён
+4 902 294/5 000 000; следующий полный scan требует отдельного расширения лимита.
 [SDK purge recovery](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md) уже реализован и
 проверен offline, новый inspector дал GET-only observation четырёх real trash
 IDs без изменения original evidence. Automatic cleanup admission/events
 тоже остаются. Согласованный [четырёх-source GC](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
 прошёл на real single/multifile fixture: source refs=0, все три ordinary finals
 и exact owned-trash IDs проверены, cold RO kernel audit PASS 31,09 с.
-Квота не освободилась, permanent purge этим согласием не разрешён. Exact-ID
+Сам soft-delete квоту не освободил; последующий purge потребовал нового
+согласия и принят выше. Exact-ID
 исполнитель с fresh review, durable intent/receipt, GET-only recovery и
 untouched-only resume уже прошёл offline race/SDK/kernel/SIGKILL проверки:
 [отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
@@ -95,7 +98,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | GC SIGKILL; whole-list purge SDK fault/recovery/no replay | approved GC/cold; actual purge planner | scoped purge/quota; purge crash/kernel; automatic events | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | GC/purge SIGKILL; SDK no replay | approved GC/purge/quota/cold; completed GET-only repeat | automatic admission/events; wider live fault coverage | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -353,3 +356,16 @@ scope требует явного решения пользователя; backl
   OOM=false, JWT discarded. Permanent POST/quota отдельно не разрешены и
   не проверены; purge process-crash/kernel и automatic cleanup открыты.
   [Отчёт и команды](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md).
+- 17.11.2026: после нового exact four-ID irreversible согласия actual production
+  purge exit0 / 68,25 с; complete 4/4, pending 0, quota available +262 144 bytes /
+  used -262 144. Independent writer-free original-final-ID/SHA/seed/cold kernel
+  RO/EROFS всех 3 finals PASS 25,21 с (host 25,62 с), completed GET-only CLI
+  PASS 33,06 с, tx bytes unchanged. Original ledger 4 902 294/5 000 000 без reset,
+  все 3 runtimes terminal/stopped/OOM=false/JWT discarded. Пять actual SIGKILL
+  cuts прошли OFFLINE verified loopback SDK HTTPS за 24,48 с; all-purge race
+  65,095 с и vet PASS. Первые private-mode/body-drain harness failures сохранены;
+  production code не менялся. Новый pending-purge kernel RO/fence PASS 4,28 с;
+  final full chunkfuse race/vet PASS 289,602 с, 162 named pass / 25 gated skips.
+  [Приёмка](docs/TORRENT_COMPLETION_REAL_PURGE.md). Automatic admission/events,
+  ordinary final layout и full v1 открыты; новые destructive/expanded scopes
+  требуют отдельных согласий. P0-01/P0-03 остаются IN_PROGRESS.

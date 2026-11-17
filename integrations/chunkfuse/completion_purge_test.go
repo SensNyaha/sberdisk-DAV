@@ -26,6 +26,7 @@ type purgeFixture struct {
 	budget                    *chunkfs.TransferBudget
 	proof                     *chunkfs.NetworkStore
 	cloud                     *v96Cloud
+	server                    *httptest.Server
 	root, state, journal, mnt string
 	posts                     atomic.Int64
 	failAt                    int64
@@ -34,11 +35,18 @@ type purgeFixture struct {
 }
 
 func newPurgeFixture(t *testing.T) *purgeFixture {
+	return newPurgeFixtureWithHandler(t, nil)
+}
+func newPurgeFixtureWithHandler(t *testing.T, intercept func(http.ResponseWriter, *http.Request, *v96Cloud) bool) *purgeFixture {
 	t.Helper()
 	f := &purgeFixture{cloud: newV96Cloud(), root: "/_go_sberdisk_rwtest_v96mockonly", data: map[string][]byte{}}
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/trash/files/delete" {
+			if intercept != nil && intercept(w, r, f.cloud) {
+				f.posts.Add(1)
+				return
+			}
 			if f.posts.Add(1) == f.failAt {
 				if f.apply {
 					f.cloud.ServeHTTP(httptest.NewRecorder(), r)
@@ -49,6 +57,7 @@ func newPurgeFixture(t *testing.T) *purgeFixture {
 		}
 		f.cloud.ServeHTTP(w, r)
 	}))
+	f.server = server
 	t.Cleanup(server.Close)
 	gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
 	restore := gate.transport(server)
@@ -400,4 +409,35 @@ func TestCompletionPurgeUnsentIntentRemainsBlocked(t *testing.T) {
 		t.Fatal("registration ignored unfinished purge", err)
 	}
 	f.verifyFinals(t)
+}
+
+func TestCompletionPurgePendingFenceAllowsOnlyROKernelMount(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	f := newPurgeFixture(t)
+	ctx := context.Background()
+	p, sha := f.plan(t)
+	f.failAt, f.apply = 1, true
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false); !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("expected unresolved purge", err)
+	}
+	markers, err := filepath.Glob(filepath.Join(f.journal, "*.pending"))
+	if err != nil || len(markers) != 1 {
+		t.Fatal("exact pending marker required")
+	}
+	before, err := os.ReadFile(markers[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.reopen(t, false, true)
+	f.n.close()
+	if err = runMultiMountWithCompletion(f.mnt, f.state, f.budget, 4096, 8192, 16384, 1<<20, false, f.q.dir); !errors.Is(err, chunkfs.ErrBusy) {
+		t.Fatal("pending purge admitted RW owner", err)
+	}
+	completionBindingKernelRead(t, f.state, f.mnt, f.budget, f.q, "one.bin", f.data["one.bin"], true)
+	after, err := os.ReadFile(markers[0])
+	if err != nil || !bytes.Equal(before, after) || f.posts.Load() != 1 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
+		t.Fatal("RO kernel mount changed unresolved purge or issued POST")
+	}
 }

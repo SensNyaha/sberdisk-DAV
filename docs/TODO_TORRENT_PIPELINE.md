@@ -127,7 +127,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-03
 
-**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; purge live gate BLOCKED.**
+**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; small approved live purge PASS, automatic/wider gates open.**
 
 - Результат: удаляются только точные временные объекты без активных ссылок,
   после свежего независимого подтверждения final; dry-run и durable audit;
@@ -187,9 +187,17 @@ Transmission, затем отдельная совместимость qBittorre
     PASS; SDK HTTPS lost-response/foreign-quarantine/stale-evidence guards
     PASS. Actual production GET-only planner PASS 34,09 с, 4 owned trash IDs /
     262 144 bytes, 3 finals / 184 021 bytes; ledger 3 982 189/5 000 000 без reset.
-    Real permanent POST/quota, purge process-crash и pending-purge kernel
-    acceptance пока отсутствуют. План не является согласием на удаление.
-  - Действия: scoped irreversible purge/quota proof, automatic admission/events,
+    Последующая отдельно разрешённая live приёмка записана ниже. План сам
+    по себе не является согласием на удаление.
+  - [Approved real purge/quota/cold](TORRENT_COMPLETION_REAL_PURGE.md): четыре
+    exact owned ID / 262 144 bytes, actual production CLI exit0 / 68,25 с,
+    measured available +262 144 / used -262 144. Независимый writer-free
+    original-final-ID/SHA/cold kernel RO/EROFS PASS 25,21 с; completed GET-only
+    CLI repeat PASS 33,06 с, tx bytes unchanged. Ledger 4 902 294/5 000 000,
+    все runtimes terminal/stopped/OOM=false/JWT discarded. Пять actual SIGKILL
+    cuts прошли OFFLINE на verified loopback SDK HTTPS, не real-provider.
+    Automatic cleanup/layout и production не приняты.
+  - Действия: automatic admission/events, wider fault acceptance,
   отдельное согласие на новый необратимый purge scope. Предшествующая
   [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
   PASS 131,69 с: stock single/multi, три finals/четыре sources, два private
@@ -200,11 +208,11 @@ Transmission, затем отдельная совместимость qBittorre
   full race/vet и real GET-only copy canary PASS 11,94 с. Для automatic GC
   нужны интеграция admission и durable completion events; current executor
   работает unmounted. Real source read не заменяет delete/trash acceptance.
-  Проверить оставшиеся unsent/mid-request crash cuts без replay.
-  Для purge использовать только новые owned candidates с receipt **до**
-  soft-delete: четыре таких ID уже подтверждены в этом fixture. Подготовить
-  exact owned plan/восстановление и отдельно согласовать irreversible scope,
-  затем ограниченный `/trash/files/delete` и quota/trash probes.
+  Остальные real-provider unsent/mid-request crash cuts требуют новых
+  отдельных scoped fixtures/согласий. Для любых новых purge scopes использовать
+  только owned candidates с receipt **до** soft-delete, fresh exact plan и
+  отдельное irreversible согласие; текущие четыре ID уже completed/purged,
+  не использовать их как свежие targets и не повторять POST.
 - DoD: чужие/активные/непроверенные объекты никогда не удаляются; неизвестный
   ответ не повторяется; restart завершает local commit по GET proof;
   final-only cold read совпадает; measured quota/trash и точный scope в отчёте.

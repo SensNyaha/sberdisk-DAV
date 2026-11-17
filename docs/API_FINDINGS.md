@@ -1,5 +1,14 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: отдельно разрешённый [адресный permanent purge](TORRENT_COMPLETION_REAL_PURGE.md)
+четырёх owned ID прошёл на реальном API: production CLI exit0 / 68,25 с,
+`POST /trash/files/delete` с одним `fileIds` на вызов, GET-observed absence и
+durable completion. Used уменьшился / available увеличился на 262 144 байта,
+total unchanged; independent writer-free audit подтвердил те же original
+final IDs/SHA, отсутствие exact sources и cold kernel RO/EROFS трёх файлов.
+Completed GET-only CLI repeat exit0 / 33,06 с без повторения POST. Это малый
+scope, не account-wide purge, серверный CAS или гарантия quota timing.
+
 17.11.2026: production [whole-list purge planner](TORRENT_COMPLETION_PURGE_ACTIONS.md)
 прошёл GET-only на тех же четырёх owned trash IDs и независимо проверил
 ID/size/SHA трёх finals. Exit 0, 34,09 с; TLS verified, без writer и mutation

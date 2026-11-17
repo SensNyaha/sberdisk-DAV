@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [approved real selective purge](TORRENT_COMPLETION_REAL_PURGE.md)
+completed four owned IDs/262,144 bytes in 68.25s, with measured quota recovery
+of the same size, completion receipts/pending=0. Independent writer-free
+original-final-ID/SHA/cold kernel RO/EROFS PASS 25.21s; completed production
+GET-only repeat PASS 33.06s with byte-identical tx. Ledger 4,902,294/5,000,000
+without reset, all 3 runtimes stopped/OOM=false/JWT discarded. Five actual
+owned SIGKILL cuts passed OFFLINE on verified loopback SDK HTTPS (24.48s),
+not real provider. Automatic cleanup/layout, real purge crash, large/soak
+and both full release gates remain open. Historical negative claims below
+record the earlier checkpoints.
+
 2026-11-17 subsequent [whole-list purge actions](TORRENT_COMPLETION_PURGE_ACTIONS.md)
 are implemented/offline-tested with private exact-plan SHA, fresh final and
 persisted dependency review, durable queue/SDK intents, GET-only recovery and

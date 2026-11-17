@@ -29,6 +29,18 @@ func TestGCApprovedCleanupRealColdAudit(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_GC_COLD_AUDIT") != "1" {
 		t.Skip("explicit retained GC result GET-only audit")
 	}
+	auditApprovedCleanupCold(t, false)
+}
+
+func TestPurgeApprovedCleanupRealColdAudit(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_PURGE_COLD_AUDIT") != "1" {
+		t.Skip("explicit approved purge result GET-only audit")
+	}
+	auditApprovedCleanupCold(t, true)
+}
+
+func auditApprovedCleanupCold(t *testing.T, purged bool) {
+	t.Helper()
 	// Establish test logging/timezone before any FUSE callback can log. The
 	// retained first audit hung with logger time.Local initialization on the
 	// handler stack; do not confuse that failed bootstrap with a GC replay.
@@ -84,6 +96,18 @@ func TestGCApprovedCleanupRealColdAudit(t *testing.T) {
 	}
 	if err = checkGCReviewJournal(ctx, approved.Root, journal); err != nil {
 		t.Fatal("SDK quarantine remains")
+	}
+	purgedSources := map[string]completionGCObject{}
+	if purged {
+		p, e := readApprovedPurgePlan(filepath.Join(base, "purge-plans", "initial.json"), os.Getenv("SBERDISK_APPROVED_PURGE_PLAN_SHA256"))
+		if e != nil || p.Scope != approved.Root || p.SourceObjects != 4 || p.SourceBytes != 262144 || p.FinalBytes != 184021 {
+			t.Fatal("exact four-ID purge review unavailable", e)
+		}
+		tx, e := q.readPurgeTx(os.Getenv("SBERDISK_APPROVED_PURGE_PLAN_SHA256"))
+		if e != nil || tx.Phase != "complete" || len(tx.Attempts) != 4 {
+			t.Fatal("complete purge transaction unavailable", e)
+		}
+		purgedSources = p.sourceMap()
 	}
 	if err = q.locked(ctx, func() error {
 		txs, err := q.gcReceiptsLocked()
@@ -147,9 +171,19 @@ func TestGCApprovedCleanupRealColdAudit(t *testing.T) {
 					t.Fatal("approved source inventory changed")
 				}
 				seen[source.Identity.ID] = true
-				obs, err := c.InspectOwnedSoftDelete(ctx, approved.Root, journal, approved.Root+"/"+source.Key, source.Identity.ID, source.Identity.Size)
-				if err != nil || !obs.ExpectedInTrash || obs.ExpectedStillActive || obs.PathReused {
-					t.Fatal("exact owned source not independently proven in trash")
+				if purged {
+					if purgedSources[source.Key] != source {
+						t.Fatal("purge plan changed originally approved source identity")
+					}
+					obs, e := c.InspectOwnedTrashPurge(ctx, approved.Root, journal, approved.Root+"/"+source.Key, source.Identity.ID, source.Identity.Size)
+					if e != nil || !obs.ExpectedAbsent || !obs.AttemptRecorded || !obs.CompletionRecorded || obs.PendingRecorded || obs.ExpectedStillActive || obs.ExpectedInTrash || obs.PathReused {
+						t.Fatal("exact owned purged source absence/receipt not independently proven", e)
+					}
+				} else {
+					obs, err := c.InspectOwnedSoftDelete(ctx, approved.Root, journal, approved.Root+"/"+source.Key, source.Identity.ID, source.Identity.Size)
+					if err != nil || !obs.ExpectedInTrash || obs.ExpectedStillActive || obs.PathReused {
+						t.Fatal("exact owned source not independently proven in trash")
+					}
 				}
 			}
 		}
@@ -157,7 +191,7 @@ func TestGCApprovedCleanupRealColdAudit(t *testing.T) {
 	if len(seen) != 4 || len(originals) != 3 || finalBytes != 184021 {
 		t.Fatal("full approved source/final scope not verified")
 	}
-	t.Log("ORDINARY_FINAL_IDS_SHA_AND_FOUR_EXACT_OWNED_TRASH_IDS_VERIFIED")
+	t.Logf("ORDINARY_FINAL_IDS_SHA_AND_FOUR_EXACT_OWNED_SOURCES_VERIFIED purged=%t", purged)
 	n.close()
 	done := make(chan error, 1)
 	go func() {
@@ -220,8 +254,12 @@ func TestGCApprovedCleanupRealColdAudit(t *testing.T) {
 		t.Fatal("post-cleanup quota GET failed")
 	}
 	stats := budget.Stats()
-	if err = completionCrashWrite(filepath.Join(base, "gc-cold-audit-result.json"), map[string]any{"files": 3, "final_bytes": finalBytes, "owned_trash_objects": len(seen), "source_refs": 0, "kernel_final_only_cold_read": true, "kernel_erofs": true, "ordinary_id_sha_verified": true, "evidence_unchanged": true, "writer": false, "mutations": 0, "purge": false, "ledger_before": initial.ReservedBytes, "ledger_after": stats.ReservedBytes, "quota_available": quota.AvailableBytes}); err != nil {
+	output, trash, absent := "gc-cold-audit-result.json", len(seen), 0
+	if purged {
+		output, trash, absent = "purge-cold-audit-result.json", 0, len(seen)
+	}
+	if err = completionCrashWrite(filepath.Join(base, output), map[string]any{"files": 3, "final_bytes": finalBytes, "owned_trash_objects": trash, "owned_purged_objects": absent, "source_refs": 0, "kernel_final_only_cold_read": true, "kernel_erofs": true, "ordinary_id_sha_verified": true, "evidence_unchanged": true, "writer": false, "mutations": 0, "purge": false, "ledger_before": initial.ReservedBytes, "ledger_after": stats.ReservedBytes, "quota_available": quota.AvailableBytes}); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("APPROVED_GC_COLD_RO_FINALS_AND_EXACT_OWNED_TRASH_PASS files=3 final_bytes=%d trash_objects=%d source_refs=0 ledger=%d->%d", finalBytes, len(seen), initial.ReservedBytes, stats.ReservedBytes)
+	t.Logf("APPROVED_CLEANUP_COLD_RO_FINALS_AND_EXACT_OWNED_SOURCES_PASS files=3 final_bytes=%d trash_objects=%d purged_objects=%d source_refs=0 ledger=%d->%d", finalBytes, trash, absent, initial.ReservedBytes, stats.ReservedBytes)
 }

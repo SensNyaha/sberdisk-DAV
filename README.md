@@ -59,24 +59,32 @@ delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGK
 Новая обычная stock Transmission подготовка single/multifile прошла на
 реальном API. После отдельного согласия четыре sources перемещены в корзину;
 три verified finals сохранили IDs/SHA и читаются через cold kernel RO mount.
-Квота не освободилась; permanent purge и production не приняты.
+Сам soft-delete квоту не освободил; последующая отдельная purge-приёмка
+описана ниже. Production не принят.
 [Подготовка](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md) ·
 [GC и ограничения](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md).
 
 SDK адресного purge теперь сохраняет durable attempt/completion и согласует
 потерянный ответ только GET-проверками, без повторения POST. Offline tests и
-реальная GET-only инспекция четырёх owned trash IDs выполнены; permanent
-удаление ещё не запускалось. [SDK recovery и ограничения](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md).
+реальная GET-only инспекция четырёх owned trash IDs выполнены.
+[SDK recovery и ограничения](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md).
 
 Добавлены unmounted `plan/execute/recover/resume-completion-purge` с exact
 owned IDs, fresh final/dependency review и отдельным необратимым согласием.
 Offline HTTPS/race проверки прошли; actual CLI planner проверил те же четыре
-trash ID и три finals за 34,09 с без удаления. Реальный permanent purge и
-освобождение квоты ещё не проверены. Первый execution добавляет
+trash ID и три finals за 34,09 с без удаления. Последующая live purge-приёмка
+описана ниже. Первый execution добавляет
 `PurgeProtocol=1`: mount и producer обновляются вместе.
 [Команды, восстановление и пределы](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md).
 
-Контрольная точка: **17.11.2026, после reviewed source GC**. В `pkg/chunkfs` и
+После отдельного согласия эти четыре источника адресно удалены из корзины:
+реальный CLI PASS 68,25 с, квота освободилась на 262 144 байта. Независимые
+original final ID/SHA и cold kernel RO/EROFS для всех трёх файлов прошли;
+повторный GET-only CLI не изменил complete receipt. Это ограниченная ручная
+приёмка: automatic cleanup и production ещё открыты.
+[Purge, квота и crash-проверки](docs/TORRENT_COMPLETION_REAL_PURGE.md).
+
+Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.
 Обозначения v125 и подобные — номера этапов разработки, не готовые версии продукта.

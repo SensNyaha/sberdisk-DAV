@@ -1,5 +1,9 @@
 # Owned selective-purge SDK recovery — 2026-11-17
 
+Later checkpoint: [whole-list CLI and separately approved real four-ID
+purge/quota/cold acceptance](TORRENT_COMPLETION_REAL_PURGE.md) are now recorded.
+The initial SDK-only observations and limitations below remain historical.
+
 P0-03 now has durable SDK reconciliation for one exact previously owned
 trash ID. This is `IMPLEMENTED/OFFLINE_TESTED`; only the new read-only
 inspection has real-provider observations. **No permanent-delete request

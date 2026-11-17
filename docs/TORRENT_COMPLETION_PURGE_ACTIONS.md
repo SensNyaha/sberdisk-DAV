@@ -1,5 +1,11 @@
 # Reviewed completed-torrent purge actions — 2026-11-17
 
+Subsequent checkpoint: separately approved healthy four-ID real purge/quota,
+independent three-file cold audit, completed GET-only repeat and offline
+owned-process SIGKILL tests are now recorded in
+[the new acceptance report](TORRENT_COMPLETION_REAL_PURGE.md).
+The initial planning-only observations below remain historical.
+
 P0-03 now has an explicit **unmounted whole-list purge CLI**. The actions and
 SDK HTTPS fault states are `IMPLEMENTED/OFFLINE_TESTED`; the production
 **planner only** is `LIVE_TESTED`. No permanent-delete request has been sent

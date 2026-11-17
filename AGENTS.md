@@ -21,30 +21,41 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- Separate explicit four-ID purge consent was executed by the reviewed CLI:
+  healthy real exact-owned selective purge PASS 68.25s, measured quota
+  +262,144 bytes, all completion receipts retained/pending=0. Independent
+  writer-free original-final-ID/SHA/cold kernel RO/EROFS audit PASS 25.21s;
+  completed GET-only CLI repeat PASS 33.06s, same tx bytes. Ledger remains
+  4,902,294/5,000,000 without reset; new payload beyond remaining allowance
+  needs separate approval. Five actual owned SIGKILL cuts passed OFFLINE
+  with verified loopback TLS; this is not real-provider purge crash proof.
+  Automatic cleanup/ordinary final layout and production remain open.
+  See docs/TORRENT_COMPLETION_REAL_PURGE.md.
 - Whole-list unmounted completed-torrent purge actions now bind exact owned
   source-GC IDs, fresh independent final/dependency review, private plan SHA,
   durable queue/SDK intents and GET-only recovery. PurgeProtocol=1 fences old
   strict owners/producers; no uncertain POST replay. Full root/chunkfuse/rclone
   race/vet passed; actual production planner PASS 34.09s with four owned
-  trash sources/three verified finals, ledger 3,982,189/5,000,000. No real
-  permanent POST/quota reclamation; separate irreversible consent still needed.
-  Automatic cleanup and purge process-crash/kernel acceptance remain open.
+  trash sources/three verified finals, initial ledger 3,982,189/5,000,000.
+  Later scoped purge/quota/crash observations are recorded above; automatic
+  cleanup and broader real-provider fault acceptance remain open.
   See docs/TORRENT_COMPLETION_PURGE_ACTIONS.md.
 - SDK selective purge now retains exclusive attempted/completed receipts,
   supports writer-free GET inspection/recovery and completed idempotence;
   stale-owner/lost-response/no-replay/foreign-marker regressions pass.
   Full root/chunkfuse/rclone race/vet passed; new inspector observed 4 real
-  owned trash IDs using 8 GETs on readonly evidence. No real permanent POST,
-  quota reclamation or whole-list purge CLI acceptance; separate scope and
-  final/dependency review still required. See docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md.
+  owned trash IDs using 8 GETs on readonly evidence. That initial SDK report
+  predates the separately approved four-ID real purge above; other scopes
+  still require approval/fresh review. See docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md.
 - User-approved real unmounted GC retired exactly four 64-KiB sources from
   stock single/multifile jobs. Both txs complete; second plan freshly reviewed
   with unchanged approved identities. Writer-free exact owned-trash/final-ID/
   SHA and kernel final-only cold/EROFS audit PASS 31.09s, completed recovery
-  CLIs PASS 56.89s; ledger retained 3,798,168/5,000,000. No quota reclaimed or
-  permanent purge. A prior cold bootstrap hang/Go stack is retained; early
+  CLIs PASS 56.89s; ledger then 3,798,168/5,000,000. Soft-delete alone reclaimed
+  no quota; subsequent purge is recorded above. A prior cold bootstrap hang/
+  Go stack is retained; early
   test logging is not production bootstrap acceptance. Other destructive
-  scopes and permanent purge still need separate approval.
+  scopes still need separate approval.
   See docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md.
 - A new normal-transport stock single/multifile fixture and actual CLI GC
   plans passed on the real provider (131.69s): 3 finals/4 retained sources,
