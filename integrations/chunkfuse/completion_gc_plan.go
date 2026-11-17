@@ -24,7 +24,8 @@ import (
 const cleanupPlanMaxVolumes = 1024
 const cleanupReviewMaxMetadataBytes int64 = 16 << 20
 
-// Private observation only. No action consumes this as delete authorization.
+// Private observation only. Execution also requires explicit deletion consent,
+// this exact plan's SHA and a fresh review under exclusive namespace ownership.
 type completionGCPlan struct {
 	Version                                         int
 	DryRun, MutationAuthorized, RequiresFreshReview bool
@@ -56,7 +57,13 @@ func reviewDigest(v any) (string, error) {
 func (q *completionQueue) reviewJobs(ctx context.Context) ([]completionJob, string, error) {
 	var jobs []completionJob
 	var digest string
-	err := q.locked(ctx, func() error {
+	err := q.locked(ctx, func() error { var err error; jobs, digest, err = q.reviewJobsLocked(); return err })
+	return jobs, digest, err
+}
+func (q *completionQueue) reviewJobsLocked() ([]completionJob, string, error) {
+	var jobs []completionJob
+	var digest string
+	err := func() error {
 		id, err := q.identityLocked(false)
 		if err != nil {
 			return err
@@ -82,7 +89,7 @@ func (q *completionQueue) reviewJobs(ctx context.Context) ([]completionJob, stri
 			Jobs     []completionJob
 		}{id, binding, jobs})
 		return err
-	})
+	}()
 	return jobs, digest, err
 }
 
@@ -102,6 +109,9 @@ func planCompletionGC(ctx context.Context, n *namespace, q *completionQueue, has
 	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	if err := q.gcFence(ctx); err != nil {
+		return out, err
+	}
 	if err := n.completionGuard(); err != nil {
 		return out, err
 	}

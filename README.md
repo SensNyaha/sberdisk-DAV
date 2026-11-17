@@ -42,6 +42,14 @@ API второй stock Transmission скачал и сохранил свой ф
 реальный GET-only production CLI прошёл на отдельной audit-копии, без SDK
 writer и сброса ledger. [Проверка и ограничения](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
 
+Добавлены явные unmounted `execute-completion-gc`, `recover-completion-gc`
+и `resume-completion-gc`: точный SHA плана, повторный review, ID/size,
+durable intent и GET-only recovery без writer. Исполнение требует отдельных
+delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGKILL
+проверки прошли, real deletion и автоматический GC ещё не приняты.
+Первый запуск обновляет binding до GCProtocol=1: mount и producer CLI
+обновляются вместе. [Команды, доказательства и ограничения](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
+
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

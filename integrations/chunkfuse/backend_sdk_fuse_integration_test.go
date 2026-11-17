@@ -42,11 +42,12 @@ type v96Cloud struct {
 	next     int64
 	uploads  int
 	deletes  int
+	trash    map[int64]sdk.Entry
 }
 
 func newV96Cloud() *v96Cloud {
 	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{}, dirs: map[string]int64{"/_go_sberdisk_rwtest_v96mockonly": 1}, next: 1,
-		sessions: map[string]string{}, sizes: map[string]int64{}}
+		sessions: map[string]string{}, sizes: map[string]int64{}, trash: map[int64]sdk.Entry{}}
 }
 func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, err := r.Cookie("Authorization"); err != nil ||
@@ -64,6 +65,14 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/files":
+		if r.URL.Query().Get("filesGroups[]") == "Trash" {
+			data := []sdk.Entry{}
+			for _, e := range m.trash {
+				data = append(data, e)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(data)}})
+			return
+		}
 		parent := r.URL.Query().Get("parent")
 		if parent != "/" {
 			if _, ok := m.dirs[parent]; !ok {
@@ -186,6 +195,7 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		found := false
 		for name, n := range m.ids {
 			if n == id {
+				m.trash[n] = sdk.Entry{ID: n, Name: filepath.Base(name), FilePath: "/", Bytes: int64(len(m.files[name]))}
 				delete(m.ids, name)
 				delete(m.files, name)
 				found = true

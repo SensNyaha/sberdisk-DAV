@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -272,6 +273,7 @@ func (v *Volume) gcCandidates() []string {
 			seen[r.Key] = true
 		}
 	}
+	sort.Strings(out)
 	return out
 }
 func (v *Volume) commitDeleted(key string) error {
@@ -303,14 +305,37 @@ func (v *Volume) commitDeleted(key string) error {
 func (v *Volume) GarbageCollect(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	gc, _ := v.store.(GCStore)
+	return v.garbageCollectLocked(ctx, gc)
+}
+
+// GarbageCollectReviewed binds the first local pruning transition to the
+// exact freshly reviewed manifest. Its caller supplies an exact-ID GCStore;
+// uncertain intents still require separate GET-only RecoverGCWithStore.
+func (v *Volume) GarbageCollectReviewed(ctx context.Context, manifestSHA string, gc GCStore) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !validDigest(manifestSHA) {
+		return ErrInvalid
+	}
+	current, err := v.manifestStateSHA()
+	if err != nil {
+		return err
+	}
+	if current != manifestSHA {
+		return ErrPending
+	}
+	return v.garbageCollectLocked(ctx, gc)
+}
+
+func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
 	if v.closed {
 		return io.ErrClosedPipe
 	}
 	if v.poisoned || v.m.Pending != nil || v.m.Final == nil || !v.m.Final.Verified {
 		return ErrPending
 	}
-	gc, ok := v.store.(GCStore)
-	if !ok || v.finalStore == nil {
+	if gc == nil || v.finalStore == nil {
 		return ErrInvalid
 	}
 	if v.m.Final.GCDone {
@@ -371,6 +396,18 @@ func (v *Volume) GarbageCollect(ctx context.Context) error {
 func (v *Volume) RecoverGC(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	gc, _ := v.store.(GCStore)
+	return v.recoverGCLocked(ctx, gc)
+}
+
+// RecoverGCWithStore only verifies an uncertain removal; it never calls the
+// GCStore's DeleteChunk method. Exact-ID receipts can strengthen existence.
+func (v *Volume) RecoverGCWithStore(ctx context.Context, gc GCStore) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.recoverGCLocked(ctx, gc)
+}
+func (v *Volume) recoverGCLocked(ctx context.Context, gc GCStore) error {
 	if v.closed {
 		return io.ErrClosedPipe
 	}
@@ -378,8 +415,7 @@ func (v *Volume) RecoverGC(ctx context.Context) error {
 		v.m.Final.GCKey == "" {
 		return ErrInvalid
 	}
-	gc, ok := v.store.(GCStore)
-	if !ok {
+	if gc == nil {
 		return ErrInvalid
 	}
 	if err := v.verifyFinal(ctx, *v.m.Final); err != nil {
@@ -394,4 +430,25 @@ func (v *Volume) RecoverGC(ctx context.Context) error {
 		return ErrPending
 	}
 	return v.commitDeleted(key)
+}
+
+// FinishRecoveredGC performs only final GET verification and a local commit.
+// It cannot remove a source, or mask a pending key/dirty/poisoned Volume.
+func (v *Volume) FinishRecoveredGC(ctx context.Context) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed || v.poisoned || v.m.Pending != nil || len(v.m.Records) != 0 || v.m.Final == nil || !v.m.Final.Verified || !v.m.Final.Pruning || v.m.Final.GCKey != "" || len(v.m.Blocks) != 0 || len(v.m.Retired) != 0 {
+		return ErrPending
+	}
+	if err := v.verifyFinal(ctx, *v.m.Final); err != nil {
+		return err
+	}
+	if v.m.Final.GCDone {
+		return nil
+	}
+	m := v.m
+	f := *m.Final
+	f.GCDone = true
+	m.Final = &f
+	return v.save(m)
 }

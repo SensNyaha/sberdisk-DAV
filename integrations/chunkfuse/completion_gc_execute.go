@@ -1,0 +1,648 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+type completionGCTx struct {
+	Version                                 int
+	PlanSHA256, ExecutionQueueSHA256, Phase string
+	Plan                                    completionGCPlan
+	Attempts                                map[string]string // intent before backend call; confirmed before Volume commit
+}
+type completionGCFence struct {
+	Version    int
+	PlanSHA256 string
+}
+
+func validGCSHA(s string) bool {
+	p, err := hex.DecodeString(s)
+	return err == nil && len(p) == 32 && s == strings.ToLower(s)
+}
+func gcTxName(sha string) string { return "gc-tx-" + sha + ".json" }
+func gcPlanBytes(p completionGCPlan) ([]byte, error) {
+	b, err := json.MarshalIndent(p, "", "  ")
+	return append(b, '\n'), err
+}
+func gcPlanSHA(p completionGCPlan) (string, error) {
+	b, err := gcPlanBytes(p)
+	if err != nil {
+		return "", err
+	}
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:]), nil
+}
+func readApprovedGCPlan(file, sha string) (completionGCPlan, error) {
+	var p completionGCPlan
+	if !validGCSHA(sha) {
+		return p, errNSInvalid
+	}
+	if err := completionRead(file, &p); err != nil {
+		return p, err
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return p, err
+	}
+	sum := sha256.Sum256(b)
+	canonical, err := gcPlanSHA(p)
+	if err != nil || canonical != sha || hex.EncodeToString(sum[:]) != sha || p.Version != 1 || !p.DryRun || p.MutationAuthorized || !p.RequiresFreshReview {
+		return completionGCPlan{}, errNSInvalid
+	}
+	return p, nil
+}
+func (tx *completionGCTx) sources() map[string]completionGCObject {
+	out := map[string]completionGCObject{}
+	for _, f := range tx.Plan.Files {
+		for _, s := range f.Sources {
+			out[s.Key] = s
+		}
+	}
+	return out
+}
+func (tx *completionGCTx) valid() bool {
+	sha, err := gcPlanSHA(tx.Plan)
+	if err != nil || sha != tx.PlanSHA256 || tx.Version != 1 || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
+		return false
+	}
+	switch tx.Phase {
+	case "prepared", "executing", "blocked", "recovered", "complete":
+	default:
+		return false
+	}
+	sources := tx.sources()
+	if len(sources) != tx.Plan.SourceObjects || len(sources) > chunkfs.MaxCleanupReviewReferences {
+		return false
+	}
+	for key, state := range tx.Attempts {
+		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" {
+			return false
+		}
+		if tx.Phase == "complete" && state != "confirmed" {
+			return false
+		}
+	}
+	if tx.Phase == "complete" && len(tx.Attempts) != len(sources) {
+		return false
+	}
+	return true
+}
+func (q *completionQueue) readGCTx(sha string) (completionGCTx, error) {
+	var tx completionGCTx
+	if !validGCSHA(sha) {
+		return tx, errNSInvalid
+	}
+	if err := completionRead(filepath.Join(q.dir, gcTxName(sha)), &tx); err != nil {
+		return tx, err
+	}
+	if !tx.valid() || tx.PlanSHA256 != sha {
+		return tx, errNSInvalid
+	}
+	return tx, nil
+}
+func (q *completionQueue) gcReceiptsLocked() ([]completionGCTx, error) {
+	entries, err := os.ReadDir(q.dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []completionGCTx
+	var bytes int64
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), "gc-tx-") {
+			continue
+		}
+		if !strings.HasSuffix(e.Name(), ".json") {
+			return nil, errNSInvalid
+		}
+		sha := strings.TrimSuffix(strings.TrimPrefix(e.Name(), "gc-tx-"), ".json")
+		tx, err := q.readGCTx(sha)
+		if err != nil {
+			return nil, err
+		}
+		info, err := e.Info()
+		if err != nil {
+			return nil, err
+		}
+		bytes += info.Size()
+		out = append(out, tx)
+		if len(out) > 64 || bytes > 64<<20 {
+			return nil, chunkfs.ErrBudget
+		}
+	}
+	return out, nil
+}
+func (q *completionQueue) checkGCFenceLocked() error {
+	var fence completionGCFence
+	err := completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
+	if err == nil {
+		if fence.Version != 1 || !validGCSHA(fence.PlanSHA256) {
+			return errNSInvalid
+		}
+		return chunkfs.ErrBusy
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	txs, err := q.gcReceiptsLocked()
+	if err != nil {
+		return err
+	}
+	for _, tx := range txs {
+		if tx.Phase != "complete" {
+			return chunkfs.ErrBusy
+		}
+	}
+	return nil
+}
+func (q *completionQueue) gcFence(ctx context.Context) error {
+	return q.locked(ctx, q.checkGCFenceLocked)
+}
+func (q *completionQueue) saveGCTx(ctx context.Context, tx *completionGCTx) error {
+	if !tx.valid() {
+		return errNSInvalid
+	}
+	b, err := json.Marshal(tx)
+	if err != nil || len(b) > 4<<20 {
+		return chunkfs.ErrBudget
+	}
+	return q.locked(ctx, func() error { return q.save(gcTxName(tx.PlanSHA256), tx, false) })
+}
+func (q *completionQueue) ownGCFence(ctx context.Context, sha string) error {
+	return q.locked(ctx, func() error {
+		txs, err := q.gcReceiptsLocked()
+		if err != nil {
+			return err
+		}
+		for _, tx := range txs {
+			if tx.Phase != "complete" && tx.PlanSHA256 != sha {
+				return chunkfs.ErrBusy
+			}
+		}
+		var fence completionGCFence
+		err = completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
+		if errors.Is(err, os.ErrNotExist) {
+			return q.save("gc-active.json", completionGCFence{1, sha}, true)
+		}
+		if err != nil || fence.Version != 1 || fence.PlanSHA256 != sha {
+			return errNSInvalid
+		}
+		return nil
+	})
+}
+func (q *completionQueue) beginGCTx(ctx context.Context, p completionGCPlan, sha string) (completionGCTx, error) {
+	tx := completionGCTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}}
+	err := q.locked(ctx, func() error {
+		if err := q.checkGCFenceLocked(); err != nil {
+			return err
+		}
+		old, err := q.gcReceiptsLocked()
+		if err != nil {
+			return err
+		}
+		if len(old) >= 64 {
+			return chunkfs.ErrBudget
+		}
+		_, digest, err := q.reviewJobsLocked()
+		if err != nil {
+			return err
+		}
+		if digest != p.QueueSHA256 {
+			return chunkfs.ErrBusy
+		}
+		var b completionBinding
+		if err = completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {
+			return err
+		}
+		b.GCProtocol = 1
+		if err = q.save("binding.json", b, false); err != nil {
+			return err
+		}
+		_, tx.ExecutionQueueSHA256, err = q.reviewJobsLocked()
+		if err != nil {
+			return err
+		}
+		data, err := json.Marshal(tx)
+		if err != nil || len(data) > 4<<20 {
+			return chunkfs.ErrBudget
+		}
+		var retained int64
+		for _, prior := range old {
+			st, e := os.Lstat(filepath.Join(q.dir, gcTxName(prior.PlanSHA256)))
+			if e != nil {
+				return e
+			}
+			retained += st.Size()
+		}
+		if retained+int64(len(data)) > 64<<20 {
+			return chunkfs.ErrBudget
+		}
+		if err = q.save(gcTxName(sha), tx, true); err != nil {
+			return err
+		}
+		return q.save("gc-active.json", completionGCFence{1, sha}, true)
+	})
+	return tx, err
+}
+func (q *completionQueue) finishGCTx(ctx context.Context, tx *completionGCTx) error {
+	tx.Phase = "complete"
+	if err := q.saveGCTx(ctx, tx); err != nil {
+		return err
+	}
+	return q.locked(ctx, func() error {
+		var fence completionGCFence
+		err := completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil || fence.PlanSHA256 != tx.PlanSHA256 {
+			return errNSInvalid
+		}
+		if err = os.Remove(filepath.Join(q.dir, "gc-active.json")); err != nil {
+			return err
+		}
+		d, err := os.Open(q.dir)
+		if err != nil {
+			return err
+		}
+		return errors.Join(d.Sync(), d.Close())
+	})
+}
+
+// No DELETE capability is used by recovery. A source remains referenced until
+// the exact original provider ID is proven in trash via its durable receipt.
+type completionGCStore struct {
+	store       chunkfs.ExactGCStore
+	q           *completionQueue
+	tx          *completionGCTx
+	journal     string
+	allowDelete bool
+}
+
+func (s *completionGCStore) DeleteChunk(ctx context.Context, key string) error {
+	object, ok := s.tx.sources()[key]
+	if !ok || !s.allowDelete || s.tx.Attempts[key] != "" {
+		return chunkfs.ErrPending
+	}
+	s.tx.Attempts[key] = "intent"
+	if err := s.q.saveGCTx(ctx, s.tx); err != nil {
+		return err
+	}
+	return s.store.DeleteChunkExpected(ctx, key, object.Identity)
+}
+func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, error) {
+	object, ok := s.tx.sources()[key]
+	if !ok || s.tx.Attempts[key] == "" {
+		return true, chunkfs.ErrPending
+	}
+	removed, err := s.store.InspectChunkRemoval(ctx, key, object.Identity, s.journal)
+	if err != nil || !removed {
+		return true, err
+	}
+	if s.tx.Attempts[key] != "confirmed" {
+		s.tx.Attempts[key] = "confirmed"
+		if err = s.q.saveGCTx(ctx, s.tx); err != nil {
+			return true, err
+		}
+	}
+	return false, nil
+}
+
+func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, tx *completionGCTx) (map[string]chunkfs.ReferenceReview, error) {
+	if !tx.valid() || tx.Plan.State != n.dir || tx.Plan.Backend != n.backend || tx.Plan.Scope != n.scope || tx.Plan.Queue != q.dir || tx.Plan.QueueID != n.completionQueueID {
+		return nil, errNSInvalid
+	}
+	var disk nsDisk
+	if err := completionRead(n.statePath(), &disk); err != nil {
+		return nil, err
+	}
+	digest, err := reviewDigest(disk)
+	if err != nil || digest != tx.Plan.NamespaceSHA256 {
+		return nil, chunkfs.ErrBusy
+	}
+	_, queueDigest, err := q.reviewJobs(ctx)
+	if err != nil || queueDigest != tx.ExecutionQueueSHA256 {
+		return nil, chunkfs.ErrBusy
+	}
+	d, err := os.Open(filepath.Join(n.dir, "volumes"))
+	if err != nil {
+		return nil, err
+	}
+	entries, err := d.ReadDir(cleanupPlanMaxVolumes + 1)
+	closed := d.Close()
+	if err != nil && !errors.Is(err, io.EOF) || closed != nil || len(entries) != len(n.volumes) {
+		return nil, errNSInvalid
+	}
+	for _, e := range entries {
+		if !e.IsDir() || n.volumes[e.Name()] == nil {
+			return nil, errNSInvalid
+		}
+	}
+	selected := map[string]completionGCFile{}
+	for _, f := range tx.Plan.Files {
+		selected[f.ID] = f
+	}
+	views := map[string]chunkfs.ReferenceReview{}
+	for id, v := range n.volumes {
+		r, err := v.InspectReferences()
+		if err != nil {
+			return nil, err
+		}
+		f, ok := selected[id]
+		if !ok {
+			if r.ManifestSHA256 != tx.Plan.Manifests[id] {
+				return nil, chunkfs.ErrBusy
+			}
+			continue
+		}
+		_, actual, err := n.completionVolume(f.File)
+		if err != nil || actual != id || r.VolumeID != f.VolumeID || r.Pending != nil || r.DirtyBytes != 0 || r.Final == nil {
+			return nil, errNSInvalid
+		}
+		final := r.Final
+		if !final.Verified || final.Key != f.Final.Key || final.Size != f.Final.Identity.Size || final.SHA256 != f.Final.SHA256 {
+			return nil, errNSInvalid
+		}
+		remaining := map[string]string{}
+		for _, ref := range r.References {
+			if old := remaining[ref.Key]; old != "" && old != ref.SHA256 {
+				return nil, errNSInvalid
+			}
+			remaining[ref.Key] = ref.SHA256
+		}
+		for _, source := range f.Sources {
+			sha, present := remaining[source.Key]
+			state := tx.Attempts[source.Key]
+			if present && sha != source.SHA256 || !present && state != "confirmed" {
+				return nil, errNSInvalid
+			}
+			if present && state != "" && final.GCKey != source.Key {
+				return nil, errNSInvalid
+			}
+			delete(remaining, source.Key)
+		}
+		if len(remaining) != 0 {
+			return nil, errNSInvalid
+		}
+		if final.GCKey != "" {
+			found := false
+			for _, ref := range r.References {
+				if ref.Key == final.GCKey {
+					found = true
+				}
+			}
+			if !found {
+				return nil, errNSInvalid
+			}
+		}
+		if !final.Pruning {
+			for _, source := range f.Sources {
+				if tx.Attempts[source.Key] != "" {
+					return nil, errNSInvalid
+				}
+			}
+		}
+		views[id] = r
+	}
+	if len(views) != len(selected) {
+		return nil, errNSInvalid
+	}
+	return views, nil
+}
+
+func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionGCTx, proof chunkfs.Store, remaining bool) error {
+	inspect, ok := proof.(chunkfs.ObjectInspector)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	finals, ok := proof.(chunkfs.FinalStore)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	for _, file := range tx.Plan.Files {
+		obj := file.Final
+		actual, err := reviewGCObject(ctx, inspect, n.scope, n.backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+			r, err := finals.OpenFinal(ctx, obj.Key)
+			if err != nil {
+				return 0, "", err
+			}
+			h := sha256.New()
+			count, err := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), make([]byte, 256<<10))
+			return count, hex.EncodeToString(h.Sum(nil)), errors.Join(err, r.Close())
+		})
+		if err != nil {
+			return err
+		}
+		if actual != obj {
+			return chunkfs.ErrCorrupt
+		}
+		if !remaining {
+			continue
+		}
+		for _, obj := range file.Sources {
+			if tx.Attempts[obj.Key] != "" {
+				continue
+			}
+			actual, err := reviewGCObject(ctx, inspect, n.scope, n.backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+				p, err := proof.Get(ctx, obj.Key)
+				h := sha256.Sum256(p)
+				return int64(len(p)), hex.EncodeToString(h[:]), err
+			})
+			if err != nil {
+				return err
+			}
+			if actual != obj {
+				return chunkfs.ErrCorrupt
+			}
+		}
+	}
+	return nil
+}
+
+// The caller owns an unmounted namespace. Existing attempts can only be
+// reconciled by recovery; resume sends first POSTs for untouched keys only.
+func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool) error {
+	if check == nil {
+		return errNSInvalid
+	}
+	if err := check(ctx); err != nil {
+		return err
+	}
+	if sum, err := gcPlanSHA(approved); err != nil || sum != sha {
+		return errNSInvalid
+	}
+	tx, err := q.readGCTx(sha)
+	if errors.Is(err, os.ErrNotExist) {
+		if resume || recoverOnly {
+			return errNSInvalid
+		}
+		fresh, err := planCompletionGC(ctx, n, q, approved.InfoHash, proof, check)
+		if err != nil {
+			return err
+		}
+		a, b := fresh, approved
+		a.CreatedAt = time.Time{}
+		b.CreatedAt = time.Time{}
+		if !reflect.DeepEqual(a, b) {
+			return chunkfs.ErrBusy
+		}
+		tx, err = q.beginGCTx(ctx, approved, sha)
+		if err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else if tx.Phase == "complete" {
+		for _, f := range tx.Plan.Files {
+			v, id, err := n.completionVolume(f.File)
+			if err != nil || id != f.ID {
+				return errNSInvalid
+			}
+			r, err := v.InspectReferences()
+			if err != nil || r.Final == nil || !r.Final.GCDone || len(r.References) != 0 {
+				return chunkfs.ErrPending
+			}
+		}
+		if err = verifyGCExecutionObjects(ctx, n, &tx, proof, false); err != nil {
+			return err
+		}
+		return q.finishGCTx(ctx, &tx)
+	} else if !resume && !recoverOnly {
+		return chunkfs.ErrPending
+	}
+	if err = q.ownGCFence(ctx, sha); err != nil {
+		return err
+	}
+	views, err := validateGCProgress(ctx, n, q, &tx)
+	if err != nil {
+		return err
+	}
+	if err = verifyGCExecutionObjects(ctx, n, &tx, proof, !recoverOnly); err != nil {
+		return err
+	}
+	store, ok := proof.(chunkfs.ExactGCStore)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	gc := &completionGCStore{store: store, q: q, tx: &tx, journal: journal, allowDelete: !recoverOnly}
+	if !recoverOnly {
+		for _, r := range views {
+			if r.Final.GCKey != "" {
+				return chunkfs.ErrPending
+			}
+		}
+	}
+	tx.Phase = "executing"
+	if err = q.saveGCTx(ctx, &tx); err != nil {
+		return err
+	}
+	for _, f := range tx.Plan.Files {
+		v := n.volume(f.ID)
+		r := views[f.ID]
+		if recoverOnly {
+			if r.Final.GCKey != "" {
+				if err = v.RecoverGCWithStore(ctx, gc); err != nil {
+					break
+				}
+			}
+			r, err = v.InspectReferences()
+			if err != nil {
+				break
+			}
+			if len(r.References) == 0 && r.Final.Pruning && !r.Final.GCDone {
+				err = v.FinishRecoveredGC(ctx)
+			}
+		} else {
+			err = v.GarbageCollectReviewed(ctx, r.ManifestSHA256, gc)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if err != nil {
+		tx.Phase = "blocked"
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = q.saveGCTx(saveCtx, &tx)
+		return err
+	}
+	complete := true
+	for _, f := range tx.Plan.Files {
+		r, e := n.volume(f.ID).InspectReferences()
+		if e != nil {
+			return e
+		}
+		if r.Final == nil || !r.Final.GCDone || len(r.References) != 0 {
+			complete = false
+		}
+	}
+	if complete {
+		return q.finishGCTx(ctx, &tx)
+	}
+	tx.Phase = "recovered"
+	return q.saveGCTx(ctx, &tx)
+}
+
+func runGCExecutionAction(ctx context.Context, action, state, queue, mount, journal, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy) error {
+	plan, err := readApprovedGCPlan(planFile, sha)
+	if err != nil {
+		return err
+	}
+	if plan.State != state || plan.Queue != queue {
+		return errNSInvalid
+	}
+	check := func(ctx context.Context) error {
+		if plan.Backend == "sberdisk" {
+			return checkGCReviewJournal(ctx, plan.Scope, journal)
+		}
+		return ctx.Err()
+	}
+	if err = check(ctx); err != nil {
+		return err
+	}
+	n, err := openNamespaceForReview(state, store, block, budget, total, max, true, network)
+	if err != nil {
+		return err
+	}
+	defer n.close()
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		return err
+	}
+	if err = q.prepare(ctx, n, mount); err != nil {
+		return err
+	}
+	proof, err := chunkfs.NewNetworkStore(store, n.networkBudget, block)
+	if err != nil {
+		return err
+	}
+	if err = executeCompletionGC(ctx, n, q, plan, sha, journal, proof, check, action == "resume-completion-gc", action == "recover-completion-gc"); err != nil {
+		return err
+	}
+	tx, err := q.readGCTx(sha)
+	if err != nil {
+		return err
+	}
+	confirmed := 0
+	for _, status := range tx.Attempts {
+		if status == "confirmed" {
+			confirmed++
+		}
+	}
+	fmt.Printf("CHUNKFS_GC_EXECUTION_LOCAL_COMMIT action=%s phase=%s source_objects=%d confirmed_objects=%d complete=%t approval_sha256=%s\n", action, tx.Phase, plan.SourceObjects, confirmed, tx.Phase == "complete", sha)
+	return nil
+}

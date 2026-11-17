@@ -37,11 +37,11 @@ func (v *Volume) InspectReferences() (ReferenceReview, error) {
 	if len(v.m.Blocks) > MaxCleanupReviewReferences || len(v.m.Retired) > MaxCleanupReviewReferences-len(v.m.Blocks) {
 		return out, ErrBudget
 	}
-	h := sha256.New()
-	if err := json.NewEncoder(h).Encode(v.m); err != nil {
+	manifestSHA, err := v.manifestStateSHA()
+	if err != nil {
 		return out, err
 	}
-	out = ReferenceReview{VolumeID: v.m.VolumeID, ManifestSHA256: hex.EncodeToString(h.Sum(nil)), BlockBytes: v.m.BlockBytes, Size: v.m.Size, DirtyBytes: v.stagedBytes()}
+	out = ReferenceReview{VolumeID: v.m.VolumeID, ManifestSHA256: manifestSHA, BlockBytes: v.m.BlockBytes, Size: v.m.Size, DirtyBytes: v.stagedBytes()}
 	for _, ref := range v.m.Blocks {
 		out.References = append(out.References, ref)
 	}
@@ -56,6 +56,14 @@ func (v *Volume) InspectReferences() (ReferenceReview, error) {
 		out.Final = &f
 	}
 	return out, nil
+}
+
+func (v *Volume) manifestStateSHA() (string, error) {
+	h := sha256.New()
+	if err := json.NewEncoder(h).Encode(v.m); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // ObjectIdentity is a current metadata observation. ID is positive for

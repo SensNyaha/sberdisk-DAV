@@ -1,0 +1,294 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+type gcExecutionStore struct {
+	chunkfs.OfflineStore
+	deletes      []string
+	failAt       int
+	apply        bool
+	beforeDelete func()
+}
+
+func (s *gcExecutionStore) DeleteChunkExpected(ctx context.Context, key string, identity chunkfs.ObjectIdentity) error {
+	s.deletes = append(s.deletes, key)
+	if s.beforeDelete != nil {
+		s.beforeDelete()
+	}
+	if s.failAt == len(s.deletes) {
+		if s.apply {
+			if err := s.OfflineStore.DeleteChunkExpected(ctx, key, identity); err != nil {
+				return err
+			}
+		}
+		return errors.New("lost synthetic delete response")
+	}
+	return s.OfflineStore.DeleteChunkExpected(ctx, key, identity)
+}
+func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue, completionGCPlan, string, *gcExecutionStore) {
+	t.Helper()
+	n, q, m, _ := completedGCFixture(t, multi)
+	store := &gcExecutionStore{OfflineStore: chunkfs.OfflineStore{Root: n.scope}}
+	p, err := planCompletionGC(context.Background(), n, q, m.InfoHash, store, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, err := gcPlanSHA(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n, q, p, sha, store
+}
+func noGCQuarantine(ctx context.Context) error { return ctx.Err() }
+
+func TestGCExecutionFreshPlanRetiresSourcesAndColdReadsFinals(t *testing.T) {
+	n, q, p, sha, store := makeGCExecutionPlan(t, true)
+	if err := executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.deletes) != p.SourceObjects {
+		t.Fatal("wrong delete count", len(store.deletes))
+	}
+	tx, err := q.readGCTx(sha)
+	if err != nil || tx.Phase != "complete" || len(tx.Attempts) != p.SourceObjects {
+		t.Fatal("missing completion receipt", err)
+	}
+	if err = q.gcFence(context.Background()); err != nil {
+		t.Fatal("completed fence retained", err)
+	}
+	for _, file := range p.Files {
+		for _, source := range file.Sources {
+			exists, e := store.ChunkExists(context.Background(), source.Key)
+			if e != nil || exists {
+				t.Fatal("source not retired")
+			}
+		}
+	}
+	if err = executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, false); err != nil || len(store.deletes) != p.SourceObjects {
+		t.Fatal("completed plan replayed deletes", err)
+	}
+	state, scope := n.dir, n.scope
+	n.close()
+	n, err = openNamespaceForReview(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range p.Files {
+		v := n.volume(file.ID)
+		r, err := v.InspectReferences()
+		if err != nil || !r.Final.GCDone || len(r.References) != 0 {
+			t.Fatal("cold GC state", err)
+		}
+		data := make([]byte, file.Final.Identity.Size)
+		if len(data) > 0 {
+			if _, err = v.ReadAt(context.Background(), data, 0); err != nil {
+				t.Fatal("cold final-only read", err)
+			}
+		}
+		h := sha256.Sum256(data)
+		if hex.EncodeToString(h[:]) != file.Final.SHA256 {
+			t.Fatal("cold final-only SHA differs")
+		}
+	}
+}
+
+func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "absent", true: "applied"}[applied], func(t *testing.T) {
+			n, q, p, sha, store := makeGCExecutionPlan(t, false)
+			store.failAt = 1
+			store.apply = applied
+			if err := executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, false); !errors.Is(err, chunkfs.ErrPending) {
+				t.Fatal("lost response did not retain intent", err)
+			}
+			if len(store.deletes) != 1 {
+				t.Fatal("unexpected attempts")
+			}
+			if err := q.register(context.Background(), completionMetainfo([]string{"other.bin"}, [][]byte{{1}}, false)); !errors.Is(err, chunkfs.ErrBusy) {
+				t.Fatal("producer bypassed fence", err)
+			}
+			var oldSchema struct {
+				Version                           int
+				State, Backend, Scope, Mountpoint string
+			}
+			if completionRead(filepath.Join(q.dir, "binding.json"), &oldSchema) == nil {
+				t.Fatal("old strict producer could read cleanup binding")
+			}
+			state, scope := n.dir, n.scope
+			n.close()
+			var err error
+			n, err = openNamespaceForReview(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer n.close()
+			if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+				t.Fatal(err)
+			}
+			err = executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, true)
+			if applied && err != nil || !applied && !errors.Is(err, chunkfs.ErrPending) {
+				t.Fatal("wrong GET-only recovery result", err)
+			}
+			if len(store.deletes) != 1 {
+				t.Fatal("recovery issued a delete")
+			}
+			err = executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, true, false)
+			if applied {
+				if err != nil || len(store.deletes) != p.SourceObjects {
+					t.Fatal("untouched remainder did not resume", err, len(store.deletes))
+				}
+			} else if !errors.Is(err, chunkfs.ErrPending) || len(store.deletes) != 1 {
+				t.Fatal("uncertain absent response replayed", err)
+			}
+			seen := map[string]bool{}
+			for _, key := range store.deletes {
+				if seen[key] {
+					t.Fatal("same source POST replayed")
+				}
+				seen[key] = true
+			}
+		})
+	}
+}
+
+func TestGCExecutionRejectsStalePlanWithoutPruning(t *testing.T) {
+	n, q, p, sha, store := makeGCExecutionPlan(t, false)
+	if _, err := n.create(nsRoot, "new.bin", "file"); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, false); err == nil {
+		t.Fatal("stale snapshot authorized cleanup")
+	}
+	if len(store.deletes) != 0 {
+		t.Fatal("stale plan reached deletion")
+	}
+	for _, f := range p.Files {
+		final, _ := n.volume(f.ID).FinalState()
+		if final.Pruning {
+			t.Fatal("stale plan started pruning")
+		}
+	}
+}
+
+func TestGCExecutionCLIUsesExactApprovedFileHash(t *testing.T) {
+	n, q, p, sha, _ := makeGCExecutionPlan(t, false)
+	state, scope := n.dir, n.scope
+	output := privateGCOutput(t)
+	actual, err := writeGCPlan(output, p)
+	if err != nil || sha != actual {
+		t.Fatal(err)
+	}
+	n.close()
+	if err = runGCExecutionAction(context.Background(), "execute-completion-gc", state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), "", output, sha, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.WriteFile(output, append(before, ' '), 0600) != nil {
+		t.Fatal("fixture")
+	}
+	if _, err = readApprovedGCPlan(output, sha); err == nil {
+		t.Fatal("modified approved bytes accepted")
+	}
+}
+
+func TestGCExecutionPendingFenceAllowsOnlyROKernelMount(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	n, q, p, sha, store := makeGCExecutionPlan(t, false)
+	store.failAt = 1
+	store.apply = true
+	if err := executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, false); err == nil {
+		t.Fatal("expected uncertain deletion")
+	}
+	state, scope := n.dir, n.scope
+	n.close()
+	original := bytes.Repeat([]byte{17}, 19003)
+	mnt := filepath.Join(filepath.Dir(state), "mnt")
+	if err := runMultiMountWithCompletion(mnt, state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, false, q.dir); !errors.Is(err, chunkfs.ErrBusy) {
+		t.Fatal("pending GC admitted RW owner", err)
+	}
+	completionBindingKernelRead(t, state, mnt, chunkfs.OfflineStore{Root: scope}, q, "one.bin", original, true)
+}
+
+func TestGCExecutionLiveRoleConsentAndActualOfflineCLI(t *testing.T) {
+	c := testLiveConfig(t)
+	c.ApproveWrites = false
+	for _, action := range []string{"execute-completion-gc", "resume-completion-gc"} {
+		c.Action = action
+		c.ApproveDeletes = true
+		c.ApproveChunkDelete = true
+		if validateLiveConfig(c) != nil || !c.needsWriter() || c.uploads() {
+			t.Fatal("cleanup role wrong")
+		}
+		bad := c
+		bad.ApproveDeletes = false
+		if validateLiveConfig(bad) == nil {
+			t.Fatal("live cleanup approval bypassed")
+		}
+		bad = c
+		bad.ApproveChunkDelete = false
+		if validateLiveConfig(bad) == nil {
+			t.Fatal("second cleanup approval bypassed")
+		}
+	}
+	c.Action = "recover-completion-gc"
+	c.ApproveDeletes = false
+	c.ApproveChunkDelete = false
+	if validateLiveConfig(c) != nil || c.needsWriter() {
+		t.Fatal("recovery has writer role")
+	}
+	cli := currentCompletionCLI(t, false)
+	n, q, p, sha, _ := makeGCExecutionPlan(t, false)
+	state, scope := n.dir, n.scope
+	out := privateGCOutput(t)
+	if _, err := writeGCPlan(out, p); err != nil {
+		t.Fatal(err)
+	}
+	n.close()
+	args := []string{"-action", "execute-completion-gc", "-multi", "-state", state, "-offline-cloud", scope, "-completion-queue", q.dir, "-mountpoint", filepath.Join(filepath.Dir(state), "mnt"), "-gc-plan-file", out, "-gc-plan-sha256", sha, "-block-bytes", "4096", "-stage-max-bytes", "8192", "-total-stage-max-bytes", "16384"}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if exec.CommandContext(ctx, cli, args...).Run() == nil {
+		t.Fatal("actual CLI accepted missing deletion consent")
+	}
+	var binding completionBinding
+	if completionRead(filepath.Join(q.dir, "binding.json"), &binding) != nil || binding.GCProtocol != 0 {
+		t.Fatal("refused CLI changed protocol")
+	}
+	result, err := exec.CommandContext(ctx, cli, append(args, "-approve-chunk-delete")...).CombinedOutput()
+	if err != nil || !strings.Contains(string(result), "complete=true") {
+		t.Fatal("actual offline CLI execution failed", err)
+	}
+	for _, f := range p.Files {
+		for _, source := range f.Sources {
+			exists, err := (chunkfs.OfflineStore{Root: scope}).ChunkExists(ctx, source.Key)
+			if err != nil || exists {
+				t.Fatal("CLI source cleanup not observed")
+			}
+		}
+	}
+}

@@ -273,6 +273,11 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 		if err = queue.prepare(context.Background(), ns, mountpoint); err != nil {
 			return err
 		}
+		if !readOnly {
+			if err = queue.gcFence(context.Background()); err != nil {
+				return err
+			}
+		}
 	}
 	if err := ns.completionGuard(); err != nil {
 		return err

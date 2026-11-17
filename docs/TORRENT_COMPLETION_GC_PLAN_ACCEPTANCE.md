@@ -1,5 +1,10 @@
 # Completed-torrent cleanup review — 2026-11-17
 
+Subsequent checkpoint: [explicit reviewed executor and recovery](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md)
+now exist with offline coverage. Statements below about a future executor
+describe this earlier planning checkpoint; real destructive approval,
+automatic GC, purge and production acceptance remain open.
+
 P0-03 implements a bounded **observation-only** plan. No deletion executor,
 automatic GC/purge or production acceptance is added. Separately scoped
 approval remains required before any actual destructive live test.

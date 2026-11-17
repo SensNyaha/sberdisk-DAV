@@ -74,12 +74,15 @@ func (c liveConfig) uploads() bool {
 	return c.Action == "mount" || c.Action == "finalize" || c.Action == "finalize-batch" || c.Action == "canary-write" || c.Action == "canary-resume"
 }
 func (c liveConfig) deletes() bool {
-	return c.Action == "cleanup" || c.Action == "canary-cleanup"
+	return c.Action == "cleanup" || c.Action == "canary-cleanup" || c.Action == "execute-completion-gc" || c.Action == "resume-completion-gc"
 }
 func (c liveConfig) needsWriter() bool { return !c.ReadOnly && (c.uploads() || c.deletes()) }
 func validateLiveConfig(c liveConfig) error {
 	if c.Action == "plan-completion-gc" && (c.ReadOnly || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {
 		return errors.New("GC review forbids mutation approvals and mount-only options")
+	}
+	if c.Action == "recover-completion-gc" && (c.ReadOnly || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {
+		return errors.New("GET-only GC recovery forbids mutation approvals")
 	}
 	if c.ReadOnly && (c.Action != "mount" || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {
 		return errors.New("read-only mount cannot be combined with mutation actions or approvals")
@@ -96,6 +99,7 @@ func validateLiveConfig(c liveConfig) error {
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "finalize-batch" && c.Action != "cleanup" &&
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&
 		c.Action != "plan-completion-gc" &&
+		c.Action != "execute-completion-gc" && c.Action != "resume-completion-gc" && c.Action != "recover-completion-gc" &&
 		c.Action != "canary-write" && c.Action != "canary-check" && c.Action != "canary-cleanup" &&
 		c.Action != "canary-recover-final" && c.Action != "canary-recover-cleanup" &&
 		c.Action != "canary-recover-block" && c.Action != "canary-resume" {

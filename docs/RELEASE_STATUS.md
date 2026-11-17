@@ -1,5 +1,13 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent checkpoint: [reviewed unmounted GC execution](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md)
+is implemented and offline-tested, including expected-ID SDK deletion,
+durable transaction/fence, GET-only recovery, untouched-only resume and
+actual owned-child SIGKILL. Root/chunkfuse/rclone race/vet passed; final
+focused executor suite 7.488s. Separate real destructive acceptance,
+automatic reader pins/worker, purge/quota and both full release gates remain
+open. The earlier paragraph below records the planning-only checkpoint.
+
 2026-11-17: [completed-torrent GC planning](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md)
 now has a production observation-only CLI, uncached ID/size/SHA proof,
 all live/tombstoned reference checks and bounded early metadata admission.

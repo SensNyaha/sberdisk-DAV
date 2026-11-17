@@ -146,7 +146,7 @@ Transmission, затем отдельная совместимость qBittorre
   original completed queue, все live/tombstoned refs, early metadata ceiling,
   uncached whole-file/block SHA + exact current provider ID/size, stale proof,
   alias и quarantine refusal. Output 0600/exclusive под 0700, без SDK writer
-  и без apply/delete команды. [Offline и real actual-CLI GET-only proof](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md):
+  без writer в planner. [Offline и real actual-CLI GET-only proof](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md):
   57,31 с initial и 51,05 с current bounded CLI, тот же audit ledger без reset,
   sources/namespace/manifests/queue/journal unchanged. Это не GC acceptance.
 - Evidence: [v104 audit](RW_V104_REAL_PROVIDER_WRITE_AND_TRASH_AUDIT.md),
@@ -155,9 +155,19 @@ Transmission, затем отдельная совместимость qBittorre
   [HTTPS final/GC](../integrations/chunkfuse/backend_network_budget_sdk_integration_test.go).
   v104: Trash +1 МиБ, used unchanged. У старых v104 объектов нет нового
   pre-delete ownership receipt: не считать их пригодными для autopurge.
-- Действия: исполнитель должен заново проверить immutable dry-run plan,
-  exact current ID/size/path-digest/dependencies и final; интеграция queue/GC state; каждое
-  удаление с intent → отсутствие → commit. Для purge создать новый маленький
+- [Explicit unmounted executor](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md)
+  повторяет whole-plan review, связывает exact ID/size с одним POST,
+  сохраняет intent/owned receipt до отправки и требует exact-ID trash proof
+  до commit. Durable queue fence/GCProtocol=1 блокируют RW и старые producer
+  CLI; RO чтение final доступно. GET-only recovery без writer и resume только
+  untouched keys прошли race/verified-CA SDK/actual offline SIGKILL/kernel/CLI
+  проверки. Full chunkfuse race/vet 157,391 с, final focused 7,488 с;
+  это `IMPLEMENTED/OFFLINE_TESTED`, не real deletion acceptance.
+- Действия: отдельно согласовать конкретный fresh real plan после подготовки;
+  выполнить cold final-only verification. Для automatic GC нужны reader pins
+  и durable completion admission; current executor работает unmounted.
+  Проверить оставшиеся unsent/mid-request crash cuts без replay.
+  Для purge создать новый маленький
   owned fixture с receipt **до** soft-delete; подтвердить совпадение original
   и trash ID, ограниченный `/trash/files/delete`, затем quota/trash probes.
 - DoD: чужие/активные/непроверенные объекты никогда не удаляются; неизвестный

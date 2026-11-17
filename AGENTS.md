@@ -21,6 +21,14 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- Explicit unmounted completed-torrent GC execution now has exact plan-SHA/
+  fresh review, expected provider IDs, durable per-delete intent/owned receipt,
+  writer-free GET recovery and untouched-only resume. Offline race, SDK HTTPS,
+  kernel RO/fence, actual CLI and owned-process SIGKILL tests pass; real
+  destructive acceptance is still separately gated. First execution adds
+  GCProtocol=1 to queue binding: upgrade mount and producer CLI together.
+  Automatic GC needs reader pins; no selective purge/quota-reclamation claim.
+  See docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md.
 - Go SDK: pagination, parent-based stat, stream download, 206/Range guard,
   typed errors, GET retries, cancellation, 401 refresh-source hook.
 - AuthManager and manual token store, remote pull + mTLS auth-agent.

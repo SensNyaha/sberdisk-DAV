@@ -1,0 +1,154 @@
+# Reviewed completed-torrent cleanup — 2026-11-17
+
+P0-03 now has an explicit, **unmounted** source-cleanup executor. This is
+`IMPLEMENTED` and `OFFLINE_TESTED`, not real-provider destructive acceptance
+or `PRODUCTION_ACCEPTED`. No automatic GC, selective purge or quota
+reclamation is claimed. The ordinary rclone backend remains read-only.
+
+## Contract and recovery
+
+`execute-completion-gc` accepts the private observation-only plan produced
+by `plan-completion-gc`, its exact canonical-file SHA-256 and separate
+deletion approvals. It repeats the whole original review under exclusive
+namespace ownership: original queue/seals, every manifest/dependency,
+uncached final/source bytes and current provider IDs. Every field except
+review time must still match. The plan alone grants no permission.
+
+Before pruning or a remote mutation, the owner upgrades queue binding with
+`GCProtocol=1`, persists a per-plan transaction and installs a durable queue
+fence. Old strict queue decoders reject the new field: upgrade mount and
+producer CLI together. Registration/enqueue and RW mounts refuse incomplete
+GC; RO mounts can recover seals and read verified ordinary finals. Missing
+fences do not hide incomplete transaction receipts. Completed receipts are
+retained: at most 64 / 64 MiB, with 4 MiB per receipt. Capacity produces
+backpressure, never evidence deletion.
+
+Each source has a Volume GC key, durable transaction intent and SDK-owned
+pre-delete receipt before the one soft-delete POST. `RemoveExpected` checks
+the current file ID/size before sending. No mutation POST is blindly retried.
+The exact original ID must subsequently be observed in trash with the same
+name/size and matching durable receipt; path disappearance alone is
+insufficient. A replacement at the old path is left untouched. Confirmation
+is durable before the Volume reference is retired.
+
+`recover-completion-gc` has **no SDK writer** and rejects deletion approvals.
+It verifies ordinary finals and reconciles already attempted sources using
+GET-only owned-trash evidence. It retains the fence when untouched sources
+remain. `resume-completion-gc` requires deletion approval again and sends
+only the first operation for untouched keys after fresh checks; it refuses
+a pending Volume key until separate recovery. A completed repeat verifies
+finals/zero source references and does not delete again. CLI output includes
+phase, confirmed-object count and `complete=true|false`.
+
+An intent whose request was never sent can remain safely blocked: a crash
+after the Volume key but before the SDK receipt is not permission to resend
+or clear evidence. This implementation does not solve every GC crash cut.
+Provider checks are not server-side compare-and-swap; exclusive cooperative
+ownership remains required.
+
+## Commands
+
+Retain the same backend, state, queue, mountpoint, sandbox, journal and
+resource/transfer-policy flags used by the original mount. Supply the exact
+private plan and SHA in addition:
+
+```sh
+# Destructive; only after separately scoped approval of this exact plan.
+sberdisk-chunkfuse <original flags> -multi -action execute-completion-gc \
+  -gc-plan-file /private/plan.json -gc-plan-sha256 <reviewed-sha256> \
+  -approve-chunk-delete -approve-live-cleanup
+
+# GET-only recovery; no mutation approval flags, no SDK writer.
+sberdisk-chunkfuse <original flags> -multi -action recover-completion-gc \
+  -gc-plan-file /private/plan.json -gc-plan-sha256 <reviewed-sha256>
+
+# Only untouched keys; requires scoped consent as above.
+sberdisk-chunkfuse <original flags> -multi -action resume-completion-gc \
+  -gc-plan-file /private/plan.json -gc-plan-sha256 <reviewed-sha256> \
+  -approve-chunk-delete -approve-live-cleanup
+```
+
+These are argument templates, not an authorization to run a live deletion.
+Offline execution requires `-approve-chunk-delete` but has no live-cleanup
+approval. Two independently prepared plans fingerprint the whole namespace
+and queue: completing the first makes the other stale. Generate and review
+a fresh second plan rather than bypassing the fingerprint check.
+
+## Validation
+
+Network-none containers use Ubuntu 24.04, Go 1.26.10, stock Transmission
+4.0.5, actual kernel FUSE, 2 CPU / 2 GiB and retained module/build caches.
+
+- Full root `go test -race -count=1 ./...` and `go vet ./...` PASS:
+  ChunkFS **26.273s**, SDK **8.428s**.
+- Full chunkfuse race/vet PASS **157.391s**, **141 passed / 17 gated skips**,
+  with current CLI and explicitly enabled stock Transmission crash test.
+  This run preceded the additional child-SIGKILL and actual CLI-consent
+  regressions; those ran in the final focused suite below.
+- Final `go test -race -run TestGCExecution -count=1 -v -timeout 3m`, vet
+  and immutable artifact builds PASS **7.488s** package duration. Tests cover
+  multi-file retirement/final SHA, stale plan and file-hash refusal, missing
+  CLI consent before binding changes, completed idempotence, RW fence/RO
+  kernel reads, applied/absent lost response, fresh-owner GET recovery and
+  untouched-only resume. The HTTPS SDK fixture uses a trusted test CA and
+  the actual writer, positive IDs and durable trash receipts; no TLS bypass.
+- An actual owned child PID was SIGKILLed after offline source unlink but
+  before Volume observation/commit; wait status confirmed SIGKILL. A new
+  owner recovered using reads and resumed untouched sources without replay.
+  This is an **offline** crash, not a real mid-HTTP delete crash.
+- Dependent native rclone backend/backendrw/mockrw race tests and vet PASS
+  **1.045s / 1.269s / 1.066s**. This is regression coverage, not new live
+  rclone acceptance.
+
+The first preparation-only real-provider test failed **46.70s** at quota
+GET, after successful verified-TLS profile access and before root creation.
+No deletion action was invoked. The retained volume had zero SDK journal
+files and no namespace tree. A separate writer-free audit mounted that
+volume **read-only**, verified profile/quota access and observed the exact
+root as HTTP 404. It wrote only a separate audit volume. The failed writer
+test was not replayed. Terminal helper/idle inventory was checked before
+stopping the two exact runtimes; no OOM was observed and tmpfs JWTs were
+discarded. The quota diagnostic's generic `transport` category on a nil
+error is not evidence of a transport failure: `quota_ok=true` is authoritative.
+
+A subsequent independent preparation used a new root/volume and the
+unchanged 5,000,000-byte transfer ceiling. Its first invocation failed on
+PowerShell argument parsing before Go tests/API; the corrected argument
+array started the test. Actual FUSE mounted and the first stock client
+produced one sealed file/source, but preparation **FAIL 206.45s** before
+the guarded final-response boundary. Queue state was one `blocked` sealed
+job and one `registered` job; one SDK pending marker retained the complete
+source digest for the 32,771-byte final. No plan files were produced.
+
+The terminal preparation owner/clients were absent from process inventory
+before stopping its runtime. A new immutable test-only audit helper was
+compiled and vetted offline, then used a separate runtime with the exact
+evidence volume mounted **read-only**, no writer and a separate output
+volume. Independent final metadata GET returned **HTTP 404**: read-only
+audit **FAIL 5.64s**, SDK marker byte-for-byte unchanged, no payload read.
+This is not SHA verification or permission to resend: an unobserved upload
+session can still have an unknown outcome. Both failed preparations, the
+cloud source, local journals/seals and private audit results are retained.
+No writer harness was replayed and no source delete/purge was invoked.
+There is no ready concrete destructive-test fixture at this checkpoint.
+
+## Remaining gates
+
+- Separately approve a concrete, freshly reviewed real soft-delete plan;
+  prove actual provider ID/trash behavior, cold final-only reads and retained
+  nonselected sources. Old evidence fixtures remain retained.
+- Automatic cleanup needs active-reader leases/pins and durable completion
+  admission during cleanup. The unmounted executor is not that worker.
+- Selective purge, actual quota reclamation, every unsent/mid-request crash
+  cut, general HTTP/session recovery, large tiers and endurance remain open.
+  Soft-delete does not prove reclaimed quota; account-wide trash deletion
+  remains prohibited.
+
+Code: [executor](../integrations/chunkfuse/completion_gc_execute.go),
+[exact-ID store](../pkg/chunkfs/reviewed_gc_store.go),
+[GET-only receipt inspection](../pkg/sberdisk/sandbox_remove_review.go),
+[SDK tests](../pkg/sberdisk/sandbox_remove_review_test.go),
+[executor tests](../integrations/chunkfuse/completion_gc_execute_test.go),
+[SDK recovery tests](../integrations/chunkfuse/completion_gc_execute_sdk_test.go),
+[owned SIGKILL](../integrations/chunkfuse/completion_gc_execute_crash_test.go),
+[preparation/audit](../integrations/chunkfuse/completion_gc_execute_live_test.go).

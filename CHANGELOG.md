@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-11-17 — explicit reviewed completed-torrent source cleanup
+
+- Added unmounted execute/recover/resume-completion-gc with exact private
+  plan SHA, fresh whole-plan review, expected provider ID/size, durable
+  per-key intents, owned pre-delete receipts and GET-only trash-ID proof.
+  Recovery has no SDK writer; resume sends only untouched operations.
+  Uncertain POSTs are not replayed; completed repeats verify final bytes.
+- Queue GCProtocol=1 rejects old strict decoders; mount and producer CLI
+  upgrade together. Durable fence blocks RW/queue changes until completion,
+  permits RO final reads and survives a missing active marker through tx
+  evidence. Retained receipts are bounded to 64 / 64 MiB; no evidence purge.
+- Full root race/vet PASS (ChunkFS 26.273s, SDK 8.428s), chunkfuse race/vet
+  157.391s / 141 pass / 17 skips, then final focused executor race 7.488s
+  including actual CLI consent, verified-CA SDK lost-response recovery and
+  owned-process offline unlink/SIGKILL. Native rclone regression race/vet
+  passed. These are offline proofs, not real destructive acceptance.
+- Real preparation failed at quota GET before cloud root creation (46.70s).
+  Separate writer-free GET audit verified profile/quota and root HTTP 404,
+  zero journal files/no tree on the retained readonly volume. New independent
+  5-MB-policy preparation FAIL 206.45s before final-response boundary; sealed
+  source and uncertain final retained. Separate readonly-volume final audit
+  FAIL 5.64s on metadata HTTP 404 with unchanged SDK marker; no POST replay,
+  deletion or purge. See docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md.
+
 ## 2026-11-17 — observation-only completed-torrent GC planning
 
 - Added plan-completion-gc for unmounted, original-queue-bound completed

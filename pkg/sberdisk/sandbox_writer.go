@@ -768,6 +768,25 @@ func (w *SandboxWriter) TransferFile(ctx context.Context, kind MutationKind, sou
 }
 
 func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
+	return w.removeExpected(ctx, full, nil)
+}
+
+// RemoveExpected is create-only-source cleanup, bound to a reviewed provider
+// identity. The durable ownership receipt precedes the one POST and prevents
+// replay after restart even if its outcome is unknown. It accepts files only.
+func (w *SandboxWriter) RemoveExpected(ctx context.Context, full string, id, size int64) error {
+	if w == nil || w.journal == nil || id <= 0 || size <= 0 {
+		return ErrWriteContractUnverified
+	}
+	if err := w.CheckCleanupReady(ctx); err != nil {
+		return err
+	}
+	return w.removeExpected(ctx, full, &softDeleteReceipt{FileID: id, FileBytes: size})
+}
+
+var ErrSandboxObjectChanged = errors.New("sandbox object no longer matches reviewed identity")
+
+func (w *SandboxWriter) removeExpected(ctx context.Context, full string, expected *softDeleteReceipt) error {
 	if !w.scope(full) || full == w.root {
 		return ErrWriteContractUnverified
 	}
@@ -798,6 +817,9 @@ func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 	obj, err := w.lookup(ctx, full)
 	if err != nil {
 		return err
+	}
+	if expected != nil && (obj.IsFolder || obj.ID != expected.FileID || obj.Bytes != expected.FileBytes) {
+		return ErrSandboxObjectChanged
 	}
 	if obj.IsFolder {
 		if w.journal != nil {
@@ -834,8 +856,14 @@ func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
 		return err
 	}
 	if _, err := w.sendMutation(ctx, mutation); err != nil {
+		if expected != nil {
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+		}
 		return err
 	}
 	_, err = w.awaitObject(ctx, full, false)
+	if err != nil && expected != nil {
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
 	return err
 }

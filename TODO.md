@@ -45,12 +45,14 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-03** — реализовать
-и проверить offline исполнитель source GC с повторным review, exact-ID
-проверками и durable per-delete intent/receipt. Read-only dry-run plan уже
-работает: [реальная приёмка](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
-Реальные удаления требуют отдельного scoped согласия после подготовки
-конкретного исполнителя и плана; автоматический GC/purge ещё не включён.
+Следующая работа **P0-03**: подготовить новый малый stock-client fixture и
+конкретный план для отдельно согласуемой real soft-delete приёмки. Exact-ID
+исполнитель с fresh review, durable intent/receipt, GET-only recovery и
+untouched-only resume уже прошёл offline race/SDK/kernel/SIGKILL проверки:
+[отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
+Реальные удаления требуют отдельного scoped согласия; автоматический
+GC/purge ещё не включён. Независимая работа без destructive approval —
+active-reader pins и fault coverage для будущего automatic GC.
 Ожидающий fsync уже sealed FD теперь освобождает global mutation admission,
 сохраняя Volume checks. Усиленный real two-client/final/cold PASS 422,75 с:
 [отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md). Публикация
@@ -80,7 +82,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | plan/dependencies/corruption; GC/purge mocks | actual CLI GET-only plans; historical soft-delete | executor; destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | reviewed exact-ID executor; GET recovery/SIGKILL/no replay | actual CLI GET-only plans; historical soft-delete | destructive approval; automatic reader pins; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -255,3 +257,19 @@ scope требует явного решения пользователя; backl
   JWT discarded, no cloud mutation/GC/purge. [Отчёт](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
   P0-03 IN_PROGRESS, destructive live gate BLOCKED; next offline executor
   with fresh exact-ID receipts. Размеры live не расширялись, full v1 открыт.
+- 17.11.2026: explicit unmounted GC executor добавлен: exact plan SHA/fresh
+  review, exact provider ID/size, durable transaction/fence и owned receipt,
+  GET-only recovery без writer и untouched-only resume. Root race/vet PASS
+  (chunkfs 26,273 с; SDK 8,428 с), full chunkfuse 157,391 с / 141 pass /
+  17 skips, затем final focused 7,488 с с actual CLI consent, SDK HTTPS и
+  owned offline SIGKILL. Dependent rclone race/vet PASS. GCProtocol=1 требует
+  совместного обновления mount/producer CLI; bounded receipts не удаляются.
+  Первая live подготовка FAIL 46,70 с на quota GET до создания root; отдельный
+  writer-free GET audit подтвердил profile/quota, root404, empty journal/no tree
+  на readonly volume. Новая independent подготовка FAIL 206,45 с до guarded
+  final-response boundary: sealed source/uncertain final retained. Отдельный
+  readonly-volume GET audit FAIL 5,64 с на final HTTP404 с неизменным SDK marker;
+  POST не повторялся, real delete/purge не выполнялись.
+  [Отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
+  P0-03 IN_PROGRESS, destructive live BLOCKED до конкретного согласия;
+  automatic reader pins/worker, selective purge/quota и full v1 открыты.

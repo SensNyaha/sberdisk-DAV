@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // softDeleteReceipt is a privacy-preserving, crash-durable record of the
@@ -55,11 +56,23 @@ func (j *sandboxUploadJournal) readSoftDelete(full string) (softDeleteReceipt, e
 	if j == nil {
 		return softDeleteReceipt{}, ErrWriteContractUnverified
 	}
-	f, err := os.Open(j.softDeletePath(full))
+	file := j.softDeletePath(full)
+	st, err := os.Lstat(file)
+	if err != nil {
+		return softDeleteReceipt{}, err
+	}
+	if !st.Mode().IsRegular() || runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0 {
+		return softDeleteReceipt{}, ErrSandboxUploadOutcomeUncertain
+	}
+	f, err := os.Open(file)
 	if err != nil {
 		return softDeleteReceipt{}, err
 	}
 	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		return softDeleteReceipt{}, ErrSandboxUploadOutcomeUncertain
+	}
 	body, err := io.ReadAll(io.LimitReader(f, 2049))
 	if err != nil || len(body) == 0 || len(body) > 2048 {
 		return softDeleteReceipt{}, ErrSandboxUploadOutcomeUncertain

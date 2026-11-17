@@ -166,9 +166,12 @@ func main() {
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
 	var multi, readOnly bool
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan-completion-gc")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan-completion-gc, execute-completion-gc, recover-completion-gc, resume-completion-gc")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
+	var gcPlanFile, gcPlanApproval string
+	flag.StringVar(&gcPlanFile, "gc-plan-file", "", "existing private completed-torrent GC plan")
+	flag.StringVar(&gcPlanApproval, "gc-plan-sha256", "", "exact reviewed plan SHA256; execution also requires explicit deletion approvals")
 	var finalBatchFile string
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
 	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
@@ -190,6 +193,19 @@ func main() {
 	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
+	gcExecution := action == "execute-completion-gc" || action == "resume-completion-gc" || action == "recover-completion-gc"
+	if gcExecution || gcPlanFile != "" || gcPlanApproval != "" {
+		if !gcExecution || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || !filepath.IsAbs(gcPlanFile) || !validGCSHA(gcPlanApproval) || gcPlanOutput != "" || readOnly || approveLiveWrites || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" {
+			log.Fatal("GC execution/recovery requires original multi namespace/queue/mountpoint and exact private plan/hash; unrelated options forbidden")
+		}
+		if action == "recover-completion-gc" {
+			if approveDelete || approveLiveCleanup {
+				log.Fatal("GET-only GC recovery forbids mutation approvals")
+			}
+		} else if !approveDelete {
+			log.Fatal("GC execution requires explicit -approve-chunk-delete")
+		}
+	}
 	switch action {
 	case "register-completion", "enqueue-completion", "retry-completion", "completion-status":
 		if approveLiveWrites || approveLiveCleanup || approveDelete {
@@ -208,7 +224,7 @@ func main() {
 			log.Fatal("GC plan output must be outside offline cloud data")
 		}
 	}
-	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc") {
+	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution) {
 		log.Fatal("completion queue requires an explicit multi-file mount")
 	}
 	if completionTorrentFile != "" || completionInfoHash != "" && action != "plan-completion-gc" {
@@ -229,7 +245,7 @@ func main() {
 		}
 	}
 	batchCtx := context.Background()
-	if action == "finalize-batch" || action == "plan-completion-gc" {
+	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution {
 		var stopBatch context.CancelFunc
 		batchCtx, stopBatch = signal.NotifyContext(batchCtx, os.Interrupt, syscall.SIGTERM)
 		defer stopBatch()
@@ -276,6 +292,13 @@ func main() {
 			log.Fatal("durable transfer budget admission: ", err)
 		}
 		defer metered.Close()
+		if gcExecution {
+			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+				logProviderFailure(err)
+				log.Fatal("GC execution/recovery stopped; retain plan, receipts and fence; never replay uncertain POST")
+			}
+			return
+		}
 		if action == "plan-completion-gc" {
 			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, sdkJournal, gcPlanOutput, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
 				logProviderFailure(err)
@@ -319,6 +342,12 @@ func main() {
 	if action != "mount" {
 		if !multi {
 			log.Fatal("offline finalization actions require -multi")
+		}
+		if gcExecution {
+			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+				log.Fatal("offline GC execution/recovery stopped; receipts retained")
+			}
+			return
 		}
 		if action == "plan-completion-gc" {
 			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, "", gcPlanOutput, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
