@@ -372,8 +372,27 @@ func (r *gcContextReader) Read(p []byte) (int, error) {
 	}
 	return r.r.Read(p)
 }
-func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope, backend, key string, size int64, expected string, read func() (int64, string, error)) (completionGCObject, error) {
-	var out completionGCObject
+
+type gcObjectReviewError struct {
+	kind, step string
+	cause      error
+}
+
+func (e *gcObjectReviewError) Error() string { return "cleanup object review failed" }
+func (e *gcObjectReviewError) Unwrap() error { return e.cause }
+
+func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope, backend, key string, size int64, expected string, read func() (int64, string, error)) (out completionGCObject, err error) {
+	kind, step := "other", "metadata_before"
+	if strings.HasPrefix(key, "chunkfs/") {
+		kind = "source"
+	} else if strings.HasPrefix(key, "final/") {
+		kind = "final"
+	}
+	defer func() {
+		if err != nil {
+			err = &gcObjectReviewError{kind, step, err}
+		}
+	}()
 	before, err := inspect.InspectObject(ctx, key)
 	if err != nil {
 		return out, err
@@ -381,18 +400,22 @@ func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope,
 	if before.Size != size || before.ID < 0 || backend == "sberdisk" && before.ID <= 0 {
 		return out, chunkfs.ErrCorrupt
 	}
+	step = "payload"
 	n, hash, err := read()
 	if err != nil {
 		return out, err
 	}
 	if n != size || hash != expected {
+		step = "integrity"
 		return out, chunkfs.ErrCorrupt
 	}
+	step = "metadata_after"
 	after, err := inspect.InspectObject(ctx, key)
 	if err != nil {
 		return out, err
 	}
 	if before != after {
+		step = "identity"
 		return out, chunkfs.ErrBusy
 	}
 	d := sha256.Sum256([]byte(scope + "\x00" + key))

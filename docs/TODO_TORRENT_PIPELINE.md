@@ -214,7 +214,13 @@ Transmission, затем отдельная совместимость qBittorre
     admission lock во время cleanup, не general fairness/dynamic automation.
     Новый real stock-client fixture PASS 134,88 с без удаления, четыре sources/
     три finals retained, ledger 1 784 660/5 000 000. Worker live gate требует
-    отдельного exact scope; автоматический purge не подключён.
+    отдельного exact scope; он впоследствии разрешён, но live попытки FAILED
+    до удаления. [Crash proof и retained live failure](TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md):
+    offline actual worker SIGKILL/GET recovery/untouched resume PASS 8,163 с;
+    real source ID/SHA GET PASS 16,51 с, zero-attempt GET-only recovery PASS 15,33 с.
+    Current recovered tx/attempts=0/fence retained, ledger 2 814 550/5 000 000;
+    не сбрасывать/не replay/не запрашивать заново то же согласие.
+    Автоматический purge не подключён.
   - Действия: scoped owner live acceptance, finer admission/fairness/dynamic
     policies/purge consumer, wider fault acceptance,
   отдельное согласие на новый необратимый purge scope. Предшествующая

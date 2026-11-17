@@ -350,6 +350,7 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 		if q.cleanup != nil {
 			if err := q.cleanup.ready(ctx, n, q); err != nil {
 				logProviderFailure(err)
+				logCleanupFailure(err)
 				log.Print("CHUNKFS_COMPLETION_CLEANUP_STOPPED_RETAIN_POLICY_EVENT_INTENT")
 				n.mu.Lock()
 				frozen := n.poison

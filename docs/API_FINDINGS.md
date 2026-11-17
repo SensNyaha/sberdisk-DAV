@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: новый [owner-worker live scope](TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md)
+разрешён, но actual worker остановился до удаления. Независимый verified-TLS
+GET-only аудит четырёх source ID/size/SHA PASS 16,51 с; zero-attempt GC recovery
+без writer PASS 15,33 с оставил recovered/fence. Нового mutation контракта или
+подтверждённой причины исходного execute error нет; FAIL сохранён.
+
 17.11.2026: новая [owner-cleanup подготовка](TORRENT_COMPLETION_OWNER_CLEANUP.md)
 повторила stock single/multifile → actual SDK/FUSE → automatic final/cold и
 GET-only private plans на новом scope. PASS 134,88 с, четыре источника сохранены,

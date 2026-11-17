@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [owner worker live failure/crash proof](TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md):
+the new exact four-ID scope was approved, but live attempts failed before any
+delete attempt. Zero-attempt tx is now GET-only recovered/fenced, all sources
+retained; independent source ID/SHA audit passed. Ledger2,814,550/5,000,000,
+all runtimes stopped/OOM=false/JWT discarded. Offline actual worker SIGKILL,
+separate GET recovery/untouched resume and safe diagnostics pass full chunkfuse
+race/vet 259.953s, 187 named pass/30 skips. No real mounted-worker acceptance or
+root-cause claim; original approval persists and must not be requested again.
+
 2026-11-17 subsequent [owner-side exact-ID GC consumer](TORRENT_COMPLETION_OWNER_CLEANUP.md)
 is implemented/offline-tested with exact private policy, fresh review, durable
 admission and unknown-outcome mutation freeze/no replay. Full chunkfuse

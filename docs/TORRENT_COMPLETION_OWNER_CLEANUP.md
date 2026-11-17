@@ -1,5 +1,12 @@
 # Experimental owner-side completed-torrent cleanup — 2026-11-17
 
+Subsequent checkpoint: the new four-ID scope was explicitly approved, but
+live worker attempts failed before deletion. Actual offline worker SIGKILL
+tests, safe diagnostics, positive real source GET audit and retained
+zero-attempt GET-only recovery are recorded in
+[the current report](TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md).
+Its approval persists; initial preparation-only statements below are historical.
+
 P0-03 now has a first **mounted owner-side soft-delete consumer** of the
 durable cleanup outbox. It is opt-in and accepts an exact reviewed source-ID
 allowlist, not a wildcard scope. Implementation/SDK HTTPS/kernel tests pass;

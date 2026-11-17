@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-17 — owned-worker SIGKILL proof and retained real failure
+
+- Added actual owned worker SIGKILL at applied/unapplied held soft-delete
+  response, verified-loopback SDK only. Fresh consumer refuses pending tx;
+  separate GET-only recovery never posts, untouched resume and re-adoption
+  retain final bytes/foreign trash. Focused race/vet 8.163s; final full chunkfuse
+  race/vet 259.953s, 187 named pass/30 skips.
+- Added allowlisted worker phase and object-review step/cause diagnostics,
+  preserving error chains without raw errors/URLs/paths/secrets. Readiness
+  helper now observes same PID longer and stops on explicit worker failure;
+  prior failed logs are retained. No retry policy was relaxed.
+- User approved the new exact four-source soft-delete scope. Actual live worker
+  still FAILED: initial readiness 20.72s, old helper deadline 607.21s, diagnostic
+  worker stop 70.86s. No deletion attempts/owned receipts; prepared tx retained.
+  Independent nil-writer source ID/size/SHA audit PASS 16.51s; separate GET-only
+  recovery PASS 15.33s leaves phase=recovered/attempts=0/fence retained. Original
+  ledger 2,814,550/5,000,000; all runtimes terminal/stopped/OOM=false/JWT discarded.
+  No live acceptance/root-cause claim. See
+  docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md.
+
 ## 2026-11-17 — opt-in owner-side exact-ID source cleanup
 
 - Added private exact-ID policy/hash plus scoped chunk/live-cleanup mount

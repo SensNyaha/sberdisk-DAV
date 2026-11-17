@@ -8,6 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -346,4 +349,27 @@ func TestCompletionCleanupWorkerKernelMountAndColdFinals(t *testing.T) {
 		t.Fatal("wrong kernel worker target count")
 	}
 	completionBindingKernelRead(t, f.state, f.mnt, f.budget, f.q, "one.bin", f.data["one.bin"], true)
+}
+
+func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.T) {
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	err := &cleanupStageError{"targets", fmt.Errorf("secret-policy-path-and-token: %w", chunkfs.ErrBusy)}
+	logCleanupFailure(err)
+	if !errors.Is(err, chunkfs.ErrBusy) || !strings.Contains(output.String(), "stage=targets cause=busy") || strings.Contains(output.String(), "secret") {
+		t.Fatal("unsafe/missing failure classification")
+	}
+	output.Reset()
+	logCleanupFailure(&cleanupStageError{"secret-policy-stage", fmt.Errorf("secret-error")})
+	if !strings.Contains(output.String(), "stage=other cause=other") || strings.Contains(output.String(), "secret") {
+		t.Fatal("untrusted labels escaped whitelist")
+	}
+	output.Reset()
+	err = &cleanupStageError{"review", &gcObjectReviewError{"source", "payload", fmt.Errorf("secret-signed-url: %w", io.ErrUnexpectedEOF)}}
+	logCleanupFailure(err)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.Contains(output.String(), "cause=unexpected_eof object=source step=payload") || strings.Contains(output.String(), "secret") {
+		t.Fatal("review cause hidden or leaked")
+	}
 }

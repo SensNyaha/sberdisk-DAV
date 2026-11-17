@@ -99,6 +99,12 @@ Worker на реальном provider ещё не принят. Пока он у
 автоматический purge остаются открыты.
 [Режим и ограничения](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md).
 
+Новый live-тест worker получил scoped-согласие, но остановился до удаления.
+Источники независимо проверены через GET; сохранённая транзакция согласована
+без writer до `recovered`, fence остаётся. Автоматическую очистку на реальном
+provider пока нельзя считать принятой.
+[FAIL, crash-проверки и продолжение](docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md).
+
 Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

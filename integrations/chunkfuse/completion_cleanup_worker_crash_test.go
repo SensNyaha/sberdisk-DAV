@@ -1,0 +1,245 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/pem"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type cleanupWorkerCrashConfig struct {
+	State, Queue, Mount, Scope, Journal, Policy, SHA, MockAddress, MockCA string
+}
+
+func TestCompletionCleanupWorkerCrashHelper(t *testing.T) {
+	file := os.Getenv("SBERDISK_OFFLINE_OWNER_CRASH_CONFIG")
+	if file == "" {
+		t.Skip("owned verified-loopback worker child only")
+	}
+	var c cleanupWorkerCrashConfig
+	if completionRead(file, &c) != nil || c.Scope != "/_go_sberdisk_rwtest_v96mockonly" {
+		t.Fatal("offline-only private child config required")
+	}
+	p, err := readCleanupPolicy(c.Policy, c.SHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, plan := range p.Plans {
+		if plan.Scope != c.Scope || plan.State != c.State || plan.Queue != c.Queue {
+			t.Fatal("original owner policy mismatch")
+		}
+	}
+	restore, err := completionCrashTLS(completionCrashConfig{MockAddress: c.MockAddress, MockCA: c.MockCA})
+	if err != nil {
+		t.Fatal("verified loopback-only TLS required", err)
+	}
+	defer restore()
+	client, err := sdk.New(v96Creds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := sdk.NewSandboxWriterWithJournal(client, c.Scope, c.Journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := chunkfs.NewSberDiskAdapter(client, w, c.Scope, 4096, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := chunkfs.NewTransferBudget(a, c.State, c.Scope, 5_000_000, 4096, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	n, err := openNamespaceWithConfig(c.State, b, 4096, 8192, 16384, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	q, err := openCompletionQueue(c.Queue)
+	if err != nil || q.prepare(context.Background(), n, c.Mount) != nil {
+		t.Fatal("original queue unavailable", err)
+	}
+	proof, err := chunkfs.NewNetworkStore(b, n.networkBudget, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.cleanup = &completionCleanupWorker{cfg: completionCleanupConfig{p, c.SHA, c.Journal}, proof: proof, done: map[string]bool{}}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	q.run(ctx, n)
+	t.Fatal("worker ended before parent-owned SIGKILL")
+}
+
+func TestCompletionCleanupWorkerOwnedSIGKILLAndSeparateRecovery(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unapplied", true: "applied"}[applied], func(t *testing.T) { cleanupWorkerOwnedCrash(t, applied) })
+	}
+}
+
+func cleanupWorkerOwnedCrash(t *testing.T, applied bool) {
+	t.Helper()
+	held, exited, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var attempts atomic.Int64
+	f := newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true, interceptDelete: func(w http.ResponseWriter, r *http.Request, cloud *v96Cloud) bool {
+		if attempts.Add(1) != 1 {
+			return false
+		}
+		defer close(exited)
+		if applied {
+			cloud.ServeHTTP(httptest.NewRecorder(), r)
+		} else {
+			if n, err := io.Copy(io.Discard, io.LimitReader(r.Body, 8193)); err != nil || n > 8192 {
+				w.WriteHeader(400)
+				return true
+			}
+		}
+		close(held)
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+		return true
+	}})
+	t.Cleanup(func() { close(release) })
+	cfg := consumerConfig(t, f, false)
+	policy := privateGCOutput(t)
+	raw, _ := cleanupPolicyBytes(cfg.Policy)
+	if os.WriteFile(policy, raw, 0600) != nil {
+		t.Fatal("private policy fixture")
+	}
+	base := t.TempDir()
+	c := cleanupWorkerCrashConfig{f.state, f.q.dir, f.mnt, f.root, f.journal, policy, cfg.SHA256, f.server.Listener.Addr().String(), filepath.Join(base, "ca.pem")}
+	if err := os.WriteFile(c.MockCA, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.server.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(base, "child.json")
+	if err := completionCrashWrite(config, c); err != nil {
+		t.Fatal(err)
+	}
+	f.n.close()
+	if err := f.budget.Close(); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "-test.run=^TestCompletionCleanupWorkerCrashHelper$", "-test.timeout=90s")
+	cmd.Env = append(os.Environ(), "SBERDISK_OFFLINE_OWNER_CRASH_CONFIG="+config)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	terminal := false
+	defer func() {
+		if !terminal {
+			_ = cmd.Process.Kill()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Error("same child terminal unconfirmed; no replacement")
+			}
+		}
+	}()
+	select {
+	case <-held:
+	case err = <-done:
+		terminal = true
+		t.Fatalf("same worker ended before selected HTTP cut: %v %s", err, out.String())
+	case <-time.After(20 * time.Second):
+		t.Fatal("same worker did not reach HTTP cut; no replacement")
+	}
+	// Verify that the real worker, not the test fixture, durably admitted the
+	// exact event/policy/GC plan and one per-source intent before the request.
+	var tx completionGCTx
+	if err = f.q.locked(context.Background(), func() error {
+		txs, e := f.q.gcReceiptsLocked()
+		if e != nil || len(txs) != 1 {
+			return errNSInvalid
+		}
+		tx = txs[0]
+		var admission completionCleanupResult
+		if completionRead(filepath.Join(f.q.dir, cleanupIntentName(tx.Plan.InfoHash)), &admission) != nil || admission.PolicySHA256 != cfg.SHA256 || admission.GCPlanSHA256 != tx.PlanSHA256 || admission.Phase != "admitted" || len(tx.Attempts) != 1 {
+			return errNSInvalid
+		}
+		return nil
+	}); err != nil {
+		t.Fatal("selected HTTP cut lacks durable actual-worker evidence", err)
+	}
+	if err = cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-done:
+		terminal = true
+	case <-time.After(5 * time.Second):
+		t.Fatal("same SIGKILL child terminal unknown")
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+		t.Fatal("owned worker SIGKILL not confirmed", err)
+	}
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("old handler still running; no recovery")
+	}
+	// Only now reopen the original state/ledger with a writer-free adapter.
+	f.reopen(t, false, true)
+	if !errors.Is(f.q.gcFence(context.Background()), chunkfs.ErrBusy) {
+		t.Fatal("owner crash lost durable mutation fence")
+	}
+	worker := completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
+	if err = worker.ready(context.Background(), f.n, f.q); err == nil || attempts.Load() != 1 {
+		t.Fatal("new owner automatically replayed uncertain delete", err)
+	}
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
+	err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, false, true)
+	if applied && err != nil || !applied && err == nil {
+		t.Fatal("wrong separate GET recovery result", err)
+	}
+	if attempts.Load() != 1 {
+		t.Fatal("writer-free recovery sent POST")
+	}
+	f.verifyFinals(t)
+	if !applied {
+		if !errors.Is(f.q.gcFence(context.Background()), chunkfs.ErrBusy) {
+			t.Fatal("unapplied uncertainty lost fence")
+		}
+		return
+	}
+	f.reopen(t, true, true)
+	if err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, true, false); err != nil {
+		t.Fatal("separate untouched-only resume failed", err)
+	}
+	if attempts.Load() != int64(tx.Plan.SourceObjects) {
+		t.Fatal("uncertain source repeated during resume")
+	}
+	// The same policy adopts the now-complete recovered job, then handles the
+	// other untouched job. Total attempts remains one per original source.
+	runConsumerOnce(t, f, cfg)
+	if attempts.Load() != 5 {
+		t.Fatal("consumer re-adoption repeated a source")
+	}
+	f.verifyFinals(t)
+	t.Log("OWNED_WORKER_SIGKILL_SEPARATE_GET_RECOVERY_UNTOUCHED_RESUME_ADOPTION_PASS")
+}

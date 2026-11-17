@@ -21,6 +21,18 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- User explicitly approved the new owner-cleanup policy f20efef2... for the
+  four sources in the retained 5bc37d45054149c8 root, max 4 soft-delete POSTs,
+  no purge. Do NOT ask for the same approval again. Actual mounted-worker live
+  attempts FAILED before deletion; final retained GC tx is now recovered,
+  attempts=0 after separate writer-free GET recovery PASS 15.33s. Fence/source
+  refs stay; ledger 2,814,550/5,000,000 without reset, all runtimes terminal/
+  stopped/OOM=false/JWT discarded. Independent original-source ID/size/SHA
+  GET audit PASS 16.51s. Do not clear/replay pending state or treat this as live
+  acceptance. Actual worker SIGKILL + separate recovery/resume passed OFFLINE;
+  safe stage/object review diagnostics preserve causes/privacy. Full chunkfuse
+  race/vet 259.953s, 187 named pass/30 skips. Current evidence/next action:
+  docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md.
 - Experimental owner-side source-GC consumer now accepts a private exact-ID
   policy plus separate chunk/live-cleanup approvals; it reuses planner/executor
   inside the mounted namespace owner, persists event/policy/GC admission and
@@ -30,7 +42,8 @@ Implemented (updated 2026-11-17; historical notes below are not the current API 
   global mutation admission during cleanup; fairness/dynamic scopes/purge
   automation remain open. New real stock single/multi preparation PASS 134.88s,
   four sources/three finals retained, new ledger 1,784,660/5,000,000. Worker live
-  deletion remains unapproved/unexecuted for that separate root; exact private
+  deletion was subsequently approved but remains unexecuted after live failures;
+  exact private
   policy SHA/scope documented in docs/TORRENT_COMPLETION_OWNER_CLEANUP.md.
 - Completion now publishes immutable queue-bound cleanup review events before
   archive; RW worker startup repairs completed/history gaps without callbacks.

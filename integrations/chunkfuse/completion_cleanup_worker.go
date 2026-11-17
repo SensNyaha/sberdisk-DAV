@@ -111,6 +111,66 @@ type completionCleanupResult struct {
 	EventSHA256, PolicySHA256, GCPlanSHA256, Phase string
 }
 
+type cleanupStageError struct {
+	stage string
+	cause error
+}
+
+func (e *cleanupStageError) Error() string { return "owner cleanup stopped" }
+func (e *cleanupStageError) Unwrap() error { return e.cause }
+
+// Only fixed labels are emitted: never Error(), file names, IDs, hashes,
+// policy contents, or provider URLs. Keep the original error chain intact.
+func logCleanupFailure(err error) {
+	stage, cause := "other", "other"
+	var e *cleanupStageError
+	if errors.As(err, &e) {
+		switch e.stage {
+		case "guard", "event", "fence", "review", "targets", "execute", "result":
+			stage = e.stage
+		}
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		cause = "cancelled"
+	case errors.Is(err, context.DeadlineExceeded):
+		cause = "deadline"
+	case errors.Is(err, chunkfs.ErrPending):
+		cause = "pending"
+	case errors.Is(err, chunkfs.ErrBusy), errors.Is(err, errNSBusy):
+		cause = "busy"
+	case errors.Is(err, chunkfs.ErrCorrupt):
+		cause = "corrupt"
+	case errors.Is(err, chunkfs.ErrBudget):
+		cause = "budget"
+	case errors.Is(err, chunkfs.ErrInvalid), errors.Is(err, errNSInvalid):
+		cause = "invalid"
+	case errors.Is(err, errNSCompletionRequired):
+		cause = "binding"
+	case errors.Is(err, os.ErrNotExist):
+		cause = "missing"
+	case errors.Is(err, os.ErrPermission):
+		cause = "permission"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		cause = "unexpected_eof"
+	case errors.Is(err, io.EOF):
+		cause = "eof"
+	}
+	object, step := "other", "other"
+	var review *gcObjectReviewError
+	if errors.As(err, &review) {
+		switch review.kind {
+		case "source", "final":
+			object = review.kind
+		}
+		switch review.step {
+		case "metadata_before", "payload", "integrity", "metadata_after", "identity":
+			step = review.step
+		}
+	}
+	log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s", stage, cause, object, step)
+}
+
 type completionCleanupWorker struct {
 	cfg       completionCleanupConfig
 	proof     chunkfs.Store
@@ -130,6 +190,12 @@ func cleanupSameTargets(a, b completionGCPlan) bool {
 // by exact target identity, not replayed. Unknown intents require separate
 // unmounted GET recovery/resume; this worker never retries or reconciles POST.
 func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *completionQueue, allowed completionGCPlan) (err error) {
+	stage := "guard"
+	defer func() {
+		if err != nil {
+			err = &cleanupStageError{stage, err}
+		}
+	}()
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
 	if err = n.completionGuard(); err != nil {
@@ -141,6 +207,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	var event completionCleanupEvent
 	var eventSHA string
 	var prior *completionGCTx
+	stage = "event"
 	err = q.locked(ctx, func() error {
 		j, e := q.readJob(allowed.InfoHash)
 		if e != nil {
@@ -196,6 +263,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		return err
 	}
 	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, n.scope, w.cfg.Journal) }
+	stage = "fence"
 	// Any unfinished GC/purge already in the queue remains a hard fence.
 	if err = q.gcFence(ctx); err != nil {
 		return err
@@ -216,11 +284,13 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	if prior != nil {
 		selected, sha = prior.Plan, prior.PlanSHA256
 	} else {
+		stage = "review"
 		selected, err = planCompletionGCAdmitted(ctx, n, q, allowed.InfoHash, w.proof, check, q.gcFence)
 		if err != nil {
 			return err
 		}
 		if !cleanupSameTargets(selected, allowed) {
+			stage = "targets"
 			return chunkfs.ErrBusy
 		}
 		sha, err = gcPlanSHA(selected)
@@ -228,6 +298,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			return err
 		}
 	}
+	stage = "execute"
 	err = executeCompletionGCWithReview(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, false, false, func(ctx context.Context) (completionGCPlan, error) {
 		return planCompletionGCAdmitted(ctx, n, q, selected.InfoHash, w.proof, check, q.gcFence)
 	}, func(tx *completionGCTx) error {
@@ -251,6 +322,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		return err
 	}
 	result := completionCleanupResult{1, eventSHA, w.cfg.SHA256, sha, "soft-delete-complete"}
+	stage = "result"
 	return q.locked(ctx, func() error {
 		file := filepath.Join(q.dir, cleanupResultName(allowed.InfoHash))
 		var old completionCleanupResult

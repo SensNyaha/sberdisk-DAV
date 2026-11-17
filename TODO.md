@@ -50,7 +50,10 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 затем finer admission/fairness, dynamic bounded policies и automatic purge.
 [Первый consumer](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md) реализован с exact-ID
 политикой и event/policy/GC intents; offline SDK/kernel/race/vet прошли.
-New real stock-client fixture подготовлен без удаления; нужен отдельный scope.
+New real stock-client scope отдельно разрешён, но mounted-worker live попытки
+FAILED до удаления. [Текущий снимок](docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md):
+recovered GC tx/attempts=0/fence retained, ledger 2 814 550/5 000 000;
+нужно контролируемое untouched-only продолжение, не повторное согласие.
 [Durable events](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md) реализованы:
 completion → private immutable event → archive, RW startup repair из history;
 full chunkfuse race/vet и real current-CLI duplicate + metadata GET audit прошли.
@@ -402,3 +405,18 @@ scope требует явного решения пользователя; backl
   terminal/stopped/OOM=false/peak37 277 696/JWT discarded. Global admission
   удерживается во время review/GC; fairness/dynamic policy/purge automation
   и production открыты. [Отчёт](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md).
+- 17.11.2026: новое four-ID soft-delete согласие получено и остаётся в силе;
+  actual mounted worker live FAILED до удаления (readiness 20,72 с, старый
+  helper deadline 607,21 с, diagnostic execute stop 70,86 с). Никаких
+  source delete attempts/owned receipts; prepared tx/intent сохранены.
+  Independent nil-writer original source ID/size/SHA audit PASS 16,51 с;
+  separate GET-only GC recovery PASS 15,33 с: recovered/attempts=0/fence retained,
+  ledger 2 814 550/5 000 000 без reset. All runtimes terminal/stopped/OOM=false/
+  JWT discarded; failures/snapshots private. Actual owned worker SIGKILL
+  applied/unapplied + separate recovery/untouched resume/adoption OFFLINE
+  race/vet PASS 8,163 с. Safe phase/object-step/EOF diagnostics preserve
+  errors.Is/As и не выводят raw errors/secrets. Full chunkfuse race/vet
+  259,953 с / 187 named pass / 30 skips. Исходный execute error root cause не
+  доказан; worker live/production не приняты. Следующий шаг — контролируемое
+  untouched-only продолжение retained recovered tx, не новый fixture/согласие
+  или blind POST. [Evidence](docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md).
