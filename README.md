@@ -111,6 +111,11 @@ ID/SHA/cold RO проверки и повтор без SDK writer. Это реж
 не готовая динамическая автоматическая очистка.
 [Команды и границы приёмки](docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md).
 
+Начальный независимый GET-аудит нового задания cleanup теперь освобождает
+общий lock для записи других файлов. Изменившийся снимок откладывается до
+создания GC intent, с backoff 1 с..1 мин. Сама GC-транзакция пока держит общий
+lock; [границы и проверки](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md).
+
 Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

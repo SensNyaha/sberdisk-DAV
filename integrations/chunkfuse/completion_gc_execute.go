@@ -229,7 +229,7 @@ func (q *completionQueue) beginGCTx(ctx context.Context, p completionGCPlan, sha
 			return err
 		}
 		if digest != p.QueueSHA256 {
-			return chunkfs.ErrBusy
+			return errCleanupReviewChanged // producer raced the final pre-admission check
 		}
 		var b completionBinding
 		if err = completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {

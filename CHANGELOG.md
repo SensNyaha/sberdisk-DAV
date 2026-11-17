@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-17 — optimistic owner cleanup preflight
+
+- Initial cloud proof for new owner jobs now releases namespace admission;
+  whole-list revalidation and atomic queue checks defer changed snapshots
+  before durable GC intent, with per-job nonblocking backoff (1s..1m).
+  Executor/recovery proof and global admission after tx remain unchanged.
+- Full chunkfuse race/vet PASS 274.210s, 209 named pass/34 gated skips; kernel
+  write/fsync/read, producer callbacks, stale admission, cancellation, retry,
+  unknown-delete/SIGKILL/recovery regressions pass.
+- Real nil-writer optimistic GET review PASS 17.54s, original three final-ID/SHA,
+  evidence unchanged, no mutations. Initial 5s helper readiness FAIL retained;
+  live wait corrected in a separate immutable helper, vet/build passed.
+  Ledger now 4,766,987/5,000,000, no reset; runtimes stopped/JWT discarded.
+  Scoped fairness/dynamic policies/purge automation/production remain open.
+  See [evidence and limits](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md).
+
 ## 2026-11-17 — explicit recovered startup and real owner cleanup continuation
 
 - Added opt-in completion-cleanup-resume-recovered: exact same policy/admission,

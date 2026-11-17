@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [optimistic cleanup preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
+releases initial GET admission only; stale snapshots defer before intent with
+bounded per-job backoff. Full chunkfuse race/vet PASS 274.210s, 209 named pass/
+34 skips, kernel write/fsync/read and producer progress covered offline. Real
+nil-writer retained-final GET review PASS 17.54s with three original final-ID/
+SHA and unchanged evidence; initial 5s helper-barrier FAIL retained/corrected.
+Ledger now 4,766,987/5,000,000, runtimes stopped/OOM=false/JWT discarded.
+Admitted GC still holds global admission; full fairness/lifecycle/production
+gates remain open. No additional delete, purge or API mutation contract.
+
 2026-11-17 subsequent [explicit recovered startup](TORRENT_COMPLETION_RECOVERED_STARTUP.md)
 passed full chunkfuse race/vet 288.511s / 201 named pass / 31 skips. Same approved
 root completed startup multifile + mounted single consumer in 83.44s: exact four

@@ -48,6 +48,16 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 
 Следующая работа **P0-03**: finer admission/fairness, dynamic bounded policies
 и automatic purge после bounded exact-ID owner acceptance.
+Первый шаг finer admission — [optimistic GET preflight](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md):
+initial proof освобождает namespace lock; изменившийся whole-list snapshot
+отбрасывается до GC intent, повтор откладывается с backoff 1 с..1 мин.
+Сам admitted GC, recovery snapshots и producer fences остаются глобальными;
+это не полная fairness или production-приёмка.
+Full chunkfuse race/vet PASS 274,210 с: 209 named pass/34 gated skips,
+kernel write/fsync/read и producer progress при paused proof проверены offline.
+Real nil-writer retained-final optimistic GET PASS 17,54 с: 3 original ID/SHA,
+evidence unchanged, ledger теперь 4 766 987/5 000 000, без новых mutations.
+Первый helper FAIL на 5s ожидании сохранён; live wait исправлен отдельно.
 [Первый consumer](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md) реализован с exact-ID
 политикой и event/policy/GC intents; offline SDK/kernel/race/vet прошли.
 Первые real mounted-worker попытки FAILED до удаления и сохранены.

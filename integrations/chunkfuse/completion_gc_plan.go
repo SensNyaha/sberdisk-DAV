@@ -116,11 +116,51 @@ func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQ
 	return planCompletionGCAdmitted(ctx, n, q, hash, proofStore, checkJournal, checkFence)
 }
 
+// Mounted-owner preflight: local capture/revalidation hold admission, while
+// detached independent GET proofs permit unrelated namespace and producer IO.
+// A changed whole-list snapshot is discarded; nothing is rebased implicitly.
+func planCompletionGCOptimistic(ctx context.Context, n *namespace, q *completionQueue, hash string, proof chunkfs.Store, checkJournal func(context.Context) error) (completionGCPlan, error) {
+	if ctx == nil || n == nil || q == nil || proof == nil || checkJournal == nil {
+		return completionGCPlan{}, errNSInvalid
+	}
+	n.ioMu.Lock()
+	p, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, q.gcFence)
+	n.ioMu.Unlock()
+	if err != nil {
+		return completionGCPlan{}, err
+	}
+	if err = proveCompletionGCObjects(ctx, &p, proof); err != nil {
+		return completionGCPlan{}, err
+	}
+	n.ioMu.Lock()
+	err = validateCompletionGCObservationAdmitted(ctx, n, q, p, checkJournal, q.gcFence)
+	n.ioMu.Unlock()
+	if err != nil {
+		return completionGCPlan{}, err
+	}
+	return p, nil
+}
+
 // Caller holds the owner's namespace mutation admission. This entry point
 // lets a mounted cleanup worker reuse the same review without recursive Lock.
 func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
+	out, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, checkFence)
+	if err != nil {
+		return completionGCPlan{}, err
+	}
+	if err = proveCompletionGCObjects(ctx, &out, proofStore); err != nil {
+		return completionGCPlan{}, err
+	}
+	if err = validateCompletionGCObservationAdmitted(ctx, n, q, out, checkJournal, checkFence); err != nil {
+		return completionGCPlan{}, err
+	}
+	return out, nil
+}
+
+// Local capture only. The caller holds ioMu; no provider request is made here.
+func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQueue, hash string, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
 	var out completionGCPlan
-	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil || checkFence == nil {
+	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || checkJournal == nil || checkFence == nil {
 		return out, errNSInvalid
 	}
 	if err := checkFence(ctx); err != nil {
@@ -243,14 +283,6 @@ func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQu
 			}
 		}
 	}
-	inspect, ok := proofStore.(chunkfs.ObjectInspector)
-	if !ok {
-		return completionGCPlan{}, chunkfs.ErrInvalid
-	}
-	finalStore, ok := proofStore.(chunkfs.FinalStore)
-	if !ok {
-		return completionGCPlan{}, chunkfs.ErrInvalid
-	}
 	for _, e := range selected.Entries {
 		_, id, er := n.completionVolume(e.File)
 		if er != nil || id != e.ID {
@@ -274,19 +306,7 @@ func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQu
 			return completionGCPlan{}, errNSCompletionRequired
 		}
 		file := completionGCFile{File: e.File, ID: id, VolumeID: r.VolumeID}
-		file.Final, er = reviewGCObject(ctx, inspect, n.scope, n.backend, f.Key, f.Size, f.SHA256, func() (int64, string, error) {
-			reader, err := finalStore.OpenFinal(ctx, f.Key)
-			if err != nil {
-				return 0, "", err
-			}
-			h := sha256.New()
-			count, err := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, reader}, f.Size+1), make([]byte, 256<<10))
-			err = errors.Join(err, reader.Close())
-			return count, hex.EncodeToString(h.Sum(nil)), err
-		})
-		if er != nil {
-			return completionGCPlan{}, er
-		}
+		file.Final = completionGCObject{Key: f.Key, SHA256: f.SHA256, Identity: chunkfs.ObjectIdentity{Size: f.Size}}
 		out.FinalBytes += f.Size
 		seen := map[string]string{}
 		for _, ref := range r.References {
@@ -300,22 +320,54 @@ func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQu
 			if len(refs[ref.Key]) != 1 || !refs[ref.Key][id] {
 				return completionGCPlan{}, chunkfs.ErrBusy
 			}
-			object, err := reviewGCObject(ctx, inspect, n.scope, n.backend, ref.Key, r.BlockBytes, ref.SHA256, func() (int64, string, error) {
-				p, err := proofStore.Get(ctx, ref.Key)
-				if err != nil {
-					return 0, "", err
-				}
-				h := sha256.Sum256(p)
-				return int64(len(p)), hex.EncodeToString(h[:]), nil
-			})
-			if err != nil {
-				return completionGCPlan{}, err
-			}
+			object := completionGCObject{Key: ref.Key, SHA256: ref.SHA256, Identity: chunkfs.ObjectIdentity{Size: r.BlockBytes}}
 			file.Sources = append(file.Sources, object)
 			out.SourceObjects++
 			out.SourceBytes += object.Identity.Size
 		}
 		out.Files = append(out.Files, file)
+	}
+	return out, nil
+}
+
+// Mutates only the detached observation. No namespace/queue pointers cross
+// this network phase, so an owner may release ioMu while GETs are in flight.
+func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofStore chunkfs.Store) error {
+	inspect, ok := proofStore.(chunkfs.ObjectInspector)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	finals, ok := proofStore.(chunkfs.FinalStore)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	for i := range out.Files {
+		file := &out.Files[i]
+		obj := file.Final
+		actual, err := reviewGCObject(ctx, inspect, out.Scope, out.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+			r, e := finals.OpenFinal(ctx, obj.Key)
+			if e != nil {
+				return 0, "", e
+			}
+			h := sha256.New()
+			count, e := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), make([]byte, 256<<10))
+			return count, hex.EncodeToString(h.Sum(nil)), errors.Join(e, r.Close())
+		})
+		if err != nil {
+			return err
+		}
+		file.Final = actual
+		for j, obj := range file.Sources {
+			actual, err := reviewGCObject(ctx, inspect, out.Scope, out.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+				p, e := proofStore.Get(ctx, obj.Key)
+				h := sha256.Sum256(p)
+				return int64(len(p)), hex.EncodeToString(h[:]), e
+			})
+			if err != nil {
+				return err
+			}
+			file.Sources[j] = actual
+		}
 	}
 	identities := map[int64]bool{}
 	for _, file := range out.Files {
@@ -324,41 +376,56 @@ func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQu
 				continue
 			} // explicit offline emulator
 			if identities[object.Identity.ID] {
-				return completionGCPlan{}, chunkfs.ErrCorrupt
+				return chunkfs.ErrCorrupt
 			}
 			identities[object.Identity.ID] = true
 		}
+	}
+	return nil
+}
+
+var errCleanupReviewChanged = fmt.Errorf("cleanup review changed before admission: %w", chunkfs.ErrBusy)
+
+// Whole-namespace snapshot checks remain mandatory. This is an optimistic
+// preflight, not a scoped transaction or permission to mutate during GC.
+// Caller holds ioMu. A changed observation has no persisted GC intent.
+func validateCompletionGCObservationAdmitted(ctx context.Context, n *namespace, q *completionQueue, out completionGCPlan, checkJournal, checkFence func(context.Context) error) error {
+	if err := checkFence(ctx); err != nil {
+		return err
+	}
+	if err := n.completionGuard(); err != nil {
+		return err
 	}
 	// Concurrent producers/metadata edits invalidate the observation, not
 	// silently weaken its dependency list. No saved plan exists on failure.
 	_, after, err := q.reviewJobs(ctx)
 	if err != nil {
-		return completionGCPlan{}, err
+		return err
 	}
-	if after != queueDigest {
-		return completionGCPlan{}, chunkfs.ErrBusy
+	if after != out.QueueSHA256 || len(n.volumes) != len(out.Manifests) {
+		return errCleanupReviewChanged
 	}
 	for id, v := range n.volumes {
 		r, e := v.InspectReferences()
 		if e != nil {
-			return completionGCPlan{}, e
+			return e
 		}
 		if r.ManifestSHA256 != out.Manifests[id] {
-			return completionGCPlan{}, chunkfs.ErrBusy
+			return errCleanupReviewChanged
 		}
 	}
 	var current nsDisk
 	if err = completionRead(n.statePath(), &current); err != nil {
-		return completionGCPlan{}, err
+		return err
 	}
 	digest, err := reviewDigest(current)
-	if err != nil || digest != out.NamespaceSHA256 {
-		return completionGCPlan{}, chunkfs.ErrBusy
+	if err != nil {
+		return err
 	}
-	if err = checkJournal(ctx); err != nil {
-		return completionGCPlan{}, err
+	if digest != out.NamespaceSHA256 {
+		return errCleanupReviewChanged
 	}
-	return out, nil
+	return checkJournal(ctx)
 }
 
 type gcContextReader struct {

@@ -178,6 +178,12 @@ type completionCleanupWorker struct {
 	done      map[string]bool
 	stopped   bool
 	completed atomic.Int32
+	reviews   map[string]cleanupReviewRetry // at most one entry per bounded policy job
+}
+
+type cleanupReviewRetry struct {
+	after time.Time
+	delay time.Duration
 }
 
 func cleanupResultName(hash string) string { return "cleanup-gc-result-" + hash + ".json" }
@@ -197,6 +203,36 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			err = &cleanupStageError{stage, err}
 		}
 	}()
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, n.scope, w.cfg.Journal) }
+	// Complete/recovered transactions retain the existing locked path. For a
+	// new job only, perform the independent network preflight on a detached
+	// observation before acquiring the long-lived transaction admission.
+	var observed *completionGCPlan
+	var existing bool
+	stage = "fence"
+	err = q.locked(ctx, func() error {
+		txs, e := q.gcReceiptsLocked()
+		if e != nil {
+			return e
+		}
+		for _, tx := range txs {
+			if tx.Plan.InfoHash == allowed.InfoHash {
+				existing = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if !existing {
+		stage = "review"
+		p, e := planCompletionGCOptimistic(ctx, n, q, allowed.InfoHash, w.proof, check)
+		if e != nil {
+			return e
+		}
+		observed = &p
+	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
 	if err = n.completionGuard(); err != nil {
@@ -268,7 +304,6 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	if err != nil {
 		return err
 	}
-	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, n.scope, w.cfg.Journal) }
 	stage = "fence"
 	resume := prior != nil && prior.Phase != "complete"
 	// Only the separately GET-recovered, exact-policy transaction may own its
@@ -300,7 +335,14 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		selected, sha = prior.Plan, prior.PlanSHA256
 	} else {
 		stage = "review"
-		selected, err = planCompletionGCAdmitted(ctx, n, q, allowed.InfoHash, w.proof, check, q.gcFence)
+		// Reacquiring admission must not silently reuse an outdated snapshot.
+		// This check and the executor's pre-admission callback do no cloud IO;
+		// its independent post-intent proofs remain unchanged and locked.
+		if observed == nil {
+			return chunkfs.ErrPending
+		}
+		selected = *observed
+		err = validateCompletionGCObservationAdmitted(ctx, n, q, selected, check, q.gcFence)
 		if err != nil {
 			return err
 		}
@@ -315,7 +357,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	}
 	stage = "execute"
 	err = executeCompletionGCWithReview(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, resume, false, func(ctx context.Context) (completionGCPlan, error) {
-		return planCompletionGCAdmitted(ctx, n, q, selected.InfoHash, w.proof, check, q.gcFence)
+		return selected, validateCompletionGCObservationAdmitted(ctx, n, q, selected, check, q.gcFence)
 	}, func(tx *completionGCTx) error {
 		intent := completionCleanupResult{1, eventSHA, w.cfg.SHA256, tx.PlanSHA256, "admitted"}
 		return q.locked(ctx, func() error {
@@ -438,6 +480,9 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 		if w.done[p.InfoHash] {
 			continue
 		}
+		if time.Now().Before(w.reviews[p.InfoHash].after) {
+			continue
+		}
 		_, err := os.Lstat(filepath.Join(q.dir, cleanupEventName(p.InfoHash)))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -449,11 +494,29 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 		attempt, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		err = w.process(attempt, n, q, p)
 		cancel()
+		if errors.Is(err, errCleanupReviewChanged) {
+			// No durable tx was admitted. Back off this job (1s..1m) to
+			// bound wasted proof traffic during a busy download, without
+			// making later jobs wait through a sleep in the owner loop.
+			if w.reviews == nil {
+				w.reviews = map[string]cleanupReviewRetry{}
+			}
+			delay := w.reviews[p.InfoHash].delay * 2
+			if delay < time.Second {
+				delay = time.Second
+			}
+			if delay > time.Minute {
+				delay = time.Minute
+			}
+			w.reviews[p.InfoHash] = cleanupReviewRetry{after: time.Now().Add(delay), delay: delay}
+			return nil
+		}
 		if err != nil {
 			w.stopped = true
 			return err
 		}
 		w.done[p.InfoHash] = true
+		delete(w.reviews, p.InfoHash)
 		w.completed.Add(1)
 		log.Printf("CHUNKFS_COMPLETION_CLEANUP_SOFT_DELETE_COMPLETE files=%d source_objects=%d", len(p.Files), p.SourceObjects)
 	}

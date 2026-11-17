@@ -1,5 +1,12 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: новый [optimistic preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
+прошёл writer-free GET-аудит трёх сохранённых finals: original ID/size/SHA,
+evidence unchanged, payload 184 021 байт, verified TLS. Исторический первый
+5s helper-barrier FAIL сохранён; минутный live wait исправляет тестовый порог,
+не устанавливает причину provider/auth/TLS ошибки. Нет новых file mutations,
+delete/purge или нового API-контракта. Ledger 4 766 987/5 000 000 без reset.
+
 17.11.2026: [explicit recovered startup/owner continuation](TORRENT_COMPLETION_RECOVERED_STARTUP.md)
 на том же разрешённом four-ID scope прошёл: два sources удалены при startup,
 два normal mounted consumer; original finals ID/SHA/cold RO и exact owned

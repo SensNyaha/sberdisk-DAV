@@ -21,6 +21,18 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- New owner jobs use optimistic initial GET preflight without ioMu; whole
+  namespace/queue/manifest revalidation and atomic queue admission defer stale
+  snapshots before any tx/intent, with per-job backoff 1s..1m. Admitted GC and
+  recovered/complete paths still retain global admission; scoped fairness is
+  NOT accepted. Full chunkfuse race/vet PASS 274.210s, 209 named pass/34 skips,
+  kernel write/fsync/read and producer progress while proof paused covered.
+  Real nil-writer retained-final optimistic review PASS 17.54s after preserving
+  an initial 5s test-barrier FAIL (no payload used). Three original final-ID/SHA
+  proofs and unchanged evidence, exact 184,021-byte read; original ledger now
+  4,766,987/5,000,000 (233,013 left), no reset. Both runtimes stopped/OOM=false/
+  JWT discarded. Four approved sources remain in Trash; no purge consent here.
+  See docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md for evidence and limits.
 - Explicit completion-cleanup-resume-recovered now validates one exact-policy
   GET-recovered tx before FUSE exposure, refuses unresolved/foreign intents,
   and resumes untouched sources only. Full chunkfuse race/vet PASS 288.511s,
@@ -28,7 +40,7 @@ Implemented (updated 2026-11-17; historical notes below are not the current API 
   approved new-root four-ID scope then completed: real startup multi GC +
   mounted single consumer/FD/EROFS PASS 83.44s, independent nil-writer original
   final-ID/SHA/owned-Trash/cold RO PASS 23.34s, completed consumer repeat PASS 16.67s
-  with unchanged proof bytes. Original ledger now 4,582,966/5,000,000, all runtimes
+  with unchanged proof bytes. Ledger at that checkpoint 4,582,966/5,000,000, all runtimes
   stopped/OOM=false/JWT discarded. Four sources now in Trash; NO purge approval
   for this root, do not replay soft-deletes. Earlier failed execute cause stays
   unknown. Dynamic policy/finer admission/fairness/automatic purge/production

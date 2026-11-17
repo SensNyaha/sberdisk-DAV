@@ -129,6 +129,12 @@ Transmission, затем отдельная совместимость qBittorre
 
 **Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; small approved live purge PASS, automatic/wider gates open.**
 
+- [Optimistic owner preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
+  освобождает namespace mutation lock только для начального uncached GET proof.
+  Whole-list revalidation и atomic queue admission откладывают stale snapshot
+  до durable intent, с per-job backoff 1 с..1 мин. Admitted GC/recovery/fences
+  остаются глобальными; динамические policies/fairness/purge automation открыты.
+
 - Результат: удаляются только точные временные объекты без активных ссылок,
   после свежего независимого подтверждения final; dry-run и durable audit;
   адресный purge освобождает измеренную квоту либо остаётся BLOCKED.
