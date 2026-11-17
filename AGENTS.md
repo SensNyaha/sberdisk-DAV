@@ -21,6 +21,12 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- A new normal-transport stock single/multifile fixture and actual CLI GC
+  plans passed on the real provider (131.69s): 3 finals/4 retained sources,
+  5-MB policy, no pending SDK operation. Full chunkfuse race/vet 171.312s,
+  144 pass/22 gated skips. Exact-ID source soft-delete still needs separate
+  scoped approval; no purge/quota claim. Earlier uncertain scopes remain.
+  See docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md.
 - Explicit unmounted completed-torrent GC execution now has exact plan-SHA/
   fresh review, expected provider IDs, durable per-delete intent/owned receipt,
   writer-free GET recovery and untouched-only resume. Offline race, SDK HTTPS,

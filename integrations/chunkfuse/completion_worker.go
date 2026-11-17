@@ -315,6 +315,7 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 			err := q.processTracked(attempt, n, hash, &complete)
 			cancel()
 			if err != nil {
+				logProviderFailure(err)
 				log.Print("CHUNKFS_COMPLETION_RETAINED_FOR_REVIEW")
 			} else if complete && !historyFull {
 				if err = q.archive(ctx, hash); err == nil {

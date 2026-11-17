@@ -146,7 +146,7 @@ Transmission, затем отдельная совместимость qBittorre
   original completed queue, все live/tombstoned refs, early metadata ceiling,
   uncached whole-file/block SHA + exact current provider ID/size, stale proof,
   alias и quarantine refusal. Output 0600/exclusive под 0700, без SDK writer
-  без writer в planner. [Offline и real actual-CLI GET-only proof](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md):
+  в planner. [Offline и real actual-CLI GET-only proof](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md):
   57,31 с initial и 51,05 с current bounded CLI, тот же audit ledger без reset,
   sources/namespace/manifests/queue/journal unchanged. Это не GC acceptance.
 - Evidence: [v104 audit](RW_V104_REAL_PROVIDER_WRITE_AND_TRASH_AUDIT.md),
@@ -164,6 +164,10 @@ Transmission, затем отдельная совместимость qBittorre
   проверки. Full chunkfuse race/vet 157,391 с, final focused 7,488 с;
   это `IMPLEMENTED/OFFLINE_TESTED`, не real deletion acceptance.
 - Действия: отдельно согласовать конкретный fresh real plan после подготовки;
+  [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
+  PASS 131,69 с: stock single/multi, три finals/четыре sources, два private
+  actual-CLI плана. Ledger 1 338 495→1 784 660/5 000 000; SDK pending 0;
+  originals/finals/sources retained. Это не delete/quota acceptance.
   выполнить cold final-only verification. [Source snapshot pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
   уже защищают старые поколения и ownership lock до stream Close; red/green,
   full race/vet и real GET-only copy canary PASS 11,94 с. Для automatic GC

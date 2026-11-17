@@ -1,5 +1,12 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent normal-path [GC preparation](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
+PASS 131.69s on a fresh real scope: stock single/multifile, three ordinary
+finals/cold reads, four retained sources and actual CLI private plans under
+the unchanged 5-MB policy. Full chunkfuse race/vet 171.312s, 144 pass/22 skips.
+Separate exact-source soft-delete consent, selective purge/quota and full
+automatic/production acceptance remain open. Earlier failures stay retained.
+
 2026-11-17 subsequent source-reader fix: [external stream pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
 prevent source GC and defer owner-lock release until stream Close. Red/green
 and full root/chunkfuse race/vet passed (chunkfuse 153.174s, 143 pass/20 skips).

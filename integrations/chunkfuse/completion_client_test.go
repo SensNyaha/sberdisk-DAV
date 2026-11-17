@@ -43,6 +43,10 @@ func TestCompletionRealProviderStockTransmission(t *testing.T) {
 // on a live kernel mount, WITHOUT manual per-file size/hash/finalize commands.
 // Sources are retained. No GC/purge/deletion operation exists in this harness.
 func runCompletionClient(t *testing.T, live bool) {
+	runCompletionClientScenario(t, live, false)
+}
+
+func runCompletionClientScenario(t *testing.T, live, prepareGC bool) {
 	for _, bin := range []string{"transmission-cli", "transmission-create", "mountpoint", "fusermount3"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skip("missing offline dependency")
@@ -59,7 +63,12 @@ func runCompletionClient(t *testing.T, live bool) {
 	if live {
 		base = "/data/completion"
 		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
-		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v126_[a-f0-9]{16}$`).MatchString(root) {
+		pattern := `^/_go_sberdisk_rwtest_v126_[a-f0-9]{16}$`
+		if prepareGC {
+			base = "/data/completion-gc-prepare"
+			pattern = `^/_go_sberdisk_rwtest_v131gcprepare_[a-f0-9]{16}$`
+		}
+		if !regexp.MustCompile(pattern).MatchString(root) {
 			t.Fatal("unique completion sandbox required")
 		}
 		if os.Mkdir(base, 0700) != nil {
@@ -73,7 +82,10 @@ func runCompletionClient(t *testing.T, live bool) {
 		}
 	}
 	const block int64 = 65536
-	const maxFile int64 = 4 << 20
+	maxFile, capBytes := int64(4<<20), int64(40_000_000)
+	if prepareGC {
+		maxFile, capBytes = 1<<20, 5_000_000
+	}
 	var client *sdk.Client
 	if live {
 		if os.Getenv("SBERDISK_LIVE_TOKEN_FILE") != "/run/sberdisk/token.json" {
@@ -86,6 +98,24 @@ func runCompletionClient(t *testing.T, live bool) {
 		}
 		if client.ProfileReachable(ctx) != nil {
 			t.Fatal("verified-TLS auth preflight failed")
+		}
+		if prepareGC {
+			// Read-only preflight precedes creation of the fresh cloud scope.
+			quota, err := client.QuoteRaw(ctx)
+			if err != nil {
+				logProviderFailure(err)
+				t.Fatal("quota GET failed before scope creation")
+			}
+			var q struct{ All, Used struct{ Bytes int64 } }
+			if json.Unmarshal(quota, &q) != nil || q.All.Bytes-q.Used.Bytes < 32<<20 {
+				t.Fatal("quota schema/headroom failed before scope creation")
+			}
+			probe, err := client.ProbeUpload(ctx)
+			if err != nil || !probe.TLSVerified || probe.StatusCode != http.StatusMethodNotAllowed {
+				logProviderFailure(err)
+				t.Fatal("read-only upload-route probe failed before scope creation")
+			}
+			t.Logf("GC_NORMAL_READONLY_PREFLIGHT quota_ok=true upload_get_http=%d protocol=%s tls_verified=true", probe.StatusCode, probe.Protocol)
 		}
 		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
 		if err != nil {
@@ -134,7 +164,7 @@ func runCompletionClient(t *testing.T, live bool) {
 		}
 		quotaBefore = q.AvailableBytes
 	}
-	store, err := chunkfs.NewTransferBudget(adapter, state, root, 40_000_000, block, maxFile)
+	store, err := chunkfs.NewTransferBudget(adapter, state, root, capBytes, block, maxFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,6 +419,12 @@ func runCompletionClient(t *testing.T, live bool) {
 		t.Fatal("SDK pending operations remain")
 	}
 	t.Log("COMPLETION_SINGLE_MULTI_STOCK_TRANSMISSION_AUTOMATIC_SDK_FUSE_FINAL_COLD_PASS_SOURCES_RETAINED")
+	if prepareGC {
+		if err = store.Close(); err != nil {
+			t.Fatal("original ledger owner did not close")
+		}
+		prepareNormalCompletionGCPlans(t, ctx, base, root, cli, live, client, block, maxFile, capBytes, policy)
+	}
 }
 
 func completionProofBytes(t *testing.T, q *completionQueue, hash string) []byte {

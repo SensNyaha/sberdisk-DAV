@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-17 — normal stock-client cleanup fixture and private plans
+
+- Added normal-transport single/multifile stock Transmission GC preparation,
+  reusing existing kernel/automatic-final/FD/cold acceptance with a lower
+  5-MB policy and GET-only profile/quota/upload-route checks before root
+  creation. Actual live planner CLIs run after the original ledger closes;
+  raw evidence stays unchanged. Worker failures now use the existing safe
+  status/stage/cause formatter, without changing retry/quarantine policy.
+- Offline focused race PASS 9.413s package; full chunkfuse race/vet PASS
+  171.312s, 144 pass/22 gated skips. Real normal preparation PASS 131.69s:
+  three verified ordinary finals/184,021 bytes, four retained 64-KiB sources,
+  two private plans, SDK pending=0, cold remount, observed quota +446,165.
+  Ledger 1,338,495→1,784,660/5,000,000, full runtime peak 35,901,440 bytes.
+- Exact runtime stopped after terminal helpers/clients, tmpfs JWT discarded;
+  private plans/evidence retained, no delete/purge. Separate scoped consent
+  is still required; second-job plan must be refreshed and match the exact
+  approved object set after first cleanup. See
+  docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md.
+
 ## 2026-11-17 — source snapshots retain GC dependencies and ownership
 
 - External OpenStream pins now block GC/recovery before pruning; concurrent

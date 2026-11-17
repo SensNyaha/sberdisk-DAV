@@ -55,6 +55,11 @@ delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGK
 регрессии и real GET-only проверка на независимой локальной копии прошли;
 автоматическая очистка ещё не включена. [Приёмка](docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md).
 
+Новая обычная stock Transmission подготовка single/multifile прошла на
+реальном API: три verified finals и два private GC-плана, четыре sources
+сохранены. Удаление ожидает отдельного согласования конкретных ID;
+purge/квота и production не приняты. [Подготовка](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md).
+
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

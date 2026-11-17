@@ -45,14 +45,16 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: подготовить новый малый stock-client fixture и
-конкретный план для отдельно согласуемой real soft-delete приёмки. Exact-ID
+Следующая работа **P0-03**: согласовать конкретный real soft-delete scope
+нового [normal stock-client fixture](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md):
+single/multifile, три verified finals и два private плана / четыре source IDs.
+Normal-path preparation PASS 131,69 с, удалений пока не было. Exact-ID
 исполнитель с fresh review, durable intent/receipt, GET-only recovery и
 untouched-only resume уже прошёл offline race/SDK/kernel/SIGKILL проверки:
 [отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
 Реальные удаления требуют отдельного scoped согласия; автоматический
 GC/purge ещё не включён. Независимая работа без destructive approval —
-  интеграция source-reader pins и fault coverage в будущий automatic GC.
+интеграция source-reader pins и durable completion events в будущий automatic GC.
 Ожидающий fsync уже sealed FD теперь освобождает global mutation admission,
 сохраняя Volume checks. Усиленный real two-client/final/cold PASS 422,75 с:
 [отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md). Публикация
@@ -82,7 +84,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | reviewed exact-ID executor; GET recovery/SIGKILL/no replay | actual CLI GET-only plans; historical soft-delete | destructive approval; automatic reader pins; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | reviewed exact-ID executor; GET recovery/SIGKILL/no replay | normal single/multi fixture+CLI plans; historical soft-delete | destructive approval; automatic admission/events; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -285,3 +287,17 @@ scope требует явного решения пользователя; backl
   [Отчёт](docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md). Pin primitives
   IMPLEMENTED/OFFLINE_TESTED и source GET component LIVE_TESTED; automatic
   admission/events и destructive GC/quota всё ещё не приняты.
+- 17.11.2026: новый normal-transport stock single/multifile preparation PASS
+  131,69 с: independent final bytes/FD/fsync/EROFS/cold remount, 3 finals /
+  184 021 bytes и 4 сохранённых 64-КиБ sources. GET-only profile/quota и
+  upload405/HTTP2/TLS preflight до создания нового root. Два actual CLI
+  private плана прошли, raw evidence unchanged, SDK pending=0; ledger
+  1 338 495→1 784 660/5 000 000 без reset. Observed quota +446 165,
+  full runtime peak 35 901 440 bytes; terminal stop/OOM=false/JWT discarded.
+  Full chunkfuse race/vet 171,312 с / 144 pass / 22 gated skips, focused
+  normal SDK/kernel race 9,413 с package. Worker использует существующий
+  redacted provider formatter. [Отчёт](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md).
+  Concrete 4-source soft-delete scope готов к отдельному согласованию;
+  после первого job второй план должен быть обновлён без изменения точных
+  approved target IDs/paths/sizes/SHA. Удалений/purge не было, старые uncertain
+  scopes сохранены. P0-03 IN_PROGRESS / destructive live gate BLOCKED.

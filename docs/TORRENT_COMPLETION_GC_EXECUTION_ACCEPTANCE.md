@@ -4,6 +4,12 @@ Subsequent component: [external source-reader pins](TORRENT_COMPLETION_READER_PI
 now protect Stream dependencies/owner lifetime, with offline and real GET-only
 coverage. Automatic worker/admission integration remains open.
 
+Subsequent [normal stock-client preparation](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
+passed on a new independent scope and produced concrete private cleanup
+plans. The failed preparations below remain retained; the statement about
+no ready fixture describes their earlier checkpoint. No real deletion is
+accepted by the preparation result.
+
 P0-03 now has an explicit, **unmounted** source-cleanup executor. This is
 `IMPLEMENTED` and `OFFLINE_TESTED`, not real-provider destructive acceptance
 or `PRODUCTION_ACCEPTED`. No automatic GC, selective purge or quota
