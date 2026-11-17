@@ -4,12 +4,14 @@ import (
 	"context"
 	"io"
 	"strconv"
+	"sync"
 )
 
 // Stream is a consistent read-only snapshot of a clean logical file. Each
 // immutable remote block is independently SHA256-verified before exposure.
 // It only holds one block in memory, never the entire destination file.
 type Stream struct {
+	mu         sync.Mutex // Close waits for an in-flight Read before releasing its pin
 	ctx        context.Context
 	store      Store
 	blockSize  int64
@@ -19,16 +21,25 @@ type Stream struct {
 	blockIndex int64
 	data       []byte
 	closed     bool
+	onClose    func() error
 }
 
 // OpenStream requires Sync completion and no pending upload. It DOES NOT
 // assert the torrent is complete; an external client completion signal and
 // expected final hash must gate publication of the final cloud object.
+// The caller must Close the stream, including after EOF/cancellation: its
+// source-generation pin blocks GC and retains a closed Volume's owner lock.
 func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.closed {
 		return nil, io.ErrClosedPipe
+	}
+	if ctx == nil {
+		return nil, ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if v.poisoned || v.m.Pending != nil {
 		return nil, ErrPending
@@ -36,7 +47,10 @@ func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
 	if len(v.m.Records) != 0 || v.m.Final != nil && v.m.Final.Pruning {
 		return nil, ErrInvalid
 	}
-	return v.snapshotStreamLocked(ctx), nil
+	s := v.snapshotStreamLocked(ctx)
+	v.streamReaders++
+	s.onClose = v.releaseStream
+	return s, nil
 }
 func (v *Volume) snapshotStreamLocked(ctx context.Context) *Stream {
 	refs := make(map[string]BlockRef, len(v.m.Blocks))
@@ -46,6 +60,8 @@ func (v *Volume) snapshotStreamLocked(ctx context.Context) *Stream {
 	return &Stream{ctx: ctx, store: v.store, blockSize: v.m.BlockBytes, size: v.m.Size, refs: refs, blockIndex: -1}
 }
 func (s *Stream) Read(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed {
 		return 0, io.ErrClosedPipe
 	}
@@ -88,7 +104,18 @@ func (s *Stream) Read(p []byte) (int, error) {
 	return n, nil
 }
 func (s *Stream) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
 	s.closed = true
 	s.data = nil
+	s.refs = nil
+	if s.onClose != nil {
+		release := s.onClose
+		s.onClose = nil
+		return release()
+	}
 	return nil
 }

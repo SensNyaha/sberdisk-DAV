@@ -50,6 +50,11 @@ delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGK
 Первый запуск обновляет binding до GCProtocol=1: mount и producer CLI
 обновляются вместе. [Команды, доказательства и ограничения](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
 
+Открытые source snapshots теперь удерживают старые поколения блоков и
+блокируют GC до закрытия потока, включая закрытие владельца тома. Offline
+регрессии и real GET-only проверка на независимой локальной копии прошли;
+автоматическая очистка ещё не включена. [Приёмка](docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md).
+
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

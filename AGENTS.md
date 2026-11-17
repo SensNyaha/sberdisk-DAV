@@ -27,8 +27,12 @@ Implemented (updated 2026-11-17; historical notes below are not the current API 
   kernel RO/fence, actual CLI and owned-process SIGKILL tests pass; real
   destructive acceptance is still separately gated. First execution adds
   GCProtocol=1 to queue binding: upgrade mount and producer CLI together.
-  Automatic GC needs reader pins; no selective purge/quota-reclamation claim.
+  External OpenStream source pins now block GC and retain a closed Volume's
+  owner lock until the last stream closes. Full root/chunkfuse race/vet and
+  real writer-free source-snapshot canary passed; automatic GC admission/
+  completion-event integration remains open. No selective purge/quota claim.
   See docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md.
+  See docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md for stream lifetime.
 - Go SDK: pagination, parent-based stat, stream download, 206/Range guard,
   typed errors, GET retries, cancellation, 401 refresh-source hook.
 - AuthManager and manual token store, remote pull + mTLS auth-agent.

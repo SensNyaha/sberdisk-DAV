@@ -332,6 +332,9 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
 	if v.closed {
 		return io.ErrClosedPipe
 	}
+	if v.streamReaders != 0 {
+		return ErrBusy
+	}
 	if v.poisoned || v.m.Pending != nil || v.m.Final == nil || !v.m.Final.Verified {
 		return ErrPending
 	}
@@ -411,6 +414,9 @@ func (v *Volume) recoverGCLocked(ctx context.Context, gc GCStore) error {
 	if v.closed {
 		return io.ErrClosedPipe
 	}
+	if v.streamReaders != 0 {
+		return ErrBusy
+	}
 	if v.poisoned || v.m.Final == nil || !v.m.Final.Verified || !v.m.Final.Pruning ||
 		v.m.Final.GCKey == "" {
 		return ErrInvalid
@@ -437,6 +443,9 @@ func (v *Volume) recoverGCLocked(ctx context.Context, gc GCStore) error {
 func (v *Volume) FinishRecoveredGC(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if v.streamReaders != 0 {
+		return ErrBusy
+	}
 	if v.closed || v.poisoned || v.m.Pending != nil || len(v.m.Records) != 0 || v.m.Final == nil || !v.m.Final.Verified || !v.m.Final.Pruning || v.m.Final.GCKey != "" || len(v.m.Blocks) != 0 || len(v.m.Retired) != 0 {
 		return ErrPending
 	}

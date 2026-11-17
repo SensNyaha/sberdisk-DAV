@@ -52,7 +52,7 @@ untouched-only resume уже прошёл offline race/SDK/kernel/SIGKILL про
 [отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
 Реальные удаления требуют отдельного scoped согласия; автоматический
 GC/purge ещё не включён. Независимая работа без destructive approval —
-active-reader pins и fault coverage для будущего automatic GC.
+  интеграция source-reader pins и fault coverage в будущий automatic GC.
 Ожидающий fsync уже sealed FD теперь освобождает global mutation admission,
 сохраняя Volume checks. Усиленный real two-client/final/cold PASS 422,75 с:
 [отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md). Публикация
@@ -273,3 +273,15 @@ scope требует явного решения пользователя; backl
   [Отчёт](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md).
   P0-03 IN_PROGRESS, destructive live BLOCKED до конкретного согласия;
   automatic reader pins/worker, selective purge/quota и full v1 открыты.
+- 17.11.2026: source snapshot pins исправили преждевременный GC старых
+  поколений. Stream Close ждёт in-flight Read; Volume.Close держит owner lock
+  до последнего reader. Behavioral red 0,305 с → green focused 1,540 с;
+  full root race/vet PASS (chunkfs 24,318 с; SDK 8,573 с), dependent full
+  chunkfuse 153,174 с / 143 pass / 20 gated skips. Real GET-only canary на
+  отдельной копии failed fixture PASS 11,94 с: snapshot/owner-close/lock/SHA,
+  32 771 bytes, copy ledger 163 843→229 379/5 000 000. Original том readonly,
+  raw namespace/manifests/queue/journal unchanged; SDK writer отсутствует,
+  mutations/GC 0. Runtime peak 19 668 992 bytes, terminal stop/OOM=false.
+  [Отчёт](docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md). Pin primitives
+  IMPLEMENTED/OFFLINE_TESTED и source GET component LIVE_TESTED; automatic
+  admission/events и destructive GC/quota всё ещё не приняты.

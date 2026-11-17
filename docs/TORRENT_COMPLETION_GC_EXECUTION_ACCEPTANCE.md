@@ -1,5 +1,9 @@
 # Reviewed completed-torrent cleanup — 2026-11-17
 
+Subsequent component: [external source-reader pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
+now protect Stream dependencies/owner lifetime, with offline and real GET-only
+coverage. Automatic worker/admission integration remains open.
+
 P0-03 now has an explicit, **unmounted** source-cleanup executor. This is
 `IMPLEMENTED` and `OFFLINE_TESTED`, not real-provider destructive acceptance
 or `PRODUCTION_ACCEPTED`. No automatic GC, selective purge or quota

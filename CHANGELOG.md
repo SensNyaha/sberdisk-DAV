@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-17 — source snapshots retain GC dependencies and ownership
+
+- External OpenStream pins now block GC/recovery before pruning; concurrent
+  stream Close waits for an in-flight Read. Volume.Close defers kernel-lock
+  release until the last stream closes, preserving old source generations
+  across owner shutdown. Callers must close streams and keep the store alive.
+- Behavioral red regression FAIL 0.305s; final targeted race PASS 1.540s with
+  overwrite/retired sources, two readers, owner reopen and held-GET Close.
+  Full root race/vet PASS (ChunkFS 24.318s, SDK 8.573s); dependent chunkfuse
+  race/vet PASS 153.174s, 143 pass/20 skips, actual kernel/stock-client tests.
+- Real GET-only independent-copy snapshot/owner-close/lock/whole-SHA PASS
+  11.94s: 32,771 bytes, one 64-KiB GET, copy ledger 163,843→229,379/5,000,000,
+  original readonly and raw evidence unchanged. Writer absent, no cloud
+  mutation/recovery/GC; peak 19,668,992 bytes, runtime stopped after terminal
+  helper. Automatic cleanup and real destructive gates remain open. See
+  docs/TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md.
+
 ## 2026-11-17 — explicit reviewed completed-torrent source cleanup
 
 - Added unmounted execute/recover/resume-completion-gc with exact private

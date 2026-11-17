@@ -87,6 +87,7 @@ type Volume struct {
 	lock           *os.File
 	closed         bool
 	poisoned       bool
+	streamReaders  int // external snapshots retain source objects and owner lock
 }
 
 func Open(o Options) (*Volume, error) {
@@ -312,22 +313,42 @@ func (v *Volume) save(m manifest) error {
 	}
 	return nil
 }
+
+// Close stops Volume operations. External streams must be closed separately;
+// the ownership lock remains held until their last Close, so a new owner
+// cannot collect source generations still being read by this process.
 func (v *Volume) Close() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.closed {
+	v.closed = true
+	if v.streamReaders != 0 {
 		return nil
 	}
-	v.closed = true
+	return v.closeLockLocked()
+}
+func (v *Volume) closeLockLocked() error {
 	if v.lock == nil {
 		return nil
 	}
 	unlockErr := unlock(v.lock)
 	closeErr := v.lock.Close()
+	v.lock = nil
 	if unlockErr != nil {
 		return unlockErr
 	}
 	return closeErr
+}
+func (v *Volume) releaseStream() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.streamReaders <= 0 {
+		return ErrInvalid
+	}
+	v.streamReaders--
+	if v.closed && v.streamReaders == 0 {
+		return v.closeLockLocked()
+	}
+	return nil
 }
 func (v *Volume) check() error {
 	if v.closed {

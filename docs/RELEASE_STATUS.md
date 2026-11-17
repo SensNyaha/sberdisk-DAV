@@ -1,5 +1,12 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent source-reader fix: [external stream pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
+prevent source GC and defer owner-lock release until stream Close. Red/green
+and full root/chunkfuse race/vet passed (chunkfuse 153.174s, 143 pass/20 skips).
+Actual writer-free retained-source snapshot/owner-close/lock/SHA canary PASS
+11.94s with original volume readonly and unchanged. Automatic cleanup and
+real destructive/production acceptance remain open.
+
 2026-11-17 subsequent checkpoint: [reviewed unmounted GC execution](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md)
 is implemented and offline-tested, including expected-ID SDK deletion,
 durable transaction/fence, GET-only recovery, untouched-only resume and

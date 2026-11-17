@@ -164,8 +164,11 @@ Transmission, затем отдельная совместимость qBittorre
   проверки. Full chunkfuse race/vet 157,391 с, final focused 7,488 с;
   это `IMPLEMENTED/OFFLINE_TESTED`, не real deletion acceptance.
 - Действия: отдельно согласовать конкретный fresh real plan после подготовки;
-  выполнить cold final-only verification. Для automatic GC нужны reader pins
-  и durable completion admission; current executor работает unmounted.
+  выполнить cold final-only verification. [Source snapshot pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
+  уже защищают старые поколения и ownership lock до stream Close; red/green,
+  full race/vet и real GET-only copy canary PASS 11,94 с. Для automatic GC
+  нужны интеграция admission и durable completion events; current executor
+  работает unmounted. Real source read не заменяет delete/trash acceptance.
   Проверить оставшиеся unsent/mid-request crash cuts без replay.
   Для purge создать новый маленький
   owned fixture с receipt **до** soft-delete; подтвердить совпадение original
