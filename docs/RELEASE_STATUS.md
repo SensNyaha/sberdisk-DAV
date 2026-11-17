@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [whole-list purge actions](TORRENT_COMPLETION_PURGE_ACTIONS.md)
+are implemented/offline-tested with private exact-plan SHA, fresh final and
+persisted dependency review, durable queue/SDK intents, GET-only recovery and
+untouched-only resume. Full root/chunkfuse/rclone race/vet passed; chunkfuse
+237.263s, 154 named passes/23 skips. Actual production planner exited 0 in
+34.09s: four owned trash IDs/262,144 bytes and three verified finals/184,021
+bytes, ledger 3,982,189/5,000,000. No real permanent POST/quota acceptance;
+separate irreversible consent, purge process-crash/kernel proof and automatic
+cleanup remain open. Earlier planning-only statements below are historical.
+
 2026-11-17 subsequent [owned purge SDK recovery](TORRENT_OWNED_PURGE_SDK_RECOVERY.md)
 is implemented/offline-tested with exclusive attempted/completed records,
 writer-free GET reconciliation and no replay across stale preflight. Root,

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-17 — reviewed whole-list completed-torrent purge actions
+
+- Added unmounted plan/execute/recover/resume-completion-purge: exact retained
+  owned IDs, private plan SHA, fresh uncached final/dependency review and
+  persisted metadata/queue/history checks. Separate irreversible consent is
+  required; GET-only roles have no writer. Durable queue intents/PurgeProtocol
+  fence, SDK reconciliation and untouched-only resume retain unknown outcomes.
+- Full root/chunkfuse/rclone race/vet passed; chunkfuse 237.263s, 154 named
+  tests/subtests passed / 23 skips. Focused SDK HTTPS fault-state race passed
+  30.753s. Fault states do not claim actual purge process-crash acceptance.
+- Actual production GET-only planner exited 0 in 34.09s: four previously
+  approved soft-deleted sources/262,144 bytes, three verified finals/184,021
+  bytes, exact identity set unchanged. Ledger 3,982,189/5,000,000, no reset.
+  Runtime terminal/stopped/OOM=false, tmpfs JWT discarded. No real permanent
+  POST or quota reclamation; automatic cleanup remains open. See
+  docs/TORRENT_COMPLETION_PURGE_ACTIONS.md.
+
 ## 2026-11-17 — durable single-ID owned purge SDK reconciliation
 
 - PurgeTrashedOwned now persists exclusive attempted and observed-absent

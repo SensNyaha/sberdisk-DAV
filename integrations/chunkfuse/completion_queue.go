@@ -36,6 +36,7 @@ type completionBinding struct {
 	Version                           int
 	State, Backend, Scope, Mountpoint string
 	GCProtocol                        int `json:",omitempty"` // old strict readers refuse before GC starts
+	PurgeProtocol                     int `json:",omitempty"` // old strict owners/producers cannot ignore irreversible fencing
 }
 type completionEntry struct {
 	File       string
@@ -193,6 +194,10 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 			return errNSInvalid
 		}
 		b.GCProtocol = old.GCProtocol // never downgrade a cleanup-capable binding
+		if old.PurgeProtocol < 0 || old.PurgeProtocol > 1 {
+			return errNSInvalid
+		}
+		b.PurgeProtocol = old.PurgeProtocol
 		if old.Version == 1 && b.Version == completionBindingVersion {
 			old.Version = completionBindingVersion
 			if old != b {

@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: production [whole-list purge planner](TORRENT_COMPLETION_PURGE_ACTIONS.md)
+прошёл GET-only на тех же четырёх owned trash IDs и независимо проверил
+ID/size/SHA трёх finals. Exit 0, 34,09 с; TLS verified, без writer и mutation
+approval. Нового permanent-delete контракта это не подтверждает:
+`/trash/files/delete` на реальном provider ещё не вызывался.
+
 17.11.2026: [owned purge SDK inspection/recovery](TORRENT_OWNED_PURGE_SDK_RECOVERY.md)
 добавлены без нового live mutation контракта. Новый GET-only inspector наблюдал
 те же четыре owned trash ID, original evidence readonly/unchanged. Реальный

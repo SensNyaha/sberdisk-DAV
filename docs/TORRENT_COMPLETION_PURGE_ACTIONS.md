@@ -1,0 +1,113 @@
+# Reviewed completed-torrent purge actions — 2026-11-17
+
+P0-03 now has an explicit **unmounted whole-list purge CLI**. The actions and
+SDK HTTPS fault states are `IMPLEMENTED/OFFLINE_TESTED`; the production
+**planner only** is `LIVE_TESTED`. No permanent-delete request has been sent
+to the real provider, no quota reclamation is accepted, and automatic cleanup
+is not enabled. The earlier consent covered four soft-deletes only.
+
+## Target selection and admission
+
+`plan-completion-purge` derives exact source keys/provider IDs/sizes/SHA from
+retained **completed source-GC transactions**, never a trash-name search.
+Completed purge receipts exclude already confirmed targets from later plans.
+The original private state, namespace, queue ID/binding and unmounted owner
+are required. It repeats the existing uncached ordinary-final ID/size/whole-SHA
+review and all live/tombstoned/source-generation dependencies. Every selected
+volume must be GCDone/Pruning with no source reference, dirty or pending state.
+The physical volume inventory, persisted manifests, namespace, queue, seals
+and retained GC/purge history are bound to the plan and checked again.
+
+The plan is exclusive 0600 under 0700, bounded to 4 MiB, 64 contexts, 128
+final files and 4096 sources. Raw plan bytes and canonical plan must match the
+supplied SHA256. Review timestamps and quota observations alone may change
+during fresh comparison; quota is never a target authorization. The shared
+durable payload ledger and network admission remain in force. Metadata
+operations reserve zero payload bytes; final verification consumes the
+existing ledger. GET-only roles create no SDK writer and reject mutation flags.
+
+## Actions and recovery
+
+All actions require `-backend sberdisk -multi`, the original `-state`,
+`-completion-queue`, `-mountpoint`, `-sandbox-root`, private `-sdk-journal-dir`
+and token file, plus the original resource/transfer settings. Mountpoint is
+an identity here; these actions do not mount FUSE.
+
+| Action | Additional options | Cloud effect |
+|---|---|---|
+| `plan-completion-purge` | `-purge-plan-output /private/new-plan.json` | GET only; no approval flags |
+| `execute-completion-purge` | `-purge-plan-file … -purge-plan-sha256 … -approve-trash-purge -approve-live-cleanup` | Fresh whole-list review, then one selective POST per untouched exact ID |
+| `recover-completion-purge` | Same plan file/SHA, **no approval flags** | GET and local commits only; never POST |
+| `resume-completion-purge` | Same plan/SHA and both purge/cleanup approvals | Only untouched IDs, after separate intent reconciliation |
+
+Before any POST, the executor persists a queue transaction/fence and per-key
+intent. Binding gains `PurgeProtocol=1`: update mount and producer binaries
+together; older strict decoders refuse the new binding. Unfinished receipts
+also fence RW/producer/source-GC work when the small active-marker file is
+missing. Existing kernel RO final reads retain the ordinary read path.
+There are at most 64 purge transactions / 64 MiB of retained purge history;
+there is no TTL or automatic evidence deletion.
+
+The SDK then records its exclusive attempted receipt and sends at most one
+single-ID `POST /trash/files/delete`. Queue confirmation requires observed
+absence and the SDK durable completion receipt. A failed/unknown request
+retains both fences/evidence. With the old owner terminal and exclusive
+ownership re-established, recovery can reconcile that exact SDK intent by
+GET and retire only its own marker; unrelated SDK quarantine blocks recovery.
+Untouched IDs are not sent during recovery. An intent before SDK evidence is
+conservatively blocked, including the apparent unsent crash window; no claim
+of general automatic recovery is made. Do not remove receipts/fences or replay
+POST to get past a block.
+
+After all confirmations, ordinary finals are independently verified again.
+The executor records a best-effort quota-after snapshot and its observed
+available-byte delta. Failure of that observation is explicit
+`quota_observed=false`; completion is not a claim of reclaimed space.
+Completed repeats perform GET/final verification without another purge.
+Absence means the expected ID was not observed at its original path or in
+Trash, not an account-wide proof against independent move/restore operations.
+
+## Validation and real read-only observation
+
+- Full root `go test -race -count=1 ./...` and `go vet ./...` passed:
+  SDK 9.834s, ChunkFS 36.786s. Native rclone backend/backendrw/mockrw race/vet
+  passed (1.055/1.241/1.068s).
+- Full chunkfuse race/vet passed in 237.263s: 154 named tests/subtests passed,
+  23 gated skips. Real-provider tests remain opt-in; this suite included the
+  existing offline kernel/stock-client/crash gates, not real purge.
+- Focused HTTPS/race suite passed in 30.753s, with a trusted test CA and
+  actual SDK calls: whole-list selection, exact private plan bytes, retained
+  foreign trash, quota delta, completed idempotence, historical exclusion,
+  applied/unapplied 503, writer-free reopen/recovery, untouched-only resume,
+  missing active marker, unrelated quarantine, final corruption, persisted
+  metadata edit and actual CLI consent rejection. These are fault-state
+  tests, **not actual process SIGKILL of purge**.
+- Final added queue-intent-without-SDK-evidence regression passed race in
+  4.728s, followed by chunkfuse vet: fresh writer-free recovery remained
+  blocked, kept the producer fence and sent zero POSTs. Production sources
+  were unchanged after the full suites above.
+- Actual production `plan-completion-purge` on the approved single/multifile
+  fixture exited 0 in **34.09s**, with verified TLS and no writer/delete
+  approval. It reverified all three finals / 184,021 bytes, and observed the
+  four exact previously soft-deleted owned IDs / 262,144 bytes in Trash.
+  A host comparison proved exact key/ID/size/SHA equality to the prior
+  four-source review. Plan SHA256:
+  `872f545005d038adf61ffb6b923c18ee0f53e4911b08392930954ba0df9c6f75`.
+- Original durable ledger advanced only by final verification:
+  **3,798,168 → 3,982,189 / 5,000,000**, with no reset. Binding retained
+  GCProtocol=1 without PurgeProtocol; no purge transaction or SDK attempted/
+  completed purge receipt appeared. Helper termination was confirmed before
+  stopping its exact idle runtime; OOM=false, private tmpfs JWT discarded.
+
+Private plan, exact IDs/paths, raw result and ledger remain in ignored `dist/`
+and the original Docker data volume; they are not release artifacts. Separate
+irreversible consent is still required for this concrete four-ID plan.
+
+## Open acceptance
+
+Actual selective permanent-delete schema/visibility/quota and independent
+post-purge cold reads are unverified here. Actual purge process-crash cuts,
+pending-purge kernel acceptance, restore/move races, broader fault/resource
+tests and large workloads remain open. Prior source-GC/SDK reports retain
+their earlier failures and observations. Automatic GC/purge admission/events,
+user-facing final layout and both full v1 release gates remain unaccepted.

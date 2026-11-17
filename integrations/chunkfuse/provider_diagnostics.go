@@ -18,6 +18,8 @@ func safeProviderLabel(s string) string {
 		"transport", "cancelled", "deadline", "dns", "timeout", "tls_unknown_authority", "tls_hostname", "tls_certificate", "tls_verification", "unexpected_eof",
 		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "confirmation", "metadata":
 		return s
+	case "trash_purge":
+		return s
 	default:
 		return "other"
 	}
@@ -47,6 +49,8 @@ func logProviderFailure(err error) {
 			stage = "session"
 		case "/upload/file/{sessionId}":
 			stage = "multipart"
+		case "/trash/files/delete":
+			stage = "trash_purge"
 		}
 	}
 	if transportFound {

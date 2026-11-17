@@ -1,0 +1,403 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type purgeFixture struct {
+	n                         *namespace
+	q                         *completionQueue
+	client                    *sdk.Client
+	budget                    *chunkfs.TransferBudget
+	proof                     *chunkfs.NetworkStore
+	cloud                     *v96Cloud
+	root, state, journal, mnt string
+	posts                     atomic.Int64
+	failAt                    int64
+	apply                     bool
+	data                      map[string][]byte
+}
+
+func newPurgeFixture(t *testing.T) *purgeFixture {
+	t.Helper()
+	f := &purgeFixture{cloud: newV96Cloud(), root: "/_go_sberdisk_rwtest_v96mockonly", data: map[string][]byte{}}
+	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/trash/files/delete" {
+			if f.posts.Add(1) == f.failAt {
+				if f.apply {
+					f.cloud.ServeHTTP(httptest.NewRecorder(), r)
+				}
+				w.WriteHeader(503)
+				return
+			}
+		}
+		f.cloud.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
+	restore := gate.transport(server)
+	t.Cleanup(restore)
+	var err error
+	f.client, err = sdk.New(v96Creds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := t.TempDir()
+	f.state = filepath.Join(base, "state")
+	f.journal = filepath.Join(base, "journal")
+	f.mnt = filepath.Join(base, "mnt")
+	for _, p := range []string{f.journal, filepath.Join(base, "queue")} {
+		if os.Mkdir(p, 0700) != nil {
+			t.Fatal("private fixture")
+		}
+	}
+	f.q, err = openCompletionQueue(filepath.Join(base, "queue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.reopen(t, true, false)
+	t.Cleanup(func() { f.n.close(); _ = f.budget.Close() })
+	f.addJob(t, "one.bin", bytes.Repeat([]byte{37}, 7001))
+	f.addJob(t, "two.bin", bytes.Repeat([]byte{51}, 9001))
+	return f
+}
+func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
+	t.Helper()
+	if f.n != nil {
+		f.n.close()
+		if err := f.budget.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var w *sdk.SandboxWriter
+	var err error
+	if writer {
+		w, err = sdk.NewSandboxWriterWithJournal(f.client, f.root, f.journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := chunkfs.NewSberDiskAdapter(f.client, w, f.root, 4096, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.budget, err = chunkfs.NewTransferBudget(a, f.state, f.root, 5_000_000, 4096, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if review {
+		f.n, err = openNamespaceForReview(f.state, f.budget, 4096, 8192, 16384, 1<<20, true)
+	} else {
+		f.n, err = openNamespaceWithConfig(f.state, f.budget, 4096, 8192, 16384, 1<<20)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.q.prepare(context.Background(), f.n, f.mnt); err != nil {
+		t.Fatal(err)
+	}
+	f.proof, err = chunkfs.NewNetworkStore(f.budget, f.n.networkBudget, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func (f *purgeFixture) addJob(t *testing.T, name string, data []byte) {
+	t.Helper()
+	ctx := context.Background()
+	item, err := f.n.create(nsRoot, name, "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.n.WriteAt(ctx, item.ID, data, 0); err != nil {
+		t.Fatal(err)
+	}
+	meta := completionMetainfo([]string{name}, [][]byte{data}, false)
+	m, err := parseCompletionTorrent(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.q.register(ctx, meta); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.q.enqueue(ctx, m.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.q.process(ctx, f.n, m.InfoHash); err != nil {
+		t.Fatal(err)
+	}
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
+	p, err := planCompletionGC(ctx, f.n, f.q, m.InfoHash, f.proof, check)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, _ := gcPlanSHA(p)
+	if err = executeCompletionGC(ctx, f.n, f.q, p, sha, f.journal, f.proof, check, false, false); err != nil {
+		t.Fatal(err)
+	}
+	f.data[name] = append([]byte(nil), data...)
+}
+func (f *purgeFixture) plan(t *testing.T) (completionPurgePlan, string) {
+	t.Helper()
+	p, err := planCompletionPurge(context.Background(), f.n, f.q, f.proof, f.journal)
+	if err != nil {
+		t.Fatal("purge review", err)
+	}
+	sha, err := purgePlanSHA(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, sha
+}
+func (f *purgeFixture) verifyFinals(t *testing.T) {
+	t.Helper()
+	for name, want := range f.data {
+		v, _, err := f.n.completionVolume(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(want))
+		nr, err := v.ReadAt(context.Background(), got, 0)
+		if err != nil || nr != len(got) || !bytes.Equal(got, want) {
+			t.Fatal("ordinary final-only bytes changed", err)
+		}
+	}
+	f.cloud.mu.Lock()
+	defer f.cloud.mu.Unlock()
+	if _, ok := f.cloud.trash[900001]; !ok {
+		t.Fatal("foreign trash deleted")
+	}
+}
+
+func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {
+	f := newPurgeFixture(t)
+	ctx := context.Background()
+	p, sha := f.plan(t)
+	if len(p.Contexts) != 2 || p.SourceObjects != 5 || p.FinalBytes != 16002 || p.SourceBytes != 5*4096 || f.posts.Load() != 0 {
+		t.Fatal("whole-list review scope")
+	}
+	file := privateGCOutput(t)
+	written, err := writePurgePlan(file, p)
+	if err != nil || written != sha {
+		t.Fatal(err)
+	}
+	if _, err = readApprovedPurgePlan(file, sha); err != nil {
+		t.Fatal(err)
+	}
+	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false); err != nil {
+		t.Fatal("purge execution", err)
+	}
+	if f.posts.Load() != int64(p.SourceObjects) {
+		t.Fatal("wrong permanent POST count")
+	}
+	f.verifyFinals(t)
+	tx, err := f.q.readPurgeTx(sha)
+	if err != nil || tx.Phase != "complete" || !tx.QuotaObserved || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != p.SourceBytes {
+		t.Fatal("completion/quota receipt", err)
+	}
+	f.reopen(t, false, true)
+	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); err != nil || f.posts.Load() != int64(p.SourceObjects) {
+		t.Fatal("completed GET-only idempotence", err)
+	}
+	f.verifyFinals(t)
+	f.reopen(t, true, false)
+	f.addJob(t, "later.bin", bytes.Repeat([]byte{91}, 5001))
+	next, _ := f.plan(t)
+	if next.SourceObjects != 2 || len(next.Contexts) != 1 || next.Contexts[0].Files[0].File != "later.bin" {
+		t.Fatal("old purge targets reselected")
+	}
+}
+
+func TestCompletionPurgeLostResponseRecoveryNeverReposts(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "absent", true: "applied"}[applied], func(t *testing.T) {
+			f := newPurgeFixture(t)
+			ctx := context.Background()
+			p, sha := f.plan(t)
+			f.failAt, f.apply = 1, applied
+			if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false); !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("lost response not retained", err)
+			}
+			if f.posts.Load() != 1 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
+				t.Fatal("missing durable fence")
+			}
+			if err := f.q.enqueue(ctx, p.Contexts[0].InfoHash, "", false); !errors.Is(err, chunkfs.ErrBusy) {
+				t.Fatal("producer bypassed purge fence", err)
+			}
+			if err := os.Remove(filepath.Join(f.q.dir, "purge-active.json")); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.q.gcFence(ctx); !errors.Is(err, chunkfs.ErrBusy) {
+				t.Fatal("missing marker hid unfinished purge receipt", err)
+			}
+			f.reopen(t, false, true)
+			err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true)
+			if applied && err != nil || !applied && !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("writer-free recovery result", err)
+			}
+			if f.posts.Load() != 1 {
+				t.Fatal("recovery sent POST")
+			}
+			f.verifyFinals(t)
+			if applied {
+				f.reopen(t, true, true)
+				if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false); err != nil {
+					t.Fatal("untouched-only resume", err)
+				}
+				if f.posts.Load() != int64(p.SourceObjects) {
+					t.Fatal("uncertain request replayed")
+				}
+				if err = f.q.gcFence(ctx); err != nil {
+					t.Fatal("completed fence not cleared", err)
+				}
+			}
+		})
+	}
+}
+
+func TestCompletionPurgeRecoveryPreservesUnrelatedSDKQuarantine(t *testing.T) {
+	f := newPurgeFixture(t)
+	ctx := context.Background()
+	p, sha := f.plan(t)
+	f.failAt, f.apply = 1, true
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false); err == nil {
+		t.Fatal("expected lost response")
+	}
+	markers, err := filepath.Glob(filepath.Join(f.journal, "*.pending"))
+	if err != nil || len(markers) != 1 {
+		t.Fatal("exact purge pending fixture")
+	}
+	before, err := os.ReadFile(markers[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := filepath.Join(f.journal, strings.Repeat("f", 64)+".pending")
+	body := []byte(`{"version":2,"pathDigest":"` + strings.Repeat("f", 64) + `","expectedSize":8192}`)
+	if os.WriteFile(foreign, body, 0600) != nil {
+		t.Fatal("fixture")
+	}
+	f.reopen(t, false, true)
+	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("foreign SDK quarantine ignored", err)
+	}
+	after, err := os.ReadFile(markers[0])
+	other, otherErr := os.ReadFile(foreign)
+	if err != nil || otherErr != nil || !bytes.Equal(before, after) || !bytes.Equal(body, other) || f.posts.Load() != 1 {
+		t.Fatal("blocked recovery changed quarantine or sent POST")
+	}
+}
+
+func TestCompletionPurgeRefusesStaleFinalAndDiskEvidenceBeforePOST(t *testing.T) {
+	for _, mode := range []string{"final", "disk", "plan-bytes"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newPurgeFixture(t)
+			p, sha := f.plan(t)
+			switch mode {
+			case "final":
+				f.cloud.mu.Lock()
+				key := f.root + "/" + p.Contexts[0].Files[0].Final.Key
+				f.cloud.files[key][0] ^= 1
+				f.cloud.mu.Unlock()
+			case "disk":
+				file := filepath.Join(f.n.volumePath(p.Contexts[0].Files[0].ID), "manifest.json")
+				b, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b = bytes.Replace(b, []byte(`"GCDone":true`), []byte(`"GCDone":false`), 1)
+				if os.WriteFile(file, b, 0600) != nil {
+					t.Fatal("fixture")
+				}
+			case "plan-bytes":
+				file := privateGCOutput(t)
+				if _, err := writePurgePlan(file, p); err != nil {
+					t.Fatal(err)
+				}
+				b, _ := os.ReadFile(file)
+				if os.WriteFile(file, append(b, ' '), 0600) != nil {
+					t.Fatal("fixture")
+				}
+				if _, err := readApprovedPurgePlan(file, sha); err == nil {
+					t.Fatal("modified exact plan accepted")
+				}
+				return
+			}
+			if err := executeCompletionPurge(context.Background(), f.n, f.q, p, sha, f.journal, f.proof, false, false); err == nil || f.posts.Load() != 0 {
+				t.Fatal("unsafe purge passed fresh preflight", err)
+			}
+			var binding completionBinding
+			if completionRead(filepath.Join(f.q.dir, "binding.json"), &binding) != nil || binding.PurgeProtocol != 0 {
+				t.Fatal("failed review upgraded protocol")
+			}
+		})
+	}
+}
+
+func TestCompletionPurgeRolesAndCLIConsentBeforeSDK(t *testing.T) {
+	c := testLiveConfig(t)
+	c.ApproveWrites = false
+	c.ApproveDeletes = true
+	c.ApprovePurge = true
+	c.Action = "execute-completion-purge"
+	if validateLiveConfig(c) != nil || !c.needsWriter() || c.uploads() || c.deletes() {
+		t.Fatal("purge role wrong")
+	}
+	for _, bad := range []liveConfig{func() liveConfig { x := c; x.ApprovePurge = false; return x }(), func() liveConfig { x := c; x.ApproveChunkDelete = true; return x }()} {
+		if validateLiveConfig(bad) == nil {
+			t.Fatal("purge consent bypass")
+		}
+	}
+	c.Action = "recover-completion-purge"
+	c.ApprovePurge = false
+	c.ApproveDeletes = false
+	if validateLiveConfig(c) != nil || c.needsWriter() {
+		t.Fatal("recovery has writer")
+	}
+	cli := currentCompletionCLI(t, false)
+	out, err := exec.Command(cli, "-backend", "sberdisk", "-action", "execute-completion-purge", "-multi", "-state", "/missing", "-completion-queue", "/queue", "-mountpoint", "/mnt", "-purge-plan-file", "/private/plan.json", "-purge-plan-sha256", strings.Repeat("a", 64)).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "irreversible purge requires separate") {
+		t.Fatal("actual CLI reached SDK without distinct consent")
+	}
+}
+
+func TestCompletionPurgeUnsentIntentRemainsBlocked(t *testing.T) {
+	f := newPurgeFixture(t)
+	ctx := context.Background()
+	p, sha := f.plan(t)
+	tx, err := f.q.beginPurgeTx(ctx, p, sha, p.Quota)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model process loss after the queue intent, before SDK admission/evidence.
+	// Absence of an SDK attempt must never be guessed to mean safe to resend.
+	tx.Attempts[p.Sources[0].Key] = "intent"
+	if err = f.q.savePurgeTx(ctx, &tx); err != nil {
+		t.Fatal(err)
+	}
+	f.reopen(t, false, true)
+	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("unsent-looking intent was guessed recoverable", err)
+	}
+	if f.posts.Load() != 0 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
+		t.Fatal("uncertain intent lost its fence or caused POST")
+	}
+	if err = f.q.register(ctx, completionMetainfo([]string{"new.bin"}, [][]byte{[]byte("new")}, false)); !errors.Is(err, chunkfs.ErrBusy) {
+		t.Fatal("registration ignored unfinished purge", err)
+	}
+	f.verifyFinals(t)
+}

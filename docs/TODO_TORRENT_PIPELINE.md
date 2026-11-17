@@ -179,8 +179,17 @@ Transmission, затем отдельная совместимость qBittorre
   replay red/green и full root/chunkfuse/rclone race/vet прошли. Real inspector
   дал 4 owned candidates / 8 GET / verified TLS на readonly source volume;
   original test exit потерян при pause, observation file сохранён. Это не
-  permanent-delete или quota acceptance; whole-list CLI пока отсутствует.
-- Действия: whole-list purge preflight/executor, automatic admission/events,
+    permanent-delete или quota acceptance; следующий CLI блок описан ниже.
+  - [Whole-list purge actions](TORRENT_COMPLETION_PURGE_ACTIONS.md) теперь
+    реализованы: exact-plan SHA, fresh uncached final/dependency/persisted
+    metadata review, queue/SDK intents, PurgeProtocol=1 fence, GET-only recovery
+    без writer и untouched-only resume. Full root/chunkfuse/rclone race/vet
+    PASS; SDK HTTPS lost-response/foreign-quarantine/stale-evidence guards
+    PASS. Actual production GET-only planner PASS 34,09 с, 4 owned trash IDs /
+    262 144 bytes, 3 finals / 184 021 bytes; ledger 3 982 189/5 000 000 без reset.
+    Real permanent POST/quota, purge process-crash и pending-purge kernel
+    acceptance пока отсутствуют. План не является согласием на удаление.
+  - Действия: scoped irreversible purge/quota proof, automatic admission/events,
   отдельное согласие на новый необратимый purge scope. Предшествующая
   [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
   PASS 131,69 с: stock single/multi, три finals/четыре sources, два private

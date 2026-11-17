@@ -147,6 +147,13 @@ func (q *completionQueue) gcReceiptsLocked() ([]completionGCTx, error) {
 	return out, nil
 }
 func (q *completionQueue) checkGCFenceLocked() error {
+	if err := q.checkSourceGCFenceLocked(); err != nil {
+		return err
+	}
+	return q.checkPurgeFenceLocked()
+}
+
+func (q *completionQueue) checkSourceGCFenceLocked() error {
 	var fence completionGCFence
 	err := completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
 	if err == nil {

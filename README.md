@@ -68,6 +68,14 @@ SDK адресного purge теперь сохраняет durable attempt/com
 реальная GET-only инспекция четырёх owned trash IDs выполнены; permanent
 удаление ещё не запускалось. [SDK recovery и ограничения](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md).
 
+Добавлены unmounted `plan/execute/recover/resume-completion-purge` с exact
+owned IDs, fresh final/dependency review и отдельным необратимым согласием.
+Offline HTTPS/race проверки прошли; actual CLI planner проверил те же четыре
+trash ID и три finals за 34,09 с без удаления. Реальный permanent purge и
+освобождение квоты ещё не проверены. Первый execution добавляет
+`PurgeProtocol=1`: mount и producer обновляются вместе.
+[Команды, восстановление и пределы](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md).
+
 Контрольная точка: **17.11.2026, после reviewed source GC**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

@@ -1,0 +1,294 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+func verifyPurgeFinals(ctx context.Context, n *namespace, p completionPurgePlan, proof chunkfs.Store) error {
+	if n.dir != p.State || n.scope != p.Scope || n.backend != p.Backend || n.completionQueueID != p.QueueID {
+		return errNSInvalid
+	}
+	for _, c := range p.Contexts {
+		for _, file := range c.Files {
+			v, id, err := n.completionVolume(file.File)
+			if err != nil || id != file.ID {
+				return errNSInvalid
+			}
+			r, err := v.InspectReferences()
+			if err != nil {
+				return err
+			}
+			if r.Final == nil || !r.Final.GCDone || !r.Final.Pruning || len(r.References) != 0 || r.Pending != nil || r.DirtyBytes != 0 || r.Final.GCKey != "" || r.Final.Key != file.Final.Key || r.Final.SHA256 != file.Final.SHA256 || r.Final.Size != file.Final.Identity.Size {
+				return chunkfs.ErrPending
+			}
+		}
+		if err := verifyGCExecutionObjects(ctx, n, &completionGCTx{Plan: c}, proof, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObservation) error {
+	for _, source := range tx.Plan.Sources {
+		obs, ok := states[source.Key]
+		if !ok || obs.ExpectedStillActive {
+			return chunkfs.ErrPending
+		}
+		switch tx.Attempts[source.Key] {
+		case "":
+			if !obs.ExpectedInTrash || obs.PathReused || obs.AttemptRecorded || obs.PendingRecorded || obs.CompletionRecorded {
+				return chunkfs.ErrPending
+			}
+		case "intent":
+			if !obs.AttemptRecorded && !obs.PendingRecorded {
+				return chunkfs.ErrPending
+			}
+		case "confirmed":
+			if !obs.ExpectedAbsent || !obs.CompletionRecorded {
+				return chunkfs.ErrPending
+			}
+		default:
+			return errNSInvalid
+		}
+	}
+	return nil
+}
+func finishPurgeTx(ctx context.Context, n *namespace, q *completionQueue, tx *completionPurgeTx, proof chunkfs.Store, store chunkfs.OwnedPurgeStore) error {
+	if err := verifyPurgeFinals(ctx, n, tx.Plan, proof); err != nil {
+		return err
+	}
+	if tx.Phase != "complete" {
+		quotaCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		quota, err := store.ReadQuota(quotaCtx)
+		cancel()
+		tx.QuotaAfter, tx.QuotaObserved = quota, err == nil
+		tx.Phase = "complete"
+		if err = q.savePurgeTx(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return q.clearPurgeFence(ctx, tx.PlanSHA256)
+}
+
+// The namespace remains unmounted and exclusively owned. Existing intents
+// require separate GET-only recovery; resume dispatches untouched IDs only.
+func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool) (err error) {
+	if !p.valid() {
+		return errNSInvalid
+	}
+	if s, e := purgePlanSHA(p); e != nil || s != sha {
+		return errNSInvalid
+	}
+	store, ok := proof.(chunkfs.OwnedPurgeStore)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	tx, err := q.readPurgeTx(sha)
+	preparedNow := false
+	if errors.Is(err, os.ErrNotExist) {
+		if resume || recoverOnly {
+			return errNSInvalid
+		}
+		fresh, e := planCompletionPurge(ctx, n, q, proof, journal)
+		if e != nil {
+			return e
+		}
+		if !reflect.DeepEqual(normalizePurgePlan(fresh, ""), normalizePurgePlan(p, "")) {
+			return chunkfs.ErrBusy
+		}
+		tx, err = q.beginPurgeTx(ctx, p, sha, fresh.Quota)
+		if err != nil {
+			return err
+		}
+		preparedNow = true
+	} else if err != nil {
+		return err
+	} else if tx.Phase != "complete" && !resume && !recoverOnly {
+		return chunkfs.ErrPending
+	}
+	if err = q.ownPurgeFence(ctx, sha); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil && tx.Phase != "complete" {
+			tx.Phase = "blocked"
+			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_ = q.savePurgeTx(saveCtx, &tx)
+		}
+	}()
+	states, err := collectPurgeStates(ctx, p, store, journal)
+	if err != nil {
+		return err
+	}
+	if err = validatePurgeStates(&tx, states); err != nil {
+		return err
+	}
+	check := purgeJournalCheck(p, journal, tx.Attempts, states)
+	if err = check(ctx); err != nil {
+		return err
+	}
+	if tx.Phase == "complete" {
+		return finishPurgeTx(ctx, n, q, &tx, proof, store)
+	}
+	// Fresh whole-list final/dependency checks also apply after restart.
+	if !preparedNow {
+		fresh, e := reviewCompletionPurge(ctx, n, q, proof, check, sha)
+		if e != nil {
+			return e
+		}
+		if !reflect.DeepEqual(normalizePurgePlan(fresh, tx.ExecutionQueueSHA256), normalizePurgePlan(p, tx.ExecutionQueueSHA256)) {
+			return chunkfs.ErrBusy
+		}
+	}
+	if err = validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256); err != nil {
+		return err
+	}
+	if !recoverOnly {
+		for _, state := range tx.Attempts {
+			if state == "intent" {
+				return chunkfs.ErrPending
+			}
+		}
+	}
+	tx.Phase = "executing"
+	if err = q.savePurgeTx(ctx, &tx); err != nil {
+		return err
+	}
+	for _, source := range p.Sources {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		state := tx.Attempts[source.Key]
+		if state == "confirmed" {
+			continue
+		}
+		if recoverOnly {
+			if state == "" {
+				continue
+			}
+			var obs sdk.PurgeObservation
+			obs, err = store.RecoverOwnedPurge(ctx, source.Key, source.Identity, journal)
+			if err != nil {
+				return err
+			}
+			if !obs.ExpectedAbsent || !obs.CompletionRecorded {
+				return chunkfs.ErrPending
+			}
+		} else {
+			if err = checkPurgeJournal(ctx, p.Scope, journal, nil); err != nil {
+				return err
+			}
+			if err = validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256); err != nil {
+				return err
+			}
+			tx.Attempts[source.Key] = "intent"
+			if err = q.savePurgeTx(ctx, &tx); err != nil {
+				return err
+			}
+			if err = store.PurgeOwned(ctx, source.Key, source.Identity); err != nil {
+				return err
+			}
+			var obs sdk.PurgeObservation
+			obs, err = store.InspectOwnedPurge(ctx, source.Key, source.Identity, journal)
+			if err != nil {
+				return err
+			}
+			if !obs.ExpectedAbsent || !obs.CompletionRecorded || obs.PendingRecorded {
+				return chunkfs.ErrPending
+			}
+		}
+		tx.Attempts[source.Key] = "confirmed"
+		if err = q.savePurgeTx(ctx, &tx); err != nil {
+			return err
+		}
+	}
+	complete := len(tx.Attempts) == p.SourceObjects
+	for _, state := range tx.Attempts {
+		if state != "confirmed" {
+			complete = false
+		}
+	}
+	if complete {
+		if err = validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256); err != nil {
+			return err
+		}
+		return finishPurgeTx(ctx, n, q, &tx, proof, store)
+	}
+	tx.Phase = "recovered"
+	return q.savePurgeTx(ctx, &tx)
+}
+
+func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, output, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy) error {
+	if action == "plan-completion-purge" && (containedPath(output, state) || containedPath(output, queue) || containedPath(output, mount) || containedPath(output, journal)) {
+		return errNSInvalid
+	}
+	var approved completionPurgePlan
+	var err error
+	if action != "plan-completion-purge" {
+		approved, err = readApprovedPurgePlan(planFile, sha)
+		if err != nil {
+			return err
+		}
+		if approved.State != state || approved.Queue != queue {
+			return errNSInvalid
+		}
+	}
+	n, err := openNamespaceForReview(state, store, block, budget, total, max, true, network)
+	if err != nil {
+		return err
+	}
+	defer n.close()
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		return err
+	}
+	if err = q.prepare(ctx, n, mount); err != nil {
+		return err
+	}
+	proof, err := chunkfs.NewNetworkStore(store, n.networkBudget, block)
+	if err != nil {
+		return err
+	}
+	if action == "plan-completion-purge" {
+		p, err := planCompletionPurge(ctx, n, q, proof, journal)
+		if err != nil {
+			return err
+		}
+		sha, err := writePurgePlan(output, p)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("CHUNKFS_PURGE_PLAN_READONLY_PASS source_objects=%d source_bytes=%d final_bytes=%d plan_sha256=%s mutation_authorized=false\n", p.SourceObjects, p.SourceBytes, p.FinalBytes, sha)
+		return nil
+	}
+	if err = executeCompletionPurge(ctx, n, q, approved, sha, journal, proof, action == "resume-completion-purge", action == "recover-completion-purge"); err != nil {
+		return err
+	}
+	tx, err := q.readPurgeTx(sha)
+	if err != nil {
+		return err
+	}
+	confirmed := 0
+	for _, state := range tx.Attempts {
+		if state == "confirmed" {
+			confirmed++
+		}
+	}
+	delta := int64(0)
+	if tx.QuotaObserved {
+		delta = tx.QuotaAfter.AvailableBytes - tx.QuotaBefore.AvailableBytes
+	}
+	fmt.Printf("CHUNKFS_PURGE_LOCAL_COMMIT phase=%s source_objects=%d confirmed_objects=%d complete=%t quota_observed=%t observed_available_delta=%d\n", tx.Phase, approved.SourceObjects, confirmed, tx.Phase == "complete", tx.QuotaObserved, delta)
+	return nil
+}

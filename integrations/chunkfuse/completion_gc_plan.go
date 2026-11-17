@@ -103,13 +103,17 @@ func reviewSourceKey(key, volumeID string) bool {
 // Holds namespace admission, but never queue flock over a network request.
 // proofStore must bypass the read cache and retain network/transfer budgets.
 func planCompletionGC(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal func(context.Context) error) (completionGCPlan, error) {
+	return planCompletionGCWithFence(ctx, n, q, hash, proofStore, checkJournal, q.gcFence)
+}
+
+func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
 	var out completionGCPlan
 	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil {
 		return out, errNSInvalid
 	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
-	if err := q.gcFence(ctx); err != nil {
+	if err := checkFence(ctx); err != nil {
 		return out, err
 	}
 	if err := n.completionGuard(); err != nil {

@@ -1,12 +1,15 @@
 package chunkfs
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 )
 
@@ -21,6 +24,59 @@ type ReferenceReview struct {
 }
 
 const MaxCleanupReviewReferences = 4096
+
+// PersistedManifestSHA256 rereads bounded metadata without reconciliation or
+// recreation. Irreversible cleanup can detect an on-disk edit after Open,
+// rather than trusting only its in-memory manifest under cooperative locks.
+func (v *Volume) PersistedManifestSHA256() (string, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return "", io.ErrClosedPipe
+	}
+	if v.poisoned {
+		return "", ErrPending
+	}
+	file := filepath.Join(v.dir, "manifest.json")
+	st, err := os.Lstat(file)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 4<<20 {
+		return "", ErrBudget
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		return "", ErrInvalid
+	}
+	b, err := io.ReadAll(io.LimitReader(f, (4<<20)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > 4<<20 {
+		return "", ErrBudget
+	}
+	var m manifest
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if d.Decode(&m) != nil || m.VolumeID != v.m.VolumeID {
+		return "", ErrInvalid
+	}
+	var extra any
+	if !errors.Is(d.Decode(&extra), io.EOF) {
+		return "", ErrInvalid
+	}
+	h := sha256.New()
+	if err = json.NewEncoder(h).Encode(m); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
 
 // InspectReferences does not reconcile, flush, prune or change the manifest.
 // Include retired and pending dependencies even for non-selected volumes.

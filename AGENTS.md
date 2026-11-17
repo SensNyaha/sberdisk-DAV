@@ -21,6 +21,15 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- Whole-list unmounted completed-torrent purge actions now bind exact owned
+  source-GC IDs, fresh independent final/dependency review, private plan SHA,
+  durable queue/SDK intents and GET-only recovery. PurgeProtocol=1 fences old
+  strict owners/producers; no uncertain POST replay. Full root/chunkfuse/rclone
+  race/vet passed; actual production planner PASS 34.09s with four owned
+  trash sources/three verified finals, ledger 3,982,189/5,000,000. No real
+  permanent POST/quota reclamation; separate irreversible consent still needed.
+  Automatic cleanup and purge process-crash/kernel acceptance remain open.
+  See docs/TORRENT_COMPLETION_PURGE_ACTIONS.md.
 - SDK selective purge now retains exclusive attempted/completed receipts,
   supports writer-free GET inspection/recovery and completed idempotence;
   stale-owner/lost-response/no-replay/foreign-marker regressions pass.

@@ -31,6 +31,7 @@ type liveConfig struct {
 	ReadOnly           bool
 	ApproveDeletes     bool
 	ApproveChunkDelete bool
+	ApprovePurge       bool
 	MaxFinalBytes      int64
 	BlockBytes         int64
 	MaxTransferBytes   int64
@@ -76,8 +77,24 @@ func (c liveConfig) uploads() bool {
 func (c liveConfig) deletes() bool {
 	return c.Action == "cleanup" || c.Action == "canary-cleanup" || c.Action == "execute-completion-gc" || c.Action == "resume-completion-gc"
 }
-func (c liveConfig) needsWriter() bool { return !c.ReadOnly && (c.uploads() || c.deletes()) }
+func (c liveConfig) purges() bool {
+	return c.Action == "execute-completion-purge" || c.Action == "resume-completion-purge"
+}
+func (c liveConfig) needsWriter() bool {
+	return !c.ReadOnly && (c.uploads() || c.deletes() || c.purges())
+}
 func validateLiveConfig(c liveConfig) error {
+	if c.Action == "plan-completion-purge" || c.Action == "recover-completion-purge" {
+		if c.ReadOnly || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete || c.ApprovePurge {
+			return errors.New("GET-only purge roles forbid all mutation approvals")
+		}
+	}
+	if c.purges() && (!c.ApprovePurge || !c.ApproveDeletes || c.ApproveWrites || c.ApproveChunkDelete || c.ReadOnly) {
+		return errors.New("permanent purge requires separate purge/live-cleanup consent and forbids upload/chunk-delete options")
+	}
+	if c.ApprovePurge && !c.purges() {
+		return errors.New("purge consent cannot authorize another action")
+	}
 	if c.Action == "plan-completion-gc" && (c.ReadOnly || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {
 		return errors.New("GC review forbids mutation approvals and mount-only options")
 	}
@@ -100,6 +117,7 @@ func validateLiveConfig(c liveConfig) error {
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&
 		c.Action != "plan-completion-gc" &&
 		c.Action != "execute-completion-gc" && c.Action != "resume-completion-gc" && c.Action != "recover-completion-gc" &&
+		c.Action != "plan-completion-purge" && c.Action != "execute-completion-purge" && c.Action != "recover-completion-purge" && c.Action != "resume-completion-purge" &&
 		c.Action != "canary-write" && c.Action != "canary-check" && c.Action != "canary-cleanup" &&
 		c.Action != "canary-recover-final" && c.Action != "canary-recover-cleanup" &&
 		c.Action != "canary-recover-block" && c.Action != "canary-resume" {

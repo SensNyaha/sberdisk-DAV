@@ -42,6 +42,7 @@ type v96Cloud struct {
 	next     int64
 	uploads  int
 	deletes  int
+	purges   int
 	trash    map[int64]sdk.Entry
 }
 
@@ -64,6 +65,35 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer m.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {
+	case r.Method == "GET" && r.URL.Path == "/quote":
+		used := int64(0)
+		for _, data := range m.files {
+			used += int64(len(data))
+		}
+		for _, e := range m.trash {
+			used += e.Bytes
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"all": map[string]int64{"bytes": 1 << 30}, "used": map[string]int64{"bytes": used}})
+	case r.Method == "POST" && r.URL.Path == "/trash/files/delete":
+		var b struct {
+			IDs []string `json:"fileIds"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&b) != nil || len(b.IDs) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		id, err := strconv.ParseInt(b.IDs[0], 10, 64)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if _, ok := m.trash[id]; !ok {
+			w.WriteHeader(404)
+			return
+		}
+		delete(m.trash, id)
+		m.purges++
+		_, _ = w.Write([]byte(`{}`))
 	case r.Method == "GET" && r.URL.Path == "/files":
 		if r.URL.Query().Get("filesGroups[]") == "Trash" {
 			data := []sdk.Entry{}

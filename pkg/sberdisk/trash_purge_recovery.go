@@ -22,6 +22,7 @@ type PurgeObservation struct {
 	AttemptRecorded, CompletionRecorded, PendingRecorded bool
 	ExpectedStillActive, ExpectedInTrash, ExpectedAbsent bool
 	PathReused                                           bool
+	PendingPathDigest                                    string // only a validated exact purge marker; no raw pathname
 }
 
 type ownedPurgeRecord struct {
@@ -145,6 +146,7 @@ func (j *sandboxUploadJournal) inspectPurgeEvidence(full string, id, size int64)
 			return out, ErrSandboxUploadOutcomeUncertain
 		}
 		out.PendingRecorded = true
+		out.PendingPathDigest = j.digest(intent)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return out, err
 	}
@@ -238,5 +240,6 @@ func (c *Client) RecoverOwnedTrashPurge(ctx context.Context, root, dir, full str
 		}
 	}
 	out.AttemptRecorded, out.CompletionRecorded, out.PendingRecorded = true, true, false
+	out.PendingPathDigest = ""
 	return out, nil
 }

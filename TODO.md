@@ -46,8 +46,13 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: whole-list owned purge plan/executor с fresh
-final/dependency review, затем отдельно согласуемый irreversible live scope.
+Следующая работа **P0-03**: отдельно согласуемый irreversible live scope для
+[готовых whole-list purge actions](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md).
+План/executor/recovery/resume с fresh final/dependency review реализованы;
+offline SDK HTTPS/race и full root/chunkfuse/rclone race/vet прошли. Actual
+GET-only CLI planner PASS 34,09 с: четыре owned trash ID, три verified finals,
+ledger 3 982 189/5 000 000. Permanent POST/quota и purge crash/kernel acceptance
+ещё не проверены; automatic cleanup admission/events остаются.
 [SDK purge recovery](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md) уже реализован и
 проверен offline, новый inspector дал GET-only observation четырёх real trash
 IDs без изменения original evidence. Automatic cleanup admission/events
@@ -90,7 +95,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | GC SIGKILL/recovery; durable purge SDK no replay | approved GC/cold; owned-trash SDK GET observation | whole-list purge CLI/consent/quota; automatic events | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | GC SIGKILL; whole-list purge SDK fault/recovery/no replay | approved GC/cold; actual purge planner | scoped purge/quota; purge crash/kernel; automatic events | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -336,3 +341,15 @@ scope требует явного решения пользователя; backl
   Следующий P0-03 блок: whole-list purge plan/executor с fresh final/dependency
   review и отдельным irreversible scope; automatic GC/layout/event delivery
   остаются. Весь P0-03 и production не закрыты.
+- 17.11.2026: whole-list unmounted purge plan/execute/recover/resume реализованы
+  с exact owned IDs, fresh final/dependency/persisted metadata review,
+  private plan SHA, durable queue/SDK evidence и PurgeProtocol=1 fence.
+  Full root/chunkfuse/rclone race/vet PASS; chunkfuse 237,263 с / 154 named
+  pass / 23 skips. Focused HTTPS fault-state suite 30,753 с; дополнительный
+  unsent-intent regression race 4,728 с и vet PASS без изменения production
+  sources. Actual GET-only production planner exit0 / 34,09 с, четыре trash
+  sources / три verified finals, ledger 3 982 189/5 000 000 без reset. Exact
+  source set совпал с прежним soft-delete review. Runtime terminal/stopped,
+  OOM=false, JWT discarded. Permanent POST/quota отдельно не разрешены и
+  не проверены; purge process-crash/kernel и automatic cleanup открыты.
+  [Отчёт и команды](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md).

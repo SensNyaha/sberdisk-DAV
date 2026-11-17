@@ -162,16 +162,22 @@ func main() {
 	flag.StringVar(&sdkJournal, "sdk-journal-dir", "", "pre-existing private 0700 SDK upload-session quarantine directory")
 	flag.BoolVar(&approveLiveWrites, "approve-live-writes", false, "explicitly allow live test-sandbox uploads, separate from cleanup")
 	flag.BoolVar(&approveLiveCleanup, "approve-live-cleanup", false, "explicitly allow live test-sandbox chunk deletion, separate from writes")
+	var approveTrashPurge bool
+	flag.BoolVar(&approveTrashPurge, "approve-trash-purge", false, "explicit irreversible exact-owned-ID trash purge consent; separate from soft-delete")
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
 	var multi, readOnly bool
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan-completion-gc, execute-completion-gc, recover-completion-gc, resume-completion-gc")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/execute/recover/resume-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var gcPlanFile, gcPlanApproval string
 	flag.StringVar(&gcPlanFile, "gc-plan-file", "", "existing private completed-torrent GC plan")
 	flag.StringVar(&gcPlanApproval, "gc-plan-sha256", "", "exact reviewed plan SHA256; execution also requires explicit deletion approvals")
+	var purgePlanOutput, purgePlanFile, purgePlanApproval string
+	flag.StringVar(&purgePlanOutput, "purge-plan-output", "", "new private observation-only whole-list purge plan")
+	flag.StringVar(&purgePlanFile, "purge-plan-file", "", "existing exact reviewed private purge plan")
+	flag.StringVar(&purgePlanApproval, "purge-plan-sha256", "", "exact reviewed purge plan SHA256; never permission by itself")
 	var finalBatchFile string
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
 	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
@@ -193,6 +199,28 @@ func main() {
 	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
+	purgeAction := action == "plan-completion-purge" || action == "execute-completion-purge" || action == "resume-completion-purge" || action == "recover-completion-purge"
+	if purgeAction || purgePlanOutput != "" || purgePlanFile != "" || purgePlanApproval != "" || approveTrashPurge {
+		if !purgeAction || backend != "sberdisk" || offlineCloud != "" || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || readOnly || approveLiveWrites || approveDelete || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" || gcPlanOutput != "" || gcPlanFile != "" || gcPlanApproval != "" {
+			log.Fatal("purge requires original live multi namespace/queue/mountpoint; unrelated options forbidden")
+		}
+		if action == "plan-completion-purge" {
+			if !filepath.IsAbs(purgePlanOutput) || purgePlanFile != "" || purgePlanApproval != "" || approveTrashPurge || approveLiveCleanup {
+				log.Fatal("purge review requires a new private output and forbids mutation approvals")
+			}
+		} else {
+			if !filepath.IsAbs(purgePlanFile) || !validGCSHA(purgePlanApproval) || purgePlanOutput != "" {
+				log.Fatal("purge execution/recovery requires exact private plan/hash")
+			}
+			if action == "recover-completion-purge" {
+				if approveTrashPurge || approveLiveCleanup {
+					log.Fatal("GET-only purge recovery forbids mutation approvals")
+				}
+			} else if !approveTrashPurge || !approveLiveCleanup {
+				log.Fatal("irreversible purge requires separate -approve-trash-purge and -approve-live-cleanup")
+			}
+		}
+	}
 	gcExecution := action == "execute-completion-gc" || action == "resume-completion-gc" || action == "recover-completion-gc"
 	if gcExecution || gcPlanFile != "" || gcPlanApproval != "" {
 		if !gcExecution || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || !filepath.IsAbs(gcPlanFile) || !validGCSHA(gcPlanApproval) || gcPlanOutput != "" || readOnly || approveLiveWrites || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" {
@@ -224,7 +252,7 @@ func main() {
 			log.Fatal("GC plan output must be outside offline cloud data")
 		}
 	}
-	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution) {
+	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution && !purgeAction) {
 		log.Fatal("completion queue requires an explicit multi-file mount")
 	}
 	if completionTorrentFile != "" || completionInfoHash != "" && action != "plan-completion-gc" {
@@ -245,7 +273,7 @@ func main() {
 		}
 	}
 	batchCtx := context.Background()
-	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution {
+	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution || purgeAction {
 		var stopBatch context.CancelFunc
 		batchCtx, stopBatch = signal.NotifyContext(batchCtx, os.Interrupt, syscall.SIGTERM)
 		defer stopBatch()
@@ -271,6 +299,7 @@ func main() {
 			TokenFile: tokenFile, JournalDir: sdkJournal, Action: action,
 			ApproveWrites: approveLiveWrites, ReadOnly: readOnly, ApproveDeletes: approveLiveCleanup,
 			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes, BlockBytes: blockBytes, MaxTransferBytes: liveTransferBytes}
+		cfg.ApprovePurge = approveTrashPurge
 		if err := validateLiveConfig(cfg); err != nil {
 			log.Fatal(err)
 		}
@@ -292,6 +321,13 @@ func main() {
 			log.Fatal("durable transfer budget admission: ", err)
 		}
 		defer metered.Close()
+		if purgeAction {
+			if err := runPurgeAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, purgePlanOutput, purgePlanFile, purgePlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+				logProviderFailure(err)
+				log.Fatal("purge stopped; retain private plan/receipts/fence; never resend uncertain POST")
+			}
+			return
+		}
 		if gcExecution {
 			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
 				logProviderFailure(err)

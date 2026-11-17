@@ -1,0 +1,129 @@
+package chunkfs
+
+import (
+	"context"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+// OwnedPurgeStore is deliberately separate from path-only cleanup. Recovery
+// and inspection work without a writer; every operation retains admission.
+type OwnedPurgeStore interface {
+	InspectOwnedPurge(context.Context, string, ObjectIdentity, string) (sdk.PurgeObservation, error)
+	PurgeOwned(context.Context, string, ObjectIdentity) error
+	RecoverOwnedPurge(context.Context, string, ObjectIdentity, string) (sdk.PurgeObservation, error)
+	ReadQuota(context.Context) (QuotaSnapshot, error)
+}
+
+func (s *SberDiskAdapter) purgeTarget(key string, expected ObjectIdentity) (string, error) {
+	if s == nil || s.client == nil {
+		return "", ErrInvalid
+	}
+	if !validReviewedChunkKey(key) || expected.ID <= 0 || expected.Size <= 0 || expected.Size > s.maxChunk {
+		return "", ErrInvalid
+	}
+	return s.target(key)
+}
+func (s *SberDiskAdapter) InspectOwnedPurge(ctx context.Context, key string, expected ObjectIdentity, journal string) (sdk.PurgeObservation, error) {
+	full, err := s.purgeTarget(key, expected)
+	if err != nil {
+		return sdk.PurgeObservation{}, err
+	}
+	return s.client.InspectOwnedTrashPurge(ctx, s.sandbox, journal, full, expected.ID, expected.Size)
+}
+func (s *SberDiskAdapter) RecoverOwnedPurge(ctx context.Context, key string, expected ObjectIdentity, journal string) (sdk.PurgeObservation, error) {
+	full, err := s.purgeTarget(key, expected)
+	if err != nil {
+		return sdk.PurgeObservation{}, err
+	}
+	return s.client.RecoverOwnedTrashPurge(ctx, s.sandbox, journal, full, expected.ID, expected.Size)
+}
+func (s *SberDiskAdapter) PurgeOwned(ctx context.Context, key string, expected ObjectIdentity) error {
+	full, err := s.purgeTarget(key, expected)
+	if err != nil {
+		return err
+	}
+	if s.writer == nil {
+		return ErrInvalid
+	}
+	return s.writer.PurgeTrashedOwned(ctx, full, expected.ID, expected.Size, true)
+}
+
+func (b *TransferBudget) ownedPurge(ctx context.Context) (OwnedPurgeStore, error) {
+	s, ok := b.underlying.(OwnedPurgeStore)
+	if !ok {
+		return nil, ErrInvalid
+	}
+	if err := b.reserve(ctx, 0); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+func (b *TransferBudget) InspectOwnedPurge(ctx context.Context, key string, expected ObjectIdentity, journal string) (sdk.PurgeObservation, error) {
+	s, err := b.ownedPurge(ctx)
+	if err != nil {
+		return sdk.PurgeObservation{}, err
+	}
+	return s.InspectOwnedPurge(ctx, key, expected, journal)
+}
+func (b *TransferBudget) RecoverOwnedPurge(ctx context.Context, key string, expected ObjectIdentity, journal string) (sdk.PurgeObservation, error) {
+	s, err := b.ownedPurge(ctx)
+	if err != nil {
+		return sdk.PurgeObservation{}, err
+	}
+	return s.RecoverOwnedPurge(ctx, key, expected, journal)
+}
+func (b *TransferBudget) PurgeOwned(ctx context.Context, key string, expected ObjectIdentity) error {
+	s, err := b.ownedPurge(ctx)
+	if err != nil {
+		return err
+	}
+	return s.PurgeOwned(ctx, key, expected)
+}
+func (b *TransferBudget) ReadQuota(ctx context.Context) (QuotaSnapshot, error) {
+	s, err := b.ownedPurge(ctx)
+	if err != nil {
+		return QuotaSnapshot{}, err
+	}
+	return s.ReadQuota(ctx)
+}
+func (s *NetworkStore) ownedPurge(ctx context.Context) (OwnedPurgeStore, func(), error) {
+	underlying, ok := s.underlying.(OwnedPurgeStore)
+	if !ok {
+		return nil, nil, ErrInvalid
+	}
+	release, err := s.budget.acquire(ctx)
+	return underlying, release, err
+}
+func (s *NetworkStore) InspectOwnedPurge(ctx context.Context, key string, expected ObjectIdentity, journal string) (sdk.PurgeObservation, error) {
+	underlying, release, err := s.ownedPurge(ctx)
+	if err != nil {
+		return sdk.PurgeObservation{}, err
+	}
+	defer release()
+	return underlying.InspectOwnedPurge(ctx, key, expected, journal)
+}
+func (s *NetworkStore) RecoverOwnedPurge(ctx context.Context, key string, expected ObjectIdentity, journal string) (sdk.PurgeObservation, error) {
+	underlying, release, err := s.ownedPurge(ctx)
+	if err != nil {
+		return sdk.PurgeObservation{}, err
+	}
+	defer release()
+	return underlying.RecoverOwnedPurge(ctx, key, expected, journal)
+}
+func (s *NetworkStore) PurgeOwned(ctx context.Context, key string, expected ObjectIdentity) error {
+	underlying, release, err := s.ownedPurge(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return underlying.PurgeOwned(ctx, key, expected)
+}
+func (s *NetworkStore) ReadQuota(ctx context.Context) (QuotaSnapshot, error) {
+	underlying, release, err := s.ownedPurge(ctx)
+	if err != nil {
+		return QuotaSnapshot{}, err
+	}
+	defer release()
+	return underlying.ReadQuota(ctx)
+}
