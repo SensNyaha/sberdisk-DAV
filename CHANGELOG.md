@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-17 — durable single-ID owned purge SDK reconciliation
+
+- PurgeTrashedOwned now persists exclusive attempted and observed-absent
+  receipts around its one POST, rechecks active/trash identity and retires
+  only its own pending marker after durable completion. New client-only
+  InspectOwnedTrashPurge and RecoverOwnedTrashPurge use GET/local evidence;
+  recovery commits locally, never resends POST or clears foreign quarantine.
+- Fixed stale preflight across two owners after the winner retired its
+  pending marker: immutable attempt creation must be exclusive. Red 0.055s
+  → focused race PASS 1.207s; original missing-completion red 0.048s.
+  Full root race/vet PASS (SDK 8.880s, ChunkFS 25.950s), chunkfuse 190.076s /
+  144 pass / 23 skips, native rclone race/vet passed. Fault-state mocks are
+  not real process-crash/permanent-delete acceptance.
+- Real SDK inspector observation: four owned 64-KiB trash entries, 8 GETs,
+  verified TLS, readonly original evidence unchanged; no writer, payload
+  download, recovery commit or permanent POST. User pause interrupted tool
+  output; retained completed observation validated without claiming an
+  undelivered test exit/duration. Runtime terminal/stopped/OOM=false, JWT
+  discarded. Whole-list purge CLI/fresh final review/scoped irreversible
+  consent remain open. See docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md.
+
 ## 2026-11-17 — approved real source GC and independent final-only reads
 
 - Under explicit four-ID soft-delete consent, actual production CLI completed

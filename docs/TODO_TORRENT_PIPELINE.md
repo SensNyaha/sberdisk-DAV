@@ -173,7 +173,14 @@ Transmission, затем отдельная совместимость qBittorre
   Ledger 3 798 168/5 000 000 без reset. Квота не освобождена; purge не разрешён.
   Первый cold helper bootstrap hang сохранён: logger/time.Local stack;
   поздний helper с ранним логом не доказывает production bootstrap fix.
-- Действия: durable selective-purge reconciliation, automatic admission/events,
+- [SDK purge recovery](TORRENT_OWNED_PURGE_SDK_RECOVERY.md) добавил durable
+  exclusive attempted/completed receipts, GET-only inspection/recovery без
+  writer, foreign quarantine и completed-idempotence guards. Stale-owner
+  replay red/green и full root/chunkfuse/rclone race/vet прошли. Real inspector
+  дал 4 owned candidates / 8 GET / verified TLS на readonly source volume;
+  original test exit потерян при pause, observation file сохранён. Это не
+  permanent-delete или quota acceptance; whole-list CLI пока отсутствует.
+- Действия: whole-list purge preflight/executor, automatic admission/events,
   отдельное согласие на новый необратимый purge scope. Предшествующая
   [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
   PASS 131,69 с: stock single/multi, три finals/четыре sources, два private

@@ -1,5 +1,10 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: [owned purge SDK inspection/recovery](TORRENT_OWNED_PURGE_SDK_RECOVERY.md)
+добавлены без нового live mutation контракта. Новый GET-only inspector наблюдал
+те же четыре owned trash ID, original evidence readonly/unchanged. Реальный
+`/trash/files/delete` не вызывался; durable recovery проверен offline.
+
 17.11.2026: [approved exact-ID source GC](TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
 на новом single/multifile fixture подтвердил четыре soft-delete и GET-only
 наблюдение тех же original ID/имён/размеров в Trash с pre-delete owned receipts.

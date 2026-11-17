@@ -46,8 +46,12 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: durable owned selective purge/reconciliation и
-automatic cleanup admission/events. Согласованный [четырёх-source GC](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+Следующая работа **P0-03**: whole-list owned purge plan/executor с fresh
+final/dependency review, затем отдельно согласуемый irreversible live scope.
+[SDK purge recovery](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md) уже реализован и
+проверен offline, новый inspector дал GET-only observation четырёх real trash
+IDs без изменения original evidence. Automatic cleanup admission/events
+тоже остаются. Согласованный [четырёх-source GC](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
 прошёл на real single/multifile fixture: source refs=0, все три ordinary finals
 и exact owned-trash IDs проверены, cold RO kernel audit PASS 31,09 с.
 Квота не освободилась, permanent purge этим согласием не разрешён. Exact-ID
@@ -86,7 +90,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | reviewed exact-ID executor; GET recovery/SIGKILL/no replay | approved single/multi GC + owned trash + final-only cold | automatic admission/events; purge/quota; wider crashes | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | GC SIGKILL/recovery; durable purge SDK no replay | approved GC/cold; owned-trash SDK GET observation | whole-list purge CLI/consent/quota; automatic events | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -317,3 +321,18 @@ scope требует явного решения пользователя; backl
   OOM=false/JWT discarded. [Отчёт](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md).
   P0-01 и P0-03 IN_PROGRESS: automatic GC/layout, durable purge recovery/
   отдельное irreversible согласие, crash/bootstrap/large/endurance остаются.
+- 17.11.2026: single-ID purge SDK получил immutable attempted/absent receipts,
+  GET-only client inspection/recovery без writer и completed-idempotence.
+  Recovery меняет только local completion/свой pending marker. Stale-preflight
+  two-owner replay regression red 0,055 с → green focused 1,207 с; full root
+  race/vet PASS (SDK 8,880 с; chunkfs 25,950 с), chunkfuse 190,076 с / 144 pass /
+  23 gated skips, native rclone race/vet PASS. После user pause живой suite
+  наблюдался до terminal, не перезапускался; vet проверен отдельным exit0.
+  GET-only SDK observation: 4 owned trash IDs / 8 requests / verified TLS,
+  original source volume readonly и все evidence/ledger unchanged. Исходный
+  live test exit не доставлен, observation artifact сохранён; никакого
+  permanent POST/recovery commit/payload download. Runtime peak 18 022 400,
+  terminal stop/OOM=false/JWT discarded. [Отчёт](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md).
+  Следующий P0-03 блок: whole-list purge plan/executor с fresh final/dependency
+  review и отдельным irreversible scope; automatic GC/layout/event delivery
+  остаются. Весь P0-03 и production не закрыты.

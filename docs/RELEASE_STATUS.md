@@ -1,5 +1,13 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [owned purge SDK recovery](TORRENT_OWNED_PURGE_SDK_RECOVERY.md)
+is implemented/offline-tested with exclusive attempted/completed records,
+writer-free GET reconciliation and no replay across stale preflight. Root,
+full chunkfuse race (190.076s, 144 pass/23 skips), native rclone race and vet
+passed. Four real owned trash IDs were observed using 8 GETs on readonly
+evidence; interrupted live command exit was not delivered. No real permanent
+POST or quota reclamation; whole-list purge CLI and scoped consent remain.
+
 2026-11-17 subsequent [user-approved real GC](TORRENT_COMPLETION_REAL_REVIEWED_GC.md):
 four exact sources soft-deleted; two complete transactions, refreshed second
 plan preserved approved identities. Writer-free owned-trash/final-ID/SHA and

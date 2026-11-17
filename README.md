@@ -63,6 +63,11 @@ delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGK
 [Подготовка](docs/TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md) ·
 [GC и ограничения](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md).
 
+SDK адресного purge теперь сохраняет durable attempt/completion и согласует
+потерянный ответ только GET-проверками, без повторения POST. Offline tests и
+реальная GET-only инспекция четырёх owned trash IDs выполнены; permanent
+удаление ещё не запускалось. [SDK recovery и ограничения](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md).
+
 Контрольная точка: **17.11.2026, после reviewed source GC**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

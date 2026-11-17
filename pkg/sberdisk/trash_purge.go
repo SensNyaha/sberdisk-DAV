@@ -39,14 +39,6 @@ func (c *Client) FindTrashedObjectByID(ctx context.Context, id int64) (Entry, er
 	return Entry{}, errors.New("trash pagination safety limit exceeded")
 }
 
-// PurgeTrashedOwned is a narrowly scoped irreversible operation for an
-// already soft-deleted, independently accounted test chunk. The caller
-// supplies its exact original sandbox pathname, exact trash ID and size,
-// and explicitly permits the action. No account-wide trash operation
-// or retry of an ambiguous POST is possible through this method.
-//
-// The SDK journal records a distinct irrevocable delete intent BEFORE
-// sending a request. On a lost response it remains quarantined.
 // HasOwnedTrashReceipt verifies the immutable original cloud ID that was
 // recorded BEFORE the first soft-delete POST. It does not contact the API.
 func (w *SandboxWriter) HasOwnedTrashReceipt(original string, id, size int64) bool {
@@ -56,12 +48,22 @@ func (w *SandboxWriter) HasOwnedTrashReceipt(original string, id, size int64) bo
 	rec, err := w.journal.readSoftDelete(original)
 	return err == nil && rec.FileID == id && rec.FileBytes == size
 }
+
+// PurgeTrashedOwned irreversibly deletes one exact, previously owned trash
+// ID. It requires explicit consent and cooperating exclusive ownership.
+// A durable pending marker and never-reused attempt receipt precede the
+// one POST. Uncertain attempts require separate GET-only recovery; only
+// completed receipts can be reverified idempotently. No account-wide trash
+// operation, automatic POST retry, or quota-reclamation inference is made.
 func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, id, size int64, allow bool) error {
-	if w == nil || w.journal == nil || !allow || id <= 0 || size <= 0 ||
+	if w == nil || w.c == nil || ctx == nil || w.journal == nil || !allow || id <= 0 || size <= 0 ||
 		!w.scope(original) || original == w.root || path.Base(original) == "" {
 		return ErrWriteContractUnverified
 	}
 	if err := w.ensureEndpoint(w.c.endpoint); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	// Never infer the owner from a flattened TrashPage basename. The
@@ -71,16 +73,40 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	if err != nil || owned.FileID != id || owned.FileBytes != size {
 		return ErrWriteContractUnverified
 	}
-	entry, err := w.c.FindTrashedObjectByID(ctx, id)
+	evidence, err := w.journal.inspectPurgeEvidence(original, id, size)
 	if err != nil {
 		return err
 	}
-	if entry.IsFolder || entry.Name != path.Base(original) || entry.Bytes != size {
-		return errors.New("trash object does not match the owned exact name and size")
+	if evidence.CompletionRecorded {
+		_, err = w.c.RecoverOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
+		return err
+	}
+	if evidence.AttemptRecorded || evidence.PendingRecorded {
+		return ErrSandboxUploadOutcomeUncertain
+	}
+	if err = w.CheckCleanupReady(ctx); err != nil {
+		return err
+	}
+	release, err := w.claimUpload(original)
+	if err != nil {
+		return err
+	}
+	defer release()
+	observed, err := w.c.InspectOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
+	if err != nil {
+		return err
+	}
+	if !observed.ExpectedInTrash || observed.ExpectedStillActive {
+		return ErrSandboxObjectChanged
 	}
 	// Distinct from an upload marker on the same original pathname.
-	intent := "trash-permanent-v1:" + original + ":" + strconv.FormatInt(id, 10)
+	intent := ownedPurgeIntent(original, id)
 	if err := w.journal.acquire(intent, size); err != nil {
+		return err
+	}
+	// Never reuse an attempt receipt: another owner may have completed and
+	// retired its pending marker after our preflight. Existing means no POST.
+	if err = w.journal.writePurgeRecord(original, id, size, "attempted", false); err != nil {
 		return err
 	}
 	// Marker stays until the exact ID has disappeared independently.
@@ -93,7 +119,7 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	}
 	res, err := w.send(ctx, w.c.endpoint, "/trash/files/delete", "application/json", strings.NewReader(string(body)))
 	if err != nil {
-		return ErrSandboxUploadOutcomeUncertain
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge", err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusNoContent {
@@ -102,7 +128,9 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	}
 	// Do not trust HTTP 200 alone. Keep the quarantine until read-only
 	// absence is observed; never resend the POST.
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+	if _, err = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10)); err != nil {
+		return ErrSandboxUploadOutcomeUncertain
+	}
 	var missing bool
 	for attempt := 0; attempt < 12; attempt++ {
 		_, err = w.c.FindTrashedObjectByID(ctx, id)
@@ -122,5 +150,6 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	if !missing {
 		return fmt.Errorf("%w: deleted trash object still visible", ErrSandboxUploadOutcomeUncertain)
 	}
-	return w.journal.release(intent)
+	_, err = w.c.RecoverOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
+	return err
 }

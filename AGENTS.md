@@ -21,6 +21,13 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- SDK selective purge now retains exclusive attempted/completed receipts,
+  supports writer-free GET inspection/recovery and completed idempotence;
+  stale-owner/lost-response/no-replay/foreign-marker regressions pass.
+  Full root/chunkfuse/rclone race/vet passed; new inspector observed 4 real
+  owned trash IDs using 8 GETs on readonly evidence. No real permanent POST,
+  quota reclamation or whole-list purge CLI acceptance; separate scope and
+  final/dependency review still required. See docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md.
 - User-approved real unmounted GC retired exactly four 64-KiB sources from
   stock single/multifile jobs. Both txs complete; second plan freshly reviewed
   with unchanged approved identities. Writer-free exact owned-trash/final-ID/
