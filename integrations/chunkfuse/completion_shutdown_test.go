@@ -44,6 +44,9 @@ type completionHTTPGate struct {
 	verified           atomic.Bool
 	mu                 sync.Mutex
 	connections        []*completionHTTPGateConn
+	onlyFirst          bool
+	selected           atomic.Pointer[completionHTTPGateConn]
+	resume             <-chan struct{}
 }
 type completionHTTPGateConn struct {
 	*tls.Conn
@@ -54,9 +57,19 @@ type completionHTTPGateConn struct {
 
 func (c *completionHTTPGateConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	if n > 0 && c.gate.armed != nil && c.gate.armed() {
+	hold := n > 0 && c.gate.armed != nil && c.gate.armed()
+	if hold && c.gate.onlyFirst {
+		c.gate.selected.CompareAndSwap(nil, c)
+		hold = c.gate.selected.Load() == c
+	}
+	if hold {
 		c.gate.heldOnce.Do(func() { close(c.gate.held) })
-		<-c.closed
+		select {
+		case <-c.gate.resume:
+			c.gate.exitOnce.Do(func() { close(c.gate.exited) })
+			return n, err
+		case <-c.closed:
+		}
 		c.gate.exitOnce.Do(func() { close(c.gate.exited) })
 		return 0, net.ErrClosed
 	}

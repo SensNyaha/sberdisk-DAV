@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -331,7 +332,26 @@ func TestCompletionQueueRejectsCorruptionRebindingAndOverflow(t *testing.T) {
 	}
 }
 
-func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
+type completionPhaseStore struct {
+	*batchProbeStore
+	sourceEntered chan struct{}
+	sourceRelease <-chan struct{}
+	firstSource   atomic.Bool
+}
+
+func (s *completionPhaseStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if s.firstSource.CompareAndSwap(false, true) {
+		close(s.sourceEntered)
+		select {
+		case <-s.sourceRelease:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestCompletionVerificationSealAndUnrelatedWriterProgress(t *testing.T) {
 	n, q, m, _ := completionFixture(t, false)
 	v, id, err := n.completionVolume(m.Files[0].File)
 	if err != nil {
@@ -346,16 +366,9 @@ func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer n.close()
-	release := make(chan struct{})
-	defer func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-	}()
-	store := &batchProbeStore{OfflineStore: chunkfs.OfflineStore{Root: cloud}, entered: make(chan struct{}, 1), release: release}
+	release, sourceRelease := make(chan struct{}), make(chan struct{})
+	var releaseOnce, sourceOnce sync.Once
+	store := &completionPhaseStore{batchProbeStore: &batchProbeStore{OfflineStore: chunkfs.OfflineStore{Root: cloud}, entered: make(chan struct{}, 1), release: release}, sourceEntered: make(chan struct{}), sourceRelease: sourceRelease}
 	n.volume(id).Close()
 	v, err = chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), Store: store, BlockBytes: 4096, MaxStageBytes: 8192})
 	if err != nil {
@@ -365,10 +378,69 @@ func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
 	if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	completed := make(chan error, 1)
-	go func() { completed <- q.process(ctx, n, m.InfoHash) }()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	completed, written, renamed, progress := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var completeErr, writeErr, renameErr, progressErr error
+	started := false
+	defer func() {
+		sourceOnce.Do(func() { close(sourceRelease) })
+		releaseOnce.Do(func() { close(release) })
+		cancel()
+		channels := []chan struct{}{completed}
+		if started {
+			channels = append(channels, written, renamed, progress)
+		}
+		for _, done := range channels {
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Error("owned test operation exit unconfirmed")
+				return
+			}
+		}
+		n.close()
+	}()
+	go func() { completeErr = q.process(ctx, n, m.InfoHash); close(completed) }()
+	select {
+	case <-store.sourceEntered:
+	case <-ctx.Done():
+		t.Fatal("source verification not reached")
+	}
+	otherData := bytes.Repeat([]byte{53}, 25017)
+	started = true
+	go func() { _, writeErr = n.WriteAt(ctx, id, []byte{9}, 0); close(written) }()
+	go func() { renameErr = n.rename(nsRoot, "one.bin", nsRoot, "moved.bin", false); close(renamed) }()
+	go func() {
+		defer close(progress)
+		item, e := n.create(nsRoot, "other.bin", "file")
+		if e != nil {
+			progressErr = e
+			return
+		}
+		if nr, e := n.WriteAt(ctx, item.ID, otherData, 0); e != nil || nr != len(otherData) {
+			progressErr = errors.New("unrelated write failed")
+			return
+		}
+		if e := n.Sync(ctx, item.ID); e != nil {
+			progressErr = e
+			return
+		}
+		got := make([]byte, len(otherData))
+		nr, e := n.volume(item.ID).ReadAt(ctx, got, 0)
+		if e != nil || nr != len(got) || !bytes.Equal(got, otherData) {
+			progressErr = errors.New("unrelated fsync/readback differs")
+		}
+	}()
+	select {
+	case <-written:
+		t.Fatal("writer bypassed source verification")
+	case <-renamed:
+		t.Fatal("rename bypassed source verification")
+	case <-progress:
+		t.Fatal("unrelated mutation bypassed source verification")
+	case <-time.After(30 * time.Millisecond):
+	}
+	sourceOnce.Do(func() { close(sourceRelease) })
 	select {
 	case <-store.entered:
 	case <-ctx.Done():
@@ -378,25 +450,37 @@ func TestCompletionSerializesSealWithOpenWriterAndRename(t *testing.T) {
 	if err != nil || j.State != "verified" || len(j.Entries) != 1 {
 		t.Fatal("seal not durable before final dispatch")
 	}
-	written, renamed := make(chan error, 1), make(chan error, 1)
-	go func() { _, err := n.WriteAt(ctx, id, []byte{9}, 0); written <- err }()
-	go func() { renamed <- n.rename(nsRoot, "one.bin", nsRoot, "moved.bin", false) }()
 	select {
-	case <-written:
-		t.Fatal("write bypassed active finalization")
-	case <-renamed:
-		t.Fatal("rename bypassed active finalization")
-	case <-time.After(30 * time.Millisecond):
+	case <-progress:
+		if progressErr != nil {
+			t.Fatal(progressErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("unrelated writer/fsync/read starved behind sealed final publication")
 	}
-	close(release)
-	if err = <-completed; err != nil {
-		t.Fatal(err)
+	for _, done := range []chan struct{}{written, renamed} {
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("sealed mutation did not return promptly")
+		}
 	}
-	if err = <-written; !errors.Is(err, errNSSealed) {
-		t.Fatal("pending writer changed sealed data", err)
+	if !errors.Is(writeErr, errNSSealed) || !errors.Is(renameErr, errNSSealed) {
+		t.Fatal("sealed data mutation admitted", writeErr, renameErr)
 	}
-	if err = <-renamed; !errors.Is(err, errNSSealed) {
-		t.Fatal("pending rename changed sealed path", err)
+	select {
+	case <-completed:
+		t.Fatal("final completed before guarded release")
+	default:
+	}
+	releaseOnce.Do(func() { close(release) })
+	select {
+	case <-completed:
+		if completeErr != nil {
+			t.Fatal(completeErr)
+		}
+	case <-ctx.Done():
+		t.Fatal("final did not finish after release")
 	}
 }
 

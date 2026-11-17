@@ -26,8 +26,17 @@ now enforces original queue identity/seals and refuses omission/replacement.
 Full kernel race/vet PASS 136.787s; real independent-copy RO/RW remount,
 missing-ID and old/new actual CLI controls passed (canary 30.61s). Kernel
 RO can restore seals without a worker; original evidence remains unchanged.
-Mutation fairness remains a P0-02 gap. Do not strip guards, reset identity
-or discard history to regain capacity; full v1 remains unaccepted.
+The new [bounded progress acceptance](TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md)
+passed real stock client B download/fsync/independent cloud read while A's
+final HTTP response was held, then both automatic finals and cold remount
+(446.24s). Source seals remain durable; final publication no longer holds
+global mutation admission or blocks the stage scan. A sealed-FD fsync can
+still delay another writer; general fairness/endurance remains open.
+Current full chunkfuse race/vet PASS 120.326s; the exact automatic stock CLI
+test now runs without a silent missing-CLI skip. Prior history/binding suite
+claims are clarified in the report. Explicit offline v116 crash/resume PASS
+29.219s package duration. Do not strip guards, reset identity or discard
+history to regain capacity; full v1 remains unaccepted.
 See [new acceptance](TORRENT_COMPLETION_ACCEPTANCE.md). v125 also proves
 healthy native FUSE Update. Superseded negative statements in this dated
 history are not current blockers; neither release gate A nor B is complete.

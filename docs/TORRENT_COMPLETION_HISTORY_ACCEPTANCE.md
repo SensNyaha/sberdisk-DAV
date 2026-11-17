@@ -3,6 +3,12 @@
 Date: 2026-11-16. [P0-02](TODO_TORRENT_PIPELINE.md#p0-02), resource work
 shared with P0-05. Experimental; no production or full v1 acceptance.
 
+2026-11-17 coverage clarification: this checkpoint's full-suite invocation
+omitted `SBERDISK_COMPLETION_CLI`, so the exact automatic completion
+stock-client test skipped. Basic Transmission kernel tests did run. The
+current test wiring and named passing regressions are documented in
+[the progress acceptance](TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md).
+
 Subsequent [namespace identity enforcement](TORRENT_COMPLETION_BINDING_ACCEPTANCE.md)
 closes the queue-omission gap recorded below. The history experiment and
 its stated limits remain evidence of their original checkpoint.

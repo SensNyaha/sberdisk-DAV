@@ -83,7 +83,14 @@ Transmission, затем отдельная совместимость qBittorre
 - Выполнено в текущем проходе: описанный producer/verification/seal/bounded
   worker путь; 64 active jobs/128 файлов, ≤2 finals; unknown final applied/absent
   mock и explicit GET-only recovery без нового POST. Оставшиеся действия:
-  mutation fairness и полный учёт ресурсов. Обязательная original queue
+  sealed-FD fsync и полный учёт ресурсов. Глобальный mutation lock теперь
+  освобождается после durable seals до remote final; stage scan не ждёт
+  Volume lock проверенного clean sealed файла. Реальный второй stock клиент
+  прошёл download/fsync/independent cloud read при удержанном ответе первого
+  финала; оба automatic finals/cold remount PASS 446,24 с, sources retained:
+  [отчёт и пределы](TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md).
+  Синхронизация самого sealed FD пока может удерживать global admission;
+  это следующий отдельный regression/fix. Обязательная original queue
   identity и compact seals теперь сохраняются в namespace format v2;
   omission/identity replacement/lost seal proof отклоняются до mount.
   [Kernel/offline/live old-new CLI proof](TORRENT_COMPLETION_BINDING_ACCEPTANCE.md).

@@ -24,6 +24,13 @@ func (n *namespace) stagePressure() ([]volumePressure, int64) {
 	all := make([]volumePressure, 0, len(n.volumes))
 	var used int64
 	for id, v := range n.volumes {
+		// A durable seal is admitted only after fsync and zero dirty/pending
+		// source state. Namespace mutation paths cannot dirty it afterward.
+		// Finalize holds that Volume's mutex over HTTP, so do not take it
+		// merely to rediscover a known zero while another file is writing.
+		if n.sealed[id] {
+			continue
+		}
 		b := v.StageBytes()
 		used += b
 		if b > 0 {

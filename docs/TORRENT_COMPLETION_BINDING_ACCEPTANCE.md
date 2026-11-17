@@ -3,6 +3,12 @@
 Date: 2026-11-16. [P0-02](TODO_TORRENT_PIPELINE.md#p0-02).
 Experimental; full Torrent Storage v1 and production remain unaccepted.
 
+2026-11-17 coverage clarification: this checkpoint's full suite omitted
+`SBERDISK_COMPLETION_CLI`; the exact automatic completion stock-client test
+skipped, while basic Transmission kernel tests ran. Subsequent test wiring,
+named actual passes and a new bounded live progress test are recorded in
+[the progress acceptance](TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md).
+
 ## Closed bypass
 
 Before this change, queue-enabled mounts restored seals, but omitting

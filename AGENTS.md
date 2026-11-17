@@ -142,6 +142,15 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   with writer-free SDK; original volume unchanged. See
   docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md. No full production claim.
 
+- Final publication now releases namespace mutation admission after durable
+  seals; stage accounting skips only validated clean sealed sources. Real
+  two-stock-client test passed B download/fsync/cloud read while A's actual
+  final response was held, then both automatic finals/cold bytes/EROFS.
+  See docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md. Sealed-FD fsync still
+  needs admission-lock work; this is not general fairness/endurance acceptance.
+  Offline completion CLI tests now build current CLI instead of silently
+  skipping when its path is absent; prior history/binding coverage clarified.
+
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,
   expired/revoked SSO and non-Windows browser acceptance.

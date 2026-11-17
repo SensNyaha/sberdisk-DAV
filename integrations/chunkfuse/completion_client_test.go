@@ -51,10 +51,7 @@ func runCompletionClient(t *testing.T, live bool) {
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")
 	}
-	cli := os.Getenv("SBERDISK_COMPLETION_CLI")
-	if cli == "" {
-		t.Skip("explicit current production completion CLI required")
-	}
+	cli := currentCompletionCLI(t, live)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	base := t.TempDir()
@@ -322,15 +319,12 @@ func runCompletionClient(t *testing.T, live bool) {
 			t.Fatal("existing FD still permits write")
 		}
 		fd.Close()
-		before, err := os.ReadFile(filepath.Join(queue, meta.InfoHash+".job"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		before := completionProofBytes(t, q, meta.InfoHash)
 		duplicate := exec.CommandContext(ctx, cli, "-action", "enqueue-completion", "-completion-queue", queue, "-completion-infohash", meta.InfoHash)
 		if duplicate.Run() != nil {
 			t.Fatal("duplicate event failed")
 		}
-		after, _ := os.ReadFile(filepath.Join(queue, meta.InfoHash+".job"))
+		after := completionProofBytes(t, q, meta.InfoHash)
 		if !bytes.Equal(before, after) {
 			t.Fatal("duplicate reset completed job")
 		}
@@ -395,4 +389,45 @@ func runCompletionClient(t *testing.T, live bool) {
 		t.Fatal("SDK pending operations remain")
 	}
 	t.Log("COMPLETION_SINGLE_MULTI_STOCK_TRANSMISSION_AUTOMATIC_SDK_FUSE_FINAL_COLD_PASS_SOURCES_RETAINED")
+}
+
+func completionProofBytes(t *testing.T, q *completionQueue, hash string) []byte {
+	t.Helper()
+	var proof []byte
+	err := q.locked(context.Background(), func() error {
+		if _, err := q.readJob(hash); err != nil {
+			return err
+		}
+		var err error
+		proof, err = os.ReadFile(filepath.Join(q.dir, hash+".job"))
+		if errors.Is(err, os.ErrNotExist) {
+			proof, err = os.ReadFile(filepath.Join(q.dir, "history", hash+".job"))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal("retained completion proof unavailable")
+	}
+	return proof
+}
+
+func currentCompletionCLI(t *testing.T, live bool) string {
+	t.Helper()
+	if cli := os.Getenv("SBERDISK_COMPLETION_CLI"); cli != "" {
+		return cli
+	}
+	if live {
+		t.Fatal("live acceptance requires its exact immutable production CLI")
+	}
+	compiler, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal("Go compiler or explicit current completion CLI required")
+	}
+	cli := filepath.Join(t.TempDir(), "sberdisk-chunkfuse")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err = exec.CommandContext(ctx, compiler, "build", "-o", cli, ".").Run(); err != nil {
+		t.Fatal("current completion CLI build failed")
+	}
+	return cli
 }

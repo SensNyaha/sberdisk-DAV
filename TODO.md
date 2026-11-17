@@ -45,9 +45,13 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-02** — дать другим
-загрузкам progress во время публикации sealed finals, сохранив общие лимиты
-и запрет изменения sealed данных. Namespace format v2 уже закрепляет
+Следующая доступная задача без участия пользователя: **P0-02** — убрать
+удержание global mutation admission при fsync уже sealed FD. Публикация
+финала больше не держит этот lock; второй stock Transmission прошёл реальный
+download/fsync/cloud read во время удержанного ответа первого финала,
+затем оба automatic finals/cold remount PASS 446,24 с. Это конкретная
+[проверка progress](docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md), не общая
+fairness/endurance приёмка. Namespace format v2 уже закрепляет
 original queue identity и durable seals; omission/замена очереди закрыты
 [новой приёмкой](docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md).
 Bounded history реализована и прошла offline/live GET-only
@@ -68,7 +72,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown PASS | single+multi; crash/recovery; namespace guard + old/new CLI | mutation fairness; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress PASS | single+multi; crash/recovery; namespace guard; second-client progress during held final | sealed-FD fsync; wider fault acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
@@ -200,3 +204,18 @@ scope требует явного решения пользователя; backl
   Original volume RO audit unchanged; terminal owners/idle stop erased JWT.
   [Отчёт](docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md). Next: mutation
   fairness P0-02; actual GC/purge/expanded tiers и full v1 остаются открыты.
+
+- 17.11.2026: после durable seals remote final больше не удерживает global
+  mutation lock; stage scan исключает только clean/pending-free sealed
+  volumes. Red/green regression и cold invalid-seal refusal прошли. Real
+  второй stock Transmission download/fsync/cloud read при удержанном ответе
+  первого final, затем оба automatic finals/EROFS/cold remount PASS 446,24 с.
+  Quota +213 000 bytes, SDK pending 0, sources retained; ledger
+  557 072/5 000 000, independent GETs 147 464, peak 34 725 888 bytes.
+  [Отчёт](docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md). Full chunkfuse
+  race/vet PASS 120,326 с; exact automatic stock tests теперь не silently
+  skipped при отсутствии CLI path, previous history/binding coverage
+  уточнён. Explicit offline v116 crash/resume PASS 29,219 с package.
+  Next P0-02: sealed-FD fsync может вновь удерживать global admission;
+  общего fairness/endurance PASS нет. Destructive/expanded gates прежние;
+  5 P0 / 5 P1 / 2 P2, составных PRODUCTION_ACCEPTED по-прежнему 0.

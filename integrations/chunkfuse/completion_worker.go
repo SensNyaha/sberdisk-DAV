@@ -197,7 +197,12 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		*complete = false
 	}
 	n.ioMu.Lock()
-	defer n.ioMu.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			n.ioMu.Unlock()
+		}
+	}()
 	if err := n.completionGuard(); err != nil {
 		return err
 	}
@@ -240,10 +245,15 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		if err = q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); err != nil {
 			return err
 		}
-		if err = n.addCompletionSeals(entries); err != nil {
-			return err
-		}
 	}
+	// Persist/restore every target seal while mutations are still excluded.
+	// The sealed volumes cannot change or be renamed/unlinked from here;
+	// other files must not wait behind their remote final publication.
+	if err = n.addCompletionSeals(j.Entries); err != nil {
+		return err
+	}
+	n.ioMu.Unlock()
+	locked = false
 	batch := make([]finalBatchEntry, len(j.Entries))
 	for i, e := range j.Entries {
 		v, id, err := n.completionVolume(e.File)

@@ -131,7 +131,7 @@ func (n *namespace) validatedCompletionSeals(entries []completionEntry) (map[str
 	for _, e := range entries {
 		v := n.volumes[e.ID]
 		h, err := hex.DecodeString(e.SHA256)
-		if v == nil || v.Size() != e.Size || len(e.ID) != 32 || !isHexID(e.ID) || err != nil || len(h) != 32 || e.SHA256 != strings.ToLower(e.SHA256) {
+		if v == nil || v.Size() != e.Size || v.StageBytes() != 0 || v.HasPending() || len(e.ID) != 32 || !isHexID(e.ID) || err != nil || len(h) != 32 || e.SHA256 != strings.ToLower(e.SHA256) {
 			return nil, errNSInvalid
 		}
 		seal := namespaceCompletionSeal{e.ID, e.SHA256, e.Size}

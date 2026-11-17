@@ -362,6 +362,11 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 			n.close()
 			return nil, fmt.Errorf("file volume %s: %w", id, e)
 		}
+		if n.sealed[id] && (v.StageBytes() != 0 || v.HasPending()) {
+			_ = v.Close()
+			n.close()
+			return nil, errNSInvalid
+		}
 		if v.HasPending() {
 			// A crash may happen after an immutable remote PUT committed,
 			// but before the response was journaled. Reconcile the exact
@@ -378,17 +383,17 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 		}
 		n.volumes[id] = v
 	}
-	if _, used := n.stagePressure(); used > n.totalBudget {
-		n.close()
-		return nil, chunkfs.ErrBudget
-	}
 	for id, seal := range n.completionSeals {
 		v := n.volumes[id]
 		item, ok := n.nodes[id]
-		if v == nil || !ok || item.Kind != "file" || v.Size() != seal.Size {
+		if v == nil || !ok || item.Kind != "file" || v.Size() != seal.Size || v.StageBytes() != 0 || v.HasPending() {
 			n.close()
 			return nil, errNSInvalid
 		}
+	}
+	if _, used := n.stagePressure(); used > n.totalBudget {
+		n.close()
+		return nil, chunkfs.ErrBudget
 	}
 	return n, nil
 }

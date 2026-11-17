@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-11-17 — unrelated torrent progress during final publication
+
+- Completion now releases global mutation admission only after original
+  verification and both durable seal commits. Stage scans omit validated
+  clean sealed sources instead of waiting on their HTTP-held Volume mutex.
+  Dirty/pending seals fail admission and cold open before accounting/recovery.
+- Added red/green verification/seal/progress tests and actual two-stock-client
+  SDK HTTPS/kernel acceptance. Missing offline CLI now builds current source
+  instead of silently skipping; live still requires an immutable artifact.
+  Duplicate-event checks safely read active or archived full proofs.
+- Full chunkfuse race/vet PASS 120.326s, 109 passed/16 gated skips; both exact
+  completion stock tests ran. No-CLI-override test PASS 10.084s package;
+  explicit offline Transmission SIGKILL/recheck/resume PASS 29.219s package.
+  Prior history/binding broad suite descriptions are clarified accordingly.
+- Real verified-TLS two-client acceptance PASS 446.24s: B downloaded,
+  fsynced and independently cloud-read while A's final response was held
+  (75,482ms), then both automatic finals/EROFS/cold bytes passed. SDK pending
+  zero; two source blocks retained. Quota +213,000 bytes matches both sources
+  and finals; ledger 557,072/5,000,000, independent GETs 147,464 bytes, cgroup
+  peak 34,725,888 bytes under 2 CPU/2 GiB, OOM=false. Terminal clients/owner
+  and mount absence checked before idle stop discarded tmpfs JWT.
+- An initial wrong-root mock failed before the boundary; Docker retained its
+  isolated network-none stale entry and refused stop/removal with missing
+  exit-event errors. No real credentials/data or daemon restart. Sealed-FD
+  fsync/global admission, wider fairness/endurance, GC/purge and full v1 remain
+  open. See docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md.
+
 ## 2026-10-30 — pre-v1 read-only candidate
 
 - Expanded existing Go SDK: paginated listing, parent-based lookup, stream

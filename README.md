@@ -26,6 +26,13 @@ CLI обновляются вместе. Namespace format v2 хранит queue 
 `-read-only`, где worker не запускается. [Проверка привязки и миграция](docs/TORRENT_COMPLETION_BINDING_ACCEPTANCE.md) ·
 [Проверка истории](docs/TORRENT_COMPLETION_HISTORY_ACCEPTANCE.md).
 
+Публикация sealed финала теперь освобождает общий lock записи. На реальном
+API второй stock Transmission скачал и сохранил свой файл, пока ответ на
+публикацию первого удерживался; затем оба automatic finals и cold remount
+прошли. Лимиты сохранены, GC не запускался. Отдельный sealed-FD fsync ещё
+может задерживать другие записи; общая production-приёмка открыта:
+[новый отчёт](docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md).
+
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.
