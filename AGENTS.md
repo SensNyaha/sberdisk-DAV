@@ -21,15 +21,28 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- Explicit completion-cleanup-resume-recovered now validates one exact-policy
+  GET-recovered tx before FUSE exposure, refuses unresolved/foreign intents,
+  and resumes untouched sources only. Full chunkfuse race/vet PASS 288.511s,
+  201 named pass / 31 skips; focused 29.739s includes kernel 4.17s. Same already
+  approved new-root four-ID scope then completed: real startup multi GC +
+  mounted single consumer/FD/EROFS PASS 83.44s, independent nil-writer original
+  final-ID/SHA/owned-Trash/cold RO PASS 23.34s, completed consumer repeat PASS 16.67s
+  with unchanged proof bytes. Original ledger now 4,582,966/5,000,000, all runtimes
+  stopped/OOM=false/JWT discarded. Four sources now in Trash; NO purge approval
+  for this root, do not replay soft-deletes. Earlier failed execute cause stays
+  unknown. Dynamic policy/finer admission/fairness/automatic purge/production
+  remain open. See docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md.
 - User explicitly approved the new owner-cleanup policy f20efef2... for the
   four sources in the retained 5bc37d45054149c8 root, max 4 soft-delete POSTs,
   no purge. Do NOT ask for the same approval again. Actual mounted-worker live
-  attempts FAILED before deletion; final retained GC tx is now recovered,
+  attempts initially FAILED before deletion; its tx became recovered,
   attempts=0 after separate writer-free GET recovery PASS 15.33s. Fence/source
-  refs stay; ledger 2,814,550/5,000,000 without reset, all runtimes terminal/
+  refs stayed at that checkpoint; ledger then 2,814,550/5,000,000, all runtimes terminal/
   stopped/OOM=false/JWT discarded. Independent original-source ID/size/SHA
   GET audit PASS 16.51s. Do not clear/replay pending state or treat this as live
-  acceptance. Actual worker SIGKILL + separate recovery/resume passed OFFLINE;
+  acceptance for those failed runs. The later successful continuation is above.
+  Actual worker SIGKILL + separate recovery/resume passed OFFLINE;
   safe stage/object review diagnostics preserve causes/privacy. Full chunkfuse
   race/vet 259.953s, 187 named pass/30 skips. Current evidence/next action:
   docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md.
@@ -41,9 +54,9 @@ Implemented (updated 2026-11-17; historical notes below are not the current API 
   and writer-free completed/purged-history adoption passed OFFLINE. It holds
   global mutation admission during cleanup; fairness/dynamic scopes/purge
   automation remain open. New real stock single/multi preparation PASS 134.88s,
-  four sources/three finals retained, new ledger 1,784,660/5,000,000. Worker live
-  deletion was subsequently approved but remains unexecuted after live failures;
-  exact private
+  four sources/three finals retained, initial ledger 1,784,660/5,000,000. Later
+  approval, retained live failures and successful recovered continuation are
+  recorded above; exact private
   policy SHA/scope documented in docs/TORRENT_COMPLETION_OWNER_CLEANUP.md.
 - Completion now publishes immutable queue-bound cleanup review events before
   archive; RW worker startup repairs completed/history gaps without callbacks.

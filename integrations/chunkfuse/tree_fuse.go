@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	"github.com/hanwen/go-fuse/v2/fs"
@@ -279,7 +280,7 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 		if err = queue.prepare(context.Background(), ns, mountpoint); err != nil {
 			return err
 		}
-		if !readOnly {
+		if !readOnly && (cleanup == nil || !cleanup.ResumeRecovered) {
 			if err = queue.gcFence(context.Background()); err != nil {
 				return err
 			}
@@ -312,6 +313,16 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 			return e
 		}
 		queue.cleanup = &completionCleanupWorker{cfg: *cleanup, proof: proof, done: map[string]bool{}}
+		if cleanup.ResumeRecovered {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			err := queue.cleanup.resumeStartup(ctx, ns, queue)
+			cancel()
+			if err != nil {
+				logCleanupFailure(err)
+				logProviderFailure(err)
+				return err
+			}
+		}
 	}
 	fsName := "chunkfs-tree-offline"
 	if ns.backend == "sberdisk" {

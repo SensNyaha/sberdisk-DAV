@@ -63,7 +63,7 @@ func consumerConfig(t *testing.T, f *purgeFixture, completed bool) completionCle
 		t.Fatal(e)
 	}
 	h := sha256.Sum256(raw)
-	return completionCleanupConfig{p, hex.EncodeToString(h[:]), f.journal}
+	return completionCleanupConfig{Policy: p, SHA256: hex.EncodeToString(h[:]), Journal: f.journal}
 }
 
 func runConsumerOnce(t *testing.T, f *purgeFixture, cfg completionCleanupConfig) {
@@ -238,11 +238,26 @@ func TestCompletionCleanupPolicyCLIRequiresScopedConsent(t *testing.T) {
 }
 
 func TestCompletionCleanupWorkerKernelMountAndColdFinals(t *testing.T) {
+	cleanupWorkerKernelScenario(t, false)
+}
+
+func TestCompletionCleanupRecoveredStartupKernelMount(t *testing.T) {
+	cleanupWorkerKernelScenario(t, true)
+}
+
+func cleanupWorkerKernelScenario(t *testing.T, resume bool) {
+	t.Helper()
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")
 	}
-	f := newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
-	cfg := consumerConfig(t, f, false)
+	var f *purgeFixture
+	var cfg completionCleanupConfig
+	if resume {
+		f, cfg, _ = recoveredCleanupFixture(t, true)
+	} else {
+		f = newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
+		cfg = consumerConfig(t, f, false)
+	}
 	f.n.close()
 	fdBefore := map[string]*os.File{}
 	done := make(chan error, 1)

@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [explicit recovered startup](TORRENT_COMPLETION_RECOVERED_STARTUP.md)
+passed full chunkfuse race/vet 288.511s / 201 named pass / 31 skips. Same approved
+root completed startup multifile + mounted single consumer in 83.44s: exact four
+sources soft-deleted, pending/fences=0. Independent nil-writer final-ID/SHA/
+owned-Trash/cold kernel RO PASS 23.34s; completed consumer repeat PASS 16.67s,
+proof bytes unchanged. Original ledger 4,582,966/5,000,000, all runtimes stopped/
+OOM=false/JWT discarded. No purge authorization for this root. Earlier failed
+execute cause remains unknown; finer admission/dynamic/fairness/purge and both
+full release gates remain open. This is bounded recovery continuation proof.
+
 2026-11-17 subsequent [owner worker live failure/crash proof](TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md):
 the new exact four-ID scope was approved, but live attempts failed before any
 delete attempt. Zero-attempt tx is now GET-only recovered/fenced, all sources

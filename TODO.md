@@ -46,14 +46,17 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: scoped live acceptance owner-side cleanup worker,
-затем finer admission/fairness, dynamic bounded policies и automatic purge.
+Следующая работа **P0-03**: finer admission/fairness, dynamic bounded policies
+и automatic purge после bounded exact-ID owner acceptance.
 [Первый consumer](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md) реализован с exact-ID
 политикой и event/policy/GC intents; offline SDK/kernel/race/vet прошли.
-New real stock-client scope отдельно разрешён, но mounted-worker live попытки
-FAILED до удаления. [Текущий снимок](docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md):
-recovered GC tx/attempts=0/fence retained, ledger 2 814 550/5 000 000;
-нужно контролируемое untouched-only продолжение, не повторное согласие.
+Первые real mounted-worker попытки FAILED до удаления и сохранены.
+Последующее [explicit recovered startup](docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md)
+прошло на том же разрешённом scope: startup multi + mounted single GC,
+четыре confirmed soft-deletes, independent original-final-ID/SHA/cold RO
+и nil-writer completed repeat. Ledger 4 582 966/5 000 000 без reset; все четыре
+источника теперь в корзине. Purge этого root не разрешён. Исходный failed
+execute cause остаётся неизвестным, full production/lifecycle не принят.
 [Durable events](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md) реализованы:
 completion → private immutable event → archive, RW startup repair из history;
 full chunkfuse race/vet и real current-CLI duplicate + metadata GET audit прошли.
@@ -109,7 +112,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | exact-ID owner consumer/kernel; GC/purge/outbox SIGKILL | manual GC/purge/quota/cold; new retained worker fixture | scoped owner live; finer admission/fairness; dynamic/purge automation | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | exact-ID owner/recovered startup/kernel; GC/purge/outbox SIGKILL | scoped owner continuation/cold/repeat; earlier manual purge/quota | finer admission/fairness; dynamic/purge automation; original failure diagnosis | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -420,3 +423,19 @@ scope требует явного решения пользователя; backl
   доказан; worker live/production не приняты. Следующий шаг — контролируемое
   untouched-only продолжение retained recovered tx, не новый fixture/согласие
   или blind POST. [Evidence](docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md).
+- 17.11.2026: explicit completion-cleanup-resume-recovered продолжает одну
+  same-policy GET-recovered tx до FUSE exposure, отказывает при unconfirmed/
+  foreign/missing admission/quarantine и dispatch только untouched IDs.
+  Focused race/vet 29,739 с (kernel 4,17 с), full chunkfuse race/vet 288,511 с /
+  201 named pass / 31 skips. Actual CLI без policy/consent race 2,924 с отказал
+  до SDK. На том же уже разрешённом scope actual startup multi + mounted single
+  worker/FD/EROFS PASS 83,44 с / host 83,70 с: все 4 source soft-deletes confirmed,
+  два complete GC tx, pending/fences=0. Independent writer-free original final
+  ID/SHA/seeds/owned-Trash/cold kernel RO PASS 23,34 с / host 23,61 с; completed
+  nil-writer consumer repeat PASS 16,67 с / host 16,94 с, durable proof bytes
+  unchanged (также 12 queue files сравнил host). Original ledger 4 582 966/5 000 000,
+  все 3 runtimes terminal/stopped/OOM=false/JWT discarded. Новый root теперь
+  содержит 4 owned source ID в Trash; purge не разрешён. Предыдущие FAIL/root
+  cause=other сохранены и не объяснены последующим PASS. Dynamic policy/finer
+  admission/fairness/automatic purge/large/production остаются открытыми.
+  [Приёмка и пределы](docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md).

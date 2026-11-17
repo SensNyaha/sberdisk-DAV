@@ -1,5 +1,11 @@
 # Owner worker crash proof and retained live failure — 2026-11-17
 
+Subsequent checkpoint: the same approved four-ID scope completed via
+[explicit recovered startup and mounted consumer](TORRENT_COMPLETION_RECOVERED_STARTUP.md),
+with independent cold proof and writer-free completed repeat. The failed
+observations and earlier recovered/fenced state below remain historical;
+the original execute error cause is still not established.
+
 The exact four-ID soft-delete scope prepared in
 [the owner cleanup report](TORRENT_COMPLETION_OWNER_CLEANUP.md) was **explicitly
 approved by the user**. The new mounted worker's real acceptance nevertheless

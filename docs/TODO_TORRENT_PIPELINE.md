@@ -221,6 +221,16 @@ Transmission, затем отдельная совместимость qBittorre
     Current recovered tx/attempts=0/fence retained, ledger 2 814 550/5 000 000;
     не сбрасывать/не replay/не запрашивать заново то же согласие.
     Автоматический purge не подключён.
+  - [Explicit recovered startup](TORRENT_COMPLETION_RECOVERED_STARTUP.md) теперь
+    проверяет одну exact-policy GET-recovered tx до mount, отказывает при
+    unconfirmed/foreign/quarantine и продолжает только untouched IDs.
+    Full chunkfuse race/vet 288,511 с, 201 named pass / 31 skips; targeted 29,739 с.
+    Real same-scope startup multi + mounted single consumer PASS 83,44 с,
+    четыре confirmed source soft-deletes; independent writer-free original
+    final-ID/SHA/owned-Trash/cold RO PASS 23,34 с и completed repeat PASS 16,67 с,
+    proof bytes unchanged. Ledger 4 582 966/5 000 000; прежние FAIL сохранены,
+    исходная execute cause неизвестна. Динамическая policy/fairness/purge
+    automation и production открыты; нового purge-согласия для root нет.
   - Действия: scoped owner live acceptance, finer admission/fairness/dynamic
     policies/purge consumer, wider fault acceptance,
   отдельное согласие на новый необратимый purge scope. Предшествующая

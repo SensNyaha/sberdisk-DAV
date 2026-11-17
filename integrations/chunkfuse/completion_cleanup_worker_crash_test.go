@@ -79,7 +79,7 @@ func TestCompletionCleanupWorkerCrashHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q.cleanup = &completionCleanupWorker{cfg: completionCleanupConfig{p, c.SHA, c.Journal}, proof: proof, done: map[string]bool{}}
+	q.cleanup = &completionCleanupWorker{cfg: completionCleanupConfig{Policy: p, SHA256: c.SHA, Journal: c.Journal}, proof: proof, done: map[string]bool{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	q.run(ctx, n)

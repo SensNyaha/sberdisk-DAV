@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: [explicit recovered startup/owner continuation](TORRENT_COMPLETION_RECOVERED_STARTUP.md)
+на том же разрешённом four-ID scope прошёл: два sources удалены при startup,
+два normal mounted consumer; original finals ID/SHA/cold RO и exact owned
+TrashID proof прошли независимо, completed repeat без writer не изменил evidence.
+No purge, нового API-контракта нет; исходный failed execute cause не объяснён.
+
 17.11.2026: новый [owner-worker live scope](TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md)
 разрешён, но actual worker остановился до удаления. Независимый verified-TLS
 GET-only аудит четырёх source ID/size/SHA PASS 16,51 с; zero-attempt GC recovery

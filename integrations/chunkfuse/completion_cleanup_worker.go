@@ -104,6 +104,7 @@ func readCleanupPolicy(file, sha string) (completionCleanupPolicy, error) {
 type completionCleanupConfig struct {
 	Policy          completionCleanupPolicy
 	SHA256, Journal string
+	ResumeRecovered bool // explicit startup admission, never automatic intent recovery
 }
 
 type completionCleanupResult struct {
@@ -233,7 +234,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			if tx.Plan.InfoHash != allowed.InfoHash {
 				continue
 			}
-			if prior != nil || !cleanupSameTargets(tx.Plan, allowed) || tx.Phase != "complete" {
+			if prior != nil || !cleanupSameTargets(tx.Plan, allowed) || tx.Phase != "complete" && (!w.cfg.ResumeRecovered || !cleanupTxRecovered(tx)) {
 				return chunkfs.ErrPending
 			}
 			copy := tx
@@ -245,13 +246,18 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			if prior == nil || intent.Version != 1 || intent.EventSHA256 != eventSHA || !validGCSHA(intent.PolicySHA256) || intent.GCPlanSHA256 != prior.PlanSHA256 || intent.Phase != "admitted" {
 				return chunkfs.ErrPending
 			}
+			if prior.Phase != "complete" && intent.PolicySHA256 != w.cfg.SHA256 {
+				return chunkfs.ErrPending
+			}
 		} else if !errors.Is(e, os.ErrNotExist) {
 			return e
+		} else if prior != nil && prior.Phase != "complete" {
+			return chunkfs.ErrPending
 		}
 		var receipt completionCleanupResult
 		e = completionRead(filepath.Join(q.dir, cleanupResultName(allowed.InfoHash)), &receipt)
 		if e == nil {
-			if receipt.Version != 1 || receipt.EventSHA256 != eventSHA || !validGCSHA(receipt.PolicySHA256) || prior == nil || receipt.GCPlanSHA256 != prior.PlanSHA256 || receipt.Phase != "soft-delete-complete" {
+			if receipt.Version != 1 || receipt.EventSHA256 != eventSHA || !validGCSHA(receipt.PolicySHA256) || prior == nil || prior.Phase != "complete" || receipt.GCPlanSHA256 != prior.PlanSHA256 || receipt.Phase != "soft-delete-complete" {
 				return errNSInvalid
 			}
 		} else if !errors.Is(e, os.ErrNotExist) {
@@ -264,8 +270,17 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	}
 	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, n.scope, w.cfg.Journal) }
 	stage = "fence"
-	// Any unfinished GC/purge already in the queue remains a hard fence.
-	if err = q.gcFence(ctx); err != nil {
+	resume := prior != nil && prior.Phase != "complete"
+	// Only the separately GET-recovered, exact-policy transaction may own its
+	// fence. A pending source intent, other tx or purge quarantine still blocks.
+	if resume {
+		if err = q.locked(ctx, q.checkPurgeFenceLocked); err == nil {
+			err = q.ownGCFence(ctx, prior.PlanSHA256)
+		}
+	} else {
+		err = q.gcFence(ctx)
+	}
+	if err != nil {
 		return err
 	}
 	defer func() {
@@ -299,7 +314,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		}
 	}
 	stage = "execute"
-	err = executeCompletionGCWithReview(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, false, false, func(ctx context.Context) (completionGCPlan, error) {
+	err = executeCompletionGCWithReview(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, resume, false, func(ctx context.Context) (completionGCPlan, error) {
 		return planCompletionGCAdmitted(ctx, n, q, selected.InfoHash, w.proof, check, q.gcFence)
 	}, func(tx *completionGCTx) error {
 		intent := completionCleanupResult{1, eventSHA, w.cfg.SHA256, tx.PlanSHA256, "admitted"}
@@ -338,6 +353,81 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		}
 		return q.save(cleanupResultName(allowed.InfoHash), result, true)
 	})
+}
+
+func cleanupTxRecovered(tx completionGCTx) bool {
+	if tx.Phase != "recovered" || !tx.valid() {
+		return false
+	}
+	for _, state := range tx.Attempts {
+		if state != "confirmed" {
+			return false
+		}
+	}
+	return true
+}
+
+// Finish only one explicitly recovered matching transaction before exposing
+// a new kernel mount. Inspect the entire local unfinished set first; a second
+// or foreign transaction/marker blocks before any source POST can be sent.
+func (w *completionCleanupWorker) resumeStartup(ctx context.Context, n *namespace, q *completionQueue) error {
+	if w == nil || !w.cfg.ResumeRecovered {
+		return q.gcFence(ctx)
+	}
+	var pending *completionGCTx
+	var allowed completionGCPlan
+	err := q.locked(ctx, func() error {
+		if err := q.checkPurgeFenceLocked(); err != nil {
+			return err
+		}
+		txs, err := q.gcReceiptsLocked()
+		if err != nil {
+			return err
+		}
+		for _, tx := range txs {
+			if tx.Phase == "complete" {
+				continue
+			}
+			if pending != nil || !cleanupTxRecovered(tx) {
+				return chunkfs.ErrPending
+			}
+			found := false
+			for _, p := range w.cfg.Policy.Plans {
+				if cleanupSameTargets(p, tx.Plan) {
+					allowed = p
+					found = true
+					break
+				}
+			}
+			if !found {
+				return chunkfs.ErrPending
+			}
+			copy := tx
+			pending = &copy
+		}
+		if pending == nil {
+			return q.checkSourceGCFenceLocked()
+		}
+		var fence completionGCFence
+		err = completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
+		if err == nil && (fence.Version != 1 || fence.PlanSHA256 != pending.PlanSHA256) {
+			return chunkfs.ErrPending
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	})
+	if err != nil || pending == nil {
+		return err
+	}
+	if err = w.process(ctx, n, q, allowed); err != nil {
+		return err
+	}
+	w.done[allowed.InfoHash] = true
+	w.completed.Add(1)
+	log.Printf("CHUNKFS_COMPLETION_CLEANUP_RECOVERED_STARTUP_COMPLETE files=%d source_objects=%d", len(allowed.Files), allowed.SourceObjects)
+	return q.gcFence(ctx)
 }
 
 func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *completionQueue) error {

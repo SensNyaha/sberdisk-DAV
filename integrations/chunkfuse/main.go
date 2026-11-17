@@ -182,6 +182,8 @@ func main() {
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
 	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
 	var cleanupPolicyFile, cleanupPolicyApproval string
+	var cleanupResumeRecovered bool
+	flag.BoolVar(&cleanupResumeRecovered, "completion-cleanup-resume-recovered", false, "explicitly resume an exact-policy GET-recovered GC tx before exposing the RW mount; never recover/replay unknown intents")
 	flag.StringVar(&cleanupPolicyFile, "completion-cleanup-policy", "", "private exact-owned-ID soft-delete policy for experimental owner-side cleanup")
 	flag.StringVar(&cleanupPolicyApproval, "completion-cleanup-policy-sha256", "", "exact policy SHA256; mount also requires explicit chunk/live cleanup approvals")
 	flag.StringVar(&completionTorrentFile, "completion-torrent", "", "original private .torrent for register-completion")
@@ -203,7 +205,7 @@ func main() {
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
 	var cleanupConfig *completionCleanupConfig
-	if cleanupPolicyFile != "" || cleanupPolicyApproval != "" {
+	if cleanupPolicyFile != "" || cleanupPolicyApproval != "" || cleanupResumeRecovered {
 		if action != "mount" || backend != "sberdisk" || !multi || readOnly || completionQueueDir == "" || !filepath.IsAbs(cleanupPolicyFile) || !validGCSHA(cleanupPolicyApproval) || !approveDelete || !approveLiveCleanup || approveTrashPurge {
 			log.Fatal("owner cleanup requires live RW multi mount, original queue, exact private policy/hash and separate chunk/live-cleanup approvals; purge forbidden")
 		}
@@ -215,7 +217,7 @@ func main() {
 		if first.State != state || first.Queue != completionQueueDir || first.Scope != sandboxRoot {
 			log.Fatal("owner cleanup policy does not match original state/queue/scope")
 		}
-		cleanupConfig = &completionCleanupConfig{Policy: policy, SHA256: cleanupPolicyApproval, Journal: sdkJournal}
+		cleanupConfig = &completionCleanupConfig{Policy: policy, SHA256: cleanupPolicyApproval, Journal: sdkJournal, ResumeRecovered: cleanupResumeRecovered}
 	}
 	purgeAction := action == "plan-completion-purge" || action == "execute-completion-purge" || action == "resume-completion-purge" || action == "recover-completion-purge"
 	if purgeAction || purgePlanOutput != "" || purgePlanFile != "" || purgePlanApproval != "" || approveTrashPurge {

@@ -163,6 +163,68 @@ func TestCompletionCleanupWorkerPendingReadOnlyRecovery(t *testing.T) {
 	t.Log("OWNER_ZERO_ATTEMPT_GET_ONLY_RECOVERY_PASS no_writer=true fence_retained=true")
 }
 
+func TestCompletionCleanupWorkerCompletedWriterFreeRepeat(t *testing.T) {
+	if os.Getenv("SBERDISK_OWNER_CLEANUP_COMPLETED_GET_REPEAT") != "1" {
+		t.Skip("explicit completed worker GET-only repeat")
+	}
+	p, err := readCleanupPolicy(os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY"), os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY_SHA256"))
+	if err != nil {
+		t.Fatal("exact original policy required")
+	}
+	first := p.Plans[0]
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	client, err := sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := chunkfs.NewSberDiskAdapter(client, nil, first.Scope, 65536, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := chunkfs.NewTransferBudget(a, first.State, first.Scope, 5_000_000, 65536, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	before, err := gcEvidenceDigest("/data/completion-gc-prepare")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := openNamespaceForReview(first.State, b, 65536, 131072, 262144, 1<<20, true, completionCrashPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	q, err := openCompletionQueue(first.Queue)
+	if err != nil || q.prepare(ctx, n, "/data/completion-gc-prepare/mnt") != nil {
+		t.Fatal("original queue unavailable", err)
+	}
+	if err = q.gcFence(ctx); err != nil {
+		t.Fatal("completed unfenced namespace required", err)
+	}
+	proof, err := chunkfs.NewNetworkStore(b, n.networkBudget, 65536)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := completionCleanupWorker{cfg: completionCleanupConfig{Policy: p, SHA256: os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY_SHA256"), Journal: "/data/completion-gc-prepare/journal"}, proof: proof, done: map[string]bool{}}
+	if err = w.ready(ctx, n, q); err != nil {
+		logCleanupFailure(err)
+		t.Fatal("writer-free completed repeat failed")
+	}
+	if w.completed.Load() != 2 {
+		t.Fatal("two original completed jobs required")
+	}
+	after, err := gcEvidenceDigest("/data/completion-gc-prepare")
+	if err != nil || after != before {
+		t.Fatal("completed repeat rewrote durable evidence", err)
+	}
+	if err = completionCrashWrite("/data/completion-gc-prepare/owner-completed-repeat.json", map[string]any{"jobs": 2, "writer": false, "cloud_mutations": 0, "evidence_unchanged": true, "ledger_reserved": b.Stats().ReservedBytes}); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("OWNER_COMPLETED_GET_ONLY_REPEAT_PASS jobs=2 evidence_unchanged=true")
+}
+
 func TestCompletionCleanupWorkerPolicyLocalReviewOnly(t *testing.T) {
 	if os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY_LOCAL_REVIEW") != "1" {
 		t.Skip("explicit private policy review only")
@@ -250,6 +312,10 @@ func TestCompletionCleanupWorkerRealApprovedMount(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	args := []string{"-backend", "sberdisk", "-action", "mount", "-multi", "-state", first.State, "-completion-queue", first.Queue, "-mountpoint", mnt, "-sandbox-root", first.Scope, "-sdk-journal-dir", base + "/journal", "-token-file", "/run/sberdisk/token.json", "-completion-cleanup-policy", policyFile, "-completion-cleanup-policy-sha256", policySHA, "-approve-chunk-delete", "-approve-live-cleanup", "-approve-live-writes", "-block-bytes", "65536", "-stage-max-bytes", "131072", "-total-stage-max-bytes", "262144", "-max-live-file-bytes", "1048576", "-max-live-transfer-bytes", "5000000", "-network-max-requests", "4", "-network-rate-mibps", "4"}
+	resumeRecovered := os.Getenv("SBERDISK_OWNER_CLEANUP_RESUME_RECOVERED") == "1"
+	if resumeRecovered {
+		args = append(args, "-completion-cleanup-resume-recovered")
+	}
 	cmd := exec.CommandContext(ctx, cli, args...)
 	logID, err := newID()
 	if err != nil {
@@ -282,7 +348,11 @@ func TestCompletionCleanupWorkerRealApprovedMount(t *testing.T) {
 	}()
 	// Live SDK/DNS/auth startup can exceed five seconds. Observe this same
 	// process until its bounded startup deadline; do not replace it on timeout.
-	for i := 0; i < 1200; i++ {
+	startupPolls := 1200
+	if resumeRecovered {
+		startupPolls = 12000
+	} // startup resumes before exposing FUSE
+	for i := 0; i < startupPolls; i++ {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
 			mounted = true
 			break
@@ -291,6 +361,8 @@ func TestCompletionCleanupWorkerRealApprovedMount(t *testing.T) {
 		case err = <-done:
 			terminal = true
 			t.Fatal("actual owner ended before readiness", err)
+		case <-ctx.Done():
+			t.Fatal("same startup owner deadline; preserve without replacement")
 		default:
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -390,7 +462,7 @@ func TestCompletionCleanupWorkerRealApprovedMount(t *testing.T) {
 			}
 		}
 	}
-	if err = completionCrashWrite(base+"/owner-cleanup-result.json", map[string]any{"jobs": 2, "files": 3, "source_objects": 4, "source_bytes": sourceBytes, "final_bytes": finalBytes, "actual_cli_owner_worker": true, "open_fd_final_bytes": true, "seal_erofs": true, "owned_sources_in_trash": true, "pending": 0, "purge": false, "uncertain_post_replay": false, "policy_sha256": policySHA}); err != nil {
+	if err = completionCrashWrite(base+"/owner-cleanup-result.json", map[string]any{"jobs": 2, "files": 3, "source_objects": 4, "source_bytes": sourceBytes, "final_bytes": finalBytes, "actual_cli_owner_worker": true, "recovered_resume_before_mount": resumeRecovered, "open_fd_final_bytes": true, "seal_erofs": true, "owned_sources_in_trash": true, "pending": 0, "purge": false, "uncertain_post_replay": false, "policy_sha256": policySHA}); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("ACTUAL_OWNER_CLEANUP_EXACT_FOUR_SOURCE_SOFT_DELETE_SAME_FD_FINALS_PASS")

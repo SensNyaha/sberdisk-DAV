@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-17 — explicit recovered startup and real owner cleanup continuation
+
+- Added opt-in completion-cleanup-resume-recovered: exact same policy/admission,
+  one separately GET-recovered transaction, no unresolved attempts/foreign
+  fence/quarantine. Fresh proof and untouched-only resume complete before
+  exposing FUSE; other jobs then use the normal mounted consumer. Default
+  unfinished-state refusal remains, no automatic POST retry/recovery.
+- Targeted SDK/kernel race/vet 29.739s (kernel 4.17s), full chunkfuse race/vet
+  288.511s / 201 named pass / 31 skips passed. Actual CLI without policy/approvals
+  refused before SDK, additional race 2.924s.
+- Same approved four-ID root: actual startup multi GC + mounted single
+  consumer/FD/EROFS PASS 83.44s; independent writer-free original finals IDs/SHA,
+  exact owned Trash IDs and cold kernel RO PASS 23.34s. Completed nil-writer
+  consumer repeat PASS 16.67s, unchanged durable proof bytes. Two complete GC
+  txs/four confirmed attempts; SDK pending/fences=0, no purge. Original ledger
+  4,582,966/5,000,000, all 3 runtimes stopped/OOM=false/JWT discarded.
+  Earlier failed execute cause remains unknown; full dynamic lifecycle,
+  fairness/purge automation and production remain open. See
+  docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md.
+
 ## 2026-11-17 — owned-worker SIGKILL proof and retained real failure
 
 - Added actual owned worker SIGKILL at applied/unapplied held soft-delete

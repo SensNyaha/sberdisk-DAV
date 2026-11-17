@@ -94,16 +94,22 @@ RW worker восстанавливает пропущенные события �
 Экспериментальный owner-side GC worker теперь подключается явной private
 exact-ID политикой и отдельными cleanup approvals. Offline SDK/kernel/race
 проверки прошли; новый real stock-client fixture подготовлен без удаления.
-Worker на реальном provider ещё не принят. Пока он удерживает общий допуск
+Ограниченная real-проверка продолжения после GET-recovery теперь прошла,
+общая production-приёмка открыта. Worker пока удерживает общий допуск
 изменений namespace, поэтому другие записи могут ждать; dynamic scope и
 автоматический purge остаются открыты.
 [Режим и ограничения](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md).
 
-Новый live-тест worker получил scoped-согласие, но остановился до удаления.
-Источники независимо проверены через GET; сохранённая транзакция согласована
-без writer до `recovered`, fence остаётся. Автоматическую очистку на реальном
-provider пока нельзя считать принятой.
+Первые live-попытки worker остановились до удаления; FAIL и независимые GET
+наблюдения сохранены. Их исходная причина пока не установлена.
 [FAIL, crash-проверки и продолжение](docs/TORRENT_COMPLETION_OWNER_CRASH_AND_LIVE_FAILURE.md).
+
+Явный `-completion-cleanup-resume-recovered` продолжил ту же разрешённую
+транзакцию до открытия FUSE; затем mounted worker очистил второе задание.
+Все четыре точных чанка теперь в корзине, три исходных финала прошли независимые
+ID/SHA/cold RO проверки и повтор без SDK writer. Это режим exact-ID policy,
+не готовая динамическая автоматическая очистка.
+[Команды и границы приёмки](docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md).
 
 Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
