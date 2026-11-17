@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-17 — opt-in owner-side exact-ID source cleanup
+
+- Added private exact-ID policy/hash plus scoped chunk/live-cleanup mount
+  admission. The completion loop consumes durable events in the existing
+  namespace owner, reusing GC planner/executor without a second owner or
+  recursive admission lock. Event/policy/GC intent precedes pruning/POST;
+  complete manual GC/purge history is adopted without replay.
+- Unknown deletes stop the consumer and freeze namespace mutations while
+  retaining the queue snapshot/fence for separate unmounted recovery. Purge
+  automation is absent. This first mode holds global mutation admission
+  during review/GC; fairness and dynamic-ID policies are not accepted.
+- Focused GC race/vet 13.493s, cleanup 27.014s, strengthened restart 15.934s;
+  full chunkfuse race/vet 256.001s (183 named pass/26 skips) passed, including
+  mounted worker/open-FD/EROFS/cold mock proof 4.01s. New real normal stock
+  single/multi preparation PASS 134.88s / host 135.05s: four retained sources,
+  three verified finals, exact private policy, ledger 1,784,660/5,000,000.
+  No real deletion by this worker; separate new-root consent required.
+  Runtime terminal/stopped/OOM=false/JWT discarded. See
+  docs/TORRENT_COMPLETION_OWNER_CLEANUP.md.
+
 ## 2026-11-17 — durable completion-to-cleanup event outbox
 
 - Completion emits immutable queue/job/seal-bound review events before

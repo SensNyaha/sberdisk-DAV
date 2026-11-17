@@ -32,6 +32,8 @@ token.json
 *.completed-replacement
 .replacement-update-*
 cleanup-event-*.json
+cleanup-gc-intent-*.json
+cleanup-gc-result-*.json
 
 # Local credentials and browser state
 **/.env.*

@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -253,6 +255,10 @@ func runMultiMountWithStore(mountpoint, state string, store chunkfs.Store, block
 }
 
 func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, network ...networkPolicy) error {
+	return runMultiMountWithCleanup(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, queueDir, nil, network...)
+}
+
+func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, cleanup *completionCleanupConfig, network ...networkPolicy) error {
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
@@ -281,6 +287,31 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 	}
 	if err := ns.completionGuard(); err != nil {
 		return err
+	}
+	if cleanup != nil {
+		if queue == nil || readOnly || !cleanup.Policy.valid() || !validGCSHA(cleanup.SHA256) {
+			return errNSInvalid
+		}
+		first := cleanup.Policy.Plans[0]
+		if first.State != ns.dir || first.Scope != ns.scope || first.Backend != ns.backend || first.Queue != queue.dir || first.QueueID != ns.completionQueueID {
+			return errNSInvalid
+		}
+		canonical, e := cleanupPolicyBytes(cleanup.Policy)
+		if e != nil {
+			return e
+		}
+		sum := sha256.Sum256(canonical)
+		if hex.EncodeToString(sum[:]) != cleanup.SHA256 {
+			return errNSInvalid
+		}
+		if err := privateDir(cleanup.Journal); err != nil {
+			return err
+		}
+		proof, e := chunkfs.NewNetworkStore(store, ns.networkBudget, block)
+		if e != nil {
+			return e
+		}
+		queue.cleanup = &completionCleanupWorker{cfg: *cleanup, proof: proof, done: map[string]bool{}}
 	}
 	fsName := "chunkfs-tree-offline"
 	if ns.backend == "sberdisk" {

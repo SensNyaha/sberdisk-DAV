@@ -113,6 +113,16 @@ func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQ
 	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	return planCompletionGCAdmitted(ctx, n, q, hash, proofStore, checkJournal, checkFence)
+}
+
+// Caller holds the owner's namespace mutation admission. This entry point
+// lets a mounted cleanup worker reuse the same review without recursive Lock.
+func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
+	var out completionGCPlan
+	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil || checkFence == nil {
+		return out, errNSInvalid
+	}
 	if err := checkFence(ctx); err != nil {
 		return out, err
 	}

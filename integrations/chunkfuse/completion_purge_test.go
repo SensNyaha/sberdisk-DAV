@@ -38,12 +38,24 @@ func newPurgeFixture(t *testing.T) *purgeFixture {
 	return newPurgeFixtureWithHandler(t, nil)
 }
 func newPurgeFixtureWithHandler(t *testing.T, intercept func(http.ResponseWriter, *http.Request, *v96Cloud) bool) *purgeFixture {
+	return newPurgeFixtureOptions(t, purgeFixtureOptions{interceptPurge: intercept})
+}
+
+type purgeFixtureOptions struct {
+	retainSources                   bool
+	interceptPurge, interceptDelete func(http.ResponseWriter, *http.Request, *v96Cloud) bool
+}
+
+func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixture {
 	t.Helper()
 	f := &purgeFixture{cloud: newV96Cloud(), root: "/_go_sberdisk_rwtest_v96mockonly", data: map[string][]byte{}}
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/files/delete" && opts.interceptDelete != nil && opts.interceptDelete(w, r, f.cloud) {
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/trash/files/delete" {
-			if intercept != nil && intercept(w, r, f.cloud) {
+			if opts.interceptPurge != nil && opts.interceptPurge(w, r, f.cloud) {
 				f.posts.Add(1)
 				return
 			}
@@ -82,8 +94,8 @@ func newPurgeFixtureWithHandler(t *testing.T, intercept func(http.ResponseWriter
 	}
 	f.reopen(t, true, false)
 	t.Cleanup(func() { f.n.close(); _ = f.budget.Close() })
-	f.addJob(t, "one.bin", bytes.Repeat([]byte{37}, 7001))
-	f.addJob(t, "two.bin", bytes.Repeat([]byte{51}, 9001))
+	f.addJobWithGC(t, "one.bin", bytes.Repeat([]byte{37}, 7001), !opts.retainSources)
+	f.addJobWithGC(t, "two.bin", bytes.Repeat([]byte{51}, 9001), !opts.retainSources)
 	return f
 }
 func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
@@ -127,6 +139,10 @@ func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
 	}
 }
 func (f *purgeFixture) addJob(t *testing.T, name string, data []byte) {
+	f.addJobWithGC(t, name, data, true)
+}
+
+func (f *purgeFixture) addJobWithGC(t *testing.T, name string, data []byte, collect bool) {
 	t.Helper()
 	ctx := context.Background()
 	item, err := f.n.create(nsRoot, name, "file")
@@ -150,6 +166,10 @@ func (f *purgeFixture) addJob(t *testing.T, name string, data []byte) {
 	if err = f.q.process(ctx, f.n, m.InfoHash); err != nil {
 		t.Fatal(err)
 	}
+	f.data[name] = append([]byte(nil), data...)
+	if !collect {
+		return
+	}
 	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
 	p, err := planCompletionGC(ctx, f.n, f.q, m.InfoHash, f.proof, check)
 	if err != nil {
@@ -159,7 +179,6 @@ func (f *purgeFixture) addJob(t *testing.T, name string, data []byte) {
 	if err = executeCompletionGC(ctx, f.n, f.q, p, sha, f.journal, f.proof, check, false, false); err != nil {
 		t.Fatal(err)
 	}
-	f.data[name] = append([]byte(nil), data...)
 }
 func (f *purgeFixture) plan(t *testing.T) (completionPurgePlan, string) {
 	t.Helper()

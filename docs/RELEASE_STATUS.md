@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [owner-side exact-ID GC consumer](TORRENT_COMPLETION_OWNER_CLEANUP.md)
+is implemented/offline-tested with exact private policy, fresh review, durable
+admission and unknown-outcome mutation freeze/no replay. Full chunkfuse
+race/vet 256.001s, 183 named passes/26 skips; kernel open-FD/EROFS/cold proof 4.01s.
+New real write-only stock fixture PASS 134.88s, no deletion, four sources/three
+finals retained, ledger 1,784,660/5,000,000. Actual worker destructive scope
+still needs separate consent; global-lock latency, dynamic policy, purge
+automation and full release gates remain open.
+
 2026-11-17 subsequent [cleanup review outbox](TORRENT_COMPLETION_CLEANUP_EVENTS.md)
 now durably connects completion/history to future cleanup review, with bounded
 immutable events, startup replay and local-only reconcile/status. Full

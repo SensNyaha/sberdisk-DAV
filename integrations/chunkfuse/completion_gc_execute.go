@@ -483,6 +483,12 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 // The caller owns an unmounted namespace. Existing attempts can only be
 // reconciled by recovery; resume sends first POSTs for untouched keys only.
 func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool) error {
+	return executeCompletionGCWithReview(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, func(ctx context.Context) (completionGCPlan, error) {
+		return planCompletionGC(ctx, n, q, approved.InfoHash, proof, check)
+	}, nil)
+}
+
+func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error) error {
 	if check == nil {
 		return errNSInvalid
 	}
@@ -497,7 +503,10 @@ func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, 
 		if resume || recoverOnly {
 			return errNSInvalid
 		}
-		fresh, err := planCompletionGC(ctx, n, q, approved.InfoHash, proof, check)
+		if review == nil {
+			return errNSInvalid
+		}
+		fresh, err := review(ctx)
 		if err != nil {
 			return err
 		}
@@ -533,6 +542,11 @@ func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, 
 	}
 	if err = q.ownGCFence(ctx, sha); err != nil {
 		return err
+	}
+	if beforeEffects != nil {
+		if err = beforeEffects(&tx); err != nil {
+			return err
+		}
 	}
 	views, err := validateGCProgress(ctx, n, q, &tx)
 	if err != nil {

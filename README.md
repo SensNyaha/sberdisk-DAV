@@ -88,8 +88,16 @@ Completion теперь сохраняет durable-событие готовно
 RW worker восстанавливает пропущенные события из completed history без
 нового callback. Локальные `reconcile-cleanup-events` и `completion-status`
 проверены на реальном retained fixture без скачивания данных или удаления.
-Consumer автоматического GC/purge ещё не подключён; событие не разрешает
-удалять файлы. [Протокол и пределы](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md).
+Событие не разрешает удалять файлы.
+[Протокол и пределы](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md).
+
+Экспериментальный owner-side GC worker теперь подключается явной private
+exact-ID политикой и отдельными cleanup approvals. Offline SDK/kernel/race
+проверки прошли; новый real stock-client fixture подготовлен без удаления.
+Worker на реальном provider ещё не принят. Пока он удерживает общий допуск
+изменений namespace, поэтому другие записи могут ждать; dynamic scope и
+автоматический purge остаются открыты.
+[Режим и ограничения](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md).
 
 Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,

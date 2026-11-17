@@ -204,8 +204,19 @@ Transmission, затем отдельная совместимость qBittorre
     local outbox SIGKILL проверены. Full chunkfuse race/vet 295,663 с; real
     duplicate current-CLI producer + metadata-only SDK audit PASS 10,76 с,
     ledger 4 902 294/5 000 000 без payload/mutations. Это не cleanup authority;
-    consumer и fresh dependency/final admission ещё не подключены.
-  - Действия: bounded automatic admission/consumer, wider fault acceptance,
+    последующий exact-ID consumer описан ниже; wider admission остаётся.
+  - [Owner-side GC consumer](TORRENT_COMPLETION_OWNER_CLEANUP.md) теперь
+    реализован с exact-ID private policy/hash и separate cleanup approvals,
+    fresh final/dependency review внутри единственного mount owner, durable
+    event/policy/GC intent и no-replay stop/freeze при pending. Completed manual
+    GC/purge history adopted без POST. Full chunkfuse race/vet 256,001 с,
+    183 named pass/26 skips; kernel open-FD/EROFS/cold 4,01 с. Это global
+    admission lock во время cleanup, не general fairness/dynamic automation.
+    Новый real stock-client fixture PASS 134,88 с без удаления, четыре sources/
+    три finals retained, ledger 1 784 660/5 000 000. Worker live gate требует
+    отдельного exact scope; автоматический purge не подключён.
+  - Действия: scoped owner live acceptance, finer admission/fairness/dynamic
+    policies/purge consumer, wider fault acceptance,
   отдельное согласие на новый необратимый purge scope. Предшествующая
   [новая normal-path подготовка](TORRENT_COMPLETION_GC_NORMAL_PREPARATION.md)
   PASS 131,69 с: stock single/multi, три finals/четыре sources, два private
@@ -214,8 +225,9 @@ Transmission, затем отдельная совместимость qBittorre
   GC/cold принят отдельно выше. [Source snapshot pins](TORRENT_COMPLETION_READER_PINS_ACCEPTANCE.md)
   уже защищают старые поколения и ownership lock до stream Close; red/green,
   full race/vet и real GET-only copy canary PASS 11,94 с. Для automatic GC
-  нужны интеграция admission и consumer готовых durable events; current executor
-  работает unmounted. Real source read не заменяет delete/trash acceptance.
+  нужны finer admission/fairness и wider consumer acceptance; manual executor
+  остаётся unmounted, первый owner mode описан выше. Real source read не
+  заменяет delete/trash acceptance.
   Остальные real-provider unsent/mid-request crash cuts требуют новых
   отдельных scoped fixtures/согласий. Для любых новых purge scopes использовать
   только owned candidates с receipt **до** soft-delete, fresh exact plan и

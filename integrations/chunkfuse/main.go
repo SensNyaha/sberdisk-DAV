@@ -181,6 +181,9 @@ func main() {
 	var finalBatchFile string
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
 	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
+	var cleanupPolicyFile, cleanupPolicyApproval string
+	flag.StringVar(&cleanupPolicyFile, "completion-cleanup-policy", "", "private exact-owned-ID soft-delete policy for experimental owner-side cleanup")
+	flag.StringVar(&cleanupPolicyApproval, "completion-cleanup-policy-sha256", "", "exact policy SHA256; mount also requires explicit chunk/live cleanup approvals")
 	flag.StringVar(&completionTorrentFile, "completion-torrent", "", "original private .torrent for register-completion")
 	flag.StringVar(&completionInfoHash, "completion-infohash", "", "registered v1 infohash; enqueue defaults to TR_TORRENT_HASH")
 	flag.StringVar(&finalBatchFile, "final-manifest", "", "private JSON list of completed file/size/sha256 entries for finalize-batch")
@@ -199,6 +202,21 @@ func main() {
 	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
 	flag.Parse()
+	var cleanupConfig *completionCleanupConfig
+	if cleanupPolicyFile != "" || cleanupPolicyApproval != "" {
+		if action != "mount" || backend != "sberdisk" || !multi || readOnly || completionQueueDir == "" || !filepath.IsAbs(cleanupPolicyFile) || !validGCSHA(cleanupPolicyApproval) || !approveDelete || !approveLiveCleanup || approveTrashPurge {
+			log.Fatal("owner cleanup requires live RW multi mount, original queue, exact private policy/hash and separate chunk/live-cleanup approvals; purge forbidden")
+		}
+		policy, err := readCleanupPolicy(cleanupPolicyFile, cleanupPolicyApproval)
+		if err != nil {
+			log.Fatal("private owner cleanup policy invalid; no SDK action")
+		}
+		first := policy.Plans[0]
+		if first.State != state || first.Queue != completionQueueDir || first.Scope != sandboxRoot {
+			log.Fatal("owner cleanup policy does not match original state/queue/scope")
+		}
+		cleanupConfig = &completionCleanupConfig{Policy: policy, SHA256: cleanupPolicyApproval, Journal: sdkJournal}
+	}
 	purgeAction := action == "plan-completion-purge" || action == "execute-completion-purge" || action == "resume-completion-purge" || action == "recover-completion-purge"
 	if purgeAction || purgePlanOutput != "" || purgePlanFile != "" || purgePlanApproval != "" || approveTrashPurge {
 		if !purgeAction || backend != "sberdisk" || offlineCloud != "" || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || readOnly || approveLiveWrites || approveDelete || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" || gcPlanOutput != "" || gcPlanFile != "" || gcPlanApproval != "" {
@@ -282,7 +300,7 @@ func main() {
 		log.Fatal("-read-only requires a multi-file mount without mutation approvals")
 	}
 	mountWithStore := func(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
-		return runMultiMountWithCompletion(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, network...)
+		return runMultiMountWithCleanup(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, cleanupConfig, network...)
 	}
 	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
 		log.Fatal("network admission parameters out of allowed bounds")

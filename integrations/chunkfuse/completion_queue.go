@@ -52,7 +52,10 @@ type completionJob struct {
 	NotBefore time.Time
 	Entries   []completionEntry // durable seal BEFORE any final publication
 }
-type completionQueue struct{ dir string }
+type completionQueue struct {
+	dir     string
+	cleanup *completionCleanupWorker // set only by the locked RW mount owner
+}
 
 func parseCompletionTorrent(raw []byte) (completionTorrent, error) {
 	var out completionTorrent

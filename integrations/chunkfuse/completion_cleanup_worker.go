@@ -1,0 +1,299 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"os"
+	"path"
+	"path/filepath"
+	"reflect"
+	"sync/atomic"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+// Exact-ID allowlist for this first experimental consumer. The policy hash is
+// an integrity binding, not consent: mount also requires deletion approvals.
+// Purge is deliberately not a mode of this soft-delete-only worker.
+type completionCleanupPolicy struct {
+	Version int
+	Mode    string
+	Plans   []completionGCPlan
+}
+
+func (p completionCleanupPolicy) valid() bool {
+	if p.Version != 1 || p.Mode != "exact-owned-soft-delete" || len(p.Plans) == 0 || len(p.Plans) > 64 {
+		return false
+	}
+	first := p.Plans[0]
+	if first.Backend != "sberdisk" || !filepath.IsAbs(first.State) || !filepath.IsAbs(first.Queue) || len(first.QueueID) != 32 || !isHexID(first.QueueID) || path.Clean(first.Scope) != first.Scope || path.Dir(first.Scope) != "/" {
+		return false
+	}
+	hashes, volumes, ids, keys := map[string]bool{}, map[string]bool{}, map[int64]bool{}, map[string]bool{}
+	files, objects := 0, 0
+	for _, c := range p.Plans {
+		if c.Version != 1 || !c.DryRun || c.MutationAuthorized || !c.RequiresFreshReview || c.Backend != first.Backend || c.State != first.State || c.Queue != first.Queue || c.Scope != first.Scope || c.QueueID != first.QueueID || !validCompletionHash(c.InfoHash) || hashes[c.InfoHash] || len(c.Files) == 0 || c.SourceObjects <= 0 {
+			return false
+		}
+		hashes[c.InfoHash] = true
+		var sourceBytes, finalBytes int64
+		count := 0
+		for _, f := range c.Files {
+			if len(f.ID) != 32 || !isHexID(f.ID) || len(f.VolumeID) != 32 || !isHexID(f.VolumeID) || volumes[f.VolumeID] || f.Final.Identity.ID <= 0 || ids[f.Final.Identity.ID] || f.Final.Identity.Size < 0 || f.Final.Identity.Size > chunkfs.DefaultLiveObjectMax || !validGCSHA(f.Final.SHA256) {
+				return false
+			}
+			volumes[f.VolumeID], ids[f.Final.Identity.ID] = true, true
+			files++
+			finalBytes += f.Final.Identity.Size
+			for _, s := range f.Sources {
+				if !reviewSourceKey(s.Key, f.VolumeID) || keys[s.Key] || s.Identity.ID <= 0 || ids[s.Identity.ID] || s.Identity.Size <= 0 || s.Identity.Size > 16<<20 || !validGCSHA(s.SHA256) {
+					return false
+				}
+				d := sha256.Sum256([]byte(c.Scope + "\x00" + s.Key))
+				if hex.EncodeToString(d[:]) != s.PathDigest {
+					return false
+				}
+				keys[s.Key], ids[s.Identity.ID] = true, true
+				count++
+				sourceBytes += s.Identity.Size
+			}
+		}
+		if count != c.SourceObjects || sourceBytes != c.SourceBytes || finalBytes != c.FinalBytes {
+			return false
+		}
+		objects += count
+	}
+	return files <= 128 && objects <= chunkfs.MaxCleanupReviewReferences
+}
+
+func cleanupPolicyBytes(p completionCleanupPolicy) ([]byte, error) {
+	b, err := json.MarshalIndent(p, "", "  ")
+	return append(b, '\n'), err
+}
+
+func readCleanupPolicy(file, sha string) (completionCleanupPolicy, error) {
+	var p completionCleanupPolicy
+	if !validGCSHA(sha) {
+		return p, errNSInvalid
+	}
+	if err := completionRead(file, &p); err != nil {
+		return p, err
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return p, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, (4<<20)+1))
+	closed := f.Close()
+	canonical, e := cleanupPolicyBytes(p)
+	h, c := sha256.Sum256(b), sha256.Sum256(canonical)
+	if err != nil || closed != nil || e != nil || len(b) > 4<<20 || hex.EncodeToString(h[:]) != sha || h != c || !p.valid() {
+		return completionCleanupPolicy{}, errNSInvalid
+	}
+	return p, nil
+}
+
+type completionCleanupConfig struct {
+	Policy          completionCleanupPolicy
+	SHA256, Journal string
+}
+
+type completionCleanupResult struct {
+	Version                                        int
+	EventSHA256, PolicySHA256, GCPlanSHA256, Phase string
+}
+
+type completionCleanupWorker struct {
+	cfg       completionCleanupConfig
+	proof     chunkfs.Store
+	done      map[string]bool
+	stopped   bool
+	completed atomic.Int32
+}
+
+func cleanupResultName(hash string) string { return "cleanup-gc-result-" + hash + ".json" }
+func cleanupIntentName(hash string) string { return "cleanup-gc-intent-" + hash + ".json" }
+
+func cleanupSameTargets(a, b completionGCPlan) bool {
+	return a.Backend == b.Backend && a.State == b.State && a.Queue == b.Queue && a.Scope == b.Scope && a.QueueID == b.QueueID && a.InfoHash == b.InfoHash && a.SourceObjects == b.SourceObjects && a.SourceBytes == b.SourceBytes && a.FinalBytes == b.FinalBytes && reflect.DeepEqual(a.Files, b.Files)
+}
+
+// Caller is the one namespace owner. Existing manual complete GC is adopted
+// by exact target identity, not replayed. Unknown intents require separate
+// unmounted GET recovery/resume; this worker never retries or reconciles POST.
+func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *completionQueue, allowed completionGCPlan) (err error) {
+	n.ioMu.Lock()
+	defer n.ioMu.Unlock()
+	if err = n.completionGuard(); err != nil {
+		return err
+	}
+	if n.dir != allowed.State || n.scope != allowed.Scope || n.backend != allowed.Backend || n.completionQueueID != allowed.QueueID || q.dir != allowed.Queue {
+		return errNSInvalid
+	}
+	var event completionCleanupEvent
+	var eventSHA string
+	var prior *completionGCTx
+	err = q.locked(ctx, func() error {
+		j, e := q.readJob(allowed.InfoHash)
+		if e != nil {
+			return e
+		}
+		want, e := q.cleanupEventLocked(j)
+		if e != nil {
+			return e
+		}
+		event, e = readCleanupEvent(filepath.Join(q.dir, cleanupEventName(allowed.InfoHash)))
+		if e != nil || event != want {
+			return errNSInvalid
+		}
+		eventSHA, e = reviewDigest(event)
+		if e != nil {
+			return e
+		}
+		txs, e := q.gcReceiptsLocked()
+		if e != nil {
+			return e
+		}
+		for _, tx := range txs {
+			if tx.Plan.InfoHash != allowed.InfoHash {
+				continue
+			}
+			if prior != nil || !cleanupSameTargets(tx.Plan, allowed) || tx.Phase != "complete" {
+				return chunkfs.ErrPending
+			}
+			copy := tx
+			prior = &copy
+		}
+		var intent completionCleanupResult
+		e = completionRead(filepath.Join(q.dir, cleanupIntentName(allowed.InfoHash)), &intent)
+		if e == nil {
+			if prior == nil || intent.Version != 1 || intent.EventSHA256 != eventSHA || !validGCSHA(intent.PolicySHA256) || intent.GCPlanSHA256 != prior.PlanSHA256 || intent.Phase != "admitted" {
+				return chunkfs.ErrPending
+			}
+		} else if !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
+		var receipt completionCleanupResult
+		e = completionRead(filepath.Join(q.dir, cleanupResultName(allowed.InfoHash)), &receipt)
+		if e == nil {
+			if receipt.Version != 1 || receipt.EventSHA256 != eventSHA || !validGCSHA(receipt.PolicySHA256) || prior == nil || receipt.GCPlanSHA256 != prior.PlanSHA256 || receipt.Phase != "soft-delete-complete" {
+				return errNSInvalid
+			}
+		} else if !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, n.scope, w.cfg.Journal) }
+	// Any unfinished GC/purge already in the queue remains a hard fence.
+	if err = q.gcFence(ctx); err != nil {
+		return err
+	}
+	defer func() {
+		guardCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err != nil && q.gcFence(guardCtx) != nil {
+			// Preserve the transaction's whole-namespace snapshot on a live
+			// mount too. Final reads remain possible; reject later mutations.
+			n.mu.Lock()
+			n.poison = true
+			n.mu.Unlock()
+		}
+	}()
+	selected := allowed
+	sha := ""
+	if prior != nil {
+		selected, sha = prior.Plan, prior.PlanSHA256
+	} else {
+		selected, err = planCompletionGCAdmitted(ctx, n, q, allowed.InfoHash, w.proof, check, q.gcFence)
+		if err != nil {
+			return err
+		}
+		if !cleanupSameTargets(selected, allowed) {
+			return chunkfs.ErrBusy
+		}
+		sha, err = gcPlanSHA(selected)
+		if err != nil {
+			return err
+		}
+	}
+	err = executeCompletionGCWithReview(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, false, false, func(ctx context.Context) (completionGCPlan, error) {
+		return planCompletionGCAdmitted(ctx, n, q, selected.InfoHash, w.proof, check, q.gcFence)
+	}, func(tx *completionGCTx) error {
+		intent := completionCleanupResult{1, eventSHA, w.cfg.SHA256, tx.PlanSHA256, "admitted"}
+		return q.locked(ctx, func() error {
+			var old completionCleanupResult
+			e := completionRead(filepath.Join(q.dir, cleanupIntentName(allowed.InfoHash)), &old)
+			if e == nil {
+				if old != intent {
+					return chunkfs.ErrPending
+				}
+				return syncCompletionDir(q.dir)
+			}
+			if !errors.Is(e, os.ErrNotExist) {
+				return e
+			}
+			return q.save(cleanupIntentName(allowed.InfoHash), intent, true)
+		})
+	})
+	if err != nil {
+		return err
+	}
+	result := completionCleanupResult{1, eventSHA, w.cfg.SHA256, sha, "soft-delete-complete"}
+	return q.locked(ctx, func() error {
+		file := filepath.Join(q.dir, cleanupResultName(allowed.InfoHash))
+		var old completionCleanupResult
+		e := completionRead(file, &old)
+		if e == nil {
+			if old.EventSHA256 != eventSHA || old.GCPlanSHA256 != sha || old.Version != 1 || old.Phase != "soft-delete-complete" || !validGCSHA(old.PolicySHA256) {
+				return errNSInvalid
+			}
+			return syncCompletionDir(q.dir)
+		}
+		if !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
+		return q.save(cleanupResultName(allowed.InfoHash), result, true)
+	})
+}
+
+func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *completionQueue) error {
+	if w == nil || w.stopped {
+		return nil
+	}
+	for _, p := range w.cfg.Policy.Plans {
+		if w.done[p.InfoHash] {
+			continue
+		}
+		_, err := os.Lstat(filepath.Join(q.dir, cleanupEventName(p.InfoHash)))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			w.stopped = true
+			return err
+		}
+		attempt, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		err = w.process(attempt, n, q, p)
+		cancel()
+		if err != nil {
+			w.stopped = true
+			return err
+		}
+		w.done[p.InfoHash] = true
+		w.completed.Add(1)
+		log.Printf("CHUNKFS_COMPLETION_CLEANUP_SOFT_DELETE_COMPLETE files=%d source_objects=%d", len(p.Files), p.SourceObjects)
+	}
+	return nil
+}

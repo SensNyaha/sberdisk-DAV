@@ -46,11 +46,15 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: bounded owner-side cleanup consumer/admission.
+Следующая работа **P0-03**: scoped live acceptance owner-side cleanup worker,
+затем finer admission/fairness, dynamic bounded policies и automatic purge.
+[Первый consumer](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md) реализован с exact-ID
+политикой и event/policy/GC intents; offline SDK/kernel/race/vet прошли.
+New real stock-client fixture подготовлен без удаления; нужен отдельный scope.
 [Durable events](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md) реализованы:
 completion → private immutable event → archive, RW startup repair из history;
 full chunkfuse race/vet и real current-CLI duplicate + metadata GET audit прошли.
-Событие не является разрешением на удаление; consumer ещё не подключён.
+Событие не является разрешением на удаление; первый consumer требует policy.
 [Whole-list purge actions](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md) уже
 реализованы; отдельно разрешённый healthy four-ID permanent purge прошёл
 за 68,25 с, available quota +262 144 bytes. Независимый final-ID/SHA/cold
@@ -61,8 +65,8 @@ receipt bytes unchanged. [Приёмка и пределы](docs/TORRENT_COMPLET
 4 902 294/5 000 000; следующий полный scan требует отдельного расширения лимита.
 [SDK purge recovery](docs/TORRENT_OWNED_PURGE_SDK_RECOVERY.md) уже реализован и
 проверен offline, новый inspector дал GET-only observation четырёх real trash
-IDs без изменения original evidence. Automatic cleanup admission/consumer
-тоже остаются. Согласованный [четырёх-source GC](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
+IDs без изменения original evidence. Более широкая automatic cleanup
+приёмка остаётся. Согласованный [четырёх-source GC](docs/TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
 прошёл на real single/multifile fixture: source refs=0, все три ordinary finals
 и exact owned-trash IDs проверены, cold RO kernel audit PASS 31,09 с.
 Сам soft-delete квоту не освободил; последующий purge потребовал нового
@@ -102,7 +106,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | GC/purge/outbox SIGKILL; SDK no replay | approved GC/purge/quota/cold; actual outbox/metadata | automatic admission/consumer; wider live fault coverage | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | exact-ID owner consumer/kernel; GC/purge/outbox SIGKILL | manual GC/purge/quota/cold; new retained worker fixture | scoped owner live; finer admission/fairness; dynamic/purge automation | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -385,3 +389,16 @@ scope требует явного решения пользователя; backl
   ledger unchanged 4 902 294/5 000 000. Helper terminal, runtime stopped,
   OOM=false / peak 25 518 080 / tmpfs JWT discarded. Events/private outputs
   не коммитились. [Протокол и пределы](docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md).
+- 17.11.2026: opt-in owner-side exact-ID soft-delete consumer подключён к
+  completion loop внутри владельца namespace; fresh review, event/policy/GC
+  admission и pending freeze сохраняют snapshot без replay. Manual completed/
+  purged history adopted без новых POST. Full chunkfuse race/vet 256,001 с,
+  183 named pass/26 skips; kernel open-FD/EROFS/cold 4,01 с. Новый real stock
+  single/multi retained fixture PASS 134,88 с / host 135,05 с без удаления:
+  четыре sources / три verified finals, ledger 1 784 660/5 000 000, exact
+  private policy. Production decoder local no-SDK race PASS 1,032 с; первый
+  harness с неверным ожидаемым SHA отказал 0,023 с и сохранён. Worker live
+  deletion в новом scope требует отдельного согласия. Runtime preparation
+  terminal/stopped/OOM=false/peak37 277 696/JWT discarded. Global admission
+  удерживается во время review/GC; fairness/dynamic policy/purge automation
+  и production открыты. [Отчёт](docs/TORRENT_COMPLETION_OWNER_CLEANUP.md).

@@ -21,13 +21,24 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- Experimental owner-side source-GC consumer now accepts a private exact-ID
+  policy plus separate chunk/live-cleanup approvals; it reuses planner/executor
+  inside the mounted namespace owner, persists event/policy/GC admission and
+  freezes mutations on pending tx instead of replaying POST. Full chunkfuse
+  race/vet PASS 256.001s (183 named pass/26 skips), kernel open-FD/EROFS/cold
+  and writer-free completed/purged-history adoption passed OFFLINE. It holds
+  global mutation admission during cleanup; fairness/dynamic scopes/purge
+  automation remain open. New real stock single/multi preparation PASS 134.88s,
+  four sources/three finals retained, new ledger 1,784,660/5,000,000. Worker live
+  deletion remains unapproved/unexecuted for that separate root; exact private
+  policy SHA/scope documented in docs/TORRENT_COMPLETION_OWNER_CLEANUP.md.
 - Completion now publishes immutable queue-bound cleanup review events before
   archive; RW worker startup repairs completed/history gaps without callbacks.
   Local reconcile-cleanup-events/status commands, 1088-event/4-MiB bounds,
   corruption/backpressure and actual local outbox SIGKILL tests pass. Full
   chunkfuse race/vet PASS 295.663s; real current-CLI replay plus metadata-only
   provider audit PASS 10.76s, ledger unchanged 4,902,294/5,000,000. An event is
-  never deletion authority; automatic cleanup consumer/admission is still open.
+  never deletion authority; initial consumer and wider gaps are recorded above.
   See docs/TORRENT_COMPLETION_CLEANUP_EVENTS.md.
 - Separate explicit four-ID purge consent was executed by the reviewed CLI:
   healthy real exact-owned selective purge PASS 68.25s, measured quota

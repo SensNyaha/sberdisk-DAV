@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: новая [owner-cleanup подготовка](TORRENT_COMPLETION_OWNER_CLEANUP.md)
+повторила stock single/multifile → actual SDK/FUSE → automatic final/cold и
+GET-only private plans на новом scope. PASS 134,88 с, четыре источника сохранены,
+три verified finals, без delete/purge. Это не live acceptance нового consumer
+и не новый API-контракт; exact-ID worker пока проверен только offline.
+
 17.11.2026: [cleanup-event outbox](TORRENT_COMPLETION_CLEANUP_EVENTS.md) проверен
 actual local CLI на retained queue и verified-TLS metadata GETs трёх final
 ID/size и четырёх completed-purge IDs. PASS 10,76 с, без payload/cloud mutation,

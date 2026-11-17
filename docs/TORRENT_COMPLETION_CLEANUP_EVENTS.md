@@ -1,5 +1,11 @@
 # Durable completion-to-cleanup events — 2026-11-17
 
+Subsequent checkpoint: a first opt-in exact-ID soft-delete consumer is now
+implemented/offline-tested in [the owner cleanup report](TORRENT_COMPLETION_OWNER_CLEANUP.md).
+Its new real fixture is prepared without deletion; wider automatic admission
+and actual worker live acceptance remain open. Initial outbox-only statements
+below record the earlier checkpoint.
+
 P0-03 now has the **local durable outbox** needed to connect automatic
 completion to cleanup. Normal completion publishes an immutable review event;
 the worker repairs missing events from completed active/history records at
