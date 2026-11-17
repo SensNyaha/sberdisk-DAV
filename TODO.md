@@ -45,9 +45,12 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая доступная задача без участия пользователя: **P0-03** — подготовить
-read-only GC dry-run plan с exact ownership/dependency проверками completed
-queue и offline fault tests; реальные удаления требуют отдельного согласия.
+Следующая доступная задача без участия пользователя: **P0-03** — реализовать
+и проверить offline исполнитель source GC с повторным review, exact-ID
+проверками и durable per-delete intent/receipt. Read-only dry-run plan уже
+работает: [реальная приёмка](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
+Реальные удаления требуют отдельного scoped согласия после подготовки
+конкретного исполнителя и плана; автоматический GC/purge ещё не включён.
 Ожидающий fsync уже sealed FD теперь освобождает global mutation admission,
 сохраняя Volume checks. Усиленный real two-client/final/cold PASS 422,75 с:
 [отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md). Публикация
@@ -77,7 +80,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | TODO | partial | partial | P0-02/03/04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | BLOCKED | GC/purge mocks | soft-delete only | destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | plan/dependencies/corruption; GC/purge mocks | actual CLI GET-only plans; historical soft-delete | executor; destructive approval; real selective purge | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
@@ -238,3 +241,17 @@ scope требует явного решения пользователя; backl
   два complete jobs/seals и intact sources. [Отчёт](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md).
   Next independent P0-03: offline/read-only GC plan; реальный destructive gate
   и expanded live tiers отдельно, production acceptance 0/12.
+- 17.11.2026: P0-03 получил production `plan-completion-gc`: original queue
+  attestation, all live/tombstoned refs, fresh uncached ID/size/SHA proofs,
+  stale-evidence/quarantine refusal и exclusive private plan; без SDK writer
+  и без delete executor. Ранний review-open ограничивает manifests до 16 МиБ,
+  не создаёт lost manifest и не выполняет source recovery. Root race/vet PASS
+  (chunkfs 27,089 с; SDK 9,116 с); final chunkfuse race/vet PASS 155,900 с,
+  131 pass/16 gated skips. Real CLI GET-only canary PASS 57,31 с на отдельной
+  local copy: 2 plans, 2 sources/2 finals, unchanged raw evidence, ledger
+  557 072→770 072. Current bounded CLI fresh review PASS 51,05 с на ТОМ ЖЕ
+  audit ledger: 770 072→983 072/5 000 000; all fields except time unchanged.
+  Original volume readonly/ledger unchanged; both idle runtimes stopped,
+  JWT discarded, no cloud mutation/GC/purge. [Отчёт](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
+  P0-03 IN_PROGRESS, destructive live gate BLOCKED; next offline executor
+  with fresh exact-ID receipts. Размеры live не расширялись, full v1 открыт.

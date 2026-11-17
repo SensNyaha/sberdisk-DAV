@@ -20,7 +20,7 @@ Maintainer workflow:
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
-Implemented (updated 2026-11-16; historical notes below are not the current API inventory):
+Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
 - Go SDK: pagination, parent-based stat, stream download, 206/Range guard,
   typed errors, GET retries, cancellation, 401 refresh-source hook.
 - AuthManager and manual token store, remote pull + mTLS auth-agent.
@@ -154,6 +154,15 @@ Implemented (updated 2026-11-16; historical notes below are not the current API 
   were cleaned by exact own-connection FUSE abort, without daemon restart.
   Offline completion CLI tests now build current CLI instead of silently
   skipping when its path is absent; prior history/binding coverage clarified.
+
+- `plan-completion-gc` now produces a private observation-only plan from an
+  unmounted, attested completed queue. Fresh uncached final/block SHA and
+  provider ID/size proofs, live/tombstoned dependencies, alias/quarantine and
+  stale-proof refusal passed offline and actual-CLI GET-only real acceptance.
+  Metadata/volume ceilings are admitted before Volume opens; lost manifests
+  and pending sources are not repaired by review. No SDK writer/apply/delete
+  executor. See docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md. Next P0-03:
+  offline exact-ID execution/receipts; destructive live approval remains scoped.
 
 Not implemented or not verified:
 - Fresh-profile attended bootstrap, real MFA/account-confirmation fallback,

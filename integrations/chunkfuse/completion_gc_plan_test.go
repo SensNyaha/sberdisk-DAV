@@ -1,0 +1,403 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+type gcProofStore struct {
+	chunkfs.OfflineStore
+	reads, mutations  int
+	onRead            func()
+	identityChange    bool
+	identityCollision bool
+}
+
+func (s *gcProofStore) Get(ctx context.Context, key string) ([]byte, error) {
+	s.reads++
+	return s.OfflineStore.Get(ctx, key)
+}
+func (s *gcProofStore) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.reads++
+	if s.onRead != nil {
+		f := s.onRead
+		s.onRead = nil
+		f()
+	}
+	return s.OfflineStore.OpenFinal(ctx, key)
+}
+func (s *gcProofStore) InspectObject(ctx context.Context, key string) (chunkfs.ObjectIdentity, error) {
+	x, err := s.OfflineStore.InspectObject(ctx, key)
+	if s.identityChange && s.reads > 0 {
+		x.ID = 1
+	}
+	if s.identityCollision {
+		x.ID = 1
+	}
+	return x, err
+}
+func (s *gcProofStore) PutOnce(context.Context, string, []byte) error {
+	s.mutations++
+	return errors.New("forbidden mutation")
+}
+func (s *gcProofStore) PutStreamOnce(context.Context, string, int64, io.Reader) error {
+	s.mutations++
+	return errors.New("forbidden mutation")
+}
+func (s *gcProofStore) DeleteChunk(context.Context, string) error {
+	s.mutations++
+	return errors.New("forbidden mutation")
+}
+
+func completedGCFixture(t *testing.T, multi bool) (*namespace, *completionQueue, completionTorrent, *gcProofStore) {
+	t.Helper()
+	n, q, m, _ := completionFixture(t, multi)
+	if err := q.process(context.Background(), n, m.InfoHash); err != nil {
+		t.Fatal(err)
+	}
+	return n, q, m, &gcProofStore{OfflineStore: chunkfs.OfflineStore{Root: n.scope}}
+}
+
+func privateGCOutput(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "plans")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "review.json")
+}
+
+func TestCompletionGCPlanFreshProofAndPrivateOutput(t *testing.T) {
+	n, q, m, store := completedGCFixture(t, true)
+	before, err := os.ReadFile(n.statePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planCompletionGC(context.Background(), n, q, m.InfoHash, store, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.DryRun || plan.MutationAuthorized || !plan.RequiresFreshReview || len(plan.Files) != 3 || plan.SourceObjects != 12 || plan.FinalBytes != 44020 || plan.SourceBytes != 12*4096 || store.mutations != 0 {
+		t.Fatal("incorrect review", plan.SourceObjects, plan.SourceBytes, plan.FinalBytes, store.mutations)
+	}
+	after, _ := os.ReadFile(n.statePath())
+	if !bytes.Equal(before, after) {
+		t.Fatal("review changed namespace")
+	}
+	output := privateGCOutput(t)
+	digest, err := writeGCPlan(output, plan)
+	if err != nil || len(digest) != 64 {
+		t.Fatal(err)
+	}
+	st, _ := os.Lstat(output)
+	if st.Mode().Perm() != 0600 {
+		t.Fatal("plan must be private")
+	}
+	content, _ := os.ReadFile(output)
+	if _, err = writeGCPlan(output, plan); err == nil {
+		t.Fatal("immutable plan overwritten")
+	}
+	unchanged, _ := os.ReadFile(output)
+	if !bytes.Equal(content, unchanged) {
+		t.Fatal("existing plan changed")
+	}
+	for _, f := range plan.Files {
+		v := n.volume(f.ID)
+		state, _ := v.FinalState()
+		if state.Pruning || state.GCDone || state.GCKey != "" {
+			t.Fatal("review advanced cleanup")
+		}
+	}
+}
+
+func TestCompletionGCPlanRejectsUnprovenDependencies(t *testing.T) {
+	for _, kind := range []string{"active-job", "orphan-volume", "journal-before", "journal-after", "identity-change", "identity-collision", "queue-change", "queue-identity-change", "corrupt-source", "corrupt-final"} {
+		t.Run(kind, func(t *testing.T) {
+			n, q, m, store := completedGCFixture(t, false)
+			v, _, _ := n.completionVolume("one.bin")
+			f, _ := v.FinalState()
+			checkCalls := 0
+			check := func(context.Context) error {
+				checkCalls++
+				if kind == "journal-before" || kind == "journal-after" && checkCalls > 1 {
+					return chunkfs.ErrPending
+				}
+				return nil
+			}
+			switch kind {
+			case "active-job":
+				if err := q.register(context.Background(), completionMetainfo([]string{"one.bin"}, [][]byte{bytes.Repeat([]byte{2}, 19003)}, false)); err != nil {
+					t.Fatal(err)
+				}
+			case "orphan-volume":
+				if err := os.Mkdir(filepath.Join(n.dir, "volumes", strings.Repeat("f", 32)), 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "identity-change":
+				store.identityChange = true
+			case "identity-collision":
+				store.identityCollision = true
+			case "queue-change":
+				store.onRead = func() {
+					if err := q.register(context.Background(), completionMetainfo([]string{"new.bin"}, [][]byte{{2}}, false)); err != nil {
+						t.Error(err)
+					}
+				}
+			case "queue-identity-change":
+				store.onRead = func() {
+					if err := q.save("identity.json", completionQueueIdentity{1, strings.Repeat("a", 32)}, false); err != nil {
+						t.Error(err)
+					}
+				}
+			case "corrupt-source":
+				key := v.RemoteBlocks()[0]
+				// Prime the namespace cache; proof MUST independently reread.
+				if _, err := n.store.Get(context.Background(), key); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(n.scope, filepath.FromSlash(key)), bytes.Repeat([]byte{99}, 4096), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "corrupt-final":
+				if err := os.WriteFile(filepath.Join(n.scope, filepath.FromSlash(f.Key)), bytes.Repeat([]byte{99}, int(f.Size)), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := error(chunkfs.ErrBusy)
+			switch kind {
+			case "orphan-volume":
+				want = errNSInvalid
+			case "journal-before", "journal-after":
+				want = chunkfs.ErrPending
+			case "corrupt-source", "corrupt-final", "identity-collision":
+				want = chunkfs.ErrCorrupt
+			}
+			if _, err := planCompletionGC(context.Background(), n, q, m.InfoHash, store, check); !errors.Is(err, want) {
+				t.Fatal("wrong refusal boundary", kind, err)
+			}
+			if store.mutations != 0 {
+				t.Fatal("mutation during review")
+			}
+			if (kind == "active-job" || kind == "orphan-volume" || kind == "journal-before") && store.reads != 0 {
+				t.Fatal("failed local preflight performed body GET")
+			}
+			state, _ := v.FinalState()
+			if state.Pruning || state.GCDone {
+				t.Fatal("failed plan advanced pruning")
+			}
+		})
+	}
+}
+
+func TestGCReviewRequiresNoWriterAndPreservesQuarantine(t *testing.T) {
+	c := testLiveConfig(t)
+	c.Action = "plan-completion-gc"
+	c.ApproveWrites = false
+	if err := validateLiveConfig(c); err != nil || c.needsWriter() {
+		t.Fatal("read-only review created writer", err)
+	}
+	for i := 0; i < 3; i++ {
+		bad := c
+		switch i {
+		case 0:
+			bad.ApproveWrites = true
+		case 1:
+			bad.ApproveDeletes = true
+		case 2:
+			bad.ApproveChunkDelete = true
+		}
+		if validateLiveConfig(bad) == nil {
+			t.Fatal("review accepted mutation flags")
+		}
+	}
+	if err := checkGCReviewJournal(context.Background(), c.SandboxRoot, c.JournalDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"unrecognized.pending", "unresolved.replacement"} {
+		p := filepath.Join(c.JournalDir, name)
+		content := []byte("uncertain-evidence")
+		if os.WriteFile(p, content, 0600) != nil {
+			t.Fatal("marker fixture")
+		}
+		if checkGCReviewJournal(context.Background(), c.SandboxRoot, c.JournalDir) == nil {
+			t.Fatal("quarantine admitted")
+		}
+		after, _ := os.ReadFile(p)
+		if !bytes.Equal(content, after) {
+			t.Fatal("review changed quarantine")
+		}
+		if os.Remove(p) != nil {
+			t.Fatal("local fixture removal")
+		}
+	}
+}
+
+func TestCompletionGCPlanIncludesLiveAndTombstonedAliases(t *testing.T) {
+	for _, tomb := range []bool{false, true} {
+		t.Run(map[bool]string{false: "live", true: "tombstone"}[tomb], func(t *testing.T) {
+			n, q, m, store := completedGCFixture(t, false)
+			_, id, _ := n.completionVolume("one.bin")
+			other, err := n.create(nsRoot, "alias.bin", "file")
+			if err != nil {
+				t.Fatal(err)
+			}
+			source, err := os.ReadFile(filepath.Join(n.volumePath(id), "manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, scope := n.dir, n.scope
+			n.close()
+			// Simulate a locally cloned manifest with the same remote VolumeID.
+			if err = os.WriteFile(filepath.Join(state, "volumes", other.ID, "manifest.json"), source, 0600); err != nil {
+				t.Fatal(err)
+			}
+			n, err = openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer n.close()
+			if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+				t.Fatal(err)
+			}
+			if tomb {
+				if err = n.unlink(nsRoot, "alias.bin", false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err = planCompletionGC(context.Background(), n, q, m.InfoHash, store, func(context.Context) error { return nil }); err == nil {
+				t.Fatal("shared live/tombstoned ownership accepted")
+			}
+			if store.reads != 0 || store.mutations != 0 {
+				t.Fatal("alias preflight reached network")
+			}
+		})
+	}
+}
+
+func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
+	n, q, m, store := completedGCFixture(t, false)
+	state, scope := n.dir, n.scope
+	n.close()
+	output := privateGCOutput(t)
+	if err := runGCPlanAction(context.Background(), state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), m.InfoHash, "", output, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy()); err != nil {
+		t.Fatal(err)
+	}
+	var p completionGCPlan
+	if err := completionRead(output, &p); err != nil || p.SourceObjects != 5 || p.MutationAuthorized {
+		t.Fatal("CLI action proof differs", err)
+	}
+	if store.mutations != 0 {
+		t.Fatal("mutation")
+	}
+	if err := runGCPlanAction(context.Background(), state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), m.InfoHash, "", output, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy()); err == nil {
+		t.Fatal("existing output accepted")
+	}
+	var binding completionBinding
+	if err := completionRead(filepath.Join(q.dir, "binding.json"), &binding); err != nil {
+		t.Fatal(err)
+	}
+	if binding.Version != completionBindingVersion {
+		t.Fatal("binding changed")
+	}
+}
+
+func TestGCReviewOpenDoesNotRepairMissingOrUncertainManifest(t *testing.T) {
+	for _, kind := range []string{"missing", "pending"} {
+		t.Run(kind, func(t *testing.T) {
+			n, _, _, _ := completionFixture(t, false)
+			v, id, err := n.completionVolume("one.bin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = v.Sync(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			r, err := v.InspectReferences()
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifest := filepath.Join(n.volumePath(id), "manifest.json")
+			data, err := os.ReadFile(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, scope := n.dir, n.scope
+			n.close()
+			if kind == "missing" {
+				if os.Remove(manifest) != nil {
+					t.Fatal("local fixture")
+				}
+			} else {
+				var fields map[string]json.RawMessage
+				if json.Unmarshal(data, &fields) != nil {
+					t.Fatal("manifest fixture")
+				}
+				fields["Pending"], err = json.Marshal(chunkfs.Intent{Block: 0, Key: r.References[0].Key, SHA256: r.References[0].SHA256})
+				if err != nil {
+					t.Fatal(err)
+				}
+				data, err = json.Marshal(fields)
+				if err != nil || os.WriteFile(manifest, data, 0600) != nil {
+					t.Fatal("pending fixture")
+				}
+			}
+			opened, err := openNamespaceForReview(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, true)
+			if err == nil {
+				opened.close()
+				t.Fatal("review repaired uncertain/lost state")
+			}
+			if kind == "missing" {
+				if _, err = os.Lstat(manifest); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("lost manifest recreated")
+				}
+			} else {
+				after, _ := os.ReadFile(manifest)
+				if !bytes.Equal(data, after) {
+					t.Fatal("pending evidence changed")
+				}
+			}
+		})
+	}
+}
+
+func TestGCReviewMetadataBoundBeforeOpeningVolumes(t *testing.T) {
+	n, _, _, _ := completionFixture(t, false)
+	for i := 0; i < 4; i++ {
+		if _, err := n.create(nsRoot, string(rune('a'+i))+".bin", "file"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var manifests []string
+	for id := range n.volumes {
+		manifests = append(manifests, filepath.Join(n.volumePath(id), "manifest.json"))
+	}
+	state, scope := n.dir, n.scope
+	n.close()
+	for _, p := range manifests {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, bytes.Repeat([]byte{' '}, (4<<20)-len(data))...)
+		if os.WriteFile(p, data, 0600) != nil {
+			t.Fatal("bounded metadata fixture")
+		}
+	}
+	if opened, err := openNamespaceForReview(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, true); !errors.Is(err, chunkfs.ErrBudget) {
+		if opened != nil {
+			opened.close()
+		}
+		t.Fatal("metadata ceiling not enforced before Volume opens", err)
+	}
+}

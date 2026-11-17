@@ -124,7 +124,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-03
 
-**Owned GC, selective purge и квота. Приоритет P0; статус BLOCKED (live gate).**
+**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; destructive live gate BLOCKED.**
 
 - Результат: удаляются только точные временные объекты без активных ссылок,
   после свежего независимого подтверждения final; dry-run и durable audit;
@@ -139,16 +139,24 @@ Transmission, затем отдельная совместимость qBittorre
   [Подробности](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md); реальный GC
   для этого воспроизведения не вызывался.
   `IMPLEMENTED/OFFLINE_TESTED` — основные примитивы;
-  `LIVE_TESTED` — только отдельный soft-delete;
+  `LIVE_TESTED` — отдельный historical soft-delete и новый GET-only dry-run;
   `PRODUCTION_ACCEPTED` — нет.
+- Добавлен [read-only plan](../integrations/chunkfuse/completion_gc_plan.go)
+  и [detached references/metadata admission](../pkg/chunkfs/cleanup_review.go):
+  original completed queue, все live/tombstoned refs, early metadata ceiling,
+  uncached whole-file/block SHA + exact current provider ID/size, stale proof,
+  alias и quarantine refusal. Output 0600/exclusive под 0700, без SDK writer
+  и без apply/delete команды. [Offline и real actual-CLI GET-only proof](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md):
+  57,31 с initial и 51,05 с current bounded CLI, тот же audit ledger без reset,
+  sources/namespace/manifests/queue/journal unchanged. Это не GC acceptance.
 - Evidence: [v104 audit](RW_V104_REAL_PROVIDER_WRITE_AND_TRASH_AUDIT.md),
   [finalize tests](../pkg/chunkfs/finalize_test.go),
   [SDK purge tests](../pkg/sberdisk/sandbox_trash_receipt_test.go),
   [HTTPS final/GC](../integrations/chunkfuse/backend_network_budget_sdk_integration_test.go).
   v104: Trash +1 МиБ, used unchanged. У старых v104 объектов нет нового
   pre-delete ownership receipt: не считать их пригодными для autopurge.
-- Действия: immutable dry-run plan exact ID/size/path-digest/dependencies;
-  повторная проверка final и ссылок; интеграция queue/GC state; каждое
+- Действия: исполнитель должен заново проверить immutable dry-run plan,
+  exact current ID/size/path-digest/dependencies и final; интеграция queue/GC state; каждое
   удаление с intent → отсутствие → commit. Для purge создать новый маленький
   owned fixture с receipt **до** soft-delete; подтвердить совпадение original
   и trash ID, ограниченный `/trash/files/delete`, затем quota/trash probes.

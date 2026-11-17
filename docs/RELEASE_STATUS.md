@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17: [completed-torrent GC planning](TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md)
+now has a production observation-only CLI, uncached ID/size/SHA proof,
+all live/tombstoned reference checks and bounded early metadata admission.
+Actual CLI GET-only canary PASS 57.31s; current bounded CLI PASS 51.05s on
+the same independent audit copy without ledger reset. Source evidence and
+both previous/fresh private plans are retained. Final chunkfuse race/vet
+155.900s, 131 passed/16 gated skips; full root race/vet passed. No deletion
+executor, automatic GC, selective purge or quota reclamation is accepted.
+
 Current source audit: [v1.0 backlog](../TODO.md), 2026-11-16. Automatic
 registered-metainfo completion passed real stock Transmission single/multi,
 independent ordinary-final bytes and cold remount in 65.38s. Sources remain;

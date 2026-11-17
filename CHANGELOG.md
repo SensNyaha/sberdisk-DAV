@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-11-17 — observation-only completed-torrent GC planning
+
+- Added plan-completion-gc for unmounted, original-queue-bound completed
+  torrents, without mutation approvals or an SDK writer. Detached reference
+  snapshots include retired and live/tombstoned dependencies. Uncached final/
+  source size/SHA and positive provider ID observations, metadata recheck,
+  duplicated identities, stale queue/identity and quarantine guards precede
+  exclusive private plan publication. No executor consumes the plan.
+- Added early review-only admission: existing private manifests, no pending
+  source recovery/recreation, 1024 volumes, 16 MiB total manifest metadata,
+  4096 refs, 128 selected files and 4-MiB output. Shared metadata-op/network/
+  transfer budgets remain; normal mounts/rclone behavior is unchanged.
+- Rebuilt absent local test image from public Ubuntu 24.04 / Go 1.26.10 /
+  FUSE3 / stock Transmission inputs; evidence/cache volumes retained. Fixed
+  shell regex quoting and explicitly private test output fixture. Full root
+  race/vet passed (ChunkFS 27.089s; SDK 9.116s). Final chunkfuse race/vet
+  155.900s, 131 passed / 16 gated skips, including actual offline stock
+  automatic completion, pending sealed-fsync progress and client crash/resume.
+- Real actual-CLI GET-only canary PASS 57.31s on an independent local copy:
+  two plans, two 64-KiB sources and 81,928 final bytes independently verified;
+  raw namespace/manifests/queue/journal unchanged. Current bounded CLI fresh
+  review PASS 51.05s on the same copy, every field except time matching.
+  Audit ledger 557,072→770,072→983,072/5,000,000 without reset; original ledger
+  unchanged. Runtime peaks 32,714,752 and 17,612,800 bytes under 2 CPU/2 GiB,
+  OOM=false. Terminal processes/idle inventories verified before exact stops
+  discarded tmpfs JWT. Sources/finals/private plans retained; no cloud write,
+  deletion, purge or expanded tier. P0-03 execution/receipts and destructive
+  approval remain open. See docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md.
+
 ## 2026-11-17 — pending sealed fsync no longer stops another torrent
 
 - namespace.Sync releases global admission for a durably clean sealed

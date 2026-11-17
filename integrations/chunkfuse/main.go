@@ -166,7 +166,9 @@ func main() {
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
 	var multi, readOnly bool
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan-completion-gc")
+	var gcPlanOutput string
+	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var finalBatchFile string
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
 	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
@@ -198,10 +200,18 @@ func main() {
 		}
 		return
 	}
-	if completionQueueDir != "" && (!multi || action != "mount") {
+	if action == "plan-completion-gc" || gcPlanOutput != "" {
+		if action != "plan-completion-gc" || !multi || completionQueueDir == "" || !validCompletionHash(completionInfoHash) || !filepath.IsAbs(mountpoint) || !filepath.IsAbs(gcPlanOutput) || approveLiveWrites || approveLiveCleanup || approveDelete || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || readOnly || finalBatchFile != "" || completionTorrentFile != "" {
+			log.Fatal("GC plan requires -multi, original -completion-queue/-mountpoint, -completion-infohash and new -gc-plan-output; mutation/finalization options forbidden")
+		}
+		if offlineCloud != "" && containedPath(gcPlanOutput, offlineCloud) {
+			log.Fatal("GC plan output must be outside offline cloud data")
+		}
+	}
+	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc") {
 		log.Fatal("completion queue requires an explicit multi-file mount")
 	}
-	if completionTorrentFile != "" || completionInfoHash != "" {
+	if completionTorrentFile != "" || completionInfoHash != "" && action != "plan-completion-gc" {
 		log.Fatal("completion producer options require a local completion action")
 	}
 	if completionQueueDir != "" && backend == "sberdisk" && (containedPath(completionQueueDir, sdkJournal) || containedPath(sdkJournal, completionQueueDir) || containedPath(tokenFile, completionQueueDir)) {
@@ -219,7 +229,7 @@ func main() {
 		}
 	}
 	batchCtx := context.Background()
-	if action == "finalize-batch" {
+	if action == "finalize-batch" || action == "plan-completion-gc" {
 		var stopBatch context.CancelFunc
 		batchCtx, stopBatch = signal.NotifyContext(batchCtx, os.Interrupt, syscall.SIGTERM)
 		defer stopBatch()
@@ -266,6 +276,13 @@ func main() {
 			log.Fatal("durable transfer budget admission: ", err)
 		}
 		defer metered.Close()
+		if action == "plan-completion-gc" {
+			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, sdkJournal, gcPlanOutput, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+				logProviderFailure(err)
+				log.Fatal("GC plan refused; no cloud mutation; private evidence retained")
+			}
+			return
+		}
 		if strings.HasPrefix(action, "canary-") {
 			if err := canaryAction(context.Background(), action, state, canaryID, canarySize, blockBytes, stageBytes, liveMaxBytes, metered); err != nil {
 				log.Fatal(err)
@@ -302,6 +319,12 @@ func main() {
 	if action != "mount" {
 		if !multi {
 			log.Fatal("offline finalization actions require -multi")
+		}
+		if action == "plan-completion-gc" {
+			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, "", gcPlanOutput, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+				log.Fatal("offline GC plan refused; evidence retained")
+			}
+			return
 		}
 		if action == "finalize-batch" {
 			if err := runBatchAction(batchCtx, state, chunkfs.OfflineStore{Root: offlineCloud}, finalBatch, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {

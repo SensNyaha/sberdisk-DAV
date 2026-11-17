@@ -241,6 +241,18 @@ func defaultNetworkPolicy() networkPolicy {
 		BytesPerSecond: chunkfs.DefaultNetworkBytesPerSecond}
 }
 func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, opts ...networkPolicy) (*namespace, error) {
+	return openNamespaceForReview(dir, store, block, budget, totalBudget, maxLogical, false, opts...)
+}
+
+// Cleanup review refuses source uncertainty rather than committing recovery
+// as a side effect of planning. Ordinary mounts retain their existing path.
+func openNamespaceForReview(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, review bool, opts ...networkPolicy) (*namespace, error) {
+	if review {
+		var disk nsDisk
+		if err := completionRead(filepath.Join(dir, "tree.json"), &disk); err != nil {
+			return nil, err
+		}
+	}
 	if len(opts) > 1 {
 		return nil, errNSInvalid
 	}
@@ -356,6 +368,27 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 	for _, id := range n.tomb {
 		allFileIDs[id] = true
 	}
+	if review {
+		if len(allFileIDs) > cleanupPlanMaxVolumes {
+			n.close()
+			return nil, chunkfs.ErrBudget
+		}
+		var metadataBytes int64
+		// Bound metadata BEFORE opening every Volume, rather than discover
+		// an excessive reference set after materializing the whole namespace.
+		for id := range allFileIDs {
+			st, e := os.Lstat(filepath.Join(n.volumePath(id), "manifest.json"))
+			if privateDir(n.volumePath(id)) != nil || e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() <= 0 || st.Size() > 4<<20 {
+				n.close()
+				return nil, errNSInvalid
+			}
+			metadataBytes += st.Size()
+			if metadataBytes > cleanupReviewMaxMetadataBytes {
+				n.close()
+				return nil, chunkfs.ErrBudget
+			}
+		}
+	}
 	for id := range allFileIDs {
 		v, e := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget, Store: n.store})
 		if e != nil {
@@ -368,6 +401,11 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 			return nil, errNSInvalid
 		}
 		if v.HasPending() {
+			if review {
+				_ = v.Close()
+				n.close()
+				return nil, chunkfs.ErrPending
+			}
 			// A crash may happen after an immutable remote PUT committed,
 			// but before the response was journaled. Reconcile the exact
 			// known object by read-only GET and digest verification. Never

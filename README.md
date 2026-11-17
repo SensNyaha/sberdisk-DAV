@@ -36,6 +36,12 @@ API второй stock Transmission скачал и сохранил свой ф
 [progress](docs/TORRENT_COMPLETION_FAIRNESS_ACCEPTANCE.md) ·
 [sealed fsync](docs/TORRENT_COMPLETION_SEALED_FSYNC_ACCEPTANCE.md).
 
+Добавлен `-action plan-completion-gc`: приватный dry-run завершённого
+задания с повторной проверкой ID/размеров/SHA финала и блоков и всех ссылок.
+Требуются unmounted namespace и исходная очередь. Команда ничего не удаляет;
+реальный GET-only production CLI прошёл на отдельной audit-копии, без SDK
+writer и сброса ledger. [Проверка и ограничения](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
+
 Контрольная точка: **16.11.2026, после v125**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.
