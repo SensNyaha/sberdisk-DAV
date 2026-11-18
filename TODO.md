@@ -1,6 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): real stock B download/fsync/cloud SHA/
+Latest P0-03 checkpoint (2026-11-18): fresh-name actor failed before mutation
+on observed metadata pre-response EOF; no upload/delete/purge or reservation.
+SDK GET now retries one EOF sharing its bounded timeout retry, never POST or
+returned bodies. Full root588/chunkfuse326/rclone57 named race tests pass;
+chunkfuse626.614s, all vet/build pass. Synthetic pre-request EOF plus real
+verified-TLS GET-only canary PASS6.28s; readonly volume/ledger unchanged.
+Current ledger6,996,616/10M,494 operations; policies6 have four admissions/two
+unused slots. Next new reviewed concurrent actor with patched SDK, preserving
+consumed attempts/evidence. P0-03 and production remain open.
+[Scope and evidence](docs/SDK_GET_EOF_RETRY.md).
+
+Earlier P0-03 checkpoint (2026-11-18): real stock B download/fsync/cloud SHA/
 origin/callback during A admitted purge with zero attempts PASS. Whole actor
 FAILED133.73s after both new purge POSTs were confirmed; B terminal final/quota
 proof stopped, original cause unknown (missing non-provider diagnostic).

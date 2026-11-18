@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-18 — bounded pre-response EOF retry for SDK GET
+
+- A fresh real actor stopped before mutations on metadata transport EOF.
+  GET now shares one bounded retry between EOF and timeout; returned bodies,
+  POST uncertainty and verified TLS behavior remain unchanged.
+- Root588/chunkfuse326/rclone57 named race tests, vet/build pass; chunkfuse
+  626.614s. Separate synthetic EOF plus real GET-only canary PASS6.28s,
+  readonly evidence/ledger unchanged. No production acceptance claim.
+  [Exact failure, retry scope and evidence](docs/SDK_GET_EOF_RETRY.md).
+
 ## 2026-11-18 — retained real purge-stop evidence and safe final-proof diagnostics
 
 - Real stock B progressed during A admitted purge before any permanent intent.

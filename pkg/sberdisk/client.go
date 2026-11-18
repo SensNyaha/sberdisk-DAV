@@ -94,7 +94,7 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 }
 
 func (c *Client) getJSON(ctx context.Context, resource string, query url.Values, output any) error {
-	// Allow one bounded retry of an HTTP/2 response-header timeout.
+	// Allow one bounded retry of a pre-response transport timeout or EOF.
 	// Each metadata GET still has a 30-second response-header timeout;
 	// this overall budget permits a second idempotent GET, never a POST.
 	ctx, cancel := context.WithTimeout(ctx, 70*time.Second)

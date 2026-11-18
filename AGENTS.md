@@ -30,6 +30,19 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Fresh-name actor FAILED28.75s before mounting/clients/cloud mutation on
+  observed `/files GET transport: unexpected EOF`. Applied policy6 retains
+  four reservations/two unused slots. Host47 queue/21 SDK/21 old state hashes
+  unchanged except budgetOps483→494, reserved6,996,616/10,000,000 unchanged.
+  Runtime exited/OOM=false/JWT discarded. No new upload/delete/purge; actor
+  consumed, do not replay. SDK now retries one pre-response EOF sharing timeout
+  budget, still GET only; EOF/body/POST scope distinctions retained. Focused
+  race PASS2.261s; root588/rclone57 full race/vet pass; chunkfuse full race
+  PASS626.614s,326 named passes/44 gated skips, vet/CLI/helper build PASS.
+  Separate bounded synthetic pre-request EOF + real normal-TLS root/profile
+  GET-only canary PASS6.28s/host12.36s, two real GETs/zero mutation/file payload;
+  readonly volume and all bytes/ledger unchanged, runtime exited/JWT discarded.
+  docs/SDK_GET_EOF_RETRY.md. Previous post-confirmed stop cause remains unknown.
 - New fresh-name admitted-purge scope prepared without replaying the consumed
   actor: separate work directory/absent route names, eight old finals/4Trash/
   2refs preserved. Offline original/fresh name stock variants PASS18.31s/17.99s;
@@ -37,7 +50,8 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   No production edits after full610.175s baseline. Actual CLI local plan keeps
   ceiling10M/spend6,996,616/483 attempts, expands cumulative jobs/sources4→6,
   bytes393216; old admissions/history unchanged, no network/credentials.
-  Private dist/purge-progress-fresh-* plan not yet applied; next new actor only.
+  That private dist/purge-progress-fresh-* plan was applied; its new actor
+  subsequently stopped during metadata preflight as recorded above.
   Old real failure/cause-unknown/recovery/cold evidence remains as below.
 - New test-only admitted-purge barrier proves stock B registration/download/
   fsync/cloud full source SHA/origin/callback while A tx remains prepared with

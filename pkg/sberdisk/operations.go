@@ -44,7 +44,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	base.Path = resource
 	base.RawQuery = q.Encode()
 	unauthorizedRefreshUsed := false
-	transportTimeoutRetries := 0
+	transportRetries := 0
 	for attempt := 0; attempt < 4; attempt++ {
 		creds, err := c.source.Credentials(ctx)
 		if err != nil {
@@ -71,14 +71,15 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		}
 		res, err := c.httpClient.Do(req)
 		if err != nil {
-			// Only GET requests reach this method. A timed-out GET cannot
-			// mutate the cloud; retry one transport timeout to tolerate
-			// transient HTTP/2 response-header stalls. Never retry a POST.
-			// Other transport errors are still returned immediately.
+			// Only GET requests reach this method. Retry at most one
+			// timeout or EOF before an HTTP response is returned. The same
+			// budget covers mixed failures; no response body has escaped
+			// to the caller and mutation requests never enter this path.
 			var netErr net.Error
 			retryTimeout := errors.Is(err, context.DeadlineExceeded) ||
 				(errors.As(err, &netErr) && netErr.Timeout())
-			if !retryTimeout || transportTimeoutRetries >= 1 || attempt == 3 || ctx.Err() != nil {
+			retryEOF := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+			if !(retryTimeout || retryEOF) || transportRetries >= 1 || attempt == 3 || ctx.Err() != nil {
 				// net/http wraps transport failures in *url.Error, whose
 				// Error() contains the full private cloud path and query.
 				// Retain the underlying error for errors.Is/As, but never
@@ -94,7 +95,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				}
 				return nil, fmt.Errorf("sberdisk %s GET transport: %w", resource, err)
 			}
-			transportTimeoutRetries++
+			transportRetries++
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()

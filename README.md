@@ -10,6 +10,11 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+SDK GET retries one pre-response EOF within its existing timeout retry budget.
+Full root/chunkfuse/rclone race/vet and a synthetic EOF plus real verified-TLS
+GET-only canary passed; a new healthy concurrent lifecycle remains open.
+[Exact retry scope and retained live failure](docs/SDK_GET_EOF_RETRY.md).
+
 New immutable chunk uploads retain private origin receipts before pending
 release. Opt-in bounded policies now drive automatic source GC and selective
 permanent purge of dynamically owned completed torrents. Full race/vet and
