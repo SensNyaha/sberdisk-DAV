@@ -133,8 +133,10 @@ Transmission, затем отдельная совместимость qBittorre
   Version2 и GCProtocol2, disjoint writes/producers после admission, durable
   job/seals/ownership/physical-metadata recovery после unrelated changes.
   Default v1 и SDK quarantine остаются глобальными. Kernel/unknown/SIGKILL
-  offline proof прошёл; fresh real stock preparation не выполняла удаления.
-  Следующий gate: real admitted-GC/client progress с отдельным fresh consent.
+  offline proof прошёл. [Отдельно разрешённый real stock/admitted-GC/cold](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
+  PASS109,03 с и nil-writer completed repeat PASS19,12 с с неизменным evidence.
+  Все4 разрешённых источника в Trash; новый source и4 finals сохранены.
+  Dynamic lifecycle/purge automation/общая fairness/production ещё открыты.
 
 - [Optimistic owner preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
   освобождает namespace mutation lock только для начального uncached GET proof.

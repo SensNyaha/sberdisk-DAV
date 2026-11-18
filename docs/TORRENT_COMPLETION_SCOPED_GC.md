@@ -113,6 +113,13 @@ with code 32. No helper/API operation was restarted. The exact idle runtime
 was then stopped; OOM=false, cgroup peak 37,310,464 bytes, private JWT tmpfs
 discarded. Original sources/finals/plans/journal/ledger were preserved.
 
+Subsequent [approved bounded acceptance](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
+passed real admitted scoped stock progress/GC/automatic new final/independent
+cold proof in 109.03s, then writer-free completed repeat in 19.12s with unchanged
+durable evidence. The four original source approvals are consumed; all old
+finals and the new final/source remain. Current ledger3,805,991/5,000,000, no
+purge authorization for this root. The following was the pre-approval gate:
+
 Next acceptance must demonstrate stock-client writes/fsync/callback progress
 on the same real mount **after scoped transaction admission**, followed by
 exact-ID GC, independent cold final/source-ownership proof and no replay.

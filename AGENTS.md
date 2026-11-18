@@ -21,6 +21,21 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- User explicitly approved new-root26cb... action8c4bb731... / policyddfd55b6...
+  for max4 exact old soft-deletes/262144 bytes, no purge; that action is now
+  CONSUMED, do not ask again or replay. Real admitted scoped GC + stock/kernel
+  download/fsync/read/producer callback before release + automatic new final +
+  independent old final-ID/SHA/new-final/owned-Trash/cold RO PASS109.03s.
+  Two complete scoped txs/four confirmed intents/two owner results, no active
+  fence or SDK pending. Four old sources now in Trash; three old finals plus
+  new4096-byte final and one new referenced source retained. NO purge consent
+  for this root/new source. Separate nil-writer completed worker PASS19.12s,
+  entire state/queue/journal proof unchanged; host14 queue files identical.
+  Current original ledger3,805,991/5,000,000 (1,194,009 left), no reset; both
+  runtimes stopped/OOM=false/JWT discarded. Exact private run/result/evidence
+  maps: dist/scoped-stock-progress-live-* / dist/scoped-completed-repeat-*.
+  See docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md. Dynamic lifecycle,
+  global SDK quarantine, automatic purge/quota and production remain open.
 - Scoped core is committed as 2ac6375. A stock-client acceptance helper now
   holds the fresh admitted pre-proof phase (no pending POST), proves actual
   Transmission/kernel fsync/read/producer callback progress, then exact GC/
@@ -29,12 +44,13 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   PASS 13.720s + vet/build. Stop observation is atomic; teardown cancels/joins
   the same worker before namespace close. Real GET-only auth/seven original
   IDs PASS 9.76s, payload0/no writer/no original volume mounted, runtime stopped/
-  JWT discarded. New root26cb... still ledger1,784,660/5,000,000; NO deletion
-  consent/execution. Private action review SHA8c4bb731... pins ready artifacts,
+  JWT discarded. At that preparation checkpoint root26cb... ledger was
+  1,784,660/5,000,000 with no deletion consent/execution. Private action review
+  SHA8c4bb731... pins ready artifacts,
   original policy ddfd55b6..., max4 old soft-deletes/no purge, adds a separate
   4096-byte torrent retaining its source. See
-  docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md. Real acceptance awaits
-  separate fresh scoped consent; never reuse prior completed-scope approvals.
+  docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md. Its subsequent separately
+  approved bounded real result is above; do not reuse other-scope approvals.
 - Opt-in policy Version2 exact-owned-soft-delete-scoped creates GC tx v2 /
   GCProtocol2, binds completed job/queue ownership/seals, releases ioMu only
   after admission/dependency proof, permits disjoint producers and preserves
@@ -46,7 +62,9 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   docs/TORRENT_COMPLETION_SCOPED_GC.md for precise scope/compatibility/limits.
   Fresh real stock/SDK/FUSE/automatic-final/cold/GET-plan preparation PASS
   124.14s, root v131gcprepare_26cb2a53056d4055, ledger 1,784,660/5,000,000.
-  Four sources/three finals remain; NO delete/purge approval for this new root.
+  At that preparation checkpoint four sources/three finals remained without
+  delete/purge approval; the later approved soft-deletes are recorded above.
+  Purge remains unapproved for this root.
   Private Version2 policy ddfd55b6... passes production local decoder; all exact
   IDs/plans/run maps remain ignored dist/owner-scoped-*. Initial host stop
   assertion was wrong about mountpoint exit32; same helper/client terminal,

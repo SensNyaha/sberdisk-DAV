@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-18 subsequent [approved real scoped stock progress](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
+PASS109.03s: actual stock/FUSE/fsync/read/callback after tx admission and before
+source POST, then exact4 confirmed old source deletions/new automatic final,
+fresh nil-writer original final-ID/SHA/new-final/owned-Trash/cold RO. All4 final
+files and new referenced source remain. Fresh completed worker PASS19.12s,
+durable proof unchanged/host14 queue files match. Ledger3,805,991/5,000,000;
+runtimes stopped/OOM=false/JWT discarded. Soft-delete consent consumed; NO
+purge consent here. Dynamic policy/global quarantine/automatic purge/quota/
+large/failure matrix and both full release gates remain open.
+
 2026-11-17 subsequent [opt-in scoped GC](TORRENT_COMPLETION_SCOPED_GC.md):
 tx/policy v2, monotonic GCProtocol2, durable selected ownership/seals, disjoint
 writes/producers after admission and GET recovery with newer unrelated state.

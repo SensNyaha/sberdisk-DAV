@@ -3,7 +3,40 @@
 The scoped GC protocol is committed in `2ac6375`. A separate acceptance helper
 now exercises stock Transmission on the **same kernel mount after durable GC
 admission**, followed by source cleanup, queued final publication and fresh
-nil-writer cold proof. No new live deletion has been authorized or executed.
+nil-writer cold proof. The user separately authorized the exact four-ID action
+below; its real admitted-progress/GC/cold and subsequent completed-repeat
+acceptance both passed. All four approved sources are now in owned Trash;
+the three old finals, new ordinary final and new source remain. No purge is
+authorized for this root. **Do not replay the consumed soft-delete action.**
+
+Actual real SDK/kernel/stock acceptance **PASS 109.03s / host109.36s**:
+stock download, fsync, read and actual producer callback completed while the
+durably admitted pre-proof barrier still held its original zero-attempt tx.
+After release, both scoped txs completed with **four confirmed intents** and
+two owner admissions/results; no active GC/purge fence or SDK upload pending.
+The new torrent completed automatic piece verification/final publication.
+Original open descriptors matched the old bytes, and a fresh nil-writer
+adapter verified the three original final IDs/whole SHA plus the new ordinary
+final and four exact owned source IDs in Trash. The fresh kernel RO mount read
+all four files and returned EROFS for writable opens. Its new source remains
+referenced. Ledger advanced from **1,784,660 to 3,621,970/5,000,000**, no reset.
+
+A separate **nil-writer completed worker** then passed **19.12s / host19.61s**
+after the namespace/jobs/seals/manifests had changed through that new torrent.
+It reverified original finals and compared the complete durable state/queue/
+journal digest unchanged. Host independently compared **14 nonhidden queue
+files byte-for-byte**. The repeat's completion log labels acknowledge existing
+receipts; the nil-writer construction and unchanged proof establish zero new
+cloud mutations. It reserved exactly **184,021 additional bytes**, ledger now
+**3,805,991/5,000,000**, **1,194,009 bytes remaining**. All four old attempts
+remain confirmed; the single new source is outside this consumed allowlist.
+
+Both helpers and their owned clients terminated; kernel mounts were absent
+before the exact idle runtimes stopped. OOM=false; observed cgroup peaks
+32,395,264 bytes (live) and 19,992,576 bytes (repeat); private tmpfs JWTs were
+discarded. This is a bounded small-fixture resource observation. The source
+volume, seeds, plans and journals remain intact. There was no permanent purge,
+quota-reclamation claim, real mid-POST crash or global fairness/soak acceptance.
 
 The test-only `scopedAdmissionProof` pauses one fresh Version-2 transaction
 after event/policy/plan admission, physical dependency validation and `ioMu`
@@ -71,7 +104,10 @@ review before effects and refuses pending GC/SDK evidence. The old four-ID
 approvals apply to different, already completed scopes and are not reused.
 
 Exact IDs/paths/SHA, full policy, action review and run scripts are private in
-ignored `dist/owner-scoped-*` and `dist/scoped-progress-*`. The real admitted
-progress/GC/cold acceptance remains pending separate scoped consent. Full
-dynamic lifecycle, purge automation, large/endurance and production acceptance
-remain open.
+ignored `dist/owner-scoped-*`, `dist/scoped-progress-*`,
+`dist/scoped-stock-progress-live-*` and `dist/scoped-completed-repeat-*`.
+The explicit consent is recorded separately from the unchanged pre-approval
+action/scope reviews. This bounded real acceptance is complete; full dynamic
+lifecycle, global SDK quarantine/concurrency, automatic purge/quota,
+large/endurance and production acceptance remain open. The earlier unexplained
+strict-owner real failures retain their evidence and cause remains unknown.

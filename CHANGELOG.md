@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-18 — approved real scoped progress and idempotent completion
+
+- Explicit new-root four-ID consent executed once: real scoped admission +
+  stock Transmission/FUSE download/fsync/read/producer callback before proof
+  release, then four confirmed source soft-deletes and a new automatic final.
+  Independent nil-writer original final-ID/SHA/new final/owned-Trash/cold RO
+  PASS109.03s. Three old finals/new4-KiB final/new referenced source retained.
+- Fresh nil-writer completed consumer PASS19.12s after unrelated namespace/
+  queue changes; whole durable proof unchanged and host14 queue files match.
+  Ledger3,805,991/5,000,000 without reset; both runtimes stopped/JWT discarded.
+  No purge consent/execution, quota reclaim, real POST crash or full production
+  claim. [Exact bounded acceptance](docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md).
+
 ## 2026-11-18 — stock-client acceptance after scoped admission
 
 - Added a test-only admitted pre-proof barrier and stock Transmission/FUSE/

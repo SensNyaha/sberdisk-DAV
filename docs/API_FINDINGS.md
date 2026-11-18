@@ -1,5 +1,13 @@
 # Подтверждённые наблюдения API (без секретов)
 
+18.11.2026: отдельно разрешённый [real scoped stock-progress](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
+PASS109,03 с: stock/FUSE/fsync/read/callback после admission до source POST,
+затем4 confirmed selective soft-deletes и new automatic final. Fresh nil-writer
+original final-ID/SHA/new-final/owned-Trash/cold RO прошёл; completed repeat
+PASS19,12 с с неизменным state/queue/journal. Ledger3 805 991/5 000 000, четыре
+old sources в Trash, три old finals/new final/new source сохранены. No purge,
+нового mutation schema или объяснения старого failed execute cause нет.
+
 18.11.2026: [scoped stock-progress preflight](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
 прошёл только GET: действующая авторизация и исходные ID/size четырёх источников
 и трёх финалов нового root подтверждены за 9,76 с, verified TLS. Writer,

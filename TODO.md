@@ -54,12 +54,17 @@ namespace проходят kernel/race/actual SIGKILL offline. Full baseline 227
 final scoped-only persisted guards PASS 45,847 с + vet/build. Fresh real stock/
 FUSE/final/cold/GET-plan prep PASS 124,14 с, четыре источника сохранены,
 ledger 1 784 660/5 000 000. Для этого root нет delete/purge approval.
-Следующий gate — stock-client progress во время admitted GC на реальном API;
-подготовка его не заменяет. P0-03 остаётся IN_PROGRESS.
+Bounded real gate теперь прошёл: stock-client progress во время admitted GC,
+четыре separately-approved source soft-deletes, new automatic final и fresh
+nil-writer original-ID/SHA/owned-Trash/cold RO PASS109,03 с. Completed repeat
+после изменения namespace PASS19,12 с, durable proof/host14 queue files unchanged;
+ledger3 805 991/5 000 000 без reset. Все3 старых финала/new4КиБ final/new source
+сохранены, четыре old sources в Trash. Purge не разрешён; P0-03 IN_PROGRESS.
 [Acceptance helper](docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md) уже
 прошёл stock/kernel/race/cold offline; реальный GET-only auth/7 ID PASS 9,76 с.
-Точный новый action review готов, удаление не запускалось и отдельного согласия
-пока нет. Прежние approvals завершённых scopes повторно не применяются.
+Точный action review был отдельно одобрен пользователем и выполнен один раз;
+разрешение на эти четыре soft-deletes израсходовано. Новые/generic lifecycle
+policies, global SDK quarantine и automatic purge/quota остаются открытыми.
 Первый шаг finer admission — [optimistic GET preflight](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md):
 initial proof освобождает namespace lock; изменившийся whole-list snapshot
 отбрасывается до GC intent, повтор откладывается с backoff 1 с..1 мин.
