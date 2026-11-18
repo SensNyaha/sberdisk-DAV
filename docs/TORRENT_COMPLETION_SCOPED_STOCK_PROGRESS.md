@@ -6,8 +6,15 @@ admission**, followed by source cleanup, queued final publication and fresh
 nil-writer cold proof. The user separately authorized the exact four-ID action
 below; its real admitted-progress/GC/cold and subsequent completed-repeat
 acceptance both passed. All four approved sources are now in owned Trash;
-the three old finals, new ordinary final and new source remain. No purge is
-authorized for this root. **Do not replay the consumed soft-delete action.**
+the three old finals, new ordinary final and new source remain. That completed
+action excluded purge. **Do not replay the consumed soft-delete action.**
+
+The user subsequently expanded the active goal to authorize full real-API RW
+and all deletions logically required by checks. Future necessary cleanup/purge
+of our owned disposable test objects can use that authority with a new exact
+bounded plan; another per-target consent question is unnecessary. Existing
+traffic/size caps, ownership/reference/final proofs and no unknown POST replay
+remain mandatory. No permanent purge of this root has yet been executed.
 
 Actual real SDK/kernel/stock acceptance **PASS 109.03s / host109.36s**:
 stock download, fsync, read and actual producer callback completed while the

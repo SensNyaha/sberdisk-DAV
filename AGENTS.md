@@ -13,14 +13,25 @@ Read in order:
 
 Maintainer workflow:
 - Continue real-API development within independent disposable scopes;
-  preserve uncertain-operation evidence. The latest task requires separate
-  scoped approval for destructive tests and expanded live size/traffic limits.
+  preserve uncertain-operation evidence. On 2026-11-18 the user expanded the
+  active goal: "разрешаю полный read-write при работе с реальным API" and
+  "удаляй всё, что требуется по логике проверок". This authorizes necessary
+  cleanup/deletion/purge of our owned disposable test objects without another
+  per-target consent question. Prepare exact bounded target/ID/hash plans,
+  verify finals/live references/ownership, and never replay unknown POSTs.
+  Keep existing live size/traffic bounds; expansion still needs consent.
+  Do not repurpose/replay an already consumed action or touch unrelated data.
 - Follow TODO.md priority/dependency order: P0 torrent storage first, then
   P1/P2. Use stock Transmission; do not build a new torrent client.
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- The latest expanded goal authorization above supersedes the earlier
+  per-test deletion-consent workflow for logically necessary owned test
+  cleanup. Historical "no purge consent" notes describe their completed
+  action/checkpoint; future purge must use a new concrete bounded plan under
+  current authority. No permanent purge of root26cb... has been performed yet.
 - User explicitly approved new-root26cb... action8c4bb731... / policyddfd55b6...
   for max4 exact old soft-deletes/262144 bytes, no purge; that action is now
   CONSUMED, do not ask again or replay. Real admitted scoped GC + stock/kernel
