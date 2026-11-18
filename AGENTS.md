@@ -30,6 +30,25 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Exact retired-capacity plan81e1c92c applied locally (jobs7/sources16/bytes
+  1048576, payload25M): oldsix admissions/history/spend11838209/765 preserved.
+  Separate real actual-CLI retainedjob owner GC/purge/FD/nilwriter/cold12/EROFS
+  PASS386.07s/host386.38s, exactly10confirmedGC+10confirmedpurge, quota+655360.
+  No Transmission/registration/upload replay; originalstockactor remainsFAIL.
+  Host63oldqueue/39SDK/26nonselectedstate byte-identical, oldprefixes/fivehistory
+  preserved, sourceorigins unchanged/pending0. Elevenfinals/4oldTrash/2refs
+  retained. Stop20157073/25M/1048ops,noreset; jobs7/sources16 caps spent.
+  Helper/CLIterminal,mountabsent,runtimeexited/OOMfalse,peak44965888/JWTdiscarded.
+  Offline current+Retired refusal→rotation→owner/FD/cold PASS9.08s, focusedrace
+  PASS13.617s/vet/helper build. Subsequent test-only originalSHA overlap guard
+  hardened; original livewriter notrerun. Separate nilwriter actualCLI original
+  protectedfinal/source SHA audit PASS46.81s/evidenceexceptbudget identical,
+  runtimeexited/JWTdiscarded. Finalfocusedrace13.853s/vet/helperpass; latest
+  ledger20226705/25M/1054,noreset. Onlytests changed afterfull332/711.023s baseline.
+  Newharness closesFD/unmounts before launchctxcancel; arbitrary unknownHTTP
+  shutdown remainsopen. docs/TORRENT_COMPLETION_RETAINED_CLEANUP.md.
+  Next fresh bounded retired-aware larger/multifile lifecycle, ordinarylayout,
+  broaderfault/endurance. Neverreplay consumedactor/POSTs orresetledger.
 - Source-GC capacity deferral now emits one private aggregate warning per
   job/owner (required/max lifetime jobs,objects,bytes); errors.Is contract,
   admission/POST/limits unchanged, no auto-expansion. Deterministic current+
@@ -42,8 +61,9 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   peak21958656/JWTdiscarded. Latest11838209/25M/765, noreset. Actual network-
   free local nextplan81e1c92c keepsjobs7/25M, sources15→16/bytes1048576,
   sixadmissions/fourhistory/currentledger exact, 11final/4Trash/2refs preserved;
-  PREPARED ONLY, NOT APPLIED. Next separate retainedjob owner continuation,
-  then fresh retired-aware full lifecycle. docs/TORRENT_COMPLETION_CAPACITY_DIAGNOSTICS.md.
+  Was PREPARED ONLY at that checkpoint; applied/consumed by the successful
+  separate retainedjob continuation above. Fresh retired-aware full lifecycle
+  remainsopen. docs/TORRENT_COMPLETION_CAPACITY_DIAGNOSTICS.md.
 - New multi-chunk production-CLI/stock test covers524305-byte varied payload,
   33pieces/nine64-KiB blocks. Focused offline race69.805s, new scenario18.29s,
   original13.46s/concurrent regressions/vet/helper pass; production unchanged.

@@ -1,6 +1,20 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): source-GC over-capacity now emits one
+Latest P0-03 checkpoint (2026-11-18): exact local capacity rotation preserved
+old authority/spend; real production-CLI retained completed-job owner GC/purge/
+FD/nil-writer/cold12/EROFS PASS386.07s. Ten confirmed source GC+purges,
+quota+655360, elevenfinals/4oldTrash/2refs retained, pending0. Host63queue/
+39SDK/26nonselectedstate hashes match, oldprefix/fivehistory preserved, no
+new source uploads. Samehelper/CLIterminal,mountabsent,runtimeexited/OOMfalse/
+JWTdiscarded. Original stock actor remainsFAIL. Test originalSHA overlap guard
+hardened; separate original protectedfinal/source GET audit PASS46.81s without
+writer replay. Latest20226705/25M/1054,noreset; jobs7/sources16 caps spent.
+Finalfocusedrace13.853s/vet/helper pass; production unchanged fromfull332
+baseline. Next fresh bounded retired-aware larger/multifile lifecycle,
+ordinary layout and broader fault/endurance; P0-03/production remain open.
+[Evidence and limits](docs/TORRENT_COMPLETION_RETAINED_CLEANUP.md).
+
+Earlier P0-03 checkpoint (2026-11-18): source-GC over-capacity now emits one
 aggregate required/max warning per job/owner, without private paths/IDs.
 Deterministic current+Retired/refusal/no-traffic/restart/privacy race checks
 PASS77.869s+vet; full chunkfuse race332passes/47skips PASS711.023s, vet/build.

@@ -10,6 +10,12 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+Separate retained multi-chunk owner cleanup passed386.07s: ten source GC/purge
+receipts, quota+655360, original finals/data preserved and nil-writer cold12.
+Original stock failure stays retained; no client/upload replay. Fresh larger
+uninterrupted lifecycle and production acceptance remain open.
+[Exact retained-job evidence](docs/TORRENT_COMPLETION_RETAINED_CLEANUP.md).
+
 When owned cleanup exceeds its lifetime limits, the owner emits
 `CHUNKFS_COMPLETION_CLEANUP_LIMIT_REACHED` with aggregate required/max counts
 once per job. A separate real nil-writer check passed; automatic limit
@@ -18,8 +24,9 @@ expansion is not enabled. [Diagnostic contract](docs/TORRENT_COMPLETION_CAPACITY
 Larger524305-byte stock final passed, but one Retired version made ten source
 objects for nine logical blocks. The exact nine-source cleanup cap safely
 refused admission; the full actor remains failed. Separate GET-only review
-verified the final/all ten sources. Capacity review and fresh healthy larger
-lifecycle remain open. [Exact evidence](docs/TORRENT_COMPLETION_MULTICHUNK_CAPACITY.md).
+verified the final/all ten sources. Capacity review and separate retained
+cleanup subsequently passed; a fresh healthy larger lifecycle remains open.
+[Exact evidence](docs/TORRENT_COMPLETION_MULTICHUNK_CAPACITY.md).
 
 Separate real two-client admitted-purge progress/full automatic lifecycle and
 cold11 passed155.08s with old data preserved; broader fault/endurance and full

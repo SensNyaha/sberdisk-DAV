@@ -65,11 +65,11 @@ protected source references. The ten selected sources total655,360 bytes.
 
 Private plan SHA starts81e1c92c; exact plans/policies/reviews are ignored under
 `dist/retired-capacity-*`, diagnostic evidence under `dist/cleanup-capacity-*`.
-**The new rotation is prepared only, not applied.** Next build/review a separate
-retained-job cleanup continuation, apply the exact local plan, then consume the
-untouched sources through the owner. Do not replay Transmission, registration,
-uploads or a prior consumed actor. A later cleanup pass cannot reclassify the
-original multi-chunk run as healthy uninterrupted acceptance.
+At this checkpoint the rotation was prepared only. It was subsequently applied
+and a separate [retained-job owner continuation](TORRENT_COMPLETION_RETAINED_CLEANUP.md)
+PASS386.07s, preserving the original stock failure without replaying
+Transmission, registration or uploads. The original multi-chunk run is not
+reclassified as healthy uninterrupted acceptance.
 
 Fresh larger lifecycle coverage needs an explicit bounded allowance for retired
 versions and a clear refusal when exceeded. Large/fault/endurance tests,

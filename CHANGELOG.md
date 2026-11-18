@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-18 — retained multi-chunk mounted owner cleanup
+
+- Exact capacity rotation preserved old authority/spend; separate real actual
+  CLI continuation PASS386.07s without Transmission/register/upload replay.
+  Ten sources confirmed GC+purge, quota+655360, nil-writer cold12/EROFS.
+- Independent host63queue/39SDK/26state hashes match; eleven finals/4Trash/
+  2refs retained, pending0. Stop ledger20157073/25M/1048, caps spent without reset.
+  Test expected-SHA overlap guard hardened; separate original protected final/
+  source GET audit PASS46.81s, no writer replay. Latest20226705/25M/1054.
+  Offline retired-version/rotation/owner/FD/cold final race13.853s/vet/helper pass;
+  production unchanged from full332-test baseline. Original stock actor stays
+  FAIL; fresh larger/fault/endurance/layout acceptance remains open.
+  [Exact evidence and limits](docs/TORRENT_COMPLETION_RETAINED_CLEANUP.md).
+
 ## 2026-11-18 — explicit owned cleanup lifetime-capacity warning
 
 - Capacity deferral now logs required/max lifetime jobs, source objects and

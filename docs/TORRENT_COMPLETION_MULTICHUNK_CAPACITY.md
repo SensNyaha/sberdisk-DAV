@@ -1,5 +1,9 @@
 # Multi-chunk stock lifecycle: retained capacity refusal — 2026-11-18
 
+Later exact local capacity rotation plus a separate retained-job owner cleanup
+PASS386.07s, all ten sources purged/cold12/old data preserved. That continuation
+does not reclassify this original actor's failure. [Exact scope and limits](TORRENT_COMPLETION_RETAINED_CLEANUP.md).
+
 The new test uses stock Transmission4.0.5 through the production mount CLI,
 a deterministic varied file of524,305 bytes (512KiB+17),33 torrent pieces,
 and64-KiB blocks. It extends the earlier4-KiB lifecycle helper to verify every
