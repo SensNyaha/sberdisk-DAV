@@ -24,6 +24,7 @@ import (
 
 type cleanupWorkerCrashConfig struct {
 	State, Queue, Mount, Scope, Journal, Policy, SHA, MockAddress, MockCA string
+	PurgePolicy, PurgeSHA                                                 string `json:",omitempty"`
 	Progress                                                              string `json:",omitempty"` // test-only handshake outside namespace/queue/journal
 }
 
@@ -89,6 +90,17 @@ func TestCompletionCleanupWorkerCrashHelper(t *testing.T) {
 	q.cleanup = &completionCleanupWorker{cfg: completionCleanupConfig{Policy: p, SHA256: c.SHA, Journal: c.Journal}, proof: proof, done: map[string]bool{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if c.PurgePolicy != "" {
+		policy, e := readOwnerPurgePolicy(c.PurgePolicy, c.PurgeSHA)
+		if e != nil {
+			t.Fatal(e)
+		}
+		q.cleanup = nil
+		q.ownerPurge = &completionOwnerPurgeWorker{cfg: completionOwnerPurgeConfig{Policy: policy, SHA256: c.PurgeSHA, Journal: c.Journal}, proof: proof, done: map[string]bool{}}
+		if e = q.ownerPurge.prepare(ctx, n, q); e != nil {
+			t.Fatal(e)
+		}
+	}
 	if c.Progress != "" {
 		if !p.scoped() {
 			t.Fatal("progress handshake requires scoped policy")
@@ -154,10 +166,20 @@ func TestCompletionCleanupOwnedSIGKILLAndSeparateRecovery(t *testing.T) {
 }
 
 func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
+	cleanupWorkerCrashLifecycle(t, applied, scoped, owned, false)
+}
+
+func TestOwnerPurgeOwnedSIGKILLAfterUnrelatedProgress(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unapplied", true: "applied"}[applied], func(t *testing.T) { cleanupWorkerCrashLifecycle(t, applied, true, true, true) })
+	}
+}
+
+func cleanupWorkerCrashLifecycle(t *testing.T, applied, scoped, owned, purgeMode bool) {
 	t.Helper()
 	held, exited, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var attempts atomic.Int64
-	f := newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true, interceptDelete: func(w http.ResponseWriter, r *http.Request, cloud *v96Cloud) bool {
+	intercept := func(w http.ResponseWriter, r *http.Request, cloud *v96Cloud) bool {
 		if attempts.Add(1) != 1 {
 			return false
 		}
@@ -176,13 +198,28 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 		case <-release:
 		}
 		return true
-	}})
+	}
+	opts := purgeFixtureOptions{retainSources: true}
+	if purgeMode {
+		opts.interceptPurge = intercept
+	} else {
+		opts.interceptDelete = intercept
+	}
+	f := newPurgeFixtureOptions(t, opts)
 	t.Cleanup(func() { close(release) })
 	cfg := consumerConfig(t, f, false)
 	if owned {
 		cfg = ownedConsumerConfig(t, f)
 	} else if scoped {
 		cfg = scopedConsumerConfig(t, f)
+	}
+	var purgeCfg completionOwnerPurgeConfig
+	if purgeMode {
+		wg := &completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
+		if e := wg.ready(context.Background(), f.n, f.q); e != nil {
+			t.Fatal(e)
+		}
+		purgeCfg = ownerPurgeConfig(t, f, cfg)
 	}
 	policy := privateGCOutput(t)
 	raw, _ := cleanupPolicyBytes(cfg.Policy)
@@ -191,6 +228,14 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 	}
 	base := t.TempDir()
 	c := cleanupWorkerCrashConfig{State: f.state, Queue: f.q.dir, Mount: f.mnt, Scope: f.root, Journal: f.journal, Policy: policy, SHA: cfg.SHA256, MockAddress: f.server.Listener.Addr().String(), MockCA: filepath.Join(base, "ca.pem")}
+	if purgeMode {
+		c.PurgePolicy = filepath.Join(base, "purge-policy.json")
+		c.PurgeSHA = purgeCfg.SHA256
+		raw, _ := ownerPurgePolicyBytes(purgeCfg.Policy)
+		if e := os.WriteFile(c.PurgePolicy, raw, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
 	if scoped {
 		c.Progress = filepath.Join(base, "unrelated-progress")
 	}
@@ -240,7 +285,23 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 	// Verify that the real worker, not the test fixture, durably admitted the
 	// exact event/policy/GC plan and one per-source intent before the request.
 	var tx completionGCTx
+	var ptx completionPurgeTx
 	if err = f.q.locked(context.Background(), func() error {
+		if purgeMode {
+			all, e := f.q.purgeReceiptsLocked()
+			if e != nil || len(all) != 1 {
+				return errNSInvalid
+			}
+			ptx = all[0]
+			if ptx.Scoped == nil || ptx.Scoped.PolicySHA256 != purgeCfg.SHA256 || len(ptx.Attempts) != 1 {
+				return errNSInvalid
+			}
+			if e = f.q.validateOwnerPurgeScopeLocked(&ptx); e != nil {
+				return e
+			}
+			tx, e = f.q.readGCTx(ptx.Scoped.GCPlanSHA256)
+			return e
+		}
 		txs, e := f.q.gcReceiptsLocked()
 		if e != nil || len(txs) != 1 {
 			return errNSInvalid
@@ -254,7 +315,7 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 	}); err != nil {
 		t.Fatal("selected HTTP cut lacks durable actual-worker evidence", err)
 	}
-	if owned && (tx.OwnedPolicySHA256 != cfg.SHA256 || len(ownedLedger(t, f.q).Admissions) != 1) {
+	if owned && !purgeMode && (tx.OwnedPolicySHA256 != cfg.SHA256 || len(ownedLedger(t, f.q).Admissions) != 1) {
 		t.Fatal("SIGKILL lost dynamic admission")
 	}
 	if scoped {
@@ -324,12 +385,22 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 	if !errors.Is(f.q.gcFence(context.Background()), chunkfs.ErrBusy) {
 		t.Fatal("owner crash lost durable mutation fence")
 	}
-	worker := completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
-	if err = worker.ready(context.Background(), f.n, f.q); err == nil || attempts.Load() != 1 {
+	if purgeMode {
+		w := &completionOwnerPurgeWorker{cfg: purgeCfg, proof: f.proof, done: map[string]bool{}}
+		err = w.ready(context.Background(), f.n, f.q)
+	} else {
+		worker := completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
+		err = worker.ready(context.Background(), f.n, f.q)
+	}
+	if err == nil || attempts.Load() != 1 {
 		t.Fatal("new owner automatically replayed uncertain delete", err)
 	}
 	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
-	err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, false, true)
+	if purgeMode {
+		err = executeCompletionPurge(context.Background(), f.n, f.q, ptx.Plan, ptx.PlanSHA256, f.journal, f.proof, false, true)
+	} else {
+		err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, false, true)
+	}
 	if applied && err != nil || !applied && err == nil {
 		t.Fatal("wrong separate GET recovery result", err)
 	}
@@ -344,7 +415,12 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 		return
 	}
 	f.reopen(t, true, true)
-	if err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, true, false); err != nil {
+	if purgeMode {
+		err = executeCompletionPurge(context.Background(), f.n, f.q, ptx.Plan, ptx.PlanSHA256, f.journal, f.proof, true, false)
+	} else {
+		err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, true, false)
+	}
+	if err != nil {
 		t.Fatal("separate untouched-only resume failed", err)
 	}
 	if attempts.Load() != int64(tx.Plan.SourceObjects) {
@@ -352,7 +428,12 @@ func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 	}
 	// The same policy adopts the now-complete recovered job, then handles the
 	// other untouched job. Total attempts remains one per original source.
-	if owned {
+	if purgeMode {
+		w := &completionOwnerPurgeWorker{cfg: purgeCfg, proof: f.proof, done: map[string]bool{}}
+		if e := w.ready(context.Background(), f.n, f.q); e != nil {
+			t.Fatal(e)
+		}
+	} else if owned {
 		w := &completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
 		if e := w.ready(context.Background(), f.n, f.q); e != nil {
 			t.Fatal(e)

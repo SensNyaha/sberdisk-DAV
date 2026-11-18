@@ -155,7 +155,7 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 	if containedPath(q.dir, n.dir) || containedPath(n.dir, q.dir) || containedPath(q.dir, mountpoint) || containedPath(mountpoint, q.dir) {
 		return errNSInvalid
 	}
-	b := completionBinding{completionBindingVersion, filepath.Clean(n.dir), n.backend, n.scope, filepath.Clean(mountpoint), 0, 0, 0}
+	b := completionBinding{completionBindingVersion, filepath.Clean(n.dir), n.backend, n.scope, filepath.Clean(mountpoint), 0, 0, 0, 0}
 	if err := q.bind(ctx, b); err != nil {
 		return err
 	}
@@ -360,5 +360,12 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 				}
 			}
 		}
+		if q.ownerPurge != nil {
+			if err := q.ownerPurge.ready(ctx, n, q); err != nil {
+				logProviderFailure(err)
+				log.Print("CHUNKFS_OWNER_PURGE_STOPPED_RETAIN_POLICY_INTENT")
+			}
+		}
+
 	}
 }

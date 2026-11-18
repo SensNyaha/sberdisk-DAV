@@ -32,6 +32,7 @@ type liveConfig struct {
 	ApproveDeletes     bool
 	ApproveChunkDelete bool
 	ApprovePurge       bool
+	OwnerPurge         bool // set only after the CLI validated an exact owner-purge policy
 	MaxFinalBytes      int64
 	BlockBytes         int64
 	MaxTransferBytes   int64
@@ -84,6 +85,9 @@ func (c liveConfig) needsWriter() bool {
 	return !c.ReadOnly && (c.uploads() || c.deletes() || c.purges())
 }
 func validateLiveConfig(c liveConfig) error {
+	if c.OwnerPurge && (c.Action != "mount" || c.ReadOnly || !c.ApproveWrites || !c.ApproveDeletes || !c.ApprovePurge) {
+		return errors.New("owner purge mount requires explicit write, live-cleanup and permanent-purge authority")
+	}
 	if c.Action == "plan-completion-purge" || c.Action == "recover-completion-purge" {
 		if c.ReadOnly || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete || c.ApprovePurge {
 			return errors.New("GET-only purge roles forbid all mutation approvals")
@@ -92,7 +96,7 @@ func validateLiveConfig(c liveConfig) error {
 	if c.purges() && (!c.ApprovePurge || !c.ApproveDeletes || c.ApproveWrites || c.ApproveChunkDelete || c.ReadOnly) {
 		return errors.New("permanent purge requires separate purge/live-cleanup consent and forbids upload/chunk-delete options")
 	}
-	if c.ApprovePurge && !c.purges() {
+	if c.ApprovePurge && !c.purges() && !c.OwnerPurge {
 		return errors.New("purge consent cannot authorize another action")
 	}
 	if c.Action == "plan-completion-gc" && (c.ReadOnly || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {

@@ -177,6 +177,10 @@ func startOwnedStock(t *testing.T, ctx context.Context, f scopedProgressFixture,
 }
 
 func ownedStockFutureJob(t *testing.T, f scopedProgressFixture, preserve []completionGCPlan) {
+	ownedStockFutureLifecycle(t, f, preserve, nil)
+}
+
+func ownedStockFutureLifecycle(t *testing.T, f scopedProgressFixture, preserve []completionGCPlan, purgeCfg *completionOwnerPurgeConfig) {
 	t.Helper()
 	for _, bin := range []string{"transmission-cli", "transmission-create", "fusermount3"} {
 		if _, e := exec.LookPath(bin); e != nil {
@@ -233,6 +237,14 @@ func ownedStockFutureJob(t *testing.T, f scopedProgressFixture, preserve []compl
 	}
 	mounted := true
 	f.q.cleanup = w
+	var pw *completionOwnerPurgeWorker
+	if purgeCfg != nil {
+		pw = &completionOwnerPurgeWorker{cfg: *purgeCfg, proof: f.proof, done: map[string]bool{}}
+		if e := pw.prepare(ctx, f.n, f.q); e != nil {
+			t.Fatal(e)
+		}
+		f.q.ownerPurge = pw
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); f.q.run(ctx, f.n) }()
 	var stock *fairnessClient
@@ -259,10 +271,10 @@ func ownedStockFutureJob(t *testing.T, f scopedProgressFixture, preserve []compl
 	var meta completionTorrent
 	stock, hook, meta = startOwnedStock(t, ctx, f, cli, name, data)
 	for {
-		if w.stopped.Load() {
+		if w.stopped.Load() || pw != nil && pw.stopped.Load() {
 			t.Fatal("same worker stopped; retain evidence")
 		}
-		if _, e := os.Stat(hook); e == nil && w.completed.Load() == 1 {
+		if _, e := os.Stat(hook); e == nil && w.completed.Load() == 1 && (pw == nil || pw.completed.Load() == 1) {
 			break
 		}
 		select {
@@ -346,9 +358,16 @@ func ownedStockFutureJob(t *testing.T, f scopedProgressFixture, preserve []compl
 	}
 	for _, file := range tx.Plan.Files {
 		for _, s := range file.Sources {
-			removed, e := proof.InspectChunkRemoval(coldCtx, s.Key, s.Identity, f.cfg.Journal)
-			if e != nil || !removed {
-				t.Fatal("exact new source not in owned Trash", e)
+			if pw != nil {
+				obs, e := proof.InspectOwnedPurge(coldCtx, s.Key, s.Identity, f.cfg.Journal)
+				if e != nil || !obs.ExpectedAbsent || !obs.CompletionRecorded || obs.PendingRecorded {
+					t.Fatal("automatic source purge proof", e)
+				}
+			} else {
+				removed, e := proof.InspectChunkRemoval(coldCtx, s.Key, s.Identity, f.cfg.Journal)
+				if e != nil || !removed {
+					t.Fatal("exact new source not in owned Trash", e)
+				}
 			}
 		}
 	}
@@ -435,9 +454,9 @@ func ownedStockFutureJob(t *testing.T, f scopedProgressFixture, preserve []compl
 		}
 	}
 	if f.live {
-		if e = completionCrashWrite(filepath.Join(f.base, "owned-cleanup-stock-result.json"), map[string]any{"policy_sha256": f.cfg.SHA256, "future_info_hash": meta.InfoHash, "source": tx.Plan.Files[0].Sources[0], "final": tx.Plan.Files[0].Final, "tx_phase": tx.Phase, "confirmed_attempts": len(tx.Attempts), "original_final_id_sha_matches": true, "unrelated_sources_retained": 2, "cold_files": len(expected), "cold_writer": false, "purge": false, "ledger_after": b.Stats().ReservedBytes}); e != nil {
+		if e = completionCrashWrite(filepath.Join(f.base, "owned-cleanup-stock-result.json"), map[string]any{"policy_sha256": f.cfg.SHA256, "future_info_hash": meta.InfoHash, "source": tx.Plan.Files[0].Sources[0], "final": tx.Plan.Files[0].Final, "tx_phase": tx.Phase, "confirmed_attempts": len(tx.Attempts), "original_final_id_sha_matches": true, "unrelated_sources_retained": 2, "cold_files": len(expected), "cold_writer": false, "purge": pw != nil, "ledger_after": b.Stats().ReservedBytes}); e != nil {
 			t.Fatal(e)
 		}
 	}
-	t.Logf("OWNED_DYNAMIC_STOCK_FINAL_GC_COLD_PASS source_objects=1 source_bytes=%d cold_files=%d ledger=%d purge=false", f.block, len(expected), b.Stats().ReservedBytes)
+	t.Logf("OWNED_DYNAMIC_STOCK_FINAL_GC_COLD_PASS source_objects=1 source_bytes=%d cold_files=%d ledger=%d purge=%t", f.block, len(expected), b.Stats().ReservedBytes, pw != nil)
 }

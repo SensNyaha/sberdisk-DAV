@@ -27,6 +27,30 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- New opt-in owner permanent-purge policy binds the exact persisted version3
+  GC policy, completed dynamic GC/result/origin proof and separate cumulative
+  4-MiB purge ledger. PurgeProtocol2/OwnedPurgeProtocol1 fence old producers;
+  version2 purge txs bind source-GC receipt/policy and permit disjoint producer/
+  write/fsync progress after admission. Unknown POST stops without replay;
+  separate unmounted GET recovery + explicit same-policy recovered startup
+  resume untouched sources only. Missing/changed/corrupt authority fails closed;
+  legacy GC/foreign Trash are excluded. Source policy/ledgers are not reset.
+  Full chunkfuse race/vet/build PASS480.250s, 292 named passes/39 gated skips;
+  stock full future final/GC/purge/cold, production kernel/FD/EROFS, old CLI,
+  applied/unapplied real owned SIGKILL + unrelated durable progress/recovery
+  covered OFFLINE. Test-helper-only fence-wait vet/build followed; no prod edits.
+  Real ACTUAL production CLI mounted purge/independent selected final-ID/SHA/
+  owned absence/+65536 quota/cold RO/nil-writer completed proof PASS106.14s.
+  One exact64-KiB source permanently gone; five finals/two active source refs/
+  four OLD Trash IDs retained. New purge policy is CONSUMED, no replay/reset.
+  Source GC remains spent. Latest root26cb ledger4,911,612/5,000,000 (88,388
+  left), no reset; same CLI/helper terminal, mount absent, exact runtime stopped/
+  OOM=false/JWT discarded. Host19 original queue and7 SDK records byte-identical;
+  only old binding changed, two queue/two SDK records added. Private evidence
+  dist/owner-purge-live-*. Real full future lifecycle was composed across the
+  previous GC and new purge remount; uninterrupted new real cycle, real fault
+  cuts, lifetime rotation/fairness/endurance/production remain open. See
+  docs/TORRENT_COMPLETION_OWNER_PURGE.md.
 - Version3 owned-soft-delete-scoped accepts future completed jobs only with
   SDK UploadOwned provenance and fresh final/source/dependency proofs. A private
   4-MiB ledger reserves cumulative jobs/objects/bytes BEFORE tx/intents; restart

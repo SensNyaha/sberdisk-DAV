@@ -1,6 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): bounded version3 automatic soft-delete
+Latest P0-03 checkpoint (2026-11-18): separate bounded scoped owner purge
+policy/ledger now follows completed dynamically owned GC, with durable lifetime
+limits and no unknown POST replay. Full chunkfuse race/vet PASS292 named tests;
+offline future stock/final/GC/purge/cold plus actual owned SIGKILL passed.
+Real actual production CLI mounted purge/independent final-ID/SHA/absence/
++65536-byte quota/cold RO/completed nil-writer proof PASS106.14s. One purge
+policy consumed; four old Trash IDs, five finals and two active refs retained.
+Latest root26cb ledger4,911,612/5,000,000 (88,388 left), no reset. Next:
+uninterrupted new real future lifecycle, policy rotation, broader fairness/
+endurance/fault acceptance; P0-03 remains IN_PROGRESS, production unaccepted.
+[Contract/evidence](docs/TORRENT_COMPLETION_OWNER_PURGE.md).
+
+
+Earlier P0-03 checkpoint (2026-11-18): bounded version3 automatic soft-delete
 now handles future completed jobs with durable upload provenance, fresh exact
 ID/SHA/dependency proofs and persistent cumulative admission limits. Full
 chunkfuse race/vet PASS265 named tests; real stock/final/one64-KiB GC/cold6
@@ -11,7 +24,7 @@ lifetime policy rotation and broader fairness/endurance; P0-03 remains
 IN_PROGRESS and production is unaccepted. [Contract/evidence](docs/TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md).
 
 
-Latest P0-03 checkpoint (2026-11-18): new immutable source uploads persist
+Earlier P0-03 checkpoint (2026-11-18): new immutable source uploads persist
 private ID/size/SHA origin before pending release; historical chunks remain
 unowned. Full root/chunkfuse race+vet and real SDK/kernel/source-SHA/cold RO
 canary PASS26.82s. Same root26cb ledger4,068,135/5,000,000, no reset.

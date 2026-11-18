@@ -154,6 +154,9 @@ func (q *completionQueue) gcReceiptsLocked() ([]completionGCTx, error) {
 	return out, nil
 }
 func (q *completionQueue) checkGCFenceLocked() error {
+	if err := q.checkOwnerPurgeLedgerLocked(); err != nil {
+		return err
+	}
 	if err := q.checkOwnedLedgerLocked(); err != nil {
 		return err
 	}

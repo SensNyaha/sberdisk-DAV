@@ -83,6 +83,17 @@ func finishPurgeTx(ctx context.Context, n *namespace, q *completionQueue, tx *co
 // The namespace remains unmounted and exclusively owned. Existing intents
 // require separate GET-only recovery; resume dispatches untouched IDs only.
 func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool) (err error) {
+	return executeCompletionPurgeMode(ctx, n, q, p, sha, journal, proof, resume, recoverOnly, nil)
+}
+
+type ownerPurgeHooks struct {
+	Scope         *ownerPurgeScope
+	Review        func(context.Context) (completionPurgePlan, error)
+	AdmissionHeld func() bool
+	Admitted      func() error
+}
+
+func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool, hooks *ownerPurgeHooks) (err error) {
 	if !p.valid() {
 		return errNSInvalid
 	}
@@ -99,14 +110,24 @@ func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueu
 		if resume || recoverOnly {
 			return errNSInvalid
 		}
-		fresh, e := planCompletionPurge(ctx, n, q, proof, journal)
+		var fresh completionPurgePlan
+		var e error
+		if hooks != nil {
+			fresh, e = hooks.Review(ctx)
+		} else {
+			fresh, e = planCompletionPurge(ctx, n, q, proof, journal)
+		}
 		if e != nil {
 			return e
 		}
 		if !reflect.DeepEqual(normalizePurgePlan(fresh, ""), normalizePurgePlan(p, "")) {
 			return chunkfs.ErrBusy
 		}
-		tx, err = q.beginPurgeTx(ctx, p, sha, fresh.Quota)
+		var scope *ownerPurgeScope
+		if hooks != nil {
+			scope = hooks.Scope
+		}
+		tx, err = q.beginPurgeTxMode(ctx, p, sha, fresh.Quota, scope)
 		if err != nil {
 			return err
 		}
@@ -127,6 +148,21 @@ func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueu
 			_ = q.savePurgeTx(saveCtx, &tx)
 		}
 	}()
+	validate := func() error {
+		if tx.Scoped == nil {
+			return validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256)
+		}
+		if hooks == nil || !hooks.AdmissionHeld() {
+			n.ioMu.Lock()
+			defer n.ioMu.Unlock()
+		}
+		return validateOwnerPurgeProgressAdmitted(ctx, n, q, &tx, journal)
+	}
+	if tx.Scoped != nil {
+		if err = validate(); err != nil {
+			return err
+		}
+	}
 	states, err := collectPurgeStates(ctx, p, store, journal)
 	if err != nil {
 		return err
@@ -142,7 +178,7 @@ func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueu
 		return finishPurgeTx(ctx, n, q, &tx, proof, store)
 	}
 	// Fresh whole-list final/dependency checks also apply after restart.
-	if !preparedNow {
+	if !preparedNow && tx.Scoped == nil {
 		fresh, e := reviewCompletionPurge(ctx, n, q, proof, check, sha)
 		if e != nil {
 			return e
@@ -151,8 +187,18 @@ func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueu
 			return chunkfs.ErrBusy
 		}
 	}
-	if err = validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256); err != nil {
+	if err = validate(); err != nil {
 		return err
+	}
+	if hooks != nil {
+		if err = hooks.Admitted(); err != nil {
+			return err
+		}
+	}
+	if tx.Scoped != nil {
+		if err = verifyPurgeFinals(ctx, n, p, proof); err != nil {
+			return err
+		}
 	}
 	if !recoverOnly {
 		for _, state := range tx.Attempts {
@@ -189,7 +235,7 @@ func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueu
 			if err = checkPurgeJournal(ctx, p.Scope, journal, nil); err != nil {
 				return err
 			}
-			if err = validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256); err != nil {
+			if err = validate(); err != nil {
 				return err
 			}
 			tx.Attempts[source.Key] = "intent"
@@ -220,7 +266,7 @@ func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueu
 		}
 	}
 	if complete {
-		if err = validatePurgeFrames(ctx, n, q, p, tx.ExecutionQueueSHA256); err != nil {
+		if err = validate(); err != nil {
 			return err
 		}
 		return finishPurgeTx(ctx, n, q, &tx, proof, store)

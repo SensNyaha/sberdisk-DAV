@@ -254,7 +254,7 @@ func historyQueue(t *testing.T) *completionQueue {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = q.bind(context.Background(), completionBinding{completionBindingVersion, "/private-state", "offline", "/private-cloud", "/mnt", 0, 0, 0}); err != nil {
+	if err = q.bind(context.Background(), completionBinding{completionBindingVersion, "/private-state", "offline", "/private-cloud", "/mnt", 0, 0, 0, 0}); err != nil {
 		t.Fatal(err)
 	}
 	if err = q.locked(context.Background(), func() error { _, err := q.identityLocked(true); return err }); err != nil {
@@ -317,7 +317,7 @@ func TestCompletionHistoryRestoresSealsAndRefusesOldBinding(t *testing.T) {
 	if err := q.process(ctx, n, m.InfoHash); err != nil {
 		t.Fatal(err)
 	}
-	legacy := completionBinding{1, n.dir, n.backend, n.scope, filepath.Join(filepath.Dir(n.dir), "mnt"), 0, 0, 0}
+	legacy := completionBinding{1, n.dir, n.backend, n.scope, filepath.Join(filepath.Dir(n.dir), "mnt"), 0, 0, 0, 0}
 	if err := q.save("binding.json", legacy, false); err != nil {
 		t.Fatal(err)
 	}

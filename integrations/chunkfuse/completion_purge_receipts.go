@@ -20,12 +20,14 @@ type completionPurgeTx struct {
 	Attempts                                map[string]string
 	QuotaBefore, QuotaAfter                 chunkfs.QuotaSnapshot
 	QuotaObserved                           bool
+	Scoped                                  *ownerPurgeScope `json:",omitempty"`
 }
 
 func purgeTxName(sha string) string { return "purge-tx-" + sha + ".json" }
 func (tx *completionPurgeTx) valid() bool {
 	sha, err := purgePlanSHA(tx.Plan)
-	if err != nil || !tx.Plan.valid() || sha != tx.PlanSHA256 || tx.Version != 1 || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil {
+	versionOK := tx.Version == 1 && tx.Scoped == nil || tx.Version == 2 && tx.Scoped != nil && tx.Scoped.valid()
+	if err != nil || !tx.Plan.valid() || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil {
 		return false
 	}
 	switch tx.Phase {
@@ -125,7 +127,16 @@ func (q *completionQueue) sourceGCFence(ctx context.Context) error {
 	return q.locked(ctx, q.checkSourceGCFenceLocked)
 }
 func (q *completionQueue) beginPurgeTx(ctx context.Context, p completionPurgePlan, sha string, before chunkfs.QuotaSnapshot) (completionPurgeTx, error) {
+	return q.beginPurgeTxMode(ctx, p, sha, before, nil)
+}
+
+func (q *completionQueue) beginPurgeTxMode(ctx context.Context, p completionPurgePlan, sha string, before chunkfs.QuotaSnapshot, scope *ownerPurgeScope) (completionPurgeTx, error) {
 	tx := completionPurgeTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}, QuotaBefore: before}
+	if scope != nil {
+		tx.Version = 2
+		copy := *scope
+		tx.Scoped = &copy
+	}
 	err := q.locked(ctx, func() error {
 		if err := q.checkGCFenceLocked(); err != nil {
 			return err
@@ -148,7 +159,16 @@ func (q *completionQueue) beginPurgeTx(ctx context.Context, p completionPurgePla
 		if err = completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {
 			return err
 		}
-		b.PurgeProtocol = 1
+		if scope != nil {
+			if b.PurgeProtocol != 2 || b.OwnedPurgeProtocol != 1 {
+				return errNSInvalid
+			}
+			if e := q.validateOwnerPurgeScopeLocked(&tx); e != nil {
+				return e
+			}
+		} else if b.PurgeProtocol < 1 {
+			b.PurgeProtocol = 1
+		}
 		if err = q.save("binding.json", b, false); err != nil {
 			return err
 		}

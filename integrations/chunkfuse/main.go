@@ -203,10 +203,31 @@ func main() {
 	flag.Int64Var(&totalStageBytes, "total-stage-max-bytes", 64<<20, "max total staged payload across all files")
 	flag.IntVar(&networkMaxRequests, "network-max-requests", chunkfs.DefaultNetworkConcurrentRequests, "maximum concurrent backend operations per FUSE namespace (1..64)")
 	flag.Int64Var(&networkRateMiBps, "network-rate-mibps", chunkfs.DefaultNetworkBytesPerSecond/(1<<20), "shared application payload pacing MiB/s per FUSE namespace (1..1024)")
+	var ownerPurgeFile, ownerPurgeSHA string
+	var ownerPurgeResume bool
+	flag.StringVar(&ownerPurgeFile, "completion-purge-policy", "", "private bounded permanent-purge policy for dynamically owned completed GC jobs")
+	flag.StringVar(&ownerPurgeSHA, "completion-purge-policy-sha256", "", "exact permanent-purge policy SHA256; requires separate trash/live-cleanup approvals")
+	flag.BoolVar(&ownerPurgeResume, "completion-purge-resume-recovered", false, "explicitly resume same-policy GET-recovered untouched purge sources before exposing RW mount")
 	flag.Parse()
+	ownerPurgeRequested := ownerPurgeFile != "" || ownerPurgeSHA != "" || ownerPurgeResume
+	var ownerPurgeConfig *completionOwnerPurgeConfig
+	if ownerPurgeRequested {
+		if action != "mount" || backend != "sberdisk" || !multi || readOnly || completionQueueDir == "" || !filepath.IsAbs(ownerPurgeFile) || !validGCSHA(ownerPurgeSHA) || !approveTrashPurge || !approveLiveCleanup || cleanupResumeRecovered && ownerPurgeResume || purgePlanFile != "" || purgePlanOutput != "" || purgePlanApproval != "" {
+			log.Fatal("owner purge requires original live RW multi namespace/queue, private policy/hash and separate trash-purge/live-cleanup approvals")
+		}
+		policy, e := readOwnerPurgePolicy(ownerPurgeFile, ownerPurgeSHA)
+		if e != nil {
+			log.Fatal("private owner purge policy invalid; no SDK action")
+		}
+		if policy.Owned.State != state || policy.Owned.Queue != completionQueueDir || policy.Owned.Scope != sandboxRoot {
+			log.Fatal("owner purge policy does not match original namespace")
+		}
+		ownerPurgeConfig = &completionOwnerPurgeConfig{Policy: policy, SHA256: ownerPurgeSHA, Journal: sdkJournal, ResumeRecovered: ownerPurgeResume}
+	}
+
 	var cleanupConfig *completionCleanupConfig
 	if cleanupPolicyFile != "" || cleanupPolicyApproval != "" || cleanupResumeRecovered {
-		if action != "mount" || backend != "sberdisk" || !multi || readOnly || completionQueueDir == "" || !filepath.IsAbs(cleanupPolicyFile) || !validGCSHA(cleanupPolicyApproval) || !approveDelete || !approveLiveCleanup || approveTrashPurge {
+		if action != "mount" || backend != "sberdisk" || !multi || readOnly || completionQueueDir == "" || !filepath.IsAbs(cleanupPolicyFile) || !validGCSHA(cleanupPolicyApproval) || !approveDelete || !approveLiveCleanup || approveTrashPurge && !ownerPurgeRequested {
 			log.Fatal("owner cleanup requires live RW multi mount, original queue, exact private policy/hash and separate chunk/live-cleanup approvals; purge forbidden")
 		}
 		policy, err := readCleanupPolicy(cleanupPolicyFile, cleanupPolicyApproval)
@@ -220,7 +241,7 @@ func main() {
 		cleanupConfig = &completionCleanupConfig{Policy: policy, SHA256: cleanupPolicyApproval, Journal: sdkJournal, ResumeRecovered: cleanupResumeRecovered}
 	}
 	purgeAction := action == "plan-completion-purge" || action == "execute-completion-purge" || action == "resume-completion-purge" || action == "recover-completion-purge"
-	if purgeAction || purgePlanOutput != "" || purgePlanFile != "" || purgePlanApproval != "" || approveTrashPurge {
+	if purgeAction || purgePlanOutput != "" || purgePlanFile != "" || purgePlanApproval != "" || approveTrashPurge && !ownerPurgeRequested {
 		if !purgeAction || backend != "sberdisk" || offlineCloud != "" || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || readOnly || approveLiveWrites || approveDelete || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" || gcPlanOutput != "" || gcPlanFile != "" || gcPlanApproval != "" {
 			log.Fatal("purge requires original live multi namespace/queue/mountpoint; unrelated options forbidden")
 		}
@@ -302,7 +323,7 @@ func main() {
 		log.Fatal("-read-only requires a multi-file mount without mutation approvals")
 	}
 	mountWithStore := func(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
-		return runMultiMountWithCleanup(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, cleanupConfig, network...)
+		return runMultiMountWithLifecycle(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, cleanupConfig, ownerPurgeConfig, network...)
 	}
 	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
 		log.Fatal("network admission parameters out of allowed bounds")
@@ -320,6 +341,7 @@ func main() {
 			ApproveWrites: approveLiveWrites, ReadOnly: readOnly, ApproveDeletes: approveLiveCleanup,
 			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes, BlockBytes: blockBytes, MaxTransferBytes: liveTransferBytes}
 		cfg.ApprovePurge = approveTrashPurge
+		cfg.OwnerPurge = ownerPurgeConfig != nil
 		if err := validateLiveConfig(cfg); err != nil {
 			log.Fatal(err)
 		}

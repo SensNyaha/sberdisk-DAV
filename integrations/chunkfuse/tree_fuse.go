@@ -260,6 +260,10 @@ func runMultiMountWithCompletion(mountpoint, state string, store chunkfs.Store, 
 }
 
 func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, cleanup *completionCleanupConfig, network ...networkPolicy) error {
+	return runMultiMountWithLifecycle(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, queueDir, cleanup, nil, network...)
+}
+
+func runMultiMountWithLifecycle(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, cleanup *completionCleanupConfig, purge *completionOwnerPurgeConfig, network ...networkPolicy) error {
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
@@ -280,7 +284,7 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 		if err = queue.prepare(context.Background(), ns, mountpoint); err != nil {
 			return err
 		}
-		if !readOnly && (cleanup == nil || !cleanup.ResumeRecovered) {
+		if !readOnly && (cleanup == nil || !cleanup.ResumeRecovered) && (purge == nil || !purge.ResumeRecovered) {
 			if err = queue.gcFence(context.Background()); err != nil {
 				return err
 			}
@@ -326,6 +330,30 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 				logCleanupFailure(err)
 				logProviderFailure(err)
 				return err
+			}
+		}
+	}
+	if purge != nil {
+		if readOnly || queue == nil || !purge.Policy.valid() || cleanup != nil && cleanup.ResumeRecovered && purge.ResumeRecovered {
+			return errNSInvalid
+		}
+		if err := privateDir(purge.Journal); err != nil {
+			return err
+		}
+		proof, e := chunkfs.NewNetworkStore(store, ns.networkBudget, block)
+		if e != nil {
+			return e
+		}
+		queue.ownerPurge = &completionOwnerPurgeWorker{cfg: *purge, proof: proof, done: map[string]bool{}}
+		if e = queue.ownerPurge.prepare(context.Background(), ns, queue); e != nil {
+			return e
+		}
+		if purge.ResumeRecovered {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			e = queue.ownerPurge.resumeStartup(ctx, ns, queue)
+			cancel()
+			if e != nil {
+				return e
 			}
 		}
 	}

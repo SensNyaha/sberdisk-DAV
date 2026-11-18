@@ -23,12 +23,12 @@ func (s completionGCScope) valid() bool {
 }
 
 func gcOwnerSHA(b completionBinding) (string, error) {
-	if b.Version != completionBindingVersion || !(b.GCProtocol == 2 && b.OwnedCleanupProtocol == 0 || b.GCProtocol == 3 && b.OwnedCleanupProtocol == 1) || b.PurgeProtocol < 0 || b.PurgeProtocol > 1 {
+	if b.Version != completionBindingVersion || !(b.GCProtocol == 2 && b.OwnedCleanupProtocol == 0 || b.GCProtocol == 3 && b.OwnedCleanupProtocol == 1) || b.PurgeProtocol < 0 || b.PurgeProtocol > 2 || (b.PurgeProtocol == 2) != (b.OwnedPurgeProtocol == 1) || b.OwnedPurgeProtocol < 0 || b.OwnedPurgeProtocol > 1 {
 		return "", errNSInvalid
 	}
 	// Monotonic capability upgrades do not change queue ownership. A later
 	// independently authorized purge must not invalidate completed GC history.
-	b.GCProtocol, b.PurgeProtocol, b.OwnedCleanupProtocol = 0, 0, 0
+	b.GCProtocol, b.PurgeProtocol, b.OwnedCleanupProtocol, b.OwnedPurgeProtocol = 0, 0, 0, 0
 	return reviewDigest(b)
 }
 
@@ -161,7 +161,7 @@ func (q *completionQueue) checkGCProducerFenceLocked(m completionTorrent) error 
 	if err := q.checkOwnedLedgerLocked(); err != nil {
 		return err
 	}
-	if err := q.checkPurgeFenceLocked(); err != nil {
+	if err := q.checkOwnerPurgeProducerFenceLocked(m); err != nil {
 		return err
 	}
 	txs, err := q.gcReceiptsLocked()

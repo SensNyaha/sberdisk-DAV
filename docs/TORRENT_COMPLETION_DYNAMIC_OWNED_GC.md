@@ -1,5 +1,11 @@
 # Bounded automatic GC of owned torrent sources — 2026-11-18
 
+Follow-up: [scoped owner purge](TORRENT_COMPLETION_OWNER_PURGE.md) now adds
+separate irreversible policy/caps and actual production CLI quota/cold proof.
+The checkpoint below remains the original GC-only acceptance, with its
+original ledger values and limits.
+
+
 Version-3 `owned-soft-delete-scoped` policy selects future completed jobs from
 the original queue, rather than requiring an operator to enumerate provider
 IDs in advance. This is experimental source **soft-delete** only. Automatic

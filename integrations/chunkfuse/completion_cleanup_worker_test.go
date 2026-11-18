@@ -254,13 +254,26 @@ func TestCompletionCleanupOwnedKernelMountAndColdFinals(t *testing.T) {
 }
 
 func cleanupWorkerKernelScenarioPolicy(t *testing.T, resume, owned bool) {
+	cleanupWorkerKernelLifecycle(t, resume, owned, false)
+}
+
+func TestOwnerPurgeKernelMountAndColdFinals(t *testing.T) {
+	cleanupWorkerKernelLifecycle(t, false, true, true)
+}
+
+func cleanupWorkerKernelLifecycle(t *testing.T, resume, owned, purgeMode bool) {
 	t.Helper()
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")
 	}
 	var f *purgeFixture
 	var cfg completionCleanupConfig
-	if resume {
+	var pcfg *completionOwnerPurgeConfig
+	if purgeMode {
+		var p completionOwnerPurgeConfig
+		f, p = ownerPurgeFixture(t)
+		pcfg = &p
+	} else if resume {
 		f, cfg, _ = recoveredCleanupFixture(t, true)
 	} else {
 		f = newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
@@ -284,7 +297,11 @@ func cleanupWorkerKernelScenarioPolicy(t *testing.T, resume, owned bool) {
 	fdBefore := map[string]*os.File{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runMultiMountWithCleanup(f.mnt, f.state, f.budget, 4096, 8192, 16384, 1<<20, false, f.q.dir, &cfg, completionCrashPolicy())
+		if purgeMode {
+			done <- runMultiMountWithLifecycle(f.mnt, f.state, f.budget, 4096, 8192, 16384, 1<<20, false, f.q.dir, nil, pcfg, completionCrashPolicy())
+		} else {
+			done <- runMultiMountWithCleanup(f.mnt, f.state, f.budget, 4096, 8192, 16384, 1<<20, false, f.q.dir, &cfg, completionCrashPolicy())
+		}
 	}()
 	ready := false
 	for i := 0; i < 200; i++ {
@@ -331,10 +348,29 @@ func cleanupWorkerKernelScenarioPolicy(t *testing.T, resume, owned bool) {
 	deadline := time.After(15 * time.Second)
 	for {
 		complete := true
-		for _, p := range expectedPlans {
-			var r completionCleanupResult
-			if completionRead(filepath.Join(f.q.dir, cleanupResultName(p.InfoHash)), &r) != nil || r.Phase != "soft-delete-complete" {
-				complete = false
+		if purgeMode {
+			e := f.q.locked(context.Background(), func() error {
+				all, e := f.q.purgeReceiptsLocked()
+				if e != nil {
+					return e
+				}
+				if len(all) != len(expectedPlans) {
+					return errNSBusy
+				}
+				for _, tx := range all {
+					if tx.Phase != "complete" {
+						return errNSBusy
+					}
+				}
+				return nil
+			})
+			complete = e == nil
+		} else {
+			for _, p := range expectedPlans {
+				var r completionCleanupResult
+				if completionRead(filepath.Join(f.q.dir, cleanupResultName(p.InfoHash)), &r) != nil || r.Phase != "soft-delete-complete" {
+					complete = false
+				}
 			}
 		}
 		if complete {
@@ -382,7 +418,7 @@ func cleanupWorkerKernelScenarioPolicy(t *testing.T, resume, owned bool) {
 	f.cloud.mu.Lock()
 	deletes, purges := f.cloud.deletes, f.cloud.purges
 	f.cloud.mu.Unlock()
-	if deletes != 5 || purges != 0 {
+	if deletes != 5 || !purgeMode && purges != 0 || purgeMode && purges != 5 {
 		t.Fatal("wrong kernel worker target count")
 	}
 	completionBindingKernelRead(t, f.state, f.mnt, f.budget, f.q, "one.bin", f.data["one.bin"], true)

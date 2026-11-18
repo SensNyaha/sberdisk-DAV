@@ -38,6 +38,7 @@ type completionBinding struct {
 	GCProtocol                        int `json:",omitempty"` // old strict readers refuse before GC starts
 	PurgeProtocol                     int `json:",omitempty"` // old strict owners/producers cannot ignore irreversible fencing
 	OwnedCleanupProtocol              int `json:",omitempty"` // unknown field makes old no-mount producers refuse too
+	OwnedPurgeProtocol                int `json:",omitempty"`
 }
 type completionEntry struct {
 	File       string
@@ -54,8 +55,9 @@ type completionJob struct {
 	Entries   []completionEntry // durable seal BEFORE any final publication
 }
 type completionQueue struct {
-	dir     string
-	cleanup *completionCleanupWorker // set only by the locked RW mount owner
+	dir        string
+	cleanup    *completionCleanupWorker // set only by the locked RW mount owner
+	ownerPurge *completionOwnerPurgeWorker
 }
 
 func parseCompletionTorrent(raw []byte) (completionTorrent, error) {
@@ -207,7 +209,16 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 		}
 		b.GCProtocol = old.GCProtocol // never downgrade a cleanup-capable binding
 		b.OwnedCleanupProtocol = old.OwnedCleanupProtocol
-		if old.PurgeProtocol < 0 || old.PurgeProtocol > 1 {
+		upgradePurge, e := q.validateOwnerPurgeBindingLocked(old)
+		if e != nil {
+			return e
+		}
+		if upgradePurge {
+			old.PurgeProtocol = 2
+			old.OwnedPurgeProtocol = 1
+		}
+		b.OwnedPurgeProtocol = old.OwnedPurgeProtocol
+		if old.PurgeProtocol < 0 || old.PurgeProtocol > 2 {
 			return errNSInvalid
 		}
 		b.PurgeProtocol = old.PurgeProtocol
@@ -221,7 +232,7 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 		if old != b {
 			return errNSInvalid
 		}
-		if upgradeOwned {
+		if upgradeOwned || upgradePurge {
 			return q.save("binding.json", old, false)
 		}
 		return nil

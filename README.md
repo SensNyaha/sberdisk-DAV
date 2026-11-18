@@ -11,11 +11,12 @@
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
 New immutable chunk uploads retain private origin receipts before pending
-release. Opt-in version3 now uses them for bounded automatic source cleanup
-of future completed torrents. Full race/vet, real stock Transmission/final/GC/
-cold RO and independent nil-writer repeat passed. Historical chunks are not
-adopted; automatic purge, policy rotation and full production remain open.
-[Contract, evidence and limits](docs/TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md).
+release. Opt-in bounded policies now drive automatic source GC and selective
+permanent purge of dynamically owned completed torrents. Full race/vet and
+offline stock full lifecycle passed; real stock/final/GC and subsequent actual
+CLI purge/quota/cold RO passed on the same fixture. Historical chunks are not
+adopted. Uninterrupted new real lifecycle, rotation/endurance and full
+production remain open. [Contract, evidence and limits](docs/TORRENT_COMPLETION_OWNER_PURGE.md).
 
 GC теперь блокируется при незавершённой SDK-загрузке. На реальном API
 проверены потерянный ответ финала, штатная остановка и холодное GET-only

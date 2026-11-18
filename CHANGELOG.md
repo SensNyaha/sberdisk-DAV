@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-18 — scoped automatic permanent purge of owned sources
+
+- Separate permanent-purge policy/ledger consumes only completed dynamically
+  owned GC receipts. Lifetime caps persist before effects; scoped v2 purge
+  permits disjoint writes/callbacks, retains unknown intents, and supports
+  separate GET recovery/explicit untouched-only startup resume. New strict
+  capability fences older producers; legacy/manual/foreign targets excluded.
+- Full chunkfuse race/vet/build PASS480.250s, 292 named passes; same-mount stock
+  future final/GC/purge/cold, kernel, old CLI and owned SIGKILL passed offline.
+  Actual real production CLI mounted selective purge/independent final SHA/
+  absence/+65536 quota/cold RO/nil-writer completed proof PASS106.14s. Four old
+  Trash IDs/five finals/two unrelated refs retained. Policy consumed; original
+  ledger4,911,612/5,000,000 without reset. Uninterrupted new real future cycle,
+  real fault cuts/rotation/endurance/full production remain open.
+  [Contract, evidence and limits](docs/TORRENT_COMPLETION_OWNER_PURGE.md).
+
+
 ## 2026-11-18 — bounded automatic owned-source GC for future jobs
 
 - Version3 policy selects future completed jobs by durable UploadOwned origin,
