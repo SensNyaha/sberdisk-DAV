@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-18 — real uninterrupted stock/final/GC/purge/quota/cold after rotation
+
+- Approved local5M→6M rotation preserved original spend/attempts/admissions.
+  Actual production CLI single-mount future stock lifecycle PASS140.29s:
+  one64-KiB source permanently purged, quota+65536/net cycle-4096, cold7 and
+  earlier5 finals/2 refs/4 old Trash preserved. Host23 old queue/9 SDK records
+  byte-identical; original authority unchanged, no pending SDK operation.
+- Independent fresh completed GC/purge GET-only CLI repeat PASS57.09s with
+  all evidence unchanged. Latest ledger5,829,555/6,000,000,334 attempts without
+  reset; both cumulative policies spent. All runtimes terminal/stopped/OOM=false,
+  JWT discarded. User authorizes necessary future payload increases, retaining
+  bounded reviews and cumulative spend. Broader fairness/fault/endurance and
+  full production remain open. [Evidence](docs/TORRENT_COMPLETION_ROTATED_STOCK.md).
+
 ## 2026-11-18 — stock lifecycle acceptance after explicit rotation
 
 - Shared single-mount stock/final/GC/purge/quota/completed-repeat/cold scenario

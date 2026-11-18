@@ -1,6 +1,19 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-03 checkpoint (2026-11-18): separate bounded scoped owner purge
+Latest P0-03 checkpoint (2026-11-18): approved cumulative rotation applied
+locally without resetting4,911,612 bytes/239 attempts. Real normal-TLS actual
+production CLI uninterrupted future stock/final/GC/permanent-purge/quota/cold7
+PASS140.29s. Exactly one new64-KiB source purged; available+65536 during purge,
+net cycle-4096 for the new ordinary final. Six finals/two active refs/four old
+Trash retained. Host23 old queue/9 SDK records byte-identical. Separate fresh
+completed GC/purge GET-only CLI repeat PASS57.09s, all evidence unchanged.
+Latest ledger5,829,555/6,000,000,334 attempts; policies spent at2 lifetime jobs,
+no reset/replay. All runtimes terminal/exited/OOM=false/JWT discarded. User
+authorizes necessary payload increases without repeated consent. Broader
+purge/client fairness, real fault/endurance and production remain open.
+[Evidence and limits](docs/TORRENT_COMPLETION_ROTATED_STOCK.md).
+
+Earlier P0-03 checkpoint (2026-11-18): separate bounded scoped owner purge
 policy/ledger now follows completed dynamically owned GC, with durable lifetime
 limits and no unknown POST replay. Full chunkfuse race/vet PASS292 named tests;
 offline future stock/final/GC/purge/cold plus actual owned SIGKILL passed.
@@ -161,7 +174,15 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-03
 
-**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; small approved live purge PASS, automatic/wider gates open.**
+**Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; bounded automatic real lifecycle PASS; wider fairness/fault/endurance open.**
+
+- [Непрерывный actual-CLI stock lifecycle после cumulative rotation](TORRENT_COMPLETION_ROTATED_STOCK.md)
+  PASS140,29с на реальном API: one64-КиБ source purged, quota+65536/net-4096,
+  cold7/nil-writer completed proof. Отдельные fresh completed GC/purge CLI
+  PASS57,09с; metadata/old receipts неизменны, ledger без reset. История двух
+  lifetime jobs сохранена; broader purge/client fairness, fault/endurance и
+  `PRODUCTION_ACCEPTED` остаются открыты.
+
 
 - [Scoped owner transactions](TORRENT_COMPLETION_SCOPED_GC.md): opt-in policy/tx
   Version2 и GCProtocol2, disjoint writes/producers после admission, durable

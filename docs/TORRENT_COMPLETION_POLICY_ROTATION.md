@@ -104,8 +104,14 @@ SHA and bounded action review remain ignored under
 full test evidence is `dist/policy-rotation-full*` / `policy-rotation-root.txt`.
 No real limit increase or new cloud lifecycle is accepted merely by generating
 a plan; this preparation made no API calls and applied no rotation.
-The original retained root currently has4,911,612/5,000,000 reserved bytes
-and239 attempts, leaving88,388 bytes. A proposed6,000,000 ceiling and second
-one-source job need explicit resource expansion consent before application.
-Uninterrupted real future stock/final/GC/purge/cold acceptance, broader
+At the planning checkpoint the original root had4,911,612/5,000,000 reserved
+bytes and239 attempts, leaving88,388 bytes. The user subsequently authorized
+payload as large as needed. The exact reviewed6M plan was then applied locally:
+only four reviewed metadata targets changed, with the two durable plan/tx
+records added; all original spend/attempts/admissions/receipts survived.
+The exact local runtime exited/OOM=false without network/credentials. Actual
+production CLI uninterrupted future stock/final/GC/purge/quota/cold7 then
+PASS140.29s, with fresh completed GET-only CLIs PASS57.09s and all evidence
+unchanged. Latest ledger5,829,555/6,000,000,334 attempts, two lifetime jobs spent.
+[Current live evidence](TORRENT_COMPLETION_ROTATED_STOCK.md). Broader
 fairness/endurance/fault acceptance and production remain open.

@@ -37,12 +37,19 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   PASS13.67s/race14.703s, vet/helper build PASS; two old finals/one live source/
   foreign Trash and original receipts/manifests preserved. Same-byte completed
   job archival is allowed; initial overstrict path assertion FAIL is retained.
-  Separate real actual-CLI entry point is built but not yet executed. Real
-  normal-TLS GET-only root/quota preflight PASS23.84s, all original files and
-  ledger4,911,612/5,000,000/239 attempts unchanged; runtime exited/OOM=false/
-  JWT discarded. User has now authorized necessary payload increases; apply
-  reviewed local6M rotation then run the new one-use actual-CLI cycle. See
-  docs/TORRENT_COMPLETION_ROTATED_STOCK.md. Existing consumed actors stay spent.
+  Real normal-TLS GET-only preflight PASS23.84s; then approved local rotation
+  applied6M without resetting4,911,612 bytes/239 attempts. Actual production
+  CLI uninterrupted future stock/final/GC/purge/quota/cold7 PASS140.29s; one
+  new64-KiB source permanently gone, quota purge+65536/net cycle-4096, six
+  finals/two active refs/four OLD Trash retained. Host23 original queue/9 SDK
+  records byte-identical; prior admissions/history unchanged. Fresh separate
+  completed GC/purge GET-only CLIs PASS57.09s, all evidence unchanged except
+  ledger. Latest root26cb5,829,555/6,000,000,334 attempts, no reset; both
+  policies now SPENT at2jobs/2sources/131072 bytes, do not replay actors.
+  All runtimes terminal/exited/OOM=false/JWT discarded; actual live peak
+  45,916,160 bytes. User authorizes necessary future payload increases;
+  next broader scoped purge/client progress/fairness/endurance/fault proof.
+  See docs/TORRENT_COMPLETION_ROTATED_STOCK.md. Production remains open.
 - Explicit unmounted local lifecycle plan/apply/recover increases cumulative
   owned GC/purge policy caps and separately approved payload ceiling WITHOUT
   resetting admissions/spend/attempts. Format2 histories seal original admission
@@ -56,10 +63,11 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   321 named pass/40 gated skips; root race/vet581 named pass/6 skips. Actual
   CLI observation-only plan on original retained volume PASS with network off,
   no credentials and all original files byte-identical; planning runtime
-  exited/OOM=false. Private dist/lifecycle-rotation-* plan is NOT APPLIED.
-  Checkpoint: docs/TORRENT_COMPLETION_POLICY_ROTATION.md. Real resource
-  expansion is not inferred from deletion authority; original root26cb remains
-  4,911,612/5,000,000,239 attempts until an explicitly approved plan is applied.
+  exited/OOM=false. That private dist/lifecycle-rotation-* plan was later
+  explicitly authorized/applied with spend/attempts preserved, followed by the
+  real uninterrupted cycle above. User subsequently authorized payload as
+  large as needed; keep reviewed bounded plans without repeated consent.
+  Checkpoint: docs/TORRENT_COMPLETION_POLICY_ROTATION.md.
 - New opt-in owner permanent-purge policy binds the exact persisted version3
   GC policy, completed dynamic GC/result/origin proof and separate cumulative
   4-MiB purge ledger. PurgeProtocol2/OwnedPurgeProtocol1 fence old producers;

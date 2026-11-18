@@ -13,13 +13,13 @@
 New immutable chunk uploads retain private origin receipts before pending
 release. Opt-in bounded policies now drive automatic source GC and selective
 permanent purge of dynamically owned completed torrents. Full race/vet and
-offline stock full lifecycle passed; real stock/final/GC and subsequent actual
-CLI purge/quota/cold RO passed on the same fixture. Historical chunks are not
-adopted. Explicit local policy rotation now preserves cumulative admissions,
-spent payload and original historical authority; exact reviewed plans and
-separate transfer-expansion approval are required. Offline local crash/CLI
-checks pass. Uninterrupted new real lifecycle, real expansion/endurance and
-full production remain open. [Purge evidence](docs/TORRENT_COMPLETION_OWNER_PURGE.md) ·
+offline stock full lifecycle passed. Real actual-CLI uninterrupted future
+stock/final/GC/purge/quota/cold7 now passed after explicit cumulative rotation;
+fresh completed GET-only CLIs preserve all evidence. Historical chunks are
+not adopted. Rotation preserves original admissions/spend/attempts/authority;
+each actual run uses a reviewed bounded plan. User-authorized payload increases
+do not reset spend. Broader fairness, real fault/endurance and full production
+remain open. [Real lifecycle evidence](docs/TORRENT_COMPLETION_ROTATED_STOCK.md) ·
 [Rotation contract and validation](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).
 
 GC теперь блокируется при незавершённой SDK-загрузке. На реальном API

@@ -1,6 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): shared post-rotation stock future
+Latest P0-03 checkpoint (2026-11-18): approved cumulative rotation applied
+locally without resetting4,911,612 bytes/239 attempts. Real normal-TLS actual
+production CLI uninterrupted future stock/final/GC/permanent-purge/quota/cold7
+PASS140.29s. Exactly one new64-KiB source purged; available+65536 during purge,
+net cycle-4096 for the new ordinary final. Six finals/two active refs/four old
+Trash retained. Host23 old queue/9 SDK records byte-identical. Separate fresh
+completed GC/purge GET-only CLI repeat PASS57.09s, all evidence unchanged.
+Latest ledger5,829,555/6,000,000,334 attempts; policies spent at2 lifetime jobs,
+no reset/replay. All runtimes terminal/exited/OOM=false/JWT discarded. User
+authorizes necessary payload increases without repeated consent. Broader
+purge/client fairness, real fault/endurance and production remain open.
+[Evidence and limits](docs/TORRENT_COMPLETION_ROTATED_STOCK.md).
+
+Earlier P0-03 checkpoint (2026-11-18): shared post-rotation stock future
 production-mount/final/GC/purge/quota/completed-repeat/cold kernel scenario
 PASS13.67s offline, race/vet/helper build pass. Original metadata, earlier
 finals/source/foreign Trash preserved. Real normal-TLS actual-CLI GET-only
@@ -10,7 +23,7 @@ consent; next apply exact bounded6M local rotation and run the prepared new
 actual-CLI lifecycle. Real full cycle and production remain unaccepted.
 [Evidence and limits](docs/TORRENT_COMPLETION_ROTATED_STOCK.md).
 
-Latest P0-03 checkpoint (2026-11-18): explicit local lifecycle policy rotation
+Earlier P0-03 checkpoint (2026-11-18): explicit local lifecycle policy rotation
 preserves original cumulative admissions/spend/attempts and historical tx
 authority. Format2 sealed history, strict capability2, exact plan/evidence CAS,
 locks and local roll-forward pass full chunkfuse race/vet/build321 named tests
@@ -23,7 +36,7 @@ deletion approval. P0-03 remains IN_PROGRESS; production remains unaccepted.
 [Contract/validation](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).
 
 
-Latest P0-03 checkpoint (2026-11-18): separate bounded scoped owner purge
+Earlier P0-03 checkpoint (2026-11-18): separate bounded scoped owner purge
 policy/ledger now follows completed dynamically owned GC, with durable lifetime
 limits and no unknown POST replay. Full chunkfuse race/vet PASS292 named tests;
 offline future stock/final/GC/purge/cold plus actual owned SIGKILL passed.
@@ -94,15 +107,15 @@ evidence, запрет unknown POST replay и прежние size/traffic caps �
 SDK и основной rclone RO backend работоспособны; opt-in native Update
 с backup прошёл CLI и штатный FUSE путь. Это не означает общей RW готовности.
 
-P0 blockers: малый автоматический stock/final/GC/purge цикл проверен offline;
-на реальном API stock/final/GC и последующий mounted purge/quota/cold прошли
-на одном fixture с remount между этапами. Непрерывный новый real цикл ещё
-не принят. Soft-delete **не освобождает квоту**; адресный permanent purge
-подтвердил +65 536 байт, общей production-приёмки очистки нет. Явная локальная
-ротация лимитов реализована с сохранением истории; её real применение ждёт
-согласованного расширения текущего traffic cap. Live ChunkFS ограничен
-100 000 000 байт/файл и 1 000 000 000 байт ledger; нет приёмки гигабайтных/
-длительных нагрузок на целевом VPS.
+P0 blockers: малый непрерывный stock/final/GC/purge/quota/cold цикл теперь
+прошёл на реальном API и настоящем CLI после явной cumulative ротации без
+reset. Один64-КиБ source purged, quota+65 536; новый final4КиБ, net quota-4096.
+Soft-delete **не освобождает квоту**. Общая fairness, real fault/endurance и
+production-приёмка очистки открыты. Пользователь разрешил необходимые объёмы
+payload; каждый следующий запуск получает точный bounded план с сохранением
+истории расхода. Технические ceilings остаются100 000 000 байт/файл и
+1 000 000 000 байт ledger; нет приёмки гигабайтных/длительных нагрузок на
+целевом VPS.
 
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,
 resource budgets, browser bootstrap/MFA fallback, selective trash purge,
@@ -112,8 +125,9 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: finer admission/fairness, dynamic bounded policies
-и automatic purge после bounded exact-ID owner acceptance.
+Следующая работа **P0-03**: реальная проверка disjoint stock-client progress
+при admitted scoped purge, затем более широкие fairness/endurance/fault gates.
+Dynamic bounded GC/purge policies и явная ротация уже прошли healthy real цикл.
 Новый [scoped GC protocol](docs/TORRENT_COMPLETION_SCOPED_GC.md) реализован
 opt-in Version2: unrelated writes/callbacks после admission и recovery с новым
 namespace проходят kernel/race/actual SIGKILL offline. Full baseline 227 PASS,
@@ -205,7 +219,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | automatic finals + scoped manual GC/cold | automatic GC/layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | exact-ID owner/recovered startup/kernel; GC/purge/outbox SIGKILL | scoped owner continuation/cold/repeat; earlier manual purge/quota | finer admission/fairness; dynamic/purge automation; original failure diagnosis | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | dynamic scoped GC/purge, rotation, kernel/SIGKILL | uninterrupted actual-CLI stock/final/GC/purge/quota/cold7 + fresh GET CLI repeat | broader purge/client fairness, real fault/endurance; original failure diagnosis | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
