@@ -20,7 +20,21 @@ Maintainer workflow:
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
-Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Scoped core is committed as 2ac6375. A stock-client acceptance helper now
+  holds the fresh admitted pre-proof phase (no pending POST), proves actual
+  Transmission/kernel fsync/read/producer callback progress, then exact GC/
+  new automatic final/original IDs+SHA/owned-Trash/fresh nil-writer cold RO.
+  Offline scoped/preflight race PASS 80.753s; final stock+cancellation race
+  PASS 13.720s + vet/build. Stop observation is atomic; teardown cancels/joins
+  the same worker before namespace close. Real GET-only auth/seven original
+  IDs PASS 9.76s, payload0/no writer/no original volume mounted, runtime stopped/
+  JWT discarded. New root26cb... still ledger1,784,660/5,000,000; NO deletion
+  consent/execution. Private action review SHA8c4bb731... pins ready artifacts,
+  original policy ddfd55b6..., max4 old soft-deletes/no purge, adds a separate
+  4096-byte torrent retaining its source. See
+  docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md. Real acceptance awaits
+  separate fresh scoped consent; never reuse prior completed-scope approvals.
 - Opt-in policy Version2 exact-owned-soft-delete-scoped creates GC tx v2 /
   GCProtocol2, binds completed job/queue ownership/seals, releases ioMu only
   after admission/dependency proof, permits disjoint producers and preserves

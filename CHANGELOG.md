@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-18 — stock-client acceptance after scoped admission
+
+- Added a test-only admitted pre-proof barrier and stock Transmission/FUSE/
+  real producer callback scenario, followed by exact GC/new automatic final,
+  fresh nil-writer original-ID/SHA/owned-Trash and cold kernel RO checks.
+  Cleanup stop observation is atomic; cancellation retains zero-attempt
+  evidence and joins the same owner before resource close.
+- Scoped/preflight race PASS 80.753s; final stock/cancellation race 13.720s,
+  vet/build PASS. Separate real GET-only auth/seven-object ID review PASS
+  9.76s, no writer/payload/volume access. Exact new live scope/action is ready,
+  but no new deletion consent or execution exists; production remains open.
+  See [procedure and limits](docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md).
+
 ## 2026-11-17 — opt-in scoped owner GC protocol
 
 - Policy Version2 exact-owned-soft-delete-scoped binds GC tx v2 to immutable

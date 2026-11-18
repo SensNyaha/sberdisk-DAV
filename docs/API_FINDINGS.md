@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+18.11.2026: [scoped stock-progress preflight](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
+прошёл только GET: действующая авторизация и исходные ID/size четырёх источников
+и трёх финалов нового root подтверждены за 9,76 с, verified TLS. Writer,
+payload downloads, исходный том и ledger не открывались. Это metadata/auth
+проверка, не повтор SHA содержимого и не live GC; удаления не разрешены.
+
 17.11.2026: финальный бинарник с opt-in [scoped GC](TORRENT_COMPLETION_SCOPED_GC.md)
 прошёл новый write-only stock/SDK/FUSE/automatic-final/cold/GET-plan fixture
 за 124,14 с. Три финала и четыре source сохранены, verified TLS, no deletion.

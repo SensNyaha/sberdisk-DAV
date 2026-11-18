@@ -180,7 +180,7 @@ type completionCleanupWorker struct {
 	cfg       completionCleanupConfig
 	proof     chunkfs.Store
 	done      map[string]bool
-	stopped   bool
+	stopped   atomic.Bool
 	completed atomic.Int32
 	reviews   map[string]cleanupReviewRetry // at most one entry per bounded policy job
 }
@@ -494,7 +494,7 @@ func (w *completionCleanupWorker) resumeStartup(ctx context.Context, n *namespac
 }
 
 func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *completionQueue) error {
-	if w == nil || w.stopped {
+	if w == nil || w.stopped.Load() {
 		return nil
 	}
 	for _, p := range w.cfg.Policy.Plans {
@@ -509,7 +509,7 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 			continue
 		}
 		if err != nil {
-			w.stopped = true
+			w.stopped.Store(true)
 			return err
 		}
 		attempt, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -533,7 +533,7 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 			return nil
 		}
 		if err != nil {
-			w.stopped = true
+			w.stopped.Store(true)
 			return err
 		}
 		w.done[p.InfoHash] = true

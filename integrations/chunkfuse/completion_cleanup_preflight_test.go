@@ -149,7 +149,7 @@ func TestCompletionCleanupPreflightUnrelatedProgressAndDeferredRetry(t *testing.
 			if e := <-done; e != nil {
 				t.Fatal("changed snapshot was not deferred", e)
 			}
-			if w.stopped || w.completed.Load() != 0 || len(w.done) != 0 || f.n.poison || f.cloud.deletes != 0 {
+			if w.stopped.Load() || w.completed.Load() != 0 || len(w.done) != 0 || f.n.poison || f.cloud.deletes != 0 {
 				t.Fatal("preflight change admitted mutation or stopped worker")
 			}
 			txs, e := filepath.Glob(filepath.Join(f.q.dir, "gc-tx-*.json"))

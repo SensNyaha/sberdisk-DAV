@@ -56,6 +56,10 @@ FUSE/final/cold/GET-plan prep PASS 124,14 с, четыре источника с
 ledger 1 784 660/5 000 000. Для этого root нет delete/purge approval.
 Следующий gate — stock-client progress во время admitted GC на реальном API;
 подготовка его не заменяет. P0-03 остаётся IN_PROGRESS.
+[Acceptance helper](docs/TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md) уже
+прошёл stock/kernel/race/cold offline; реальный GET-only auth/7 ID PASS 9,76 с.
+Точный новый action review готов, удаление не запускалось и отдельного согласия
+пока нет. Прежние approvals завершённых scopes повторно не применяются.
 Первый шаг finer admission — [optimistic GET preflight](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md):
 initial proof освобождает namespace lock; изменившийся whole-list snapshot
 отбрасывается до GC intent, повтор откладывается с backoff 1 с..1 мин.
