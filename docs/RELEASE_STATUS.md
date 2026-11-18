@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-17 subsequent [opt-in scoped GC](TORRENT_COMPLETION_SCOPED_GC.md):
+tx/policy v2, monotonic GCProtocol2, durable selected ownership/seals, disjoint
+writes/producers after admission and GET recovery with newer unrelated state.
+Full baseline race/vet 312.099s / 227 named pass / 34 skips; final scoped-only
+physical guards race/kernel/SIGKILL 45.847s + vet/build. Fresh real stock/SDK/
+FUSE/finals/cold/GET-plan preparation PASS 124.14s, sources retained, no deletion
+approval/execution; ledger1,784,660/5,000,000, runtime terminal/stopped/JWT discarded.
+This is not live scoped concurrency/failure acceptance. Default/global SDK
+quarantine, dynamic policy/purge automation and both full release gates stay open.
+
 2026-11-17 subsequent [optimistic cleanup preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
 releases initial GET admission only; stale snapshots defer before intent with
 bounded per-job backoff. Full chunkfuse race/vet PASS 274.210s, 209 named pass/

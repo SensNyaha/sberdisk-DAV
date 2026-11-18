@@ -129,6 +129,13 @@ Transmission, затем отдельная совместимость qBittorre
 
 **Owned GC, selective purge и квота. Приоритет P0; статус IN_PROGRESS; small approved live purge PASS, automatic/wider gates open.**
 
+- [Scoped owner transactions](TORRENT_COMPLETION_SCOPED_GC.md): opt-in policy/tx
+  Version2 и GCProtocol2, disjoint writes/producers после admission, durable
+  job/seals/ownership/physical-metadata recovery после unrelated changes.
+  Default v1 и SDK quarantine остаются глобальными. Kernel/unknown/SIGKILL
+  offline proof прошёл; fresh real stock preparation не выполняла удаления.
+  Следующий gate: real admitted-GC/client progress с отдельным fresh consent.
+
 - [Optimistic owner preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
   освобождает namespace mutation lock только для начального uncached GET proof.
   Whole-list revalidation и atomic queue admission откладывают stale snapshot

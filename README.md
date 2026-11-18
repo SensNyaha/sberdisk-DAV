@@ -116,6 +116,13 @@ ID/SHA/cold RO проверки и повтор без SDK writer. Это реж
 создания GC intent, с backoff 1 с..1 мин. Сама GC-транзакция пока держит общий
 lock; [границы и проверки](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md).
 
+Отдельный opt-in [scoped GC protocol](docs/TORRENT_COMPLETION_SCOPED_GC.md)
+теперь допускает несвязанные записи и callbacks после создания транзакции.
+Version2 policy требует обновить owner/producer вместе; обычный Version1 режим
+остаётся строгим. Kernel/SIGKILL/recovery проверены offline; новый real stock
+fixture подготовлен без удаления. Real scoped concurrency и production-приёмка
+ещё открыты; SDK pending-upload quarantine сохраняется глобальным.
+
 Контрольная точка: **17.11.2026, после scoped source GC/purge/quota**. В `pkg/chunkfs` и
 `integrations/chunkfuse` реализованы запись блоками, восстановление,
 сборка обычного итогового файла и общие лимиты RAM/SSD/сети.

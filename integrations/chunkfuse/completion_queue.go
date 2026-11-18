@@ -193,7 +193,7 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 		if err != nil {
 			return errNSInvalid
 		}
-		if old.GCProtocol < 0 || old.GCProtocol > 1 {
+		if old.GCProtocol < 0 || old.GCProtocol > 2 {
 			return errNSInvalid
 		}
 		b.GCProtocol = old.GCProtocol // never downgrade a cleanup-capable binding
@@ -299,7 +299,7 @@ func (q *completionQueue) register(ctx context.Context, raw []byte) error {
 		return err
 	}
 	return q.locked(ctx, func() error {
-		if err := q.checkGCFenceLocked(); err != nil {
+		if err := q.checkGCProducerFenceLocked(m); err != nil {
 			return err
 		}
 		var binding completionBinding
@@ -341,9 +341,6 @@ func (q *completionQueue) register(ctx context.Context, raw []byte) error {
 }
 func (q *completionQueue) enqueue(ctx context.Context, hash, downloadDir string, retry bool) error {
 	return q.locked(ctx, func() error {
-		if err := q.checkGCFenceLocked(); err != nil {
-			return err
-		}
 		var b completionBinding
 		if err := completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {
 			return err
@@ -353,6 +350,13 @@ func (q *completionQueue) enqueue(ctx context.Context, hash, downloadDir string,
 		}
 		j, err := q.readJob(hash)
 		if err != nil {
+			return err
+		}
+		m, err := parseCompletionTorrent(j.Metainfo)
+		if err != nil {
+			return err
+		}
+		if err = q.checkGCProducerFenceLocked(m); err != nil {
 			return err
 		}
 		if retry {

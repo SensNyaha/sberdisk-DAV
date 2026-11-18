@@ -23,7 +23,8 @@ type completionGCTx struct {
 	Version                                 int
 	PlanSHA256, ExecutionQueueSHA256, Phase string
 	Plan                                    completionGCPlan
-	Attempts                                map[string]string // intent before backend call; confirmed before Volume commit
+	Attempts                                map[string]string  // intent before backend call; confirmed before Volume commit
+	Scoped                                  *completionGCScope `json:",omitempty"`
 }
 type completionGCFence struct {
 	Version    int
@@ -77,7 +78,8 @@ func (tx *completionGCTx) sources() map[string]completionGCObject {
 }
 func (tx *completionGCTx) valid() bool {
 	sha, err := gcPlanSHA(tx.Plan)
-	if err != nil || sha != tx.PlanSHA256 || tx.Version != 1 || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
+	versionOK := tx.Version == 1 && tx.Scoped == nil || tx.Version == 2 && tx.Scoped != nil && tx.Scoped.valid()
+	if err != nil || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
 		return false
 	}
 	switch tx.Phase {
@@ -212,6 +214,10 @@ func (q *completionQueue) ownGCFence(ctx context.Context, sha string) error {
 	})
 }
 func (q *completionQueue) beginGCTx(ctx context.Context, p completionGCPlan, sha string) (completionGCTx, error) {
+	return q.beginGCTxMode(ctx, p, sha, false)
+}
+
+func (q *completionQueue) beginGCTxMode(ctx context.Context, p completionGCPlan, sha string, scoped bool) (completionGCTx, error) {
 	tx := completionGCTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}}
 	err := q.locked(ctx, func() error {
 		if err := q.checkGCFenceLocked(); err != nil {
@@ -235,7 +241,17 @@ func (q *completionQueue) beginGCTx(ctx context.Context, p completionGCPlan, sha
 		if err = completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {
 			return err
 		}
-		b.GCProtocol = 1
+		if b.GCProtocol < 1 {
+			b.GCProtocol = 1
+		}
+		if scoped {
+			b.GCProtocol = 2 // old owners/producers must refuse, never downgrade
+			tx.Scoped, err = q.captureGCScopeLocked(p, b)
+			if err != nil {
+				return err
+			}
+			tx.Version = 2
+		}
 		if err = q.save("binding.json", b, false); err != nil {
 			return err
 		}
@@ -333,16 +349,21 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 	if !tx.valid() || tx.Plan.State != n.dir || tx.Plan.Backend != n.backend || tx.Plan.Scope != n.scope || tx.Plan.Queue != q.dir || tx.Plan.QueueID != n.completionQueueID {
 		return nil, errNSInvalid
 	}
+	if tx.Scoped != nil {
+		if err := validateScopedGCSeals(ctx, n, q, tx); err != nil {
+			return nil, err
+		}
+	}
 	var disk nsDisk
 	if err := completionRead(n.statePath(), &disk); err != nil {
 		return nil, err
 	}
 	digest, err := reviewDigest(disk)
-	if err != nil || digest != tx.Plan.NamespaceSHA256 {
+	if err != nil || tx.Scoped == nil && digest != tx.Plan.NamespaceSHA256 {
 		return nil, chunkfs.ErrBusy
 	}
 	_, queueDigest, err := q.reviewJobs(ctx)
-	if err != nil || queueDigest != tx.ExecutionQueueSHA256 {
+	if err != nil || tx.Scoped == nil && queueDigest != tx.ExecutionQueueSHA256 {
 		return nil, chunkfs.ErrBusy
 	}
 	d, err := os.Open(filepath.Join(n.dir, "volumes"))
@@ -355,7 +376,7 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 		return nil, errNSInvalid
 	}
 	for _, e := range entries {
-		if !e.IsDir() || n.volumes[e.Name()] == nil {
+		if !e.IsDir() || e.Type()&os.ModeSymlink != 0 || n.volumes[e.Name()] == nil {
 			return nil, errNSInvalid
 		}
 	}
@@ -364,14 +385,44 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 		selected[f.ID] = f
 	}
 	views := map[string]chunkfs.ReferenceReview{}
+	owners := map[string]string{}
+	total := 0
 	for id, v := range n.volumes {
 		r, err := v.InspectReferences()
 		if err != nil {
 			return nil, err
 		}
+		if tx.Scoped != nil {
+			persisted, err := v.PersistedManifestSHA256()
+			if err != nil {
+				return nil, err
+			}
+			if persisted != r.ManifestSHA256 {
+				return nil, chunkfs.ErrBusy
+			}
+			if prior := owners[r.VolumeID]; prior != "" && prior != id {
+				return nil, errNSInvalid
+			}
+			owners[r.VolumeID] = id
+			total += len(r.References)
+			if r.Pending != nil {
+				total++
+				if !reviewSourceKey(r.Pending.Key, r.VolumeID) {
+					return nil, errNSInvalid
+				}
+			}
+			if total > chunkfs.MaxCleanupReviewReferences {
+				return nil, chunkfs.ErrBudget
+			}
+			for _, ref := range r.References {
+				if !reviewSourceKey(ref.Key, r.VolumeID) {
+					return nil, errNSInvalid
+				}
+			}
+		}
 		f, ok := selected[id]
 		if !ok {
-			if r.ManifestSHA256 != tx.Plan.Manifests[id] {
+			if tx.Scoped == nil && r.ManifestSHA256 != tx.Plan.Manifests[id] {
 				return nil, chunkfs.ErrBusy
 			}
 			continue
@@ -489,6 +540,14 @@ func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, 
 }
 
 func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error) error {
+	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, review, beforeEffects, false, nil)
+}
+
+// Scoped admission is selected only by the owner policy for a new tx. A
+// persisted tx chooses its own recovery validation; CLI recovery never converts
+// a v1 snapshot or upgrades an unknown attempt. admitted runs after local proof
+// while ioMu is still held, before any independent network proof/source POST.
+func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error) error {
 	if check == nil {
 		return errNSInvalid
 	}
@@ -516,13 +575,18 @@ func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *complet
 		if !reflect.DeepEqual(a, b) {
 			return chunkfs.ErrBusy
 		}
-		tx, err = q.beginGCTx(ctx, approved, sha)
+		tx, err = q.beginGCTxMode(ctx, approved, sha, scoped)
 		if err != nil {
 			return err
 		}
 	} else if err != nil {
 		return err
 	} else if tx.Phase == "complete" {
+		if tx.Scoped != nil {
+			if _, err = validateGCProgress(ctx, n, q, &tx); err != nil {
+				return err
+			}
+		}
 		for _, f := range tx.Plan.Files {
 			v, id, err := n.completionVolume(f.File)
 			if err != nil || id != f.ID {
@@ -551,6 +615,11 @@ func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *complet
 	views, err := validateGCProgress(ctx, n, q, &tx)
 	if err != nil {
 		return err
+	}
+	if admitted != nil {
+		if err = admitted(&tx); err != nil {
+			return err
+		}
 	}
 	if err = verifyGCExecutionObjects(ctx, n, &tx, proof, !recoverOnly); err != nil {
 		return err

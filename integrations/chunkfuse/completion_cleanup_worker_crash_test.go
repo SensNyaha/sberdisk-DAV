@@ -24,6 +24,7 @@ import (
 
 type cleanupWorkerCrashConfig struct {
 	State, Queue, Mount, Scope, Journal, Policy, SHA, MockAddress, MockCA string
+	Progress                                                              string `json:",omitempty"` // test-only handshake outside namespace/queue/journal
 }
 
 func TestCompletionCleanupWorkerCrashHelper(t *testing.T) {
@@ -82,6 +83,40 @@ func TestCompletionCleanupWorkerCrashHelper(t *testing.T) {
 	q.cleanup = &completionCleanupWorker{cfg: completionCleanupConfig{Policy: p, SHA256: c.SHA, Journal: c.Journal}, proof: proof, done: map[string]bool{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if c.Progress != "" {
+		if !p.scoped() {
+			t.Fatal("progress handshake requires scoped policy")
+		}
+		go func() {
+			for {
+				if _, e := os.Stat(c.Progress + ".request"); e == nil {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			item, e := n.create(nsRoot, "after-gc-admission.bin", "file")
+			data := bytes.Repeat([]byte{41}, 4096)
+			if e == nil {
+				_, e = n.WriteAt(ctx, item.ID, data, 0)
+			}
+			if e == nil {
+				e = n.Sync(ctx, item.ID)
+			}
+			meta := completionMetainfo([]string{"after-gc-admission.bin"}, [][]byte{data}, false)
+			m, _ := parseCompletionTorrent(meta)
+			if e == nil {
+				e = q.register(ctx, meta)
+			}
+			if e == nil {
+				e = q.enqueue(ctx, m.InfoHash, c.Mount, false)
+			}
+			_ = completionCrashWrite(c.Progress+".done", struct{ Success bool }{e == nil})
+		}()
+	}
 	q.run(ctx, n)
 	t.Fatal("worker ended before parent-owned SIGKILL")
 }
@@ -93,6 +128,16 @@ func TestCompletionCleanupWorkerOwnedSIGKILLAndSeparateRecovery(t *testing.T) {
 }
 
 func cleanupWorkerOwnedCrash(t *testing.T, applied bool) {
+	cleanupWorkerOwnedCrashMode(t, applied, false)
+}
+
+func TestCompletionGCScopedOwnedSIGKILLAfterUnrelatedDurableProgress(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unapplied", true: "applied"}[applied], func(t *testing.T) { cleanupWorkerOwnedCrashMode(t, applied, true) })
+	}
+}
+
+func cleanupWorkerOwnedCrashMode(t *testing.T, applied, scoped bool) {
 	t.Helper()
 	held, exited, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var attempts atomic.Int64
@@ -118,13 +163,19 @@ func cleanupWorkerOwnedCrash(t *testing.T, applied bool) {
 	}})
 	t.Cleanup(func() { close(release) })
 	cfg := consumerConfig(t, f, false)
+	if scoped {
+		cfg = scopedConsumerConfig(t, f)
+	}
 	policy := privateGCOutput(t)
 	raw, _ := cleanupPolicyBytes(cfg.Policy)
 	if os.WriteFile(policy, raw, 0600) != nil {
 		t.Fatal("private policy fixture")
 	}
 	base := t.TempDir()
-	c := cleanupWorkerCrashConfig{f.state, f.q.dir, f.mnt, f.root, f.journal, policy, cfg.SHA256, f.server.Listener.Addr().String(), filepath.Join(base, "ca.pem")}
+	c := cleanupWorkerCrashConfig{State: f.state, Queue: f.q.dir, Mount: f.mnt, Scope: f.root, Journal: f.journal, Policy: policy, SHA: cfg.SHA256, MockAddress: f.server.Listener.Addr().String(), MockCA: filepath.Join(base, "ca.pem")}
+	if scoped {
+		c.Progress = filepath.Join(base, "unrelated-progress")
+	}
 	if err := os.WriteFile(c.MockCA, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.server.Certificate().Raw}), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +236,40 @@ func cleanupWorkerOwnedCrash(t *testing.T, applied bool) {
 	}); err != nil {
 		t.Fatal("selected HTTP cut lacks durable actual-worker evidence", err)
 	}
+	if scoped {
+		if tx.Version != 2 || tx.Scoped == nil {
+			t.Fatal("scoped SIGKILL fixture was not admitted")
+		}
+		if err = completionCrashWrite(c.Progress+".request", struct{ Version int }{1}); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.After(10 * time.Second)
+		for {
+			var progress struct{ Success bool }
+			if completionRead(c.Progress+".done", &progress) == nil {
+				if !progress.Success {
+					t.Fatal("child unrelated durable progress failed")
+				}
+				break
+			}
+			select {
+			case err = <-done:
+				terminal = true
+				t.Fatal("same child ended during progress", err)
+			case <-deadline:
+				t.Fatal("held POST blocked child progress")
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		var current nsDisk
+		if completionRead(filepath.Join(f.state, "tree.json"), &current) != nil {
+			t.Fatal("current child namespace unavailable")
+		}
+		digest, _ := reviewDigest(current)
+		if digest == tx.Plan.NamespaceSHA256 {
+			t.Fatal("unrelated namespace changes were not durable before SIGKILL")
+		}
+	}
 	if err = cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -205,6 +290,16 @@ func cleanupWorkerOwnedCrash(t *testing.T, applied bool) {
 	}
 	// Only now reopen the original state/ledger with a writer-free adapter.
 	f.reopen(t, false, true)
+	if scoped {
+		v, _, e := f.n.completionVolume("after-gc-admission.bin")
+		if e != nil {
+			t.Fatal(e)
+		}
+		data := make([]byte, 4096)
+		if _, e = v.ReadAt(context.Background(), data, 0); e != nil || !bytes.Equal(data, bytes.Repeat([]byte{41}, 4096)) {
+			t.Fatal("acknowledged unrelated bytes lost at SIGKILL", e)
+		}
+	}
 	if !errors.Is(f.q.gcFence(context.Background()), chunkfs.ErrBusy) {
 		t.Fatal("owner crash lost durable mutation fence")
 	}

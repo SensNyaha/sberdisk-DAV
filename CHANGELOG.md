@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-17 — opt-in scoped owner GC protocol
+
+- Policy Version2 exact-owned-soft-delete-scoped binds GC tx v2 to immutable
+  completed job/queue owner/seals, upgrades GCProtocol2 monotonically, and
+  permits unrelated namespace writes/disjoint producers after admission.
+  Recovery revalidates current persisted routes/manifests and exclusive source
+  namespaces instead of requiring unrelated historical snapshots unchanged.
+- Unknown source POSTs still require separate writer-free recovery/untouched
+  resume; selected files remain sealed. Default v1, manual cleanup/purge fences,
+  global SDK quarantine and separate real destructive consent remain strict.
+- Full baseline chunkfuse race/vet PASS 312.099s (227 named pass/34 skips),
+  final scoped-only physical guards race/kernel/SIGKILL PASS 45.847s + vet/build.
+  Fresh real stock/SDK/FUSE/final/cold/GET-plan preparation PASS 124.14s, four
+  sources/three finals retained, no deletion. Corrected host stop observation
+  without replay; runtime stopped/JWT discarded. Real scoped concurrency,
+  dynamic policies/purge automation/full production acceptance remain open.
+  See [protocol and evidence](docs/TORRENT_COMPLETION_SCOPED_GC.md).
+
 ## 2026-11-17 — optimistic owner cleanup preflight
 
 - Initial cloud proof for new owner jobs now releases namespace admission;

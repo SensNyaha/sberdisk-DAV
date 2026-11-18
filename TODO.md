@@ -48,6 +48,14 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 
 Следующая работа **P0-03**: finer admission/fairness, dynamic bounded policies
 и automatic purge после bounded exact-ID owner acceptance.
+Новый [scoped GC protocol](docs/TORRENT_COMPLETION_SCOPED_GC.md) реализован
+opt-in Version2: unrelated writes/callbacks после admission и recovery с новым
+namespace проходят kernel/race/actual SIGKILL offline. Full baseline 227 PASS,
+final scoped-only persisted guards PASS 45,847 с + vet/build. Fresh real stock/
+FUSE/final/cold/GET-plan prep PASS 124,14 с, четыре источника сохранены,
+ledger 1 784 660/5 000 000. Для этого root нет delete/purge approval.
+Следующий gate — stock-client progress во время admitted GC на реальном API;
+подготовка его не заменяет. P0-03 остаётся IN_PROGRESS.
 Первый шаг finer admission — [optimistic GET preflight](docs/TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md):
 initial proof освобождает namespace lock; изменившийся whole-list snapshot
 отбрасывается до GC intent, повтор откладывается с backoff 1 с..1 мин.

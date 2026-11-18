@@ -21,6 +21,23 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-17; historical notes below are not the current API inventory):
+- Opt-in policy Version2 exact-owned-soft-delete-scoped creates GC tx v2 /
+  GCProtocol2, binds completed job/queue ownership/seals, releases ioMu only
+  after admission/dependency proof, permits disjoint producers and preserves
+  GET-only recovery after unrelated durable changes. Default v1 stays global;
+  SDK quarantine stays global/conservative, no automatic purge/dynamic policy.
+  Full chunkfuse race/vet PASS 312.099s, 227 named pass/34 skips BEFORE final
+  scoped-only persisted route/all-manifest hardening; entire final scoped race/
+  kernel/actual SIGKILL set PASS 45.847s, vet/build PASS. See
+  docs/TORRENT_COMPLETION_SCOPED_GC.md for precise scope/compatibility/limits.
+  Fresh real stock/SDK/FUSE/automatic-final/cold/GET-plan preparation PASS
+  124.14s, root v131gcprepare_26cb2a53056d4055, ledger 1,784,660/5,000,000.
+  Four sources/three finals remain; NO delete/purge approval for this new root.
+  Private Version2 policy ddfd55b6... passes production local decoder; all exact
+  IDs/plans/run maps remain ignored dist/owner-scoped-*. Initial host stop
+  assertion was wrong about mountpoint exit32; same helper/client terminal,
+  no mount confirmed, exact idle runtime stopped/OOM=false/JWT discarded.
+  Next: real admitted scoped-GC/client progress, separate fresh deletion gate.
 - New owner jobs use optimistic initial GET preflight without ioMu; whole
   namespace/queue/manifest revalidation and atomic queue admission defer stale
   snapshots before any tx/intent, with per-job backoff 1s..1m. Admitted GC and

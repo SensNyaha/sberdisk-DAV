@@ -29,8 +29,12 @@ type completionCleanupPolicy struct {
 	Plans   []completionGCPlan
 }
 
+func (p completionCleanupPolicy) scoped() bool {
+	return p.Version == 2 && p.Mode == "exact-owned-soft-delete-scoped"
+}
+
 func (p completionCleanupPolicy) valid() bool {
-	if p.Version != 1 || p.Mode != "exact-owned-soft-delete" || len(p.Plans) == 0 || len(p.Plans) > 64 {
+	if !(p.Version == 1 && p.Mode == "exact-owned-soft-delete" || p.scoped()) || len(p.Plans) == 0 || len(p.Plans) > 64 {
 		return false
 	}
 	first := p.Plans[0]
@@ -234,7 +238,12 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		observed = &p
 	}
 	n.ioMu.Lock()
-	defer n.ioMu.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			n.ioMu.Unlock()
+		}
+	}()
 	if err = n.completionGuard(); err != nil {
 		return err
 	}
@@ -271,6 +280,9 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 				continue
 			}
 			if prior != nil || !cleanupSameTargets(tx.Plan, allowed) || tx.Phase != "complete" && (!w.cfg.ResumeRecovered || !cleanupTxRecovered(tx)) {
+				return chunkfs.ErrPending
+			}
+			if tx.Phase != "complete" && (tx.Scoped != nil) != w.cfg.Policy.scoped() {
 				return chunkfs.ErrPending
 			}
 			copy := tx
@@ -321,7 +333,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	defer func() {
 		guardCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if err != nil && q.gcFence(guardCtx) != nil {
+		if err != nil && !w.cfg.Policy.scoped() && q.gcFence(guardCtx) != nil {
 			// Preserve the transaction's whole-namespace snapshot on a live
 			// mount too. Final reads remain possible; reject later mutations.
 			n.mu.Lock()
@@ -356,7 +368,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		}
 	}
 	stage = "execute"
-	err = executeCompletionGCWithReview(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, resume, false, func(ctx context.Context) (completionGCPlan, error) {
+	err = executeCompletionGCMode(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, resume, false, func(ctx context.Context) (completionGCPlan, error) {
 		return selected, validateCompletionGCObservationAdmitted(ctx, n, q, selected, check, q.gcFence)
 	}, func(tx *completionGCTx) error {
 		intent := completionCleanupResult{1, eventSHA, w.cfg.SHA256, tx.PlanSHA256, "admitted"}
@@ -374,6 +386,15 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			}
 			return q.save(cleanupIntentName(allowed.InfoHash), intent, true)
 		})
+	}, w.cfg.Policy.scoped(), func(tx *completionGCTx) error {
+		if tx.Scoped != nil {
+			// Selected durable seals and per-VolumeID reference ownership
+			// have just been validated. Recovery uses that explicit scope,
+			// so unrelated namespace changes cannot invalidate its receipt.
+			n.ioMu.Unlock()
+			locked = false
+		}
+		return nil
 	})
 	if err != nil {
 		return err

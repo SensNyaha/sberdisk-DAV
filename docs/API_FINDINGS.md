@@ -1,5 +1,11 @@
 # Подтверждённые наблюдения API (без секретов)
 
+17.11.2026: финальный бинарник с opt-in [scoped GC](TORRENT_COMPLETION_SCOPED_GC.md)
+прошёл новый write-only stock/SDK/FUSE/automatic-final/cold/GET-plan fixture
+за 124,14 с. Три финала и четыре source сохранены, verified TLS, no deletion.
+Ledger нового root 1 784 660/5 000 000, точная private policy прошла local decoder.
+Это не live scoped-GC/concurrency приёмка и не новый provider mutation contract.
+
 17.11.2026: новый [optimistic preflight](TORRENT_COMPLETION_OPTIMISTIC_PREFLIGHT.md)
 прошёл writer-free GET-аудит трёх сохранённых finals: original ID/size/SHA,
 evidence unchanged, payload 184 021 байт, verified TLS. Исторический первый
