@@ -184,7 +184,7 @@ func main() {
 	var cleanupPolicyFile, cleanupPolicyApproval string
 	var cleanupResumeRecovered bool
 	flag.BoolVar(&cleanupResumeRecovered, "completion-cleanup-resume-recovered", false, "explicitly resume an exact-policy GET-recovered GC tx before exposing the RW mount; never recover/replay unknown intents")
-	flag.StringVar(&cleanupPolicyFile, "completion-cleanup-policy", "", "private exact-owned-ID soft-delete policy for experimental owner-side cleanup")
+	flag.StringVar(&cleanupPolicyFile, "completion-cleanup-policy", "", "private exact-ID or bounded owned-source soft-delete policy for experimental owner-side cleanup")
 	flag.StringVar(&cleanupPolicyApproval, "completion-cleanup-policy-sha256", "", "exact policy SHA256; mount also requires explicit chunk/live cleanup approvals")
 	flag.StringVar(&completionTorrentFile, "completion-torrent", "", "original private .torrent for register-completion")
 	flag.StringVar(&completionInfoHash, "completion-infohash", "", "registered v1 infohash; enqueue defaults to TR_TORRENT_HASH")
@@ -213,7 +213,7 @@ func main() {
 		if err != nil {
 			log.Fatal("private owner cleanup policy invalid; no SDK action")
 		}
-		first := policy.Plans[0]
+		first := policy.binding()
 		if first.State != state || first.Queue != completionQueueDir || first.Scope != sandboxRoot {
 			log.Fatal("owner cleanup policy does not match original state/queue/scope")
 		}

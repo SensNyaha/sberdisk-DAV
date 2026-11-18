@@ -246,6 +246,14 @@ func TestCompletionCleanupRecoveredStartupKernelMount(t *testing.T) {
 }
 
 func cleanupWorkerKernelScenario(t *testing.T, resume bool) {
+	cleanupWorkerKernelScenarioPolicy(t, resume, false)
+}
+
+func TestCompletionCleanupOwnedKernelMountAndColdFinals(t *testing.T) {
+	cleanupWorkerKernelScenarioPolicy(t, false, true)
+}
+
+func cleanupWorkerKernelScenarioPolicy(t *testing.T, resume, owned bool) {
 	t.Helper()
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")
@@ -256,7 +264,21 @@ func cleanupWorkerKernelScenario(t *testing.T, resume bool) {
 		f, cfg, _ = recoveredCleanupFixture(t, true)
 	} else {
 		f = newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
-		cfg = consumerConfig(t, f, false)
+		if owned {
+			cfg = ownedConsumerConfig(t, f)
+		} else {
+			cfg = consumerConfig(t, f, false)
+		}
+	}
+	expectedPlans := cfg.Policy.Plans
+	if owned {
+		hashes, e := f.q.allHashes()
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, h := range hashes {
+			expectedPlans = append(expectedPlans, completionGCPlan{InfoHash: h})
+		}
 	}
 	f.n.close()
 	fdBefore := map[string]*os.File{}
@@ -309,7 +331,7 @@ func cleanupWorkerKernelScenario(t *testing.T, resume bool) {
 	deadline := time.After(15 * time.Second)
 	for {
 		complete := true
-		for _, p := range cfg.Policy.Plans {
+		for _, p := range expectedPlans {
 			var r completionCleanupResult
 			if completionRead(filepath.Join(f.q.dir, cleanupResultName(p.InfoHash)), &r) != nil || r.Phase != "soft-delete-complete" {
 				complete = false

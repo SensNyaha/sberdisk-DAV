@@ -37,6 +37,7 @@ type completionBinding struct {
 	State, Backend, Scope, Mountpoint string
 	GCProtocol                        int `json:",omitempty"` // old strict readers refuse before GC starts
 	PurgeProtocol                     int `json:",omitempty"` // old strict owners/producers cannot ignore irreversible fencing
+	OwnedCleanupProtocol              int `json:",omitempty"` // unknown field makes old no-mount producers refuse too
 }
 type completionEntry struct {
 	File       string
@@ -193,10 +194,19 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 		if err != nil {
 			return errNSInvalid
 		}
-		if old.GCProtocol < 0 || old.GCProtocol > 2 {
+		if old.GCProtocol < 0 || old.GCProtocol > 3 {
 			return errNSInvalid
 		}
+		upgradeOwned, e := q.validateOwnedBindingLocked(old)
+		if e != nil {
+			return e
+		}
+		if upgradeOwned {
+			old.GCProtocol = 3
+			old.OwnedCleanupProtocol = 1
+		}
 		b.GCProtocol = old.GCProtocol // never downgrade a cleanup-capable binding
+		b.OwnedCleanupProtocol = old.OwnedCleanupProtocol
 		if old.PurgeProtocol < 0 || old.PurgeProtocol > 1 {
 			return errNSInvalid
 		}
@@ -210,6 +220,9 @@ func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 		}
 		if old != b {
 			return errNSInvalid
+		}
+		if upgradeOwned {
+			return q.save("binding.json", old, false)
 		}
 		return nil
 	})

@@ -27,6 +27,28 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Version3 owned-soft-delete-scoped accepts future completed jobs only with
+  SDK UploadOwned provenance and fresh final/source/dependency proofs. A private
+  4-MiB ledger reserves cumulative jobs/objects/bytes BEFORE tx/intents; restart
+  never resets it, changed/lost policy fails closed. GCProtocol3 plus strict
+  OwnedCleanupProtocol1 fences old no-mount producers too (numeric cap alone
+  failed and was corrected). Scoped txs bind OwnedPolicySHA256 and recheck
+  policy/origin before each exact delete intent. Legacy origins are not adopted.
+  Full chunkfuse race/vet/build PASS329.036s, 265 named passes/38 gated skips;
+  actual old-CLI controls, kernel, stock future job, applied/unapplied SIGKILL
+  and separate GET recovery/untouched resume covered OFFLINE. No production
+  edits followed full PASS; later GET-only helper vet/build/repeat passed.
+  Real stock future4-KiB torrent/automatic final/one64-KiB source GC/cold6 files/
+  four original final-ID+SHA/two retained unrelated sources PASS53.74s. Policy
+  a94c1956... one-job cap is CONSUMED; no replay/reset/rotation. New source is
+  in owned Trash; five ordinary finals and two active source refs retained;
+  no purge/quota claim. Independent nil-writer completed repeat PASS12.46s,
+  whole proof unchanged; host20 queue/7 journal files identical. Latest root26cb
+  ledger4,743,676/5,000,000 (256,324 left), no reset. Both exact runtimes stopped/
+  OOM=false/mount absent (live)/JWT discarded. Private dist/owned-policy-live-*
+  and owned-completed-repeat-* preserve evidence. Next P0-03 automatic owned
+  purge/lifetime rotation/fairness/endurance/production remain open. See
+  docs/TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md.
 - New immutable chunk uploads use SDK UploadOwned: exclusive private ID/size/
   source-SHA receipt is durable before pending release; failure retains pending
   quarantine. Legacy chunks are not adopted. Dynamic policy is NOT implemented.

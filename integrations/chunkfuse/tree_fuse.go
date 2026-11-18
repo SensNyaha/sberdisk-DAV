@@ -293,7 +293,7 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 		if queue == nil || readOnly || !cleanup.Policy.valid() || !validGCSHA(cleanup.SHA256) {
 			return errNSInvalid
 		}
-		first := cleanup.Policy.Plans[0]
+		first := cleanup.Policy.binding()
 		if first.State != ns.dir || first.Scope != ns.scope || first.Backend != ns.backend || first.Queue != queue.dir || first.QueueID != ns.completionQueueID {
 			return errNSInvalid
 		}
@@ -313,6 +313,11 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 			return e
 		}
 		queue.cleanup = &completionCleanupWorker{cfg: *cleanup, proof: proof, done: map[string]bool{}}
+		if cleanup.Policy.owned() {
+			if err := queue.cleanup.prepareOwned(context.Background(), ns, queue); err != nil {
+				return err
+			}
+		}
 		if cleanup.ResumeRecovered {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 			err := queue.cleanup.resumeStartup(ctx, ns, queue)

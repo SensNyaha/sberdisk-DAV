@@ -120,6 +120,10 @@ func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQ
 // detached independent GET proofs permit unrelated namespace and producer IO.
 // A changed whole-list snapshot is discarded; nothing is rebased implicitly.
 func planCompletionGCOptimistic(ctx context.Context, n *namespace, q *completionQueue, hash string, proof chunkfs.Store, checkJournal func(context.Context) error) (completionGCPlan, error) {
+	return planCompletionGCOptimisticChecked(ctx, n, q, hash, proof, checkJournal, nil)
+}
+
+func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *completionQueue, hash string, proof chunkfs.Store, checkJournal func(context.Context) error, checkSources func(context.Context, *completionGCPlan) error) (completionGCPlan, error) {
 	if ctx == nil || n == nil || q == nil || proof == nil || checkJournal == nil {
 		return completionGCPlan{}, errNSInvalid
 	}
@@ -128,6 +132,11 @@ func planCompletionGCOptimistic(ctx context.Context, n *namespace, q *completion
 	n.ioMu.Unlock()
 	if err != nil {
 		return completionGCPlan{}, err
+	}
+	if checkSources != nil {
+		if err = checkSources(ctx, &p); err != nil {
+			return completionGCPlan{}, err
+		}
 	}
 	if err = proveCompletionGCObjects(ctx, &p, proof); err != nil {
 		return completionGCPlan{}, err

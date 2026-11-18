@@ -27,13 +27,20 @@ type completionCleanupPolicy struct {
 	Version int
 	Mode    string
 	Plans   []completionGCPlan
+	Owned   *completionCleanupOwnedPolicy `json:",omitempty"`
 }
 
 func (p completionCleanupPolicy) scoped() bool {
-	return p.Version == 2 && p.Mode == "exact-owned-soft-delete-scoped"
+	return p.Version == 2 && p.Mode == "exact-owned-soft-delete-scoped" || p.owned()
 }
 
 func (p completionCleanupPolicy) valid() bool {
+	if p.owned() {
+		return p.Owned.valid() && len(p.Plans) == 0
+	}
+	if p.Owned != nil {
+		return false
+	}
 	if !(p.Version == 1 && p.Mode == "exact-owned-soft-delete" || p.scoped()) || len(p.Plans) == 0 || len(p.Plans) > 64 {
 		return false
 	}
@@ -182,7 +189,7 @@ type completionCleanupWorker struct {
 	done      map[string]bool
 	stopped   atomic.Bool
 	completed atomic.Int32
-	reviews   map[string]cleanupReviewRetry // at most one entry per bounded policy job
+	reviews   map[string]cleanupReviewRetry // bounded by policy jobs or the queue/history ceilings
 }
 
 type cleanupReviewRetry struct {
@@ -231,11 +238,24 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	}
 	if !existing {
 		stage = "review"
-		p, e := planCompletionGCOptimistic(ctx, n, q, allowed.InfoHash, w.proof, check)
+		var verify func(context.Context, *completionGCPlan) error
+		if w.cfg.Policy.owned() {
+			verify = func(c context.Context, p *completionGCPlan) error {
+				e := w.ownedSources(c, p, true)
+				if errors.Is(e, errCleanupNotOwned) && allowed.SourceObjects > 0 {
+					return chunkfs.ErrPending
+				}
+				return e
+			}
+		}
+		p, e := planCompletionGCOptimisticChecked(ctx, n, q, allowed.InfoHash, w.proof, check, verify)
 		if e != nil {
 			return e
 		}
 		observed = &p
+		if w.cfg.Policy.owned() && allowed.SourceObjects == 0 {
+			allowed = p
+		}
 	}
 	n.ioMu.Lock()
 	locked := true
@@ -367,12 +387,32 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			return err
 		}
 	}
+	if w.cfg.Policy.owned() {
+		if err = w.ownedSources(ctx, &selected, false); err != nil {
+			return err
+		}
+		if err = w.admitOwned(ctx, n, q, selected, eventSHA); err != nil {
+			return err
+		}
+	}
 	stage = "execute"
 	err = executeCompletionGCMode(ctx, n, q, selected, sha, w.cfg.Journal, w.proof, check, resume, false, func(ctx context.Context) (completionGCPlan, error) {
 		return selected, validateCompletionGCObservationAdmitted(ctx, n, q, selected, check, q.gcFence)
 	}, func(tx *completionGCTx) error {
 		intent := completionCleanupResult{1, eventSHA, w.cfg.SHA256, tx.PlanSHA256, "admitted"}
 		return q.locked(ctx, func() error {
+			if w.cfg.Policy.owned() {
+				if tx.OwnedPolicySHA256 != "" && tx.OwnedPolicySHA256 != w.cfg.SHA256 {
+					return chunkfs.ErrPending
+				}
+				tx.OwnedPolicySHA256 = w.cfg.SHA256
+				if !tx.valid() {
+					return errNSInvalid
+				}
+				if e := q.save(gcTxName(tx.PlanSHA256), tx, false); e != nil {
+					return e
+				}
+			}
 			var old completionCleanupResult
 			e := completionRead(filepath.Join(q.dir, cleanupIntentName(allowed.InfoHash)), &old)
 			if e == nil {
@@ -437,6 +477,11 @@ func (w *completionCleanupWorker) resumeStartup(ctx context.Context, n *namespac
 	if w == nil || !w.cfg.ResumeRecovered {
 		return q.gcFence(ctx)
 	}
+	if w.cfg.Policy.owned() {
+		if err := w.prepareOwned(ctx, n, q); err != nil {
+			return err
+		}
+	}
 	var pending *completionGCTx
 	var allowed completionGCPlan
 	err := q.locked(ctx, func() error {
@@ -455,7 +500,18 @@ func (w *completionCleanupWorker) resumeStartup(ctx context.Context, n *namespac
 				return chunkfs.ErrPending
 			}
 			found := false
-			for _, p := range w.cfg.Policy.Plans {
+			plans := w.cfg.Policy.Plans
+			if w.cfg.Policy.owned() {
+				ledger, e := q.readOwnedLedgerLocked()
+				if e != nil {
+					return e
+				}
+				plans = nil
+				for _, a := range ledger.Admissions {
+					plans = append(plans, a.Plan)
+				}
+			}
+			for _, p := range plans {
 				if cleanupSameTargets(p, tx.Plan) {
 					allowed = p
 					found = true
@@ -497,7 +553,16 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 	if w == nil || w.stopped.Load() {
 		return nil
 	}
-	for _, p := range w.cfg.Policy.Plans {
+	plans := w.cfg.Policy.Plans
+	if w.cfg.Policy.owned() {
+		var err error
+		plans, err = w.ownedCandidates(ctx, n, q)
+		if err != nil {
+			w.stopped.Store(true)
+			return err
+		}
+	}
+	for _, p := range plans {
 		if w.done[p.InfoHash] {
 			continue
 		}
@@ -515,6 +580,13 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 		attempt, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		err = w.process(attempt, n, q, p)
 		cancel()
+		if errors.Is(err, errCleanupNotOwned) {
+			w.done[p.InfoHash] = true
+			continue
+		}
+		if errors.Is(err, errCleanupOwnedLimit) {
+			continue
+		}
 		if errors.Is(err, errCleanupReviewChanged) {
 			// No durable tx was admitted. Back off this job (1s..1m) to
 			// bound wasted proof traffic during a busy download, without
@@ -535,6 +607,25 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 		if err != nil {
 			w.stopped.Store(true)
 			return err
+		}
+		if w.cfg.Policy.owned() {
+			err = q.locked(ctx, func() error {
+				l, e := q.readOwnedLedgerLocked()
+				if e != nil {
+					return e
+				}
+				for _, a := range l.Admissions {
+					if a.Plan.InfoHash == p.InfoHash {
+						p = a.Plan
+						return nil
+					}
+				}
+				return errNSInvalid
+			})
+			if err != nil {
+				w.stopped.Store(true)
+				return err
+			}
 		}
 		w.done[p.InfoHash] = true
 		delete(w.reviews, p.InfoHash)

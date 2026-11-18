@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-18 — bounded automatic owned-source GC for future jobs
+
+- Version3 policy selects future completed jobs by durable UploadOwned origin,
+  fresh final/source ID/SHA and namespace dependencies. Cumulative lifetime
+  jobs/objects/bytes are reserved durably before tx/intents; no restart reset,
+  historical adoption or unknown POST replay. GCProtocol3 plus a new strict
+  capability fences old no-mount producers; existing exact policies persist.
+- Full chunkfuse race/vet/build PASS329.036s (265 named passes); stock/kernel,
+  old CLI controls and actual owned SIGKILL/GET recovery tested offline.
+  Real stock/automatic final/one64-KiB source GC/cold6 files PASS53.74s;
+  independent nil-writer repeat PASS12.46s, complete proof and host20 queue/
+  7 journal files unchanged. Ledger4,743,676/5,000,000 without reset. One-job
+  policy spent; no automatic purge/quota reclaim/rotation/production claim.
+  [Contract, evidence and limits](docs/TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md).
+
+
 ## 2026-11-18 — durable origin for new immutable sources
 
 - Source uploads now retain private ID/size/SHA provenance before pending

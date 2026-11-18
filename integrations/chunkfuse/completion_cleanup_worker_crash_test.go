@@ -40,6 +40,12 @@ func TestCompletionCleanupWorkerCrashHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p.owned() {
+		b := p.binding()
+		if b.State != c.State || b.Queue != c.Queue || b.Scope != c.Scope {
+			t.Fatal("original owned binding mismatch")
+		}
+	}
 	for _, plan := range p.Plans {
 		if plan.Scope != c.Scope || plan.State != c.State || plan.Queue != c.Queue {
 			t.Fatal("original owner policy mismatch")
@@ -138,6 +144,16 @@ func TestCompletionGCScopedOwnedSIGKILLAfterUnrelatedDurableProgress(t *testing.
 }
 
 func cleanupWorkerOwnedCrashMode(t *testing.T, applied, scoped bool) {
+	cleanupWorkerOwnedCrashPolicy(t, applied, scoped, false)
+}
+
+func TestCompletionCleanupOwnedSIGKILLAndSeparateRecovery(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unapplied", true: "applied"}[applied], func(t *testing.T) { cleanupWorkerOwnedCrashPolicy(t, applied, true, true) })
+	}
+}
+
+func cleanupWorkerOwnedCrashPolicy(t *testing.T, applied, scoped, owned bool) {
 	t.Helper()
 	held, exited, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var attempts atomic.Int64
@@ -163,7 +179,9 @@ func cleanupWorkerOwnedCrashMode(t *testing.T, applied, scoped bool) {
 	}})
 	t.Cleanup(func() { close(release) })
 	cfg := consumerConfig(t, f, false)
-	if scoped {
+	if owned {
+		cfg = ownedConsumerConfig(t, f)
+	} else if scoped {
 		cfg = scopedConsumerConfig(t, f)
 	}
 	policy := privateGCOutput(t)
@@ -235,6 +253,9 @@ func cleanupWorkerOwnedCrashMode(t *testing.T, applied, scoped bool) {
 		return nil
 	}); err != nil {
 		t.Fatal("selected HTTP cut lacks durable actual-worker evidence", err)
+	}
+	if owned && (tx.OwnedPolicySHA256 != cfg.SHA256 || len(ownedLedger(t, f.q).Admissions) != 1) {
+		t.Fatal("SIGKILL lost dynamic admission")
 	}
 	if scoped {
 		if tx.Version != 2 || tx.Scoped == nil {
@@ -331,7 +352,14 @@ func cleanupWorkerOwnedCrashMode(t *testing.T, applied, scoped bool) {
 	}
 	// The same policy adopts the now-complete recovered job, then handles the
 	// other untouched job. Total attempts remains one per original source.
-	runConsumerOnce(t, f, cfg)
+	if owned {
+		w := &completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
+		if e := w.ready(context.Background(), f.n, f.q); e != nil {
+			t.Fatal(e)
+		}
+	} else {
+		runConsumerOnce(t, f, cfg)
+	}
 	if attempts.Load() != 5 {
 		t.Fatal("consumer re-adoption repeated a source")
 	}

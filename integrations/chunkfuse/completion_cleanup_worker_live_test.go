@@ -171,7 +171,7 @@ func TestCompletionCleanupWorkerCompletedWriterFreeRepeat(t *testing.T) {
 	if err != nil {
 		t.Fatal("exact original policy required")
 	}
-	first := p.Plans[0]
+	first := p.binding()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	client, err := sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
@@ -187,6 +187,7 @@ func TestCompletionCleanupWorkerCompletedWriterFreeRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
+	ledgerBefore := b.Stats().ReservedBytes
 	before, err := gcEvidenceDigest("/data/completion-gc-prepare")
 	if err != nil {
 		t.Fatal(err)
@@ -207,22 +208,40 @@ func TestCompletionCleanupWorkerCompletedWriterFreeRepeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	expectedJobs := len(p.Plans)
+	var payload int64
+	for _, plan := range p.Plans {
+		payload += plan.FinalBytes
+	}
+	output := "owner-completed-repeat.json"
+	if p.owned() {
+		l := ownedLedger(t, q)
+		expectedJobs = len(l.Admissions)
+		payload = 0
+		for _, a := range l.Admissions {
+			payload += a.Plan.FinalBytes
+		}
+		if expectedJobs != 1 || p.Owned.MaxJobs != 1 || payload != 4096 {
+			t.Fatal("one completed dynamic admission required")
+		}
+		output = "owner-owned-completed-repeat.json"
+	}
 	w := completionCleanupWorker{cfg: completionCleanupConfig{Policy: p, SHA256: os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY_SHA256"), Journal: "/data/completion-gc-prepare/journal"}, proof: proof, done: map[string]bool{}}
 	if err = w.ready(ctx, n, q); err != nil {
 		logCleanupFailure(err)
 		t.Fatal("writer-free completed repeat failed")
 	}
-	if w.completed.Load() != 2 {
-		t.Fatal("two original completed jobs required")
+	if w.completed.Load() != int32(expectedJobs) {
+		t.Fatal("original completed jobs required")
 	}
 	after, err := gcEvidenceDigest("/data/completion-gc-prepare")
-	if err != nil || after != before {
+	if err != nil || after != before || b.Stats().ReservedBytes-ledgerBefore != payload {
 		t.Fatal("completed repeat rewrote durable evidence", err)
 	}
-	if err = completionCrashWrite("/data/completion-gc-prepare/owner-completed-repeat.json", map[string]any{"jobs": 2, "writer": false, "cloud_mutations": 0, "evidence_unchanged": true, "ledger_reserved": b.Stats().ReservedBytes}); err != nil {
+	if err = completionCrashWrite(filepath.Join("/data/completion-gc-prepare", output), map[string]any{"jobs": expectedJobs, "payload_bytes": payload, "writer": false, "cloud_mutations": 0, "evidence_unchanged": true, "ledger_reserved": b.Stats().ReservedBytes}); err != nil {
 		t.Fatal(err)
 	}
-	t.Log("OWNER_COMPLETED_GET_ONLY_REPEAT_PASS jobs=2 evidence_unchanged=true")
+	t.Logf("OWNER_COMPLETED_GET_ONLY_REPEAT_PASS jobs=%d payload_bytes=%d evidence_unchanged=true", expectedJobs, payload)
 }
 
 func TestCompletionCleanupWorkerPolicyLocalReviewOnly(t *testing.T) {

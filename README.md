@@ -10,10 +10,12 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
-New immutable chunk uploads now retain private origin receipts before pending
-release. Full race/vet and real SDK/FUSE/source-SHA/cold nil-writer canary
-passed; historical chunks are not adopted. Dynamic cleanup remains open.
-[Contract, evidence and limits](docs/TORRENT_OWNED_SOURCE_PROVENANCE.md).
+New immutable chunk uploads retain private origin receipts before pending
+release. Opt-in version3 now uses them for bounded automatic source cleanup
+of future completed torrents. Full race/vet, real stock Transmission/final/GC/
+cold RO and independent nil-writer repeat passed. Historical chunks are not
+adopted; automatic purge, policy rotation and full production remain open.
+[Contract, evidence and limits](docs/TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md).
 
 GC теперь блокируется при незавершённой SDK-загрузке. На реальном API
 проверены потерянный ответ финала, штатная остановка и холодное GET-only

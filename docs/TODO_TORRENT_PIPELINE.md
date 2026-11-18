@@ -1,5 +1,16 @@
 # Torrent Storage: подробные задачи
 
+Latest P0-03 checkpoint (2026-11-18): bounded version3 automatic soft-delete
+now handles future completed jobs with durable upload provenance, fresh exact
+ID/SHA/dependency proofs and persistent cumulative admission limits. Full
+chunkfuse race/vet PASS265 named tests; real stock/final/one64-KiB GC/cold6
+files PASS53.74s, independent nil-writer completed repeat PASS12.46s, whole
+proof unchanged. One-job policy is spent; latest original root26cb ledger
+4,743,676/5,000,000 (256,324 left), no reset. Next: automatic owned purge,
+lifetime policy rotation and broader fairness/endurance; P0-03 remains
+IN_PROGRESS and production is unaccepted. [Contract/evidence](TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md).
+
+
 Latest P0-03 checkpoint (2026-11-18): new immutable source uploads persist
 private ID/size/SHA origin before pending release; historical chunks remain
 unowned. Full root/chunkfuse race+vet and real SDK/kernel/source-SHA/cold RO

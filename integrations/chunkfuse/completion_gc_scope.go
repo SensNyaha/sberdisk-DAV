@@ -23,12 +23,12 @@ func (s completionGCScope) valid() bool {
 }
 
 func gcOwnerSHA(b completionBinding) (string, error) {
-	if b.Version != completionBindingVersion || b.GCProtocol != 2 || b.PurgeProtocol < 0 || b.PurgeProtocol > 1 {
+	if b.Version != completionBindingVersion || !(b.GCProtocol == 2 && b.OwnedCleanupProtocol == 0 || b.GCProtocol == 3 && b.OwnedCleanupProtocol == 1) || b.PurgeProtocol < 0 || b.PurgeProtocol > 1 {
 		return "", errNSInvalid
 	}
 	// Monotonic capability upgrades do not change queue ownership. A later
 	// independently authorized purge must not invalidate completed GC history.
-	b.GCProtocol, b.PurgeProtocol = 0, 0
+	b.GCProtocol, b.PurgeProtocol, b.OwnedCleanupProtocol = 0, 0, 0
 	return reviewDigest(b)
 }
 
@@ -158,6 +158,9 @@ func validateScopedGCSeals(ctx context.Context, n *namespace, q *completionQueue
 // owns the active fence. Manual cleanup/purge and v1 transactions keep the
 // global fence. Missing/foreign/corrupt markers or bindings fail closed.
 func (q *completionQueue) checkGCProducerFenceLocked(m completionTorrent) error {
+	if err := q.checkOwnedLedgerLocked(); err != nil {
+		return err
+	}
 	if err := q.checkPurgeFenceLocked(); err != nil {
 		return err
 	}

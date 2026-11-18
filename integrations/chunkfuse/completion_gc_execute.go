@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 type completionGCTx struct {
@@ -25,6 +26,7 @@ type completionGCTx struct {
 	Plan                                    completionGCPlan
 	Attempts                                map[string]string  // intent before backend call; confirmed before Volume commit
 	Scoped                                  *completionGCScope `json:",omitempty"`
+	OwnedPolicySHA256                       string             `json:",omitempty"`
 }
 type completionGCFence struct {
 	Version    int
@@ -78,6 +80,9 @@ func (tx *completionGCTx) sources() map[string]completionGCObject {
 }
 func (tx *completionGCTx) valid() bool {
 	sha, err := gcPlanSHA(tx.Plan)
+	if tx.OwnedPolicySHA256 != "" && (tx.Scoped == nil || !validGCSHA(tx.OwnedPolicySHA256)) {
+		return false
+	}
 	versionOK := tx.Version == 1 && tx.Scoped == nil || tx.Version == 2 && tx.Scoped != nil && tx.Scoped.valid()
 	if err != nil || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
 		return false
@@ -149,6 +154,9 @@ func (q *completionQueue) gcReceiptsLocked() ([]completionGCTx, error) {
 	return out, nil
 }
 func (q *completionQueue) checkGCFenceLocked() error {
+	if err := q.checkOwnedLedgerLocked(); err != nil {
+		return err
+	}
 	if err := q.checkSourceGCFenceLocked(); err != nil {
 		return err
 	}
@@ -245,7 +253,9 @@ func (q *completionQueue) beginGCTxMode(ctx context.Context, p completionGCPlan,
 			b.GCProtocol = 1
 		}
 		if scoped {
-			b.GCProtocol = 2 // old owners/producers must refuse, never downgrade
+			if b.GCProtocol < 2 {
+				b.GCProtocol = 2
+			} // never downgrade dynamic ownership protocol
 			tx.Scoped, err = q.captureGCScopeLocked(p, b)
 			if err != nil {
 				return err
@@ -320,6 +330,35 @@ func (s *completionGCStore) DeleteChunk(ctx context.Context, key string) error {
 	object, ok := s.tx.sources()[key]
 	if !ok || !s.allowDelete || s.tx.Attempts[key] != "" {
 		return chunkfs.ErrPending
+	}
+	if s.tx.OwnedPolicySHA256 != "" {
+		if err := s.q.locked(ctx, func() error {
+			if e := s.q.checkOwnedLedgerLocked(); e != nil {
+				return e
+			}
+			l, e := s.q.readOwnedLedgerLocked()
+			if e != nil {
+				return e
+			}
+			if l.PolicySHA256 != s.tx.OwnedPolicySHA256 {
+				return errNSInvalid
+			}
+			for _, a := range l.Admissions {
+				if cleanupSameTargets(a.Plan, s.tx.Plan) {
+					return nil
+				}
+			}
+			return errNSInvalid
+		}); err != nil {
+			return err
+		}
+		r, err := sdk.ReadSandboxOwnedUpload(s.tx.Plan.Scope, s.journal, s.tx.Plan.Scope+"/"+key, object.Identity.ID)
+		if err != nil {
+			return err
+		}
+		if r.FileBytes != object.Identity.Size || r.SourceSHA256 != object.SHA256 {
+			return chunkfs.ErrCorrupt
+		}
 	}
 	s.tx.Attempts[key] = "intent"
 	if err := s.q.saveGCTx(ctx, s.tx); err != nil {
