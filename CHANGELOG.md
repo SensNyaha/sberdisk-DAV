@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-18 — multi-chunk real capacity refusal retained
+
+- Extended stock lifecycle acceptance to nine logical blocks/short tail;
+  focused race69.805s, vet/build pass. Production code unchanged.
+- Real524305-byte final completed, but nine current plus one Retired source
+  exceeded the exact nine-source cleanup cap. No admission/delete/purge; full
+  actor remains FAIL. Old61queue/29SDK/24state bytes preserved, pending0.
+  Local25M rotation preserves spend/history; stop ledger10633968/713.
+  Separate writer-free actualCLI GET ten-source/final review PASS49.83s;
+  evidence unchanged except budget, latest11813633/25M/746, no reset.
+  [Observed failure, shutdown limits and next review](docs/TORRENT_COMPLETION_MULTICHUNK_CAPACITY.md).
+
 ## 2026-11-18 — healthy real concurrent stock final/GC/purge/cold lifecycle
 
 - Separate EOF-fixed actor PASS155.08s: B download/fsync/cloud SHA/callback

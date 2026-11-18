@@ -1,6 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): separate EOF-fixed real stock A/B
+Latest P0-03 checkpoint (2026-11-18): new524305-byte/nine-block real stock
+production-CLI final completed, but nine current+one Retired source exceeded
+exact nine-source cleanup cap. Safe refusal: no new admission/GC/purge attempt;
+full actor FAIL523.20s after controlled own-client stop. Old61queue/29SDK/
+24state bytes unchanged. Runtime expired/OOMfalse/JWTdiscarded, pre-exit
+mountabsence unproven. Separate writer-free actualCLI GET ten-source/final
+review PASS49.83s, evidenceexceptbudget identical. Latest11813633/25M/746,
+no reset; policies7jobs/15sources have6admissions, current job needs10sources.
+Next exact local capacity review + retained cleanup, then fresh bounded
+retired-aware full lifecycle and clear capacity-refusal diagnostics. Focused
+offline race69.805s/vet/helper pass; production unchanged. P0-03 remains open.
+[Evidence and limits](docs/TORRENT_COMPLETION_MULTICHUNK_CAPACITY.md).
+
+Earlier P0-03 checkpoint (2026-11-18): separate EOF-fixed real stock A/B
 admitted-purge progress/full automatic final/GC/purge/nil-writer cold11/EROFS
 PASS155.08s. Two new64-KiB sources confirmed GC+purge; eight old finals/4Trash/
 2refs preserved. Independent host45 queue/21 SDK/20 state byte-identical;

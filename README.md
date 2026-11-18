@@ -10,6 +10,12 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+Larger524305-byte stock final passed, but one Retired version made ten source
+objects for nine logical blocks. The exact nine-source cleanup cap safely
+refused admission; the full actor remains failed. Separate GET-only review
+verified the final/all ten sources. Capacity review and fresh healthy larger
+lifecycle remain open. [Exact evidence](docs/TORRENT_COMPLETION_MULTICHUNK_CAPACITY.md).
+
 Separate real two-client admitted-purge progress/full automatic lifecycle and
 cold11 passed155.08s with old data preserved; broader fault/endurance and full
 production acceptance remain open.

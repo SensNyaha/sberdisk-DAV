@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,27 @@ func TestRotatedStockRealProductionCLIUninterruptedLifecycle(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ROTATED_STOCK") != "1" {
 		t.Skip("explicit resource-approved new real future lifecycle")
 	}
+	rotatedStockLive(t, rotatedStockLiveScope{beforeMaximum: 5_000_000, beforeReserved: 4_911_612, beforeAttempts: 239, maximum: 6_000_000, previousJobs: 1, jobs: 2, sources: 2, sourceBytes: 131072, oldFinals: 5, work: "rotated-stock"})
+}
+
+func TestRotatedStockRealMultiChunkProductionLifecycle(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_MULTICHUNK_STOCK") != "1" {
+		t.Skip("explicit exact new multi-chunk real stock lifecycle")
+	}
+	rotatedStockLive(t, rotatedStockLiveScope{beforeMaximum: 10_000_000, beforeReserved: 8_180_061, beforeAttempts: 654, maximum: 25_000_000, previousJobs: 6, jobs: 7, sources: 15, sourceBytes: 983040, oldFinals: 10, work: "multichunk-stock", name: "multichunk-future.bin", data: deterministicStockPayload(8*65536 + 17), timeout: 16 * time.Minute})
+}
+
+type rotatedStockLiveScope struct {
+	beforeMaximum, beforeReserved, maximum, sourceBytes int64
+	beforeAttempts                                      uint64
+	previousJobs, jobs, sources, oldFinals              int
+	work, name                                          string
+	data                                                []byte
+	timeout                                             time.Duration
+}
+
+func rotatedStockLive(t *testing.T, scope rotatedStockLiveScope) {
+	t.Helper()
 	for _, key := range []string{"SBERDISK_APPROVE_LIVE_WRITES", "SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_TRASH_PURGE", "SBERDISK_APPROVE_TRANSFER_LIMIT_INCREASE"} {
 		if os.Getenv(key) != "1" {
 			t.Fatal("explicit reviewed resource/write/cleanup/purge authority required")
@@ -34,8 +56,8 @@ func TestRotatedStockRealProductionCLIUninterruptedLifecycle(t *testing.T) {
 		t.Fatal("exact approved local rotation plan required", e)
 	}
 	const base = "/data/completion-gc-prepare"
-	if plan.State != base+"/state" || plan.Queue != base+"/queue" || plan.Journal != base+"/journal" || plan.NextTransferMaximum != 6_000_000 || plan.BudgetBefore.MaximumBytes != 5_000_000 || plan.BudgetBefore.ReservedBytes != 4_911_612 || plan.BudgetBefore.AttemptedOps != 239 || plan.NextGC.Owned.MaxJobs != 2 || plan.NextGC.Owned.MaxSourceObjects != 2 || plan.NextGC.Owned.MaxSourceBytes != 131072 || plan.NextPurge.Owned.MaxJobs != 2 || plan.NextPurge.Owned.MaxSourceObjects != 2 || plan.NextPurge.Owned.MaxSourceBytes != 131072 || len(plan.GCBefore.Admissions) != 1 || len(plan.PurgeBefore.Admissions) != 1 {
-		t.Fatal("exact original one-job scope and resource ceilings required")
+	if plan.State != base+"/state" || plan.Queue != base+"/queue" || plan.Journal != base+"/journal" || plan.NextTransferMaximum != scope.maximum || plan.BudgetBefore.MaximumBytes != scope.beforeMaximum || plan.BudgetBefore.ReservedBytes != scope.beforeReserved || plan.BudgetBefore.AttemptedOps != scope.beforeAttempts || plan.NextGC.Owned.MaxJobs != scope.jobs || plan.NextGC.Owned.MaxSourceObjects != scope.sources || plan.NextGC.Owned.MaxSourceBytes != scope.sourceBytes || plan.NextPurge.Owned.MaxJobs != scope.jobs || plan.NextPurge.Owned.MaxSourceObjects != scope.sources || plan.NextPurge.Owned.MaxSourceBytes != scope.sourceBytes || len(plan.GCBefore.Admissions) != scope.previousJobs || len(plan.PurgeBefore.Admissions) != scope.previousJobs {
+		t.Fatal("exact original scope and resource ceilings required")
 	}
 	gcFile, gcSHA := os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY"), os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY_SHA256")
 	pgFile, pgSHA := os.Getenv("SBERDISK_OWNER_PURGE_POLICY"), os.Getenv("SBERDISK_OWNER_PURGE_POLICY_SHA256")
@@ -67,7 +89,7 @@ func TestRotatedStockRealProductionCLIUninterruptedLifecycle(t *testing.T) {
 		t.Fatal("exact original preservation review required", e)
 	}
 	h, e := rotationFileSHA(reviewFile)
-	if e != nil || !validGCSHA(reviewSHA) || h != reviewSHA || review.Version != 1 || len(review.Finals) != 5 || len(review.Trash) != 4 {
+	if e != nil || !validGCSHA(reviewSHA) || h != reviewSHA || review.Version != 1 || len(review.Finals) != scope.oldFinals || len(review.Trash) != 4 {
 		t.Fatal("preservation review hash/count differs", e)
 	}
 	ids := map[int64]bool{}
@@ -96,10 +118,10 @@ func TestRotatedStockRealProductionCLIUninterruptedLifecycle(t *testing.T) {
 	if e = c.ProfileReachable(ctx); e != nil {
 		t.Fatal("verified-TLS auth GET before writer", e)
 	}
-	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gcSHA, Journal: plan.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgSHA, Journal: plan.Journal}, base: base + "/rotated-stock", mount: base + "/mnt", block: 65536, maximum: 6_000_000, priorJobs: 1, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true}
+	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gcSHA, Journal: plan.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgSHA, Journal: plan.Journal}, base: base + "/" + scope.work, mount: base + "/mnt", block: 65536, maximum: scope.maximum, priorJobs: scope.previousJobs, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true, lifecycleName: scope.name, lifecycleData: scope.data, lifecycleTimeout: scope.timeout}
 	s.launch = func(ctx context.Context, log *os.File) <-chan error {
 		done := make(chan error, 1)
-		args := []string{"-backend", "sberdisk", "-action", "mount", "-multi", "-state", plan.State, "-completion-queue", plan.Queue, "-mountpoint", s.mount, "-sandbox-root", plan.Scope, "-sdk-journal-dir", plan.Journal, "-token-file", "/run/sberdisk/token.json", "-block-bytes", "65536", "-stage-max-bytes", "131072", "-total-stage-max-bytes", "262144", "-max-live-file-bytes", "1048576", "-max-live-transfer-bytes", "6000000", "-completion-cleanup-policy", gcFile, "-completion-cleanup-policy-sha256", gcSHA, "-completion-purge-policy", pgFile, "-completion-purge-policy-sha256", pgSHA, "-approve-live-writes", "-approve-live-cleanup", "-approve-chunk-delete", "-approve-trash-purge"}
+		args := []string{"-backend", "sberdisk", "-action", "mount", "-multi", "-state", plan.State, "-completion-queue", plan.Queue, "-mountpoint", s.mount, "-sandbox-root", plan.Scope, "-sdk-journal-dir", plan.Journal, "-token-file", "/run/sberdisk/token.json", "-block-bytes", "65536", "-stage-max-bytes", "131072", "-total-stage-max-bytes", "262144", "-max-live-file-bytes", "1048576", "-max-live-transfer-bytes", fmt.Sprint(scope.maximum), "-completion-cleanup-policy", gcFile, "-completion-cleanup-policy-sha256", gcSHA, "-completion-purge-policy", pgFile, "-completion-purge-policy-sha256", pgSHA, "-approve-live-writes", "-approve-live-cleanup", "-approve-chunk-delete", "-approve-trash-purge"}
 		cmd := exec.CommandContext(ctx, cli, args...)
 		cmd.Stdout, cmd.Stderr = log, log
 		if e := cmd.Start(); e != nil {

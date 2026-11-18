@@ -30,6 +30,23 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- New multi-chunk production-CLI/stock test covers524305-byte varied payload,
+  33pieces/nine64-KiB blocks. Focused offline race69.805s, new scenario18.29s,
+  original13.46s/concurrent regressions/vet/helper pass; production unchanged.
+  Local rotation10→25M/jobs7/sources15 preserves8180061/654 andsix admissions.
+  Real actor FAIL523.20s controlled stop: final/jobcomplete, ninecurrent+one
+  Retired source exceeds nine-new-source cap. No new GC/purge tx/admission/
+  attempt, SDKpending0, allten sources retained. Host61queue/29SDK/24oldstate
+  byte-identical; ledger10633968/25M/713 atstop, noreset. Initialownunmount
+  busy(testFD); exactownedclientTERM then samehelper/CLIterminal, mountassert
+  failed. Container later exited at sleep1500 deadline/OOMfalse/JWTdiscarded;
+  pre-exit mountabsence andpeak UNPROVEN, no daemonrestart/actorreplay.
+  Separate writer-free actualCLI GET ten-source/final review PASS49.83s,
+  655360sourcebytes/524305finalbytes, evidenceexceptbudget identical; runtime
+  exited/OOMfalse/JWTdiscarded. Latest ledger11813633/25M/746, noreset.
+  Next explicit local capacity review and separate retained cleanup; fresh
+  healthy multichunk stillopen. See
+  docs/TORRENT_COMPLETION_MULTICHUNK_CAPACITY.md and ignored dist/multichunk-*.
 - Separate EOF-fixed real stock A/B admitted-purge progress/full automatic
   final/GC/purge/nil-writer/cold11/EROFS PASS155.08s, no fault/recovery/replay.
   Exactly two new64-KiB sources confirmed GC+purge; eight old finals/4Trash/
