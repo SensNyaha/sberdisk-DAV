@@ -1,0 +1,294 @@
+package sberdisk
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, []byte, *atomic.Int32) {
+	t.Helper()
+	full := safeConcurrentTestRoot + "/owned.bin"
+	data := []byte("private source with cookies/session/Authorization text; never persist these bytes")
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	j, err := openSandboxUploadJournal(safeConcurrentTestRoot, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var visible atomic.Bool
+	posts := &atomic.Int32{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" && r.URL.Path == "/files" {
+			entries := []Entry{}
+			if visible.Load() {
+				entries = append(entries, Entry{ID: 83, Name: path.Base(full), FilePath: path.Dir(full), Bytes: int64(len(data))})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": entries, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(entries)}})
+			return
+		}
+		if r.Method != "POST" {
+			w.WriteHeader(404)
+			return
+		}
+		posts.Add(1)
+		switch r.URL.Path {
+		case "/upload/multisessions":
+			var spec struct{ Files []UploadFileSpec }
+			if json.NewDecoder(r.Body).Decode(&spec) != nil || len(spec.Files) != 1 {
+				t.Error("invalid upload session")
+				w.WriteHeader(400)
+				return
+			}
+			f := spec.Files[0]
+			fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":"owned-session","size":%d,"filePath":%q,"fileId":"83"}]}`, f.ID, f.Size, f.FilePath)
+		case "/upload/file/owned-session":
+			mr, e := r.MultipartReader()
+			if e != nil {
+				t.Error(e)
+				w.WriteHeader(400)
+				return
+			}
+			part, e := mr.NextPart()
+			if e != nil {
+				t.Error(e)
+				return
+			}
+			body, e := io.ReadAll(part)
+			if e != nil || !bytes.Equal(body, data) {
+				t.Error("source mismatch")
+			}
+			for {
+				p, e := mr.NextPart()
+				if e == io.EOF {
+					break
+				}
+				if e != nil {
+					t.Error(e)
+					break
+				}
+				_, _ = io.Copy(io.Discard, p)
+			}
+			if collision {
+				if e := os.Mkdir(j.ownedUploadPath(full, 83), 0700); e != nil {
+					t.Error(e)
+				}
+			}
+			visible.Store(true)
+			fmt.Fprint(w, `{"message":"ok"}`)
+		default:
+			t.Errorf("unexpected mutation %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return persistentMockWriter(t, server.URL, dir), full, data, posts
+}
+
+func TestOwnedUploadConfirmedProvenanceSurvivesRestart(t *testing.T) {
+	w, full, data, posts := ownedUploadFixture(t, false)
+	e, err := w.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
+	if err != nil || e.ID != 83 || posts.Load() != 2 {
+		t.Fatal("confirmed upload failed", err)
+	}
+	if _, err = os.Stat(w.journal.marker(full)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("success retained pending reservation", err)
+	}
+	r, err := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83)
+	h := sha256.Sum256(data)
+	if err != nil || r.FileBytes != int64(len(data)) || r.SourceSHA256 != hex.EncodeToString(h[:]) || r.PathDigest != w.journal.digest(full) {
+		t.Fatal("owned receipt mismatch", err)
+	}
+	file := w.journal.ownedUploadPath(full, 83)
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(before, data) || bytes.Contains(before, []byte(w.root)) || bytes.Contains(before, []byte("owned-session")) || bytes.Contains(before, []byte("Authorization")) {
+		t.Fatal("source/path/session leaked into receipt")
+	}
+	if st, err := os.Stat(file); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
+		t.Fatal("receipt not private", err)
+	}
+	if _, err = w.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); err == nil || posts.Load() != 2 {
+		t.Fatal("owned upload replaced existing object", err)
+	}
+	after, _ := os.ReadFile(file)
+	if !bytes.Equal(before, after) {
+		t.Fatal("existing origin was rewritten")
+	}
+	otherRoot := w.root + "_other"
+	other, err := openSandboxUploadJournal(otherRoot, w.journal.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherFull := otherRoot + "/owned.bin"
+	if err = os.WriteFile(other.ownedUploadPath(otherFull, 83), before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ReadSandboxOwnedUpload(otherRoot, w.journal.dir, otherFull, 83); err == nil {
+		t.Fatal("copied receipt crossed sandbox ownership")
+	}
+	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 84); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("wrong ID adopted origin", err)
+	}
+	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full+"-other", 83); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("wrong path adopted origin", err)
+	}
+	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, "/unrelated/owned.bin", 83); !errors.Is(err, ErrWriteContractUnverified) {
+		t.Fatal("outside-root origin accepted", err)
+	}
+}
+
+func TestOwnedReceiptNeverReleasesPendingQuarantine(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	j, err := openSandboxUploadJournal(safeConcurrentTestRoot, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := safeConcurrentTestRoot + "/receipt-before-release.bin"
+	if err = j.acquire(full, 4); err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256([]byte("DATA"))
+	if err = j.setSourceChecksum(full, hex.EncodeToString(h[:])); err != nil {
+		t.Fatal(err)
+	}
+	if err = j.recordOwnedUpload(full, 91, 4); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(j.marker(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ReadSandboxOwnedUpload(j.root, dir, full, 91); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(j.marker(full))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("ownership inspection modified quarantine", err)
+	}
+	w := &SandboxWriter{root: j.root, journal: j}
+	if err = w.CheckCleanupReady(context.Background()); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("owned receipt granted cleanup over pending operation", err)
+	}
+}
+
+func TestOwnedUploadReceiptFailureRetainsUnknownOutcomeNoReplay(t *testing.T) {
+	w, full, data, posts := ownedUploadFixture(t, true)
+	_, err := w.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+		t.Fatal("receipt failure lost uncertainty", err)
+	}
+	pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+	if err != nil || !validPendingDigest(pending.SourceSHA256) {
+		t.Fatal("durable pending/source SHA lost", err)
+	}
+	w2 := persistentMockWriter(t, w.c.endpoint, w.journal.dir)
+	if _, err = w2.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+		t.Fatal("new writer retried receipt-failed upload", err)
+	}
+	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); err == nil {
+		t.Fatal("receipt directory accepted")
+	}
+}
+
+func TestOwnedUploadRequiresJournalBeforeAnyRequest(t *testing.T) {
+	var calls atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) }))
+	defer s.Close()
+	w := offlineUploadWriter(t, s.URL)
+	_, err := w.UploadOwned(context.Background(), safeConcurrentTestRoot+"/owned.bin", "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadJournalRequired) || calls.Load() != 0 {
+		t.Fatal("unbound owned upload consumed input/network", err)
+	}
+}
+
+func TestOwnedUploadReaderRejectsCorruptionAndForeignBinding(t *testing.T) {
+	for _, kind := range []string{"truncated", "unknown-field", "extra-json", "id", "size", "checksum", "digest", "time", "symlink", "permissions"} {
+		t.Run(kind, func(t *testing.T) {
+			if runtime.GOOS == "windows" && (kind == "permissions" || kind == "symlink") {
+				t.Skip("Unix filesystem proof")
+			}
+			w, full, data, _ := ownedUploadFixture(t, false)
+			if _, err := w.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data)); err != nil {
+				t.Fatal(err)
+			}
+			file := w.journal.ownedUploadPath(full, 83)
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]any
+			if json.Unmarshal(b, &fields) != nil {
+				t.Fatal("receipt fixture")
+			}
+			switch kind {
+			case "truncated":
+				b = []byte(`{"version":1`)
+			case "extra-json":
+				b = append(b, []byte(`{}`)...)
+			case "unknown-field":
+				fields["url"] = "must-refuse"
+			case "id":
+				fields["fileId"] = float64(84)
+			case "size":
+				fields["fileBytes"] = float64(-1)
+			case "checksum":
+				fields["sourceSha256"] = "not-a-digest"
+			case "digest":
+				fields["pathDigest"] = strings.Repeat("f", 64)
+			case "time":
+				fields["createdAt"] = "0001-01-01T00:00:00Z"
+			case "symlink":
+				copy := filepath.Join(w.journal.dir, "copied-receipt")
+				if err = os.WriteFile(copy, b, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err = os.Remove(file); err != nil {
+					t.Fatal(err)
+				}
+				if err = os.Symlink(copy, file); err != nil {
+					t.Fatal(err)
+				}
+			case "permissions":
+				if err = os.Chmod(file, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kind != "truncated" && kind != "extra-json" && kind != "symlink" && kind != "permissions" {
+				b, err = json.Marshal(fields)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kind != "symlink" && kind != "permissions" {
+				if err = os.WriteFile(file, b, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); err == nil {
+				t.Fatal("invalid provenance accepted", kind)
+			}
+		})
+	}
+}

@@ -1,5 +1,15 @@
 # Torrent Storage: подробные задачи
 
+Latest P0-03 checkpoint (2026-11-18): new immutable source uploads persist
+private ID/size/SHA origin before pending release; historical chunks remain
+unowned. Full root/chunkfuse race+vet and real SDK/kernel/source-SHA/cold RO
+canary PASS26.82s. Same root26cb ledger4,068,135/5,000,000, no reset.
+This is the prerequisite for bounded dynamic cleanup, not its implementation;
+next: consume these receipts with bounded persisted policy/admission and retain
+all existing final/reference/quarantine proofs. Automatic purge and production
+remain open. [Contract/evidence](TORRENT_OWNED_SOURCE_PROVENANCE.md).
+
+
 [Общий backlog и правила доказательств](../TODO.md). Цель — существующий
 Transmission, затем отдельная совместимость qBittorrent. Собственный
 торрент-клиент не разрабатывается; исторические peer-wire эксперименты

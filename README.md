@@ -10,6 +10,11 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+New immutable chunk uploads now retain private origin receipts before pending
+release. Full race/vet and real SDK/FUSE/source-SHA/cold nil-writer canary
+passed; historical chunks are not adopted. Dynamic cleanup remains open.
+[Contract, evidence and limits](docs/TORRENT_OWNED_SOURCE_PROVENANCE.md).
+
 GC теперь блокируется при незавершённой SDK-загрузке. На реальном API
 проверены потерянный ответ финала, штатная остановка и холодное GET-only
 восстановление с сохранённым quarantine. Исходный writer-тест завершился

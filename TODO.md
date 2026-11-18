@@ -1,5 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Latest P0-03 checkpoint (2026-11-18): new immutable source uploads persist
+private ID/size/SHA origin before pending release; historical chunks remain
+unowned. Full root/chunkfuse race+vet and real SDK/kernel/source-SHA/cold RO
+canary PASS26.82s. Same root26cb ledger4,068,135/5,000,000, no reset.
+This is the prerequisite for bounded dynamic cleanup, not its implementation;
+next: consume these receipts with bounded persisted policy/admission and retain
+all existing final/reference/quarantine proofs. Automatic purge and production
+remain open. [Contract/evidence](docs/TORRENT_OWNED_SOURCE_PROVENANCE.md).
+
+
 Аудит: 16.11.2026, исходная проверенная контрольная точка `0d644fb`
 (после v125). v124 из задания — предыдущий этап; v125 уже подтвердил
 штатную native FUSE замену и cold RO чтение обеих версий. Это номера

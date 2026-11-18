@@ -28,6 +28,7 @@ token.json
 
 # Private SDK operation journals (paths/IDs and recovery state)
 *.pending
+*.upload-owned
 *.replacement
 *.completed-replacement
 .replacement-update-*

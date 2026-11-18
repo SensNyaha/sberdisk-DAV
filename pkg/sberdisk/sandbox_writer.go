@@ -399,6 +399,20 @@ func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string,
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
 func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (uploaded Entry, uploadErr error) {
+	return w.upload(ctx, full, mimeType, size, source, false)
+}
+
+// UploadOwned retains private immutable provenance for a confirmed upload.
+// The receipt is fsynced before pending-path release and before success is
+// returned. It grants no deletion authority and cannot adopt an existing path.
+func (w *SandboxWriter) UploadOwned(ctx context.Context, full, mimeType string, size int64, source io.Reader) (Entry, error) {
+	if w == nil || w.journal == nil {
+		return Entry{}, ErrSandboxUploadJournalRequired
+	}
+	return w.upload(ctx, full, mimeType, size, source, true)
+}
+
+func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size int64, source io.Reader, owned bool) (uploaded Entry, uploadErr error) {
 	// No artificial upload-size cap. The multipart Content-Length must
 	// still be representable in int64; check it before starting a session.
 	if w.journal == nil && !w.offlineTest {
@@ -600,6 +614,14 @@ func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size 
 	}
 	if obj.IsFolder || obj.Bytes != size {
 		return Entry{}, &UploadProtocolError{Stage: "visibility", Kind: "metadata"}
+	}
+	if owned {
+		if obj.ID <= 0 || !recoveryEntryMatchesPath(obj, full) {
+			return Entry{}, &UploadProtocolError{Stage: "visibility", Kind: "identity"}
+		}
+		if err := w.journal.recordOwnedUpload(full, obj.ID, size); err != nil {
+			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+		}
 	}
 	journalRelease = true // confirmed receipt and expected cloud metadata
 	return obj, nil

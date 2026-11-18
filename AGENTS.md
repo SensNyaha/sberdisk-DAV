@@ -27,6 +27,15 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- New immutable chunk uploads use SDK UploadOwned: exclusive private ID/size/
+  source-SHA receipt is durable before pending release; failure retains pending
+  quarantine. Legacy chunks are not adopted. Dynamic policy is NOT implemented.
+  Full root/chunkfuse race+vet PASS574/233 named tests; later focused actual
+  kernel race PASS2.268s. Real SDK/FUSE/source-ID/SHA/cold nil-writer RO
+  PASS26.82s: one new4-KiB file/64-KiB source retained, no delete/purge/final.
+  Latest root26cb ledger4,068,135/5,000,000 (931,865 left), no reset. Exact
+  runtime stopped/OOM=false/mount absent/JWT discarded; ignored evidence
+  dist/owned-source-canary-*. See docs/TORRENT_OWNED_SOURCE_PROVENANCE.md.
 - The latest expanded goal authorization above supersedes the earlier
   per-test deletion-consent workflow for logically necessary owned test
   cleanup. Historical "no purge consent" notes describe their completed

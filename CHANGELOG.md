@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-18 — durable origin for new immutable sources
+
+- Source uploads now retain private ID/size/SHA provenance before pending
+  release. Failed receipt persistence retains quarantine; legacy chunks are
+  not adopted. Generic uploads/finals keep their previous behavior.
+- Root/chunkfuse full race+vet PASS (574/233 named passes); focused kernel
+  race PASS2.268s. Real SDK/FUSE/independent source SHA/cold nil-writer RO
+  PASS26.82s; one new source retained, no deletions. Same ledger now
+  4,068,135/5,000,000. Dynamic cleanup and production remain open.
+  [Evidence, contract and limits](docs/TORRENT_OWNED_SOURCE_PROVENANCE.md).
+
 ## 2026-11-18 — approved real scoped progress and idempotent completion
 
 - Explicit new-root four-ID consent executed once: real scoped admission +
