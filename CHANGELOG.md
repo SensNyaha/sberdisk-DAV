@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-18 — admitted scoped purge with a second stock client
+
+- New scheduling-barrier acceptance proves a second stock torrent can register,
+  download, fsync, prove cloud bytes/origin and enqueue while purge A has zero
+  queue/SDK attempts, then both automatic finals/GC/purge/cold pass. Quota
+  expectations account for the simultaneous source upload; no HTTP/TLS bypass.
+- Offline race3 stock tests PASS39.938s (new scenario17.79s), vet/helper build
+  pass. Actual CLI network-free second-rotation10M plan preserves original
+  metadata/spend/attempts. Bounded real application/run still pending.
+  [Contract and limits](docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md).
+
 ## 2026-11-18 — real uninterrupted stock/final/GC/purge/quota/cold after rotation
 
 - Approved local5M→6M rotation preserved original spend/attempts/admissions.

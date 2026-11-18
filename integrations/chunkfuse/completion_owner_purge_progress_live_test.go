@@ -1,0 +1,93 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+func TestOwnerPurgeRealStockDisjointProgressDuringAdmission(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_PURGE_PROGRESS") != "1" {
+		t.Skip("explicit bounded real admitted-purge/client progress")
+	}
+	for _, key := range []string{"SBERDISK_APPROVE_LIVE_WRITES", "SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_TRASH_PURGE"} {
+		if os.Getenv(key) != "1" {
+			t.Fatal("reviewed write/cleanup/purge authority required")
+		}
+	}
+	p, e := readLifecycleRotationPlan(os.Getenv("SBERDISK_PURGE_PROGRESS_ROTATION"), os.Getenv("SBERDISK_PURGE_PROGRESS_ROTATION_SHA256"))
+	if e != nil {
+		t.Fatal("exact reviewed rotation plan required", e)
+	}
+	const base = "/data/completion-gc-prepare"
+	if p.State != base+"/state" || p.Queue != base+"/queue" || p.Journal != base+"/journal" || p.NextTransferMaximum != 10_000_000 || p.BudgetBefore.MaximumBytes != 6_000_000 || p.BudgetBefore.ReservedBytes != 5_829_555 || p.BudgetBefore.AttemptedOps != 334 || p.NextGC.Owned.MaxJobs != 4 || p.NextGC.Owned.MaxSourceObjects != 4 || p.NextGC.Owned.MaxSourceBytes != 262144 || p.NextPurge.Owned.MaxJobs != 4 || p.NextPurge.Owned.MaxSourceObjects != 4 || p.NextPurge.Owned.MaxSourceBytes != 262144 || len(p.GCBefore.Admissions) != 2 || len(p.PurgeBefore.Admissions) != 2 {
+		t.Fatal("exact original two-job state and four-job ceilings required")
+	}
+	after, e := p.afterBytes()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for key, file := range p.targetFiles() {
+		raw, e := rotationReadBytes(file)
+		if e != nil || string(raw) != string(after[key]) {
+			t.Fatal("local rotation not exactly applied; no replay", e)
+		}
+	}
+	evidence, e := rotationEvidence(p.State, p.Queue, p.Journal)
+	if e != nil || evidence != p.EvidenceSHA256 {
+		t.Fatal("evidence changed since approved local rotation", e)
+	}
+	gfile, gsha := os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY"), os.Getenv("SBERDISK_OWNER_CLEANUP_POLICY_SHA256")
+	pgfile, pgsha := os.Getenv("SBERDISK_OWNER_PURGE_POLICY"), os.Getenv("SBERDISK_OWNER_PURGE_POLICY_SHA256")
+	g, e := readCleanupPolicy(gfile, gsha)
+	if e != nil || policySHA(g) != policySHA(p.NextGC) {
+		t.Fatal("source policy mismatch", e)
+	}
+	pg, e := readOwnerPurgePolicy(pgfile, pgsha)
+	if e != nil || ownerPolicySHA(pg) != ownerPolicySHA(p.NextPurge) {
+		t.Fatal("purge policy mismatch", e)
+	}
+	var review rotatedStockPreserveReview
+	file, sha := os.Getenv("SBERDISK_PURGE_PROGRESS_PRESERVE"), os.Getenv("SBERDISK_PURGE_PROGRESS_PRESERVE_SHA256")
+	if e = completionRead(file, &review); e != nil {
+		t.Fatal(e)
+	}
+	got, e := rotationFileSHA(file)
+	if e != nil || !validGCSHA(sha) || got != sha || review.Version != 1 || len(review.Finals) != 6 || len(review.Trash) != 4 {
+		t.Fatal("exact preservation review mismatch", e)
+	}
+	ids := map[int64]bool{}
+	for _, f := range review.Finals {
+		if f.File == "" || filepath.IsAbs(f.File) || filepath.Clean(f.File) != f.File || f.File == ".." || strings.HasPrefix(f.File, "../") || f.Final.Identity.ID <= 0 || f.Final.Identity.Size <= 0 || f.Final.Identity.Size > 1<<20 || !validGCSHA(f.Final.SHA256) || ids[f.Final.Identity.ID] {
+			t.Fatal("invalid original final review")
+		}
+		ids[f.Final.Identity.ID] = true
+	}
+	for _, s := range review.Trash {
+		if s.Identity.ID <= 0 || s.Identity.Size != 65536 || !validGCSHA(s.SHA256) || ids[s.Identity.ID] {
+			t.Fatal("invalid original Trash review")
+		}
+		ids[s.Identity.ID] = true
+	}
+	if e = checkGCReviewJournal(context.Background(), p.Scope, p.Journal); e != nil {
+		t.Fatal("pending SDK evidence; recover separately", e)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	c, e := sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = c.ProfileReachable(ctx); e != nil {
+		t.Fatal("normal verified-TLS auth GET before writer", e)
+	}
+	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gsha, Journal: p.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgsha, Journal: p.Journal}, base: base + "/owner-purge-progress", mount: base + "/mnt", block: 65536, maximum: 10_000_000, priorJobs: 2, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true}
+	ownerPurgeStockProgress(t, s)
+}

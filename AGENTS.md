@@ -30,6 +30,17 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- New test-only admitted-purge barrier proves stock B registration/download/
+  fsync/cloud full source SHA/origin/callback while A tx remains prepared with
+  zero queue/SDK attempts; then both automatic finals/GC/purge and nil-writer
+  cold/idempotence pass. Normal TLS/HTTP unchanged, not a fault injector.
+  Offline PASS17.79s, focused3 stock race tests PASS39.938s, vet/helper build
+  PASS; no production edits. Initial missing-mountpoint fixture failure retained.
+  Actual CLI local second-rotation10M plan PASS, original files/spend5,829,555/
+  ops334 unchanged, no network/credentials; not applied yet. Exact review caps
+  four cumulative jobs/four sources/262144 bytes, two new4-KiB jobs/two64-KiB
+  sources, preserve6 finals/2 refs/4 old Trash. User payload grant persists.
+  Next apply/run new actor only. docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md.
 - A new shared stock lifecycle acceptance covers explicit rotation, one future
   torrent on one production mount, automatic final/GC/permanent purge, exact
   per-purge and whole-cycle quota deltas, old FD/seal, writer-free completed

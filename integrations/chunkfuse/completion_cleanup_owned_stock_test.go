@@ -110,6 +110,11 @@ func TestCompletionCleanupOwnedRealStockFutureJob(t *testing.T) {
 
 func startOwnedStock(t *testing.T, ctx context.Context, f scopedProgressFixture, cli, name string, data []byte) (*fairnessClient, string, completionTorrent) {
 	t.Helper()
+	return startOwnedStockAtPort(t, ctx, f, cli, name, data, "53558")
+}
+
+func startOwnedStockAtPort(t *testing.T, ctx context.Context, f scopedProgressFixture, cli, name string, data []byte, port string) (*fairnessClient, string, completionTorrent) {
+	t.Helper()
 	work := filepath.Join(f.base, "owned-cleanup-stock")
 	if e := os.Mkdir(work, 0700); e != nil {
 		t.Fatal("one-use stock work directory exists", e)
@@ -160,7 +165,7 @@ func startOwnedStock(t *testing.T, ctx context.Context, f scopedProgressFixture,
 	if e = os.WriteFile(hook, []byte(script), 0700); e != nil {
 		t.Fatal(e)
 	}
-	proc := exec.CommandContext(ctx, "transmission-cli", "-M", "-g", clientDir, "-w", f.mnt, "-p", "53558", "-f", hook, torrent)
+	proc := exec.CommandContext(ctx, "transmission-cli", "-M", "-g", clientDir, "-w", f.mnt, "-p", port, "-f", hook, torrent)
 	proc.Env = append(os.Environ(), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost")
 	log, e := os.OpenFile(filepath.Join(work, "stock.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if e != nil {
