@@ -188,6 +188,9 @@ func (q *completionQueue) locked(ctx context.Context, fn func() error) error {
 }
 func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 	return q.locked(ctx, func() error {
+		if e := q.checkPolicyRotationFenceLocked(); e != nil {
+			return e
+		}
 		var old completionBinding
 		err := completionRead(filepath.Join(q.dir, "binding.json"), &old)
 		if errors.Is(err, os.ErrNotExist) {

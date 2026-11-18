@@ -1,5 +1,18 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Latest P0-03 checkpoint (2026-11-18): explicit local lifecycle policy rotation
+preserves original cumulative admissions/spend/attempts and historical tx
+authority. Format2 sealed history, strict capability2, exact plan/evidence CAS,
+locks and local roll-forward pass full chunkfuse race/vet/build321 named tests
+(572.889s), including actual CLI/six owned SIGKILL checks; root race/vet581
+named tests passes. Actual local CLI plan on the retained volume with network
+off/no credentials preserves all original file bytes; not applied. Real
+resource expansion/new uninterrupted future
+cycle remains gated by the existing traffic ceiling, not by another per-target
+deletion approval. P0-03 remains IN_PROGRESS; production remains unaccepted.
+[Contract/validation](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).
+
+
 Latest P0-03 checkpoint (2026-11-18): separate bounded scoped owner purge
 policy/ledger now follows completed dynamically owned GC, with durable lifetime
 limits and no unknown POST replay. Full chunkfuse race/vet PASS292 named tests;
@@ -71,12 +84,15 @@ evidence, запрет unknown POST replay и прежние size/traffic caps �
 SDK и основной rclone RO backend работоспособны; opt-in native Update
 с backup прошёл CLI и штатный FUSE путь. Это не означает общей RW готовности.
 
-P0 blockers: нет автоматического полного completion pipeline. Новый scoped
-real-provider цикл с ручным GC и final-only cold remount прошёл, но automatic
-GC ещё не подключён. Soft-delete **не освобождает квоту**;
-selective permanent purge не принят; live ChunkFS
-ограничен 100 000 000 байт/файл и 1 000 000 000 байт ledger; нет приёмки
-гигабайтных/длительных нагрузок на целевом VPS.
+P0 blockers: малый автоматический stock/final/GC/purge цикл проверен offline;
+на реальном API stock/final/GC и последующий mounted purge/quota/cold прошли
+на одном fixture с remount между этапами. Непрерывный новый real цикл ещё
+не принят. Soft-delete **не освобождает квоту**; адресный permanent purge
+подтвердил +65 536 байт, общей production-приёмки очистки нет. Явная локальная
+ротация лимитов реализована с сохранением истории; её real применение ждёт
+согласованного расширения текущего traffic cap. Live ChunkFS ограничен
+100 000 000 байт/файл и 1 000 000 000 байт ledger; нет приёмки гигабайтных/
+длительных нагрузок на целевом VPS.
 
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,
 resource budgets, browser bootstrap/MFA fallback, selective trash purge,

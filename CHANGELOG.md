@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-18 — explicit cumulative lifecycle policy rotation
+
+- New unmounted local plan/apply/recover roles increase reviewed GC/purge caps
+  and, with separate authority, the payload ceiling. Original admissions,
+  spend/attempts and historical policy authority remain intact. Format2 history
+  seals cumulative prefixes; strict capabilities fence older producers.
+- Exact plan/evidence SHA, namespace/budget/queue locks, durable preparation
+  and old-or-new-only local roll-forward preserve uncertain state. No SDK,
+  credential or network-capable store is constructed by this role. Root race/
+  vet581 named tests and full chunkfuse race/vet/build321 named tests pass
+  (572.889s), including six owned SIGKILL/separate recovery and actual CLI/old
+  producer/history/future job checks. Actual CLI plan on the retained volume
+  with network off/no credentials leaves all original files byte-identical.
+  Real expansion and uninterrupted new cloud cycle remain open.
+  [Contract, validation and limits](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).
+
+
 ## 2026-11-18 — scoped automatic permanent purge of owned sources
 
 - Separate permanent-purge policy/ledger consumes only completed dynamically

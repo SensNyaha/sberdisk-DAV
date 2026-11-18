@@ -99,6 +99,10 @@ func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixtur
 	return f
 }
 func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
+	f.reopenLimit(t, writer, review, 5_000_000)
+}
+
+func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int64) {
 	t.Helper()
 	if f.n != nil {
 		f.n.close()
@@ -118,7 +122,7 @@ func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.budget, err = chunkfs.NewTransferBudget(a, f.state, f.root, 5_000_000, 4096, 1<<20)
+	f.budget, err = chunkfs.NewTransferBudget(a, f.state, f.root, limit, 4096, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

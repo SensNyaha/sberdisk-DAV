@@ -208,7 +208,26 @@ func main() {
 	flag.StringVar(&ownerPurgeFile, "completion-purge-policy", "", "private bounded permanent-purge policy for dynamically owned completed GC jobs")
 	flag.StringVar(&ownerPurgeSHA, "completion-purge-policy-sha256", "", "exact permanent-purge policy SHA256; requires separate trash/live-cleanup approvals")
 	flag.BoolVar(&ownerPurgeResume, "completion-purge-resume-recovered", false, "explicitly resume same-policy GET-recovered untouched purge sources before exposing RW mount")
+	var rotationOutput, rotationFile, rotationApproval string
+	var approveRotation, approveTransferIncrease bool
+	flag.StringVar(&rotationOutput, "lifecycle-rotation-output", "", "new private observation-only cumulative policy/transfer limit change plan")
+	flag.StringVar(&rotationFile, "lifecycle-rotation-plan", "", "exact reviewed local cumulative policy/transfer limit plan")
+	flag.StringVar(&rotationApproval, "lifecycle-rotation-sha256", "", "exact local rotation plan SHA256")
+	flag.BoolVar(&approveRotation, "approve-lifecycle-expansion", false, "explicitly authorize the reviewed cumulative policy ceilings without spend reset")
+	flag.BoolVar(&approveTransferIncrease, "approve-transfer-limit-increase", false, "separately authorize the exact reviewed transfer ceiling increase; spent bytes/ops preserved")
 	flag.Parse()
+	rotationAction := action == "plan-lifecycle-rotation" || action == "apply-lifecycle-rotation" || action == "recover-lifecycle-rotation"
+	if rotationAction || rotationOutput != "" || rotationFile != "" || rotationApproval != "" || approveRotation || approveTransferIncrease {
+		if !rotationAction || backend != "sberdisk" || !multi || readOnly || tokenFile != "" || mountpoint != "" || sandboxRoot != "" || approveLiveWrites || approveLiveCleanup || approveDelete || approveTrashPurge || offlineCloud != "" || cleanupResumeRecovered || ownerPurgeResume || completionTorrentFile != "" || completionInfoHash != "" || gcPlanFile != "" || gcPlanOutput != "" || gcPlanApproval != "" || purgePlanFile != "" || purgePlanOutput != "" || purgePlanApproval != "" || finalBatchFile != "" || confirmComplete || expectedHash != "" || expectedSize != -1 || logicalFile != "" {
+			log.Fatal("local policy rotation forbids credentials, cloud mutation roles and unrelated actions")
+		}
+		if err := runLifecycleRotationCLI(context.Background(), action, state, completionQueueDir, sdkJournal, cleanupPolicyFile, cleanupPolicyApproval, ownerPurgeFile, ownerPurgeSHA, liveTransferBytes, rotationOutput, rotationFile, rotationApproval, approveRotation, approveTransferIncrease); err != nil {
+			logCleanupFailure(&cleanupStageError{"guard", err})
+			log.Fatal("local policy rotation refused; evidence retained")
+		}
+		return
+	}
+
 	ownerPurgeRequested := ownerPurgeFile != "" || ownerPurgeSHA != "" || ownerPurgeResume
 	var ownerPurgeConfig *completionOwnerPurgeConfig
 	if ownerPurgeRequested {

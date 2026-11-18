@@ -2,6 +2,8 @@ package chunkfs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -162,6 +164,63 @@ func (b *TransferBudget) Stats() TransferBudgetStats {
 	return TransferBudgetStats{Scope: b.state.Scope, MaximumBytes: b.state.MaximumBytes,
 		ReservedBytes: b.state.ReservedBytes, RemainingBytes: b.state.MaximumBytes - b.state.ReservedBytes,
 		AttemptedOps: b.state.AttemptedOps}
+}
+
+// IncreaseLimit changes only the ceiling of an exclusively owned existing
+// ledger. The caller supplies the exact reviewed file SHA; spend/attempts are
+// never reset or refunded. This performs local IO only, not a cloud request.
+func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, maximum int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed || b.poisoned {
+		return ErrPending
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(expectedSHA) != 64 || maximum <= b.state.MaximumBytes || maximum > MaxLiveTransferBudget {
+		return ErrInvalid
+	}
+	st, err := os.Lstat(b.journalPath())
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 4096 {
+		return ErrInvalid
+	}
+	f, err := os.Open(b.journalPath())
+	if err != nil {
+		return err
+	}
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		f.Close()
+		return ErrInvalid
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 4097))
+	closed := f.Close()
+	if err != nil || closed != nil || len(data) > 4096 {
+		return errors.Join(ErrInvalid, err, closed)
+	}
+	h := sha256.Sum256(data)
+	if hex.EncodeToString(h[:]) != expectedSHA {
+		return ErrBusy
+	}
+	var disk transferBudgetDisk
+	if json.Unmarshal(data, &disk) != nil || disk != b.state {
+		return ErrPending
+	}
+	next := b.state
+	next.MaximumBytes = maximum
+	if err = b.persist(next); err != nil {
+		b.poisoned = true
+		return errors.Join(ErrPending, err)
+	}
+	b.state = next
+	return nil
 }
 func (b *TransferBudget) Close() error {
 	b.mu.Lock()

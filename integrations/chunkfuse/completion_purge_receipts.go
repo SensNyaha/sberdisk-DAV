@@ -160,7 +160,7 @@ func (q *completionQueue) beginPurgeTxMode(ctx context.Context, p completionPurg
 			return err
 		}
 		if scope != nil {
-			if b.PurgeProtocol != 2 || b.OwnedPurgeProtocol != 1 {
+			if b.PurgeProtocol != 2 || b.OwnedPurgeProtocol < 1 || b.OwnedPurgeProtocol > 2 {
 				return errNSInvalid
 			}
 			if e := q.validateOwnerPurgeScopeLocked(&tx); e != nil {

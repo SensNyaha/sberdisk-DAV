@@ -74,10 +74,11 @@ type ownedCleanupLedger struct {
 	PolicySHA256 string
 	Policy       completionCleanupPolicy
 	Admissions   []ownedCleanupAdmission
+	History      []cleanupPolicyRevision `json:",omitempty"`
 }
 
 func (l ownedCleanupLedger) valid() bool {
-	if l.Version != 1 || !l.Policy.owned() || !l.Policy.valid() {
+	if !l.historyValid() || !l.Policy.owned() || !l.Policy.valid() {
 		return false
 	}
 	b, e := cleanupPolicyBytes(l.Policy)
@@ -141,7 +142,7 @@ func (q *completionQueue) readOwnedLedgerLocked() (ownedCleanupLedger, error) {
 // its ledger is never recreated. The new capability field also fences old
 // strict producers which never checked numeric GCProtocol on registration.
 func (q *completionQueue) validateOwnedBindingLocked(b completionBinding) (bool, error) {
-	if b.GCProtocol < 0 || b.GCProtocol > 3 || b.OwnedCleanupProtocol < 0 || b.OwnedCleanupProtocol > 1 || b.GCProtocol == 3 && b.OwnedCleanupProtocol != 1 {
+	if b.GCProtocol < 0 || b.GCProtocol > 3 || b.OwnedCleanupProtocol < 0 || b.OwnedCleanupProtocol > 2 || b.GCProtocol == 3 && b.OwnedCleanupProtocol < 1 {
 		return false, errNSInvalid
 	}
 	l, e := q.readOwnedLedgerLocked()
@@ -150,6 +151,9 @@ func (q *completionQueue) validateOwnedBindingLocked(b completionBinding) (bool,
 	}
 	if e != nil {
 		return false, e
+	}
+	if b.GCProtocol == 3 && b.OwnedCleanupProtocol != l.Version {
+		return false, errNSInvalid
 	}
 	o := l.Policy.Owned
 	id, e := q.identityLocked(false)
@@ -164,12 +168,12 @@ func (q *completionQueue) validateOwnedBindingLocked(b completionBinding) (bool,
 		if tx.OwnedPolicySHA256 == "" {
 			continue
 		}
-		if tx.OwnedPolicySHA256 != l.PolicySHA256 {
+		if !l.hasPolicy(tx.OwnedPolicySHA256) {
 			return false, errNSInvalid
 		}
 		found := false
-		for _, a := range l.Admissions {
-			if cleanupSameTargets(a.Plan, tx.Plan) {
+		for i, a := range l.Admissions {
+			if cleanupSameTargets(a.Plan, tx.Plan) && l.policyForAdmission(i) == tx.OwnedPolicySHA256 {
 				found = true
 				break
 			}

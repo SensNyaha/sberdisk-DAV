@@ -27,6 +27,23 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Explicit unmounted local lifecycle plan/apply/recover increases cumulative
+  owned GC/purge policy caps and separately approved payload ceiling WITHOUT
+  resetting admissions/spend/attempts. Format2 histories seal original admission
+  prefixes and preserve old tx authority; corresponding strict capability2
+  fences old producers. Exact SHA/evidence CAS, prepared receipts/active marker,
+  original namespace/budget/queue locks and old-or-new-only local roll-forward
+  reject stale/unknown state. No SDK/network-capable store/credentials exist
+  in this role. Six actual owned local SIGKILL + separate recovery, future GC/
+  purge, repeated/purge-only rotation, actual CLI/old positive control/refusal,
+  history tamper pass offline. Full chunkfuse race/vet/build PASS572.889s,
+  321 named pass/40 gated skips; root race/vet581 named pass/6 skips. Actual
+  CLI observation-only plan on original retained volume PASS with network off,
+  no credentials and all original files byte-identical; planning runtime
+  exited/OOM=false. Private dist/lifecycle-rotation-* plan is NOT APPLIED.
+  Checkpoint: docs/TORRENT_COMPLETION_POLICY_ROTATION.md. Real resource
+  expansion is not inferred from deletion authority; original root26cb remains
+  4,911,612/5,000,000,239 attempts until an explicitly approved plan is applied.
 - New opt-in owner permanent-purge policy binds the exact persisted version3
   GC policy, completed dynamic GC/result/origin proof and separate cumulative
   4-MiB purge ledger. PurgeProtocol2/OwnedPurgeProtocol1 fence old producers;

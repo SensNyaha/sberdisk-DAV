@@ -15,8 +15,12 @@ release. Opt-in bounded policies now drive automatic source GC and selective
 permanent purge of dynamically owned completed torrents. Full race/vet and
 offline stock full lifecycle passed; real stock/final/GC and subsequent actual
 CLI purge/quota/cold RO passed on the same fixture. Historical chunks are not
-adopted. Uninterrupted new real lifecycle, rotation/endurance and full
-production remain open. [Contract, evidence and limits](docs/TORRENT_COMPLETION_OWNER_PURGE.md).
+adopted. Explicit local policy rotation now preserves cumulative admissions,
+spent payload and original historical authority; exact reviewed plans and
+separate transfer-expansion approval are required. Offline local crash/CLI
+checks pass. Uninterrupted new real lifecycle, real expansion/endurance and
+full production remain open. [Purge evidence](docs/TORRENT_COMPLETION_OWNER_PURGE.md) ·
+[Rotation contract and validation](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).
 
 GC теперь блокируется при незавершённой SDK-загрузке. На реальном API
 проверены потерянный ответ финала, штатная остановка и холодное GET-only

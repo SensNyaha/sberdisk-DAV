@@ -81,6 +81,7 @@ type ownerPurgeLedger struct {
 	PolicySHA256 string
 	Policy       completionOwnerPurgePolicy
 	Admissions   []ownerPurgeAdmission
+	History      []purgePolicyRevision `json:",omitempty"`
 }
 
 const ownerPurgeLedgerName = "owner-purge-policy.json"
@@ -92,7 +93,7 @@ func sameOwnerPurgeTargets(a, b completionPurgePlan) bool {
 	return a.Backend == b.Backend && a.Scope == b.Scope && a.State == b.State && a.Queue == b.Queue && a.QueueID == b.QueueID && a.SourceObjects == b.SourceObjects && a.SourceBytes == b.SourceBytes && a.FinalBytes == b.FinalBytes && reflect.DeepEqual(a.Sources, b.Sources) && len(a.Contexts) == 1 && len(b.Contexts) == 1 && a.Contexts[0].InfoHash == b.Contexts[0].InfoHash && reflect.DeepEqual(a.Contexts[0].Files, b.Contexts[0].Files)
 }
 func (l ownerPurgeLedger) valid() bool {
-	if l.Version != 1 || !l.Policy.valid() {
+	if !l.historyValid() || !l.Policy.valid() {
 		return false
 	}
 	b, e := ownerPurgePolicyBytes(l.Policy)
@@ -153,7 +154,7 @@ func (l ownerPurgeLedger) capacity(gc completionGCTx) error {
 }
 
 func (q *completionQueue) validateOwnerPurgeBindingLocked(b completionBinding) (bool, error) {
-	if b.OwnedPurgeProtocol < 0 || b.OwnedPurgeProtocol > 1 || b.PurgeProtocol < 0 || b.PurgeProtocol > 2 || b.PurgeProtocol == 2 && b.OwnedPurgeProtocol != 1 {
+	if b.OwnedPurgeProtocol < 0 || b.OwnedPurgeProtocol > 2 || b.PurgeProtocol < 0 || b.PurgeProtocol > 2 || b.PurgeProtocol == 2 && b.OwnedPurgeProtocol < 1 {
 		return false, errNSInvalid
 	}
 	l, e := q.readOwnerPurgeLedgerLocked()
@@ -162,6 +163,9 @@ func (q *completionQueue) validateOwnerPurgeBindingLocked(b completionBinding) (
 	}
 	if e != nil {
 		return false, e
+	}
+	if b.PurgeProtocol == 2 && b.OwnedPurgeProtocol != l.Version {
+		return false, errNSInvalid
 	}
 	g, e := q.readOwnedLedgerLocked()
 	if e != nil {
@@ -180,12 +184,12 @@ func (q *completionQueue) validateOwnerPurgeBindingLocked(b completionBinding) (
 		if tx.Scoped == nil {
 			continue
 		}
-		if tx.Scoped.PolicySHA256 != l.PolicySHA256 {
+		if _, ok := l.policy(tx.Scoped.PolicySHA256); !ok {
 			return false, errNSInvalid
 		}
 		found := false
-		for _, a := range l.Admissions {
-			if a.GCPlanSHA256 == tx.Scoped.GCPlanSHA256 && sameOwnerPurgeTargets(a.Plan, tx.Plan) {
+		for i, a := range l.Admissions {
+			if a.GCPlanSHA256 == tx.Scoped.GCPlanSHA256 && sameOwnerPurgeTargets(a.Plan, tx.Plan) && l.policyForAdmission(i) == tx.Scoped.PolicySHA256 {
 				found = true
 				break
 			}
@@ -226,12 +230,12 @@ func (q *completionQueue) ownerPurgeGCInputLocked(sha, gcPolicy string) (complet
 	if e != nil {
 		return gc, e
 	}
-	if l.PolicySHA256 != gcPolicy {
+	if !l.hasPolicy(gcPolicy) {
 		return gc, errNSInvalid
 	}
 	var admitted *ownedCleanupAdmission
-	for _, a := range l.Admissions {
-		if cleanupSameTargets(a.Plan, gc.Plan) {
+	for i, a := range l.Admissions {
+		if cleanupSameTargets(a.Plan, gc.Plan) && l.policyForAdmission(i) == gcPolicy {
 			copy := a
 			admitted = &copy
 		}
@@ -256,16 +260,17 @@ func (q *completionQueue) validateOwnerPurgeScopeLocked(tx *completionPurgeTx) e
 	if e != nil {
 		return e
 	}
-	if l.PolicySHA256 != tx.Scoped.PolicySHA256 {
+	policy, ok := l.policy(tx.Scoped.PolicySHA256)
+	if !ok {
 		return errNSInvalid
 	}
-	gc, e := q.ownerPurgeGCInputLocked(tx.Scoped.GCPlanSHA256, l.Policy.GCPolicySHA256)
+	gc, e := q.ownerPurgeGCInputLocked(tx.Scoped.GCPlanSHA256, policy.GCPolicySHA256)
 	if e != nil {
 		return e
 	}
 	found := false
-	for _, a := range l.Admissions {
-		if a.GCPlanSHA256 == gc.PlanSHA256 && sameOwnerPurgeTargets(a.Plan, tx.Plan) {
+	for i, a := range l.Admissions {
+		if a.GCPlanSHA256 == gc.PlanSHA256 && sameOwnerPurgeTargets(a.Plan, tx.Plan) && l.policyForAdmission(i) == tx.Scoped.PolicySHA256 {
 			found = true
 			break
 		}
@@ -276,8 +281,9 @@ func (q *completionQueue) validateOwnerPurgeScopeLocked(tx *completionPurgeTx) e
 	if gc.Plan.InfoHash != tx.Plan.Contexts[0].InfoHash || gc.Plan.SourceObjects != tx.Plan.SourceObjects || gc.Plan.SourceBytes != tx.Plan.SourceBytes {
 		return errNSInvalid
 	}
+	sources := gc.sources()
 	for _, s := range tx.Plan.Sources {
-		if gc.sources()[s.Key] != s {
+		if sources[s.Key] != s {
 			return errNSInvalid
 		}
 	}
@@ -553,7 +559,7 @@ func (w *completionOwnerPurgeWorker) process(ctx context.Context, n *namespace, 
 		}
 		for _, tx := range all {
 			if tx.Scoped != nil && tx.Scoped.GCPlanSHA256 == gc.PlanSHA256 {
-				if prior != nil || tx.Scoped.PolicySHA256 != w.cfg.SHA256 {
+				if prior != nil || tx.Scoped.PolicySHA256 != w.cfg.SHA256 && tx.Phase != "complete" {
 					return errNSInvalid
 				}
 				copy := tx
