@@ -65,6 +65,16 @@ const ownedCleanupLedgerName = "cleanup-owned-policy.json"
 var errCleanupNotOwned = errors.New("completed sources lack owned upload provenance")
 var errCleanupOwnedLimit = errors.New("owned cleanup cumulative limit reached")
 
+// Only aggregate counts escape this error. Paths, identities and policy
+// contents stay private; errors.Is retains the existing deferral contract.
+type cleanupOwnedCapacityError struct {
+	jobs, objects, maxJobs, maxObjects int
+	bytes, maxBytes                    int64
+}
+
+func (e *cleanupOwnedCapacityError) Error() string { return errCleanupOwnedLimit.Error() }
+func (e *cleanupOwnedCapacityError) Unwrap() error { return errCleanupOwnedLimit }
+
 type ownedCleanupAdmission struct {
 	EventSHA256, ReviewSHA256 string
 	Plan                      completionGCPlan
@@ -260,7 +270,7 @@ func (l ownedCleanupLedger) capacity(p completionGCPlan) error {
 	}
 	o := l.Policy.Owned
 	if jobs > o.MaxJobs || objects > o.MaxSourceObjects || sourceBytes > o.MaxSourceBytes {
-		return errCleanupOwnedLimit
+		return &cleanupOwnedCapacityError{jobs, objects, o.MaxJobs, o.MaxSourceObjects, sourceBytes, o.MaxSourceBytes}
 	}
 	return nil
 }

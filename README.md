@@ -10,6 +10,11 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+When owned cleanup exceeds its lifetime limits, the owner emits
+`CHUNKFS_COMPLETION_CLEANUP_LIMIT_REACHED` with aggregate required/max counts
+once per job. A separate real nil-writer check passed; automatic limit
+expansion is not enabled. [Diagnostic contract](docs/TORRENT_COMPLETION_CAPACITY_DIAGNOSTICS.md).
+
 Larger524305-byte stock final passed, but one Retired version made ten source
 objects for nine logical blocks. The exact nine-source cleanup cap safely
 refused admission; the full actor remains failed. Separate GET-only review

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-18 — explicit owned cleanup lifetime-capacity warning
+
+- Capacity deferral now logs required/max lifetime jobs, source objects and
+  bytes once per job/owner, without private identifiers. Limits, admission and
+  no-replay behavior remain unchanged. Deterministic retired-reference and
+  privacy/restart/three-dimension regressions pass; focused race77.869s/vet.
+  Full chunkfuse race332passes/47 gated skips PASS711.023s, vet/CLI build pass.
+- Real nil-writer diagnostic PASS28.06s with one16-required/15-max warning,
+  no mutations and evidence unchanged except budget. Latest11838209/25M/765.
+  Exact local capacity expansion is prepared only; cleanup remains pending.
+  [Diagnostic contract and next review](docs/TORRENT_COMPLETION_CAPACITY_DIAGNOSTICS.md).
+
 ## 2026-11-18 — multi-chunk real capacity refusal retained
 
 - Extended stock lifecycle acceptance to nine logical blocks/short tail;

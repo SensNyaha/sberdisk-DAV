@@ -190,6 +190,7 @@ type completionCleanupWorker struct {
 	stopped   atomic.Bool
 	completed atomic.Int32
 	reviews   map[string]cleanupReviewRetry // bounded by policy jobs or the queue/history ceilings
+	limited   map[string]bool               // one aggregate warning per job/owner; same bounded candidate set
 }
 
 type cleanupReviewRetry struct {
@@ -585,6 +586,18 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 			continue
 		}
 		if errors.Is(err, errCleanupOwnedLimit) {
+			if !w.limited[p.InfoHash] {
+				if w.limited == nil {
+					w.limited = map[string]bool{}
+				}
+				w.limited[p.InfoHash] = true
+				var limit *cleanupOwnedCapacityError
+				if errors.As(err, &limit) {
+					log.Printf("CHUNKFS_COMPLETION_CLEANUP_LIMIT_REACHED required_jobs=%d max_jobs=%d required_source_objects=%d max_source_objects=%d required_source_bytes=%d max_source_bytes=%d", limit.jobs, limit.maxJobs, limit.objects, limit.maxObjects, limit.bytes, limit.maxBytes)
+				} else {
+					log.Print("CHUNKFS_COMPLETION_CLEANUP_LIMIT_REACHED")
+				}
+			}
 			continue
 		}
 		if errors.Is(err, errCleanupReviewChanged) {
@@ -628,6 +641,7 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 			}
 		}
 		w.done[p.InfoHash] = true
+		delete(w.limited, p.InfoHash)
 		delete(w.reviews, p.InfoHash)
 		w.completed.Add(1)
 		log.Printf("CHUNKFS_COMPLETION_CLEANUP_SOFT_DELETE_COMPLETE files=%d source_objects=%d", len(p.Files), p.SourceObjects)

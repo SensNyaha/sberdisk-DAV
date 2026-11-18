@@ -1,6 +1,17 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-03 checkpoint (2026-11-18): new524305-byte/nine-block real stock
+Latest P0-03 checkpoint (2026-11-18): source-GC over-capacity now emits one
+aggregate required/max warning per job/owner, without private paths/IDs.
+Deterministic current+Retired/refusal/no-traffic/restart/privacy race checks
+PASS77.869s+vet; full chunkfuse race332passes/47skips PASS711.023s, vet/build.
+Real old-policy nil-writer diagnostic PASS28.06s; sixadmissions
+and evidence preserved, no mutation. Latest11838209/25M/765. Exact local
+nextplan keepsjobs7/25M, sources15→16, currentledger/history bound; PREPARED
+ONLY, NOT APPLIED. Next separate retained-job owner cleanup, then fresh bounded
+retired-aware healthy lifecycle. Production/full P0-03 remain open.
+[Evidence and limits](TORRENT_COMPLETION_CAPACITY_DIAGNOSTICS.md).
+
+Earlier P0-03 checkpoint (2026-11-18): new524305-byte/nine-block real stock
 production-CLI final completed, but nine current+one Retired source exceeded
 exact nine-source cleanup cap. Safe refusal: no new admission/GC/purge attempt;
 full actor FAIL523.20s after controlled own-client stop. Old61queue/29SDK/

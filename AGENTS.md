@@ -30,6 +30,20 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Source-GC capacity deferral now emits one private aggregate warning per
+  job/owner (required/max lifetime jobs,objects,bytes); errors.Is contract,
+  admission/POST/limits unchanged, no auto-expansion. Deterministic current+
+  Retired fixture preserves selected manifest/refs/final and does no retry
+  traffic/tx/deletion; three dimensions/privacy/restart covered. Focused race
+  PASS77.869s+vet; full chunkfuse race332pass/47skips PASS711.023s,
+  vet/currentCLI build PASS. Real exact old-policy nil-SDK-writer consumer
+  diagnostic PASS28.06s/host29.64s, one16-required/15-max warning, sixadmissions,
+  no cloudmutation; evidenceexceptbudget identical. Runtime exited/OOMfalse,
+  peak21958656/JWTdiscarded. Latest11838209/25M/765, noreset. Actual network-
+  free local nextplan81e1c92c keepsjobs7/25M, sources15→16/bytes1048576,
+  sixadmissions/fourhistory/currentledger exact, 11final/4Trash/2refs preserved;
+  PREPARED ONLY, NOT APPLIED. Next separate retainedjob owner continuation,
+  then fresh retired-aware full lifecycle. docs/TORRENT_COMPLETION_CAPACITY_DIAGNOSTICS.md.
 - New multi-chunk production-CLI/stock test covers524305-byte varied payload,
   33pieces/nine64-KiB blocks. Focused offline race69.805s, new scenario18.29s,
   original13.46s/concurrent regressions/vet/helper pass; production unchanged.
