@@ -30,6 +30,26 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Fresh actualCLI/stock retired-aware full lifecycle PASS553.35s/host553.61s:
+  1048559bytes/64pieces/16logical64-KiB blocks produced17ownedsources; all17
+  confirmedGC+17purge, quota+1114112/net-1048559, nilwriter/cold13/EROFS.
+  No intermediate maintenance/recovery/replay; originalfailuresretained.
+  Locald3036d7f rotation25→75M preserves20226705/1054+sevenadmissions, raises
+  jobs8/sources80(16old+max64new)/bytes5242880; history6. Actualsources33/80,
+  jobs8spent. Latest39498671/75M/1479ops,noreset. Twelvefinals/4oldTrash/2refs
+  retained; host69queue/69SDK/26oldstate byte-identical,17neworigins/pending0.
+  Helper/CLI/clientterminal,mountabsent,runtimeexited/OOMfalse,peak51802112/
+  JWTdiscarded. Focusedrace91.394s/vet/helper; onlytests sincefull332baseline.
+  New source ceiling opt-in preserves old exact-count gates; final quota/each
+  attempt uses actual current+Retired count. Generic harness teardown now
+  closes/unmounts before launchctxcancel and preserves original expectedSHA.
+  docs/TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md, ignored dist/retired-aware-stock-*.
+  NEXT P0 implementation: ordinary publication, per docs/ORDINARY_PUBLICATION_PLAN.md.
+  Current validFinalKey/manifest1/SDKadapter/batch/GC still require legacy
+  hashed final paths; do not merely weaken key validation or migrate this
+  consumed root implicitly. Fresh ordinary-layout namespace needs immutable
+  route+format/owner/producer fencing and independent normalSDK/rclone output.
+  Larger/multifile/fault/endurance/fullv1 remainopen; neverreplay consumedactor.
 - Exact retired-capacity plan81e1c92c applied locally (jobs7/sources16/bytes
   1048576, payload25M): oldsix admissions/history/spend11838209/765 preserved.
   Separate real actual-CLI retainedjob owner GC/purge/FD/nilwriter/cold12/EROFS

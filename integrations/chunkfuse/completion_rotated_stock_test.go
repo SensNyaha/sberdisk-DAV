@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -24,21 +25,22 @@ import (
 )
 
 type rotatedStockSpec struct {
-	client           *sdk.Client
-	gc               completionCleanupConfig
-	purge            completionOwnerPurgeConfig
-	base, mount      string
-	block, maximum   int64
-	priorJobs        int
-	progressNames    [2]string
-	lifecycleName    string
-	lifecycleData    []byte
-	lifecycleTimeout time.Duration
-	finals           []completionGCFile
-	trash            []completionGCObject
-	sourceNames      []string
-	live             bool
-	launch           func(context.Context, *os.File) <-chan error
+	client              *sdk.Client
+	gc                  completionCleanupConfig
+	purge               completionOwnerPurgeConfig
+	base, mount         string
+	block, maximum      int64
+	priorJobs           int
+	progressNames       [2]string
+	lifecycleName       string
+	lifecycleData       []byte
+	lifecycleMaxSources int64 // 0 keeps the original exact logical-block count
+	lifecycleTimeout    time.Duration
+	finals              []completionGCFile
+	trash               []completionGCObject
+	sourceNames         []string
+	live                bool
+	launch              func(context.Context, *os.File) <-chan error
 }
 
 func rotatedStockReader(t *testing.T, s rotatedStockSpec) (*namespace, *chunkfs.TransferBudget, *completionQueue, *chunkfs.NetworkStore) {
@@ -85,6 +87,10 @@ func TestRotatedStockMultiChunkUninterruptedLifecycle(t *testing.T) {
 	rotatedStockFixture(t, "multichunk-future.bin", deterministicStockPayload(8*4096+17))
 }
 
+func TestRotatedStockRetiredAllowanceUninterruptedLifecycle(t *testing.T) {
+	rotatedStockFixtureBounded(t, "retired-aware-future.bin", deterministicStockPayload(8*4096+17), 36)
+}
+
 // Deterministic varied payload across block/piece boundaries and a short tail.
 func deterministicStockPayload(size int) []byte {
 	data := make([]byte, size)
@@ -99,6 +105,10 @@ func deterministicStockPayload(size int) []byte {
 }
 
 func rotatedStockFixture(t *testing.T, name string, data []byte) {
+	rotatedStockFixtureBounded(t, name, data, 0)
+}
+
+func rotatedStockFixtureBounded(t *testing.T, name string, data []byte, maximumSources int64) {
 	t.Helper()
 	for _, name := range []string{"transmission-cli", "transmission-create", "mountpoint", "fusermount3"} {
 		if _, e := exec.LookPath(name); e != nil {
@@ -112,8 +122,12 @@ func rotatedStockFixture(t *testing.T, name string, data []byte) {
 	sourceObjects := 1
 	if data != nil {
 		sourceObjects = (len(data) + 4095) / 4096
-		p.NextGC.Owned.MaxSourceObjects += sourceObjects - 1
-		p.NextGC.Owned.MaxSourceBytes += int64(sourceObjects-1) * 4096
+		ceiling := sourceObjects
+		if maximumSources > 0 {
+			ceiling = int(maximumSources)
+		}
+		p.NextGC.Owned.MaxSourceObjects += ceiling - 1
+		p.NextGC.Owned.MaxSourceBytes += int64(ceiling-1) * 4096
 		p.NextPurge.GCPolicySHA256 = policySHA(p.NextGC)
 		p.NextPurge.Owned = *p.NextGC.Owned
 	}
@@ -136,6 +150,7 @@ func rotatedStockFixture(t *testing.T, name string, data []byte) {
 	f.budget.Close()
 	s := rotatedStockSpec{client: f.client, gc: completionCleanupConfig{Policy: p.NextGC, SHA256: policySHA(p.NextGC), Journal: f.journal}, purge: completionOwnerPurgeConfig{Policy: p.NextPurge, SHA256: ownerPolicySHA(p.NextPurge), Journal: f.journal}, base: filepath.Join(filepath.Dir(f.state), "rotated-stock"), mount: f.mnt, block: 4096, maximum: 6_000_000, priorJobs: 2, sourceNames: []string{"retained-source.bin"}}
 	s.lifecycleName, s.lifecycleData = name, data
+	s.lifecycleMaxSources = maximumSources
 	for _, a := range p.GCBefore.Admissions {
 		s.finals = append(s.finals, a.Plan.Files...)
 	}
@@ -163,7 +178,15 @@ func rotatedStockFixture(t *testing.T, name string, data []byte) {
 		return done
 	}
 	rotatedStockLifecycle(t, s)
-	if f.cloud.deletes != 5+sourceObjects || f.posts.Load() != int64(5+sourceObjects) || f.cloud.purges != 5+sourceObjects {
+	var result map[string]json.RawMessage
+	if e := completionRead(filepath.Join(s.base, "result.json"), &result); e != nil {
+		t.Fatal(e)
+	}
+	var actualSources int
+	if e := json.Unmarshal(result["source_objects"], &actualSources); e != nil {
+		t.Fatal(e)
+	}
+	if actualSources < sourceObjects || maximumSources == 0 && actualSources != sourceObjects || maximumSources > 0 && int64(actualSources) > maximumSources || f.cloud.deletes != 5+actualSources || f.posts.Load() != int64(5+actualSources) || f.cloud.purges != 5+actualSources {
 		t.Fatal("old effects replayed or new scope expanded")
 	}
 	f.cloud.mu.Lock()
@@ -190,6 +213,13 @@ func rotatedStockLifecycle(t *testing.T, s rotatedStockSpec) {
 		t.Fatal("bounded single-file stock scope required")
 	}
 	sourceObjects := (int64(len(data)) + s.block - 1) / s.block
+	maximumSources := s.lifecycleMaxSources
+	if maximumSources == 0 {
+		maximumSources = sourceObjects
+	}
+	if maximumSources < sourceObjects || maximumSources > chunkfs.MaxCleanupReviewReferences {
+		t.Fatal("invalid reviewed source ceiling")
+	}
 	sourceBytes := sourceObjects * s.block
 	timeout := s.lifecycleTimeout
 	if timeout == 0 {
@@ -205,12 +235,12 @@ func rotatedStockLifecycle(t *testing.T, s rotatedStockSpec) {
 	}
 	n, b, q, proof := rotatedStockReader(t, s)
 	opened := true
-	t.Cleanup(func() {
+	defer func() {
 		if opened {
 			n.close()
 			b.Close()
 		}
-	})
+	}()
 	if e := q.gcFence(ctx); e != nil {
 		t.Fatal(e)
 	}
@@ -307,7 +337,7 @@ func rotatedStockLifecycle(t *testing.T, s rotatedStockSpec) {
 	terminal, mounted := false, false
 	var stock *fairnessClient
 	var fd *os.File
-	t.Cleanup(func() {
+	defer func() {
 		if stock != nil {
 			stock.stop(t)
 		}
@@ -326,7 +356,7 @@ func rotatedStockLifecycle(t *testing.T, s rotatedStockSpec) {
 			}
 		}
 		logFile.Close()
-	})
+	}()
 	deadline := time.Now().Add(time.Minute)
 	for exec.Command("mountpoint", "-q", s.mount).Run() != nil {
 		select {
@@ -408,7 +438,12 @@ func rotatedStockLifecycle(t *testing.T, s rotatedStockSpec) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	if gc.OwnedPolicySHA256 != s.gc.SHA256 || int64(gc.Plan.SourceObjects) != sourceObjects || gc.Plan.SourceBytes != sourceBytes || len(gc.Plan.Files) != 1 || int64(len(gc.Attempts)) != sourceObjects || pt.Scoped == nil || pt.Scoped.PolicySHA256 != s.purge.SHA256 || int64(pt.Plan.SourceObjects) != sourceObjects || int64(len(pt.Attempts)) != sourceObjects || !reflect.DeepEqual(pt.Plan.Sources, gc.Plan.Files[0].Sources) {
+	if int64(gc.Plan.SourceObjects) < sourceObjects || int64(gc.Plan.SourceObjects) > maximumSources {
+		t.Fatal("current+retired sources exceed reviewed bounds")
+	}
+	sourceObjects = int64(gc.Plan.SourceObjects)
+	sourceBytes = sourceObjects * s.block
+	if gc.OwnedPolicySHA256 != s.gc.SHA256 || gc.Plan.SourceBytes != sourceBytes || len(gc.Plan.Files) != 1 || int64(len(gc.Attempts)) != sourceObjects || pt.Scoped == nil || pt.Scoped.PolicySHA256 != s.purge.SHA256 || int64(pt.Plan.SourceObjects) != sourceObjects || int64(len(pt.Attempts)) != sourceObjects || !reflect.DeepEqual(pt.Plan.Sources, gc.Plan.Files[0].Sources) {
 		t.Fatal("future lifecycle exceeded exact source scope")
 	}
 	for _, attempts := range []map[string]string{gc.Attempts, pt.Attempts} {
@@ -570,7 +605,11 @@ func rotatedStockLifecycle(t *testing.T, s rotatedStockSpec) {
 		if name == "during-gc.bin" {
 			h = sha256.Sum256(bytes.Repeat([]byte{73}, 4096))
 		}
-		expected[name] = hex.EncodeToString(h[:])
+		logicalSHA := hex.EncodeToString(h[:])
+		if original, exists := expected[name]; exists && original != logicalSHA {
+			t.Fatal("protected fixture SHA differs from original final review")
+		}
+		expected[name] = logicalSHA
 	}
 	for name, want := range expected {
 		p, e := os.ReadFile(filepath.Join(s.mount, name))

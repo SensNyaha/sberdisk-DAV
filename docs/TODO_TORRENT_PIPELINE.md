@@ -1,6 +1,19 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-03 checkpoint (2026-11-18): exact local capacity rotation preserved
+Latest P0-03 checkpoint (2026-11-18): fresh retired-aware actualCLI/stock full
+lifecycle PASS553.35s, file1048559/16logical/17owned sources, all17GC+purge
+confirmed, quota+1114112/net-1048559, nilwriter/cold13/EROFS. Elevenoldfinals/
+4Trash/2refs preserved; host69queue/69SDK/26state byte-identical, pending0.
+No intermediate recovery/replay; original failures retained. Exact25→75M
+local rotation preserves spend/oldauthority; actualsources33/80, jobs8spent,
+sixhistory. Latest39498671/75M/1479,noreset. Runtimeexited/mountabsent/JWT
+discarded. Focusedrace91.394s/vet/helper pass; production unchanged sincefull332.
+Next P0 code: ordinary physical publication per
+[route/format/fencing contract](ORDINARY_PUBLICATION_PLAN.md), then wider
+multifile/size/fault/endurance gates. Full P0-01/03 and production remain open.
+[Real scope and limits](TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md).
+
+Earlier P0-03 checkpoint (2026-11-18): exact local capacity rotation preserved
 old authority/spend; real production-CLI retained completed-job owner GC/purge/
 FD/nil-writer/cold12/EROFS PASS386.07s. Ten confirmed source GC+purges,
 quota+655360, elevenfinals/4oldTrash/2refs retained, pending0. Host63queue/
@@ -135,10 +148,11 @@ Transmission, затем отдельная совместимость qBittorre
   Исторический v97 вручную вызывает final/GC; это не automatic live pipeline.
   Новый [approved manual GC + final-only cold](TORRENT_COMPLETION_REAL_REVIEWED_GC.md)
   прошёл на real stock single/multi, source refs=0 и exact owned trash proof.
-  Finalization автоматическая; GC пока отдельное unmounted действие.
-- Осталось / действия: соединить P0-02 с существующим finalizer/GC; сохранить
-  логические пути multi-file в ordinary layout; спрятать служебное пространство
-  из пользовательской директории; доказать чтение final после pruning.
+  Более поздний [bounded automatic stock/final/GC/purge/cold13](TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md)
+  прошёл без промежуточного maintenance/recovery, включая Retired sources.
+- Осталось / действия: [обычная физическая публикация](ORDINARY_PUBLICATION_PLAN.md),
+  сохраняющая logical paths multi-file и отделяющая пользовательский output
+  от служебных объектов; затем broader multifile/large/fault/endurance.
   Сейчас `final/<volume-id>/<basename>` не равно целевой структуре торрента.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;

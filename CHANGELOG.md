@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-18 — fresh uninterrupted retired-aware stock lifecycle
+
+- Real production-CLI/Transmission full lifecycle PASS553.35s: file1048559,
+  16logical blocks/17owned current+Retired sources,17confirmedGC+17purge,
+  quota+1114112/net-1048559, nil-writer cold13/EROFS. Old data preserved;
+  host69queue/69SDK/26state hashes match, pending0. No intermediate recovery.
+- Exact75M local rotation preserves spend/history. Latest39498671/75M/1479,
+  eight lifetime jobs spent. Optional source ceiling preserves old exact gates;
+  focused race91.394s/vet/helper pass, production unchanged fromfull332baseline.
+  Ordinary physical publication layout is the next implementation gap.
+  [Evidence and limits](docs/TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md).
+
 ## 2026-11-18 — retained multi-chunk mounted owner cleanup
 
 - Exact capacity rotation preserved old authority/spend; separate real actual

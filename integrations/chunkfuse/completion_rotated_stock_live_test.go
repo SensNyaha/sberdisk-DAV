@@ -35,6 +35,13 @@ func TestRotatedStockRealMultiChunkProductionLifecycle(t *testing.T) {
 	rotatedStockLive(t, rotatedStockLiveScope{beforeMaximum: 10_000_000, beforeReserved: 8_180_061, beforeAttempts: 654, maximum: 25_000_000, previousJobs: 6, jobs: 7, sources: 15, sourceBytes: 983040, oldFinals: 10, work: "multichunk-stock", name: "multichunk-future.bin", data: deterministicStockPayload(8*65536 + 17), timeout: 16 * time.Minute})
 }
 
+func TestRotatedStockRealRetiredAwareUninterruptedLifecycle(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_RETIRED_AWARE_STOCK") != "1" {
+		t.Skip("new exact retired-aware real stock lifecycle")
+	}
+	rotatedStockLive(t, rotatedStockLiveScope{beforeMaximum: 25000000, beforeReserved: 20226705, beforeAttempts: 1054, maximum: 75000000, previousJobs: 7, jobs: 8, sources: 80, sourceBytes: 5242880, oldFinals: 11, work: "retired-aware-stock", name: "retired-aware-future.bin", data: deterministicStockPayload((1 << 20) - 17), timeout: 24 * time.Minute, maximumNewSources: 64})
+}
+
 type rotatedStockLiveScope struct {
 	beforeMaximum, beforeReserved, maximum, sourceBytes int64
 	beforeAttempts                                      uint64
@@ -42,6 +49,7 @@ type rotatedStockLiveScope struct {
 	work, name                                          string
 	data                                                []byte
 	timeout                                             time.Duration
+	maximumNewSources                                   int64
 }
 
 func rotatedStockLive(t *testing.T, scope rotatedStockLiveScope) {
@@ -118,7 +126,7 @@ func rotatedStockLive(t *testing.T, scope rotatedStockLiveScope) {
 	if e = c.ProfileReachable(ctx); e != nil {
 		t.Fatal("verified-TLS auth GET before writer", e)
 	}
-	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gcSHA, Journal: plan.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgSHA, Journal: plan.Journal}, base: base + "/" + scope.work, mount: base + "/mnt", block: 65536, maximum: scope.maximum, priorJobs: scope.previousJobs, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true, lifecycleName: scope.name, lifecycleData: scope.data, lifecycleTimeout: scope.timeout}
+	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gcSHA, Journal: plan.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgSHA, Journal: plan.Journal}, base: base + "/" + scope.work, mount: base + "/mnt", block: 65536, maximum: scope.maximum, priorJobs: scope.previousJobs, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true, lifecycleName: scope.name, lifecycleData: scope.data, lifecycleTimeout: scope.timeout, lifecycleMaxSources: scope.maximumNewSources}
 	s.launch = func(ctx context.Context, log *os.File) <-chan error {
 		done := make(chan error, 1)
 		args := []string{"-backend", "sberdisk", "-action", "mount", "-multi", "-state", plan.State, "-completion-queue", plan.Queue, "-mountpoint", s.mount, "-sandbox-root", plan.Scope, "-sdk-journal-dir", plan.Journal, "-token-file", "/run/sberdisk/token.json", "-block-bytes", "65536", "-stage-max-bytes", "131072", "-total-stage-max-bytes", "262144", "-max-live-file-bytes", "1048576", "-max-live-transfer-bytes", fmt.Sprint(scope.maximum), "-completion-cleanup-policy", gcFile, "-completion-cleanup-policy-sha256", gcSHA, "-completion-purge-policy", pgFile, "-completion-purge-policy-sha256", pgSHA, "-approve-live-writes", "-approve-live-cleanup", "-approve-chunk-delete", "-approve-trash-purge"}

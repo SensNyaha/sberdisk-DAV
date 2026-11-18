@@ -10,6 +10,11 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+Fresh retired-aware stock/production-CLI full lifecycle passed553.35s without
+intermediate maintenance:1048559 bytes,17owned sources GC+purged, cold13 and
+old data preserved. Ordinary physical torrent layout and broader production
+acceptance remain open. [Exact evidence](docs/TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md).
+
 Separate retained multi-chunk owner cleanup passed386.07s: ten source GC/purge
 receipts, quota+655360, original finals/data preserved and nil-writer cold12.
 Original stock failure stays retained; no client/upload replay. Fresh larger
