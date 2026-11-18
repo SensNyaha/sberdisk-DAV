@@ -30,6 +30,15 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- New fresh-name admitted-purge scope prepared without replaying the consumed
+  actor: separate work directory/absent route names, eight old finals/4Trash/
+  2refs preserved. Offline original/fresh name stock variants PASS18.31s/17.99s;
+  focused race/no-replay/lifecycle package PASS55.816s, vet/helper build PASS.
+  No production edits after full610.175s baseline. Actual CLI local plan keeps
+  ceiling10M/spend6,996,616/483 attempts, expands cumulative jobs/sources4→6,
+  bytes393216; old admissions/history unchanged, no network/credentials.
+  Private dist/purge-progress-fresh-* plan not yet applied; next new actor only.
+  Old real failure/cause-unknown/recovery/cold evidence remains as below.
 - New test-only admitted-purge barrier proves stock B registration/download/
   fsync/cloud full source SHA/origin/callback while A tx remains prepared with
   zero queue/SDK attempts; then both automatic finals/GC/purge and nil-writer

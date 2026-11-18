@@ -17,6 +17,26 @@ func TestOwnerPurgeRealStockDisjointProgressDuringAdmission(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_PURGE_PROGRESS") != "1" {
 		t.Skip("explicit bounded real admitted-purge/client progress")
 	}
+	ownerPurgeProgressLive(t, purgeProgressLiveScope{6_000_000, 5_829_555, 334, 2, 4, 6, "owner-purge-progress", [2]string{}})
+}
+
+func TestOwnerPurgeRealFreshStockDisjointProgress(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_PURGE_PROGRESS_FRESH") != "1" {
+		t.Skip("new exact reviewed scope after retained failure/recovery")
+	}
+	ownerPurgeProgressLive(t, purgeProgressLiveScope{10_000_000, 6_996_616, 483, 4, 6, 8, "owner-purge-progress-fresh", [2]string{"purge-progress-fresh-a.bin", "purge-progress-fresh-b.bin"}})
+}
+
+type purgeProgressLiveScope struct {
+	beforeMaximum, beforeReserved        int64
+	beforeAttempts                       uint64
+	previousJobs, maximumJobs, oldFinals int
+	work                                 string
+	names                                [2]string
+}
+
+func ownerPurgeProgressLive(t *testing.T, scope purgeProgressLiveScope) {
+	t.Helper()
 	for _, key := range []string{"SBERDISK_APPROVE_LIVE_WRITES", "SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_TRASH_PURGE"} {
 		if os.Getenv(key) != "1" {
 			t.Fatal("reviewed write/cleanup/purge authority required")
@@ -27,8 +47,8 @@ func TestOwnerPurgeRealStockDisjointProgressDuringAdmission(t *testing.T) {
 		t.Fatal("exact reviewed rotation plan required", e)
 	}
 	const base = "/data/completion-gc-prepare"
-	if p.State != base+"/state" || p.Queue != base+"/queue" || p.Journal != base+"/journal" || p.NextTransferMaximum != 10_000_000 || p.BudgetBefore.MaximumBytes != 6_000_000 || p.BudgetBefore.ReservedBytes != 5_829_555 || p.BudgetBefore.AttemptedOps != 334 || p.NextGC.Owned.MaxJobs != 4 || p.NextGC.Owned.MaxSourceObjects != 4 || p.NextGC.Owned.MaxSourceBytes != 262144 || p.NextPurge.Owned.MaxJobs != 4 || p.NextPurge.Owned.MaxSourceObjects != 4 || p.NextPurge.Owned.MaxSourceBytes != 262144 || len(p.GCBefore.Admissions) != 2 || len(p.PurgeBefore.Admissions) != 2 {
-		t.Fatal("exact original two-job state and four-job ceilings required")
+	if p.State != base+"/state" || p.Queue != base+"/queue" || p.Journal != base+"/journal" || p.NextTransferMaximum != 10_000_000 || p.BudgetBefore.MaximumBytes != scope.beforeMaximum || p.BudgetBefore.ReservedBytes != scope.beforeReserved || p.BudgetBefore.AttemptedOps != scope.beforeAttempts || p.NextGC.Owned.MaxJobs != scope.maximumJobs || p.NextGC.Owned.MaxSourceObjects != scope.maximumJobs || p.NextGC.Owned.MaxSourceBytes != int64(scope.maximumJobs)*65536 || p.NextPurge.Owned.MaxJobs != scope.maximumJobs || p.NextPurge.Owned.MaxSourceObjects != scope.maximumJobs || p.NextPurge.Owned.MaxSourceBytes != int64(scope.maximumJobs)*65536 || len(p.GCBefore.Admissions) != scope.previousJobs || len(p.PurgeBefore.Admissions) != scope.previousJobs {
+		t.Fatal("exact original spend/history and next bounded ceilings required")
 	}
 	after, e := p.afterBytes()
 	if e != nil {
@@ -60,7 +80,7 @@ func TestOwnerPurgeRealStockDisjointProgressDuringAdmission(t *testing.T) {
 		t.Fatal(e)
 	}
 	got, e := rotationFileSHA(file)
-	if e != nil || !validGCSHA(sha) || got != sha || review.Version != 1 || len(review.Finals) != 6 || len(review.Trash) != 4 {
+	if e != nil || !validGCSHA(sha) || got != sha || review.Version != 1 || len(review.Finals) != scope.oldFinals || len(review.Trash) != 4 {
 		t.Fatal("exact preservation review mismatch", e)
 	}
 	ids := map[int64]bool{}
@@ -88,6 +108,6 @@ func TestOwnerPurgeRealStockDisjointProgressDuringAdmission(t *testing.T) {
 	if e = c.ProfileReachable(ctx); e != nil {
 		t.Fatal("normal verified-TLS auth GET before writer", e)
 	}
-	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gsha, Journal: p.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgsha, Journal: p.Journal}, base: base + "/owner-purge-progress", mount: base + "/mnt", block: 65536, maximum: 10_000_000, priorJobs: 2, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true}
+	s := rotatedStockSpec{client: c, gc: completionCleanupConfig{Policy: g, SHA256: gsha, Journal: p.Journal}, purge: completionOwnerPurgeConfig{Policy: pg, SHA256: pgsha, Journal: p.Journal}, base: base + "/" + scope.work, mount: base + "/mnt", block: 65536, maximum: 10_000_000, priorJobs: scope.previousJobs, finals: review.Finals, trash: review.Trash, sourceNames: []string{"during-gc.bin", "owned-source-canary.bin"}, live: true, progressNames: scope.names}
 	ownerPurgeStockProgress(t, s)
 }

@@ -137,3 +137,24 @@ broader fairness/endurance/fault and production acceptance remain open.
 
 This scheduling barrier is before SDK activity. No general starvation-freedom,
 endurance, large-workload or full v1 acceptance is claimed.
+
+## Fresh scope after recovery
+
+The next actor uses new `purge-progress-fresh-{a,b}.bin` names and a separate
+work directory. The original actor/gate, failed logs, recovered tx and eight
+earlier ordinary finals remain intact. The shared test helper now accepts two
+explicit disposable route names and verifies both are absent before client
+startup. Offline original-name and fresh-name variants passed18.31s/17.99s;
+the focused race package including diagnostic no-replay and existing lifecycle
+regressions passed55.816s, vet/helper build PASS. Production code is unchanged
+from the full610.175s/324-test diagnostic baseline.
+
+Actual CLI network-free planning against the retained volume passed with all
+original bytes unchanged. It keeps the10M payload ceiling and current6,996,616
+reserved bytes/483 attempts, raises cumulative policies from four to six jobs/
+sources and393,216 source bytes, and closes the old four-admission prefix in
+history. Only two new4-KiB jobs/two64-KiB sources are allowed. Eight old finals,
+four old Trash and two active source refs are reviewed for preservation.
+The exact private plan and binary/policy hashes are ignored under
+`dist/purge-progress-fresh-*`. Application and the new real result are pending;
+the prior failed actor is not reused or reclassified as a healthy pass.

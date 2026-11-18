@@ -74,6 +74,14 @@ func (p *ownerPurgeAdmissionProof) InspectObject(ctx context.Context, key string
 }
 
 func TestOwnerPurgeStockDisjointProgressDuringAdmittedCleanup(t *testing.T) {
+	t.Run("original-names", func(t *testing.T) { ownerPurgeStockProgressFixture(t, [2]string{}) })
+	t.Run("fresh-names", func(t *testing.T) {
+		ownerPurgeStockProgressFixture(t, [2]string{"purge-progress-fresh-a.bin", "purge-progress-fresh-b.bin"})
+	})
+}
+
+func ownerPurgeStockProgressFixture(t *testing.T, names [2]string) {
+	t.Helper()
 	for _, bin := range []string{"transmission-cli", "transmission-create", "fusermount3"} {
 		if _, e := exec.LookPath(bin); e != nil {
 			t.Skip("stock/kernel dependency unavailable")
@@ -95,6 +103,7 @@ func TestOwnerPurgeStockDisjointProgressDuringAdmittedCleanup(t *testing.T) {
 		t.Fatal(e)
 	}
 	s := rotatedStockSpec{client: f.client, gc: completionCleanupConfig{Policy: p.NextGC, SHA256: policySHA(p.NextGC), Journal: f.journal}, purge: completionOwnerPurgeConfig{Policy: p.NextPurge, SHA256: ownerPolicySHA(p.NextPurge), Journal: f.journal}, base: filepath.Join(filepath.Dir(f.state), "purge-progress"), mount: f.mnt, block: 4096, maximum: 10_000_000, priorJobs: 2}
+	s.progressNames = names
 	for _, a := range p.GCBefore.Admissions {
 		s.finals = append(s.finals, a.Plan.Files...)
 	}
@@ -111,6 +120,18 @@ func TestOwnerPurgeStockDisjointProgressDuringAdmittedCleanup(t *testing.T) {
 
 func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 	t.Helper()
+	names := s.progressNames
+	if names == [2]string{} {
+		names = [2]string{"purge-progress-a.bin", "purge-progress-b.bin"}
+	}
+	for _, name := range names {
+		if !validName(name) {
+			t.Fatal("invalid disposable progress filename")
+		}
+	}
+	if names[0] == names[1] {
+		t.Fatal("distinct stock routes required")
+	}
 	cli := currentCompletionCLI(t, s.live)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
@@ -153,6 +174,11 @@ func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 	}
 	if e = q.gcFence(ctx); e != nil {
 		t.Fatal(e)
+	}
+	for _, name := range names {
+		if _, _, e := n.completionVolume(name); !errors.Is(e, errNSMissing) {
+			t.Fatal("fresh future route required; do not replay", e)
+		}
 	}
 	proof, e := chunkfs.NewNetworkStore(b, n.networkBudget, s.block)
 	if e != nil {
@@ -254,7 +280,7 @@ func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 		clients = append(clients, c)
 		return hook, meta
 	}
-	hookA, metaA := start("stock-a", "purge-progress-a.bin", 149, "53559")
+	hookA, metaA := start("stock-a", names[0], 149, "53559")
 	var admitted completionPurgeTx
 	select {
 	case admitted = <-barrier.held:
@@ -271,7 +297,7 @@ func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 	}
 	// The selected immutable route remains sealed while a disjoint producer
 	// can register/download/fsync/callback and confirm cloud bytes below.
-	fd, e := os.OpenFile(filepath.Join(s.mount, "purge-progress-a.bin"), os.O_RDWR, 0)
+	fd, e := os.OpenFile(filepath.Join(s.mount, names[0]), os.O_RDWR, 0)
 	if e == nil {
 		_, e = fd.WriteAt([]byte{0}, 0)
 		fd.Close()
@@ -279,7 +305,7 @@ func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 	if !errors.Is(e, syscall.EROFS) {
 		t.Fatal("selected final lost seal", e)
 	}
-	hookB, metaB := start("stock-b", "purge-progress-b.bin", 211, "53560")
+	hookB, metaB := start("stock-b", names[1], 211, "53560")
 	wait("secondary stock callback while purge held", func() bool {
 		if _, e := os.Stat(hookB); e != nil {
 			return false
@@ -295,7 +321,7 @@ func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 			return nil
 		}) == nil
 	})
-	fd, e = os.OpenFile(filepath.Join(s.mount, "purge-progress-b.bin"), os.O_RDWR, 0)
+	fd, e = os.OpenFile(filepath.Join(s.mount, names[1]), os.O_RDWR, 0)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -309,7 +335,7 @@ func ownerPurgeStockProgress(t *testing.T, s rotatedStockSpec) {
 	if e != nil || nr != 4096 || !bytes.Equal(data, bytes.Repeat([]byte{211}, 4096)) {
 		t.Fatal("secondary kernel bytes before release", e)
 	}
-	v, _, e := n.completionVolume("purge-progress-b.bin")
+	v, _, e := n.completionVolume(names[1])
 	if e != nil {
 		t.Fatal(e)
 	}

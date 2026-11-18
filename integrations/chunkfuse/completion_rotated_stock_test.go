@@ -30,6 +30,7 @@ type rotatedStockSpec struct {
 	base, mount    string
 	block, maximum int64
 	priorJobs      int
+	progressNames  [2]string
 	finals         []completionGCFile
 	trash          []completionGCObject
 	sourceNames    []string
