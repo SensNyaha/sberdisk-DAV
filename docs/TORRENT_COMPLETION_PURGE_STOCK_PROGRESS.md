@@ -57,6 +57,83 @@ the planning runtime exited/OOM=false without credentials.
 Private exact reviews/plans/helpers remain under ignored
 `dist/owner-purge-progress-*`. Apply that exact local plan, then run its new
 one-use live actor; do not repurpose the earlier consumed lifecycle actors.
-The real admitted-purge/client-progress result is not yet established.
-This is a scheduling barrier before SDK activity, not HTTP uncertainty, crash,
-general starvation-freedom, endurance, large workload or full v1 acceptance.
+## Retained real failure and separate GET recovery
+
+The exact local6M→10M rotation was applied without resetting5,829,555 bytes/
+334 attempts. The original two admissions and histories survived; only the
+source/purge ledgers and payload ceiling changed, plus the new plan/tx receipts.
+The binding already supported format2 and remained unchanged. No network or
+credentials were used for this local operation.
+
+The real normal-TLS owner/SDK/FUSE test **FAILED133.73s** after proving the
+intended B progress at the A barrier. B registered/downloaded/fsynced, confirmed
+its cloud whole-block SHA/origin and callback while A had zero queue/SDK purge
+attempts. Both new source-GC POSTs and both permanent purge POSTs
+were confirmed. A finished; B stopped after its confirmed purge but before its
+terminal final/quota proof, leaving a blocked tx. There were no pending SDK
+operations. The original loop omitted non-provider error classification, so
+the original stop cause remains **unknown**. Do not label it a proved network
+EOF, a crash, or healthy full-run acceptance.
+
+The failed actor is consumed and was not replayed. Same helper/stock clients
+were terminal, mount absent, exact runtime stopped/OOM=false; measured cgroup
+peak42,950,656 bytes and tmpfs JWT discarded. Ledger was6,493,107/10,000,000,
+423 attempts at that stop. All raw evidence stays in ignored
+`dist/owner-purge-progress-live-*`.
+
+Separate exact-plan **GET-only actual CLI recovery PASS37.09s**, without an
+SDK writer or mutation approvals, completed B using its already confirmed
+attempt. All SDK bytes were identical. Only that purge tx and its active fence
+changed; no permanent request was repeated. The runtime exited/OOM=false and
+discarded its JWT. Ledger then6,501,299/10,000,000,431 attempts, without reset.
+Host audit independently verified **31 original queue records,13 original SDK
+records and16 original state files byte-identical**, plus both original
+admission prefixes/policy history. The two old/new confirmed effects remain
+distinguishable in their retained records.
+
+A new diagnostic regression injects an offline final metadata EOF only after
+successful purge confirmation. The real owner loop now logs the existing safe
+cleanup classification; final verification failures retain `stage=result` and
+their original error chain. It proves `cause=unexpected_eof object=final
+step=metadata_before`, private error text absent, all confirmed attempts
+preserved, fresh owner refusal and separate nil-writer recovery with no new
+POST. Focused race tests PASS14.939s. This closes the diagnostic gap; it does
+not establish the lost original cause or change mutation/recovery policy.
+Full chunkfuse race **PASS610.175s / host618.95s**, **324 named passes /
+43 gated skips**, vet and immutable CLI/helper build PASS. Root SDK code is
+unchanged from the previous581-test race/vet baseline. The synthetic EOF
+regression proves classification/privacy/error-chain and no-replay recovery;
+the two real operator steps above remain distinguished from a healthy run.
+
+An independent fresh real SDK/FUSE process then performed a **nil-writer cold
+audit PASS56.56s / host63.59s**, with no mutation approvals. Both new ordinary
+finals matched the original torrent bytes and IDs; both exact source IDs were
+permanently absent with original provenance/confirmed receipts. Six old final
+IDs/bytes, both old live source refs/whole SHA, all four old owned Trash, seven
+original manifests and cold9/kernel EROFS passed. Completed GC/purge consumers
+repeated without changing evidence. All original state/queue/SDK bytes except
+the transfer ledger were identical before/after this audit.
+
+The independent quota observation was**-8192 bytes** relative to the retained
+last complete pre-run purge snapshot, matching only the two new finals.
+The original failed actor's in-memory initial quota was not exported; the cold
+report names this retained measured baseline explicitly. A's own purge receipt
+delta0 includes B's simultaneous64-KiB upload; B's recovered delta+65536 is
+recorded separately. These observations never authorize a repeated POST.
+
+Latest original ledger is **6,996,616/10,000,000,483 attempts**, with3,003,384
+bytes remaining, no reset. There are eight ordinary finals, two protected live
+source references and four old owned Trash objects; the four-job policies are
+spent and all four dynamically admitted sources have completed purge proof.
+The cold runtime was terminal, mount absent, exited/OOM=false, measured peak
+24,084,480 bytes under1GiB, tmpfs JWT discarded. Private complete evidence is
+`dist/owner-purge-progress-{recovered-host-proof,cold-*,blocked-recovery-*}`;
+failed logs and pre-recovery txs remain retained. No consumed actor was replayed.
+
+The real disjoint-progress property and separate safe recovery/cold state are
+accepted within this bounded scope. The original concurrent run remains FAIL
+with unknown cause. A fresh healthy concurrent run using the new diagnostics,
+broader fairness/endurance/fault and production acceptance remain open.
+
+This scheduling barrier is before SDK activity. No general starvation-freedom,
+endurance, large-workload or full v1 acceptance is claimed.

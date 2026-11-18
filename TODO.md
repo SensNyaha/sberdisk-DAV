@@ -1,6 +1,20 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): approved cumulative rotation applied
+Latest P0-03 checkpoint (2026-11-18): real stock B download/fsync/cloud SHA/
+origin/callback during A admitted purge with zero attempts PASS. Whole actor
+FAILED133.73s after both new purge POSTs were confirmed; B terminal final/quota
+proof stopped, original cause unknown (missing non-provider diagnostic).
+Separate exact GET-only recovery PASS37.09s, then independent nil-writer
+SDK/cold9/old6 finals/4Trash/2refs audit PASS56.56s; all evidence unchanged.
+Host31 old queue/13 SDK/16 state hashes match. Latest ledger6,996,616/10,000,000,
+483 attempts, no reset; four-job policies spent, all new sources purge-complete.
+Safe classification/result-stage logging and synthetic post-confirmed EOF/
+no-replay recovery regression pass; full chunkfuse race/vet/build324 named tests
+PASS610.175s. Original failure stays retained; fresh healthy concurrent scope,
+broader fairness/fault/endurance/production remain open.
+[Evidence and limits](docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md).
+
+Earlier P0-03 checkpoint (2026-11-18): approved cumulative rotation applied
 locally without resetting4,911,612 bytes/239 attempts. Real normal-TLS actual
 production CLI uninterrupted future stock/final/GC/permanent-purge/quota/cold7
 PASS140.29s. Exactly one new64-KiB source purged; available+65536 during purge,

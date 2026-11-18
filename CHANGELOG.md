@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-18 — retained real purge-stop evidence and safe final-proof diagnostics
+
+- Real stock B progressed during A admitted purge before any permanent intent.
+  Both new purge POSTs were confirmed, but whole actor failed at B terminal
+  proof. Original cause unknown; no replay. Exact GET-only recovery PASS37.09s,
+  independent nil-writer SDK/cold9 audit PASS56.56s preserved all original data.
+- Purge owner loop now emits whitelisted cleanup failure classification; final
+  proof retains result-stage/error chain. Forced post-confirmed EOF regression
+  verifies privacy, confirmed receipts and separate recovery without POST.
+  Full chunkfuse race/vet/build324 passes/43 gated skips PASS610.175s.
+  Latest ledger6,996,616/10,000,000,483 attempts, policies spent without reset.
+  Fresh healthy concurrent scope and broader acceptance remain open.
+  [Exact scope and limitations](docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md).
+
 ## 2026-11-18 — admitted scoped purge with a second stock client
 
 - New scheduling-barrier acceptance proves a second stock torrent can register,

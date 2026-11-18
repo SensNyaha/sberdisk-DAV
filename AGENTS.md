@@ -36,11 +36,27 @@ Implemented (updated 2026-11-18; historical notes below are not the current API 
   cold/idempotence pass. Normal TLS/HTTP unchanged, not a fault injector.
   Offline PASS17.79s, focused3 stock race tests PASS39.938s, vet/helper build
   PASS; no production edits. Initial missing-mountpoint fixture failure retained.
-  Actual CLI local second-rotation10M plan PASS, original files/spend5,829,555/
-  ops334 unchanged, no network/credentials; not applied yet. Exact review caps
-  four cumulative jobs/four sources/262144 bytes, two new4-KiB jobs/two64-KiB
-  sources, preserve6 finals/2 refs/4 old Trash. User payload grant persists.
-  Next apply/run new actor only. docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md.
+  Exact local second10M rotation applied without resetting5,829,555/334.
+  Real admitted-purge B stock/fsync/cloud-SHA/origin/callback before any POST
+  PASS, but whole actor FAILED133.73s: A complete, B blocked AFTER its one
+  confirmed permanent POST, SDK pending0. Original cause unknown because the
+  loop omitted non-provider classification. DO NOT REPLAY that consumed actor.
+  Separate actual CLI GET-only recovery PASS37.09s, confirmed attempts/SDK
+  bytes unchanged; only B tx/fence changed. Host31 old queue/13 SDK/16 state
+  files byte-identical. Latest ledger6,501,299/10,000,000,431 attempts; four-job
+  policies SPENT, all new sources purged, both runtimes exited/OOM=false/JWT
+  discarded. Diagnostic change logs safe cleanup cause/result stage; forced
+  post-confirmed EOF/no-replay/nil-writer recovery focused race PASS14.939s.
+  Full chunkfuse race/vet/build PASS610.175s,324 named passes/43 gated skips.
+  Independent fresh real nil-writer SDK/cold9/old6 finals/4Trash/2refs audit
+  PASS56.56s/host63.59s; all original evidence except ledger unchanged. Latest
+  root26cb6,996,616/10,000,000,483 attempts, no reset; eight finals/two active
+  refs/four old Trash retained; all four dynamic sources purge-complete.
+  Cold runtime exited/OOM=false/JWT discarded; peak24,084,480 bytes. Quota-8192
+  uses retained last complete pre-run snapshot, not the lost in-memory initial
+  value. Real actor stays FAIL/cause unknown. Next fresh healthy concurrent
+  scope with new diagnostics, broader fairness/endurance/fault. User payload
+  grant persists. docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md.
 - A new shared stock lifecycle acceptance covers explicit rotation, one future
   torrent on one production mount, automatic final/GC/permanent purge, exact
   per-purge and whole-cycle quota deltas, old FD/seal, writer-free completed

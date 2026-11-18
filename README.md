@@ -19,7 +19,12 @@ fresh completed GET-only CLIs preserve all evidence. Historical chunks are
 not adopted. Rotation preserves original admissions/spend/attempts/authority;
 each actual run uses a reviewed bounded plan. User-authorized payload increases
 do not reset spend. Broader fairness, real fault/endurance and full production
-remain open. [Real lifecycle evidence](docs/TORRENT_COMPLETION_ROTATED_STOCK.md) ·
+remain open. A later real admitted-purge test proved concurrent stock progress,
+then stopped after a confirmed POST; exact GET-only recovery and fresh cold
+audit preserved all data. Its cause is unknown; safer diagnostics and offline
+regression are added, and a fresh healthy concurrent run remains open.
+[Real lifecycle evidence](docs/TORRENT_COMPLETION_ROTATED_STOCK.md) ·
+[Concurrent progress/failure/recovery](docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md) ·
 [Rotation contract and validation](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).
 
 GC теперь блокируется при незавершённой SDK-загрузке. На реальном API

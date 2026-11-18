@@ -65,7 +65,7 @@ func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObser
 }
 func finishPurgeTx(ctx context.Context, n *namespace, q *completionQueue, tx *completionPurgeTx, proof chunkfs.Store, store chunkfs.OwnedPurgeStore) error {
 	if err := verifyPurgeFinals(ctx, n, tx.Plan, proof); err != nil {
-		return err
+		return &cleanupStageError{"result", err}
 	}
 	if tx.Phase != "complete" {
 		quotaCtx, cancel := context.WithTimeout(ctx, 20*time.Second)

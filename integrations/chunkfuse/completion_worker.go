@@ -363,6 +363,7 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 		if q.ownerPurge != nil {
 			if err := q.ownerPurge.ready(ctx, n, q); err != nil {
 				logProviderFailure(err)
+				logCleanupFailure(err)
 				log.Print("CHUNKFS_OWNER_PURGE_STOPPED_RETAIN_POLICY_INTENT")
 			}
 		}
