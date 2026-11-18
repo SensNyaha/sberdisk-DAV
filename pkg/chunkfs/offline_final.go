@@ -15,6 +15,10 @@ func (s OfflineStore) PutStreamOnce(ctx context.Context, key string, size int64,
 	if !strings.HasPrefix(key, "final/") || size < 0 {
 		return ErrInvalid
 	}
+	return s.putFinalStream(ctx, key, size, reader)
+}
+
+func (s OfflineStore) putFinalStream(ctx context.Context, key string, size int64, reader io.Reader) error {
 	target, err := s.target(key)
 	if err != nil {
 		return err
@@ -94,6 +98,10 @@ func (s OfflineStore) OpenFinal(ctx context.Context, key string) (io.ReadCloser,
 	if !strings.HasPrefix(key, "final/") {
 		return nil, ErrInvalid
 	}
+	return s.openFinalStream(key)
+}
+
+func (s OfflineStore) openFinalStream(key string) (io.ReadCloser, error) {
 	target, err := s.target(key)
 	if err != nil {
 		return nil, err

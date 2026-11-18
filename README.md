@@ -10,9 +10,15 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+Volumes now support immutable manifest2 ordinary publication routes with
+owner-aware SDK receipts and shared budgets. Real two-file/same-basename
+publication and a separate nil-writer ID/SHA/Range/output-tree review passed.
+Namespace/completion/GC integration is the next block; full P0-01 remains open.
+[Volume contract and precise scope](docs/ORDINARY_PUBLICATION_VOLUME.md).
+
 SDK uploads can now bind durable provenance to a caller context before POST;
 a fresh verified-TLS 4-KiB canary and independent ordinary SDK read passed.
-Volume route/namespace fencing and ordinary torrent layout remain open.
+Namespace fencing and ordinary torrent completion/layout integration remain open.
 [Protocol, validation and retained failures](docs/SDK_UPLOAD_OWNER_CONTEXT.md).
 
 Fresh retired-aware stock/production-CLI full lifecycle passed553.35s without

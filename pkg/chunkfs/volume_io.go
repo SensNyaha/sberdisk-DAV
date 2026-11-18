@@ -143,7 +143,7 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 		if v.finalStore == nil {
 			return 0, ErrPending
 		}
-		n, err := v.finalStore.ReadFinalAt(ctx, v.m.Final.Key, p[:int(limit)], offset)
+		n, err := v.readFinalAt(ctx, *v.m.Final, p[:int(limit)], offset)
 		if err != nil && !(errors.Is(err, io.EOF) && n == int(limit)) {
 			return n, err
 		}

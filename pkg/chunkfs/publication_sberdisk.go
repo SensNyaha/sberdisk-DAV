@@ -1,0 +1,173 @@
+package chunkfs
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"sync"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+// NewSberDiskPublicationAdapter explicitly supplies local ownership evidence.
+// A nil writer supports GET-only cold reads/recovery; it is never constructed
+// implicitly. The legacy constructor cannot access ordinary publication paths.
+func NewSberDiskPublicationAdapter(c *sdk.Client, w *sdk.SandboxWriter, root, journal string, maxChunk, maxFinal int64) (*SberDiskAdapter, error) {
+	a, err := NewSberDiskAdapter(c, w, root, maxChunk, maxFinal)
+	if err != nil {
+		return nil, err
+	}
+	if w != nil {
+		if err := w.CheckUploadJournalBinding(root, journal); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := sdk.ListSandboxPendingUploads(root, journal); err != nil {
+		return nil, err
+	}
+	a.publicationJournal = journal
+	return a, nil
+}
+
+func (s *SberDiskAdapter) publicationTarget(p Publication) (string, string, error) {
+	if s == nil || !p.valid() || p.Size > s.maxFinal {
+		return "", "", ErrInvalid
+	}
+	if err := s.CheckPublicationRoute(p.Key); err != nil {
+		return "", "", err
+	}
+	owner, err := p.OwnerSHA256()
+	if err != nil {
+		return "", "", err
+	}
+	return s.sandbox + "/" + p.Key, owner, nil
+}
+
+func (s *SberDiskAdapter) CheckPublicationRoute(key string) error {
+	if s == nil || s.publicationJournal == "" || !validPublicationKey(key) || len(key) > 220 {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func (s *SberDiskAdapter) PutPublishedOnce(ctx context.Context, p Publication, source io.Reader) error {
+	full, owner, err := s.publicationTarget(p)
+	if err != nil {
+		return err
+	}
+	if s.writer == nil || source == nil {
+		return ErrInvalid
+	}
+	if err = s.ensureParents(ctx, full); err != nil {
+		return err
+	}
+	entry, err := s.writer.UploadOwnedFor(ctx, full, "application/octet-stream", owner, p.Size, source)
+	if err != nil {
+		return err
+	}
+	if entry.IsFolder || entry.ID <= 0 || entry.Bytes != p.Size {
+		return ErrCorrupt
+	}
+	return s.checkPublicationReceipt(p, full, owner, entry.ID)
+}
+
+func (s *SberDiskAdapter) checkPublicationReceipt(p Publication, full, owner string, id int64) error {
+	receipt, err := sdk.ReadSandboxOwnedUploadFor(s.sandbox, s.publicationJournal, full, id, owner)
+	if err != nil {
+		return errors.Join(ErrPending, err)
+	}
+	if receipt.FileBytes != p.Size || receipt.SourceSHA256 != p.SHA256 {
+		return ErrCorrupt
+	}
+	return nil
+}
+
+func (s *SberDiskAdapter) publishedObject(ctx context.Context, p Publication) (sdk.Entry, error) {
+	full, owner, err := s.publicationTarget(p)
+	if err != nil {
+		return sdk.Entry{}, err
+	}
+	entry, err := s.client.Find(ctx, full)
+	if err != nil {
+		return sdk.Entry{}, err
+	}
+	if entry.IsFolder || entry.ID <= 0 || entry.Bytes != p.Size {
+		return sdk.Entry{}, ErrCorrupt
+	}
+	if err = s.checkPublicationReceipt(p, full, owner, entry.ID); err != nil {
+		return sdk.Entry{}, err
+	}
+	return entry, nil
+}
+
+func (s *SberDiskAdapter) OpenPublished(ctx context.Context, p Publication) (io.ReadCloser, error) {
+	entry, err := s.publishedObject(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return s.openPublishedEntry(ctx, p, entry, 0)
+}
+
+type publishedReadCloser struct {
+	io.ReadCloser
+	once   sync.Once
+	verify func() error
+	err    error
+}
+
+func (r *publishedReadCloser) Close() error {
+	r.once.Do(func() { r.err = errors.Join(r.ReadCloser.Close(), r.verify()) })
+	return r.err
+}
+func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication, entry sdk.Entry, off int64) (io.ReadCloser, error) {
+	body, err := s.download(ctx, entry, off)
+	if err != nil {
+		return nil, err
+	}
+	return &publishedReadCloser{ReadCloser: body, verify: func() error {
+		fresh, err := s.publishedObject(ctx, p)
+		if err != nil {
+			return err
+		}
+		if fresh.ID != entry.ID || entry.ChangedAt != "" && fresh.ChangedAt != entry.ChangedAt || entry.CreatedAt != "" && fresh.CreatedAt != entry.CreatedAt {
+			return ErrCorrupt
+		}
+		return nil
+	}}, nil
+}
+
+func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, ErrInvalid
+	}
+	entry, err := s.publishedObject(ctx, p)
+	if err != nil {
+		return 0, err
+	}
+	if off >= p.Size {
+		return 0, io.EOF
+	}
+	if int64(len(out)) > p.Size-off {
+		out = out[:p.Size-off]
+	}
+	reader, err := s.openPublishedEntry(ctx, p, entry, off)
+	if err != nil {
+		return 0, err
+	}
+	n, err := io.ReadFull(reader, out)
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		err = ErrCorrupt
+	}
+	return n, errors.Join(err, reader.Close())
+}
+
+// Only observation/planner APIs may resolve an ordinary key without a
+// Publication. They still require the explicit publication adapter; source
+// writes, legacy final writes and deletes keep their old prefix gates.
+func (s *SberDiskAdapter) acceptsObservedKey(key string) bool {
+	return strings.HasPrefix(key, "chunkfs/") || strings.HasPrefix(key, "final/") ||
+		s.publicationJournal != "" && validPublicationKey(key)
+}
+
+var _ PublicationStore = (*SberDiskAdapter)(nil)

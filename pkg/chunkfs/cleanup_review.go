@@ -21,6 +21,7 @@ type ReferenceReview struct {
 	References                   []BlockRef
 	Pending                      *Intent
 	Final                        *FinalRecord
+	PublicationKey               string `json:",omitempty"`
 }
 
 const MaxCleanupReviewReferences = 4096
@@ -97,7 +98,7 @@ func (v *Volume) InspectReferences() (ReferenceReview, error) {
 	if err != nil {
 		return out, err
 	}
-	out = ReferenceReview{VolumeID: v.m.VolumeID, ManifestSHA256: manifestSHA, BlockBytes: v.m.BlockBytes, Size: v.m.Size, DirtyBytes: v.stagedBytes()}
+	out = ReferenceReview{VolumeID: v.m.VolumeID, ManifestSHA256: manifestSHA, BlockBytes: v.m.BlockBytes, Size: v.m.Size, DirtyBytes: v.stagedBytes(), PublicationKey: v.m.PublicationKey}
 	for _, ref := range v.m.Blocks {
 		out.References = append(out.References, ref)
 	}

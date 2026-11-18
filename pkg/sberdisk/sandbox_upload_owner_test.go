@@ -91,6 +91,25 @@ func TestOwnedUploadCallerContextConfirmedAndWriterFreeRead(t *testing.T) {
 	}
 }
 
+func TestOwnedUploadJournalBindingBeforeAdapterIO(t *testing.T) {
+	w, _, _, posts := ownedUploadFixture(t, false)
+	if err := w.CheckUploadJournalBinding(w.root, w.journal.dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, pair := range [][2]string{{w.root + "_foreign", w.journal.dir}, {w.root, w.journal.dir + "-foreign"}, {w.root, ""}} {
+		if err := w.CheckUploadJournalBinding(pair[0], pair[1]); !errors.Is(err, ErrSandboxUploadJournalRequired) {
+			t.Fatal("foreign journal binding accepted", err)
+		}
+	}
+	var noWriter *SandboxWriter
+	if err := noWriter.CheckUploadJournalBinding(w.root, w.journal.dir); !errors.Is(err, ErrSandboxUploadJournalRequired) {
+		t.Fatal("nil binding", err)
+	}
+	if posts.Load() != 0 {
+		t.Fatal("binding inspection sent POST")
+	}
+}
+
 func TestOwnedUploadCallerContextNeverAdoptsLegacyReceipt(t *testing.T) {
 	w, full, data, posts := ownedUploadFixture(t, false)
 	if _, err := w.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data)); err != nil {

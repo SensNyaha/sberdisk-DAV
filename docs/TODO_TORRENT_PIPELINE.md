@@ -1,6 +1,15 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-01 prerequisite (2026-11-18): caller-bound SDK pending3/receipt2
+Latest P0-01 foundation (2026-11-18): immutable Volume manifest2 route and
+owner-aware SDK full/range/recovery/pruning contract implemented. Fresh real
+two4096-byte/same-basename finals PASS49.78s, separate nil-writer original ID/
+SHA/source/Range/tree proof PASS23.45s; old main volume/ledger unchanged.
+[Evidence and limits](ORDINARY_PUBLICATION_VOLUME.md). Namespace3/layout and
+producer fences, sealed original torrent routes, whole-list collisions,
+completion/GC integration and fresh stock/FUSE/normal-reader acceptance remain
+next. This foundation is not completed P0-01/default production layout.
+
+Earlier P0-01 prerequisite (2026-11-18): caller-bound SDK pending3/receipt2
 is implemented with exact local context checks and no legacy adoption/replay.
 Fresh real 4-KiB upload/ordinary SDK read PASS30.78s; main volume/ledger
 unchanged. Previous test failures and independent GET-only proofs retained.

@@ -1,6 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-01 prerequisite (2026-11-18): caller-bound SDK pending3/receipt2
+Latest P0-01 foundation (2026-11-18): immutable Volume manifest2 ordinary
+route, caller-bound SDK publication/full/range/recovery/pruning proof and
+shared budget/network/cache wrappers implemented. Actual old CLI rejects
+before final intent. Real two4096-byte/same-basename/different-folder finals
+PASS49.78s; separate nil-writer source/final ID/SHA/Range/tree PASS23.45s,
+original non-budget bytes preserved. New57378/1M/24 ledger, main39498671/75M/
+1479 unchanged, pending0/no deletes. Root619/rclone57 race/vet pass;
+final chunkfuse race339/51skips PASS620.343s, vet/currentCLI build pass.
+[full validation/scope](docs/ORDINARY_PUBLICATION_VOLUME.md). Next namespace3
+layout/producer fence, sealed original torrent routes, whole-list collision
+preflight, completion/GC integration and fresh stock/FUSE/normal-reader proof.
+This primitive does not complete P0-01 or the required default new layout.
+
+Earlier P0-01 prerequisite (2026-11-18): caller-bound SDK pending3/receipt2
 persists owner context before POST/success; exact local inspection rejects
 foreign/legacy adoption and unknown outcomes retain quarantine. Fresh real
 4-KiB ordinary SDK upload/read PASS30.78s; previous test failures and separate

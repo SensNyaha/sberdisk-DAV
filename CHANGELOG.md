@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-18 — immutable Volume ordinary publication routes
+
+- Manifest2 binds one ordinary path before final intent. PublicationStore
+  uses caller-bound SDK receipts for put/recovery/full/range/GC proof;
+  readonly adapters take the journal explicitly, and close rechecks identity.
+  Legacy formats/methods and source delete/purge gates remain strict.
+- Shared payload/network/cache wrappers retain accounting/proof lifetime.
+  Real two4096-byte Volume finals with equal basenames in separate folders
+  PASS49.78s; separate nil-writer source/final ID/SHA/Range/tree review
+  PASS23.45s, all original non-budget bytes unchanged. New ledger57378/1M/24;
+  main39498671/75M/1479 unchanged, no deletion/purge. Actual old CLI refuses
+  manifest2 before final intent. Full root619/rclone57 race/vet pass;
+  final chunkfuse race339/51skips PASS620.343s, vet/current CLI build pass.
+  [full evidence and remaining namespace/GC scope](docs/ORDINARY_PUBLICATION_VOLUME.md).
+
 ## 2026-11-18 — caller-bound SDK upload provenance
 
 - New journaled `UploadOwnedFor` persists opaque caller SHA before POST

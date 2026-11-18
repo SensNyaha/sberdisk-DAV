@@ -4,8 +4,13 @@ Ordinary final paths will not contain a VolumeID. A matching path, provider
 ID, size and SHA alone cannot prove that a particular Volume published that
 object. The SDK now supplies the durable caller binding required by the
 [ordinary publication contract](ORDINARY_PUBLICATION_PLAN.md). Volume route,
-namespace format, completion and GC integration are still the next block;
-this SDK primitive does not complete P0-01 or production acceptance.
+namespace format, completion and GC integration remained the next block at
+this SDK checkpoint; the primitive does not complete P0-01 or production acceptance.
+
+Subsequent work implemented the
+[immutable Volume route/owner-aware adapter foundation](ORDINARY_PUBLICATION_VOLUME.md)
+with real two-file publication and separate GET-only proof. Namespace,
+completion/GC and default new-layout integration remain open.
 
 `SandboxWriter.UploadOwnedFor` requires a journal and an opaque lowercase
 SHA-256 caller context. It persists pending-upload format3, including that

@@ -2,15 +2,17 @@
 
 Current bounded automatic stock/final/GC/purge works on the real provider;
 [fresh retired-aware acceptance](TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md)
-does not satisfy ordinary physical layout. The source currently requires
-`final/<volume-id>/<basename>` in `Volume.validate`/`validFinalKey`, the SDK
-adapter, `finalizeBatch` and GC observation. Changing only the batch key would
-break ownership validation, recovery and pruning safety.
+does not satisfy ordinary physical layout. Namespace batch publication and
+GC observation still require `final/<volume-id>/<basename>`. Volume/SDK now
+support an explicitly bound ordinary route; changing only the batch key
+would still bypass namespace ownership/fencing and pruning safety.
 
 The first prerequisite is now implemented in the SDK:
 [caller-bound pending3/receipt2 provenance](SDK_UPLOAD_OWNER_CONTEXT.md),
-with a fresh real verified-TLS canary. It is not yet wired into Volume
-publication or namespace fencing; the steps below remain required.
+with a fresh real verified-TLS canary. It is now wired into immutable Volume
+publication: [manifest2/routes/owner-aware SDK and real fixture](ORDINARY_PUBLICATION_VOLUME.md).
+Namespace layout/producer fencing and completion/GC integration below remain
+required; a route primitive is not the completed P0-01 goal.
 
 Implement a published output directory `files/` under the explicitly owned
 cloud scope. Single files publish as `files/name`; multifile torrents publish

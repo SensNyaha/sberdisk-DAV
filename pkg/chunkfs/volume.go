@@ -59,16 +59,17 @@ type Intent struct {
 	SHA256 string
 }
 type manifest struct {
-	VolumeID   string
-	Version    int
-	BlockBytes int64
-	Size       int64
-	Seq        uint64
-	Blocks     map[string]BlockRef
-	Retired    []BlockRef
-	Records    []Record
-	Pending    *Intent
-	Final      *FinalRecord
+	VolumeID       string
+	Version        int
+	BlockBytes     int64
+	Size           int64
+	Seq            uint64
+	Blocks         map[string]BlockRef
+	Retired        []BlockRef
+	Records        []Record
+	Pending        *Intent
+	Final          *FinalRecord
+	PublicationKey string `json:",omitempty"` // manifest2 only; immutable ordinary route
 }
 
 // Volume serializes calls within one process. A kernel lock also prevents
@@ -215,10 +216,20 @@ func syncDir(dir string) error {
 	return fd.Sync()
 }
 func (v *Volume) validate() error {
-	if v.m.Version != 1 || len(v.m.VolumeID) != 32 || !isLowerHex(v.m.VolumeID) ||
+	versionOK := v.m.Version == 1 && v.m.PublicationKey == "" || v.m.Version == 2 && validPublicationKey(v.m.PublicationKey)
+	if !versionOK || len(v.m.VolumeID) != 32 || !isLowerHex(v.m.VolumeID) ||
 		v.m.BlockBytes < 4096 || v.m.Size < 0 ||
 		v.m.Blocks == nil || v.m.Seq == ^uint64(0) {
 		return ErrInvalid
+	}
+	if v.m.Version == 2 {
+		store, ok := v.finalStore.(PublicationStore)
+		if !ok {
+			return ErrInvalid
+		}
+		if err := store.CheckPublicationRoute(v.m.PublicationKey); err != nil {
+			return err
+		}
 	}
 	prefix := "chunkfs/" + v.m.VolumeID + "/"
 	for i, ref := range v.m.Blocks {
@@ -257,7 +268,7 @@ func (v *Volume) validate() error {
 	}
 	if v.m.Final != nil {
 		f := v.m.Final
-		if !validFinalKey(f.Key, v.m.VolumeID) || f.Size != v.m.Size ||
+		if !v.acceptsFinalKey(f.Key) || f.Size != v.m.Size ||
 			!validDigest(f.SHA256) || f.GCKey != "" && !strings.HasPrefix(f.GCKey, prefix) ||
 			f.Pruning && !f.Verified || f.GCDone && !f.Pruning || f.GCDone && f.GCKey != "" ||
 			f.GCDone && (len(v.m.Blocks) > 0 || len(v.m.Retired) > 0) ||

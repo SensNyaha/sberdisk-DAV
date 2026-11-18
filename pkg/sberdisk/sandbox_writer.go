@@ -57,6 +57,17 @@ func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
 	}
 	return &SandboxWriter{c: c, root: root}, nil
 }
+
+// CheckUploadJournalBinding verifies a caller's expected immutable root and
+// journal before constructing an ownership-aware adapter. It performs no IO
+// and does not expose the stored path, credentials or upload session state.
+func (w *SandboxWriter) CheckUploadJournalBinding(root, dir string) error {
+	if w == nil || w.journal == nil || w.root != root || w.journal.root != root ||
+		w.journal.dir != dir {
+		return ErrSandboxUploadJournalRequired
+	}
+	return nil
+}
 func validateSandboxRoot(root string) error {
 	if !validCloudPath(root, false) || path.Dir(root) != "/" {
 		return errors.New("sandbox must be a dedicated root-level directory")

@@ -18,13 +18,14 @@ import (
 // writer with its own persistent mutation-session journal.
 // Nothing is sent to the real provider unless its methods are invoked.
 type SberDiskAdapter struct {
-	client    *sdk.Client
-	writer    *sdk.SandboxWriter
-	sandbox   string
-	maxChunk  int64
-	maxFinal  int64
-	parentsMu sync.Mutex
-	parents   map[string]struct{}
+	client             *sdk.Client
+	writer             *sdk.SandboxWriter
+	sandbox            string
+	maxChunk           int64
+	maxFinal           int64
+	parentsMu          sync.Mutex
+	parents            map[string]struct{}
+	publicationJournal string // explicit opt-in; readonly evidence is allowed
 }
 
 const DefaultLiveObjectMax int64 = 100_000_000
@@ -67,8 +68,8 @@ func NewSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChu
 func (s *SberDiskAdapter) target(key string) (string, error) {
 	if s == nil || key == "" || len(key) > 220 || path.Clean(key) != key ||
 		strings.ContainsAny(key, "\\\x00\r\n") ||
-		strings.HasPrefix(key, "/") || strings.Contains(key, "..") ||
-		!(strings.HasPrefix(key, "chunkfs/") || strings.HasPrefix(key, "final/")) {
+		strings.HasPrefix(key, "/") || strings.Contains(key, "..") && !(s.publicationJournal != "" && validPublicationKey(key)) ||
+		!s.acceptsObservedKey(key) {
 		return "", ErrInvalid
 	}
 	return s.sandbox + "/" + key, nil

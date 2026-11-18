@@ -65,7 +65,7 @@ func (v *Volume) verifyFinal(ctx context.Context, rec FinalRecord) error {
 	if v.finalStore == nil {
 		return ErrInvalid
 	}
-	reader, err := v.finalStore.OpenFinal(ctx, rec.Key)
+	reader, err := v.openFinal(ctx, rec)
 	if err != nil {
 		return fmt.Errorf("%w: final read unavailable: %w", ErrPending, err)
 	}
@@ -121,7 +121,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		}
 		return ErrPending
 	}
-	if v.finalStore == nil || !validFinalKey(key, v.m.VolumeID) || size != v.m.Size ||
+	if v.finalStore == nil || !v.acceptsFinalKey(key) || size != v.m.Size ||
 		!validDigest(expectedSHA) || len(v.m.Records) != 0 {
 		return ErrInvalid
 	}
@@ -216,7 +216,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		return err
 	}
 	uploadHash := sha256.New()
-	err = v.finalStore.PutStreamOnce(ctx, key, size, io.TeeReader(uploadSource, uploadHash))
+	err = v.putFinal(ctx, intent, io.TeeReader(uploadSource, uploadHash))
 	if err != nil {
 		return fmt.Errorf("%w: final upload uncertain: %w", ErrPending, err)
 	}

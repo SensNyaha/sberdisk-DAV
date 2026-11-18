@@ -30,6 +30,32 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Immutable ordinary Volume foundation: BindPublication persists manifest2
+  route before final intent; Publication owner domain binds VolumeID/key/size/
+  SHA. Explicit publication SDK adapter uses journaled UploadOwnedFor and exact
+  receipt2/ID/size/SHA for full/range/recovery/pruning; close rechecks fresh ID/
+  available revision and preserves close errors. Nil writer requires explicit
+  local journal, no legacy adoption. Budget/network/cache wrappers retain
+  reservations/stream permits and never cache provenance. Legacy manifest1
+  encoding/final methods and all chunk-only delete/purge guards stay strict.
+  Actual oldCLI0d57-era binary refuses pre-final manifest2 without queue flag;
+  original state/cloud hashes unchanged, newowner reopen pass. Focused core
+  race1.592s/SDKbinding1.021s/integration5.546s+vet/helper pass; first test-only
+  pacing/evidence-setup failures retained. Full root619/10skip+rclone57/2
+  race/vet pass; final chunkfuse race339/51skips PASS620.343s/host627.27s,
+  vet/currentCLI build pass. docs/ORDINARY_PUBLICATION_VOLUME.md.
+  Fresh real two4096-byte Volume finals at files/torrent/{alpha,beta}/same.bin
+  PASS49.78s/host49.95s,64verified-TLS connections; two source objects retained,
+  SDKpending0, no delete/purge. Separate nil-writer cold manifests/final+source
+  original IDs/SHA/receipt/foreign refusal/206Range/normalSDK exact output-tree
+  review PASS23.45s/host30s,26connections, all original non-budget bytes exact.
+  New ledger32768/1M/12 ->57378/1M/24 without reset; old main volume and
+  39498671/75M/1479 unchanged. Both helpers terminal/runtimesexited/OOMfalse/
+  JWTdiscarded. Exact private scope/evidence ignored dist/publication-volume-*.
+  NEXT: namespace3/layout + producer binding fence, sealed original routes,
+  whole-list collision preflight, completion/GC proof integration and fresh
+  stock/FUSE/ordinary-reader output acceptance. API/route primitive alone is
+  NOT completed P0-01/default production layout; don't migrate old main root.
 - SDK UploadOwnedFor persists caller SHA in pending3 before POST and receipt2
   before success/release; local ReadSandboxOwnedUploadFor rejects foreign/
   legacy/mixed proof. Old APIs remain pending2/receipt1; no POST retry/adoption.
