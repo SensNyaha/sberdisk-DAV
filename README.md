@@ -10,6 +10,11 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+SDK uploads can now bind durable provenance to a caller context before POST;
+a fresh verified-TLS 4-KiB canary and independent ordinary SDK read passed.
+Volume route/namespace fencing and ordinary torrent layout remain open.
+[Protocol, validation and retained failures](docs/SDK_UPLOAD_OWNER_CONTEXT.md).
+
 Fresh retired-aware stock/production-CLI full lifecycle passed553.35s without
 intermediate maintenance:1048559 bytes,17owned sources GC+purged, cold13 and
 old data preserved. Ordinary physical torrent layout and broader production

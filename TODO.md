@@ -1,6 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): fresh retired-aware actualCLI/stock full
+Latest P0-01 prerequisite (2026-11-18): caller-bound SDK pending3/receipt2
+persists owner context before POST/success; exact local inspection rejects
+foreign/legacy adoption and unknown outcomes retain quarantine. Fresh real
+4-KiB ordinary SDK upload/read PASS30.78s; previous test failures and separate
+GET-only reviews retained. Main volume/39498671/75M/1479 ledger unchanged.
+Root601/rclone57 race/vet and final focused SDK race1.135s/vet pass. Test
+terminal/budget-close race fixed, focused stock cold scenarios PASS40.819s;
+final full chunkfuse race334/49skips PASS558.283s, vet/CLI build pass. Limits in
+[protocol report](docs/SDK_UPLOAD_OWNER_CONTEXT.md). Next immutable Volume
+route/manifest fencing, adapter ownership, namespace layout/producer fencing,
+completion+GC routes and fresh real stock/ordinary output proof. P0-01 and
+production remain open; do not implicitly migrate the consumed main scope.
+
+Earlier P0-03 checkpoint (2026-11-18): fresh retired-aware actualCLI/stock full
 lifecycle PASS553.35s, file1048559/16logical/17owned sources, all17GC+purge
 confirmed, quota+1114112/net-1048559, nilwriter/cold13/EROFS. Elevenoldfinals/
 4Trash/2refs preserved; host69queue/69SDK/26state byte-identical, pending0.

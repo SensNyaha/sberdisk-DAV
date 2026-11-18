@@ -24,6 +24,7 @@ type OwnedUploadInfo struct {
 	SourceSHA256 string    `json:"sourceSha256"`
 	CreatedAt    time.Time `json:"createdAt"`
 	ConfirmedAt  time.Time `json:"confirmedAt"`
+	OwnerSHA256  string    `json:"ownerSha256,omitempty"`
 }
 
 func (j *sandboxUploadJournal) ownedUploadPath(full string, id int64) string {
@@ -31,7 +32,8 @@ func (j *sandboxUploadJournal) ownedUploadPath(full string, id int64) string {
 }
 
 func (r OwnedUploadInfo) valid(digest string, id int64) bool {
-	return r.Version == 1 && r.PathDigest == digest && r.FileID == id && id > 0 && r.FileBytes >= 0 && validPendingDigest(r.SourceSHA256) && !r.CreatedAt.IsZero() && !r.ConfirmedAt.IsZero()
+	versionOK := r.Version == 1 && r.OwnerSHA256 == "" || r.Version == 2 && validPendingDigest(r.OwnerSHA256)
+	return versionOK && r.PathDigest == digest && r.FileID == id && id > 0 && r.FileBytes >= 0 && validPendingDigest(r.SourceSHA256) && !r.CreatedAt.IsZero() && !r.ConfirmedAt.IsZero()
 }
 
 func (j *sandboxUploadJournal) recordOwnedUpload(full string, id, size int64) error {
@@ -42,10 +44,13 @@ func (j *sandboxUploadJournal) recordOwnedUpload(full string, id, size int64) er
 	if err != nil {
 		return err
 	}
-	if pending.Version != 2 || pending.ExpectedSize != size || !validPendingDigest(pending.SourceSHA256) || pending.CreatedAt.IsZero() {
+	if (pending.Version != 2 && pending.Version != 3) || pending.ExpectedSize != size || !validPendingDigest(pending.SourceSHA256) || pending.CreatedAt.IsZero() {
 		return ErrSandboxUploadOutcomeUncertain
 	}
 	record := OwnedUploadInfo{Version: 1, PathDigest: j.digest(full), FileID: id, FileBytes: size, SourceSHA256: pending.SourceSHA256, CreatedAt: pending.CreatedAt, ConfirmedAt: time.Now().UTC()}
+	if pending.Version == 3 {
+		record.Version, record.OwnerSHA256 = 2, pending.OwnerSHA256
+	}
 	blob, err := json.Marshal(record)
 	if err != nil {
 		return err
@@ -114,4 +119,21 @@ func ReadSandboxOwnedUpload(root, dir, full string, id int64) (OwnedUploadInfo, 
 		return OwnedUploadInfo{}, err
 	}
 	return j.readOwnedUpload(full, id)
+}
+
+// ReadSandboxOwnedUploadFor additionally requires an exact caller context.
+// A legacy receipt or matching content alone cannot establish this binding.
+// It performs local inspection only; owner is not deletion/upload authority.
+func ReadSandboxOwnedUploadFor(root, dir, full string, id int64, owner string) (OwnedUploadInfo, error) {
+	if !validPendingDigest(owner) {
+		return OwnedUploadInfo{}, ErrWriteContractUnverified
+	}
+	r, err := ReadSandboxOwnedUpload(root, dir, full, id)
+	if err != nil {
+		return OwnedUploadInfo{}, err
+	}
+	if r.Version != 2 || r.OwnerSHA256 != owner {
+		return OwnedUploadInfo{}, ErrSandboxUploadOutcomeUncertain
+	}
+	return r, nil
 }

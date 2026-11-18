@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-18 — caller-bound SDK upload provenance
+
+- New journaled `UploadOwnedFor` persists opaque caller SHA before POST
+  (pending3) and in confirmed receipt2. Exact local `ReadSandboxOwnedUploadFor`
+  refuses other callers/legacy adoption; unknown POSTs retain quarantine.
+  Existing APIs/formats and production endpoints/TLS remain unchanged.
+- Fresh real 4-KiB canary/ordinary SDK read PASS30.78s; two earlier test
+  failures and separate GET-only reviews are retained. Main torrent volume
+  and39,498,671/75M/1479 ledger unchanged. Full root601/rclone57 race/vet,
+  final focused SDK race1.135s/vet pass. Final full chunkfuse race334/49skips
+  PASS558.283s, vet/CLI build pass. Offline launcher terminal status now
+  follows budget lock release. Volume/namespace ordinary publication
+  integration remains next. [Evidence](docs/SDK_UPLOAD_OWNER_CONTEXT.md).
+
 ## 2026-11-18 — fresh uninterrupted retired-aware stock lifecycle
 
 - Real production-CLI/Transmission full lifecycle PASS553.35s: file1048559,

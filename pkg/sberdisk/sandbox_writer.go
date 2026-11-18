@@ -399,7 +399,7 @@ func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string,
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
 func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (uploaded Entry, uploadErr error) {
-	return w.upload(ctx, full, mimeType, size, source, false)
+	return w.upload(ctx, full, mimeType, size, source, false, "")
 }
 
 // UploadOwned retains private immutable provenance for a confirmed upload.
@@ -409,10 +409,27 @@ func (w *SandboxWriter) UploadOwned(ctx context.Context, full, mimeType string, 
 	if w == nil || w.journal == nil {
 		return Entry{}, ErrSandboxUploadJournalRequired
 	}
-	return w.upload(ctx, full, mimeType, size, source, true)
+	return w.upload(ctx, full, mimeType, size, source, true, "")
 }
 
-func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size int64, source io.Reader, owned bool) (uploaded Entry, uploadErr error) {
+// UploadOwnedFor binds confirmed provenance to an opaque caller SHA-256
+// context, durably recorded before any POST. This supports distinct owners
+// whose ordinary paths do not encode a VolumeID; it never adopts an existing
+// target or retries an uncertain mutation. The context must not contain secrets.
+func (w *SandboxWriter) UploadOwnedFor(ctx context.Context, full, mimeType, owner string, size int64, source io.Reader) (Entry, error) {
+	if !validPendingDigest(owner) {
+		return Entry{}, ErrWriteContractUnverified
+	}
+	if w == nil || w.journal == nil {
+		return Entry{}, ErrSandboxUploadJournalRequired
+	}
+	return w.upload(ctx, full, mimeType, size, source, true, owner)
+}
+
+func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size int64, source io.Reader, owned bool, owner string) (uploaded Entry, uploadErr error) {
+	if owner != "" && (!owned || !validPendingDigest(owner)) {
+		return Entry{}, ErrWriteContractUnverified
+	}
 	// No artificial upload-size cap. The multipart Content-Length must
 	// still be representable in int64; check it before starting a session.
 	if w.journal == nil && !w.offlineTest {
@@ -448,7 +465,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	// request. A process crash is then fail-closed on the next launch.
 	journalRelease := false
 	if w.journal != nil {
-		if err := w.journal.acquire(full, size); err != nil {
+		if err := w.journal.acquireWithOwner(full, size, owner); err != nil {
 			return Entry{}, err
 		}
 		journalRelease = true // safe to undo until the first mutating POST

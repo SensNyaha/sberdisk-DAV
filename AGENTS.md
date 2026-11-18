@@ -30,6 +30,26 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- SDK UploadOwnedFor persists caller SHA in pending3 before POST and receipt2
+  before success/release; local ReadSandboxOwnedUploadFor rejects foreign/
+  legacy/mixed proof. Old APIs remain pending2/receipt1; no POST retry/adoption.
+  Fresh real4KiB uninterrupted canary PASS30.78s/host30.95s, fourPOSTs/normalTLS,
+  ordinary SDK whole read/foreign refusal/pending0, main volume+ledger unchanged
+  39498671/75M/1479. Two prior test failures remainFAIL: wrong host guard before
+  session delegation (pending3 retained; separate GET-only PASS6.67s), then
+  test ID-download422 after confirmed upload (separate GET-only PASS13.08s).
+  All runtimes terminal/exited/OOMfalse/JWTdiscarded; no deletion/purge/replay.
+  Root601/8skip+rclone57/2 race/vet PASS; subsequent test-only guards/reviews/
+  lost-response no-replay final focusedrace1.135s/vet. Initial chunkfuse full
+  FAIL333passes/49skips after test launcher published terminal before deferred
+  TransferBudget.Close; both offline launchers now close before signal, focused
+  three stock scenarios PASS40.819s. Final full chunkfuse race334/49skips
+  PASS558.283s/host560.69s, vet/currentCLI build PASS. Exact scope/limits in
+  docs/SDK_UPLOAD_OWNER_CONTEXT.md; private dist/upload-owner-* retained.
+  NEXT: immutable Volume route/manifest fence, adapter owner proofs, namespace
+  layout/producer fence, completion+GC sealed routes and fresh ordinary output
+  acceptance. This SDK primitive is not P0-01/production or namespace-layout
+  acceptance; do not weaken legacy validFinalKey or migrate consumed main root.
 - Fresh actualCLI/stock retired-aware full lifecycle PASS553.35s/host553.61s:
   1048559bytes/64pieces/16logical64-KiB blocks produced17ownedsources; all17
   confirmedGC+17purge, quota+1114112/net-1048559, nilwriter/cold13/EROFS.

@@ -113,8 +113,8 @@ func TestRetainedRetiredSourceOwnerCleanupAfterCapacityRotation(t *testing.T) {
 				done <- e
 				return
 			}
-			defer b.Close()
-			done <- runMultiMountWithLifecycle(s.mount, f.state, b, s.block, 131072, 262144, 1<<20, false, f.q.dir, &s.gc, &s.purge, completionCrashPolicy())
+			e = runMultiMountWithLifecycle(s.mount, f.state, b, s.block, 131072, 262144, 1<<20, false, f.q.dir, &s.gc, &s.purge, completionCrashPolicy())
+			done <- errors.Join(e, b.Close())
 		}()
 		return done
 	}

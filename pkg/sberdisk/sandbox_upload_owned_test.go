@@ -21,6 +21,10 @@ import (
 )
 
 func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, []byte, *atomic.Int32) {
+	return ownedUploadFixtureWithOwner(t, collision, "")
+}
+
+func ownedUploadFixtureWithOwner(t *testing.T, collision bool, expectedOwner string) (*SandboxWriter, string, []byte, *atomic.Int32) {
 	t.Helper()
 	full := safeConcurrentTestRoot + "/owned.bin"
 	data := []byte("private source with cookies/session/Authorization text; never persist these bytes")
@@ -48,6 +52,14 @@ func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, [
 			return
 		}
 		posts.Add(1)
+		if expectedOwner != "" {
+			pending, err := ReadSandboxPendingUpload(j.root, j.dir, full)
+			if err != nil || pending.Version != 3 || pending.OwnerSHA256 != expectedOwner {
+				t.Error("caller context was not durable before POST", err)
+				w.WriteHeader(500)
+				return
+			}
+		}
 		switch r.URL.Path {
 		case "/upload/multisessions":
 			var spec struct{ Files []UploadFileSpec }

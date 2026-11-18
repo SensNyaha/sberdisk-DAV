@@ -1,6 +1,15 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-03 checkpoint (2026-11-18): fresh retired-aware actualCLI/stock full
+Latest P0-01 prerequisite (2026-11-18): caller-bound SDK pending3/receipt2
+is implemented with exact local context checks and no legacy adoption/replay.
+Fresh real 4-KiB upload/ordinary SDK read PASS30.78s; main volume/ledger
+unchanged. Previous test failures and independent GET-only proofs retained.
+[Protocol and validation](SDK_UPLOAD_OWNER_CONTEXT.md). Immutable Volume
+route, adapter ownership, namespace layout/producer fences, completion/GC
+integration and fresh real ordinary output acceptance remain the next block.
+This primitive does not complete P0-01 or production acceptance.
+
+Earlier P0-03 checkpoint (2026-11-18): fresh retired-aware actualCLI/stock full
 lifecycle PASS553.35s, file1048559/16logical/17owned sources, all17GC+purge
 confirmed, quota+1114112/net-1048559, nilwriter/cold13/EROFS. Elevenoldfinals/
 4Trash/2refs preserved; host69queue/69SDK/26state byte-identical, pending0.

@@ -172,8 +172,10 @@ func rotatedStockFixtureBounded(t *testing.T, name string, data []byte, maximumS
 				done <- e
 				return
 			}
-			defer b.Close()
-			done <- runMultiMountWithLifecycle(s.mount, f.state, b, s.block, 131072, 262144, 1<<20, false, f.q.dir, &s.gc, &s.purge, completionCrashPolicy())
+			e = runMultiMountWithLifecycle(s.mount, f.state, b, s.block, 131072, 262144, 1<<20, false, f.q.dir, &s.gc, &s.purge, completionCrashPolicy())
+			// Terminal means every owner lock is released. Publishing to a
+			// buffered channel before deferred Close raced the cold reader.
+			done <- errors.Join(e, b.Close())
 		}()
 		return done
 	}

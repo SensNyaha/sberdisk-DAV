@@ -7,6 +7,11 @@ does not satisfy ordinary physical layout. The source currently requires
 adapter, `finalizeBatch` and GC observation. Changing only the batch key would
 break ownership validation, recovery and pruning safety.
 
+The first prerequisite is now implemented in the SDK:
+[caller-bound pending3/receipt2 provenance](SDK_UPLOAD_OWNER_CONTEXT.md),
+with a fresh real verified-TLS canary. It is not yet wired into Volume
+publication or namespace fencing; the steps below remain required.
+
 Implement a published output directory `files/` under the explicitly owned
 cloud scope. Single files publish as `files/name`; multifile torrents publish
 as `files/torrent/subdir/name`, preserving their original logical paths.
@@ -22,6 +27,12 @@ Required invariants and order:
    retaining the existing size/SHA/receipt rules. A new manifest format must
    make old Volume implementations refuse this state; never loosen the old
    final-key prefix into an arbitrary unbound upload key.
+   Derive the SDK caller context with a fixed domain separator and an
+   unambiguous encoding of VolumeID, canonical key, trusted size and SHA.
+   Both confirmed adoption and GET-only recovery must require the original
+   matching owner receipt, not just matching remote content. Supply the
+   journal explicitly to readonly adapters without constructing an SDK writer;
+   do not clear pending3 or manufacture receipt2 during content inspection.
 2. Persist output layout/prefix in a fenced namespace format and completion
    binding capability. Older owners/producers must refuse it even if queue
    flags are omitted. Existing format2 namespaces and already published legacy

@@ -22,6 +22,7 @@ type PendingUploadInfo struct {
 	ExpectedSize int64     `json:"expectedSize"`           // -1 for legacy v11 markers
 	SourceSHA256 string    `json:"sourceSha256,omitempty"` // only after a complete source read
 	CreatedAt    time.Time `json:"createdAt,omitempty"`
+	OwnerSHA256  string    `json:"ownerSha256,omitempty"` // opaque caller integrity context, never authorization
 }
 
 type sandboxUploadJournal struct {
@@ -82,6 +83,13 @@ func (j *sandboxUploadJournal) acquire(full string, sizes ...int64) error {
 	if size < -1 {
 		return errors.New("invalid pending upload size")
 	}
+	return j.acquireWithOwner(full, size, "")
+}
+
+func (j *sandboxUploadJournal) acquireWithOwner(full string, size int64, owner string) error {
+	if size < -1 || owner != "" && (size < 0 || !validPendingDigest(owner)) {
+		return ErrWriteContractUnverified
+	}
 	f, err := os.OpenFile(j.marker(full), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, os.ErrExist) {
 		return ErrSandboxUploadOutcomeUncertain
@@ -92,6 +100,9 @@ func (j *sandboxUploadJournal) acquire(full string, sizes ...int64) error {
 	record := PendingUploadInfo{
 		Version: 2, PathDigest: j.digest(full), ExpectedSize: size,
 		CreatedAt: time.Now().UTC(),
+	}
+	if owner != "" {
+		record.Version, record.OwnerSHA256 = 3, owner
 	}
 	body, marshalErr := json.Marshal(record)
 	var writeErr error
@@ -150,7 +161,9 @@ func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadI
 	if err := json.Unmarshal(body, &result); err != nil {
 		return PendingUploadInfo{}, errors.New("invalid journal marker; quarantine retained")
 	}
-	if result.Version != 2 || result.PathDigest != digest || result.ExpectedSize < -1 ||
+	validVersion := result.Version == 2 && result.OwnerSHA256 == "" ||
+		result.Version == 3 && validPendingDigest(result.OwnerSHA256) && result.ExpectedSize >= 0 && !result.CreatedAt.IsZero()
+	if !validVersion || result.PathDigest != digest || result.ExpectedSize < -1 ||
 		(result.SourceSHA256 != "" && !validPendingDigest(result.SourceSHA256)) {
 		return PendingUploadInfo{}, errors.New("invalid journal metadata; quarantine retained")
 	}
@@ -222,7 +235,7 @@ func (j *sandboxUploadJournal) setSourceChecksum(full, digest string) error {
 	if err != nil {
 		return err
 	}
-	if info.Version != 2 {
+	if info.Version != 2 && info.Version != 3 {
 		return errors.New("cannot update legacy journal entry")
 	}
 	info.SourceSHA256 = digest
