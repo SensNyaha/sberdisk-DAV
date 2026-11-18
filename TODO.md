@@ -1,5 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Latest P0-03 checkpoint (2026-11-18): shared post-rotation stock future
+production-mount/final/GC/purge/quota/completed-repeat/cold kernel scenario
+PASS13.67s offline, race/vet/helper build pass. Original metadata, earlier
+finals/source/foreign Trash preserved. Real normal-TLS actual-CLI GET-only
+auth/root/quota preflight PASS23.84s with all original files and ledger
+unchanged. User now authorizes necessary payload increases without repeated
+consent; next apply exact bounded6M local rotation and run the prepared new
+actual-CLI lifecycle. Real full cycle and production remain unaccepted.
+[Evidence and limits](docs/TORRENT_COMPLETION_ROTATED_STOCK.md).
+
 Latest P0-03 checkpoint (2026-11-18): explicit local lifecycle policy rotation
 preserves original cumulative admissions/spend/attempts and historical tx
 authority. Format2 sealed history, strict capability2, exact plan/evidence CAS,

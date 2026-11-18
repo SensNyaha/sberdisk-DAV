@@ -19,7 +19,10 @@ Maintainer workflow:
   cleanup/deletion/purge of our owned disposable test objects without another
   per-target consent question. Prepare exact bounded target/ID/hash plans,
   verify finals/live references/ownership, and never replay unknown POSTs.
-  Keep existing live size/traffic bounds; expansion still needs consent.
+  On 2026-11-18 the user additionally authorized payload as large as needed;
+  do not ask again about test payload increases. Keep each actual run bounded
+  by a concrete reviewed plan, persist cumulative spend/attempts without reset,
+  and respect technical/object safety ceilings until explicitly changed in code.
   Do not repurpose/replay an already consumed action or touch unrelated data.
 - Follow TODO.md priority/dependency order: P0 torrent storage first, then
   P1/P2. Use stock Transmission; do not build a new torrent client.
@@ -27,6 +30,19 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- A new shared stock lifecycle acceptance covers explicit rotation, one future
+  torrent on one production mount, automatic final/GC/permanent purge, exact
+  per-purge and whole-cycle quota deltas, old FD/seal, writer-free completed
+  repeat and cold kernel RO. Offline verified-TLS production mount entry point
+  PASS13.67s/race14.703s, vet/helper build PASS; two old finals/one live source/
+  foreign Trash and original receipts/manifests preserved. Same-byte completed
+  job archival is allowed; initial overstrict path assertion FAIL is retained.
+  Separate real actual-CLI entry point is built but not yet executed. Real
+  normal-TLS GET-only root/quota preflight PASS23.84s, all original files and
+  ledger4,911,612/5,000,000/239 attempts unchanged; runtime exited/OOM=false/
+  JWT discarded. User has now authorized necessary payload increases; apply
+  reviewed local6M rotation then run the new one-use actual-CLI cycle. See
+  docs/TORRENT_COMPLETION_ROTATED_STOCK.md. Existing consumed actors stay spent.
 - Explicit unmounted local lifecycle plan/apply/recover increases cumulative
   owned GC/purge policy caps and separately approved payload ceiling WITHOUT
   resetting admissions/spend/attempts. Format2 histories seal original admission

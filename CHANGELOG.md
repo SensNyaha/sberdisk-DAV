@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-18 — stock lifecycle acceptance after explicit rotation
+
+- Shared single-mount stock/final/GC/purge/quota/completed-repeat/cold scenario
+  passes offline after rotation, preserving original cumulative authority,
+  receipts/manifests, earlier finals, active source and foreign Trash. Race
+  PASS13.67s, vet/helper build pass. Separate live actual-CLI entry point built.
+- Real normal-TLS readonly-volume actual-CLI auth/root/quota preflight passed
+  with original metadata/spend/attempts unchanged. User authorizes necessary
+  payload increases; exact bounded6M plan and one-use live runner prepared.
+  Real uninterrupted cycle and production remain open.
+  [Evidence and limits](docs/TORRENT_COMPLETION_ROTATED_STOCK.md).
+
 ## 2026-11-18 — explicit cumulative lifecycle policy rotation
 
 - New unmounted local plan/apply/recover roles increase reviewed GC/purge caps
