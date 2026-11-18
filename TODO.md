@@ -1,6 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-03 checkpoint (2026-11-18): fresh-name actor failed before mutation
+Latest P0-03 checkpoint (2026-11-18): separate EOF-fixed real stock A/B
+admitted-purge progress/full automatic final/GC/purge/nil-writer cold11/EROFS
+PASS155.08s. Two new64-KiB sources confirmed GC+purge; eight old finals/4Trash/
+2refs preserved. Independent host45 queue/21 SDK/20 state byte-identical;
+old admissions/history preserved, policies6 spent, SDKpending0. Latest ledger
+8,180,061/10M/654 operations without reset. Runtime exited/OOM=false/JWT
+discarded. Only test gate changed after full SDK baseline; focused race55.277s,
+vet/helper pass. Previous failures retained. Next bounded multi-job/size/fault/
+endurance gates; P0-03 and production remain open.
+[Evidence and limits](docs/TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md).
+
+Earlier P0-03 checkpoint (2026-11-18): fresh-name actor failed before mutation
 on observed metadata pre-response EOF; no upload/delete/purge or reservation.
 SDK GET now retries one EOF sharing its bounded timeout retry, never POST or
 returned bodies. Full root588/chunkfuse326/rclone57 named race tests pass;
@@ -150,8 +161,9 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 Не реализован полный автоматический цикл с GC и несколькими крупными
 торрентами. Необходимые детали ниже по ID.
 
-Следующая работа **P0-03**: реальная проверка disjoint stock-client progress
-при admitted scoped purge, затем более широкие fairness/endurance/fault gates.
+Следующая работа **P0-03**: более широкие bounded multi-job/size/fault/endurance
+gates. Малый healthy disjoint stock-client progress при admitted scoped purge
+и полный automatic lifecycle уже прошли на реальном API.
 Dynamic bounded GC/purge policies и явная ротация уже прошли healthy real цикл.
 Новый [scoped GC protocol](docs/TORRENT_COMPLETION_SCOPED_GC.md) реализован
 opt-in Version2: unrelated writes/callbacks после admission и recovery с новым

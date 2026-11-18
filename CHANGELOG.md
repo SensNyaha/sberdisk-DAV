@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-18 — healthy real concurrent stock final/GC/purge/cold lifecycle
+
+- Separate EOF-fixed actor PASS155.08s: B download/fsync/cloud SHA/callback
+  before A's first purge intent, then both automatic finals/GC/purges and
+  nil-writer cold11/EROFS. Exactly two64-KiB sources purged; old data retained.
+- Host45 queue/21 SDK/20 state hashes unchanged, admissions/history preserved,
+  SDKpending0. Ledger8,180,061/10M/654 operations, no reset; policies6 spent.
+  Focused race55.277s/vet/helper pass, only test gate changed after full SDK
+  baseline. Earlier failures retained; broader acceptance remains open.
+  [Evidence and limits](docs/TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md).
+
 ## 2026-11-18 — bounded pre-response EOF retry for SDK GET
 
 - A fresh real actor stopped before mutations on metadata transport EOF.

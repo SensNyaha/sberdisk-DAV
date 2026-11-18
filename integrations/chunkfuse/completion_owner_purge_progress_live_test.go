@@ -17,14 +17,21 @@ func TestOwnerPurgeRealStockDisjointProgressDuringAdmission(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_PURGE_PROGRESS") != "1" {
 		t.Skip("explicit bounded real admitted-purge/client progress")
 	}
-	ownerPurgeProgressLive(t, purgeProgressLiveScope{6_000_000, 5_829_555, 334, 2, 4, 6, "owner-purge-progress", [2]string{}})
+	ownerPurgeProgressLive(t, purgeProgressLiveScope{6_000_000, 5_829_555, 334, 2, 4, 6, "owner-purge-progress", [2]string{}, 0})
 }
 
 func TestOwnerPurgeRealFreshStockDisjointProgress(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_PURGE_PROGRESS_FRESH") != "1" {
 		t.Skip("new exact reviewed scope after retained failure/recovery")
 	}
-	ownerPurgeProgressLive(t, purgeProgressLiveScope{10_000_000, 6_996_616, 483, 4, 6, 8, "owner-purge-progress-fresh", [2]string{"purge-progress-fresh-a.bin", "purge-progress-fresh-b.bin"}})
+	ownerPurgeProgressLive(t, purgeProgressLiveScope{10_000_000, 6_996_616, 483, 4, 6, 8, "owner-purge-progress-fresh", [2]string{"purge-progress-fresh-a.bin", "purge-progress-fresh-b.bin"}, 0})
+}
+
+func TestOwnerPurgeRealEOFFixedStockDisjointProgress(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_PURGE_PROGRESS_EOF_FIXED") != "1" {
+		t.Skip("new one-use scope after pre-mutation EOF; exact refreshed counter")
+	}
+	ownerPurgeProgressLive(t, purgeProgressLiveScope{10_000_000, 6_996_616, 483, 4, 6, 8, "owner-purge-progress-eof-fixed", [2]string{"purge-progress-eof-fixed-a.bin", "purge-progress-eof-fixed-b.bin"}, 494})
 }
 
 type purgeProgressLiveScope struct {
@@ -33,6 +40,7 @@ type purgeProgressLiveScope struct {
 	previousJobs, maximumJobs, oldFinals int
 	work                                 string
 	names                                [2]string
+	runAttempts                          uint64
 }
 
 func ownerPurgeProgressLive(t *testing.T, scope purgeProgressLiveScope) {
@@ -53,6 +61,21 @@ func ownerPurgeProgressLive(t *testing.T, scope purgeProgressLiveScope) {
 	after, e := p.afterBytes()
 	if e != nil {
 		t.Fatal(e)
+	}
+	if scope.runAttempts != 0 {
+		// A separate reviewed run may bind an exact later metadata-only
+		// counter. All original spend, policies, namespace evidence and
+		// admissions stay bound to the applied rotation; no drift/reset.
+		if scope.runAttempts <= p.BudgetBefore.AttemptedOps {
+			t.Fatal("refreshed counter must preserve prior attempts")
+		}
+		budget := p.BudgetBefore
+		budget.MaximumBytes = p.NextTransferMaximum
+		budget.AttemptedOps = scope.runAttempts
+		after["budget"], e = rotationEncoded(budget, false)
+		if e != nil {
+			t.Fatal(e)
+		}
 	}
 	for key, file := range p.targetFiles() {
 		raw, e := rotationReadBytes(file)

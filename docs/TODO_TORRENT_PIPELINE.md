@@ -1,6 +1,17 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-03 checkpoint (2026-11-18): real stock B download/fsync/cloud SHA/
+Latest P0-03 checkpoint (2026-11-18): separate EOF-fixed real stock A/B
+admitted-purge progress/full automatic final/GC/purge/nil-writer cold11/EROFS
+PASS155.08s. Two new64-KiB sources confirmed GC+purge; eight old finals/4Trash/
+2refs preserved. Independent host45 queue/21 SDK/20 state byte-identical;
+old admissions/history preserved, policies6 spent, SDKpending0. Latest ledger
+8,180,061/10M/654 operations without reset. Runtime exited/OOM=false/JWT
+discarded. Only test gate changed after full SDK baseline; focused race55.277s,
+vet/helper pass. Previous failures retained. Next bounded multi-job/size/fault/
+endurance gates; P0-03 and production remain open.
+[Evidence and limits](TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md).
+
+Earlier P0-03 checkpoint (2026-11-18): real stock B download/fsync/cloud SHA/
 origin/callback during A admitted purge with zero attempts PASS. Whole actor
 FAILED133.73s after both new purge POSTs were confirmed; B terminal final/quota
 proof stopped, original cause unknown (missing non-provider diagnostic).

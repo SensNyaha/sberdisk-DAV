@@ -1,5 +1,9 @@
 # Stock progress during admitted scoped purge — 2026-11-18
 
+Latest separate healthy real run PASS155.08s, including both automatic
+lifecycles/cold11 and independent preservation audit. The historical failed
+actor below remains FAIL; see the [new exact scope and limits](TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md).
+
 A new acceptance scenario starts two ordinary stock Transmission clients on
 one mounted namespace. Torrent A reaches automatic final/source GC and durable
 scoped permanent-purge admission. A test-only scheduling barrier then pauses
@@ -156,5 +160,8 @@ sources and393,216 source bytes, and closes the old four-admission prefix in
 history. Only two new4-KiB jobs/two64-KiB sources are allowed. Eight old finals,
 four old Trash and two active source refs are reviewed for preservation.
 The exact private plan and binary/policy hashes are ignored under
-`dist/purge-progress-fresh-*`. Application and the new real result are pending;
-the prior failed actor is not reused or reclassified as a healthy pass.
+`dist/purge-progress-fresh-*`. That plan was applied; its actor failed before
+mutation on metadata EOF, consuming11 metadata operations but no payload.
+The [SDK fix](SDK_GET_EOF_RETRY.md) and subsequent separate
+[healthy actor](TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md) preserve these
+failures without reusing or reclassifying their actors.

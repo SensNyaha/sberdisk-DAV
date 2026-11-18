@@ -10,9 +10,14 @@
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
 [авторизация и выпуск](docs/TODO_RELEASE.md).
 
+Separate real two-client admitted-purge progress/full automatic lifecycle and
+cold11 passed155.08s with old data preserved; broader fault/endurance and full
+production acceptance remain open.
+[Exact healthy concurrent scope](docs/TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md).
+
 SDK GET retries one pre-response EOF within its existing timeout retry budget.
 Full root/chunkfuse/rclone race/vet and a synthetic EOF plus real verified-TLS
-GET-only canary passed; a new healthy concurrent lifecycle remains open.
+GET-only canary passed.
 [Exact retry scope and retained live failure](docs/SDK_GET_EOF_RETRY.md).
 
 New immutable chunk uploads retain private origin receipts before pending
@@ -27,7 +32,8 @@ do not reset spend. Broader fairness, real fault/endurance and full production
 remain open. A later real admitted-purge test proved concurrent stock progress,
 then stopped after a confirmed POST; exact GET-only recovery and fresh cold
 audit preserved all data. Its cause is unknown; safer diagnostics and offline
-regression are added, and a fresh healthy concurrent run remains open.
+regression are added. A subsequent separate healthy concurrent run passed;
+the historical failure remains retained with unknown cause.
 [Real lifecycle evidence](docs/TORRENT_COMPLETION_ROTATED_STOCK.md) ·
 [Concurrent progress/failure/recovery](docs/TORRENT_COMPLETION_PURGE_STOCK_PROGRESS.md) ·
 [Rotation contract and validation](docs/TORRENT_COMPLETION_POLICY_ROTATION.md).

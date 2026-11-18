@@ -53,9 +53,10 @@ The live helper was gated-compiled/vetted separately after the full root run;
 production SDK source was unchanged. Private exact evidence is ignored under
 `dist/sdk-get-eof-*` and `dist/get-eof-*`.
 
-Current retained ledger remains6,996,616/10,000,000,494 attempts. The six-job
+At this checkpoint ledger was6,996,616/10,000,000,494 attempts. The six-job
 policies still have four old reservations and two unused slots. Next use a
 new reviewed actor/snapshot/new names with the patched SDK. Do not rerun the
 consumed preflight actor or reset its accumulated operation count. A healthy
-concurrent lifecycle, broader network/body failure coverage and full production
-acceptance remain open.
+concurrent lifecycle subsequently passed in a separate
+[new one-use scope](TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md). Broader
+network/body failure coverage and full production acceptance remain open.

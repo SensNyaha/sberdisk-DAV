@@ -30,6 +30,16 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+- Separate EOF-fixed real stock A/B admitted-purge progress/full automatic
+  final/GC/purge/nil-writer/cold11/EROFS PASS155.08s, no fault/recovery/replay.
+  Exactly two new64-KiB sources confirmed GC+purge; eight old finals/4Trash/
+  2refs preserved. Independent host45 queue/21 SDK/20 state byte-identical;
+  old admissions/history retained, policies6 now spent, SDKpending=0.
+  Latest ledger8,180,061/10M,654 operations, no reset. Runtime exited/OOM=false,
+  peak37,298,176 bytes/JWT discarded. Only test gate changed after full
+  SDK EOF baseline; focused race55.277s+vet/helper pass. Prior failures/cause
+  unknown retained. docs/TORRENT_COMPLETION_PURGE_PROGRESS_HEALTHY.md.
+  Next broader bounded multi-job/size/fault/endurance, ordinary layout, v1.
 - Fresh-name actor FAILED28.75s before mounting/clients/cloud mutation on
   observed `/files GET transport: unexpected EOF`. Applied policy6 retains
   four reservations/two unused slots. Host47 queue/21 SDK/21 old state hashes
