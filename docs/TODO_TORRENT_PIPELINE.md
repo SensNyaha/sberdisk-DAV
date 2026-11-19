@@ -554,6 +554,16 @@ Transmission, затем отдельная совместимость qBittorre
   отказа. Тест теперь проверяет `ErrBudget`, сохранённые staged records,
   восемь проверенных блоков и точные 1 МиБ/16 операций. Дубликат
   `canary-write` отклоняется. Canary/namespace race PASS 13,218 с и vet.
+  После обновления ожидания полная офлайн-регрессия прошла. Root 640/10,
+  rclone 57/2 и chunkfuse 365/66 passed/skipped. ChunkFUSE race занял
+  907,787 с. Vet и сборка текущего CLI прошли. Первый запуск включил
+  частные `.go` снимки старой версии из `dist`. Снимки сохранены с
+  расширением `.snapshot`, результат первого запуска сохранён.
+  Отдельный [live helper](../integrations/chunkfuse/publication_volume_live_test.go)
+  готов к проверке финала 4 КиБ с лимитом 16→32 КиБ, сохранением маршрута,
+  исходной квитанции и счётчиков. Offline SDK race PASS 8,171 с, vet и
+  сборка helper PASS. Реальный запуск следует после завершения замера
+  квоты независимого прогона 256 МиБ.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

@@ -179,6 +179,173 @@ func TestPublicationRealVolumeOwnedRoutes(t *testing.T) {
 	t.Logf("REAL_PUBLICATION_VOLUME_ROUTES_PASS files=2 same_basename=true source_objects=2 retained=true namespace=false gc=false ledger=%d connections=%d tls_verified=true", observation.Ledger.ReservedBytes, observation.Connections)
 }
 
+func TestPublicationRealVolumeAdmissionRefusal(t *testing.T) {
+	if os.Getenv("SBERDISK_PUBLICATION_ADMISSION_LIVE") != "1" {
+		t.Skip("fresh real publication admission test")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
+		t.Fatal("owned write authority required")
+	}
+	root := os.Getenv("SBERDISK_PUBLICATION_ROOT")
+	if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v143admission_[a-f0-9]{16}$`).MatchString(root) {
+		t.Fatal("fresh exact root required")
+	}
+	const base = "/data/publication-admission"
+	const block = 4096
+	const key = "files/torrent/original.bin"
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal("one-use state; never replay", err)
+	}
+	journal := base + "/journal"
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel, connections, verified := publicationVolumeTrace(t, 128)
+	defer cancel()
+	if err := validateCloudDNS(ctx); err != nil {
+		t.Fatal("public provider DNS", err)
+	}
+	client := publicationVolumeClient(t)
+	if err := client.ProfileReachable(ctx); err != nil {
+		t.Fatal("server authority", err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+		t.Fatal("fresh root; never repeat", err)
+	}
+	adapter, err := chunkfs.NewSberDiskPublicationAdapter(client, writer, root, journal, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budgetDir := base + "/budget"
+	budget, err := chunkfs.NewTransferBudget(adapter, budgetDir, root, 4*block, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	network, err := chunkfs.NewNetworkBudget(2, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := chunkfs.NewNetworkStore(budget, network, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volumeDir := base + "/volume"
+	open := func() *chunkfs.Volume {
+		t.Helper()
+		v, err := chunkfs.Open(chunkfs.Options{Dir: volumeDir, Store: store, BlockBytes: block, MaxStageBytes: block, MaxSizeBytes: block})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { v.Close() })
+		return v
+	}
+	v := open()
+	data := bytes.Repeat([]byte{0x79}, block)
+	sha := reviewSHA(data)
+	if n, err := v.WriteAt(ctx, data, 0); err != nil || n != len(data) {
+		t.Fatal("stage source", n, err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal("source upload outcome retained", err)
+	}
+	if err := v.BindPublication(ctx, key); err != nil {
+		t.Fatal("ordinary route", err)
+	}
+	refs, err := v.InspectReferences()
+	if err != nil || len(refs.References) != 1 {
+		t.Fatal("one source required", err)
+	}
+	manifest := filepath.Join(volumeDir, "manifest.json")
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Finalize(ctx, key, block, sha); !errors.Is(err, chunkfs.ErrBudget) || errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("expected local admission refusal before final POST", err)
+	}
+	if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("refusal changed durable evidence", err)
+	}
+	refused := budget.Stats()
+	if refused.ReservedBytes != 4*block || refused.AttemptedOps != 5 {
+		t.Fatal("refusal changed cumulative accounting", refused)
+	}
+	proof := chunkfs.Publication{VolumeID: v.VolumeID(), Key: key, Size: block, SHA256: sha}
+	if err := budget.PreflightPublication(ctx, proof, false); err != nil {
+		t.Fatal("confirm exact final absent", err)
+	}
+	source := refs.References[0]
+	beforeSource, err := budget.InspectObject(ctx, source.Key)
+	if err != nil || beforeSource.ID <= 0 || beforeSource.Size != block {
+		t.Fatal("source identity", err)
+	}
+	beforeReceipt, err := sdk.ReadSandboxOwnedUpload(root, journal, root+"/"+source.Key, beforeSource.ID)
+	if err != nil || beforeReceipt.SourceSHA256 != sha || beforeReceipt.FileBytes != block {
+		t.Fatal("source upload receipt", err)
+	}
+	if pending, err := sdk.ListSandboxPendingUploads(root, journal); err != nil || len(pending) != 0 {
+		t.Fatal("unexpected SDK intent", err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = open()
+	if _, exists := v.FinalState(); exists || v.PublicationKey() != key || v.VolumeID() != proof.VolumeID {
+		t.Fatal("cold route or intent differs")
+	}
+	ledger, err := os.ReadFile(filepath.Join(budgetDir, "transfer-budget.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := budget.IncreaseLimit(ctx, reviewSHA(ledger), 8*block); err != nil {
+		t.Fatal("local ceiling review", err)
+	}
+	if stats := budget.Stats(); stats.ReservedBytes != refused.ReservedBytes || stats.AttemptedOps != 7 {
+		t.Fatal("ceiling increase changed prior accounting", stats)
+	}
+	if err := v.Finalize(ctx, key, block, sha); err != nil {
+		t.Fatal("first admitted final; preserve evidence", err)
+	}
+	if final, ok := v.FinalState(); !ok || !final.Verified || final.SHA256 != sha {
+		t.Fatal("first admitted final lacks verification")
+	}
+	identity, err := budget.InspectObject(ctx, key)
+	if err != nil || identity.ID <= 0 || identity.Size != block {
+		t.Fatal("final identity", err)
+	}
+	if afterSource, err := budget.InspectObject(ctx, source.Key); err != nil || afterSource != beforeSource {
+		t.Fatal("source identity changed", err)
+	}
+	if afterReceipt, err := sdk.ReadSandboxOwnedUpload(root, journal, root+"/"+source.Key, beforeSource.ID); err != nil || afterReceipt != beforeReceipt {
+		t.Fatal("source upload receipt changed", err)
+	}
+	if receipts, err := filepath.Glob(journal + "/*.upload-owned"); err != nil || len(receipts) != 2 {
+		t.Fatal("expected one source and one final receipt", err)
+	}
+	if pending, err := sdk.ListSandboxPendingUploads(root, journal); err != nil || len(pending) != 0 {
+		t.Fatal("unexpected SDK pending after final", err)
+	}
+	stats := budget.Stats()
+	if stats.ReservedBytes != 8*block || stats.AttemptedOps != 14 || !verified.Load() || connections.Load() > 128 {
+		t.Fatal("metered proof or verified TLS differs", stats)
+	}
+	observation := struct {
+		Refused, Current chunkfs.TransferBudgetStats
+		Final, Source    chunkfs.ObjectIdentity
+		VerifiedTLS      bool
+		Connections      int64
+	}{refused, stats, identity, beforeSource, true, connections.Load()}
+	if err := completionCrashWrite(base+"/result.json", observation); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("REAL_PUBLICATION_ADMISSION_PASS refused_payload=%d final_payload=%d attempts=%d connections=%d", refused.ReservedBytes, stats.ReservedBytes, stats.AttemptedOps, connections.Load())
+}
+
 func TestPublicationRealVolumeGETOnlyReview(t *testing.T) {
 	if os.Getenv("SBERDISK_PUBLICATION_VOLUME_REVIEW") != "1" {
 		t.Skip("separate retained Volume route GET-only review")
