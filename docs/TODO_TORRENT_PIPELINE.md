@@ -533,6 +533,9 @@ Transmission, затем отдельная совместимость qBittorre
   Для ordinary layout подтверждён SIGKILL во время первого visibility GET
   после успешного multipart. Независимое чтение до и после сохранило ID,
   ревизию и SHA, а FUSE сохранил чтение исходных чанков и blocked intent.
+  Два последующих real SIGKILL прошли на ответе создания сессии и во время
+  тела multipart. Источник восстановился в обоих, pending3 сохранился,
+  выходные каталоги пусты, повторов POST не было.
   [Отчёт с точной границей](ORDINARY_PUBLICATION_RECOVERY.md).
   Первая новая post-GC cold RO проверка зависла в kernel/FUSE; сохранены
   SIGQUIT/logger-time.Local frames и exact own-mount cleanup. Поздний helper

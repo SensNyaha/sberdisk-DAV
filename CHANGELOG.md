@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — real early upload interruptions
+
+- Actual SIGKILL at session response and mid-multipart passed in two fresh
+  scopes. The body cut recorded 32768 source bytes and 33215 acknowledged
+  TCP bytes. Both fresh mounts recovered the original bytes, retained their
+  pending intents and made zero new final uploads. A separate GET verified
+  empty output directories. [Exact bounds and evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md).
+
 ## 2026-11-19 — guarded crash after successful ordinary multipart
 
 - The real provider applied an ordinary final before the owned process was

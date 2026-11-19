@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Real ordinary session/mid-body checkpoint (2026-11-19). Both actual SIGKILL
+cuts retained source bytes and durable unresolved state with zero final
+replays. Exact session and partial-body transport evidence, full fresh
+kernel reads and independent empty output listing passed. Recovery of a
+provider-side unresolved operation and the ordinary pre-SDK applied reply
+cut remain open. [Report](docs/ORDINARY_PUBLICATION_RECOVERY.md).
+
 Real ordinary post-multipart crash checkpoint (2026-11-19). At the
 post-success visibility GET, actual SIGKILL and independent read before
 and after restart proved the same 16507-byte final and preserved pending

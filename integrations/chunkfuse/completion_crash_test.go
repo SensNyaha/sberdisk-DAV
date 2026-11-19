@@ -60,6 +60,13 @@ func (cfg completionCrashConfig) file() string {
 	return "payload.bin"
 }
 
+func (cfg completionCrashConfig) fileBytes() int {
+	if cfg.Stage == "body" {
+		return 65536 + 37
+	}
+	return completionCrashBytes
+}
+
 func (cfg completionCrashConfig) validLiveScope() bool {
 	pattern := `^/_go_sberdisk_rwtest_v127_[a-f0-9]{16}$`
 	flag := "SBERDISK_LIVE_COMPLETION_CRASH"
@@ -70,6 +77,10 @@ func (cfg completionCrashConfig) validLiveScope() bool {
 	if cfg.Ordinary && cfg.Stage == "response" {
 		pattern = `^/_go_sberdisk_rwtest_v139ordinaryresponse_[a-f0-9]{16}$`
 		flag = "SBERDISK_LIVE_ORDINARY_COMPLETION_RESPONSE"
+	}
+	if cfg.Ordinary && earlyPublicationCut(cfg.Stage) {
+		pattern = `^/_go_sberdisk_rwtest_v140ordinaryinterrupt_[a-f0-9]{16}$`
+		flag = "SBERDISK_LIVE_ORDINARY_COMPLETION_INTERRUPT"
 	}
 	return os.Getenv(flag) == "1" && os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") == "1" && regexp.MustCompile(pattern).MatchString(cfg.Root)
 }
@@ -267,6 +278,9 @@ func (p *completionCrashProbe) PutPublishedOnce(ctx context.Context, pub chunkfs
 		if p.mode == "crash" && p.cfg.Stage == "response" {
 			ctx = p.holdUploadVisibilityResponse(ctx, pub)
 		}
+		if p.mode == "crash" && earlyPublicationCut(p.cfg.Stage) {
+			ctx, source = p.interruptPublicationRequest(ctx, pub, source)
+		}
 		if err := p.publicationStore().PutPublishedOnce(ctx, pub, source); err != nil {
 			return err
 		}
@@ -312,7 +326,7 @@ func (p *completionCrashProbe) putFinal(size int64, r io.Reader, upload func(io.
 	if err := upload(io.TeeReader(r, h)); err != nil {
 		return err
 	}
-	if size != completionCrashBytes || hex.EncodeToString(h.Sum(nil)) != p.cfg.SHA256 {
+	if size != int64(p.cfg.fileBytes()) || hex.EncodeToString(h.Sum(nil)) != p.cfg.SHA256 {
 		return errors.New("final source differs before crash")
 	}
 	p.storeReturned.Store(true)
@@ -466,19 +480,19 @@ func TestCompletionCrashHelper(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if mode == "crash" && cfg.Stage == "response" && (j.State == "complete" || j.State == "blocked") {
-			t.Fatal("multipart response gate was not held")
+		if mode == "crash" && (cfg.Stage == "response" || earlyPublicationCut(cfg.Stage)) && (j.State == "complete" || j.State == "blocked") {
+			t.Fatal("expected publication fault boundary was not reached")
 		}
 		if mode == "recover" && (j.State == "complete" || j.State == "blocked") {
 			expect := "complete"
-			if cfg.Stage == "intent" || cfg.Stage == "response" {
+			if cfg.Stage == "intent" || cfg.Stage == "response" || earlyPublicationCut(cfg.Stage) {
 				expect = "blocked"
 			}
 			if j.State != expect {
 				t.Fatal("recovery state differs; no replay")
 			}
 			want, err := os.ReadFile(filepath.Join(base, "original.bin"))
-			if err != nil || len(want) != completionCrashBytes {
+			if err != nil || len(want) != cfg.fileBytes() {
 				t.Fatal("independent fixture unavailable")
 			}
 			h := sha256.Sum256(want)
@@ -578,9 +592,10 @@ func completionCrashMatrix(t *testing.T, live, ordinary bool) {
 
 func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string) {
 	responseCut := len(stages) == 1 && stages[0] == "response"
+	requestCut := len(stages) == 1 && earlyPublicationCut(stages[0])
 	template := completionCrashConfig{Version: 1, Root: "/_go_sberdisk_rwtest_v96mockonly", Live: live, Ordinary: ordinary}
-	if responseCut {
-		template.Stage = "response"
+	if responseCut || requestCut {
+		template.Stage = stages[0]
 	}
 	for _, bin := range []string{"fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -606,6 +621,9 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		if responseCut {
 			base = "/data/ordinary-completion-response"
 		}
+		if requestCut {
+			base = "/data/ordinary-completion-interruption"
+		}
 		if !template.validLiveScope() {
 			t.Fatal("fresh disposable root and live write approval required")
 		}
@@ -616,8 +634,10 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 	root := template.Root
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
+	var cloud *v96Cloud
 	if !live {
-		server := httptest.NewTLSServer(newV96Cloud())
+		cloud = newV96Cloud()
+		server := httptest.NewTLSServer(cloud)
 		defer server.Close()
 		ca := filepath.Join(base, "mock-ca.crt")
 		if os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600) != nil {
@@ -688,7 +708,7 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 				t.Fatal("private stage unavailable")
 			}
 		}
-		original := make([]byte, completionCrashBytes)
+		original := make([]byte, cfg.fileBytes())
 		if _, err = rand.Read(original); err != nil {
 			t.Fatal(err)
 		}
@@ -865,7 +885,7 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		}
 		var b completionCrashBoundary
 		pendingCount := 0
-		if stage == "response" {
+		if stage == "response" || earlyPublicationCut(stage) {
 			pendingCount = 1
 		}
 		if completionRead(filepath.Join(cfg.Base, "crash-boundary.json"), &b) != nil || b.Stage != stage || b.PID != cmd.Process.Pid || b.SDKPending != pendingCount || !b.CleanSource {
@@ -938,6 +958,21 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 				t.Fatal("fresh helper incorrectly adopted or replayed the final")
 			}
 		}
+		if earlyPublicationCut(stage) {
+			verifyInterruptedPublication(t, ctx, cfg, client, q, result.State, result.NewFinalCalls)
+			if cloud != nil {
+				cloud.mu.Lock()
+				blocks := (int64(cfg.fileBytes()) + completionCrashBlock - 1) / completionCrashBlock
+				unchanged := int64(cloud.uploads) == blocks && int64(len(cloud.files)) == blocks && len(cloud.sessions) == 1
+				for _, target := range cloud.sessions {
+					unchanged = unchanged && target == cfg.Root+"/files/"+cfg.file()
+				}
+				cloud.mu.Unlock()
+				if !unchanged {
+					t.Fatal("offline peer did not observe exactly one final session and zero completed final bodies")
+				}
+			}
+		}
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
 			t.Fatal("fresh helper mount not removed")
 		}
@@ -949,6 +984,14 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		after = quota()
 	}
 	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
+	if requestCut {
+		result := map[string]any{"stage": stages[0], "actual_sigkill": true, "real_kernel_fuse": true, "ordinary_namespace": true, "pending_marker_preserved": true, "remote_directory_empty_after_restart": true, "new_final_calls": 0, "reserved_payload_bytes": totalReserved, "quota_before": before, "quota_after": after, "memory_peak_bytes": strings.TrimSpace(string(peak))}
+		if err = completionCrashWrite(filepath.Join(base, "result.json"), result); err != nil {
+			t.Fatal(err)
+		}
+		t.Log("COMPLETION_INTERRUPTED_REQUEST_SIGKILL_GET_ONLY_BLOCKED_PASS")
+		return
+	}
 	if responseCut {
 		result := map[string]any{"actual_sigkill": true, "real_kernel_fuse": true, "ordinary_namespace": true, "server_final_verified_before_and_after": true, "pending_marker_preserved": true, "new_final_calls": 0, "reserved_payload_bytes": totalReserved, "observer_reserved_bytes": 2 * (completionCrashBytes + 1), "quota_before": before, "quota_after": after, "memory_peak_bytes": strings.TrimSpace(string(peak))}
 		if err = completionCrashWrite(filepath.Join(base, "result.json"), result); err != nil {

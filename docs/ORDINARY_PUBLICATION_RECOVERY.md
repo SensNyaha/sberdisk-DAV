@@ -63,7 +63,7 @@ marker and unverified publication intent survive. The fixture charges both
 independent bounded downloads in a separate observer ledger before the first
 GET. Matching content without a durable caller receipt leaves the original
 intent unresolved. An interruption during request creation or transmission
-of a partial body needs its own test.
+of a partial body is covered separately below.
 
 The initial variant tried to hold the multipart response itself. The first
 independent visibility GET returned 404, so that run failed before the
@@ -85,6 +85,57 @@ of the five 4096-byte source blocks and the final. The helper processes
 were terminal, the mount was absent, and the runtime exited with OOM=false
 and the temporary credential discarded. Both offline matrices and the new
 response case passed kernel race tests in 35.498s, together with vet.
+
+## Interrupted session and partial multipart
+
+Two additional fixtures target the early request boundaries. The session
+cut observes the first response byte for the JSON session request on the
+SDK's verified TLS upload connection. The owner dies before processing that
+response or starting multipart. This observation does not identify a
+provider-side session or establish that the server accepted it.
+
+The body cut makes 32768 bytes of the 65573-byte file available, then holds
+the remaining source bytes. It measures Linux `TCP_INFO` on the exact
+multipart upload socket. The cut requires at least 24576 newly acknowledged
+TCP bytes after the upload headers were written, with the SDK still waiting
+for the rest of the source. The TCP count includes TLS and protocol overhead
+and records transport progress. It does not establish the provider's
+internal multipart state. Each cut uses an actual SIGKILL of the owned
+FUSE process and waits for that process before detaching its stale mount.
+
+The new nil-writer process opens the original queue, manifest and ledger,
+reads the complete original source bytes through kernel FUSE and checks
+denial of writes. The ordinary final intent remains unverified and the
+pending3 marker still has no completed source digest. The job stays blocked
+and no new final upload is called. An independent GET checks the complete
+`files/` directory for visible output. The verified-TLS offline peer also
+checks one final session and zero committed final bodies for each fixture.
+
+The two new kernel cases, the post-success visibility case and the two
+previous kernel matrices passed race in 47.683s. Vet and the live helper
+build passed. The production transport uses its original configuration.
+
+The real session cut passed in 124.20s. After restart the mounted owner
+read the complete 16507-byte source from its five original chunks. The
+independent listing showed an empty output directory. The original pending
+record survived with zero final uploads during recovery. The transfer ledger
+reserved 114934 of 5000000 bytes across 24 attempts, and used quota increased
+by 20480 bytes, matching the five source chunks. The mount was absent and
+the runtime exited with no OOM and a discarded tmpfs credential.
+
+The real multipart body cut passed in 181.34s. The source delivered exactly
+32768 of 65573 bytes, and the TCP acknowledgment counter increased by 33215
+bytes on the upload connection. The runtime recorded no completed digest.
+After restart the nil-writer mount read the entire original source, the
+independent GET found an empty `files/` directory, and the pending record
+and blocked job survived with zero new uploads. The durable ledger reserved
+409674 of 5000000 bytes across 72 attempts. Used quota increased by 69632
+bytes, matching the seventeen original chunks. The mount was absent and
+the runtime exited with no OOM and a discarded tmpfs credential.
+
+These two scopes retain their original chunks and unresolved intents. They
+establish safe blocking and readable sources for the tested boundaries.
+Automatic recovery of an unresolved server-side operation remains open.
 
 For source cleanup the user authorized only the four source IDs already
 observed in the ordinary stock scope. The runtime verifies the approved

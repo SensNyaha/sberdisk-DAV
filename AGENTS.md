@@ -30,6 +30,16 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Real ordinary early request SIGKILL in two independent v140 scopes. The
+  session response cut passed in 124.20s. The multipart body cut passed in
+  181.34s with source prefix32768/65573 and TCP ACK delta33215. Fresh
+  nil-writer kernel FUSE recovered all source bytes and denied writes. Both
+  unverified intents and pending3 markers stayed blocked, no new POST, and
+  independent GET found empty output directories. Session ledger114934/5M/24,
+  quota used +20480. Body ledger409674/5M/72, quota used +69632. Retain both
+  scopes and do not replay. Mounts absent, runtimes exited/OOM=false/JWT
+  discarded. Offline kernel regression and both new cuts PASS47.683s, vet.
+  See docs/ORDINARY_PUBLICATION_RECOVERY.md for limits of TCP evidence.
 - Real ordinary SIGKILL after successful multipart and before durable owner
   receipt PASS98.14s, fresh v139 scope. Independent GET before/after verified
   same provider ID/revision and all 16507 bytes. Nil-writer FUSE reopened the
@@ -39,8 +49,9 @@ Implemented (updated 2026-11-19; historical notes below are not the current API 
   v138 first-byte trial failed on 404, later read-only rclone matched original
   bytes, with the failure retained. Both runtimes exited, no mount, temporary
   JWTs discarded. Final offline kernel race matrices and new cut PASS35.498s,
-  vet PASS. Real session/mid-body and pre-SDK response loss still need
-  explicit acceptance. See docs/ORDINARY_PUBLICATION_RECOVERY.md.
+  vet PASS. The subsequent real session/mid-body acceptance is above. The
+  pre-SDK applied response cut still needs exact acceptance. See
+  docs/ORDINARY_PUBLICATION_RECOVERY.md.
 - Ordinary file test cap up to 128 MiB and explicit cumulative ledger up to
   2 GB. Defaults remain 100 MB/file and 500 MB/ledger. Real stock/actual CLI/
   kernel FUSE with virtual seed published 117440549 bytes and passed full
