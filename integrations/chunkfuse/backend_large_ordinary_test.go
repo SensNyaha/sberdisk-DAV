@@ -29,25 +29,50 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
-const (
-	largeStockName   = "large-ordinary.bin"
-	largeStockSize   = (112 << 20) + 37
-	largeStockBlock  = 2 << 20
-	largeStockLedger = chunkfs.MaxLiveTransferBudget
-)
+const largeStockName = "large-ordinary.bin"
+
+type largeStockTier struct {
+	scopePattern string
+	size         int64
+	maxFile      int64
+	block        int64
+	stage        int64
+	ledger       int64
+	timeout      time.Duration
+}
+
+var largeStock112MiB = largeStockTier{
+	scopePattern: `^/_go_sberdisk_rwtest_v137large_[a-f0-9]{16}$`,
+	size:         (112 << 20) + 37,
+	maxFile:      128 << 20,
+	block:        2 << 20,
+	stage:        16 << 20,
+	ledger:       2_000_000_000,
+	timeout:      65 * time.Minute,
+}
+
+var largeStock256MiB = largeStockTier{
+	scopePattern: `^/_go_sberdisk_rwtest_v142large_[a-f0-9]{16}$`,
+	size:         (256 << 20) - 37,
+	maxFile:      256 << 20,
+	block:        2 << 20,
+	stage:        32 << 20,
+	ledger:       6_000_000_000,
+	timeout:      105 * time.Minute,
+}
 
 // The webseed and metainfo generator share a deterministic byte source. It
 // supports overlapping ranges without materializing a full seed file.
-type largeStockSeed struct{}
+type largeStockSeed struct{ size int64 }
 
-func (largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
+func (seed largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 {
 		return 0, fs.ErrInvalid
 	}
-	if off >= largeStockSize {
+	if off >= seed.size {
 		return 0, io.EOF
 	}
-	n := min(int64(len(p)), largeStockSize-off)
+	n := min(int64(len(p)), seed.size-off)
 	for i := int64(0); i < n; i++ {
 		pos := uint64(off + i)
 		word := (pos/8 + 1) * 0x9e3779b97f4a7c15
@@ -61,15 +86,15 @@ func (largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
 	return int(n), nil
 }
 
-func largeStockMetainfo(t *testing.T, baseURL string) ([]byte, string) {
+func largeStockMetainfo(t *testing.T, baseURL string, seed largeStockSeed) ([]byte, string) {
 	t.Helper()
 	const piece = 256 << 10
 	var pieces bytes.Buffer
 	full := sha256.New()
-	for at := int64(0); at < largeStockSize; at += piece {
-		next := min(int64(piece), largeStockSize-at)
+	for at := int64(0); at < seed.size; at += piece {
+		next := min(int64(piece), seed.size-at)
 		h := sha1.New()
-		if read, err := io.Copy(io.MultiWriter(h, full), io.NewSectionReader(largeStockSeed{}, at, next)); err != nil || read != next {
+		if read, err := io.Copy(io.MultiWriter(h, full), io.NewSectionReader(seed, at, next)); err != nil || read != next {
 			t.Fatal("virtual seed piece", read, err)
 		}
 		pieces.Write(h.Sum(nil))
@@ -77,27 +102,43 @@ func largeStockMetainfo(t *testing.T, baseURL string) ([]byte, string) {
 	announce := baseURL + "/announce"
 	url := baseURL + "/"
 	var torrent bytes.Buffer
-	fmt.Fprintf(&torrent, "d8:announce%d:%s4:infod6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:", len(announce), announce, largeStockSize, len(largeStockName), largeStockName, piece, pieces.Len())
+	fmt.Fprintf(&torrent, "d8:announce%d:%s4:infod6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:", len(announce), announce, seed.size, len(largeStockName), largeStockName, piece, pieces.Len())
 	torrent.Write(pieces.Bytes())
 	fmt.Fprintf(&torrent, "7:privatei1ee8:url-listl%d:%see", len(url), url)
 	return torrent.Bytes(), hex.EncodeToString(full.Sum(nil))
 }
 
 func TestLargeOrdinaryStockKernelOffline(t *testing.T) {
-	runLargeOrdinaryStock(t, false)
+	runLargeOrdinaryStock(t, largeStock112MiB, false)
+}
+
+func TestLargeOrdinaryStock256MiBKernelOffline(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_256_MIB_STOCK") != "1" {
+		t.Skip("explicit 256 MiB stock kernel test")
+	}
+	runLargeOrdinaryStock(t, largeStock256MiB, false)
 }
 
 func TestLargeOrdinaryStockRealProvider(t *testing.T) {
-	if os.Getenv("SBERDISK_LIVE_LARGE_ORDINARY_STOCK") != "1" {
+	runLargeOrdinaryStockLive(t, largeStock112MiB, "SBERDISK_LIVE_LARGE_ORDINARY_STOCK")
+}
+
+func TestLargeOrdinaryStock256MiBRealProvider(t *testing.T) {
+	runLargeOrdinaryStockLive(t, largeStock256MiB, "SBERDISK_LIVE_256_MIB_STOCK")
+}
+
+func runLargeOrdinaryStockLive(t *testing.T, tier largeStockTier, env string) {
+	t.Helper()
+	if os.Getenv(env) != "1" {
 		t.Skip("explicit fresh large ordinary test")
 	}
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
 		t.Fatal("real scoped writes require authorization")
 	}
-	runLargeOrdinaryStock(t, true)
+	runLargeOrdinaryStock(t, tier, true)
 }
 
-func runLargeOrdinaryStock(t *testing.T, live bool) {
+func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	t.Helper()
 	for _, name := range []string{"transmission-cli", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(name); err != nil {
@@ -113,14 +154,14 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 		}
 		t.Skip("kernel FUSE unavailable")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), tier.timeout)
 	defer cancel()
 	cli := currentCompletionCLI(t, live)
 	base, root := filepath.Join(t.TempDir(), "large-ordinary"), ""
 	if live {
 		base = "/data/large-ordinary"
 		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
-		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v137large_[a-f0-9]{16}$`).MatchString(root) {
+		if !regexp.MustCompile(tier.scopePattern).MatchString(root) {
 			t.Fatal("fresh disposable scope required")
 		}
 	}
@@ -134,11 +175,10 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 			t.Fatal(err)
 		}
 	}
-	const maxFile = chunkfs.MaxLivePublicationBytes
 	const token = "/run/sberdisk/token.json"
 	common := []string{
 		"-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mnt,
-		"-block-bytes=2097152", "-stage-max-bytes=16777216", "-total-stage-max-bytes=16777216",
+		fmt.Sprintf("-block-bytes=%d", tier.block), fmt.Sprintf("-stage-max-bytes=%d", tier.stage), fmt.Sprintf("-total-stage-max-bytes=%d", tier.stage),
 		"-network-max-requests=4", "-network-rate-mibps=8",
 	}
 	var adapter *chunkfs.SberDiskAdapter
@@ -154,12 +194,12 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 		if err = client.ProfileReachable(ctx); err != nil {
 			t.Fatal("verified TLS profile", err)
 		}
-		adapter, err = chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, largeStockBlock, maxFile)
+		adapter, err = chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, tier.block, tier.maxFile)
 		if err != nil {
 			t.Fatal(err)
 		}
 		beforeQuota, err = adapter.ReadQuota(ctx)
-		if err != nil || beforeQuota.AvailableBytes < 512<<20 {
+		if err != nil || beforeQuota.AvailableBytes < max(512<<20, 4*tier.size) {
 			t.Fatal("read-only quota preflight")
 		}
 		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
@@ -170,7 +210,7 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 			t.Fatal("one-use root setup failed; retain state", err)
 		}
 		common = append(common, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+root, "-token-file="+token,
-			"-max-live-file-bytes="+strconv.FormatInt(maxFile, 10), "-max-live-transfer-bytes="+strconv.FormatInt(largeStockLedger, 10))
+			"-max-live-file-bytes="+strconv.FormatInt(tier.maxFile, 10), "-max-live-transfer-bytes="+strconv.FormatInt(tier.ledger, 10))
 	} else {
 		common = append(common, "-backend=offline", "-offline-cloud="+base+"/cloud")
 	}
@@ -226,18 +266,19 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 			}
 		}
 	}
+	seed := largeStockSeed{size: tier.size}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/announce":
 			fmt.Fprint(w, "d8:intervali2e5:peers0:e")
 		case "/" + largeStockName:
-			http.ServeContent(w, r, largeStockName, time.Time{}, io.NewSectionReader(largeStockSeed{}, 0, largeStockSize))
+			http.ServeContent(w, r, largeStockName, time.Time{}, io.NewSectionReader(seed, 0, seed.size))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer server.Close()
-	raw, wantSHA := largeStockMetainfo(t, server.URL)
+	raw, wantSHA := largeStockMetainfo(t, server.URL, seed)
 	torrent := work + "/source.torrent"
 	ordinaryExclusiveBytes(t, torrent, raw)
 	ownerDone, stop := startOwner("owner", false)
@@ -248,7 +289,7 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 	}
 	stock, entered, release, meta := startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, 0, 32)
 	defer stock.stop(t)
-	if len(meta.Files) != 1 || meta.Files[0].File != largeStockName || meta.Files[0].Size != largeStockSize {
+	if len(meta.Files) != 1 || meta.Files[0].File != largeStockName || meta.Files[0].Size != seed.size {
 		t.Fatal("original torrent metainfo differs")
 	}
 	var peakLocal int64
@@ -277,8 +318,8 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 			t.Fatal("sample allocated state bytes", err)
 		}
 		peakLocal = max(peakLocal, allocated)
-		if peakLocal > 32<<20 {
-			t.Fatal("allocated namespace state exceeded 32 MiB")
+		if peakLocal > 2*tier.stage {
+			t.Fatalf("namespace state allocated %d bytes, exceeds %d", peakLocal, 2*tier.stage)
 		}
 	}
 	wait := func(reason string) {
@@ -309,7 +350,7 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 			t.Fatal("automatic final blocked; keep all evidence", err)
 		}
 		if job.State == "complete" {
-			if len(job.Entries) != 1 || job.Entries[0].Size != largeStockSize || job.Entries[0].SHA256 != wantSHA {
+			if len(job.Entries) != 1 || job.Entries[0].Size != seed.size || job.Entries[0].SHA256 != wantSHA {
 				t.Fatal("sealed completion differs from original seed")
 			}
 			break
@@ -334,8 +375,8 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 		t.Fatal("independent GET-only final/source review failed", err)
 	}
 	var plan completionGCPlan
-	if err = completionRead(planPath, &plan); err != nil || len(plan.Files) != 1 || plan.FinalBytes != largeStockSize || plan.Files[0].Final.SHA256 != wantSHA || plan.Files[0].Final.Key != "files/"+largeStockName || plan.PublicationProtocol != 1 ||
-		plan.SourceObjects < (largeStockSize+largeStockBlock-1)/largeStockBlock || plan.SourceBytes != int64(plan.SourceObjects)*largeStockBlock || !validPublicationPlan(plan) || plan.MutationAuthorized {
+	if err = completionRead(planPath, &plan); err != nil || len(plan.Files) != 1 || plan.FinalBytes != seed.size || plan.Files[0].Final.SHA256 != wantSHA || plan.Files[0].Final.Key != "files/"+largeStockName || plan.PublicationProtocol != 1 ||
+		int64(plan.SourceObjects) < (seed.size+tier.block-1)/tier.block || plan.SourceBytes != int64(plan.SourceObjects)*tier.block || !validPublicationPlan(plan) || plan.MutationAuthorized {
 		t.Fatal("independent GET proof differs", err)
 	}
 	if live {
@@ -352,9 +393,9 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, at := range []int64{0, largeStockSize/2 - 4096, largeStockSize - 32768} {
+	for _, at := range []int64{0, seed.size/2 - 4096, seed.size - 32768} {
 		var got, want [32768]byte
-		_, seedErr := largeStockSeed{}.ReadAt(want[:], at)
+		_, seedErr := seed.ReadAt(want[:], at)
 		if n, e := fd.ReadAt(got[:], at); e != nil || seedErr != nil || n != len(want) || got != want {
 			fd.Close()
 			t.Fatal("cold kernel range differs", at, e)
@@ -372,7 +413,7 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 	sampleDisk()
 	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
 	result := map[string]any{
-		"real_provider": live, "stock": true, "size": largeStockSize, "source_objects": plan.SourceObjects,
+		"real_provider": live, "stock": true, "size": seed.size, "source_objects": plan.SourceObjects,
 		"source_bytes": plan.SourceBytes, "automatic_final": true, "independent_full_final_sha": true,
 		"cold_ro_ranges": 3, "seed_disk_bytes": 0, "sampled_state_peak_allocated": peakLocal,
 		"memory_peak_bytes": strings.TrimSpace(string(peak)), "metadata_sha256": wantSHA,
@@ -392,5 +433,5 @@ func runLargeOrdinaryStock(t *testing.T, live bool) {
 	if err = completionCrashWrite(base+"/result.json", result); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d peak_sampled_state=%d real=%t", largeStockSize, plan.SourceObjects, peakLocal, live)
+	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d peak_sampled_state=%d real=%t", seed.size, plan.SourceObjects, peakLocal, live)
 }

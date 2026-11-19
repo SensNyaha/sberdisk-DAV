@@ -1,19 +1,22 @@
-# First ordinary large-file tier
+# Ordinary large-file tiers
 
-New ordinary namespaces allow an explicit `-max-live-file-bytes` up to
-134217728 bytes (128 MiB). The CLI default and legacy layout ceiling
-remain 100000000 bytes. The ordinary adapter and transfer ledger validate
-the same bound. A larger cap requires the ordinary adapter and the original
-ownership journal. The explicit cumulative payload ceiling is 2 GB. The
-default remains 500 MB and the attempt-count guard still applies. All
-reservations survive restart with the same budget file and scope.
+Ordinary namespaces allow an explicit `-max-live-file-bytes` up to
+268435456 bytes (256 MiB). The CLI default and legacy layout ceiling are
+100000000 bytes. The ordinary adapter and transfer ledger validate the same
+bound. A larger cap requires the ordinary adapter and the original ownership
+journal. The explicit cumulative payload ceiling is 6 GB. The default is
+500 MB and the attempt-count guard remains 50000. Reservations survive
+restart with the same budget file and scope.
 
 GC and purge plans accept the larger final size only with ordinary route
 provenance. Review and execution still require the original final owner
 receipt, object identity and SHA-256. Increasing the final limit does not
 grant cleanup authority or change the required source proofs.
 
-The first test uses one 117440549-byte file, 2 MiB immutable blocks, a
+## First tier
+
+The first test used an explicit 128 MiB file ceiling and a 2 GB transfer
+ceiling. Its fixture has one 117440549-byte file, 2 MiB immutable blocks, a
 16 MiB dirty stage and a 32 MiB Transmission write cache. Stock Transmission
 gets ranges from a deterministic
 HTTP webseed. The test creates metainfo and the expected SHA-256 by reading
@@ -58,7 +61,39 @@ bytes of 2000000000 after 671 attempts. SDK pending operations were zero at
 acceptance. The same helper, owner and client exited, mount absence was
 confirmed, OOM was false and the temporary credential was discarded.
 
-The larger CLI cap is an experimental admission policy. It does not declare
-a provider maximum. The 256/512 MiB, GiB and multi-file tiers need their own
-measurements and a transfer ceiling suitable for their multiple verification
-passes. This test does not exercise HTTP interruption or device reboot.
+## Second tier
+
+The 256 MiB acceptance case uses one 268435419-byte file, 2 MiB immutable
+blocks, a 32 MiB dirty stage, a 32 MiB Transmission write cache and a virtual
+webseed. The last block is partial. The source uses the existing ordered
+parallel read-ahead with bounded multipart prefetch. The case verifies the
+whole ordinary final and every retained source with a separate GET-only
+plan, then checks three cold kernel ranges and EROFS. The same cumulative
+6 GB ledger covers every production CLI phase of the real test. The real
+case requires a fresh dedicated scope and retains the cloud objects.
+
+The first offline run at this size used 4 MiB blocks. It passed the full
+final, source and cold FUSE checks in 912.29s. The owner alone admitted
+5058396124 application bytes before the independent review, and the fixture
+retained 299 source objects. Peak sampled namespace state was 34050048
+bytes. That configuration exceeded the planned 4 GB ledger estimate and
+was used only offline. The 112 MiB control passed in 194.95s.
+
+With 2 MiB blocks the stock kernel test passed in 689.37s. The owner admitted
+3739287516 application bytes, and the independent plan verified 417 source
+objects and the exact final SHA. The cold range and EROFS checks passed.
+Peak sampled namespace state was 34131968 bytes. Owner traffic plus the full
+source and final GET review and up to three cold block reads comes to about
+4.9 GB. That measurement sets the 6 GB live limit. The 256 MiB loopback
+SDK test also verified one streamed multipart body, its Content-Length and
+full SHA-256 in 2.01s.
+
+The final 6 GB build passed `go test -race -count=1 ./pkg/chunkfs
+./pkg/sberdisk`, package vet, and the focused chunkfuse configuration and
+lifecycle-rotation race suite in 116.412s. The ledger regression expands a
+fully spent 2 GB ceiling to 6 GB and checks the exact counters after reopen.
+Chunkfuse vet, production CLI build and live helper build passed.
+
+The caps are experimental admission policies. Provider capacity, 512 MiB,
+GiB and large multi-file cases need independent measurement. Interrupted
+large transfers and endurance also remain separate acceptance gates.

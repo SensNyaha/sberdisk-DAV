@@ -460,13 +460,17 @@ Transmission, затем отдельная совместимость qBittorre
   [ledger](../pkg/chunkfs/transfer_budget.go),
   [parallel final](../pkg/chunkfs/parallel_source.go),
   [spool](../pkg/chunkfs/final_spool.go), [SDK upload](../pkg/sberdisk/sandbox_writer.go).
-- Для ordinary layout CLI поддерживает явный потолок 128 МиБ на файл и
-  общий ledger до 2 ГБ. Default остаётся 100 МБ на файл и 500 МБ на ledger.
+- Для ordinary layout CLI поддерживает явный потолок 256 МиБ на файл и
+  общий ledger до 6 ГБ. Default остаётся 100 МБ на файл и 500 МБ на ledger.
   Файл 117440549 байт прошёл stock/kernel цикл офлайн и на реальном API.
   Полный независимый SHA, 92 исходных ID и cold RO ranges подтверждены.
   Реальный прогон занял 1193,26 с, пик RAM 154816512 байт,
   sampled state 16883712 байт, ledger 1358954607/2 ГБ/671.
-  [Первый размерный порог](ORDINARY_LARGE_FILE_TIER.md).
+  Следующий файл 268435419 байт прошёл офлайн за 689,37 с с блоками 2 МиБ.
+  Проверены полный SHA, 417 исходных объектов и cold RO. Peak sampled
+  state 34131968 байт, application payload записи и публикации 3739287516
+  байт. Отдельная проверка на реальном API для этого размера остаётся открытой.
+  [Размерные пороги](ORDINARY_LARGE_FILE_TIER.md).
   `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
   [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);
   `PRODUCTION_ACCEPTED` — нет.

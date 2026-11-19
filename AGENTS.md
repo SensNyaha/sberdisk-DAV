@@ -30,6 +30,14 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Ordinary explicit cap 256 MiB and cumulative ledger up to 6 GB. The
+  268435419-byte stock/currentCLI/kernel case passed offline with 2 MiB
+  blocks in 689.37s, full independent SHA/417 source objects/cold RO/EROFS,
+  owner application bytes 3739287516 and peak sampled state 34131968. The
+  alternate 4 MiB block case also passed but spent 5058396124 bytes before
+  review. It served only as an offline comparison. Loopback SDK streamed
+  exact 256 MiB and full SHA in 2.01s. New scoped real acceptance follows.
+  See docs/ORDINARY_LARGE_FILE_TIER.md.
 - Unverified ordinary final recovery settles residual pending3 only after
   exact original receipt2/attempt/owner/ID/size/SHA and fresh full GET plus
   close identity proof. Real v141 test reconstructed the pending marker from

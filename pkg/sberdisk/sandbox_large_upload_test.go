@@ -25,13 +25,13 @@ func (fixedByteSource) Read(buf []byte) (int, error) {
 	return len(buf), nil
 }
 
-func TestSandboxLarge128MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
+func TestSandboxLarge256MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
 	if testing.Short() {
-		t.Skip("128 MiB local-only streaming acceptance")
+		t.Skip("256 MiB local-only streaming acceptance")
 	}
 	const (
 		root       = "/_go_sberdisk_rwtest_streamlarge20261101"
-		size int64 = 128 << 20
+		size int64 = 256 << 20
 	)
 	var completed atomic.Bool
 	var bodyLength atomic.Int64
@@ -56,7 +56,7 @@ func TestSandboxLarge128MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
 			if e := json.NewDecoder(r.Body).Decode(&req); e != nil || len(req.Files) != 1 ||
 				req.Files[0].Size != size || req.Files[0].AutoRename ||
 				req.Files[0].FilePath != root+"/large.bin" {
-				t.Error("invalid 128 MiB create-only upload session")
+				t.Error("invalid 256 MiB create-only upload session")
 				w.WriteHeader(400)
 				return
 			}

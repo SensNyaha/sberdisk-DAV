@@ -22,14 +22,16 @@ func budgetReviewSHA(t *testing.T, b *TransferBudget) string {
 }
 
 func TestTransferBudgetExplicitIncreasePreservesSpendAndSerializes(t *testing.T) {
+	const previousMaximum int64 = 2_000_000_000
+	const nextMaximum = MaxLiveTransferBudget
 	ctx := context.Background()
 	dir := t.TempDir()
-	b, err := NewTransferBudget(OfflineStore{Root: filepath.Join(dir, "remote")}, filepath.Join(dir, "state"), "/_go_sberdisk_rwtest_increase", 8192, 4096, 4096)
+	b, err := NewTransferBudget(OfflineStore{Root: filepath.Join(dir, "remote")}, filepath.Join(dir, "state"), "/_go_sberdisk_rwtest_increase", previousMaximum, 4096, 4096)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	if err = b.reserve(ctx, 8192); err != nil {
+	if err = b.reserve(ctx, previousMaximum); err != nil {
 		t.Fatal(err)
 	}
 	sha := budgetReviewSHA(t, b)
@@ -37,7 +39,7 @@ func TestTransferBudgetExplicitIncreasePreservesSpendAndSerializes(t *testing.T)
 	results := make(chan error, 2)
 	for range 2 {
 		wg.Add(1)
-		go func() { defer wg.Done(); results <- b.IncreaseLimit(ctx, sha, 16384) }()
+		go func() { defer wg.Done(); results <- b.IncreaseLimit(ctx, sha, nextMaximum) }()
 	}
 	wg.Wait()
 	close(results)
@@ -50,25 +52,25 @@ func TestTransferBudgetExplicitIncreasePreservesSpendAndSerializes(t *testing.T)
 		}
 	}
 	s := b.Stats()
-	if success != 1 || s.MaximumBytes != 16384 || s.ReservedBytes != 8192 || s.AttemptedOps != 1 {
+	if success != 1 || s.MaximumBytes != nextMaximum || s.ReservedBytes != previousMaximum || s.AttemptedOps != 1 {
 		t.Fatal("increase reset spend or ran twice", s)
 	}
-	if err = b.reserve(ctx, 8192); err != nil {
+	if err = b.reserve(ctx, nextMaximum-previousMaximum); err != nil {
 		t.Fatal(err)
 	}
 	if err = b.reserve(ctx, 1); !errors.Is(err, ErrBudget) {
 		t.Fatal("new ceiling bypassed", err)
 	}
 	b.Close()
-	if _, err = NewTransferBudget(b.underlying, b.dir, s.Scope, 32768, 4096, 4096); !errors.Is(err, ErrInvalid) {
+	if _, err = NewTransferBudget(b.underlying, b.dir, s.Scope, nextMaximum-4096, 4096, 4096); !errors.Is(err, ErrInvalid) {
 		t.Fatal("constructor silently changed ceiling", err)
 	}
-	b2, err := NewTransferBudget(b.underlying, b.dir, s.Scope, 16384, 4096, 4096)
+	b2, err := NewTransferBudget(b.underlying, b.dir, s.Scope, nextMaximum, 4096, 4096)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer b2.Close()
-	if s = b2.Stats(); s.ReservedBytes != 16384 || s.AttemptedOps != 2 {
+	if s = b2.Stats(); s.ReservedBytes != nextMaximum || s.AttemptedOps != 2 {
 		t.Fatal("restart refunded spend", s)
 	}
 }

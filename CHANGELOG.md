@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-19 — opt-in 256 MiB ordinary files
+
+- Ordinary namespaces accept an explicit 256 MiB file limit and a 6 GB
+  cumulative payload ledger. Default admission is 100 MB per file and
+  500 MB total. The legacy file cap is 100 MB. A 268435419-byte offline
+  test with stock Transmission, the production CLI and kernel FUSE passed
+  with both 4 MiB and 2 MiB blocks. The 2 MiB configuration lowered owner
+  application traffic from 5.06 GB to 3.74 GB and passed full independent
+  final and source verification plus cold reads. The SDK loopback streamed
+  one 256 MiB multipart body with exact length and digest.
+  [Sizing and evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
+
 ## 2026-11-19 — resume ordinary publication with a confirmed journal receipt
 
 - GET-only recovery clears the local residual pending marker when the exact
