@@ -46,6 +46,9 @@ Implemented (updated 2026-11-19; historical notes below are not the current API 
   one verified control and pending name absent in parent listing. Ledger
   39845888/12GB/19 to44040192/12GB/21, all other bytes exact. Both runtimes
   exited/no OOM/mount absent/JWT discarded. Prior session remains unresolved.
+  Current CLI nil-writer startup then refused exact pending404, PASS39.67s,
+  ledger46137344/12GB/22 with all other evidence byte-identical. No mount,
+  stopped runtime/OOMfalse/JWT discarded; no upload replay.
 - Explicit 512MiB ordinary/12GB cumulative test tier. SDK loopback
   512MiB PASS3.80s and stock/kernel independent536870875-byte final/649
   sources/cold RO offline PASS1194.71s, sampled namespace68227072 bytes,

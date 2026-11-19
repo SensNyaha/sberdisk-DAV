@@ -439,3 +439,13 @@ reservations were recorded, bringing the ledger to 44040192 bytes and
 byte-identical through the audit. It completed in 35.86s and retained
 the reservation and pending block. The original live actor remains a
 failed run. No POST was sent by the audit.
+
+The current CLI then attempted one independent nil-writer FUSE startup on
+the same scope. The exact pending key returned HTTP 404, and the owner
+exited before exposing the mount. The manifest, pending SDK reservation,
+staging, queue and Transmission files remained byte-identical. The recovery
+GET charged 2097152 bytes, bringing the cumulative ledger to 46137344 of
+12 GB across 22 operations. The refusal check passed in 39.67s with peak
+memory of 18923520 bytes. The mount was absent, the runtime exited without
+OOM, and the temporary credential was discarded. The original session's
+outcome remains unknown.
