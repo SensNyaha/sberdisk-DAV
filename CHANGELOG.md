@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — 512 MiB stock kernel checkpoint
+
+- The explicit offline Transmission and kernel FUSE race case verified
+  the full 536870875-byte final, 649 source objects, cold range reads and
+  EROFS. Sampled namespace state peaked at 68227072 bytes. Observed owner
+  traffic and the independent review estimate total about 8.53 GB.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#512-mib-stock-kernel-checkpoint).
+
 ## 2026-11-19 — safe FUSE file I/O diagnostics
 
 - A FUSE file error mapped to EIO logs its operation and a fixed cause

@@ -346,3 +346,20 @@ The source generator and the peer use bounded buffers. Both the existing
 for the larger case. SDK vet passed. This checks the SDK stream against a
 local HTTP peer. The production CLI, stock kernel path and provider limits
 have their own acceptance gates for this tier.
+
+## 512 MiB stock kernel checkpoint
+
+The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB
+blocks, a 64 MiB dirty stage and the original 32 MiB Transmission cache.
+Stock Transmission and the production CLI passed the kernel race scenario
+in 1194.71s. The independent plan read the full final and verified 649
+source objects. Three cold ranges and EROFS passed. The highest sampled
+namespace allocation was 68227072 bytes. ChunkFUSE vet passed.
+
+The owner reported 6622871516 application bytes. Adding the full independent
+source and final review and three 2 MiB cold allowances yields an estimated
+8527085495 bytes. This estimate informs the next live ledger ceiling. The
+container had a 2 GiB memory limit and reported `memory.peak` of 2147487744
+bytes. That counter includes filesystem cache for the offline store and
+build processes. This run measures the offline stock path. The current
+live file ceiling is 256 MiB with an explicit ledger up to 6 GB.

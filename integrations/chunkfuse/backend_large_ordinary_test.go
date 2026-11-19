@@ -119,6 +119,18 @@ func TestLargeOrdinaryStock256MiBKernelOffline(t *testing.T) {
 	runLargeOrdinaryStock(t, largeStock256MiB, false)
 }
 
+func TestLargeOrdinaryStock512MiBKernelOffline(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_512_MIB_STOCK") != "1" {
+		t.Skip("explicit 512 MiB stock kernel test")
+	}
+	runLargeOrdinaryStock(t, largeStockTier{
+		size:    (512 << 20) - 37,
+		block:   2 << 20,
+		stage:   64 << 20,
+		timeout: 45 * time.Minute,
+	}, false)
+}
+
 func TestLargeOrdinaryStockRealProvider(t *testing.T) {
 	runLargeOrdinaryStockLive(t, largeStock112MiB, "SBERDISK_LIVE_LARGE_ORDINARY_STOCK")
 }

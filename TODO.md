@@ -19,6 +19,11 @@ and 202 source receipts have been checked. The full healthy live run, larger
 tiers and endurance remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
 
+The offline 512 MiB stock/kernel case verified the full 536870875-byte
+final, 649 sources and cold ranges in 1194.71s. Its estimated application
+payload including review was 8527085495 bytes. Live acceptance of the new
+tier is open. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#512-mib-stock-kernel-checkpoint).
+
 P0-02 ordinary confirmed-receipt checkpoint (2026-11-19). A fresh real
 SIGKILL run passed in 130.72s with the original receipt and reconstructed
 residual `pending3`. GET-only recovery completed the job, verified the same
