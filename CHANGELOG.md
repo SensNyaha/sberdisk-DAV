@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — first-byte multipart response crash checkpoint
+
+- An independent test holds the final multipart response at its first byte
+  and checks the applied object before sending SIGKILL. Nil-writer recovery
+  retains the exact pending record, keeps the job blocked, verifies the
+  original bytes and makes zero new final calls. The kernel test and adjacent
+  crash regressions passed offline. [Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#first-byte-of-the-multipart-response).
+
 ## 2026-11-19 — read-ahead for torrent piece verification
 
 - Completion uses ordered read-ahead for clean files above 32 MiB with

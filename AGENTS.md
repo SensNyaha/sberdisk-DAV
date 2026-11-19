@@ -30,6 +30,13 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Exact multipart first-byte test checkpoint offline PASS3.19s. Holds
+  the verified TLS callback until independent provider ID/revision/full
+  SHA proof, actual SIGKILL, then nil-writer FUSE original bytes/EROFS and
+  exact pending3/blocked/no new final calls. Adjacent crash race54.582s,
+  vet/helper build PASS. Fresh live observer has 24 metadata visibility
+  probes and separate33016-byte payload reservation. Prior real FAIL404
+  retained. See docs/ORDINARY_PUBLICATION_RECOVERY.md.
 - Large clean torrent piece verification now uses ordered block read-ahead
   above32MiB with blocks<=2MiB. Reserve24MiB shared RAM, same GET gate, source
   pin until workers finish, preserve read/close errors. ChunkFS race34.258s,

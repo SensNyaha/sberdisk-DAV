@@ -193,6 +193,32 @@ Settlement applies to unverified ordinary final intents with both original
 records. Unresolved provider operations and the earlier pre-SDK applied
 response cut remain separate acceptance cases.
 
+## First byte of the multipart response
+
+The separate fixture holds the production SDK's first-byte callback for
+the one final multipart request on verified TLS. The queue has durable
+file seals, the Volume has an unverified intent, and the SDK pending3
+record contains the complete source SHA-256. The callback stays held while
+an independent reader checks the provider ID, revision fields and full
+file digest. Only that proof allows the fixture to record the crash boundary
+and send SIGKILL to the original mounted owner. A failed observation still
+stops the owned helper and detaches its mount after termination.
+
+The nil-writer restart proves the original source bytes through kernel
+FUSE, EROFS, the blocked job, and the exact retained pending record. The
+independent GET repeats the final identity and byte proof and the helper
+checks zero new final calls. The verified-TLS offline case passed in 3.19s.
+Both legacy and ordinary matrices, the earlier request cuts, the post-upload
+visibility cut and the confirmed-marker cut passed in the same 54.582s
+race run. Vet and live test helper build passed.
+
+For the fresh live case the observer's separate 33016-byte reservation
+covers two full downloads. Its metadata budget permits 24 exact-path
+visibility probes, with two seconds between 404 responses, and three
+identity rechecks. The original real first-byte attempt remains failed on
+HTTP 404. A later read on that scope matched the file. Live first-byte
+acceptance requires the independent proof while the callback is held.
+
 ## Exact ordinary source cleanup
 
 For source cleanup the user authorized only the four source IDs already

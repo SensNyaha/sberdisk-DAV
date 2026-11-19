@@ -23,13 +23,20 @@ import (
 )
 
 type heldPublicationResponse struct {
-	Boundary completionCrashBoundary
-	Pending  sdk.PendingUploadInfo
+	Boundary           completionCrashBoundary
+	Pending            sdk.PendingUploadInfo
+	MultipartFirstByte bool
 }
 
 type observedPublication struct {
 	ID                   int64
 	CreatedAt, ChangedAt string
+}
+
+const multipartResponseStage = "multipart-response"
+
+func heldResponseStage(stage string) bool {
+	return stage == "response" || stage == multipartResponseStage
 }
 
 func TestOrdinaryCompletionAppliedResponseSIGKILLKernel(t *testing.T) {
@@ -43,6 +50,17 @@ func TestOrdinaryCompletionAppliedResponseSIGKILLReal(t *testing.T) {
 	completionCrashStagesRun(t, true, true, []string{"response"})
 }
 
+func TestOrdinaryCompletionMultipartResponseSIGKILLKernel(t *testing.T) {
+	completionCrashStagesRun(t, false, true, []string{multipartResponseStage})
+}
+
+func TestOrdinaryCompletionMultipartResponseSIGKILLReal(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_ORDINARY_MULTIPART_RESPONSE") != "1" {
+		t.Skip("explicit fresh ordinary multipart response crash opt-in")
+	}
+	completionCrashStagesRun(t, true, true, []string{multipartResponseStage})
+}
+
 func TestOrdinaryCompletionConfirmedMarkerRecoveryKernel(t *testing.T) {
 	completionCrashStagesRun(t, false, true, []string{"settle"})
 }
@@ -54,10 +72,10 @@ func TestOrdinaryCompletionConfirmedMarkerRecoveryReal(t *testing.T) {
 	completionCrashStagesRun(t, true, true, []string{"settle"})
 }
 
-// Installed only on the single test final upload's context. Let the SDK
-// receive the multipart response and parse its success receipt. Hold the
-// response to its first visibility GET, before it can persist ownership.
-func (p *completionCrashProbe) holdUploadVisibilityResponse(ctx context.Context, pub chunkfs.Publication) context.Context {
+// Observe the first response byte for the selected request, with this trace
+// installed only on the final upload's context. The parent independently
+// proves the applied object before it sends SIGKILL.
+func (p *completionCrashProbe) holdPublicationResponse(ctx context.Context, pub chunkfs.Publication) context.Context {
 	var verifiedTLS, multipart, sawMultipartResponse atomic.Bool
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GotConn: func(info httptrace.GotConnInfo) {
@@ -71,11 +89,15 @@ func (p *completionCrashProbe) holdUploadVisibilityResponse(ctx context.Context,
 			}
 		},
 		GotFirstResponseByte: func() {
-			if multipart.Swap(false) {
+			atMultipart := multipart.Swap(false)
+			if atMultipart {
 				sawMultipartResponse.Store(verifiedTLS.Load())
-				return
 			}
-			if !sawMultipartResponse.Swap(false) || !verifiedTLS.Load() {
+			match := atMultipart
+			if p.cfg.Stage != multipartResponseStage {
+				match = !atMultipart && sawMultipartResponse.Swap(false)
+			}
+			if !match || !verifiedTLS.Load() {
 				return
 			}
 			b, err := p.boundary()
@@ -87,8 +109,8 @@ func (p *completionCrashProbe) holdUploadVisibilityResponse(ctx context.Context,
 			if err != nil || ownerErr != nil || len(pending) != 1 || pending[0].Version != 3 || pending[0].OwnerSHA256 != owner || pending[0].ExpectedSize != pub.Size || pending[0].SourceSHA256 != pub.SHA256 {
 				return
 			}
-			marker := heldPublicationResponse{Boundary: b, Pending: pending[0]}
-			if completionCrashWrite(filepath.Join(p.cfg.Base, "response-held.json"), marker) == nil && p.cfg.Stage == "response" {
+			marker := heldPublicationResponse{Boundary: b, Pending: pending[0], MultipartFirstByte: atMultipart}
+			if completionCrashWrite(filepath.Join(p.cfg.Base, "response-held.json"), marker) == nil && heldResponseStage(p.cfg.Stage) {
 				<-ctx.Done()
 			}
 		},
@@ -115,6 +137,30 @@ func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCra
 	t.Helper()
 	deadline, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
+	terminal, passed := false, false
+	defer func() {
+		if passed {
+			return
+		}
+		if !terminal {
+			if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+				t.Error("failed response fixture could not stop its owner", err)
+				return
+			}
+			select {
+			case <-wait:
+			case <-time.After(20 * time.Second):
+				t.Error("failed response fixture owner termination unconfirmed")
+				return
+			}
+		}
+		mnt := filepath.Join(cfg.Base, "mnt")
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			if err := exec.Command("fusermount3", "-uz", mnt).Run(); err != nil {
+				t.Error("failed response fixture unmount", err)
+			}
+		}
+	}()
 	var held heldPublicationResponse
 	for {
 		if completionRead(filepath.Join(cfg.Base, "response-held.json"), &held) == nil {
@@ -122,22 +168,28 @@ func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCra
 		}
 		select {
 		case err := <-wait:
-			t.Fatal("owner exited before guarded visibility response", err)
+			terminal = true
+			t.Fatal("owner exited before guarded response", err)
 		case <-deadline.Done():
-			t.Fatal("guarded visibility response deadline")
+			t.Fatal("guarded response deadline")
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	if held.Boundary.PID != cmd.Process.Pid || held.Boundary.Stage != "response" || held.Pending.SourceSHA256 != cfg.SHA256 {
+	if held.Boundary.PID != cmd.Process.Pid || held.Boundary.Stage != cfg.Stage || held.Pending.SourceSHA256 != cfg.SHA256 || held.MultipartFirstByte != (cfg.Stage == multipartResponseStage) {
 		t.Fatal("wrong held response boundary")
 	}
 	// This observer runs independently of the mounted owner's locked ledger.
 	// Record both bounded downloads and visibility probes before the first
 	// GET. This client has no writer or cloud mutation authority.
-	if err := completionCrashWrite(filepath.Join(cfg.Base, "observer-budget.json"), map[string]int{"reserved_bytes": 2 * (completionCrashBytes + 1), "full_gets": 2, "metadata_observations": 15}); err != nil {
+	probes, interval := 12, 400*time.Millisecond
+	if cfg.Live && cfg.Stage == multipartResponseStage {
+		// Give the exact first-byte cut a bounded window for provider visibility.
+		probes, interval = 24, 2*time.Second
+	}
+	if err := completionCrashWrite(filepath.Join(cfg.Base, "observer-budget.json"), map[string]int{"reserved_bytes": 2 * (completionCrashBytes + 1), "full_gets": 2, "metadata_observations": probes + 3}); err != nil {
 		t.Fatal(err)
 	}
-	remote := readUnconfirmedPublication(t, deadline, cfg, client, held.Pending, 12)
+	remote := readUnconfirmedPublication(t, deadline, cfg, client, held.Pending, probes, interval)
 	if err := completionCrashWrite(filepath.Join(cfg.Base, "remote-before-crash.json"), remote); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +201,7 @@ func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCra
 	}
 	select {
 	case err := <-wait:
+		terminal, passed = true, true
 		return held, err
 	case <-deadline.Done():
 		t.Fatal("owned response helper did not reach terminal state")
@@ -156,7 +209,7 @@ func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCra
 	return held, nil
 }
 
-func readUnconfirmedPublication(t *testing.T, ctx context.Context, cfg completionCrashConfig, client *sdk.Client, pending sdk.PendingUploadInfo, probes int) observedPublication {
+func readUnconfirmedPublication(t *testing.T, ctx context.Context, cfg completionCrashConfig, client *sdk.Client, pending sdk.PendingUploadInfo, probes int, interval time.Duration) observedPublication {
 	t.Helper()
 	full := cfg.Root + "/files/" + cfg.file()
 	journal := filepath.Join(cfg.Base, "journal")
@@ -170,7 +223,7 @@ func readUnconfirmedPublication(t *testing.T, ctx context.Context, cfg completio
 		select {
 		case <-ctx.Done():
 			t.Fatal("exact final did not become visible", ctx.Err())
-		case <-time.After(400 * time.Millisecond):
+		case <-time.After(interval):
 		}
 	}
 	if err != nil || before.IsFolder || before.Name != cfg.file() || before.ID <= 0 || before.Bytes != completionCrashBytes ||
@@ -218,7 +271,7 @@ func verifyHeldResponseRecovery(t *testing.T, ctx context.Context, cfg completio
 	if err := completionRead(filepath.Join(cfg.Base, "remote-before-crash.json"), &before); err != nil {
 		t.Fatal(err)
 	}
-	after := readUnconfirmedPublication(t, ctx, cfg, client, original.Pending, 1)
+	after := readUnconfirmedPublication(t, ctx, cfg, client, original.Pending, 1, 0)
 	if before != after {
 		t.Fatal("original unconfirmed provider ID or metadata changed")
 	}
