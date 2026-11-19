@@ -190,12 +190,12 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 }
 
 func (q *completionQueue) process(ctx context.Context, n *namespace, hash string) error {
-	return q.processTracked(ctx, n, hash, nil)
+	return q.processTracked(ctx, n, hash, nil, false)
 }
 
 // The worker reuses this result rather than rereading a potentially 2-MiB
 // metainfo merely to discover whether idle/registered work needs archiving.
-func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash string, complete *bool) error {
+func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash string, complete *bool, separatePhases bool) error {
 	if complete != nil {
 		*complete = false
 	}
@@ -232,7 +232,8 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	if err != nil {
 		return err
 	}
-	if j.State == "pending" {
+	verifiedThisPass := j.State == "pending"
+	if verifiedThisPass {
 		entries, err := n.verifyCompletion(ctx, meta)
 		if err != nil {
 			j.Attempts++
@@ -257,6 +258,11 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	// other files must not wait behind their remote final publication.
 	if err = n.addCompletionSeals(j.Entries); err != nil {
 		return err
+	}
+	// The mounted worker gives publication a fresh deadline on its next pass.
+	// At this boundary the queue is durable and the verified files are sealed.
+	if separatePhases && verifiedThisPass {
+		return nil
 	}
 	n.ioMu.Unlock()
 	locked = false
@@ -325,7 +331,7 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 			}
 			attempt, cancel := context.WithTimeout(ctx, 30*time.Minute)
 			complete := false
-			err := q.processTracked(attempt, n, hash, &complete)
+			err := q.processTracked(attempt, n, hash, &complete, true)
 			cancel()
 			if err != nil {
 				if errors.Is(err, errCompletionCleanupFull) {
@@ -337,6 +343,9 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 					return // do not repeatedly retry a corrupt/failed durable event
 				}
 				logProviderFailure(err)
+				if errors.Is(err, context.DeadlineExceeded) {
+					log.Print("CHUNKFS_COMPLETION_PASS_DEADLINE")
+				}
 				log.Print("CHUNKFS_COMPLETION_RETAINED_FOR_REVIEW")
 			} else if complete && !historyFull {
 				if err = q.archive(ctx, hash); err == nil {

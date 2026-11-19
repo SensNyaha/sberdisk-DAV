@@ -178,6 +178,38 @@ two GET permits. All permits and the RAM reservation returned. Focused
 race passed in 16.385s, ChunkFS race in 29.956s and focused kernel FUSE race
 in 44.791s. Vet and CLI build passed. This is an offline measurement.
 
+### First final from the retained verified job
+
+A separate action pinned the original job, manifest, queue binding, ledger
+and 344 SDK receipts. The CLI set the one blocked job back to `verified`.
+A fresh kernel owner with bounded read-ahead published its first ordinary
+final in 555.19s, including shutdown and evidence capture. It used the
+sealed 268435419-byte entry, with no Transmission process, source upload
+or cleanup. The manifest gained a verified final and all original source
+receipts remained byte-identical. The one new final receipt was durable
+and no SDK pending upload remained. The ledger reached 3351248822/6 GB
+in 1348 operations. Peak RAM was 87969792 bytes. The original mount was
+absent at shutdown and the continuation runtime exited without OOM.
+Both the failed uninterrupted run and its separately published final
+are retained. Independent GET and cold review are separate from this run.
+
+### Separate automatic verification and publication passes
+
+The mounted queue now persists a verified job and seals its files in one
+pass. The next pass gives publication its own 30-minute deadline. It
+starts from the original verified SHA and skips staging flush and torrent
+hashing. Every pass still inherits cancellation from the mounted owner.
+The worker logs a credential-free deadline marker when it sees an expired
+context. Verified files deny writes between passes, and existing uncertain
+intents use the same recovery rules.
+
+The regression canceled the first pass after its durable boundary,
+confirmed that the seal denied writes and that no final intent existed,
+then verified the final and retention signal in the next pass. Both
+legacy and ordinary kernel SIGKILL matrices and both ordinary stock
+kernel lifecycle tests passed in the same 63.362s race run. Vet and CLI
+build passed.
+
 ## Shared staging comparison
 
 The two staging fixes were checked against the same 268435419-byte fixture

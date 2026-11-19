@@ -137,17 +137,37 @@ func TestCompletionWorkerArchiveSignalSkipsRegisteredMetainfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	complete := true
-	if err = q.processTracked(ctx, n, m.InfoHash, &complete); err != nil || complete {
+	if err = q.processTracked(ctx, n, m.InfoHash, &complete, true); err != nil || complete {
 		t.Fatal("registered work scheduled for retention", err)
 	}
 	if err = q.enqueue(ctx, m.InfoHash, "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err = q.processTracked(ctx, n, m.InfoHash, &complete); err != nil || !complete {
+	verification, cancel := context.WithCancel(ctx)
+	err = q.processTracked(verification, n, m.InfoHash, &complete, true)
+	cancel()
+	if err != nil || complete {
+		t.Fatal("verification pass scheduled for retention", err)
+	}
+	j, err = q.readJob(m.InfoHash)
+	if err != nil || j.State != "verified" || len(j.Entries) != 1 {
+		t.Fatal("verified job was not committed", err)
+	}
+	entry := j.Entries[0]
+	if _, ok := n.volume(entry.ID).FinalState(); ok {
+		t.Fatal("verification pass created a final intent")
+	}
+	if _, err = n.WriteAt(ctx, entry.ID, []byte{1}, 0); !errors.Is(err, errNSSealed) {
+		t.Fatal("durable verified file is writable between passes", err)
+	}
+	if err = q.processTracked(ctx, n, m.InfoHash, &complete, true); err != nil || !complete {
 		t.Fatal("committed completion missed retention", err)
 	}
+	if final, ok := n.volume(entry.ID).FinalState(); !ok || !final.Verified || final.SHA256 != entry.SHA256 {
+		t.Fatal("fresh publication pass missed the verified final")
+	}
 	complete = false
-	if err = q.processTracked(ctx, n, m.InfoHash, &complete); err != nil || !complete {
+	if err = q.processTracked(ctx, n, m.InfoHash, &complete, true); err != nil || !complete {
 		t.Fatal("retained completion missed retention", err)
 	}
 }

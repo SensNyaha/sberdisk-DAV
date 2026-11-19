@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-19 — separate completion deadlines
+
+- The mounted queue seals verified torrent files before yielding to its
+  next pass. Publication gets its own 30-minute deadline. The parent
+  mount still cancels both stages on shutdown. Expired passes leave a
+  deadline marker in the owner log. The completion regression, legacy
+  and ordinary crash matrices and stock lifecycle race tests passed.
+- A separate mounted continuation published the first 268435419-byte
+  final from the retained verified job in 555.19s. All 344 existing source
+  receipts matched and the ledger carried forward to 3351248822/6 GB/1348.
+  The uninterrupted stock attempt retains its failed result.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#first-final-from-the-retained-verified-job).
+
 ## 2026-11-19 — real final admission and second 256 MiB attempt
 
 - A separate 4096-byte Volume test passed in 81.78s on the real API with

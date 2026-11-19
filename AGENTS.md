@@ -30,6 +30,14 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Separate continuation of the retained 256 MiB verified job published
+  the first final in 555.19s with bounded read-ahead, 344 old receipt bytes
+  unchanged and one final receipt. Ledger3351248822/6GB/1348, pending0,
+  peak87969792, owner terminal/mount absent/runtime exited/OOM=false/JWT
+  discarded. No Transmission/replayed POST/cleanup. The mounted queue now
+  gives verification and publication independent 30m passes with durable
+  seals and deadline logging. Focused race63.362s, vet and build PASS.
+  Separate independent GET/cold review and healthy live tier remain open.
 - Real 4 KiB final admission PASS81.78s, 47 verified TLS connections.
   Exhausted ledger16384/16384/5 preserved manifest/source ID and receipt;
   independent GET found no final. Exact local increase to32768 preserved
