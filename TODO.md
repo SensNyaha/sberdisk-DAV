@@ -13,17 +13,20 @@ The queue blocked at its 30-minute pass boundary with zero final intents.
 A separate continuation published the first final in 555.19s. Independent
 GET verified all 268435419 final bytes and 344 original source IDs and SHA
 values. Fresh cold RO ranges and EROFS passed. The queue now gives
-verification and publication separate pass deadlines. An uninterrupted
-real run, larger tiers and endurance remain open.
+verification and publication separate pass deadlines. The third stock run
+reached 75.6% and stopped on an application EIO. Its staging
+and 202 source receipts have been checked. The full healthy live run, larger
+tiers and endurance remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
 
 P0-02 ordinary confirmed-receipt checkpoint (2026-11-19). A fresh real
 SIGKILL run passed in 130.72s with the original receipt and reconstructed
 residual `pending3`. GET-only recovery completed the job, verified the same
 provider ID and 16507-byte final, cleared the marker and made zero new uploads.
-The unconfirmed provider outcome and exact pre-SDK applied-response cut
-remain open. Next P0 acceptance extends the large-file tier and tests resource
-limits under interrupted and sustained load. [Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#resume-when-the-owner-receipt-is-already-durable).
+The separate real pre-SDK first-byte cut passed in 131.87s. The original
+final ID, revision and bytes matched before and after SIGKILL. The unresolved
+job stays blocked with its original pending record and no upload replay.
+[Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#first-byte-of-the-multipart-response).
 
 Real ordinary session/mid-body checkpoint (2026-11-19). Both actual SIGKILL
 cuts retained source bytes and durable unresolved state with zero final

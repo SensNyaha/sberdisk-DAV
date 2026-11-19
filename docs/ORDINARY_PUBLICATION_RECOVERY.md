@@ -190,8 +190,8 @@ and stock kernel regressions passed in 33.038s. Chunkfuse vet and the live
 test build passed. The live case is `TestOrdinaryCompletionConfirmedMarkerRecoveryReal`.
 
 Settlement applies to unverified ordinary final intents with both original
-records. Unresolved provider operations and the earlier pre-SDK applied
-response cut remain separate acceptance cases.
+records. The next case covers the pre-SDK applied response with an
+unresolved pending record.
 
 ## First byte of the multipart response
 
@@ -218,6 +218,19 @@ visibility probes, with two seconds between 404 responses, and three
 identity rechecks. The original real first-byte attempt remains failed on
 HTTP 404. A later read on that scope matched the file. Live first-byte
 acceptance requires the independent proof while the callback is held.
+
+The fresh real run passed in 131.87s, and host checks and shutdown took
+138.55s in total. Independent GET verified the same provider ID, revision
+fields and all 16507 final bytes before SIGKILL and after restart. The nil
+writer reopened the original source data through kernel FUSE, returned
+EROFS on write, kept the job blocked and preserved the original pending3
+record. Recovery made zero new final calls. Five original source receipts
+and the cloud final were retained. The ledger was 114934/5000000/24 and
+the separate observer reservation was 33016 bytes. Provider used quota
+increased by 36987 bytes. Both helpers and the runtime exited, the mount
+was absent, OOM was false and the tmpfs credential was discarded. Peak
+memory was 29421568 bytes. This proves safe recovery for the observed
+applied response. The unresolved pending operation remains quarantined.
 
 ## Exact ordinary source cleanup
 

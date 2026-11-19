@@ -30,6 +30,19 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Real multipart first-byte cut PASS131.87s/host138.55s with independent
+  same ID/revision/full16507 bytes before and after actual SIGKILL. Fresh
+  nil-writer FUSE original bytes/EROFS, pending3 unchanged/job blocked,
+  zero new final calls. Ledger114934/5M/24 plus33016 observer reservation,
+  used quota+36987, five source receipts, peak29421568, mounts absent/same
+  helpers terminal/runtime exited/OOM=false/JWT discarded. Retain scope.
+- Third real 256MiB stock attempt FAIL1994.70s/host1994.88s at75.6% on
+  application EIO, exact cause unknown. Job registered, manifest pending0/
+  final0, 107 current/95 retired and 202 matching receipts/pending0. Host
+  verified 369 staged records/32882688 bytes against digest and seed.
+  Resume retained, ledger1075838976/6GB/513, peak167895040, no mount,
+  helpers terminal/runtime exited/OOM=false/JWT discarded. Any later
+  continuation retains the failed actor and exact evidence without reset.
 - Exact multipart first-byte test checkpoint offline PASS3.19s. Holds
   the verified TLS callback until independent provider ID/revision/full
   SHA proof, actual SIGKILL, then nil-writer FUSE original bytes/EROFS and

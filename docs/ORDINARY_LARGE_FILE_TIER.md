@@ -264,6 +264,25 @@ This confirms the recovered final and source set. The original stock
 actor retains its failed result, and the uninterrupted live tier remains
 an independent gate.
 
+### Third real 256 MiB attempt
+
+The fresh stock run stopped during the download in 1994.70s. Transmission
+reported EIO and the last progress was 75.6%. The owner log did not record
+the underlying cause. The queue remained registered with zero verified
+entries and the Volume had no final or pending block intent. The SDK kept
+202 confirmed source receipts and zero pending uploads. The Volume held
+107 current and 95 retired sources. A host snapshot check matched all
+receipts to exactly those manifest references and verified SHA-256 and
+original fixture bytes for all 369 staged records, totaling 32882688
+bytes. The original stock resume data and metainfo were retained.
+
+Ledger spend was 1075838976/6 GB/513 operations. Peak memory was 167895040
+bytes. The original processes and runtime exited, the mount was absent, OOM was
+false and the tmpfs credential was discarded. This is a failed stock run.
+Any continuation must preserve the registered job, original evidence and
+cumulative spend. Further readback can distinguish retained-piece integrity
+from the unresolved application error.
+
 ### Bounded reads for torrent piece verification
 
 After flushing staging, completion can use the existing ordered read-ahead

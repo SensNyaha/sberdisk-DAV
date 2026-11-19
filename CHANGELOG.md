@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-19 — real first-byte crash proof and retained partial stock run
+
+- At the first byte of the real multipart response, independent GET proved
+  the exact final before SIGKILL. Nil-writer recovery verified the same
+  provider ID, revision and 16507 bytes, restored readable FUSE sources and
+  kept the original pending record and blocked job with zero new uploads.
+  [Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#first-byte-of-the-multipart-response).
+- The fresh continuous 256 MiB stock run stopped at 75.6% after EIO.
+  The registered job, original client resume, 202 source receipts and 369
+  SHA-verified staged records were retained. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#third-real-256-mib-attempt).
+
 ## 2026-11-19 — 512 MiB SDK stream over loopback
 
 - The SDK streamed exactly 536870912 bytes in one multipart request with
