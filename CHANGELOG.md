@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-19 — default ordinary torrent namespace publication
+
+- New CLI multi namespaces use namespace3/files, original torrent paths,
+  manifest2 owner-bound routes and explicit queue publication capability.
+  Old owners/producers refuse new metadata; existing legacy layouts remain.
+  Whole-list GET collision preflight precedes final intent/upload, while
+  scoped GC/purge and nil-writer review retain original owner/ID/SHA proof.
+- Full root619/rclone57/chunkfuse356 race passes, all vet/build PASS; final
+  stock full-lifecycle/preparation focused race24.455s PASS. Real actual CLI/
+  Transmission preparation PASS225.82s: three ordinary finals/four sources
+  retained, no deletion. Independent ordinary RO rclone listing/read184021
+  bytes PASS54.28s. New ledger1784660/20M/48 plus external1M read admission;
+  main39498671/75M/1479 unchanged. Exact four-source cleanup is prepared only,
+  blocked by automatic review pending scoped consent. Full ordinary-layout
+  real cleanup/fault/endurance/production acceptance remains open.
+  [Implementation, upgrade and evidence](docs/ORDINARY_PUBLICATION_NAMESPACE.md).
+
 ## 2026-11-18 — immutable Volume ordinary publication routes
 
 - Manifest2 binds one ordinary path before final intent. PublicationStore

@@ -1,5 +1,13 @@
 # План реализации полноценной v1
 
+Latest P0 block (2026-11-19): namespace3/default ordinary `files/` layout,
+sealed original paths, producer fencing, whole-list collision preflight and
+owner-context completion/GC/purge integration are implemented. Real stock
+automatic finals and ordinary RO rclone read passed; sources remain intact.
+New-scope live cleanup awaits exact approval required by automatic review;
+ordinary-layout crash/endurance and full production acceptance remain open.
+[Current evidence and upgrade contract](ORDINARY_PUBLICATION_NAMESPACE.md).
+
 Текущая очередь работ и два независимых release gate A/B:
 [TODO.md](../TODO.md), [Torrent Storage](TODO_TORRENT_PIPELINE.md),
 [release](TODO_RELEASE.md). Новая [automatic completion приёмка](TORRENT_COMPLETION_ACCEPTANCE.md)

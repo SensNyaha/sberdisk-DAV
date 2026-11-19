@@ -312,7 +312,7 @@ func TestCompletionQueueRejectsCorruptionRebindingAndOverflow(t *testing.T) {
 	}
 	n, q, m, _ := completionFixture(t, false)
 	ctx := context.Background()
-	if err := q.bind(ctx, completionBinding{1, "/other-state", n.backend, n.scope, "/mnt", 0, 0, 0, 0}); err == nil {
+	if err := q.bind(ctx, completionBinding{1, "/other-state", n.backend, n.scope, "/mnt", 0, 0, 0, 0, 0, ""}); err == nil {
 		t.Fatal("queue rebound")
 	}
 	for i := 1; i < completionQueueMax; i++ {

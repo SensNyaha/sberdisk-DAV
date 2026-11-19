@@ -1,6 +1,18 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-Latest P0-01 foundation (2026-11-18): immutable Volume manifest2 ordinary
+Latest P0-01 integration (2026-11-19): new CLI namespaces default to namespace3/
+files with original torrent paths and queue publication fences. Whole-list
+collision preflight and owner-context GC/purge proof implemented. Full root619/
+rclone57/chunkfuse356 race passes; all vet/CLI builds PASS. Final focused stock
+full-lifecycle + retained preparation race24.455s PASS. Real actual-CLI stock
+preparation PASS225.82s, three finals/four retained sources; independent normal
+RO rclone listing/all184021 bytes PASS54.28s. Ledger1784660/20M/48 plus separate
+external read reservation1M; main39498671/75M/1479 unchanged. No live delete/
+purge; exact four-source continuation prepared, auto-review requires scoped
+consent. New-layout real cleanup/fault/endurance and full production remain
+open. [Contract/evidence/upgrade](docs/ORDINARY_PUBLICATION_NAMESPACE.md).
+
+Earlier P0-01 foundation (2026-11-18): immutable Volume manifest2 ordinary
 route, caller-bound SDK publication/full/range/recovery/pruning proof and
 shared budget/network/cache wrappers implemented. Actual old CLI rejects
 before final intent. Real two4096-byte/same-basename/different-folder finals

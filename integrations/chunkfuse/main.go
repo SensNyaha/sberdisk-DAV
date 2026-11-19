@@ -166,7 +166,8 @@ func main() {
 	flag.BoolVar(&approveTrashPurge, "approve-trash-purge", false, "explicit irreversible exact-owned-ID trash purge consent; separate from soft-delete")
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", 100_000_000, "hard cap for each cloud test file (<=100,000,000 bytes)")
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, "durable conservative cloud payload admission cap across mounts/actions (<=1GB)")
-	var multi, readOnly bool
+	var multi, readOnly, legacyPublication bool
+	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
 	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/execute/recover/resume-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
@@ -341,8 +342,13 @@ func main() {
 	if readOnly && (!multi || action != "mount" || approveLiveWrites || approveLiveCleanup || approveDelete) {
 		log.Fatal("-read-only requires a multi-file mount without mutation approvals")
 	}
+	publicationMode := false
 	mountWithStore := func(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network ...networkPolicy) error {
-		return runMultiMountWithLifecycle(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, cleanupConfig, ownerPurgeConfig, network...)
+		publicationQueue := ""
+		if publicationMode {
+			publicationQueue = completionQueueDir
+		}
+		return runMultiMountLifecycleLayout(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, completionQueueDir, cleanupConfig, ownerPurgeConfig, publicationQueue, network...)
 	}
 	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
 		log.Fatal("network admission parameters out of allowed bounds")
@@ -350,6 +356,13 @@ func main() {
 	network := networkPolicy{MaxRequests: networkMaxRequests, BytesPerSecond: networkRateMiBps << 20}
 	if state == "" {
 		log.Fatal("-state is required")
+	}
+	if multi {
+		var err error
+		publicationMode, err = selectNamespacePublication(state, completionQueueDir, action == "mount", legacyPublication)
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
 	if backend == "sberdisk" {
 		if !multi || offlineCloud != "" {
@@ -360,6 +373,7 @@ func main() {
 			ApproveWrites: approveLiveWrites, ReadOnly: readOnly, ApproveDeletes: approveLiveCleanup,
 			ApproveChunkDelete: approveDelete, MaxFinalBytes: liveMaxBytes, BlockBytes: blockBytes, MaxTransferBytes: liveTransferBytes}
 		cfg.ApprovePurge = approveTrashPurge
+		cfg.Publication = publicationMode
 		cfg.OwnerPurge = ownerPurgeConfig != nil
 		if err := validateLiveConfig(cfg); err != nil {
 			log.Fatal(err)

@@ -47,6 +47,7 @@ type nsDisk struct {
 	CompletionQueue   string                    `json:",omitempty"`
 	CompletionQueueID string                    `json:",omitempty"`
 	CompletionSeals   []namespaceCompletionSeal `json:",omitempty"`
+	PublicationPrefix string                    `json:",omitempty"` // namespace3 only; immutable ordinary output layout
 }
 type namespace struct {
 	lock              *os.File
@@ -74,6 +75,7 @@ type namespace struct {
 	completionQueueID string
 	completionSeals   map[string]namespaceCompletionSeal
 	completionReady   bool
+	publicationPrefix string
 }
 
 func newID() (string, error) {
@@ -101,6 +103,12 @@ func (n *namespace) save(nodes map[string]entryMeta, tomb []string) error {
 			disk.CompletionSeals = append(disk.CompletionSeals, seal)
 		}
 		sort.Slice(disk.CompletionSeals, func(i, j int) bool { return disk.CompletionSeals[i].ID < disk.CompletionSeals[j].ID })
+	}
+	if n.publicationPrefix != "" {
+		if n.publicationPrefix != ordinaryPublicationPrefix || n.completionQueue == "" {
+			return errNSInvalid
+		}
+		disk.Version, disk.PublicationPrefix = 3, n.publicationPrefix
 	}
 	blob, err := json.Marshal(disk)
 	if err != nil {
@@ -247,6 +255,13 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 // Cleanup review refuses source uncertainty rather than committing recovery
 // as a side effect of planning. Ordinary mounts retain their existing path.
 func openNamespaceForReview(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, review bool, opts ...networkPolicy) (*namespace, error) {
+	return openNamespaceWithLayout(dir, store, block, budget, totalBudget, maxLogical, review, "", opts...)
+}
+
+func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, review bool, publicationQueue string, opts ...networkPolicy) (*namespace, error) {
+	if publicationQueue != "" && (!filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !filepath.IsAbs(publicationQueue) || filepath.Clean(publicationQueue) != publicationQueue) {
+		return nil, errNSInvalid
+	}
 	if review {
 		var disk nsDisk
 		if err := completionRead(filepath.Join(dir, "tree.json"), &disk); err != nil {
@@ -326,6 +341,13 @@ func openNamespaceForReview(dir string, store chunkfs.Store, block, budget, tota
 	content, err := os.ReadFile(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}
+		if publicationQueue != "" {
+			if err = checkFreshPublicationState(dir); err != nil {
+				n.close()
+				return nil, err
+			}
+			n.publicationPrefix, n.completionQueue = ordinaryPublicationPrefix, publicationQueue
+		}
 		err = n.save(n.nodes, nil)
 	} else if err == nil {
 		var data nsDisk
@@ -355,6 +377,13 @@ func openNamespaceForReview(dir string, store chunkfs.Store, block, budget, tota
 	if err != nil {
 		n.close()
 		return nil, err
+	}
+	if n.publicationPrefix != "" && n.completionQueueID == "" {
+		entries, e := os.ReadDir(filepath.Join(dir, "volumes"))
+		if e != nil || len(entries) != 0 {
+			n.close()
+			return nil, errNSInvalid
+		}
 	}
 	allFileIDs := make(map[string]bool, len(n.nodes)+len(n.tomb))
 	for id, it := range n.nodes {
@@ -428,6 +457,10 @@ func openNamespaceForReview(dir string, store chunkfs.Store, block, budget, tota
 			n.close()
 			return nil, errNSInvalid
 		}
+	}
+	if err := n.validatePublicationRoutes(); err != nil {
+		n.close()
+		return nil, err
 	}
 	if _, used := n.stagePressure(); used > n.totalBudget {
 		n.close()

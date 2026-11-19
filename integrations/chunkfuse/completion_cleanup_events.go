@@ -44,7 +44,7 @@ func (q *completionQueue) cleanupBindingLocked() (completionBinding, string, err
 	if err := completionRead(filepath.Join(q.dir, "binding.json"), &b); err != nil {
 		return b, "", err
 	}
-	if b.Version != completionBindingVersion || !filepath.IsAbs(b.State) || !filepath.IsAbs(b.Scope) || b.Backend != "offline" && b.Backend != "sberdisk" {
+	if b.Version != completionBindingVersion || !validPublicationBindingFields(b) || !filepath.IsAbs(b.State) || !filepath.IsAbs(b.Scope) || b.Backend != "offline" && b.Backend != "sberdisk" {
 		return b, "", errNSInvalid
 	}
 	id, err := q.identityLocked(false)

@@ -23,6 +23,9 @@ func (s completionGCScope) valid() bool {
 }
 
 func gcOwnerSHA(b completionBinding) (string, error) {
+	if !validPublicationBindingFields(b) {
+		return "", errNSInvalid
+	}
 	if b.Version != completionBindingVersion || !(b.GCProtocol == 2 && b.OwnedCleanupProtocol == 0 || b.GCProtocol == 3 && b.OwnedCleanupProtocol >= 1 && b.OwnedCleanupProtocol <= 2) || b.PurgeProtocol < 0 || b.PurgeProtocol > 2 || (b.PurgeProtocol == 2) != (b.OwnedPurgeProtocol >= 1 && b.OwnedPurgeProtocol <= 2) || b.OwnedPurgeProtocol < 0 || b.OwnedPurgeProtocol > 2 {
 		return "", errNSInvalid
 	}
@@ -33,6 +36,9 @@ func gcOwnerSHA(b completionBinding) (string, error) {
 }
 
 func (q *completionQueue) captureGCScopeLocked(p completionGCPlan, b completionBinding) (*completionGCScope, error) {
+	if !validPublicationPlan(p) || b.PublicationProtocol != p.PublicationProtocol || b.PublicationPrefix != p.PublicationPrefix {
+		return nil, errNSInvalid
+	}
 	if b.State != p.State || b.Backend != p.Backend || b.Scope != p.Scope || p.Backend != "sberdisk" || len(p.Files) == 0 || len(p.Files) > 128 {
 		return nil, errNSInvalid
 	}
@@ -117,7 +123,7 @@ func validateScopedGCSeals(ctx context.Context, n *namespace, q *completionQueue
 	if err := completionRead(n.statePath(), &d); err != nil {
 		return err
 	}
-	if !validCompletionDisk(d) || d.Backend != n.backend || d.Scope != n.scope || d.CompletionQueue != q.dir || d.CompletionQueueID != tx.Plan.QueueID {
+	if !validCompletionDisk(d) || d.PublicationPrefix != n.publicationPrefix || !namespaceMatchesPublicationPlan(n, tx.Plan) || d.Backend != n.backend || d.Scope != n.scope || d.CompletionQueue != q.dir || d.CompletionQueueID != tx.Plan.QueueID {
 		return errNSInvalid
 	}
 	persisted := map[string]namespaceCompletionSeal{}
@@ -158,6 +164,9 @@ func validateScopedGCSeals(ctx context.Context, n *namespace, q *completionQueue
 // owns the active fence. Manual cleanup/purge and v1 transactions keep the
 // global fence. Missing/foreign/corrupt markers or bindings fail closed.
 func (q *completionQueue) checkGCProducerFenceLocked(m completionTorrent) error {
+	if err := q.checkPublicationProducerLocked(m); err != nil {
+		return err
+	}
 	if e := q.checkPolicyRotationFenceLocked(); e != nil {
 		return e
 	}

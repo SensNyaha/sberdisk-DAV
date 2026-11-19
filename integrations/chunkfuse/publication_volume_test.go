@@ -177,11 +177,76 @@ func TestPublicationVolumePreRouteCLIRefusesBeforeFinalIntent(t *testing.T) {
 		t.Fatal("old CLI mutated emulator objects")
 	}
 	n, err = openNamespaceWithConfig(state, store, 4096, 8192, 16384, 0)
-	if err != nil {
-		t.Fatal("new owner cannot reopen bound pre-final volume", err)
+	if err == nil {
+		n.close()
+		t.Fatal("new namespace owner accepted ordinary Volume under legacy tree")
 	}
-	defer n.close()
-	if n.volume(item.ID).PublicationKey() != "files/ordinary.bin" {
-		t.Fatal("new owner lost route")
+	// The standalone Volume format remains readable, but its namespace must
+	// explicitly carry the new layout/queue fence before exposing this route.
+	v, err = chunkfs.Open(chunkfs.Options{Dir: filepath.Join(state, "volumes", item.ID), Store: store, BlockBytes: 4096, MaxStageBytes: 8192})
+	if err != nil {
+		t.Fatal("standalone new Volume reader", err)
+	}
+	defer v.Close()
+	if v.PublicationKey() != "files/ordinary.bin" {
+		t.Fatal("new Volume lost route")
+	}
+}
+
+func TestPublicationVolumeSDKTargetPreflightNeverMutates(t *testing.T) {
+	for _, kind := range []string{"occupied", "parent-is-file"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := context.Background()
+			f := newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
+			w, err := sdk.NewSandboxWriterWithJournal(f.client, f.root, f.journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := chunkfs.NewSberDiskPublicationAdapter(f.client, w, f.root, f.journal, 4096, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v, err := chunkfs.Open(chunkfs.Options{Dir: filepath.Join(t.TempDir(), "volume"), Store: a, BlockBytes: 4096, MaxStageBytes: 4096})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer v.Close()
+			data := bytes.Repeat([]byte{197}, 4096)
+			if _, err = v.WriteAt(ctx, data, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err = v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err = w.EnsureDirectory(ctx, f.root+"/files"); err != nil {
+				t.Fatal(err)
+			}
+			occupied, key := f.root+"/files/ordinary.bin", "files/ordinary.bin"
+			if kind == "parent-is-file" {
+				occupied, key = f.root+"/files/torrent", "files/torrent/sub/ordinary.bin"
+			}
+			if _, err = w.Upload(ctx, occupied, "application/octet-stream", 4096, bytes.NewReader(data)); err != nil {
+				t.Fatal(err)
+			}
+			f.cloud.mu.Lock()
+			uploads, deletes, purges := f.cloud.uploads, f.cloud.deletes, f.cloud.purges
+			originalID := f.cloud.ids[occupied]
+			f.cloud.mu.Unlock()
+			if err = v.BindPublication(ctx, key); err != nil {
+				t.Fatal(err)
+			}
+			err = v.Finalize(ctx, key, 4096, reviewSHA(data))
+			if err == nil {
+				t.Fatal("occupied target/ancestor accepted")
+			}
+			if _, ok := v.FinalState(); ok {
+				t.Fatal("known collision created final intent")
+			}
+			f.cloud.mu.Lock()
+			defer f.cloud.mu.Unlock()
+			if f.cloud.uploads != uploads || f.cloud.deletes != deletes || f.cloud.purges != purges || f.cloud.ids[occupied] != originalID || !bytes.Equal(f.cloud.files[occupied], data) {
+				t.Fatal("GET preflight mutated occupied object")
+			}
+		})
 	}
 }

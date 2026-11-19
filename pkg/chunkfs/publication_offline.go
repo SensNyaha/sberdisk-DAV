@@ -9,6 +9,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 func (s OfflineStore) CheckPublicationRoute(key string) error {
@@ -20,6 +22,52 @@ func (s OfflineStore) CheckPublicationRoute(key string) error {
 }
 
 func publicationReceiptKey(key string) string { return ".publication-owned/" + digest([]byte(key)) }
+
+func (s OfflineStore) PreflightPublication(ctx context.Context, p Publication, existing bool) error {
+	if !p.valid() {
+		return ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.CheckPublicationRoute(p.Key); err != nil {
+		return err
+	}
+	if existing {
+		r, err := s.OpenPublished(ctx, p)
+		if err != nil {
+			return err
+		}
+		return r.Close()
+	}
+	current := s.Root
+	parts := strings.Split(p.Key, "/")
+	for _, part := range parts[:len(parts)-1] {
+		current = filepath.Join(current, part)
+		st, err := os.Lstat(current)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !st.IsDir() {
+			return ErrCorrupt
+		}
+	}
+	full, err := s.target(p.Key)
+	if err != nil {
+		return err
+	}
+	_, err = os.Lstat(full)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return ErrPending
+}
 
 // The explicit offline emulator retains a create-only local origin receipt.
 // A failed/crashed receipt write does not make a matching object adoptable.

@@ -1,6 +1,18 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-01 foundation (2026-11-18): immutable Volume manifest2 route and
+Latest P0-01 integration (2026-11-19): new CLI namespaces default to namespace3/
+files with original torrent paths and queue publication fences. Whole-list
+collision preflight and owner-context GC/purge proof implemented. Full root619/
+rclone57/chunkfuse356 race passes; all vet/CLI builds PASS. Final focused stock
+full-lifecycle + retained preparation race24.455s PASS. Real actual-CLI stock
+preparation PASS225.82s, three finals/four retained sources; independent normal
+RO rclone listing/all184021 bytes PASS54.28s. Ledger1784660/20M/48 plus separate
+external read reservation1M; main39498671/75M/1479 unchanged. No live delete/
+purge; exact four-source continuation prepared, auto-review requires scoped
+consent. New-layout real cleanup/fault/endurance and full production remain
+open. [Contract/evidence/upgrade](ORDINARY_PUBLICATION_NAMESPACE.md).
+
+Earlier P0-01 foundation (2026-11-18): immutable Volume manifest2 route and
 owner-aware SDK full/range/recovery/pruning contract implemented. Fresh real
 two4096-byte/same-basename finals PASS49.78s, separate nil-writer original ID/
 SHA/source/Range/tree proof PASS23.45s; old main volume/ledger unchanged.
@@ -168,10 +180,12 @@ Transmission, затем отдельная совместимость qBittorre
   прошёл на real stock single/multi, source refs=0 и exact owned trash proof.
   Более поздний [bounded automatic stock/final/GC/purge/cold13](TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md)
   прошёл без промежуточного maintenance/recovery, включая Retired sources.
-- Осталось / действия: [обычная физическая публикация](ORDINARY_PUBLICATION_PLAN.md),
-  сохраняющая logical paths multi-file и отделяющая пользовательский output
-  от служебных объектов; затем broader multifile/large/fault/endurance.
-  Сейчас `final/<volume-id>/<basename>` не равно целевой структуре торрента.
+- [Обычная физическая публикация](ORDINARY_PUBLICATION_NAMESPACE.md) теперь
+  реализована по умолчанию для новых namespace3: исходные logical paths,
+  отдельный `files/`, stock automatic finals и обычный RO rclone проверены
+  на real API. Legacy namespace1/2 сохраняют старый final layout.
+- Осталось: real GC/purge нового layout после exact-scope согласования,
+  его crash/restart acceptance и broader multifile/large/fault/endurance.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

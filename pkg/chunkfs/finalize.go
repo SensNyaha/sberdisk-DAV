@@ -117,6 +117,9 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	if v.m.Final != nil {
 		f := v.m.Final
 		if f.Key == key && f.Size == size && f.SHA256 == expectedSHA && f.Verified {
+			if v.m.Version == 2 {
+				return v.finalStore.(PublicationStore).PreflightPublication(ctx, v.publication(*f), true)
+			}
 			return nil
 		}
 		return ErrPending
@@ -124,6 +127,11 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	if v.finalStore == nil || !v.acceptsFinalKey(key) || size != v.m.Size ||
 		!validDigest(expectedSHA) || len(v.m.Records) != 0 {
 		return ErrInvalid
+	}
+	if v.m.Version == 2 {
+		if err := v.finalStore.(PublicationStore).PreflightPublication(ctx, Publication{VolumeID: v.m.VolumeID, Key: key, Size: size, SHA256: expectedSHA}, false); err != nil {
+			return err
+		}
 	}
 	// Fail closed on mount-global RAM admission BEFORE any cloud source
 	// GET or durable final upload intent. The same reservation covers
@@ -247,6 +255,9 @@ func (v *Volume) RecoverFinal(ctx context.Context) error {
 		return ErrInvalid
 	}
 	if v.m.Final.Verified {
+		if v.m.Version == 2 {
+			return v.finalStore.(PublicationStore).PreflightPublication(ctx, v.publication(*v.m.Final), true)
+		}
 		return nil
 	}
 	intent := *v.m.Final

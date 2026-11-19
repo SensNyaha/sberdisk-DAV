@@ -64,7 +64,7 @@ func readApprovedGCPlan(file, sha string) (completionGCPlan, error) {
 	}
 	sum := sha256.Sum256(b)
 	canonical, err := gcPlanSHA(p)
-	if err != nil || canonical != sha || hex.EncodeToString(sum[:]) != sha || p.Version != 1 || !p.DryRun || p.MutationAuthorized || !p.RequiresFreshReview {
+	if err != nil || canonical != sha || hex.EncodeToString(sum[:]) != sha || p.Version != 1 || !validPublicationPlan(p) || !p.DryRun || p.MutationAuthorized || !p.RequiresFreshReview {
 		return completionGCPlan{}, errNSInvalid
 	}
 	return p, nil
@@ -84,7 +84,7 @@ func (tx *completionGCTx) valid() bool {
 		return false
 	}
 	versionOK := tx.Version == 1 && tx.Scoped == nil || tx.Version == 2 && tx.Scoped != nil && tx.Scoped.valid()
-	if err != nil || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
+	if err != nil || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !validPublicationPlan(tx.Plan) || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
 		return false
 	}
 	switch tx.Phase {
@@ -391,6 +391,12 @@ func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, 
 }
 
 func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, tx *completionGCTx) (map[string]chunkfs.ReferenceReview, error) {
+	if !namespaceMatchesPublicationPlan(n, tx.Plan) {
+		return nil, errNSInvalid
+	}
+	if err := n.validatePublicationRoutes(); err != nil {
+		return nil, err
+	}
 	if !tx.valid() || tx.Plan.State != n.dir || tx.Plan.Backend != n.backend || tx.Plan.Scope != n.scope || tx.Plan.Queue != q.dir || tx.Plan.QueueID != n.completionQueueID {
 		return nil, errNSInvalid
 	}
@@ -532,14 +538,13 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 	if !ok {
 		return chunkfs.ErrInvalid
 	}
-	finals, ok := proof.(chunkfs.FinalStore)
-	if !ok {
-		return chunkfs.ErrInvalid
+	if !namespaceMatchesPublicationPlan(n, tx.Plan) {
+		return errNSInvalid
 	}
 	for _, file := range tx.Plan.Files {
 		obj := file.Final
 		actual, err := reviewGCObject(ctx, inspect, n.scope, n.backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-			r, err := finals.OpenFinal(ctx, obj.Key)
+			r, err := openGCFinal(ctx, proof, tx.Plan, file)
 			if err != nil {
 				return 0, "", err
 			}
@@ -593,7 +598,7 @@ func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *complet
 // a v1 snapshot or upgrades an unknown attempt. admitted runs after local proof
 // while ioMu is still held, before any independent network proof/source POST.
 func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error) error {
-	if check == nil {
+	if check == nil || ctx == nil || n == nil || q == nil || !namespaceMatchesPublicationPlan(n, approved) {
 		return errNSInvalid
 	}
 	if err := check(ctx); err != nil {

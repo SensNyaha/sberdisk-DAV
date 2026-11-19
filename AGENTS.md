@@ -29,7 +29,26 @@ Maintainer workflow:
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
-Implemented (updated 2026-11-18; historical notes below are not the current API inventory):
+Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- New CLI multi namespaces default to namespace3/files with a separate original
+  completion queue, explicit publication binding capability and sealed original
+  torrent paths. Whole-list target GET preflight precedes first final intent;
+  GC/purge plans/execution bind owner context. Old binaries refuse, legacy
+  namespaces unchanged; no implicit migration. Full root619/rclone57/chunkfuse356
+  race passes, all vet/build PASS; final two stock focused race24.455s PASS.
+  Real stock/current-CLI preparation PASS225.82s, root v135ordinary_0e10c668c1d64cbe,
+  three finals/four retained64-KiB sources. Ordinary RO rclone tree/all184021
+  bytes PASS54.28s; nil-writer final bytes/cold RO/EROFS, SDKpending0, no GC/purge
+  tx. Ledger1784660/20M/48 plus separate external1M read reservation; main
+  39498671/75M/1479 byte-identical. Same helpers/clients/CLI terminal, mounts
+  absent, runtimes exited/OOMfalse/JWT discarded. Do not replay preparation.
+  Automatic review twice rejected new-root live GC/purge before execution,
+  requiring scoped consent despite broad active goal. Safe preparation only
+  was executed; no deletion policies/flags. Exact four-source262144-byte
+  continuation is PREPARED ONLY, private review SHA205271c1... in ignored
+  dist/ordinary-retained-cleanup-scope-review.json. No consent yet for this
+  root. New-layout real cleanup/crash/endurance and full production remain
+  open. See docs/ORDINARY_PUBLICATION_NAMESPACE.md.
 - Immutable ordinary Volume foundation: BindPublication persists manifest2
   route before final intent; Publication owner domain binds VolumeID/key/size/
   SHA. Explicit publication SDK adapter uses journaled UploadOwnedFor and exact

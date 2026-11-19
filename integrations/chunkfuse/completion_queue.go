@@ -35,10 +35,12 @@ type completionTorrent struct {
 type completionBinding struct {
 	Version                           int
 	State, Backend, Scope, Mountpoint string
-	GCProtocol                        int `json:",omitempty"` // old strict readers refuse before GC starts
-	PurgeProtocol                     int `json:",omitempty"` // old strict owners/producers cannot ignore irreversible fencing
-	OwnedCleanupProtocol              int `json:",omitempty"` // unknown field makes old no-mount producers refuse too
-	OwnedPurgeProtocol                int `json:",omitempty"`
+	GCProtocol                        int    `json:",omitempty"` // old strict readers refuse before GC starts
+	PurgeProtocol                     int    `json:",omitempty"` // old strict owners/producers cannot ignore irreversible fencing
+	OwnedCleanupProtocol              int    `json:",omitempty"` // unknown field makes old no-mount producers refuse too
+	OwnedPurgeProtocol                int    `json:",omitempty"`
+	PublicationProtocol               int    `json:",omitempty"`
+	PublicationPrefix                 string `json:",omitempty"`
 }
 type completionEntry struct {
 	File       string
@@ -188,15 +190,35 @@ func (q *completionQueue) locked(ctx context.Context, fn func() error) error {
 }
 func (q *completionQueue) bind(ctx context.Context, b completionBinding) error {
 	return q.locked(ctx, func() error {
+		if !validPublicationBindingFields(b) {
+			return errNSInvalid
+		}
+		if err := q.validatePublicationBootstrapLocked(b); err != nil {
+			return err
+		}
 		if e := q.checkPolicyRotationFenceLocked(); e != nil {
 			return e
 		}
 		var old completionBinding
 		err := completionRead(filepath.Join(q.dir, "binding.json"), &old)
 		if errors.Is(err, os.ErrNotExist) {
+			if b.PublicationProtocol == 1 {
+				entries, e := os.ReadDir(q.dir)
+				if e != nil {
+					return e
+				}
+				for _, entry := range entries {
+					if entry.Name() != ".completion-lock" {
+						return errNSInvalid
+					}
+				}
+			}
 			return q.save("binding.json", b, true)
 		}
 		if err != nil {
+			return errNSInvalid
+		}
+		if !validPublicationBindingFields(old) {
 			return errNSInvalid
 		}
 		if old.GCProtocol < 0 || old.GCProtocol > 3 {

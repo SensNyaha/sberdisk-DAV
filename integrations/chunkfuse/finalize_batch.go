@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"strings"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
@@ -82,6 +81,20 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 	if err := validateFinalBatch(entries); err != nil {
 		return err
 	}
+	publication := ns.publicationPrefix != ""
+	admitted := false
+	if publication {
+		ns.ioMu.Lock()
+		admitted = true
+		defer func() {
+			if admitted {
+				ns.ioMu.Unlock()
+			}
+		}()
+		if err := ns.publicationBatchGuard(ctx); err != nil {
+			return err
+		}
+	}
 	type job struct {
 		volume *chunkfs.Volume
 		key    string
@@ -103,7 +116,18 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 		if v == nil || v.Size() != e.Size || v.StageBytes() != 0 || v.HasPending() {
 			return fmt.Errorf("batch item %d must be a clean, complete file", i)
 		}
-		key := "final/" + v.VolumeID() + "/" + path.Base(e.File)
+		key := ns.publicationKey(e.File, v)
+		if publication {
+			ns.mu.Lock()
+			seal, sealed := ns.completionSeals[parent], ns.sealed[parent]
+			ns.mu.Unlock()
+			if !sealed || seal != (namespaceCompletionSeal{ID: parent, Size: e.Size, SHA256: e.SHA256}) {
+				return errNSCompletionRequired
+			}
+			if bound := v.PublicationKey(); bound != "" && bound != key {
+				return errNSInvalid
+			}
+		}
 		if len(key) >= 256 || ns.backend == "sberdisk" && len(key) > 220 {
 			return fmt.Errorf("batch item %d final object name exceeds backend limit", i)
 		}
@@ -121,6 +145,32 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 	for _, j := range jobs {
 		if j.volume.FinalRAMBytes() > limit {
 			return chunkfs.ErrBudget
+		}
+	}
+	if publication {
+		// All local paths/seals/resource limits precede any route binding.
+		// Bind before releasing admission, then perform only GET preflight
+		// outside ioMu so disjoint clients retain progress after sealing.
+		for _, j := range jobs {
+			if err := j.volume.BindPublication(ctx, j.key); err != nil {
+				return err
+			}
+		}
+		if err := ns.validatePublicationRoutes(); err != nil {
+			return err
+		}
+		ns.ioMu.Unlock()
+		admitted = false
+		store, ok := ns.store.(chunkfs.PublicationStore)
+		if !ok {
+			return chunkfs.ErrInvalid
+		}
+		for _, j := range jobs {
+			_, existing := j.volume.FinalState()
+			proof := chunkfs.Publication{VolumeID: j.volume.VolumeID(), Key: j.key, Size: j.entry.Size, SHA256: j.entry.SHA256}
+			if err := store.PreflightPublication(ctx, proof, existing); err != nil {
+				return err
+			}
 		}
 	}
 	for at := 0; at < len(jobs); {

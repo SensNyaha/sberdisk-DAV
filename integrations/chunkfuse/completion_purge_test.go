@@ -32,6 +32,7 @@ type purgeFixture struct {
 	failAt                    int64
 	apply                     bool
 	data                      map[string][]byte
+	publication               bool
 }
 
 func newPurgeFixture(t *testing.T) *purgeFixture {
@@ -43,12 +44,14 @@ func newPurgeFixtureWithHandler(t *testing.T, intercept func(http.ResponseWriter
 
 type purgeFixtureOptions struct {
 	retainSources                   bool
+	publication                     bool
 	interceptPurge, interceptDelete func(http.ResponseWriter, *http.Request, *v96Cloud) bool
 }
 
 func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixture {
 	t.Helper()
 	f := &purgeFixture{cloud: newV96Cloud(), root: "/_go_sberdisk_rwtest_v96mockonly", data: map[string][]byte{}}
+	f.publication = opts.publication
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/files/delete" && opts.interceptDelete != nil && opts.interceptDelete(w, r, f.cloud) {
@@ -118,7 +121,12 @@ func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int6
 			t.Fatal(err)
 		}
 	}
-	a, err := chunkfs.NewSberDiskAdapter(f.client, w, f.root, 4096, 1<<20)
+	var a *chunkfs.SberDiskAdapter
+	if f.publication {
+		a, err = chunkfs.NewSberDiskPublicationAdapter(f.client, w, f.root, f.journal, 4096, 1<<20)
+	} else {
+		a, err = chunkfs.NewSberDiskAdapter(f.client, w, f.root, 4096, 1<<20)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +137,11 @@ func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int6
 	if review {
 		f.n, err = openNamespaceForReview(f.state, f.budget, 4096, 8192, 16384, 1<<20, true)
 	} else {
-		f.n, err = openNamespaceWithConfig(f.state, f.budget, 4096, 8192, 16384, 1<<20)
+		publicationQueue := ""
+		if f.publication {
+			publicationQueue = f.q.dir
+		}
+		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, 1<<20, false, publicationQueue)
 	}
 	if err != nil {
 		t.Fatal(err)

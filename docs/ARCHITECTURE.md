@@ -1,5 +1,13 @@
 # Архитектура v1
 
+New CLI multi namespaces use namespace3 and publish original torrent paths
+under `files/`, requiring the original private completion queue. Manifest2
+routes, caller-bound SDK receipts and publication binding capability fence
+old owners/producers and preserve provenance through final/GC/purge review.
+Existing namespace1/2 keep their legacy paths. See
+[ordinary publication contract, upgrade and acceptance](ORDINARY_PUBLICATION_NAMESPACE.md)
+for the current implementation and remaining real cleanup/fault gates.
+
 ```text
 go-sberdisk/pkg/sberdisk (HTTP SDK)
        ^                 ^

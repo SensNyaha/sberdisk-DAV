@@ -90,7 +90,7 @@ var errOwnerPurgeLimit = errors.New("owner purge cumulative limit reached")
 var errOwnerPurgeHistorical = errors.New("source already handled outside owner purge policy")
 
 func sameOwnerPurgeTargets(a, b completionPurgePlan) bool {
-	return a.Backend == b.Backend && a.Scope == b.Scope && a.State == b.State && a.Queue == b.Queue && a.QueueID == b.QueueID && a.SourceObjects == b.SourceObjects && a.SourceBytes == b.SourceBytes && a.FinalBytes == b.FinalBytes && reflect.DeepEqual(a.Sources, b.Sources) && len(a.Contexts) == 1 && len(b.Contexts) == 1 && a.Contexts[0].InfoHash == b.Contexts[0].InfoHash && reflect.DeepEqual(a.Contexts[0].Files, b.Contexts[0].Files)
+	return a.Backend == b.Backend && a.Scope == b.Scope && a.State == b.State && a.Queue == b.Queue && a.QueueID == b.QueueID && a.SourceObjects == b.SourceObjects && a.SourceBytes == b.SourceBytes && a.FinalBytes == b.FinalBytes && reflect.DeepEqual(a.Sources, b.Sources) && len(a.Contexts) == 1 && len(b.Contexts) == 1 && a.Contexts[0].PublicationProtocol == b.Contexts[0].PublicationProtocol && a.Contexts[0].PublicationPrefix == b.Contexts[0].PublicationPrefix && a.Contexts[0].InfoHash == b.Contexts[0].InfoHash && reflect.DeepEqual(a.Contexts[0].Files, b.Contexts[0].Files)
 }
 func (l ownerPurgeLedger) valid() bool {
 	if !l.historyValid() || !l.Policy.valid() {

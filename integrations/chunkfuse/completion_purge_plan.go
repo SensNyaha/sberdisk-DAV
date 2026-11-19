@@ -50,7 +50,7 @@ func (p completionPurgePlan) valid() bool {
 	keys := map[string]bool{}
 	hashes := map[string]bool{}
 	for _, c := range p.Contexts {
-		if c.Version != 1 || !c.DryRun || c.MutationAuthorized || !c.RequiresFreshReview || c.Backend != p.Backend || c.Scope != p.Scope || c.State != p.State || c.Queue != p.Queue || c.QueueID != p.QueueID || !validCompletionHash(c.InfoHash) || hashes[c.InfoHash] || c.SourceObjects != 0 || c.SourceBytes != 0 || len(c.Files) == 0 {
+		if c.Version != 1 || !validPublicationPlan(c) || !c.DryRun || c.MutationAuthorized || !c.RequiresFreshReview || c.Backend != p.Backend || c.Scope != p.Scope || c.State != p.State || c.Queue != p.Queue || c.QueueID != p.QueueID || !validCompletionHash(c.InfoHash) || hashes[c.InfoHash] || c.SourceObjects != 0 || c.SourceBytes != 0 || len(c.Files) == 0 {
 			return false
 		}
 		hashes[c.InfoHash] = true

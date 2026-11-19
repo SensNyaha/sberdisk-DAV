@@ -55,7 +55,8 @@ func (p Publication) OwnerSHA256() (string, error) {
 // OpenPublished callers must check Close: it also verifies post-read identity.
 // Legacy FinalStore methods keep their old final/<VolumeID>/... contract.
 type PublicationStore interface {
-	CheckPublicationRoute(string) error // local capability/path preflight; no network IO
+	CheckPublicationRoute(string) error                            // local capability/path preflight; no network IO
+	PreflightPublication(context.Context, Publication, bool) error // GET-only; existing requires original provenance
 	PutPublishedOnce(context.Context, Publication, io.Reader) error
 	OpenPublished(context.Context, Publication) (io.ReadCloser, error)
 	ReadPublishedAt(context.Context, Publication, []byte, int64) (int, error)

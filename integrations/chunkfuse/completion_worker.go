@@ -155,7 +155,10 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 	if containedPath(q.dir, n.dir) || containedPath(n.dir, q.dir) || containedPath(q.dir, mountpoint) || containedPath(mountpoint, q.dir) {
 		return errNSInvalid
 	}
-	b := completionBinding{completionBindingVersion, filepath.Clean(n.dir), n.backend, n.scope, filepath.Clean(mountpoint), 0, 0, 0, 0}
+	b := completionBinding{Version: completionBindingVersion, State: filepath.Clean(n.dir), Backend: n.backend, Scope: n.scope, Mountpoint: filepath.Clean(mountpoint)}
+	if n.publicationPrefix != "" {
+		b.PublicationProtocol, b.PublicationPrefix = 1, n.publicationPrefix
+	}
 	if err := q.bind(ctx, b); err != nil {
 		return err
 	}

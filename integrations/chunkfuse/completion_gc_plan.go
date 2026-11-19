@@ -36,15 +36,18 @@ type completionGCPlan struct {
 	Files                                           []completionGCFile
 	SourceObjects                                   int
 	SourceBytes, FinalBytes                         int64
+	PublicationProtocol                             int    `json:",omitempty"`
+	PublicationPrefix                               string `json:",omitempty"`
 }
 type completionGCObject struct {
 	Key, PathDigest, SHA256 string
 	Identity                chunkfs.ObjectIdentity
 }
 type completionGCFile struct {
-	File, ID, VolumeID string
-	Final              completionGCObject
-	Sources            []completionGCObject
+	File, ID, VolumeID     string
+	Final                  completionGCObject
+	Sources                []completionGCObject
+	PublicationOwnerSHA256 string `json:",omitempty"`
 }
 
 func reviewDigest(v any) (string, error) {
@@ -70,6 +73,9 @@ func (q *completionQueue) reviewJobsLocked() ([]completionJob, string, error) {
 		}
 		var binding completionBinding
 		if err = completionRead(filepath.Join(q.dir, "binding.json"), &binding); err != nil {
+			return err
+		}
+		if err = q.validatePublicationBindingLocked(binding, completionTorrent{}); err != nil {
 			return err
 		}
 		hashes, err := q.allHashes()
@@ -202,6 +208,12 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 		return out, chunkfs.ErrPending
 	}
 	out = completionGCPlan{Version: 1, DryRun: true, RequiresFreshReview: true, CreatedAt: time.Now().UTC(), Backend: n.backend, Scope: n.scope, State: n.dir, Queue: q.dir, QueueID: queueID, InfoHash: hash, QueueSHA256: queueDigest, Manifests: map[string]string{}}
+	if n.publicationPrefix != "" {
+		out.PublicationProtocol, out.PublicationPrefix = 1, n.publicationPrefix
+	}
+	if err := n.validatePublicationRoutes(); err != nil {
+		return completionGCPlan{}, err
+	}
 	var disk nsDisk
 	if err = completionRead(n.statePath(), &disk); err != nil {
 		return completionGCPlan{}, fmt.Errorf("GC namespace review: %w", err)
@@ -302,7 +314,16 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 			return completionGCPlan{}, chunkfs.ErrPending
 		}
 		f := *r.Final
-		if !f.Verified || f.GCKey != "" || f.Pruning && !f.GCDone || f.Size != e.Size || f.SHA256 != e.SHA256 || f.Key != "final/"+r.VolumeID+"/"+path.Base(e.File) {
+		key := "final/" + r.VolumeID + "/" + path.Base(e.File)
+		if out.PublicationProtocol == 1 {
+			key = out.PublicationPrefix + "/" + e.File
+			if r.PublicationKey != key {
+				return completionGCPlan{}, errNSInvalid
+			}
+		} else if r.PublicationKey != "" {
+			return completionGCPlan{}, errNSInvalid
+		}
+		if !f.Verified || f.GCKey != "" || f.Pruning && !f.GCDone || f.Size != e.Size || f.SHA256 != e.SHA256 || f.Key != key {
 			return completionGCPlan{}, chunkfs.ErrPending
 		}
 		if f.Size == int64(^uint64(0)>>1) || f.Size > int64(^uint64(0)>>1)-out.FinalBytes {
@@ -316,6 +337,13 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 		}
 		file := completionGCFile{File: e.File, ID: id, VolumeID: r.VolumeID}
 		file.Final = completionGCObject{Key: f.Key, SHA256: f.SHA256, Identity: chunkfs.ObjectIdentity{Size: f.Size}}
+		if out.PublicationProtocol == 1 {
+			owner, err := publicationForGCFile(file).OwnerSHA256()
+			if err != nil {
+				return completionGCPlan{}, err
+			}
+			file.PublicationOwnerSHA256 = owner
+		}
 		out.FinalBytes += f.Size
 		seen := map[string]string{}
 		for _, ref := range r.References {
@@ -346,15 +374,14 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 	if !ok {
 		return chunkfs.ErrInvalid
 	}
-	finals, ok := proofStore.(chunkfs.FinalStore)
-	if !ok {
-		return chunkfs.ErrInvalid
+	if !validPublicationPlan(*out) {
+		return errNSInvalid
 	}
 	for i := range out.Files {
 		file := &out.Files[i]
 		obj := file.Final
 		actual, err := reviewGCObject(ctx, inspect, out.Scope, out.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-			r, e := finals.OpenFinal(ctx, obj.Key)
+			r, e := openGCFinal(ctx, proofStore, *out, *file)
 			if e != nil {
 				return 0, "", e
 			}
@@ -461,7 +488,7 @@ func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope,
 	kind, step := "other", "metadata_before"
 	if strings.HasPrefix(key, "chunkfs/") {
 		kind = "source"
-	} else if strings.HasPrefix(key, "final/") {
+	} else if strings.HasPrefix(key, "final/") || strings.HasPrefix(key, "files/") {
 		kind = "final"
 	}
 	defer func() {
@@ -522,7 +549,7 @@ func checkGCReviewJournal(ctx context.Context, root, dir string) error {
 }
 
 func writeGCPlan(output string, plan completionGCPlan) (string, error) {
-	if plan.Version != 1 || !plan.DryRun || plan.MutationAuthorized || !plan.RequiresFreshReview || !validCompletionHash(plan.InfoHash) || len(plan.Files) == 0 || len(plan.Files) > 128 {
+	if plan.Version != 1 || !validPublicationPlan(plan) || !plan.DryRun || plan.MutationAuthorized || !plan.RequiresFreshReview || !validCompletionHash(plan.InfoHash) || len(plan.Files) == 0 || len(plan.Files) > 128 {
 		return "", errNSInvalid
 	}
 	if !filepath.IsAbs(output) || privateDir(filepath.Dir(output)) != nil {
@@ -580,7 +607,7 @@ func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journa
 	if err := completionRead(filepath.Join(state, "tree.json"), &disk); err != nil {
 		return err
 	}
-	if disk.Version != 2 || disk.CompletionQueue != filepath.Clean(queue) {
+	if !validCompletionDisk(disk) || disk.Version != 2 && disk.Version != 3 || disk.CompletionQueue != filepath.Clean(queue) {
 		return errNSCompletionRequired
 	}
 	check := func(ctx context.Context) error {

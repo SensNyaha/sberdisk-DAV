@@ -20,6 +20,13 @@ func (c *ReadCache) CheckPublicationRoute(key string) error {
 	_, err := publicationStore(c.underlying, key)
 	return err
 }
+func (c *ReadCache) PreflightPublication(ctx context.Context, p Publication, existing bool) error {
+	s, err := publicationStore(c.underlying, p.Key)
+	if err != nil {
+		return err
+	}
+	return s.PreflightPublication(ctx, p, existing)
+}
 func (c *ReadCache) PutPublishedOnce(ctx context.Context, p Publication, r io.Reader) error {
 	s, err := publicationStore(c.underlying, p.Key)
 	if err != nil {
@@ -45,6 +52,19 @@ func (c *ReadCache) ReadPublishedAt(ctx context.Context, p Publication, out []by
 func (b *TransferBudget) CheckPublicationRoute(key string) error {
 	_, err := publicationStore(b.underlying, key)
 	return err
+}
+func (b *TransferBudget) PreflightPublication(ctx context.Context, p Publication, existing bool) error {
+	s, err := publicationStore(b.underlying, p.Key)
+	if err != nil {
+		return err
+	}
+	if !p.valid() || p.Size > b.maxFinal {
+		return ErrInvalid
+	}
+	if err = b.reserve(ctx, 0); err != nil {
+		return err
+	}
+	return s.PreflightPublication(ctx, p, existing)
 }
 func (b *TransferBudget) PutPublishedOnce(ctx context.Context, p Publication, r io.Reader) error {
 	s, err := publicationStore(b.underlying, p.Key)
@@ -90,6 +110,21 @@ func (b *TransferBudget) ReadPublishedAt(ctx context.Context, p Publication, out
 func (s *NetworkStore) CheckPublicationRoute(key string) error {
 	_, err := publicationStore(s.underlying, key)
 	return err
+}
+func (s *NetworkStore) PreflightPublication(ctx context.Context, p Publication, existing bool) error {
+	f, err := publicationStore(s.underlying, p.Key)
+	if err != nil {
+		return err
+	}
+	if !p.valid() {
+		return ErrInvalid
+	}
+	release, err := s.budget.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return f.PreflightPublication(ctx, p, existing)
 }
 func (s *NetworkStore) PutPublishedOnce(ctx context.Context, p Publication, r io.Reader) error {
 	f, err := publicationStore(s.underlying, p.Key)

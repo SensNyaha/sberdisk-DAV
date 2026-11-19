@@ -33,6 +33,7 @@ type liveConfig struct {
 	ApproveChunkDelete bool
 	ApprovePurge       bool
 	OwnerPurge         bool // set only after the CLI validated an exact owner-purge policy
+	Publication        bool // selected from the durable namespace layout, never implicit migration
 	MaxFinalBytes      int64
 	BlockBytes         int64
 	MaxTransferBytes   int64
@@ -222,7 +223,12 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 	if block == 0 {
 		block = 256 << 10
 	}
-	store, err := chunkfs.NewSberDiskAdapter(client, writer, c.SandboxRoot, block, c.MaxFinalBytes)
+	var store *chunkfs.SberDiskAdapter
+	if c.Publication {
+		store, err = chunkfs.NewSberDiskPublicationAdapter(client, writer, c.SandboxRoot, c.JournalDir, block, c.MaxFinalBytes)
+	} else {
+		store, err = chunkfs.NewSberDiskAdapter(client, writer, c.SandboxRoot, block, c.MaxFinalBytes)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -264,13 +264,17 @@ func runMultiMountWithCleanup(mountpoint, state string, store chunkfs.Store, blo
 }
 
 func runMultiMountWithLifecycle(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, cleanup *completionCleanupConfig, purge *completionOwnerPurgeConfig, network ...networkPolicy) error {
+	return runMultiMountLifecycleLayout(mountpoint, state, store, block, budget, totalBudget, maxLogical, readOnly, queueDir, cleanup, purge, "", network...)
+}
+
+func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, readOnly bool, queueDir string, cleanup *completionCleanupConfig, purge *completionOwnerPurgeConfig, publicationQueue string, network ...networkPolicy) error {
 	if err := os.MkdirAll(mountpoint, 0700); err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(state, "manifest.json")); err == nil {
 		return fmt.Errorf("legacy single-file volume cannot be used as multi-file tree")
 	}
-	ns, err := openNamespaceWithConfig(state, store, block, budget, totalBudget, maxLogical, network...)
+	ns, err := openNamespaceWithLayout(state, store, block, budget, totalBudget, maxLogical, false, publicationQueue, network...)
 	if err != nil {
 		return err
 	}

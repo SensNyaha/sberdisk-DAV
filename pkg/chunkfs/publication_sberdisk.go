@@ -51,6 +51,42 @@ func (s *SberDiskAdapter) CheckPublicationRoute(key string) error {
 	return nil
 }
 
+func (s *SberDiskAdapter) PreflightPublication(ctx context.Context, p Publication, existing bool) error {
+	full, _, err := s.publicationTarget(p)
+	if err != nil {
+		return err
+	}
+	if existing {
+		_, err = s.publishedObject(ctx, p)
+		return err
+	}
+	// Walk from the known root: listing a nonexistent parent returns422 and
+	// cannot safely stand in for proof that an exact target is absent.
+	parent := s.sandbox
+	parts := strings.Split(p.Key, "/")
+	for _, part := range parts[:len(parts)-1] {
+		parent += "/" + part
+		entry, err := s.client.Find(ctx, parent)
+		if sdk.IsStatus(err, 404) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !entry.IsFolder {
+			return ErrCorrupt
+		}
+	}
+	_, err = s.client.Find(ctx, full)
+	if sdk.IsStatus(err, 404) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return ErrPending // no existing-name adoption, including equal bytes
+}
+
 func (s *SberDiskAdapter) PutPublishedOnce(ctx context.Context, p Publication, source io.Reader) error {
 	full, owner, err := s.publicationTarget(p)
 	if err != nil {

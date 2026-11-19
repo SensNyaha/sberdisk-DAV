@@ -48,9 +48,16 @@ func (q *completionQueue) identityLocked(create bool) (string, error) {
 
 func validCompletionDisk(d nsDisk) bool {
 	if d.Version == 1 {
-		return d.CompletionQueue == "" && d.CompletionQueueID == "" && len(d.CompletionSeals) == 0
+		return d.PublicationPrefix == "" && d.CompletionQueue == "" && d.CompletionQueueID == "" && len(d.CompletionSeals) == 0
 	}
-	if d.Version != 2 || !filepath.IsAbs(d.CompletionQueue) || filepath.Clean(d.CompletionQueue) != d.CompletionQueue || len(d.CompletionQueueID) != 32 || !isHexID(d.CompletionQueueID) || len(d.CompletionSeals) > completionNamespaceSealMax {
+	versionOK := d.Version == 2 && d.PublicationPrefix == "" || d.Version == 3 && d.PublicationPrefix == ordinaryPublicationPrefix
+	if !versionOK || !filepath.IsAbs(d.CompletionQueue) || filepath.Clean(d.CompletionQueue) != d.CompletionQueue || len(d.CompletionSeals) > completionNamespaceSealMax {
+		return false
+	}
+	if d.Version == 3 && d.CompletionQueueID == "" {
+		return len(d.Items) == 1 && d.Items[0] == (entryMeta{ID: nsRoot, Kind: "dir"}) && len(d.Tombstones) == 0 && len(d.CompletionSeals) == 0
+	}
+	if len(d.CompletionQueueID) != 32 || !isHexID(d.CompletionQueueID) {
 		return false
 	}
 	seen := map[string]bool{}
@@ -65,6 +72,7 @@ func validCompletionDisk(d nsDisk) bool {
 }
 func (n *namespace) loadCompletionDisk(d nsDisk) {
 	n.completionQueue, n.completionQueueID = d.CompletionQueue, d.CompletionQueueID
+	n.publicationPrefix = d.PublicationPrefix
 	n.completionSeals = map[string]namespaceCompletionSeal{}
 	n.sealed = map[string]bool{}
 	for _, s := range d.CompletionSeals {
@@ -99,7 +107,10 @@ func (n *namespace) attachCompletion(dir, id string, entries []completionEntry) 
 	if !filepath.IsAbs(dir) || len(id) != 32 || !isHexID(id) {
 		return errNSInvalid
 	}
-	if n.completionQueue != "" && (n.completionQueue != dir || n.completionQueueID != id) {
+	if n.completionQueue != "" && n.completionQueueID == "" && (n.publicationPrefix != ordinaryPublicationPrefix || len(n.nodes) != 1 || len(n.tomb) != 0 || len(n.completionSeals) != 0 || len(entries) != 0) {
+		return errNSCompletionRequired
+	}
+	if n.completionQueue != "" && (n.completionQueue != dir || n.completionQueueID != "" && n.completionQueueID != id || n.completionQueueID == "" && n.publicationPrefix != ordinaryPublicationPrefix) {
 		return errNSCompletionRequired
 	}
 	seals, err := n.validatedCompletionSeals(entries)

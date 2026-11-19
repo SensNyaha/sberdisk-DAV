@@ -1,18 +1,16 @@
 # Ordinary publication: implementation contract for the next P0 block
 
-Current bounded automatic stock/final/GC/purge works on the real provider;
-[fresh retired-aware acceptance](TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md)
-does not satisfy ordinary physical layout. Namespace batch publication and
-GC observation still require `final/<volume-id>/<basename>`. Volume/SDK now
-support an explicitly bound ordinary route; changing only the batch key
-would still bypass namespace ownership/fencing and pruning safety.
+Namespace3/default ordinary layout, sealed original paths, producer fencing,
+whole-list GET collision preflight and owner-context completion/GC integration
+are implemented. Fresh stock single/multifile real automatic finals and an
+independent normal RO rclone read passed. See the current
+[implementation/upgrade/validation report](ORDINARY_PUBLICATION_NAMESPACE.md).
+Real GC/purge for this new scope, equivalent ordinary-layout fault acceptance
+and broader endurance remain open; the full P0 goal is not complete.
 
-The first prerequisite is now implemented in the SDK:
-[caller-bound pending3/receipt2 provenance](SDK_UPLOAD_OWNER_CONTEXT.md),
-with a fresh real verified-TLS canary. It is now wired into immutable Volume
-publication: [manifest2/routes/owner-aware SDK and real fixture](ORDINARY_PUBLICATION_VOLUME.md).
-Namespace layout/producer fencing and completion/GC integration below remain
-required; a route primitive is not the completed P0-01 goal.
+Earlier prerequisites are the [caller-bound pending3/receipt2 SDK protocol](SDK_UPLOAD_OWNER_CONTEXT.md)
+and [immutable manifest2 Volume routes](ORDINARY_PUBLICATION_VOLUME.md).
+The contract below remains authoritative for remaining acceptance work.
 
 Implement a published output directory `files/` under the explicitly owned
 cloud scope. Single files publish as `files/name`; multifile torrents publish

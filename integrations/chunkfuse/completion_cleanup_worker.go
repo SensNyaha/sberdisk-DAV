@@ -51,7 +51,7 @@ func (p completionCleanupPolicy) valid() bool {
 	hashes, volumes, ids, keys := map[string]bool{}, map[string]bool{}, map[int64]bool{}, map[string]bool{}
 	files, objects := 0, 0
 	for _, c := range p.Plans {
-		if c.Version != 1 || !c.DryRun || c.MutationAuthorized || !c.RequiresFreshReview || c.Backend != first.Backend || c.State != first.State || c.Queue != first.Queue || c.Scope != first.Scope || c.QueueID != first.QueueID || !validCompletionHash(c.InfoHash) || hashes[c.InfoHash] || len(c.Files) == 0 || c.SourceObjects <= 0 {
+		if c.Version != 1 || !validPublicationPlan(c) || !c.DryRun || c.MutationAuthorized || !c.RequiresFreshReview || c.Backend != first.Backend || c.State != first.State || c.Queue != first.Queue || c.Scope != first.Scope || c.QueueID != first.QueueID || !validCompletionHash(c.InfoHash) || hashes[c.InfoHash] || len(c.Files) == 0 || c.SourceObjects <= 0 {
 			return false
 		}
 		hashes[c.InfoHash] = true
@@ -202,7 +202,7 @@ func cleanupResultName(hash string) string { return "cleanup-gc-result-" + hash 
 func cleanupIntentName(hash string) string { return "cleanup-gc-intent-" + hash + ".json" }
 
 func cleanupSameTargets(a, b completionGCPlan) bool {
-	return a.Backend == b.Backend && a.State == b.State && a.Queue == b.Queue && a.Scope == b.Scope && a.QueueID == b.QueueID && a.InfoHash == b.InfoHash && a.SourceObjects == b.SourceObjects && a.SourceBytes == b.SourceBytes && a.FinalBytes == b.FinalBytes && reflect.DeepEqual(a.Files, b.Files)
+	return a.PublicationProtocol == b.PublicationProtocol && a.PublicationPrefix == b.PublicationPrefix && a.Backend == b.Backend && a.State == b.State && a.Queue == b.Queue && a.Scope == b.Scope && a.QueueID == b.QueueID && a.InfoHash == b.InfoHash && a.SourceObjects == b.SourceObjects && a.SourceBytes == b.SourceBytes && a.FinalBytes == b.FinalBytes && reflect.DeepEqual(a.Files, b.Files)
 }
 
 // Caller is the one namespace owner. Existing manual complete GC is adopted
