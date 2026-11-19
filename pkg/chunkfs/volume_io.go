@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"time"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 // Record payloads are fsynced before the manifest referencing them is
@@ -212,12 +215,31 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	}
 	return v.verifyAndCommit(commitCtx)
 }
+func (v *Volume) readBlockForVerification(ctx context.Context, key string) ([]byte, error) {
+	data, err := v.store.Get(ctx, key)
+	if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) {
+		return data, err
+	}
+	// Re-enter the Store so the second GET gets its own durable payload
+	// reservation. Keep the original intent and use the same block key.
+	select {
+	case <-ctx.Done():
+		return nil, errors.Join(err, ctx.Err())
+	case <-time.After(200 * time.Millisecond):
+	}
+	data, retryErr := v.store.Get(ctx, key)
+	if retryErr != nil {
+		return nil, errors.Join(err, retryErr)
+	}
+	return data, nil
+}
+
 func (v *Volume) verifyAndCommit(ctx context.Context) error {
 	pending := v.m.Pending
 	if pending == nil {
 		return nil
 	}
-	data, err := v.store.Get(ctx, pending.Key)
+	data, err := v.readBlockForVerification(ctx, pending.Key)
 	if err != nil {
 		return fmt.Errorf("%w: remote verification unavailable: %w", ErrPending, err)
 	}

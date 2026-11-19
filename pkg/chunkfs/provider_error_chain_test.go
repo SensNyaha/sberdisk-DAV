@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"path/filepath"
 	"testing"
 
@@ -40,6 +41,87 @@ func TestV114ImmutableFailurePreservesCauseAndDoesNotRepeatPut(t *testing.T) {
 	}
 	if err = v.Sync(ctx); !errors.Is(err, ErrPending) || s.puts != 1 || v.StageBytes() != 4096 {
 		t.Fatal("uncertain immutable PUT was replayed or journal lost")
+	}
+}
+
+type immutableVerificationFault struct {
+	OfflineStore
+	response *sdk.APIError
+	failGETs int
+	puts     int
+	gets     int
+}
+
+func (s *immutableVerificationFault) PutOnce(ctx context.Context, key string, data []byte) error {
+	s.puts++
+	return s.OfflineStore.PutOnce(ctx, key, data)
+}
+
+func (s *immutableVerificationFault) Get(ctx context.Context, key string) ([]byte, error) {
+	s.gets++
+	if s.gets <= s.failGETs {
+		return nil, fmt.Errorf("verify block: %w", s.response)
+	}
+	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestImmutableVerificationRetriesSigned502WithinTransferBudget(t *testing.T) {
+	const block = 4096
+	for _, tc := range []struct {
+		name       string
+		operation  string
+		status     int
+		failGETs   int
+		budget     int64
+		wantGETs   int
+		wantCommit bool
+	}{
+		{"signed transient", "signed download", http.StatusBadGateway, 1, 3 * block, 2, true},
+		{"signed persistent", "signed download", http.StatusBadGateway, 2, 3 * block, 2, false},
+		{"signed budget exhausted", "signed download", http.StatusBadGateway, 1, 2 * block, 1, false},
+		{"metadata 502", "/files", http.StatusBadGateway, 1, 3 * block, 1, false},
+		{"signed unauthorized", "signed download", http.StatusUnauthorized, 1, 3 * block, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			base := t.TempDir()
+			store := &immutableVerificationFault{
+				OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")},
+				response:     &sdk.APIError{Operation: tc.operation, StatusCode: tc.status},
+				failGETs:     tc.failGETs,
+			}
+			ledger, err := NewTransferBudget(store, filepath.Join(base, "budget"), "verification", tc.budget, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			v := createVolume(t, filepath.Join(base, "volume"), ledger, block, block)
+			defer v.Close()
+			if n, err := v.WriteAt(ctx, make([]byte, block), 0); n != block || err != nil {
+				t.Fatalf("stage write: %d %v", n, err)
+			}
+			err = v.Sync(ctx)
+			if tc.wantCommit {
+				if err != nil || v.HasPending() || v.StageBytes() != 0 || len(v.RemoteBlocks()) != 1 {
+					t.Fatalf("verified block not committed: %v", err)
+				}
+			} else {
+				if !errors.Is(err, ErrPending) || !sdk.IsStatus(err, tc.status) || !v.HasPending() || v.StageBytes() != block {
+					t.Fatalf("failed verification did not retain pending block and cause: %v", err)
+				}
+				if tc.budget == 2*block && !errors.Is(err, ErrBudget) {
+					t.Fatalf("retry ledger refusal lost: %v", err)
+				}
+				if err = v.Sync(ctx); !errors.Is(err, ErrPending) {
+					t.Fatalf("second fsync admitted pending mutation: %v", err)
+				}
+			}
+			stats := ledger.Stats()
+			wantOps := 1 + tc.wantGETs
+			if store.puts != 1 || store.gets != tc.wantGETs || stats.AttemptedOps != uint64(wantOps) || stats.ReservedBytes != int64(wantOps*block) {
+				t.Fatalf("puts=%d gets=%d ledger=%+v", store.puts, store.gets, stats)
+			}
+		})
 	}
 }
 

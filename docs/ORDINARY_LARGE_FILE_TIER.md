@@ -123,6 +123,25 @@ attempts. The recovery passed in 40.05s. The owner was terminal, the
 mount was absent, and the runtime exited with OOM=false and temporary
 credential discarded. Full real 256 MiB acceptance requires a fresh actor.
 
+### Bounded verification retry
+
+When independent verification of a pending immutable block receives HTTP
+502 from a signed download URL, ChunkFS waits 200 ms and reads the same
+block once more through the Store. Each admitted read has its own durable
+reservation. The existing size and SHA checks decide whether to commit the
+pending intent. If the second read fails or cannot reserve payload, the
+original intent and staged writes remain. Metadata and ID-based GETs use
+the existing SDK retry policy. Upload operations use their existing
+one-attempt path. The regression covers transient and persistent signed
+502, budget exhaustion, metadata 502 and signed 401.
+
+The new regression reproduced the early quarantine on the previous build.
+After the change it passed in the full ChunkFS race suite (30.773s), along
+with the SDK race suite (12.256s). Focused staging, recovery and actual FUSE
+tests passed race in 18.051s. Vet, the CLI build and the live helper build
+passed. The signed-download failure is injected offline. The real failure
+log did not retain the exact GET endpoint.
+
 ## Shared staging comparison
 
 The two staging fixes were checked against the same 268435419-byte fixture
@@ -132,6 +151,11 @@ previous run. The independent plan verified 353 source objects, down from
 417. It confirmed the full final digest, cold ranges and EROFS. Peak sampled
 namespace allocation was 34074624 bytes. This is one offline comparison
 with a virtual webseed. Provider timing and traffic are measured separately.
+
+The staging build passed full `go test -race -count=1 ./...` in root
+(630 named passes, 10 skips), rclone (57, 2) and chunkfuse (362, 65).
+Chunkfuse took 937.837s. All three `go vet ./...` checks and the current
+CLI build passed before the verification retry was added.
 
 The caps are experimental admission policies. Provider capacity, 512 MiB,
 GiB and large multi-file cases need independent measurement. Interrupted

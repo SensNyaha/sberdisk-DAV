@@ -13,8 +13,16 @@ import (
 // downloadHostname is a verified hostname found in real /files metadata.
 // URLs might carry signed bearer parameters; do not print, log or store them.
 const downloadHostname = "download.sberdisk.ru"
+const signedDownloadOperation = "signed download"
 
 var ErrUnsafeDownloadURL = errors.New("unsafe SberDisk download URL")
+
+// IsSignedDownloadStatus distinguishes signed-URL HTTP responses from API
+// metadata and ID-based downloads, which have their own GET retry policy.
+func IsSignedDownloadStatus(err error, code int) bool {
+	var response *APIError
+	return errors.As(err, &response) && response.Operation == signedDownloadOperation && response.StatusCode == code
+}
 
 func parseDownloadURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
@@ -65,7 +73,7 @@ func (c *Client) DownloadURL(ctx context.Context, raw string, offset int64) (Dow
 	}
 	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
 		res.Body.Close()
-		return DownloadResponse{}, &APIError{Operation: "signed download", StatusCode: res.StatusCode}
+		return DownloadResponse{}, &APIError{Operation: signedDownloadOperation, StatusCode: res.StatusCode}
 	}
 	if offset > 0 {
 		expectedPrefix := "bytes " + strconv.FormatInt(offset, 10) + "-"

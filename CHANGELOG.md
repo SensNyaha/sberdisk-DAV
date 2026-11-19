@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — separately admitted retry for signed block verification
+
+- Independent verification of a pending block retries a signed download
+  HTTP 502 once through the metered Store. The full size and digest are
+  required for commit. Persistent failure and insufficient payload preserve
+  the intent, staged writes and provider cause. Tests cover both retry
+  outcomes, metadata failure, authorization failure and exact reservations.
+
 ## 2026-11-19 — first real 256 MiB attempt and GET-only recovery
 
 - Stock Transmission stopped at 74.9% when independent block verification
