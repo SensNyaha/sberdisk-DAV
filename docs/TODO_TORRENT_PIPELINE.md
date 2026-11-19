@@ -550,6 +550,10 @@ Transmission, затем отдельная совместимость qBittorre
   сохраняется. Ошибка после допуска финала оставляет его намерение.
   Focused race 1,818 с, ChunkFS race 29,601 с, kernel FUSE race 46,904 с
   с матрицами SIGKILL ordinary и legacy, vet и CLI build PASS.
+  Прежний canary-тест ожидал `ErrPending` после доказанного локального
+  отказа. Тест теперь проверяет `ErrBudget`, сохранённые staged records,
+  восемь проверенных блоков и точные 1 МиБ/16 операций. Дубликат
+  `canary-write` отклоняется. Canary/namespace race PASS 13,218 с и vet.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

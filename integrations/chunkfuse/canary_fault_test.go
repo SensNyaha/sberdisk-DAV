@@ -128,21 +128,30 @@ func TestV101CanaryBudgetExhaustionNeverTriggersAutomaticRetry(t *testing.T) {
 	}
 	id := "v101budget123456"
 	err = canaryAction(ctx, "canary-write", state, id, 1<<20, block, 256<<10, 8<<20, meter)
-	// The immutable upload intent is journaled before admission. The
-	// generic Store cannot prove a failed PUT never crossed the network,
-	// so the volume conservatively quarantines the attempt as Pending.
-	if !errors.Is(err, chunkfs.ErrPending) {
-		t.Fatalf("exhausted transfer budget did not fail closed: %v", err)
+	if !errors.Is(err, chunkfs.ErrBudget) || errors.Is(err, chunkfs.ErrPending) {
+		t.Fatalf("expected refusal before the PUT was dispatched: %v", err)
 	}
 	snapshot := meter.Stats()
-	if snapshot.ReservedBytes > cap || snapshot.ReservedBytes <= 0 {
-		t.Fatalf("overspent or unused budget: %+v", snapshot)
+	if snapshot.ReservedBytes != cap || snapshot.AttemptedOps != uint64(cap/block) {
+		t.Fatalf("unexpected cumulative budget: %+v", snapshot)
+	}
+	v, err := chunkfs.Open(chunkfs.Options{Dir: filepath.Join(state, "canary-"+id, "volume"),
+		Store: meter, BlockBytes: block, MaxStageBytes: 256 << 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending, staged, committed := v.HasPending(), v.StageBytes(), len(v.RemoteBlocks()); pending || staged == 0 || committed != int(cap/(2*block)) {
+		v.Close()
+		t.Fatalf("refusal changed staged or committed evidence: pending=%t staged=%d committed=%d", pending, staged, committed)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if err := canaryAction(ctx, "canary-write", state, id, 1<<20, block, 256<<10, 8<<20, meter); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("restart on ambiguous partial canary was allowed: %v", err)
+		t.Fatalf("duplicate partial canary was allowed: %v", err)
 	}
-	if meter.Stats().ReservedBytes != snapshot.ReservedBytes {
-		t.Fatal("blocked duplicate test admitted further cloud bytes")
+	if meter.Stats() != snapshot {
+		t.Fatal("blocked duplicate test changed cumulative accounting")
 	}
 	if err := meter.Close(); err != nil {
 		t.Fatal(err)
@@ -152,7 +161,7 @@ func TestV101CanaryBudgetExhaustionNeverTriggersAutomaticRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer meter.Close()
-	if meter.Stats().ReservedBytes != snapshot.ReservedBytes {
+	if meter.Stats() != snapshot {
 		t.Fatal("partial canary budget did not survive process restart")
 	}
 }
