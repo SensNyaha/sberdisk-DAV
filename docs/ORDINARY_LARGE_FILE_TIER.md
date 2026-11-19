@@ -94,6 +94,45 @@ lifecycle-rotation race suite in 116.412s. The ledger regression expands a
 fully spent 2 GB ceiling to 6 GB and checks the exact counters after reopen.
 Chunkfuse vet, production CLI build and live helper build passed.
 
+### First real 256 MiB attempt
+
+The real stock and kernel run used build `2cc032e` with 2 MiB blocks and
+verified TLS. It failed in 1717.97s before the completion callback, with
+74.9% displayed by Transmission. The first provider error was HTTP 502
+after a durable SDK receipt for the in-flight block. FUSE returned EIO and
+Transmission stopped. The log gives the HTTP status and leaves the exact
+GET endpoint unspecified. The final publication had no intent, and the
+completion job remained registered. The namespace retained 99 current
+blocks, 103 retired blocks, 280 staged records and one Volume pending
+record. The SDK retained 203 receipts and zero pending markers. The
+pending block had one exact receipt with matching path digest, size and
+SHA-256. The ledger was 1065353216 of 6000000000 bytes across 508 attempts.
+Both processes were terminal, the mount was absent, and the runtime
+exited with OOM=false and the temporary credential discarded. Peak memory
+was 169406464 bytes. This scope keeps its failed acceptance result.
+
+A separate run of the same production CLI mounted the original volume
+read-only with a nil SDK writer and no Transmission process. The normal
+startup GET reconciled the exact 2097152-byte pending block. A cold FUSE
+read returned its original SHA-256 and opening it for write returned
+EROFS. The manifest committed exactly that generation and pruned five
+associated staged records. Every SDK journal and queue file was
+byte-identical. The one reserved GET added 2097152 bytes and one attempt
+to the same ledger, reaching 1067450368 of 6000000000 bytes across 509
+attempts. The recovery passed in 40.05s. The owner was terminal, the
+mount was absent, and the runtime exited with OOM=false and temporary
+credential discarded. Full real 256 MiB acceptance requires a fresh actor.
+
+## Shared staging comparison
+
+The two staging fixes were checked against the same 268435419-byte fixture
+with 2 MiB blocks. The offline stock and kernel test passed in 618.58s.
+The owner admitted 3334537180 application bytes, 404750336 fewer than the
+previous run. The independent plan verified 353 source objects, down from
+417. It confirmed the full final digest, cold ranges and EROFS. Peak sampled
+namespace allocation was 34074624 bytes. This is one offline comparison
+with a virtual webseed. Provider timing and traffic are measured separately.
+
 The caps are experimental admission policies. Provider capacity, 512 MiB,
 GiB and large multi-file cases need independent measurement. Interrupted
 large transfers and endurance also remain separate acceptance gates.

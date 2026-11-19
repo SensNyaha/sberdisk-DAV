@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-19 — first real 256 MiB attempt and GET-only recovery
+
+- Stock Transmission stopped at 74.9% when independent block verification
+  returned HTTP 502 after an SDK receipt. The 1717.97s run retained its failed
+  result, sources, staged data and ledger. A separate read-only production
+  CLI mount recovered the exact 2 MiB block in 40.05s with one accounted GET,
+  matching SHA-256 and EROFS. The SDK journal and queue remained byte-identical.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#first-real-256-mib-attempt).
+
 ## 2026-11-19 — bounded flush under shared staging pressure
 
 - Shared staging pressure commits enough oldest dirty blocks from the

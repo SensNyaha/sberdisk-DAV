@@ -30,6 +30,16 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- First fresh real 256 MiB stock actor `2cc032e` failed at 74.9%/1717.97s
+  on HTTP502 after matching 2-MiB SDK receipt. State pending, 203 receipts,
+  SDKpending0, 99 current+103 retired, 280 staged records, job registered and
+  no final. Original ledger 1065353216/6GB/508. Separate actual CLI nil-writer
+  RO mount recovered exactly the pending block and EROFS/SHA in 40.05s,
+  one GET. SDK/queue byte-identical, latest ledger 1067450368/6GB/509.
+  Both runtimes exited, mounts absent, OOM=false, JWT discarded. Preserve
+  the failed writer, never replay it. Full fresh real acceptance still open.
+  Staging fixes 65e5967/b29bb8c reduce offline owner traffic to 3334537180
+  and sources to 353 in 618.58s. See docs/ORDINARY_LARGE_FILE_TIER.md.
 - Ordinary explicit cap 256 MiB and cumulative ledger up to 6 GB. The
   268435419-byte stock/currentCLI/kernel case passed offline with 2 MiB
   blocks in 689.37s, full independent SHA/417 source objects/cold RO/EROFS,

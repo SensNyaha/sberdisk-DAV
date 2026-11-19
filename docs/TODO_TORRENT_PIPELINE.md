@@ -469,7 +469,10 @@ Transmission, затем отдельная совместимость qBittorre
   Следующий файл 268435419 байт прошёл офлайн за 689,37 с с блоками 2 МиБ.
   Проверены полный SHA, 417 исходных объектов и cold RO. Peak sampled
   state 34131968 байт, application payload записи и публикации 3739287516
-  байт. Отдельная проверка на реальном API для этого размера остаётся открытой.
+  байт. Первый live-прогон остановился на 74,9% после HTTP 502 при проверке
+  загруженного блока. Отдельный штатный RO mount подтвердил исходную SHA-256
+  и восстановил один блок 2 МиБ за 40,05 с с одним учтённым GET.
+  Полная live-приёмка размера требует отдельного свежего прогона.
   [Размерные пороги](ORDINARY_LARGE_FILE_TIER.md).
   `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
   [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);
@@ -516,6 +519,9 @@ Transmission, затем отдельная совместимость qBittorre
   содержимое обоих файлов и полный `fsync`. ChunkFS race PASS 27,744 с.
   Включающие два stock Transmission тесты namespace и kernel FUSE прошли
   race за 27,165 с. Vet прошёл для обоих модулей.
+  Повтор 256 МиБ после обоих исправлений прошёл офлайн за 618,58 с.
+  В этом прогоне запись и публикация потребовали 3,33 ГБ application payload,
+  исходных объектов 353. [Сравнение](ORDINARY_LARGE_FILE_TIER.md#shared-staging-comparison).
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

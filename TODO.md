@@ -5,8 +5,11 @@ explicit 256 MiB file cap and a 6 GB cumulative ledger. Stock Transmission,
 production CLI and kernel FUSE verified a 268435419-byte file offline with
 2 MiB blocks in 689.37s. Independent full final, 417 source objects, cold
 ranges and EROFS passed. Peak sampled namespace state was 34131968 bytes.
-The corresponding real run needs a fresh scoped fixture. Larger tiers,
-interruption and endurance remain open. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
+The first real run stopped on HTTP 502 at 74.9% with a confirmed SDK
+receipt and one Volume pending block. Separate GET-only recovery of that
+2 MiB block passed, preserving the failed run and original ledger.
+Fresh full real acceptance, larger tiers and endurance remain open.
+[Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
 
 P0-02 ordinary confirmed-receipt checkpoint (2026-11-19). A fresh real
 SIGKILL run passed in 130.72s with the original receipt and reconstructed
