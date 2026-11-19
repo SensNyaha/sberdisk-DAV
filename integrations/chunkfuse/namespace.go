@@ -439,7 +439,8 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 			// but before the response was journaled. Reconcile the exact
 			// known object by read-only GET and digest verification. Never
 			// replay an uncertain PUT; if absent/corrupt, refuse to mount.
-			recoveryCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			// The deadline covers the paginated lookup and the signed body.
+			recoveryCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			recoveryErr := v.Recover(recoveryCtx)
 			cancel()
 			if recoveryErr != nil {

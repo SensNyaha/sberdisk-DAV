@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-19 — recovery window for a confirmed pending block
+
+- Namespace startup allows 60 seconds for the exact pending block's
+  lookup and verified read. A paced 2 MiB regression reproduces the old
+  20-second deadline and verifies recovery with the new window.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#32-mib-retained-stock-resume-and-shutdown-deadline).
+
 ## 2026-11-19 — known upload lookup refusal keeps staged data available
 
 - After a failed target lookup before upload, the SDK reports a definite

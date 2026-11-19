@@ -36,13 +36,13 @@ func (s *receiptFaultStore) PutOnce(ctx context.Context, key string, p []byte) e
 	return io.ErrUnexpectedEOF
 }
 
-func createNamespacePendingBlock(t *testing.T, committed bool) (state, cloud, id string, fault *receiptFaultStore, expected []byte) {
+func createNamespacePendingBlock(t *testing.T, committed bool, blockBytes int64) (state, cloud, id string, fault *receiptFaultStore, expected []byte) {
 	t.Helper()
 	base := t.TempDir()
 	state = filepath.Join(base, "state")
 	cloud = filepath.Join(base, "cloud")
 	offline := chunkfs.OfflineStore{Root: cloud}
-	n, err := openNamespaceWithConfig(state, offline, 4096, 8192, 8192, 0)
+	n, err := openNamespaceWithConfig(state, offline, blockBytes, 2*blockBytes, 2*blockBytes, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +55,11 @@ func createNamespacePendingBlock(t *testing.T, committed bool) (state, cloud, id
 	n.close()
 	fault = &receiptFaultStore{OfflineStore: offline, committed: committed}
 	v, err := chunkfs.Open(chunkfs.Options{Dir: volumePath, Store: fault,
-		BlockBytes: 4096, MaxStageBytes: 8192})
+		BlockBytes: blockBytes, MaxStageBytes: 2 * blockBytes})
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected = bytes.Repeat([]byte{0xa5}, 4096)
+	expected = bytes.Repeat([]byte{0xa5}, int(blockBytes))
 	if nr, err := v.WriteAt(context.Background(), expected, 0); err != nil || nr != len(expected) {
 		t.Fatalf("staged write before crash: %d %v", nr, err)
 	}
@@ -74,9 +74,13 @@ func createNamespacePendingBlock(t *testing.T, committed bool) (state, cloud, id
 	}
 	return
 }
+
 func TestV103NamespaceReadOnlyReconcilesCommittedPendingOnRestart(t *testing.T) {
-	state, cloud, id, fault, expected := createNamespacePendingBlock(t, true)
-	n, err := openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, 4096, 8192, 8192, 0)
+	const blockBytes = 2 << 20
+	state, cloud, id, fault, expected := createNamespacePendingBlock(t, true, blockBytes)
+	// One full block takes about 31 seconds under the existing network gate.
+	policy := networkPolicy{MaxRequests: 1, BytesPerSecond: 64 << 10}
+	n, err := openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, blockBytes, 2*blockBytes, 2*blockBytes, 0, policy)
 	if err != nil {
 		t.Fatalf("committed remote block was not recovered: %v", err)
 	}
@@ -85,7 +89,7 @@ func TestV103NamespaceReadOnlyReconcilesCommittedPendingOnRestart(t *testing.T) 
 	if v == nil || v.HasPending() {
 		t.Fatal("recovered namespace still has uncertain block")
 	}
-	got := make([]byte, 4096)
+	got := make([]byte, blockBytes)
 	nr, err := v.ReadAt(context.Background(), got, 0)
 	if err != nil || nr != len(expected) || !bytes.Equal(got, expected) {
 		t.Fatalf("read after durable namespace restart: %d %v", nr, err)
@@ -93,13 +97,16 @@ func TestV103NamespaceReadOnlyReconcilesCommittedPendingOnRestart(t *testing.T) 
 	if fault.puts != 1 {
 		t.Fatalf("recovery retried committed PUT %d times", fault.puts)
 	}
+	if stats := n.networkBudget.Stats(); stats.ApplicationBytes != blockBytes || stats.Active != 0 {
+		t.Fatalf("startup recovery did not complete one paced GET: %+v", stats)
+	}
 	if err := v.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("V103_PENDING_COMMITTED_BLOCK_READONLY_RECONCILED_PASS")
 }
 func TestV103NamespaceRefusesToRetryMissingUncertainPUT(t *testing.T) {
-	state, cloud, _, fault, _ := createNamespacePendingBlock(t, false)
+	state, cloud, _, fault, _ := createNamespacePendingBlock(t, false, 4096)
 	for i := 0; i < 3; i++ {
 		n, err := openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, 4096, 8192, 8192, 0)
 		if n != nil {
@@ -119,7 +126,7 @@ func TestV103NamespaceRefusesToRetryMissingUncertainPUT(t *testing.T) {
 	t.Log("V103_MISSING_UNCERTAIN_PUT_FAILS_CLOSED_PASS")
 }
 func TestV103NamespaceRejectsCorruptRemoteUncertainPUT(t *testing.T) {
-	state, cloud, _, fault, expected := createNamespacePendingBlock(t, true)
+	state, cloud, _, fault, expected := createNamespacePendingBlock(t, true, 4096)
 	target := filepath.Join(cloud, filepath.FromSlash(fault.lastKey))
 	bad := append([]byte(nil), expected...)
 	bad[0] ^= 0xff

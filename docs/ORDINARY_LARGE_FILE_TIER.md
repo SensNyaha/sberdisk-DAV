@@ -330,6 +330,37 @@ mount was absent and the container exited without OOM. The temporary
 credential was discarded. This establishes the exact retained data for a
 separate stock resume. The original download run remains failed.
 
+### 32 MiB retained stock resume and shutdown deadline
+
+A separate stock client used a copy of the retained resume and the same
+registered torrent, with the 6 GB ledger and a 73662427-byte loopback seed
+ceiling. It reached 92.0%. The observed transfer rate projected beyond the
+70-minute pass deadline. The client received SIGINT to pause and close,
+then continued to drain its cache near the 32 MiB staging ceiling. The
+controller reached its deadline and timed out waiting for the client.
+The container exited at its own deadline without OOM. A confirmed
+pre-exit unmount was unavailable. Peak sampled memory was 141160448 bytes.
+
+The terminal snapshot kept the original client evidence and 202 original
+receipts byte-identical. It had 108 current and 139 retired source refs,
+one pending Volume block and 248 matching SDK receipts. The SDK had no
+pending marker. SHA-256 checks passed for all 346 staged records covering
+33537360 bytes. The job stayed registered without a final. Its cumulative
+ledger reached 1648361472/6 GB across 786 operations.
+
+In a separate nil-writer startup, the exact pending-block signed download
+hit the 20-second recovery deadline. The mount was refused and the
+pending block, queue, SDK and resume evidence were preserved. The ledger
+reached 1650458624/6 GB across 787 operations. That runtime stopped in
+45.70s, with no mount or OOM and its temporary credential discarded.
+
+Startup now allows 60 seconds for the exact pending block lookup and
+body verification. The same admission limits and SHA-256 checks apply.
+With the existing 64 KiB/s network gate, the committed 2 MiB block failed
+on the old 20-second build and passed in 31.23s on the new build. The
+missing and corrupt cases still refused startup. The focused race suite
+passed in 32.751s, and vet and the CLI build passed.
+
 ### Bounded reads for torrent piece verification
 
 After flushing staging, completion can use the existing ordered read-ahead
