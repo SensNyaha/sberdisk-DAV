@@ -535,6 +535,14 @@ Transmission, затем отдельная совместимость qBittorre
   PASS 4,093 с, ChunkFS race PASS 32,149 с, vet и сборка PASS. Tmpfs проверяет
   фактический ENOSPC ядра. Длительная работа на ограниченном SSD остаётся
   отдельным критерием приёмки.
+  Отказ network admission или transfer ledger до вызова Store.PutOnce
+  позволяет снять локальное намерение immutable PUT. Для этого требуется
+  долговечная запись manifest. При отказе обновления manifest или ошибке
+  после допуска карантин сохраняется. Регрессия проверяет известный отказ,
+  холодное открытие, сохранение ACK bytes и счётчиков, повышение лимита
+  по SHA-256 журнала и первый фактический PUT.
+  Focused race 2,091 с, ChunkFS race 28,716 с, namespace/SDK/FUSE race
+  14,924 с, vet и CLI build PASS.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

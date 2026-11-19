@@ -1,6 +1,7 @@
 package chunkfs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -63,6 +64,54 @@ func (s *immutableVerificationFault) Get(ctx context.Context, key string) ([]byt
 		return nil, fmt.Errorf("verify block: %w", s.response)
 	}
 	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestImmutableAdmissionRefusalRetainsWritesWithoutQuarantine(t *testing.T) {
+	const block = 4096
+	ctx := context.Background()
+	base := t.TempDir()
+	remote := &immutableVerificationFault{OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")}}
+	budget, err := NewTransferBudget(remote, filepath.Join(base, "budget"), "immutable-admission", block, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	// Spend the initial allowance on a distinct object before touching the
+	// volume. The volume's first PUT must be refused before dispatch.
+	if err := budget.PutOnce(ctx, "chunkfs/prior-test-object", make([]byte, block)); err != nil {
+		t.Fatal(err)
+	}
+	before := budget.Stats()
+	dir := filepath.Join(base, "volume")
+	v := createVolume(t, dir, budget, block, block)
+	t.Cleanup(func() { v.Close() })
+	payload := make([]byte, block)
+	copy(payload, "acknowledged before upload admission")
+	if n, err := v.WriteAt(ctx, payload, 0); n != len(payload) || err != nil {
+		t.Fatalf("stage write: %d %v", n, err)
+	}
+	if err := v.Sync(ctx); !errors.Is(err, ErrBudget) || errors.Is(err, ErrPending) || v.HasPending() {
+		t.Fatalf("known local admission failure left an uncertain intent: %v", err)
+	}
+	if budget.Stats() != before || remote.puts != 1 || remote.gets != 0 {
+		t.Fatal("denied immutable write reached the backend or changed accounting")
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = createVolume(t, dir, budget, block, block)
+	if v.HasPending() || v.StageBytes() != block || !bytes.Equal(readAll(t, v, block), payload) {
+		t.Fatal("cold reopen lost accepted staging or retained a false fence")
+	}
+	if err := budget.IncreaseLimit(ctx, budgetReviewSHA(t, budget), 3*block); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Sync(ctx); err != nil || v.HasPending() || v.StageBytes() != 0 || len(v.RemoteBlocks()) != 1 {
+		t.Fatalf("first admitted immutable PUT did not commit: %v", err)
+	}
+	if stats := budget.Stats(); stats.ReservedBytes != 3*block || stats.AttemptedOps != 3 || remote.puts != 2 || remote.gets != 1 {
+		t.Fatalf("admitted puts=%d gets=%d ledger=%+v", remote.puts, remote.gets, stats)
+	}
 }
 
 func TestImmutableVerificationRetriesSigned502WithinTransferBudget(t *testing.T) {

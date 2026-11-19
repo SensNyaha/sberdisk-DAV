@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-19 — immutable admission refusal before dispatch
+
+- Network and durable payload gates identify a definitely undispatched
+  immutable PUT. ChunkFS clears that temporary intent after a durable
+  manifest update and preserves its dirty records. The same operation can
+  proceed after resolving the admission failure. An ambiguous PUT or an
+  uncertain intent update keeps the recovery fence. The regression exhausts
+  the ledger, reopens the exact volume, raises the reviewed limit and verifies
+  the first admitted PUT with the original counters included.
+
 ## 2026-11-19 — recoverable staging ENOSPC
 
 - FUSE reports `ENOSPC` when the staging filesystem runs out of space.

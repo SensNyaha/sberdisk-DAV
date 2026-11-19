@@ -2,6 +2,7 @@ package chunkfs
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -205,11 +206,11 @@ func NewNetworkStore(store Store, b *NetworkBudget, blockBytes int64) (*NetworkS
 func (s *NetworkStore) PutOnce(ctx context.Context, key string, p []byte) error {
 	release, err := s.budget.acquire(ctx)
 	if err != nil {
-		return err
+		return errors.Join(errImmutablePutNotDispatched, err)
 	}
 	defer release()
 	if err = s.budget.Pace(ctx, int64(len(p))); err != nil {
-		return err
+		return errors.Join(errImmutablePutNotDispatched, err)
 	}
 	return s.underlying.PutOnce(ctx, key, p)
 }

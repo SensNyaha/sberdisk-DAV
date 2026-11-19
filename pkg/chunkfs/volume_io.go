@@ -213,11 +213,17 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	// Once an immutable PUT intent is fsynced, a transient cancellation
 	// of the calling FUSE request must not strand a never-started upload.
 	// Complete THIS single attempt and its independent GET under a bounded
-	// detached context. This is NOT an automatic retry of an unknown PUT:
-	// on any failed or ambiguous outcome the intent stays quarantined.
+	// detached context. An ambiguous outcome keeps the intent quarantined.
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
 	if err = v.store.PutOnce(commitCtx, key, block); err != nil {
+		if errors.Is(err, errImmutablePutNotDispatched) {
+			m.Pending = nil
+			if saveErr := v.save(m); saveErr != nil {
+				return fmt.Errorf("%w: cannot clear undispatched PUT intent: %w", ErrPending, errors.Join(err, saveErr))
+			}
+			return err
+		}
 		return fmt.Errorf("%w: immutable put uncertain: %w", ErrPending, err)
 	}
 	return v.verifyAndCommit(commitCtx)

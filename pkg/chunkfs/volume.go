@@ -27,6 +27,10 @@ var (
 	ErrInvalid = errors.New("chunkfs: invalid configuration or state")
 )
 
+// Only the admission wrappers set this when they can prove the immutable
+// PUT never reached their underlying Store.
+var errImmutablePutNotDispatched = errors.New("chunkfs: immutable PUT not dispatched")
+
 // Store must create immutable objects only. An ambiguous PutOnce error must
 // never result in an automatic retry. Get must return the entire object.
 type Store interface {

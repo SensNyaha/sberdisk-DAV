@@ -251,7 +251,7 @@ func (b *TransferBudget) PutOnce(ctx context.Context, key string, p []byte) erro
 		return ErrInvalid
 	}
 	if err := b.reserve(ctx, int64(len(p))); err != nil {
-		return err
+		return errors.Join(errImmutablePutNotDispatched, err)
 	}
 	return b.underlying.PutOnce(ctx, key, p)
 }
