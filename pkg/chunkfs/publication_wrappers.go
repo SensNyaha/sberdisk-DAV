@@ -2,6 +2,7 @@ package chunkfs
 
 import (
 	"context"
+	"errors"
 	"io"
 )
 
@@ -90,7 +91,7 @@ func (b *TransferBudget) PutPublishedOnce(ctx context.Context, p Publication, r 
 		return ErrInvalid
 	}
 	if err = b.reserve(ctx, p.Size); err != nil {
-		return err
+		return errors.Join(errPutNotDispatched, err)
 	}
 	return s.PutPublishedOnce(ctx, p, r)
 }
@@ -162,7 +163,7 @@ func (s *NetworkStore) PutPublishedOnce(ctx context.Context, p Publication, r io
 	}
 	release, err := s.budget.acquire(ctx)
 	if err != nil {
-		return err
+		return errors.Join(errPutNotDispatched, err)
 	}
 	defer release()
 	return f.PutPublishedOnce(ctx, p, &networkUploadReader{source: r, budget: s.budget, ctx: ctx})

@@ -210,7 +210,7 @@ func TestV110CancelledRateWaitNeverCallsProvider(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Millisecond)
 	defer cancel()
 	err = net.PutOnce(ctx, "chunkfs/test", bytes.Repeat([]byte{1}, 512<<10))
-	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, errImmutablePutNotDispatched) {
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, errPutNotDispatched) {
 		t.Fatalf("rate wait lost cancellation or pre-dispatch proof: %v", err)
 	}
 	raw.mu.Lock()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — final publication admission refusal before dispatch
+
+- A definitive refusal by the network or payload gate clears the
+  undispatched final intent after a durable manifest update. Ordinary and
+  legacy tests reopen the same clean volume, preserve its bound route and
+  spent payload, raise the reviewed ceiling and verify the first final.
+  Errors from an upload after dispatch keep its intent.
+
 ## 2026-11-19 — immutable admission refusal before dispatch
 
 - Network and durable payload gates identify a definitely undispatched

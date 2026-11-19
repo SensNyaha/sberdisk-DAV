@@ -251,7 +251,7 @@ func (b *TransferBudget) PutOnce(ctx context.Context, key string, p []byte) erro
 		return ErrInvalid
 	}
 	if err := b.reserve(ctx, int64(len(p))); err != nil {
-		return errors.Join(errImmutablePutNotDispatched, err)
+		return errors.Join(errPutNotDispatched, err)
 	}
 	return b.underlying.PutOnce(ctx, key, p)
 }
@@ -273,7 +273,7 @@ func (b *TransferBudget) PutStreamOnce(ctx context.Context, key string, size int
 		return ErrInvalid
 	}
 	if err := b.reserve(ctx, size); err != nil {
-		return err
+		return errors.Join(errPutNotDispatched, err)
 	}
 	return f.PutStreamOnce(ctx, key, size, r)
 }

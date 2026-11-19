@@ -217,7 +217,7 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
 	if err = v.store.PutOnce(commitCtx, key, block); err != nil {
-		if errors.Is(err, errImmutablePutNotDispatched) {
+		if errors.Is(err, errPutNotDispatched) {
 			m.Pending = nil
 			if saveErr := v.save(m); saveErr != nil {
 				return fmt.Errorf("%w: cannot clear undispatched PUT intent: %w", ErrPending, errors.Join(err, saveErr))

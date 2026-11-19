@@ -543,6 +543,13 @@ Transmission, затем отдельная совместимость qBittorre
   по SHA-256 журнала и первый фактический PUT.
   Focused race 2,091 с, ChunkFS race 28,716 с, namespace/SDK/FUSE race
   14,924 с, vet и CLI build PASS.
+  Такой же доказуемый отказ до отправки финала снимает только его
+  намерение. Регрессии ordinary и legacy подтвердили отсутствие объекта,
+  неизменный manifest, сохранение маршрута и расхода, reopen и первую
+  проверенную публикацию после увеличения лимита. Расход ранних GET
+  сохраняется. Ошибка после допуска финала оставляет его намерение.
+  Focused race 1,818 с, ChunkFS race 29,601 с, kernel FUSE race 46,904 с
+  с матрицами SIGKILL ordinary и legacy, vet и CLI build PASS.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

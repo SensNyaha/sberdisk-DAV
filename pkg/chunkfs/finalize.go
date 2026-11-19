@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -230,6 +231,13 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	uploadHash := sha256.New()
 	err = v.putFinal(ctx, intent, io.TeeReader(uploadSource, uploadHash))
 	if err != nil {
+		if errors.Is(err, errPutNotDispatched) {
+			m.Final = nil
+			if saveErr := v.save(m); saveErr != nil {
+				return fmt.Errorf("%w: cannot clear undispatched final intent: %w", ErrPending, errors.Join(err, saveErr))
+			}
+			return err
+		}
 		return fmt.Errorf("%w: final upload uncertain: %w", ErrPending, err)
 	}
 	if !consumed() || hex.EncodeToString(uploadHash.Sum(nil)) != expectedSHA {

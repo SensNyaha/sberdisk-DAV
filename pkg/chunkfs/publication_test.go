@@ -82,6 +82,83 @@ func TestPublicationBoundLifecycleColdAndForeignOwner(t *testing.T) {
 	}
 }
 
+func TestFinalAdmissionRefusalPreservesCleanVolumeAndRoute(t *testing.T) {
+	const block = 4096
+	for _, name := range []string{"legacy", "ordinary"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			base := t.TempDir()
+			remote := OfflineStore{Root: filepath.Join(base, "cloud")}
+			budget, err := NewTransferBudget(remote, filepath.Join(base, "budget"), "final-admission", 4*block, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer budget.Close()
+			dir := filepath.Join(base, "volume")
+			v := createVolume(t, dir, budget, block, block)
+			t.Cleanup(func() { v.Close() })
+			data := bytes.Repeat([]byte{0x5a}, block)
+			if n, err := v.WriteAt(ctx, data, 0); n != len(data) || err != nil {
+				t.Fatalf("source write: %d %v", n, err)
+			}
+			if err := v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			key := "final/" + v.VolumeID() + "/original.bin"
+			wantRefusalOps, wantFinalOps := uint64(4), uint64(8)
+			route := ""
+			if name == "ordinary" {
+				route = "files/torrent/original.bin"
+				key = route
+				if err := v.BindPublication(ctx, key); err != nil {
+					t.Fatal(err)
+				}
+				wantRefusalOps, wantFinalOps = 5, 10 // One metadata admission per finalization.
+			}
+			manifest := filepath.Join(dir, "manifest.json")
+			before, err := os.ReadFile(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Finalize(ctx, key, block, digest(data)); !errors.Is(err, ErrBudget) || errors.Is(err, ErrPending) {
+				t.Fatalf("known final admission refusal quarantined the volume: %v", err)
+			}
+			if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(after, before) {
+				t.Fatal("denied final changed the manifest or bound route", err)
+			}
+			target, err := remote.target(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("denied upload reached the store", err)
+			}
+			if stats := budget.Stats(); stats.ReservedBytes != 4*block || stats.AttemptedOps != wantRefusalOps {
+				t.Fatal("denied upload changed payload accounting", stats)
+			}
+			if err := v.Close(); err != nil {
+				t.Fatal(err)
+			}
+			v = createVolume(t, dir, budget, block, block)
+			if _, exists := v.FinalState(); exists || v.PublicationKey() != route {
+				t.Fatal("reopened volume lost its route or retained a final intent")
+			}
+			if err := budget.IncreaseLimit(ctx, budgetReviewSHA(t, budget), 8*block); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Finalize(ctx, key, block, digest(data)); err != nil {
+				t.Fatal(err)
+			}
+			if final, ok := v.FinalState(); !ok || !final.Verified || final.SHA256 != digest(data) {
+				t.Fatal("first admitted final did not verify", final)
+			}
+			if stats := budget.Stats(); stats.ReservedBytes != 8*block || stats.AttemptedOps != wantFinalOps {
+				t.Fatal("reopen and first admitted final changed prior accounting", stats)
+			}
+		})
+	}
+}
+
 type publicationLostResponse struct {
 	OfflineStore
 	withoutReceipt bool

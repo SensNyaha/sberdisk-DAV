@@ -206,11 +206,11 @@ func NewNetworkStore(store Store, b *NetworkBudget, blockBytes int64) (*NetworkS
 func (s *NetworkStore) PutOnce(ctx context.Context, key string, p []byte) error {
 	release, err := s.budget.acquire(ctx)
 	if err != nil {
-		return errors.Join(errImmutablePutNotDispatched, err)
+		return errors.Join(errPutNotDispatched, err)
 	}
 	defer release()
 	if err = s.budget.Pace(ctx, int64(len(p))); err != nil {
-		return errors.Join(errImmutablePutNotDispatched, err)
+		return errors.Join(errPutNotDispatched, err)
 	}
 	return s.underlying.PutOnce(ctx, key, p)
 }
@@ -235,7 +235,7 @@ func (s *NetworkStore) PutStreamOnce(ctx context.Context, key string, n int64, s
 	}
 	release, err := s.budget.acquire(ctx)
 	if err != nil {
-		return err
+		return errors.Join(errPutNotDispatched, err)
 	}
 	defer release()
 	return f.PutStreamOnce(ctx, key, n, &networkUploadReader{source: src, budget: s.budget, ctx: ctx})
