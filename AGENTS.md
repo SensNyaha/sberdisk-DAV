@@ -30,6 +30,13 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- First 512MiB live stock run stopped at20.4% with session unexpected_eof
+  and FUSE EIO. Nine owned blocks,717 staged records/67092480 bytes, pending
+  Volume block and SDK v2 without source SHA retained, registered/no final.
+  GET-only audit PASS35.86s: staged digest/seed and pending reconstruction,
+  one verified control and pending name absent in parent listing. Ledger
+  39845888/12GB/19 to44040192/12GB/21, all other bytes exact. Both runtimes
+  exited/no OOM/mount absent/JWT discarded. Prior session remains unresolved.
 - Explicit 512MiB ordinary/12GB cumulative test tier. SDK loopback
   512MiB PASS3.80s and stock/kernel independent536870875-byte final/649
   sources/cold RO offline PASS1194.71s, sampled namespace68227072 bytes,

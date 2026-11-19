@@ -384,3 +384,27 @@ The 512 MiB and 12 GB guards passed the ChunkFS and SDK race suites in
 49.364s and 23.403s. The ChunkFUSE guard, dry-run plan, rotation and stock
 regressions passed race in 140.706s. Vet and CLI and helper builds passed.
 Provider publication and continuous stock acceptance at 512 MiB are open.
+
+## First 512 MiB provider run
+
+The stock client reached 20.4% in 398.71s. The first FUSE write failure
+logged `stage=session cause=unexpected_eof` with an uncertain upload
+outcome. The stock client subsequently reported `EIO` and exited. The
+job remained registered with no final. The local manifest retained 9
+confirmed blocks, 717 staged records totaling 67092480 bytes, and one
+2 MiB pending block. The SDK retained the 9 matching receipts and a
+version-2 reservation without a source digest. The original helper
+and owner exited, the mount was absent and the container reported no
+OOM. Peak memory was 197685248 bytes. The cumulative ledger ended at
+39845888 bytes and 19 operations on the 12 GB allowance.
+
+A separate nil-writer SDK audit checked every staged record against its
+digest and the virtual seed and reconstructed the exact pending block
+digest. It independently read and verified one committed 2 MiB control
+block. The exact pending name was absent from its parent listing. The
+name observation cannot resolve the prior session's outcome. Both GET
+reservations were recorded, bringing the ledger to 44040192 bytes and
+21 operations. Manifest, staging, queue, resume and SDK files were
+byte-identical through the audit. It completed in 35.86s and retained
+the reservation and pending block. The original live actor remains a
+failed run. No POST was sent by the audit.
