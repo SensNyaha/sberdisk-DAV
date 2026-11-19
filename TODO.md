@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Real ordinary post-multipart crash checkpoint (2026-11-19). At the
+post-success visibility GET, actual SIGKILL and independent read before
+and after restart proved the same 16507-byte final and preserved pending
+ownership. The nil-writer owner read sources, kept the job blocked and
+issued no new upload. Session creation, mid-body and pre-SDK-response
+loss need separate coverage. [Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md).
+
 P0-04 first size tier (2026-11-19). Ordinary CLI supports an explicit 128 MiB
 per-file limit and a 2 GB cumulative ledger ceiling. Stock/actual CLI/kernel
 offline publication of 117440549 bytes, full independent review and cold

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — guarded crash after successful ordinary multipart
+
+- The real provider applied an ordinary final before the owned process was
+  killed while awaiting visibility. Independent GET verified the same ID,
+  revision and full bytes before and after restart. The fresh nil-writer
+  mount read the preserved sources and retained the unresolved final intent
+  without another upload. [Crash boundary and evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md).
+
 ## 2026-11-19 — first ordinary large-file tier
 
 - Ordinary publication accepts an explicit 128 MiB file cap. The legacy

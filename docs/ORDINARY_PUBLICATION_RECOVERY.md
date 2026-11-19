@@ -44,6 +44,48 @@ The first offline build initially failed where the older shutdown harness
 still used the original helper signature. The shared entry point was restored
 before both kernel matrices and vet passed. No real test used that build.
 
+## Applied multipart before durable confirmation
+
+The response test installs a request-scoped trace on the ordinary final
+upload in the owned test process. It keeps the SDK's standard TLS transport.
+It lets the SDK parse the successful multipart reply, then holds the first
+response byte of the SDK's follow-up visibility GET. At this point the
+original intent and full source digest are durable. An independent client
+waits for the exact object within a bounded GET budget, reads the full final
+and checks its ID and revision while the SDK still has no durable owner
+receipt. Only after this proof does the parent SIGKILL the exact owned
+process and detach its stale mount.
+
+A fresh process with a nil writer mounts the same namespace, verifies sealed
+reads from the preserved sources and observes the blocked job. A second
+independent GET checks the same provider ID, revision and bytes. The pending
+marker and unverified publication intent survive. The fixture charges both
+independent bounded downloads in a separate observer ledger before the first
+GET. Matching content without a durable caller receipt leaves the original
+intent unresolved. An interruption during request creation or transmission
+of a partial body needs its own test.
+
+The initial variant tried to hold the multipart response itself. The first
+independent visibility GET returned 404, so that run failed before the
+intended cut. A separate normal read-only rclone run later found the same
+16507-byte file and matched every byte to the original. The original
+failure and its unresolved marker are retained. Its terminal helper and
+exact stale mount were checked, the mount was detached, and the idle
+runtime exited with the temporary credential discarded.
+
+The post-success visibility variant passed on the real provider in 98.14s.
+The fixture verified 16507 final bytes and the same provider ID and revision
+both before SIGKILL and after restart. The fresh FUSE owner had a nil writer,
+read the original bytes from the five retained source blocks and returned
+EROFS on write. The job stayed blocked with its original pending3 record,
+unverified Volume intent and zero new final upload calls. The namespace
+ledger reserved 114934 bytes across 24 attempts, plus 33016 bytes reserved
+by the external observer. Used quota increased by 36987 bytes, the sum
+of the five 4096-byte source blocks and the final. The helper processes
+were terminal, the mount was absent, and the runtime exited with OOM=false
+and the temporary credential discarded. Both offline matrices and the new
+response case passed kernel race tests in 35.498s, together with vet.
+
 For source cleanup the user authorized only the four source IDs already
 observed in the ordinary stock scope. The runtime verifies the approved
 review hash, every original state/queue/SDK evidence hash and both original

@@ -530,6 +530,10 @@ Transmission, затем отдельная совместимость qBittorre
   Также приняты шесть completion-queue cuts в
   [новом отчёте](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md); SDK-return cut не
   равен v115 before-SDK-observation или mid-body/session-creation crash.
+  Для ordinary layout подтверждён SIGKILL во время первого visibility GET
+  после успешного multipart. Независимое чтение до и после сохранило ID,
+  ревизию и SHA, а FUSE сохранил чтение исходных чанков и blocked intent.
+  [Отчёт с точной границей](ORDINARY_PUBLICATION_RECOVERY.md).
   Первая новая post-GC cold RO проверка зависла в kernel/FUSE; сохранены
   SIGQUIT/logger-time.Local frames и exact own-mount cleanup. Поздний helper
   с ранним logger init прошёл, но clean-process production CLI bootstrap

@@ -30,6 +30,17 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Real ordinary SIGKILL after successful multipart and before durable owner
+  receipt PASS98.14s, fresh v139 scope. Independent GET before/after verified
+  same provider ID/revision and all 16507 bytes. Nil-writer FUSE reopened the
+  original sources, EROFS enforced, pending3/unverified intent stayed intact,
+  job blocked with zero new uploads. Ledger114934/5M/24 plus 33016 observer
+  reservation, five sources and final retained, quota used +36987. Original
+  v138 first-byte trial failed on 404, later read-only rclone matched original
+  bytes, with the failure retained. Both runtimes exited, no mount, temporary
+  JWTs discarded. Final offline kernel race matrices and new cut PASS35.498s,
+  vet PASS. Real session/mid-body and pre-SDK response loss still need
+  explicit acceptance. See docs/ORDINARY_PUBLICATION_RECOVERY.md.
 - Ordinary file test cap up to 128 MiB and explicit cumulative ledger up to
   2 GB. Defaults remain 100 MB/file and 500 MB/ledger. Real stock/actual CLI/
   kernel FUSE with virtual seed published 117440549 bytes and passed full

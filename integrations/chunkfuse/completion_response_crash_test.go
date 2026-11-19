@@ -1,0 +1,201 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptrace"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type heldPublicationResponse struct {
+	Boundary completionCrashBoundary
+	Pending  sdk.PendingUploadInfo
+}
+
+type observedPublication struct {
+	ID                   int64
+	CreatedAt, ChangedAt string
+}
+
+func TestOrdinaryCompletionAppliedResponseSIGKILLKernel(t *testing.T) {
+	completionCrashStagesRun(t, false, true, []string{"response"})
+}
+
+func TestOrdinaryCompletionAppliedResponseSIGKILLReal(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_ORDINARY_COMPLETION_RESPONSE") != "1" {
+		t.Skip("explicit fresh ordinary applied-response crash opt-in")
+	}
+	completionCrashStagesRun(t, true, true, []string{"response"})
+}
+
+// Installed only on the single test final upload's context. Let the SDK
+// receive the multipart response and parse its success receipt. Hold the
+// response to its first visibility GET, before it can persist ownership.
+func (p *completionCrashProbe) holdUploadVisibilityResponse(ctx context.Context, pub chunkfs.Publication) context.Context {
+	var verifiedTLS, multipart, sawMultipartResponse atomic.Bool
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			conn, ok := info.Conn.(*tls.Conn)
+			verifiedTLS.Store(ok && len(conn.ConnectionState().VerifiedChains) > 0)
+			multipart.Store(false)
+		},
+		WroteHeaderField: func(key string, values []string) {
+			if strings.EqualFold(key, "content-type") && len(values) == 1 && strings.HasPrefix(values[0], "multipart/form-data;") {
+				multipart.Store(true)
+			}
+		},
+		GotFirstResponseByte: func() {
+			if multipart.Swap(false) {
+				sawMultipartResponse.Store(verifiedTLS.Load())
+				return
+			}
+			if !sawMultipartResponse.Swap(false) || !verifiedTLS.Load() {
+				return
+			}
+			b, err := p.boundary()
+			if err != nil || !b.Sealed || !b.FinalIntent || b.FinalVerified || b.StoreReturned || b.SDKPending != 1 || b.FinalCalls != 1 {
+				return
+			}
+			pending, err := sdk.ListSandboxPendingUploads(p.cfg.Root, filepath.Join(p.cfg.Base, "journal"))
+			owner, ownerErr := pub.OwnerSHA256()
+			if err != nil || ownerErr != nil || len(pending) != 1 || pending[0].Version != 3 || pending[0].OwnerSHA256 != owner || pending[0].ExpectedSize != pub.Size || pending[0].SourceSHA256 != pub.SHA256 {
+				return
+			}
+			marker := heldPublicationResponse{Boundary: b, Pending: pending[0]}
+			if completionCrashWrite(filepath.Join(p.cfg.Base, "response-held.json"), marker) == nil {
+				<-ctx.Done()
+			}
+		},
+	})
+}
+
+func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCrashConfig, cmd *exec.Cmd, wait <-chan error, client *sdk.Client) (heldPublicationResponse, error) {
+	t.Helper()
+	deadline, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	var held heldPublicationResponse
+	for {
+		if completionRead(filepath.Join(cfg.Base, "response-held.json"), &held) == nil {
+			break
+		}
+		select {
+		case err := <-wait:
+			t.Fatal("owner exited before guarded visibility response", err)
+		case <-deadline.Done():
+			t.Fatal("guarded visibility response deadline")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if held.Boundary.PID != cmd.Process.Pid || held.Boundary.Stage != "response" || held.Pending.SourceSHA256 != cfg.SHA256 {
+		t.Fatal("wrong held response boundary")
+	}
+	// This observer runs independently of the mounted owner's locked ledger.
+	// Record both bounded downloads and visibility probes before the first
+	// GET. This client has no writer or cloud mutation authority.
+	if err := completionCrashWrite(filepath.Join(cfg.Base, "observer-budget.json"), map[string]int{"reserved_bytes": 2 * (completionCrashBytes + 1), "full_gets": 2, "metadata_observations": 15}); err != nil {
+		t.Fatal(err)
+	}
+	remote := readUnconfirmedPublication(t, deadline, cfg, client, held.Pending, 12)
+	if err := completionCrashWrite(filepath.Join(cfg.Base, "remote-before-crash.json"), remote); err != nil {
+		t.Fatal(err)
+	}
+	if err := completionCrashWrite(filepath.Join(cfg.Base, "crash-boundary.json"), held.Boundary); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal("owned response helper kill", err)
+	}
+	select {
+	case err := <-wait:
+		return held, err
+	case <-deadline.Done():
+		t.Fatal("owned response helper did not reach terminal state")
+	}
+	return held, nil
+}
+
+func readUnconfirmedPublication(t *testing.T, ctx context.Context, cfg completionCrashConfig, client *sdk.Client, pending sdk.PendingUploadInfo, probes int) observedPublication {
+	t.Helper()
+	full := cfg.Root + "/files/" + cfg.file()
+	journal := filepath.Join(cfg.Base, "journal")
+	var before sdk.Entry
+	var err error
+	for i := range probes {
+		before, err = client.Find(ctx, full)
+		if !sdk.IsStatus(err, http.StatusNotFound) || i+1 == probes {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("exact final did not become visible", ctx.Err())
+		case <-time.After(400 * time.Millisecond):
+		}
+	}
+	if err != nil || before.IsFolder || before.Name != cfg.file() || before.ID <= 0 || before.Bytes != completionCrashBytes ||
+		(before.FilePath != "" && before.FilePath != full && before.FilePath != path.Dir(full)) {
+		t.Fatal("unconfirmed final identity unavailable", err)
+	}
+	if _, err := sdk.ReadSandboxOwnedUploadFor(cfg.Root, journal, full, before.ID, pending.OwnerSHA256); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unexpected confirmed owner receipt")
+	}
+	var resp sdk.DownloadResponse
+	if before.DownloadURL != "" {
+		resp, err = client.DownloadURL(ctx, before.DownloadURL, 0)
+	} else {
+		resp, err = client.Download(ctx, before.ID, 0)
+	}
+	if err != nil {
+		t.Fatal("independent bounded download failed")
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, completionCrashBytes+1))
+	if err = errors.Join(err, resp.Body.Close()); err != nil || len(data) != completionCrashBytes || reviewSHA(data) != cfg.SHA256 {
+		t.Fatal("unconfirmed final bytes differ", err)
+	}
+	after, err := client.Find(ctx, full)
+	if err != nil || after.ID != before.ID || after.Bytes != before.Bytes || after.Name != before.Name || after.IsFolder || after.FilePath != before.FilePath || after.CreatedAt != before.CreatedAt || after.ChangedAt != before.ChangedAt {
+		t.Fatal("unconfirmed final changed during independent download", err)
+	}
+	return observedPublication{ID: before.ID, CreatedAt: before.CreatedAt, ChangedAt: before.ChangedAt}
+}
+
+func verifyHeldResponseRecovery(t *testing.T, ctx context.Context, cfg completionCrashConfig, client *sdk.Client, original heldPublicationResponse, q *completionQueue) {
+	t.Helper()
+	pending, err := sdk.ListSandboxPendingUploads(cfg.Root, filepath.Join(cfg.Base, "journal"))
+	if err != nil || len(pending) != 1 || pending[0] != original.Pending {
+		t.Fatal("fresh process changed the unresolved upload marker", err)
+	}
+	j, err := q.readJob(cfg.InfoHash)
+	if err != nil || j.State != "blocked" || len(j.Entries) != 1 {
+		t.Fatal("unconfirmed final was adopted", err)
+	}
+	m, err := completionCrashManifest(&namespace{dir: filepath.Join(cfg.Base, "state")}, j.Entries[0].ID)
+	if err != nil || m.Final == nil || m.Final.Verified || m.Final.Key != "files/"+cfg.file() || m.Final.SHA256 != cfg.SHA256 {
+		t.Fatal("final intent did not survive unverified", err)
+	}
+	var before observedPublication
+	if err := completionRead(filepath.Join(cfg.Base, "remote-before-crash.json"), &before); err != nil {
+		t.Fatal(err)
+	}
+	after := readUnconfirmedPublication(t, ctx, cfg, client, original.Pending, 1)
+	if before != after {
+		t.Fatal("original unconfirmed provider ID or metadata changed")
+	}
+	if err := completionCrashWrite(filepath.Join(cfg.Base, "remote-after-restart.json"), after); err != nil {
+		t.Fatal(err)
+	}
+}
