@@ -390,6 +390,12 @@ separate passes. The regression checks the original job bytes and the
 first block's identity across restart. The focused race suite with stock
 and SIGKILL scenarios passed in 48.666s. Vet and the CLI build passed.
 
+The isolated stock and kernel run with the split passes and 64 MiB staging
+passed under race in 520.90s. The independent review verified all
+268435419 final bytes, 254 source objects, cold ranges and EROFS. The owner
+admitted 2701197276 application bytes. Peak sampled namespace allocation
+was 67952640 bytes. This run used the loopback provider.
+
 After flushing staging, completion can use the existing ordered read-ahead
 for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies
 each immutable block and emits it in logical order for SHA-1 piece checks
