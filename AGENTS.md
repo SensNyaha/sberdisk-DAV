@@ -30,6 +30,19 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Explicit 512MiB ordinary/12GB cumulative test tier. SDK loopback
+  512MiB PASS3.80s and stock/kernel independent536870875-byte final/649
+  sources/cold RO offline PASS1194.71s, sampled namespace68227072 bytes,
+  estimated payload8527085495. Focused 512 guards/rotation/stock/plan race
+  140.706s with ChunkFS49.364s/SDK23.403s, vet/CLI/helper pass. Final live
+  tier acceptance remains open. See docs/ORDINARY_LARGE_FILE_TIER.md.
+- FUSE EIO logging identifies operation and fixed cause without private
+  values. Actual kernel corrupt-stage pressure reproduces write/EIO and
+  unchanged manifest, focused race32.749s plus vet/CLI. Third 256MiB
+  retained scope serial cold read stopped645.36s at29 current block
+  reads on projected deadline overrun. Ledger1136656384/6GB/542, all
+  other evidence byte-identical, helpers/runtime exited/no mount/OOMfalse/
+  JWT discarded. Full cold piece audit needs a longer pass.
 - Real multipart first-byte cut PASS131.87s/host138.55s with independent
   same ID/revision/full16507 bytes before and after actual SIGKILL. Fresh
   nil-writer FUSE original bytes/EROFS, pending3 unchanged/job blocked,

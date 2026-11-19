@@ -293,6 +293,15 @@ in 32.749s with both ENOSPC cuts, ordinary stock and the ordinary SIGKILL
 matrix. Vet and CLI build passed. The reproduction exercises diagnostics
 for one cause of EIO. The original live error remains unclassified.
 
+The first cold read-only audit reopened the retained named volume and was
+stopped after 645.36s. At the observed rate, its 1000-second deadline would
+have expired before reading all 107 current remote blocks. It admitted 29
+block reads, totaling 60817408 bytes. The ledger reached 1136656384/6 GB/542
+operations. All other state, queue, stock resume and SDK files matched the
+original snapshot. The owner and verifier exited, the mount was absent,
+OOM was false and the temporary credential was discarded. This observation
+provides throughput evidence for a longer full piece audit.
+
 ### Bounded reads for torrent piece verification
 
 After flushing staging, completion can use the existing ordered read-ahead
