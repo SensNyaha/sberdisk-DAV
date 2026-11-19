@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-19 — explicit ordinary 512 MiB test tier
+
+- The ordinary live layout supports an explicit 512 MiB per-file ceiling
+  and a 12 GB durable payload ceiling. The CLI defaults are 100 MB and
+  500 MB. Config guards, ledger rotation, stock and dry-run review passed
+  offline. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#512-mib-stock-kernel-checkpoint).
+
 ## 2026-11-19 — 512 MiB stock kernel checkpoint
 
 - The explicit offline Transmission and kernel FUSE race case verified

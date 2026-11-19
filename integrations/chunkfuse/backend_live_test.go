@@ -94,7 +94,8 @@ func TestV94LiveGuardRejectsMissingApprovalAndInvalidInputsWithoutNetwork(t *tes
 }
 func TestOrdinaryLiveFileTierRequiresPublicationAndExplicitSize(t *testing.T) {
 	cfg := testLiveConfig(t)
-	cfg.MaxFinalBytes = chunkfs.MaxLivePublicationBytes
+	cfg.MaxFinalBytes = 512 << 20
+	cfg.MaxTransferBytes = 12_000_000_000
 	if err := validateLiveConfig(cfg); err == nil {
 		t.Fatal("legacy layout admitted extended file limit")
 	}
@@ -102,6 +103,11 @@ func TestOrdinaryLiveFileTierRequiresPublicationAndExplicitSize(t *testing.T) {
 	if err := validateLiveConfig(cfg); err != nil {
 		t.Fatal("ordinary layout refused explicit file limit", err)
 	}
+	cfg.MaxTransferBytes++
+	if err := validateLiveConfig(cfg); err == nil {
+		t.Fatal("ordinary layout admitted payload above its limit")
+	}
+	cfg.MaxTransferBytes--
 	cfg.MaxFinalBytes++
 	if err := validateLiveConfig(cfg); err == nil {
 		t.Fatal("ordinary layout admitted file above its limit")

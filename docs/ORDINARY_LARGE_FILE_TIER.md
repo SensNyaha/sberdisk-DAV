@@ -1,10 +1,10 @@
 # Ordinary large-file tiers
 
 Ordinary namespaces allow an explicit `-max-live-file-bytes` up to
-268435456 bytes (256 MiB). The CLI default and legacy layout ceiling are
+536870912 bytes (512 MiB). The CLI default and legacy layout ceiling are
 100000000 bytes. The ordinary adapter and transfer ledger validate the same
 bound. A larger cap requires the ordinary adapter and the original ownership
-journal. The explicit cumulative payload ceiling is 6 GB. The default is
+journal. The explicit cumulative payload ceiling is 12 GB. The default is
 500 MB and the attempt-count guard remains 50000. Reservations survive
 restart with the same budget file and scope.
 
@@ -361,5 +361,17 @@ source and final review and three 2 MiB cold allowances yields an estimated
 8527085495 bytes. This estimate informs the next live ledger ceiling. The
 container had a 2 GiB memory limit and reported `memory.peak` of 2147487744
 bytes. That counter includes filesystem cache for the offline store and
-build processes. This run measures the offline stock path. The current
-live file ceiling is 256 MiB with an explicit ledger up to 6 GB.
+build processes. This run measures the offline stock path.
+
+The new explicit live tier uses a fresh dedicated scope, a 512 MiB file
+ceiling and a 12 GB cumulative ledger. The ledger ceiling covers the
+8.53 GB offline estimate and leaves about 3.47 GB for live variance and
+additional verified reads. The CLI retains its 100 MB file and 500 MB
+ledger defaults. The 256 MiB fixture uses its original 6 GB ceiling.
+An increase of an existing ledger requires a separate local rotation
+and retains its spend and operation count.
+
+The 512 MiB and 12 GB guards passed the ChunkFS and SDK race suites in
+49.364s and 23.403s. The ChunkFUSE guard, dry-run plan, rotation and stock
+regressions passed race in 140.706s. Vet and CLI and helper builds passed.
+Provider publication and continuous stock acceptance at 512 MiB are open.

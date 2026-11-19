@@ -460,8 +460,11 @@ Transmission, затем отдельная совместимость qBittorre
   [ledger](../pkg/chunkfs/transfer_budget.go),
   [parallel final](../pkg/chunkfs/parallel_source.go),
   [spool](../pkg/chunkfs/final_spool.go), [SDK upload](../pkg/sberdisk/sandbox_writer.go).
-- Для ordinary layout CLI поддерживает явный потолок 256 МиБ на файл и
-  общий ledger до 6 ГБ. Default остаётся 100 МБ на файл и 500 МБ на ledger.
+- Для ordinary layout CLI поддерживает явный потолок 512 МиБ на файл и
+  общий ledger до 12 ГБ. Default остаётся 100 МБ на файл и 500 МБ на ledger.
+  Сценарий 512 МиБ прошёл офлайн со штатным Transmission и kernel FUSE
+  за 1194,71 с, включая полный SHA финала, 649 объектов и cold RO. Оценка
+  payload 8527085495 байт. Live-приёмка этого размера открыта.
   Файл 117440549 байт прошёл stock/kernel цикл офлайн и на реальном API.
   Полный независимый SHA, 92 исходных ID и cold RO ranges подтверждены.
   Реальный прогон занял 1193,26 с, пик RAM 154816512 байт,
