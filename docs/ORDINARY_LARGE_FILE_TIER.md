@@ -40,7 +40,23 @@ longer test timeout were checked in a fresh offline run.
 
 The ChunkFS and SDK race suites passed, as did the focused kernel preparation
 regression and vet. The final 2 GB build also passed the focused configuration
-guards and vet. The live run uses this build.
+guards, transfer-ledger and local rotation race tests, and vet.
+
+The real-provider test passed in 1193.26s with actual Transmission, kernel
+FUSE, the current production CLI and verified TLS. It published one original
+ordinary file of 117440549 bytes. The independent GET-only plan verified the
+full SHA-256 and 92 distinct original source IDs. The sources comprised 57
+current blocks and 35 intermediate generations, totaling 192937984 bytes.
+All sources were retained. The provider's used quota increased by 310378533
+bytes, exactly the combined source and final sizes.
+
+The cold kernel mount read three matching ranges with sources retained and
+rejected write access. Sampled namespace allocation peaked at 16883712 bytes.
+Container memory peaked at 154816512 bytes under a 2 GiB limit. The virtual
+webseed used zero fixture disk bytes. The ledger recorded 1358954607 reserved
+bytes of 2000000000 after 671 attempts. SDK pending operations were zero at
+acceptance. The same helper, owner and client exited, mount absence was
+confirmed, OOM was false and the temporary credential was discarded.
 
 The larger CLI cap is an experimental admission policy. It does not declare
 a provider maximum. The 256/512 MiB, GiB and multi-file tiers need their own

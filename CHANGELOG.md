@@ -5,7 +5,10 @@
 - Ordinary publication accepts an explicit 128 MiB file cap. The legacy
   cap stays 100 MB. The durable cumulative ceiling is 2 GB with the same
   500 MB default. Stock Transmission plus the actual CLI and kernel FUSE
-  passed offline with 117440549 bytes and a virtual webseed.
+  passed offline and on the real provider with 117440549 bytes and a virtual
+  webseed. Independent full final and 92-source GET review plus cold kernel
+  range reads passed. Peak memory was about 148 MiB, sampled state about
+  16 MiB and final reserved payload about 1.36 GB.
   [Tier and test evidence](docs/ORDINARY_LARGE_FILE_TIER.md).
 
 ## 2026-11-19 — real ordinary source cleanup and recovery

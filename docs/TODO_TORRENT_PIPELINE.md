@@ -459,8 +459,11 @@ Transmission, затем отдельная совместимость qBittorre
   [spool](../pkg/chunkfs/final_spool.go), [SDK upload](../pkg/sberdisk/sandbox_writer.go).
 - Для ordinary layout CLI поддерживает явный потолок 128 МиБ на файл и
   общий ledger до 2 ГБ. Default остаётся 100 МБ на файл и 500 МБ на ledger.
-  Файл 117440549 байт прошёл stock/offline kernel цикл с полным SHA и
-  cold RO ranges. Это политика теста. [Первый размерный порог](ORDINARY_LARGE_FILE_TIER.md).
+  Файл 117440549 байт прошёл stock/kernel цикл офлайн и на реальном API.
+  Полный независимый SHA, 92 исходных ID и cold RO ranges подтверждены.
+  Реальный прогон занял 1193,26 с, пик RAM 154816512 байт,
+  sampled state 16883712 байт, ledger 1358954607/2 ГБ/671.
+  [Первый размерный порог](ORDINARY_LARGE_FILE_TIER.md).
   `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
   [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);
   `PRODUCTION_ACCEPTED` — нет.

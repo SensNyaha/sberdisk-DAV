@@ -1,5 +1,11 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-19. The first large ordinary tier passed with a 117440549-byte stock
+Transmission file on the real provider. Independent full SHA and 92 source
+IDs were verified, with matching cold RO ranges. Peak memory was about 148
+MiB and sampled state was about 16 MiB. Larger files, multi-file and sustained
+load at this scale remain open. [Detailed evidence](ORDINARY_LARGE_FILE_TIER.md).
+
 2026-11-19. The ordinary layout passed bounded real Transmission publication,
 normal RO rclone read and a separately approved mounted GC/purge on the same
 scope. Four exact source IDs were purged and provider quota increased by

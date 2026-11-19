@@ -3,8 +3,11 @@
 P0-04 first size tier (2026-11-19). Ordinary CLI supports an explicit 128 MiB
 per-file limit and a 2 GB cumulative ledger ceiling. Stock/actual CLI/kernel
 offline publication of 117440549 bytes, full independent review and cold
-RO ranges passed. The real provider test uses the same fixture and explicit
-budget. [Limits and validation](docs/ORDINARY_LARGE_FILE_TIER.md).
+RO ranges passed. Real provider PASS1193.26s. The GET plan verified the final
+and 92 source IDs. Quota increased by 310378533 used bytes. Peak memory
+154816512, sampled state 16883712, ledger 1358954607/2GB/671. Sources retained.
+Larger size tiers, interruption and endurance remain open.
+[Limits and validation](docs/ORDINARY_LARGE_FILE_TIER.md).
 
 Latest P0-01/03 evidence (2026-11-19). The separately approved ordinary
 stock test cleanup passed on the real provider in 235.03s. All four exact

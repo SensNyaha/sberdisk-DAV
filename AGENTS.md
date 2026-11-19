@@ -30,6 +30,16 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Ordinary file test cap up to 128 MiB and explicit cumulative ledger up to
+  2 GB. Defaults remain 100 MB/file and 500 MB/ledger. Real stock/actual CLI/
+  kernel FUSE with virtual seed published 117440549 bytes and passed full
+  independent SHA/92 source IDs/cold ranges in 1193.26s. 57 current and 35
+  intermediate blocks retained. Measured quota used delta 310378533, peak RAM
+  154816512, sampled state peak 16883712, ledger 1358954607/2GB/671. SDK pending
+  zero, same helpers terminal, mount absent, runtime exited/OOM=false/JWT
+  discarded. Do not replay the fixture; private plans remain ignored in dist.
+  Offline stock kernel PASS195.00s. Larger tiers, transfer interruptions and
+  endurance remain open. See docs/ORDINARY_LARGE_FILE_TIER.md.
 - Ordinary-layout real completion matrix passed six actual FUSE-owner SIGKILL
   boundaries in 459.88s. Five jobs complete with original provider ID/receipt
   and bytes, one safely blocked before the upload. Two initial uploads during
