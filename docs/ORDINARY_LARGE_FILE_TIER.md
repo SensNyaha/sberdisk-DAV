@@ -210,6 +210,41 @@ legacy and ordinary kernel SIGKILL matrices and both ordinary stock
 kernel lifecycle tests passed in the same 63.362s race run. Vet and CLI
 build passed.
 
+The full ChunkFUSE suite with the explicit 256 MiB gate passed on the
+deadline split in 1514.551s, with 366 named passes and 65 gated skips. The
+large stock case passed in 619.68s with 345 sources, the full final SHA
+and cold range and EROFS checks. Vet and both CLI and test-helper builds
+passed before the parallel review change below.
+
+### Bounded read-only review of large source sets
+
+An exclusive `plan-completion-gc` run measures each source's identity
+before and after reading and calculates the full SHA-256. On the live
+256 MiB scope, the original serial audit took about eight seconds per
+source. It was stopped after 875.42s when that pace projected beyond its
+45-minute deadline. The partial run produced no complete review. All
+non-budget evidence matched. The ledger retained 3810525073/6 GB/1624
+operations and the runtime exited without OOM or a residual mount.
+
+The unmounted dry-run CLI now verifies up to four sources at a time. The
+configured network gate and an 8 MiB window of source-block data bound
+parallelism. Larger source blocks use one worker. The final file is still
+verified first. Both identity checks run for each source and the plan
+records sources in their original order. A failed proof cancels and
+joins the other readers before returning.
+
+The offline regression required two concurrent GETs and proved that a
+corrupt source cancels its peer and yields no partial plan. The initial
+test store wrapper was refused by the namespace backend type check. The
+corrected test keeps the original namespace identity and wraps only the
+proof store. The final GC, purge, and stock lifecycle race run passed in
+148.112s. Vet, CLI and test helper builds passed.
+
+The separate 256 MiB stock Transmission and kernel FUSE race test
+passed in 601.31s. It verified 335 source objects, the full 268435419-byte
+final and three cold ranges with EROFS. Namespace state peaked at a
+sampled 34054144 bytes. The virtual seed required no whole-file SSD copy.
+
 ## Shared staging comparison
 
 The two staging fixes were checked against the same 268435419-byte fixture

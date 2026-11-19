@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
@@ -113,13 +114,27 @@ func planCompletionGC(ctx context.Context, n *namespace, q *completionQueue, has
 }
 
 func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
+	return planCompletionGCReview(ctx, n, q, hash, proofStore, checkJournal, checkFence, 1)
+}
+
+func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error, sourceWorkers int) (completionGCPlan, error) {
 	var out completionGCPlan
 	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil {
 		return out, errNSInvalid
 	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
-	return planCompletionGCAdmitted(ctx, n, q, hash, proofStore, checkJournal, checkFence)
+	out, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, checkFence)
+	if err != nil {
+		return completionGCPlan{}, err
+	}
+	if err = proveCompletionGCObjects(ctx, &out, proofStore, sourceWorkers); err != nil {
+		return completionGCPlan{}, err
+	}
+	if err = validateCompletionGCObservationAdmitted(ctx, n, q, out, checkJournal, checkFence); err != nil {
+		return completionGCPlan{}, err
+	}
+	return out, nil
 }
 
 // Mounted-owner preflight: local capture/revalidation hold admission, while
@@ -144,7 +159,7 @@ func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *com
 			return completionGCPlan{}, err
 		}
 	}
-	if err = proveCompletionGCObjects(ctx, &p, proof); err != nil {
+	if err = proveCompletionGCObjects(ctx, &p, proof, 1); err != nil {
 		return completionGCPlan{}, err
 	}
 	n.ioMu.Lock()
@@ -154,22 +169,6 @@ func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *com
 		return completionGCPlan{}, err
 	}
 	return p, nil
-}
-
-// Caller holds the owner's namespace mutation admission. This entry point
-// lets a mounted cleanup worker reuse the same review without recursive Lock.
-func planCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
-	out, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, checkFence)
-	if err != nil {
-		return completionGCPlan{}, err
-	}
-	if err = proveCompletionGCObjects(ctx, &out, proofStore); err != nil {
-		return completionGCPlan{}, err
-	}
-	if err = validateCompletionGCObservationAdmitted(ctx, n, q, out, checkJournal, checkFence); err != nil {
-		return completionGCPlan{}, err
-	}
-	return out, nil
 }
 
 // Local capture only. The caller holds ioMu; no provider request is made here.
@@ -369,7 +368,7 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 
 // Mutates only the detached observation. No namespace/queue pointers cross
 // this network phase, so an owner may release ioMu while GETs are in flight.
-func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofStore chunkfs.Store) error {
+func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofStore chunkfs.Store, sourceWorkers int) error {
 	inspect, ok := proofStore.(chunkfs.ObjectInspector)
 	if !ok {
 		return chunkfs.ErrInvalid
@@ -393,16 +392,8 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 			return err
 		}
 		file.Final = actual
-		for j, obj := range file.Sources {
-			actual, err := reviewGCObject(ctx, inspect, out.Scope, out.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-				p, e := proofStore.Get(ctx, obj.Key)
-				h := sha256.Sum256(p)
-				return int64(len(p)), hex.EncodeToString(h[:]), e
-			})
-			if err != nil {
-				return err
-			}
-			file.Sources[j] = actual
+		if err = proveCompletionGCSources(ctx, out, file.Sources, inspect, proofStore, sourceWorkers); err != nil {
+			return err
 		}
 	}
 	identities := map[int64]bool{}
@@ -418,6 +409,48 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 		}
 	}
 	return nil
+}
+
+func proveCompletionGCSources(ctx context.Context, plan *completionGCPlan, sources []completionGCObject, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store, workers int) error {
+	prove := func(ctx context.Context, start, step int) error {
+		for i := start; i < len(sources); i += step {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			obj := sources[i]
+			actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+				data, err := proofStore.Get(ctx, obj.Key)
+				h := sha256.Sum256(data)
+				return int64(len(data)), hex.EncodeToString(h[:]), err
+			})
+			if err != nil {
+				return err
+			}
+			sources[i] = actual
+		}
+		return nil
+	}
+	workers = min(workers, len(sources))
+	if workers <= 1 {
+		return prove(ctx, 0, 1)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var group sync.WaitGroup
+	var fail sync.Once
+	var firstError error
+	for i := range workers {
+		group.Go(func() {
+			if err := prove(ctx, i, workers); err != nil {
+				fail.Do(func() {
+					firstError = err
+					cancel()
+				})
+			}
+		})
+	}
+	group.Wait()
+	return firstError
 }
 
 var errCleanupReviewChanged = fmt.Errorf("cleanup review changed before admission: %w", chunkfs.ErrBusy)
@@ -639,7 +672,11 @@ func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journa
 	if err != nil {
 		return err
 	}
-	plan, err := planCompletionGC(ctx, n, q, hash, proofStore, check)
+	// An exclusive read-only CLI review uses up to four source payloads.
+	// The network gate and an 8 MiB block window bound concurrency. A
+	// larger block is reviewed alone.
+	workers := min(4, max(1, int((8<<20)/block)), n.networkBudget.Stats().Limit)
+	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, workers)
 	if err != nil {
 		return err
 	}

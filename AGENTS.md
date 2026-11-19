@@ -30,6 +30,16 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- The exclusive dry-run GC planner now performs up to four source proofs
+  within the network gate and an 8 MiB block window. Observe before/after
+  ID/size and full SHA for each. On error cancel/join peers, no partial
+  plan. Race148.112s with
+  GC/purge/stock, vet/CLI/helper PASS. Prior real serial audit stopped at
+  875.42s on projected deadline overrun, ledger3810525073/6GB/1624 and
+  non-budget proof exact, runtime exited/no OOM/no mount/JWT discarded.
+  Offline 256MiB stock/kernel/full SHA/335 sources/cold PASS601.31s.
+  Separate parallel real audit retains this ledger. See
+  docs/ORDINARY_LARGE_FILE_TIER.md.
 - Separate continuation of the retained 256 MiB verified job published
   the first final in 555.19s with bounded read-ahead, 344 old receipt bytes
   unchanged and one final receipt. Ledger3351248822/6GB/1348, pending0,

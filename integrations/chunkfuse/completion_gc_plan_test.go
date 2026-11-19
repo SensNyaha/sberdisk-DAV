@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
@@ -309,6 +311,86 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 	}
 	if binding.Version != completionBindingVersion {
 		t.Fatal("binding changed")
+	}
+}
+
+type pairedGCReviewStore struct {
+	chunkfs.OfflineStore
+	ready   chan struct{}
+	started atomic.Int32
+	active  atomic.Int32
+	peak    atomic.Int32
+	corrupt bool
+}
+
+func (s *pairedGCReviewStore) Get(ctx context.Context, key string) ([]byte, error) {
+	active := s.active.Add(1)
+	defer s.active.Add(-1)
+	for peak := s.peak.Load(); active > peak; peak = s.peak.Load() {
+		if s.peak.CompareAndSwap(peak, active) {
+			break
+		}
+	}
+	read := s.started.Add(1)
+	if read == 2 {
+		close(s.ready)
+	}
+	select {
+	case <-s.ready:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if s.corrupt && read == 2 {
+		// This peer must finish before the failed observer returns.
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	data, err := s.OfflineStore.Get(ctx, key)
+	if err == nil && s.corrupt && read == 1 {
+		data[0] ^= 1
+	}
+	return data, err
+}
+
+func TestCompletionGCPlanReviewsSourcesConcurrently(t *testing.T) {
+	for _, mode := range []string{"complete", "corrupt"} {
+		t.Run(mode, func(t *testing.T) {
+			n, q, m, _ := completedGCFixture(t, false)
+			store := &pairedGCReviewStore{
+				OfflineStore: chunkfs.OfflineStore{Root: n.scope},
+				ready:        make(chan struct{}),
+				corrupt:      mode == "corrupt",
+			}
+			budget, err := chunkfs.NewNetworkBudget(2, chunkfs.DefaultNetworkBytesPerSecond)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proof, err := chunkfs.NewNetworkStore(store, budget, n.blocks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			plan, err := planCompletionGCReview(ctx, n, q, m.InfoHash, proof, noGCQuarantine, q.gcFence, 2)
+			if store.peak.Load() != 2 || store.active.Load() != 0 {
+				t.Fatal("review did not use and release its two GET permits", err)
+			}
+			if store.corrupt {
+				if !errors.Is(err, chunkfs.ErrCorrupt) || ctx.Err() != nil {
+					t.Fatal("corrupt source did not cancel the peer before the deadline", err)
+				}
+				if plan.Version != 0 || len(plan.Files) != 0 {
+					t.Fatal("failed source proof returned a partial plan")
+				}
+				return
+			}
+			if err != nil || store.started.Load() != 5 {
+				t.Fatal("concurrent review missed full source proof", err)
+			}
+			if plan.SourceObjects != 5 || !plan.DryRun || plan.MutationAuthorized {
+				t.Fatal("concurrent review output differs")
+			}
+		})
 	}
 }
 

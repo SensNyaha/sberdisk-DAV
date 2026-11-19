@@ -475,7 +475,7 @@ func (w *completionOwnerPurgeWorker) plan(ctx context.Context, n *namespace, q *
 	}
 	sortPurgeSources(p.Sources)
 	p.SourceObjects = len(p.Sources)
-	if e = proveCompletionGCObjects(ctx, &c, w.proof); e != nil {
+	if e = proveCompletionGCObjects(ctx, &c, w.proof, 1); e != nil {
 		return completionPurgePlan{}, e
 	}
 	p.Contexts = []completionGCPlan{c}

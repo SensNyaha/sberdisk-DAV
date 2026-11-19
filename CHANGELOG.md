@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — bounded source proofs in the read-only cleanup planner
+
+- The exclusive dry-run completion planner verifies source objects in
+  parallel within the configured network gate and an 8 MiB block window.
+  It preserves full SHA-256 and both identity checks per object. Failed
+  proofs cancel and join all other readers before returning.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#bounded-read-only-review-of-large-source-sets).
+
 ## 2026-11-19 — separate completion deadlines
 
 - The mounted queue seals verified torrent files before yielding to its
