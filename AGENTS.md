@@ -30,6 +30,15 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Retained 256MiB stock with32MiB stage reached92.0%. Close drained beyond
+  the controller deadline, engine exited/OOMfalse, pre-exit unmount unproven.
+  Ledger1648361472/6GB/786, 248 exact receipts/SDKpending0, Volume pending1,
+  registered/no final, 346 SHA-verified staged records. Nil-writer startup
+  with 20s window hit signed GET deadline, original state preserved. New
+  bounded60s window passed paced2MiB race31.23s, focused32.751s/vet/build,
+  and real exact GET+FUSE/EROFS PASS52.56s. Exact reconciliation, 9 records
+  pruned, SDK/queue/resume bytes exact, ledger1652555776/6GB/788, mount
+  absent/runtime exited/OOMfalse/JWT discarded. Keep the failed writer.
 - Third 256MiB retained nil-writer kernel piece audit PASS1702.95s,
   775/1024 pieces/203161600 bytes verified, 65273819 bytes missing and
   EROFS. Ledger1361051648/6GB/649 after107 reads, all other original bytes

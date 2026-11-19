@@ -361,6 +361,15 @@ on the old 20-second build and passed in 31.23s on the new build. The
 missing and corrupt cases still refused startup. The focused race suite
 passed in 32.751s, and vet and the CLI build passed.
 
+A separate live startup with the new CLI recovered the original 2 MiB
+block in a 52.56s run. A cold FUSE read matched its full SHA-256 and a
+write-open returned EROFS. The manifest committed that exact generation,
+retired its predecessor and removed its nine now-verified staged records.
+SDK, queue and both sets of Transmission files were byte-identical.
+One GET charged 2097152 bytes, bringing the ledger to 1652555776/6 GB across
+788 operations. The runtime exited without OOM, its owner was terminal,
+the mount was absent, and the temporary credential was discarded.
+
 ### Bounded reads for torrent piece verification
 
 After flushing staging, completion can use the existing ordered read-ahead
