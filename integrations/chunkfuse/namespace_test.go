@@ -208,6 +208,56 @@ func TestGlobalStagingBudgetAcrossMultipleFiles(t *testing.T) {
 	}
 }
 
+func TestGlobalStagingFlushesOnlyEnoughForIncomingWrite(t *testing.T) {
+	const block = 4096
+	ctx := context.Background()
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "cloud")}
+	ns, err := openNamespaceWithTotal(filepath.Join(root, "state"), store, block, 2*block, 2*block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	a, err := ns.create(nsRoot, "first.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ns.create(nsRoot, "second.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := bytes.Repeat([]byte{0x41}, block)
+	second := bytes.Repeat([]byte{0x42}, block)
+	for i, payload := range [][]byte{first, second} {
+		if n, err := ns.WriteAt(ctx, a.ID, payload, int64(i*block)); n != len(payload) || err != nil {
+			t.Fatalf("first file block %d: %d %v", i, n, err)
+		}
+	}
+	third := bytes.Repeat([]byte{0x43}, block)
+	if n, err := ns.WriteAt(ctx, b.ID, third, 0); n != len(third) || err != nil {
+		t.Fatalf("second file write: %d %v", n, err)
+	}
+	volume := ns.volume(a.ID)
+	if staged, committed := volume.StageBytes(), len(volume.RemoteBlocks()); staged != block || committed != 1 {
+		t.Fatalf("first file staged %d bytes and committed %d blocks", staged, committed)
+	}
+	if _, used := ns.stagePressure(); used != 2*block {
+		t.Fatalf("global staged bytes %d, want %d", used, 2*block)
+	}
+	if got := getAll(t, volume, 2*block); !bytes.Equal(got, append(first, second...)) {
+		t.Fatal("pressure flush changed first file bytes")
+	}
+	if got := getAll(t, ns.volume(b.ID), block); !bytes.Equal(got, third) {
+		t.Fatal("second file bytes differ")
+	}
+	if err := ns.Sync(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if volume.StageBytes() != 0 || len(volume.RemoteBlocks()) != 2 {
+		t.Fatal("explicit fsync must commit all remaining blocks")
+	}
+}
+
 func TestNamespaceExclusiveWriterLock(t *testing.T) {
 	ns, state, store := fixtureNS(t)
 	if _, err := openNamespace(state, store, 4096, 4096); !errors.Is(err, errNSBusy) {

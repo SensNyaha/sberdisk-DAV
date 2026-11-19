@@ -510,6 +510,12 @@ Transmission, затем отдельная совместимость qBittorre
   ложный `ErrBudget` до исправления и проверила все байты после reopen.
   ChunkFS race PASS 27,714 с и vet. Focused namespace/SDK kernel/stock/recovery
   race PASS 18,305 с и vet.
+  При давлении общего staging сбрасываются старые блоки самого заполненного
+  файла до освобождения нужного места. Явный `fsync` сбрасывает все блоки.
+  Регрессия на двух файлах подтверждает точное число committed blocks,
+  содержимое обоих файлов и полный `fsync`. ChunkFS race PASS 27,744 с.
+  Включающие два stock Transmission тесты namespace и kernel FUSE прошли
+  race за 27,165 с. Vet прошёл для обоих модулей.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

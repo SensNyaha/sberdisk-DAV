@@ -269,10 +269,26 @@ func (v *Volume) Sync(ctx context.Context) error {
 	if err := v.check(); err != nil {
 		return err
 	}
-	for len(v.m.Records) > 0 {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
+	return v.flushStaged(ctx, 0)
+}
+
+// FlushStaged commits whole dirty blocks until at most keepBytes of staged
+// payload remain. It is used for shared-budget pressure. Sync still commits
+// all dirty data for explicit fsync.
+func (v *Volume) FlushStaged(ctx context.Context, keepBytes int64) error {
+	if keepBytes < 0 {
+		return ErrInvalid
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if err := v.check(); err != nil {
+		return err
+	}
+	return v.flushStaged(ctx, keepBytes)
+}
+
+func (v *Volume) flushStaged(ctx context.Context, keepBytes int64) error {
+	for v.stagedBytes() > keepBytes {
 		if err := v.flushOne(ctx); err != nil {
 			return err
 		}

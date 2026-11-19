@@ -85,9 +85,11 @@ func (n *namespace) ensureStageBudget(ctx context.Context, incoming int64) error
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		// Flush the most heavily staged file. Unlike background retries,
-		// this synchronous operation retains an uncertain-upload quarantine.
-		if err := list[0].v.Sync(ctx); err != nil {
+		// Make room in the most heavily staged file. Each committed block
+		// follows the ordinary upload intent and verification path.
+		file := list[0]
+		needed := used + incoming - n.totalBudget
+		if err := file.v.FlushStaged(ctx, max(0, file.bytes-needed)); err != nil {
 			return err
 		}
 	}

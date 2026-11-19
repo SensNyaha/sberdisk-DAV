@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-19 — bounded flush under shared staging pressure
+
+- Shared staging pressure commits enough oldest dirty blocks from the
+  most heavily staged file to admit the next write. Explicit fsync drains
+  all remaining dirty blocks. The two-file regression reproduced the
+  unnecessary full drain before the change and verifies the committed
+  blocks, both byte streams and the full fsync after the change. ChunkFS
+  race and vet passed, as did the focused kernel FUSE suite with two stock
+  Transmission clients.
+
 ## 2026-11-19 — fragmented staging pressure
 
 - A write can flush several dirty blocks when the first flush leaves too
