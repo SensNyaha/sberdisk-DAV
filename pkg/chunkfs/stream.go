@@ -2,6 +2,7 @@ package chunkfs
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strconv"
 	"sync"
@@ -9,7 +10,8 @@ import (
 
 // Stream is a consistent read-only snapshot of a clean logical file. Each
 // immutable remote block is independently SHA256-verified before exposure.
-// It only holds one block in memory, never the entire destination file.
+// An ordinary stream holds one block. Large verification streams can use
+// bounded read-ahead under the shared finalization budget.
 type Stream struct {
 	mu         sync.Mutex // Close waits for an in-flight Read before releasing its pin
 	ctx        context.Context
@@ -21,6 +23,7 @@ type Stream struct {
 	blockIndex int64
 	data       []byte
 	closed     bool
+	readAhead  io.ReadCloser
 	onClose    func() error
 }
 
@@ -30,6 +33,17 @@ type Stream struct {
 // The caller must Close the stream, including after EOF/cancellation: its
 // source-generation pin blocks GC and retains a closed Volume's owner lock.
 func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
+	return v.openStream(ctx, false)
+}
+
+// OpenVerificationStream uses bounded, ordered read-ahead for large clean
+// files while retaining the same snapshot checks and source-generation pin.
+// The caller must Close even after EOF or cancellation.
+func (v *Volume) OpenVerificationStream(ctx context.Context) (*Stream, error) {
+	return v.openStream(ctx, true)
+}
+
+func (v *Volume) openStream(ctx context.Context, readAhead bool) (*Stream, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.closed {
@@ -46,6 +60,23 @@ func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
 	}
 	if len(v.m.Records) != 0 || v.m.Final != nil && v.m.Final.Pruning {
 		return nil, ErrInvalid
+	}
+	if readAhead && v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes {
+		releaseRAM, err := v.finalRAMBudget.reserve(finalRAMReservation(v.m.Size, v.m.BlockBytes))
+		if err != nil {
+			return nil, err
+		}
+		store := finalReadLimitedStore{Store: v.store, budget: v.finalRAMBudget}
+		source, err := v.finalSourceLocked(ctx, store, true)
+		if err != nil {
+			releaseRAM()
+			return nil, err
+		}
+		v.streamReaders++
+		return &Stream{ctx: ctx, readAhead: source, onClose: func() error {
+			defer releaseRAM()
+			return errors.Join(source.Close(), v.releaseStream())
+		}}, nil
 	}
 	s := v.snapshotStreamLocked(ctx)
 	v.streamReaders++
@@ -67,6 +98,9 @@ func (s *Stream) Read(p []byte) (int, error) {
 	}
 	if err := s.ctx.Err(); err != nil {
 		return 0, err
+	}
+	if s.readAhead != nil {
+		return s.readAhead.Read(p)
 	}
 	if s.pos >= s.size {
 		return 0, io.EOF
@@ -112,6 +146,7 @@ func (s *Stream) Close() error {
 	s.closed = true
 	s.data = nil
 	s.refs = nil
+	s.readAhead = nil
 	if s.onClose != nil {
 		release := s.onClose
 		s.onClose = nil

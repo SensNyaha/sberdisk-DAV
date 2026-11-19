@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-19 — read-ahead for torrent piece verification
+
+- Completion uses ordered read-ahead for clean files above 32 MiB with
+  blocks up to 2 MiB. Source blocks stay pinned and the shared RAM and GET
+  limits apply. The verifier keeps underlying read and close errors for
+  diagnostics. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#bounded-reads-for-torrent-piece-verification).
+
 ## 2026-11-19 — independent live proof of the retained 256 MiB final
 
 - The read-only planner verified the full 268435419-byte final and all

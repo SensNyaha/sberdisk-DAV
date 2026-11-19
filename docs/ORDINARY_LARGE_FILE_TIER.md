@@ -264,6 +264,31 @@ This confirms the recovered final and source set. The original stock
 actor retains its failed result, and the uninterrupted live tier remains
 an independent gate.
 
+### Bounded reads for torrent piece verification
+
+After flushing staging, completion can use the existing ordered read-ahead
+for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies
+each immutable block and emits it in logical order for SHA-1 piece checks
+and the per-file SHA-256. It reserves 24 MiB against the shared finalization
+budget, shares the source GET limit and pins its source generation until
+close. Closing joins the readers before returning the pin and reservation.
+The transfer ledger retains any payload admitted before cancellation,
+including read-ahead. The failure path preserves read and close errors
+for the owner diagnostic.
+
+The regression gated two reads on one another, verified the whole stream
+and checked the shared reservation and pin before and after close. It
+also canceled a held GET and checked that the RAM, permits and snapshot
+pin were returned. ChunkFS race passed in 34.258s and vet passed.
+
+The focused FUSE race run passed in 669.491s, including both SIGKILL
+matrices, the stock cleanup lifecycle and the 256 MiB kernel case. The
+large case took 605.69s and independently checked the full 268435419-byte
+final, 335 source objects, cold ranges and EROFS. Sampled namespace state
+peaked at 34160640 bytes. Vet and the current CLI build passed. These
+verification-stream results are offline. The fresh live 256 MiB actor
+started from its previously sealed binary.
+
 ## Shared staging comparison
 
 The two staging fixes were checked against the same 268435419-byte fixture

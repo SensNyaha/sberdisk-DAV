@@ -121,6 +121,64 @@ func TestLargeFinalDigestReadsInParallelBeforeIntent(t *testing.T) {
 	}
 }
 
+func TestLargeVerificationStreamUsesBoundedSnapshot(t *testing.T) {
+	v, offline, want := v108VolumeFixture(t)
+	defer v.Close()
+	remote := &digestConcurrencyProbe{OfflineStore: offline, paired: make(chan struct{})}
+	budget, err := NewFinalRAMBudget(24<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.store, v.finalRAMBudget = remote, budget
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	stream, err := v.OpenVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if used, _, _, _ := budget.Stats(); used != 24<<20 || v.streamReaders != 1 {
+		t.Fatal("verification did not reserve RAM and pin its source generation")
+	}
+	count, sha, err := digestStream(ctx, stream)
+	if err != nil || count != int64(len(want)) || sha != digest(want) {
+		t.Fatal("parallel verification stream differs from original bytes", err)
+	}
+	if err = stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	used, _, active, peak := budget.Stats()
+	if used != 0 || active != 0 || peak != 2 || v.streamReaders != 0 || remote.reads.Load() != int64(len(v.RemoteBlocks())) {
+		t.Fatalf("verification resources after close: ram=%d active=%d peak=%d pins=%d reads=%d", used, active, peak, v.streamReaders, remote.reads.Load())
+	}
+
+	held := &streamHeldGet{Store: offline, entered: make(chan struct{}), release: make(chan struct{})}
+	v.store = held
+	interrupted, stop := context.WithCancel(ctx)
+	defer stop()
+	stream, err = v.OpenVerificationStream(interrupted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	select {
+	case <-held.entered:
+	case <-ctx.Done():
+		t.Fatal("source reader did not reach the controlled GET")
+	}
+	stop()
+	if _, err = stream.Read(make([]byte, 4096)); !errors.Is(err, context.Canceled) {
+		t.Fatal("interrupted read did not preserve cancellation", err)
+	}
+	if err = stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	used, _, active, _ = budget.Stats()
+	if used != 0 || active != 0 || v.streamReaders != 0 {
+		t.Fatal("canceled verification leaked RAM, GET permits or a snapshot pin")
+	}
+}
+
 func TestV108CorruptEarlyParallelGETNeverCreatesFinalIntent(t *testing.T) {
 	v, offline, want := v108VolumeFixture(t)
 	defer v.Close()

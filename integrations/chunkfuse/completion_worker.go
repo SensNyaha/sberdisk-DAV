@@ -64,7 +64,7 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 	ph := sha1.New()
 	buf := make([]byte, 128<<10)
 	for i, v := range vols {
-		r, err := v.OpenStream(ctx)
+		r, err := v.OpenVerificationStream(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +105,10 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		}
 		closeErr := r.Close()
 		if !errors.Is(err, io.EOF) || closeErr != nil || count != meta.Files[i].Size {
-			return nil, chunkfs.ErrCorrupt
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
+			return nil, errors.Join(chunkfs.ErrCorrupt, err, closeErr)
 		}
 		entries[i].SHA256 = hex.EncodeToString(h.Sum(nil))
 	}

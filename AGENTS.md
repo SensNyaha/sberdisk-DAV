@@ -30,6 +30,12 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Large clean torrent piece verification now uses ordered block read-ahead
+  above32MiB with blocks<=2MiB. Reserve24MiB shared RAM, same GET gate, source
+  pin until workers finish, preserve read/close errors. ChunkFS race34.258s,
+  focused FUSE race669.491s, offline 256MiB stock/full SHA/335 sources/cold
+  PASS605.69s, vet/CLI build PASS. The current real 256MiB actor started
+  from the earlier sealed build. See docs/ORDINARY_LARGE_FILE_TIER.md.
 - Independent real parallel GET audit of the retained 256 MiB final and
   all344 current/retired sources PASS928.11s. Provider IDs, sizes and SHA
   match original receipts. Cold nil-writer kernel three32KiB ranges and
