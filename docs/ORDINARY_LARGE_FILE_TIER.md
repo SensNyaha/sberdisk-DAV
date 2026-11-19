@@ -370,7 +370,25 @@ One GET charged 2097152 bytes, bringing the ledger to 1652555776/6 GB across
 788 operations. The runtime exited without OOM, its owner was terminal,
 the mount was absent, and the temporary credential was discarded.
 
+The full default ChunkFUSE race suite on `7aab420` passed in 919.343s with
+372 named passes and 69 gated skips. Vet and the CLI build passed.
+
 ### Bounded reads for torrent piece verification
+
+The mounted queue now gives staging its own pass. When a staging deadline
+lands between blocks after confirmed progress, the Volume keeps that
+progress and the queue retains its pending job. The next pass resumes the
+remaining durable stage. Once staging has finished, a fresh pass verifies
+the pieces and commits the seal. Publication has its own following pass.
+An uncertain upload intent still blocks at the existing reconciliation
+boundary.
+
+A paced two-block regression previously failed at a 250 ms pass deadline.
+It now confirms one block before yielding, reopens the original Volume,
+commits the remaining stage, and verifies and publishes the full file in
+separate passes. The regression checks the original job bytes and the
+first block's identity across restart. The focused race suite with stock
+and SIGKILL scenarios passed in 48.666s. Vet and the CLI build passed.
 
 After flushing staging, completion can use the existing ordered read-ahead
 for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies

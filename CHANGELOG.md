@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-19 — bounded staging passes for mounted completion
+
+- The mounted completion worker can advance a staged job across multiple
+  timed passes. It starts piece verification in a fresh pass once staging
+  has finished. Each durable block receipt survives a pass boundary.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#bounded-reads-for-torrent-piece-verification).
+
 ## 2026-11-19 — recovery window for a confirmed pending block
 
 - Namespace startup allows 60 seconds for the exact pending block's

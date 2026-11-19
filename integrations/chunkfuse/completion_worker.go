@@ -18,6 +18,8 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
+var errCompletionStagingProgress = errors.New("completion staging advanced")
+
 func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, error) {
 	id := nsRoot
 	for _, part := range strings.Split(file, "/") {
@@ -37,7 +39,7 @@ func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, erro
 // Reads bounded streams directly from the owner namespace, NOT from the
 // mounted path (which could deadlock on a waiting FUSE mutation). Piece
 // verification crosses file boundaries, SHA256 is computed per file.
-func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent) ([]completionEntry, error) {
+func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent, separatePhases bool) ([]completionEntry, error) {
 	vols := make([]*chunkfs.Volume, len(meta.Files))
 	entries := make([]completionEntry, len(meta.Files))
 	for i, f := range meta.Files {
@@ -55,10 +57,22 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		entries[i] = completionEntry{File: f.File, Size: f.Size, ID: id}
 	}
 	// Only flush existing acknowledged bytes after the whole layout preflight.
+	stagingAdvanced := false
 	for _, v := range vols {
-		if err := v.Sync(ctx); err != nil {
+		before := v.StageBytes()
+		err := v.Sync(ctx)
+		stagingAdvanced = stagingAdvanced || v.StageBytes() < before
+		if err != nil {
+			// A pass may expire between blocks already committed to the Volume.
+			// Yield only at this definite boundary with durable progress.
+			if separatePhases && stagingAdvanced && err == context.DeadlineExceeded && ctx.Err() == context.DeadlineExceeded && !v.HasPending() {
+				return nil, errCompletionStagingProgress
+			}
 			return nil, err
 		}
+	}
+	if separatePhases && stagingAdvanced {
+		return nil, errCompletionStagingProgress
 	}
 	piece, pieceBytes := 0, int64(0)
 	ph := sha1.New()
@@ -237,7 +251,11 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	}
 	verifiedThisPass := j.State == "pending"
 	if verifiedThisPass {
-		entries, err := n.verifyCompletion(ctx, meta)
+		entries, err := n.verifyCompletion(ctx, meta, separatePhases)
+		if errors.Is(err, errCompletionStagingProgress) {
+			log.Print("CHUNKFS_COMPLETION_STAGING_PROGRESS")
+			return nil
+		}
 		if err != nil {
 			j.Attempts++
 			if j.Attempts >= 3 || errors.Is(err, chunkfs.ErrPending) {

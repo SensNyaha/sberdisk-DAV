@@ -177,6 +177,105 @@ func TestCompletionSingleAndCrossFilePiecesPublishAndSeal(t *testing.T) {
 	}
 }
 
+func TestCompletionWorkerContinuesAfterDurableStagingDeadline(t *testing.T) {
+	const block = 64 << 10
+	ctx := t.Context()
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	queue := filepath.Join(base, "queue")
+	if err := os.Mkdir(queue, 0700); err != nil {
+		t.Fatal(err)
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(policy networkPolicy) *namespace {
+		t.Helper()
+		n, err := openNamespaceWithConfig(state, store, block, 3*block, 3*block, 0, policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(n.close)
+		if err = q.prepare(ctx, n, filepath.Join(base, "mnt")); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	n := open(networkPolicy{MaxRequests: 1, BytesPerSecond: block})
+	file, err := n.create(nsRoot, "paced.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{0x29}, 2*block)
+	if written, err := n.WriteAt(ctx, file.ID, payload, 0); err != nil || written != len(payload) {
+		t.Fatalf("stage bytes: %d %v", written, err)
+	}
+	raw := completionMetainfo([]string{file.Name}, [][]byte{payload}, false)
+	meta, err := parseCompletionTorrent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = q.register(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.enqueue(ctx, meta.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	jobPath := filepath.Join(q.dir, meta.InfoHash+".job")
+	originalJob, err := os.ReadFile(jobPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete := false
+	pass, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	err = q.processTracked(pass, n, meta.InfoHash, &complete, true)
+	cancel()
+	if err != nil || complete || !errors.Is(pass.Err(), context.DeadlineExceeded) {
+		t.Fatalf("staging checkpoint: complete=%t %v", complete, err)
+	}
+	v := n.volume(file.ID)
+	committed := v.RemoteBlocks()
+	if v.HasPending() || len(committed) != 1 || v.StageBytes() != block {
+		t.Fatal("one durable block should survive the pass deadline")
+	}
+	checkPendingJob := func() {
+		t.Helper()
+		after, err := os.ReadFile(jobPath)
+		if err != nil || !bytes.Equal(after, originalJob) {
+			t.Fatal("staging checkpoint changed the queued job", err)
+		}
+	}
+	checkPendingJob()
+	n.close()
+	n = open(defaultNetworkPolicy())
+	v = n.volume(file.ID)
+	if err = q.processTracked(ctx, n, meta.InfoHash, &complete, true); err != nil || complete || v.StageBytes() != 0 {
+		t.Fatal("restart failed to advance the remaining stage", err)
+	}
+	checkPendingJob()
+	if v.RemoteBlocks()[0] != committed[0] {
+		t.Fatal("recovery replaced the committed checkpoint")
+	}
+	if err = q.processTracked(ctx, n, meta.InfoHash, &complete, true); err != nil || complete {
+		t.Fatal("fresh verification pass failed", err)
+	}
+	job, err := q.readJob(meta.InfoHash)
+	if err != nil || job.State != "verified" || len(job.Entries) != 1 {
+		t.Fatal("missing durable verification", err)
+	}
+	if _, ok := v.FinalState(); ok {
+		t.Fatal("verification started publication")
+	}
+	if err = q.processTracked(ctx, n, meta.InfoHash, &complete, true); err != nil || !complete {
+		t.Fatal("fresh publication pass failed", err)
+	}
+	if final, ok := v.FinalState(); !ok || !final.Verified || final.SHA256 != fmt.Sprintf("%x", sha256.Sum256(payload)) {
+		t.Fatal("final SHA-256 differs after staged recovery")
+	}
+}
+
 func TestCompletionFalseEventCannotPublishOrResetBlockedState(t *testing.T) {
 	n, q, m, _ := completionFixture(t, true)
 	ctx := context.Background()

@@ -143,6 +143,9 @@ func TestCompletionWorkerArchiveSignalSkipsRegisteredMetainfo(t *testing.T) {
 	if err = q.enqueue(ctx, m.InfoHash, "", false); err != nil {
 		t.Fatal(err)
 	}
+	if err = q.processTracked(ctx, n, m.InfoHash, &complete, true); err != nil || complete {
+		t.Fatal("staging pass scheduled for retention", err)
+	}
 	verification, cancel := context.WithCancel(ctx)
 	err = q.processTracked(verification, n, m.InfoHash, &complete, true)
 	cancel()
