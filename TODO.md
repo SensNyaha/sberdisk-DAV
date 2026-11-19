@@ -7,8 +7,11 @@ production CLI and kernel FUSE verified a 268435419-byte file offline with
 ranges and EROFS passed. Peak sampled namespace state was 34131968 bytes.
 The first real run stopped on HTTP 502 at 74.9% with a confirmed SDK
 receipt and one Volume pending block. Separate GET-only recovery of that
-2 MiB block passed, preserving the failed run and original ledger.
-Fresh full real acceptance, larger tiers and endurance remain open.
+2 MiB block passed, preserving the failed run and original ledger. The
+second real run verified the complete torrent and retained 344 sources.
+The queue blocked at its 30-minute pass boundary with zero final intents.
+Separate retained-job recovery, a healthy uninterrupted real run, larger
+tiers and endurance remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
 
 P0-02 ordinary confirmed-receipt checkpoint (2026-11-19). A fresh real

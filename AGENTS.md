@@ -30,6 +30,18 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Real 4 KiB final admission PASS81.78s, 47 verified TLS connections.
+  Exhausted ledger16384/16384/5 preserved manifest/source ID and receipt;
+  independent GET found no final. Exact local increase to32768 preserved
+  spend and admitted the first final. Independent ID/SHA and ledger
+  32768/32768/14 passed, SDK receipts2/pending0, no cleanup. Runtime
+  exited/OOM=false/JWT discarded. See docs/TODO_TORRENT_PIPELINE.md P0-05.
+- Second 256 MiB stock actor failed after verification in 4702.22s. The
+  original sealed job blocked exactly at the 30-minute callback boundary;
+  no exact cause logged. Staging empty, 344 owner receipts, no SDK pending
+  or final intent. Ledger2277507072/6GB/1088, peak172183552, helpers exited,
+  mount absent/OOM=false/JWT discarded. Retain the actor and continue
+  from the exact reviewed verified job only. Full live tier remains open.
 - Kernel staging ENOSPC on a private 32-page tmpfs verified before record
   and before manifest write/rename. Original ACK bytes remain readable,
   same FD retries after release, fsync/reopen and cumulative ledger pass.

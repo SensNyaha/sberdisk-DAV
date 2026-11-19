@@ -142,6 +142,27 @@ tests passed race in 18.051s. Vet, the CLI build and the live helper build
 passed. The signed-download failure is injected offline. The real failure
 log did not retain the exact GET endpoint.
 
+### Second real 256 MiB attempt
+
+The fresh stock Transmission and kernel FUSE run ended after 4702.22s
+with automatic publication blocked. The 268435419-byte download reached
+the completion callback. The queue persisted the verified file size, SHA
+and volume identity. Staging was empty, with 128 current and 216 retired
+2 MiB blocks and 344 matching SDK owner receipts. The queue kept the job
+blocked with zero recorded verification retries. The manifest carried
+the ordinary publication route and had no final intent. The SDK journal
+had no pending upload or final receipt.
+
+The block was persisted exactly 30 minutes after the completion callback
+was released. This matches the old worker's single deadline for flushing,
+torrent verification and publication. The worker log recorded review
+retention and did not identify the underlying error. This run is failed.
+The ledger retained 2277507072 bytes out of 6 GB across 1088 operations.
+The runtime peak was 172183552 bytes. The mount was absent at shutdown,
+the original helpers and runtime exited, OOM was false and the temporary
+credential was discarded. The original verified job and all source
+objects were retained for a separate, bounded continuation.
+
 ### Bounded parallel digest
 
 Files above the spool ceiling with blocks up to 2 MiB now use the ordered

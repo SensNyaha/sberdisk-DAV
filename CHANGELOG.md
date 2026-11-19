@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-19 — real final admission and second 256 MiB attempt
+
+- A separate 4096-byte Volume test passed in 81.78s on the real API with
+  certificate verification. Payload exhaustion kept the final absent and
+  preserved the source ID, receipt and manifest. An exact local ledger
+  change from 16384 to 32768 bytes preserved prior spend and admitted the
+  first final. Independent SHA-256 and provider identity passed. The
+  ledger ended at 32768 bytes and 14 operations, with zero pending SDK
+  records and no cleanup.
+- The second real 256 MiB run failed after verifying the complete torrent.
+  Its job blocked at the 30-minute worker boundary. All 344 block receipts
+  were retained without a final intent. The log kept the blocked outcome
+  without the exact error. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-real-256-mib-attempt).
+
 ## 2026-11-19 — read-ahead for the final digest
 
 - Large finalization uses the same ordered, bounded block reader for the
