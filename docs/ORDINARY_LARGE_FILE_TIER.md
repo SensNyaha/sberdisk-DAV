@@ -142,6 +142,21 @@ tests passed race in 18.051s. Vet, the CLI build and the live helper build
 passed. The signed-download failure is injected offline. The real failure
 log did not retain the exact GET endpoint.
 
+The same bounded read now serves FUSE reads, partial block rewrites, and
+both serial and parallel final source streams. Each caller still checks the
+block size and SHA-256 before it uses the bytes. If a partial rewrite cannot
+read its original block after the retry, the original generation and the
+acknowledged staged bytes remain available. That failure creates no upload
+intent. Regression coverage includes a transient 502, persistent 502 and
+retry admission refused by the durable ledger. It checks the exact GET and
+PUT counts and the resulting staged or committed bytes.
+
+The new regressions failed on the previous code and passed with the change.
+The ChunkFS and SDK race suites passed in 49.679s and 23.022s. The focused
+stock, kernel FUSE and crash recovery race cases passed in 30.416s. Vet
+and the current FUSE CLI build passed. These cases injected the failure
+offline. The same single-attempt policy for upload sessions remains in force.
+
 ### Second real 256 MiB attempt
 
 The fresh stock Transmission and kernel FUSE run ended after 4702.22s
@@ -383,6 +398,9 @@ and retains its spend and operation count.
 The 512 MiB and 12 GB guards passed the ChunkFS and SDK race suites in
 49.364s and 23.403s. The ChunkFUSE guard, dry-run plan, rotation and stock
 regressions passed race in 140.706s. Vet and CLI and helper builds passed.
+The full default ChunkFUSE race suite on `de45155` passed in 1075.157s
+with 371 named passes and 69 gated skips. Vet and the CLI build passed.
+The separately reported 512 MiB fixture uses an explicit offline gate.
 Provider publication and continuous stock acceptance at 512 MiB are open.
 
 ## First 512 MiB provider run

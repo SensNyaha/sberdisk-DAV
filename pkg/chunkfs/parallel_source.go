@@ -133,7 +133,7 @@ func (p *parallelFinalSource) fetch(index int64) parallelBlockResult {
 		result.data = make([]byte, int(p.blockBytes))
 		return result
 	}
-	raw, err := p.store.Get(p.ctx, ref.Key)
+	raw, err := readImmutableBlock(p.ctx, p.store, ref.Key)
 	if err != nil {
 		result.err = err
 		return result

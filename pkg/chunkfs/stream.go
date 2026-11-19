@@ -111,7 +111,7 @@ func (s *Stream) Read(p []byte) (int, error) {
 		if s.data == nil || s.blockIndex != idx {
 			data := make([]byte, int(s.blockSize))
 			if ref, ok := s.refs[strconv.FormatInt(idx, 10)]; ok {
-				raw, err := s.store.Get(s.ctx, ref.Key)
+				raw, err := readImmutableBlock(s.ctx, s.store, ref.Key)
 				if err != nil {
 					return n, err
 				}

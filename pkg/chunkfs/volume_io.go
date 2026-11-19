@@ -103,7 +103,7 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
 	buf := make([]byte, int(v.m.BlockBytes))
 	if ref, ok := v.m.Blocks[strconv.FormatInt(index, 10)]; ok {
-		data, err := v.store.Get(ctx, ref.Key)
+		data, err := readImmutableBlock(ctx, v.store, ref.Key)
 		if err != nil {
 			return nil, err
 		}
@@ -228,19 +228,19 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	}
 	return v.verifyAndCommit(commitCtx)
 }
-func (v *Volume) readBlockForVerification(ctx context.Context, key string) ([]byte, error) {
-	data, err := v.store.Get(ctx, key)
+func readImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
+	data, err := store.Get(ctx, key)
 	if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) {
 		return data, err
 	}
 	// Re-enter the Store so the second GET gets its own durable payload
-	// reservation. Keep the original intent and use the same block key.
+	// reservation. Read the same immutable block key again.
 	select {
 	case <-ctx.Done():
 		return nil, errors.Join(err, ctx.Err())
 	case <-time.After(200 * time.Millisecond):
 	}
-	data, retryErr := v.store.Get(ctx, key)
+	data, retryErr := store.Get(ctx, key)
 	if retryErr != nil {
 		return nil, errors.Join(err, retryErr)
 	}
@@ -252,7 +252,7 @@ func (v *Volume) verifyAndCommit(ctx context.Context) error {
 	if pending == nil {
 		return nil
 	}
-	data, err := v.readBlockForVerification(ctx, pending.Key)
+	data, err := readImmutableBlock(ctx, v.store, pending.Key)
 	if err != nil {
 		return fmt.Errorf("%w: remote verification unavailable: %w", ErrPending, err)
 	}

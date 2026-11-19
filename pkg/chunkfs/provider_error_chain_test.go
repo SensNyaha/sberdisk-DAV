@@ -174,6 +174,122 @@ func TestImmutableVerificationRetriesSigned502WithinTransferBudget(t *testing.T)
 	}
 }
 
+func TestImmutableRewriteRetriesSigned502BeforePut(t *testing.T) {
+	const block = 4096
+	for _, tc := range []struct {
+		name       string
+		fail       int
+		limit      int64
+		wantGETs   int
+		wantCommit bool
+	}{
+		{"transient", 1, 6 * block, 4, true},
+		{"persistent", 2, 4 * block, 3, false},
+		{"retry admission denied", 1, 3 * block, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			base := t.TempDir()
+			store := &immutableVerificationFault{
+				OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")},
+				response:     &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway},
+			}
+			ledger, err := NewTransferBudget(store, filepath.Join(base, "budget"), "rewrite", tc.limit, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			v := createVolume(t, filepath.Join(base, "volume"), ledger, block, block)
+			defer v.Close()
+			original := bytes.Repeat([]byte{0xa3}, block)
+			if _, err = v.WriteAt(ctx, original, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err = v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			oldKey := v.RemoteBlocks()[0]
+			const offset = 71
+			patch := []byte("acknowledged partial overwrite")
+			if n, err := v.WriteAt(ctx, patch, offset); err != nil || n != len(patch) {
+				t.Fatalf("stage rewrite: %d %v", n, err)
+			}
+			store.failGETs = store.gets + tc.fail
+			err = v.Sync(ctx)
+			wantPUTs := 1
+			if tc.wantCommit {
+				wantPUTs++
+				if err != nil || v.HasPending() || v.StageBytes() != 0 || v.RemoteBlocks()[0] == oldKey {
+					t.Fatalf("rewrite did not commit a new verified block: %v", err)
+				}
+				want := bytes.Clone(original)
+				copy(want[offset:], patch)
+				got, getErr := store.OfflineStore.Get(ctx, v.RemoteBlocks()[0])
+				if getErr != nil || !bytes.Equal(got, want) {
+					t.Fatalf("committed bytes differ: %v", getErr)
+				}
+			} else {
+				if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) || v.HasPending() || v.StageBytes() != int64(len(patch)) || v.RemoteBlocks()[0] != oldKey {
+					t.Fatalf("source read failure changed rewrite state: %v", err)
+				}
+				if tc.limit == 3*block && !errors.Is(err, ErrBudget) {
+					t.Fatalf("retry admission error lost: %v", err)
+				}
+			}
+			stats := ledger.Stats()
+			wantOps := wantPUTs + tc.wantGETs
+			if store.puts != wantPUTs || store.gets != tc.wantGETs || stats.AttemptedOps != uint64(wantOps) || stats.ReservedBytes != int64(wantOps*block) {
+				t.Fatalf("puts=%d gets=%d ledger=%+v", store.puts, store.gets, stats)
+			}
+		})
+	}
+}
+
+func TestImmutableStreamsRetrySigned502(t *testing.T) {
+	const block = 4096
+	for _, parallel := range []bool{false, true} {
+		t.Run(fmt.Sprintf("parallel=%t", parallel), func(t *testing.T) {
+			ctx := t.Context()
+			base := t.TempDir()
+			store := &immutableVerificationFault{
+				OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")},
+				response:     &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway},
+			}
+			ledger, err := NewTransferBudget(store, filepath.Join(base, "budget"), "stream", 4*block, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			v := createVolume(t, filepath.Join(base, "volume"), ledger, block, block)
+			defer v.Close()
+			want := bytes.Repeat([]byte{0x31}, block)
+			if _, err = v.WriteAt(ctx, want, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err = v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			store.failGETs = store.gets + 1
+			var reader io.ReadCloser
+			if parallel {
+				reader, err = newParallelFinalSource(ctx, ledger, v.m.Blocks, block, block)
+			} else {
+				reader, err = v.OpenStream(ctx)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := io.ReadAll(reader)
+			if closeErr := reader.Close(); err != nil || closeErr != nil || !bytes.Equal(got, want) {
+				t.Fatalf("stream did not return the verified block: read=%v close=%v", err, closeErr)
+			}
+			if stats := ledger.Stats(); stats.AttemptedOps != 4 || stats.ReservedBytes != 4*block || store.puts != 1 || store.gets != 3 {
+				t.Fatalf("puts=%d gets=%d ledger=%+v", store.puts, store.gets, stats)
+			}
+		})
+	}
+}
+
 type failedFinalStore struct {
 	FinalStore
 	putError  error

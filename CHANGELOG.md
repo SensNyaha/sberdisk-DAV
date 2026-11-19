@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — bounded retry for immutable source reads
+
+- Block reads for FUSE, partial rewrites and both final source streams now
+  share the one-retry signed-download HTTP 502 policy. The second GET uses
+  the same block key and its own durable transfer reservation. A repeated
+  error or exhausted budget leaves staged rewrites available for recovery.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#bounded-verification-retry).
+
 ## 2026-11-19 — explicit ordinary 512 MiB test tier
 
 - The ordinary live layout supports an explicit 512 MiB per-file ceiling
