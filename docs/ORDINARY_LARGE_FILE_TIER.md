@@ -317,6 +317,19 @@ original snapshot. The owner and verifier exited, the mount was absent,
 OOM was false and the temporary credential was discarded. This observation
 provides throughput evidence for a longer full piece audit.
 
+### Completed cold piece audit of the third 256 MiB scope
+
+A separate nil-writer kernel mount checked all 1024 piece slots against the
+original torrent. It verified 775 pieces totaling 203161600 bytes and
+identified 65273819 bytes to fetch. The verifier saw EROFS on write-open.
+The read-only audit admitted 107 additional block reads, bringing the same
+ledger to 1361051648/6 GB across 649 operations. All other state, SDK, queue
+and original Transmission resume files stayed byte-identical. The audit
+passed in 1702.95s with a peak of 81305600 bytes. Both helpers exited, the
+mount was absent and the container exited without OOM. The temporary
+credential was discarded. This establishes the exact retained data for a
+separate stock resume. The original download run remains failed.
+
 ### Bounded reads for torrent piece verification
 
 After flushing staging, completion can use the existing ordered read-ahead

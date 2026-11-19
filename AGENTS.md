@@ -30,6 +30,15 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Third 256MiB retained nil-writer kernel piece audit PASS1702.95s,
+  775/1024 pieces/203161600 bytes verified, 65273819 bytes missing and
+  EROFS. Ledger1361051648/6GB/649 after107 reads, all other original bytes
+  exact, mount absent/runtime exited/OOMfalse/JWT discarded. Original actor
+  remains failed. See docs/ORDINARY_LARGE_FILE_TIER.md.
+- Immutable FUSE/rewrite/serial and read-ahead source GETs now share the
+  budgeted one-retry signed502 policy. Prior clean full FUSE baseline371
+  named pass/69 gated skips/race1075.157s, vet/build. New code ChunkFS and
+  SDK race49.679s/23.022s, focused FUSE/stock/crash race30.416s/vet/build.
 - First 512MiB live stock run stopped at20.4% with session unexpected_eof
   and FUSE EIO. Nine owned blocks,717 staged records/67092480 bytes, pending
   Volume block and SDK v2 without source SHA retained, registered/no final.
