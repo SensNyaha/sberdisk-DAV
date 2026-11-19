@@ -370,6 +370,22 @@ The staging build passed full `go test -race -count=1 ./...` in root
 Chunkfuse took 937.837s. All three `go vet ./...` checks and the current
 CLI build passed before the verification retry was added.
 
+### Matched 256 MiB staging allowances
+
+Two offline race runs on `e8390f2` used the same 268435419-byte stock
+torrent, 2 MiB blocks, and 2 CPU and 2 GiB container limits. The 64 MiB
+variant changed only the test's staging allowance. Both runs independently
+verified the full final SHA-256, source objects, cold ranges and EROFS.
+
+| Staging allowance | Run time | Owner application bytes | Source objects | Peak sampled namespace bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 32 MiB | 605.16s | 3158376412 | 328 | 34041856 |
+| 64 MiB | 495.76s | 2573271004 | 237 | 67883008 |
+
+The larger allowance used 585105408 fewer owner application bytes and
+produced 91 fewer source objects in these runs. It used 33841152 more
+sampled namespace bytes at peak. Both runs used a loopback provider.
+
 The caps are experimental admission policies. Provider capacity, 512 MiB,
 GiB and large multi-file cases need independent measurement. Interrupted
 large transfers and endurance also remain separate acceptance gates.

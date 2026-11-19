@@ -70,6 +70,10 @@ passed in 40.424s. Both full root and rclone race suites, all three vet
 checks, and the ChunkFUSE CLI build passed. The tests inject the lookup
 failure offline.
 
+The subsequent full default ChunkFUSE race suite on `e8390f2` passed in
+1083.877s with 372 named passes and 69 gated skips. Vet and the CLI build
+passed on the same source.
+
 ## Applied multipart before durable confirmation
 
 The response test installs a request-scoped trace on the ordinary final
