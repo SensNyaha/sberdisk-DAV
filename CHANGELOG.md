@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — independent live proof of the retained 256 MiB final
+
+- The read-only planner verified the full 268435419-byte final and all
+  344 original source IDs, sizes and SHA-256 values in 928.11s. A fresh
+  nil-writer FUSE mount passed cold range reads and EROFS. The accumulated
+  spend was 4808769388/6 GB/2663 and the original non-budget evidence
+  matched. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#independent-live-review-after-retained-publication).
+
 ## 2026-11-19 — bounded source proofs in the read-only cleanup planner
 
 - The exclusive dry-run completion planner verifies source objects in

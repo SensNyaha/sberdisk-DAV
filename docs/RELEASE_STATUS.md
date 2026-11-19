@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-19. The real 256 MiB stock attempt reached verified input and
+blocked before the final intent. A separate continuation published the
+sealed 268435419-byte entry. Independent GET verified the complete final
+and all 344 retained sources, and a fresh read-only kernel mount passed
+cold range reads and EROFS. The mutually independent verification and
+publication passes now pass the full offline race suite and 256 MiB
+stock case. An uninterrupted 256 MiB real run, larger file tiers and
+endurance remain open. [Evidence](ORDINARY_LARGE_FILE_TIER.md#independent-live-review-after-retained-publication).
+
 2026-11-19. The first large ordinary tier passed with a 117440549-byte stock
 Transmission file on the real provider. Independent full SHA and 92 source
 IDs were verified, with matching cold RO ranges. Peak memory was about 148

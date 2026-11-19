@@ -10,9 +10,11 @@ receipt and one Volume pending block. Separate GET-only recovery of that
 2 MiB block passed, preserving the failed run and original ledger. The
 second real run verified the complete torrent and retained 344 sources.
 The queue blocked at its 30-minute pass boundary with zero final intents.
-A separate continuation published the first final in 555.19s. The queue
-now gives verification and publication separate pass deadlines. Independent
-GET review, an uninterrupted real run, larger tiers and endurance are open.
+A separate continuation published the first final in 555.19s. Independent
+GET verified all 268435419 final bytes and 344 original source IDs and SHA
+values. Fresh cold RO ranges and EROFS passed. The queue now gives
+verification and publication separate pass deadlines. An uninterrupted
+real run, larger tiers and endurance remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#second-tier).
 
 P0-02 ordinary confirmed-receipt checkpoint (2026-11-19). A fresh real

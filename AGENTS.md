@@ -30,6 +30,14 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Independent real parallel GET audit of the retained 256 MiB final and
+  all344 current/retired sources PASS928.11s. Provider IDs, sizes and SHA
+  match original receipts. Cold nil-writer kernel three32KiB ranges and
+  EROFS PASS, full audit979.52s, non-budget evidence byte-identical,
+  ledger4808769388/6GB/2663, peak40230912, mount absent/helper terminal/
+  runtime exited/OOM=false/JWT discarded. Original stock actor remains
+  failed. Fresh uninterrupted real acceptance remains open. See
+  docs/ORDINARY_LARGE_FILE_TIER.md.
 - The exclusive dry-run GC planner now performs up to four source proofs
   within the network gate and an 8 MiB block window. Observe before/after
   ID/size and full SHA for each. On error cancel/join peers, no partial

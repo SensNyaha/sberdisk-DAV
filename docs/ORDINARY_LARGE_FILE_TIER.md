@@ -245,6 +245,25 @@ passed in 601.31s. It verified 335 source objects, the full 268435419-byte
 final and three cold ranges with EROFS. Namespace state peaked at a
 sampled 34054144 bytes. The virtual seed required no whole-file SSD copy.
 
+### Independent live review after retained publication
+
+The bounded planner independently read the complete 268435419-byte final
+and verified all 344 current and retired source objects in 928.11s.
+Their provider IDs, sizes and SHA-256 matched the original SDK receipts.
+The dry-run plan recorded proof for 721420288 source bytes. A fresh
+nil-writer kernel mount returned the expected bytes for three 32 KiB
+ranges and rejected a write-open with EROFS.
+
+The cumulative ledger ended at 4808769388/6 GB across 2663 operations,
+including the earlier serial audit. All other state, queue and SDK
+journal files matched the post-publication snapshot. The audit and cold
+mount completed in 979.52s including evidence and shutdown. The peak
+was 40230912 bytes. The mounts were absent, the original helpers and
+runtime exited, OOM was false and the temporary credential was discarded.
+This confirms the recovered final and source set. The original stock
+actor retains its failed result, and the uninterrupted live tier remains
+an independent gate.
+
 ## Shared staging comparison
 
 The two staging fixes were checked against the same 268435419-byte fixture
