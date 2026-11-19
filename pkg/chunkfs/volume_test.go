@@ -76,6 +76,41 @@ func TestOutOfOrderAndRewritesStayBounded(t *testing.T) {
 		t.Fatalf("expected 5 remote blocks, got %d", len(v.RemoteBlocks()))
 	}
 }
+func TestWriteAtDrainsSeveralDirtyBlocksForOneWrite(t *testing.T) {
+	const block = 4096
+	const fragment = block / 4
+	ctx := context.Background()
+	root := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(root, "cloud")}
+	dir := filepath.Join(root, "volume")
+	v := createVolume(t, dir, store, block, block)
+	t.Cleanup(func() { v.Close() })
+	want := make([]byte, 5*block)
+	for i := range 4 {
+		at := i * block
+		part := bytes.Repeat([]byte{byte(i + 1)}, fragment)
+		if n, err := v.WriteAt(ctx, part, int64(at)); n != len(part) || err != nil {
+			t.Fatalf("stage fragment %d: %d %v", i, n, err)
+		}
+		copy(want[at:], part)
+	}
+	full := bytes.Repeat([]byte{0x5a}, block)
+	if n, err := v.WriteAt(ctx, full, 4*block); n != len(full) || err != nil {
+		t.Fatalf("full-block write after fragmented staging: %d %v", n, err)
+	}
+	copy(want[4*block:], full)
+	if staged, committed := v.StageBytes(), len(v.RemoteBlocks()); staged != block || committed != 4 {
+		t.Fatalf("staged %d bytes and committed %d blocks", staged, committed)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = createVolume(t, dir, store, block, block)
+	if !bytes.Equal(readAll(t, v, len(want)), want) {
+		t.Fatal("accepted writes differ after reopen")
+	}
+}
+
 func TestSparseHolesReadAsZero(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

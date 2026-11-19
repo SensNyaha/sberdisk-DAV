@@ -492,7 +492,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-05
 
-**Глобальные ресурсы. Приоритет P0; статус TODO.**
+**Глобальные ресурсы. Приоритет P0. Статус IN_PROGRESS.**
 
 - Результат: 2 vCPU / 2 ГиБ / около 40 ГБ SSD / 1 ТБ cloud; bounded RAM,
   dirty stage/cache/spool/journals, shared upload/GET/pacing и backpressure.
@@ -505,6 +505,11 @@ Transmission, затем отдельная совместимость qBittorre
   [v121](RW_V121_BATCH_PUBLICATION.md) под cgroup; `PRODUCTION_ACCEPTED` — нет.
   [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go)
   offline, не доказательство fairness/гигабайтного live.
+  При фрагментации staging `WriteAt` сбрасывает старые блоки до освобождения
+  места для записи. [Регрессия](../pkg/chunkfs/volume_test.go) воспроизвела
+  ложный `ErrBudget` до исправления и проверила все байты после reopen.
+  ChunkFS race PASS 27,714 с и vet. Focused namespace/SDK kernel/stock/recovery
+  race PASS 18,305 с и vet.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

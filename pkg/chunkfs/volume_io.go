@@ -49,7 +49,7 @@ func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
 
 // WriteAt accepts arbitrary aligned or unaligned partial writes. It
 // acknowledges only data already recorded in the durable local journal.
-// When staging fills, it flushes one old dirty block to the cloud Store.
+// When staging fills, it flushes old dirty blocks until the next span fits.
 func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -71,12 +71,9 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 		if count > len(p)-n {
 			count = len(p) - n
 		}
-		if v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= 2048 {
+		for v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= 2048 {
 			if err := v.flushOne(ctx); err != nil {
 				return n, err
-			}
-			if v.stagedBytes()+int64(count) > v.maxStage {
-				return n, ErrBudget
 			}
 		}
 		if v.m.Seq >= ^uint64(0)-2 {

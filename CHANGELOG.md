@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — fragmented staging pressure
+
+- A write can flush several dirty blocks when the first flush leaves too
+  little space for the next write span. The fragmented-staging regression
+  reproduced `ErrBudget` before the fix and verifies every byte after reopen.
+  ChunkFS race and vet passed, along with focused namespace and kernel FUSE
+  regressions. The existing uncertain-upload test still makes one PUT.
+
 ## 2026-11-19 — opt-in 256 MiB ordinary files
 
 - Ordinary namespaces accept an explicit 256 MiB file limit and a 6 GB

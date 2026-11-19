@@ -398,7 +398,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | dynamic scoped GC/purge, rotation, kernel/SIGKILL | fresh1048559-byte actualCLI stock/17sources/final/GC/purge/quota/cold13 | broader multifile/size/fault/endurance; original failures retained | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | 256 МиБ, stock/CLI/FUSE | 112 МиБ, stock/CLI/FUSE | 256 МиБ live, большие tiers и interruption/endurance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
-| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
+| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | fragmented staging, shared limits, kernel FUSE | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | TODO | partial | CLI + healthy FUSE | no explicit recovery yet | [детали](docs/TODO_RELEASE.md#p1-02) |
 | P1-03 | Авторизация и службы | P1 | TODO | partial | existing Windows SSO | fresh/MFA/expiry/real NAT | [детали](docs/TODO_RELEASE.md#p1-03) |
