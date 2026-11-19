@@ -100,7 +100,7 @@ func (s *SberDiskAdapter) PutPublishedOnce(ctx context.Context, p Publication, s
 	}
 	entry, err := s.writer.UploadOwnedFor(ctx, full, "application/octet-stream", owner, p.Size, source)
 	if err != nil {
-		return err
+		return classifySandboxUploadError(err)
 	}
 	if entry.IsFolder || entry.ID <= 0 || entry.Bytes != p.Size {
 		return ErrCorrupt

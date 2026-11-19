@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-19 — known upload lookup refusal keeps staged data available
+
+- After a failed target lookup before upload, the SDK reports a definite
+  pre-session refusal only once it durably releases the attempt's private
+  reservation. ChunkFS can then clear its own unsent intent and preserve the
+  staged bytes or bound final route. The admitted budget stays spent.
+  [Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#target-lookup-refusal-before-upload).
+
 ## 2026-11-19 — bounded retry for immutable source reads
 
 - Block reads for FUSE, partial rewrites and both final source streams now

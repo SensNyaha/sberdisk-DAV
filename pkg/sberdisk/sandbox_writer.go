@@ -48,6 +48,10 @@ var ErrSandboxUploadJournalRequired = errors.New("sandbox cloud uploads require 
 // The in-memory quarantine is deliberately NOT a distributed/durable lock.
 var ErrSandboxUploadOutcomeUncertain = errors.New("sandbox upload outcome uncertain; manual reconciliation required")
 
+// ErrSandboxUploadNotDispatched means the target lookup failed before any
+// upload POST and the attempt's journal reservation was durably released.
+var ErrSandboxUploadNotDispatched = errors.New("sandbox upload was not dispatched")
+
 func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
 	if c == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
 		return nil, ErrWriteContractUnverified
@@ -475,6 +479,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	// Reserve the pathname durably BEFORE even considering a mutating
 	// request. A process crash is then fail-closed on the next launch.
 	journalRelease := false
+	lookupFailed := false
 	if w.journal != nil {
 		if err := w.journal.acquireWithOwner(full, size, owner); err != nil {
 			return Entry{}, err
@@ -486,6 +491,8 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 					w.quarantineUpload(full)
 					uploadErr = errors.Join(ErrSandboxUploadOutcomeUncertain, uploadErr, err)
 					uploaded = Entry{}
+				} else if lookupFailed {
+					uploadErr = errors.Join(ErrSandboxUploadNotDispatched, uploadErr)
 				}
 			}
 		}()
@@ -493,6 +500,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	if _, err := w.c.Find(ctx, full); err == nil {
 		return Entry{}, errors.New("refusing overwrite: target already exists")
 	} else if !IsStatus(err, 404) {
+		lookupFailed = true
 		return Entry{}, err
 	}
 	serial := w.uploadSerial.Add(1)

@@ -204,6 +204,111 @@ func openCompletionCrashStore(cfg completionCrashConfig, writable bool) (*chunkf
 	return b, a, err
 }
 
+func TestCompletionSDKLookupFailureBeforeSessionPreservesSource(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_v96mockonly"
+	const block = completionCrashBlock
+	ctx := t.Context()
+	base := t.TempDir()
+	journal := filepath.Join(base, "journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cloud := newV96Cloud()
+	var refuse atomic.Bool
+	var rejectedLookups, uploadPosts atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/upload/") {
+			uploadPosts.Add(1)
+		}
+		if refuse.Load() && r.Method == http.MethodGet && r.URL.Path == "/files" {
+			pending, err := sdk.ListSandboxPendingUploads(root, journal)
+			if err != nil {
+				t.Error(err)
+			}
+			if len(pending) == 1 {
+				rejectedLookups.Add(1)
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+		}
+		cloud.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	ca := filepath.Join(base, "mock-ca.crt")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := completionCrashConfig{Base: base, Root: root, Ordinary: true, MockCA: ca, MockAddress: server.Listener.Addr().String()}
+	restore, err := completionCrashTLS(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restore()
+	store, _, err := completionCrashStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	open := func() *chunkfs.Volume {
+		v, err := chunkfs.Open(chunkfs.Options{Dir: filepath.Join(base, "volume"), BlockBytes: block, MaxStageBytes: block, Store: store, FinalStore: store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { v.Close() })
+		return v
+	}
+	checkRefusal := func(err error, wantRefusals, wantPosts int32) {
+		t.Helper()
+		if !sdk.IsStatus(err, http.StatusForbidden) || !errors.Is(err, sdk.ErrSandboxUploadNotDispatched) || errors.Is(err, chunkfs.ErrPending) {
+			t.Fatalf("pre-session outcome lost: %v", err)
+		}
+		pending, err := sdk.ListSandboxPendingUploads(root, journal)
+		if err != nil || len(pending) != 0 || rejectedLookups.Load() != wantRefusals || uploadPosts.Load() != wantPosts {
+			t.Fatalf("pre-session traffic or journal changed: GET=%d POST=%d pending=%d %v", rejectedLookups.Load(), uploadPosts.Load(), len(pending), err)
+		}
+	}
+	v := open()
+	payload := bytes.Repeat([]byte{0x3e}, int(block))
+	if n, err := v.WriteAt(ctx, payload, 0); err != nil || n != len(payload) {
+		t.Fatalf("stage: %d %v", n, err)
+	}
+	refuse.Store(true)
+	checkRefusal(v.Sync(ctx), 1, 0)
+	if v.HasPending() || v.StageBytes() != block || store.Stats().ReservedBytes != block {
+		t.Fatal("failed lookup froze staging or refunded the attempt")
+	}
+	if err = v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = open()
+	got := make([]byte, block)
+	if n, err := v.ReadAt(ctx, got, 0); err != nil || n != len(got) || !bytes.Equal(got, payload) {
+		t.Fatalf("cold staging changed: %d %v", n, err)
+	}
+	refuse.Store(false)
+	if err = v.Sync(ctx); err != nil || v.StageBytes() != 0 || len(v.RemoteBlocks()) != 1 {
+		t.Fatalf("first dispatched source upload failed: %v", err)
+	}
+	const key = "files/lookup.bin"
+	if err := v.BindPublication(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(payload)
+	expected := hex.EncodeToString(sum[:])
+	refuse.Store(true)
+	checkRefusal(v.Finalize(ctx, key, block, expected), 2, 2)
+	if _, ok := v.FinalState(); ok || len(v.RemoteBlocks()) != 1 || v.PublicationKey() != key {
+		t.Fatal("pre-session publication refusal changed source or route")
+	}
+	refuse.Store(false)
+	if err := v.Finalize(ctx, key, block, expected); err != nil || uploadPosts.Load() != 4 {
+		t.Fatalf("first dispatched final upload failed: %v", err)
+	}
+	if final, ok := v.FinalState(); !ok || !final.Verified || final.SHA256 != expected {
+		t.Fatal("verified final missing after successful explicit retry")
+	}
+}
+
 type completionCrashProbe struct {
 	chunkfs.Store
 	final         chunkfs.FinalStore

@@ -156,12 +156,19 @@ func (s *SberDiskAdapter) PutOnce(ctx context.Context, key string, p []byte) err
 	// session journal, exact Content-Length and no blind retry.
 	entry, err := s.writer.UploadOwned(ctx, full, "application/octet-stream", int64(len(p)), bytes.NewReader(p))
 	if err != nil {
-		return err
+		return classifySandboxUploadError(err)
 	}
 	if entry.IsFolder || entry.Bytes != int64(len(p)) {
 		return ErrCorrupt
 	}
 	return nil
+}
+
+func classifySandboxUploadError(err error) error {
+	if errors.Is(err, sdk.ErrSandboxUploadNotDispatched) && !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+		return errors.Join(errPutNotDispatched, err)
+	}
+	return err
 }
 func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 	if !strings.HasPrefix(key, "chunkfs/") {
@@ -202,7 +209,7 @@ func (s *SberDiskAdapter) PutStreamOnce(ctx context.Context, key string, size in
 	}
 	e, err := s.writer.Upload(ctx, full, "application/octet-stream", size, r)
 	if err != nil {
-		return err
+		return classifySandboxUploadError(err)
 	}
 	if e.IsFolder || e.Bytes != size {
 		return ErrCorrupt

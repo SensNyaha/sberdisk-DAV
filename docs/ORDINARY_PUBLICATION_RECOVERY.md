@@ -44,6 +44,32 @@ The first offline build initially failed where the older shutdown harness
 still used the original helper signature. The shared entry point was restored
 before both kernel matrices and vet passed. No real test used that build.
 
+## Target lookup refusal before upload
+
+The sandbox uploader reserves the exact path before checking whether it is
+already occupied. When the lookup fails before any upload POST, the SDK
+reports a definite non-dispatch only after unlinking and syncing that
+attempt's reservation. If release fails, the upload outcome stays
+quarantined. If a session POST might have reached the provider, subsequent
+failures also keep the reservation.
+
+ChunkFS uses the existing locally refused upload path for this SDK result.
+It removes its own unsent block or final intent and retains the staged
+writes, existing source refs, and bound publication route. The admitted
+ledger entry remains charged. A later explicit operation can proceed
+through the ordinary create-only checks.
+
+The loopback SDK regression failed on the previous implementation with
+an uncertain ChunkFS intent after a GET 403. It passed with the change,
+checking zero upload POSTs on refusal, the exact staged bytes after a
+cold reopen, and successful source and ordinary final publication after
+explicit retries. A separate SDK test forced journal release failure and
+verified that a fresh writer refused the same path with zero network calls.
+The focused ChunkFUSE race suite, including stock and SIGKILL tests,
+passed in 40.424s. Both full root and rclone race suites, all three vet
+checks, and the ChunkFUSE CLI build passed. The tests inject the lookup
+failure offline.
+
 ## Applied multipart before durable confirmation
 
 The response test installs a request-scoped trace on the ordinary final

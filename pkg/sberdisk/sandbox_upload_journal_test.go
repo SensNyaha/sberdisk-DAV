@@ -30,6 +30,59 @@ func persistentMockWriter(t *testing.T, endpoint, journalDir string) *SandboxWri
 	return w
 }
 
+func TestSandboxJournalUploadLookupFailureRequiresDurableRelease(t *testing.T) {
+	const file = safeConcurrentTestRoot + "/lookup.bin"
+	for _, breakRelease := range []bool{false, true} {
+		t.Run(fmt.Sprintf("release-fails=%t", breakRelease), func(t *testing.T) {
+			dir := t.TempDir()
+			journal := sandboxUploadJournal{dir: dir, root: safeConcurrentTestRoot}
+			var gets, posts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/files" {
+					posts.Add(1)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				gets.Add(1)
+				marker := journal.marker(file)
+				if _, err := os.Stat(marker); err != nil {
+					t.Error("lookup started without durable reservation", err)
+				}
+				if breakRelease {
+					// A nonempty directory at this path makes the unlink fail.
+					if err := os.Rename(marker, marker+".saved"); err != nil {
+						t.Error(err)
+					} else if err = os.Mkdir(marker, 0700); err != nil {
+						t.Error(err)
+					} else if err = os.WriteFile(filepath.Join(marker, "hold"), []byte{1}, 0600); err != nil {
+						t.Error(err)
+					}
+				}
+				w.WriteHeader(http.StatusForbidden)
+			}))
+			defer server.Close()
+			writer := persistentMockWriter(t, server.URL, dir)
+			_, err := writer.UploadOwned(t.Context(), file, "application/octet-stream", 1, forbiddenInputReader{})
+			if !IsStatus(err, http.StatusForbidden) || errors.Is(err, ErrSandboxUploadNotDispatched) == breakRelease ||
+				errors.Is(err, ErrSandboxUploadOutcomeUncertain) != breakRelease {
+				t.Fatalf("lookup classification: %v", err)
+			}
+			if retained, err := journal.contains(file); err != nil || retained != breakRelease {
+				t.Fatalf("lookup reservation: retained=%t, %v", retained, err)
+			}
+			if breakRelease {
+				fresh := persistentMockWriter(t, server.URL, dir)
+				if _, err = fresh.UploadOwned(t.Context(), file, "application/octet-stream", 1, forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+					t.Fatalf("fresh writer lost failed release quarantine: %v", err)
+				}
+			}
+			if gets.Load() != 1 || posts.Load() != 0 {
+				t.Fatalf("lookup traffic expanded: GET=%d POST=%d", gets.Load(), posts.Load())
+			}
+		})
+	}
+}
+
 func TestSandboxJournalLostResponseSurvivesWriterRestart(t *testing.T) {
 	var gets, sessions atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
