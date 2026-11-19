@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 first size tier (2026-11-19). Ordinary CLI supports an explicit 128 MiB
+per-file limit and a 2 GB cumulative ledger ceiling. Stock/actual CLI/kernel
+offline publication of 117440549 bytes, full independent review and cold
+RO ranges passed. The real provider test uses the same fixture and explicit
+budget. [Limits and validation](docs/ORDINARY_LARGE_FILE_TIER.md).
+
 Latest P0-01/03 evidence (2026-11-19). The separately approved ordinary
 stock test cleanup passed on the real provider in 235.03s. All four exact
 sources were GC'd and purged, yielding 262144 bytes of quota. The three
@@ -250,8 +256,8 @@ reset. Один64-КиБ source purged, quota+65 536; новый final4КиБ, n
 Soft-delete **не освобождает квоту**. Общая fairness, real fault/endurance и
 production-приёмка очистки открыты. Пользователь разрешил необходимые объёмы
 payload; каждый следующий запуск получает точный bounded план с сохранением
-истории расхода. Технические ceilings остаются100 000 000 байт/файл и
-1 000 000 000 байт ledger; нет приёмки гигабайтных/длительных нагрузок на
+истории расхода. Потолок ordinary layout составляет 128 МиБ на файл при
+явной настройке, общий потолок ledger — 2 ГБ. Нет приёмки гигабайтных/длительных нагрузок на
 целевом VPS.
 
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,

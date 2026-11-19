@@ -109,14 +109,18 @@ func validateLiveConfig(c liveConfig) error {
 	if c.ReadOnly && (c.Action != "mount" || c.ApproveWrites || c.ApproveDeletes || c.ApproveChunkDelete) {
 		return errors.New("read-only mount cannot be combined with mutation actions or approvals")
 	}
-	if c.MaxFinalBytes < 4096 || c.MaxFinalBytes > chunkfs.DefaultLiveObjectMax {
-		return errors.New("maximum test file exceeds 100,000,000 bytes")
+	finalCeiling := chunkfs.DefaultLiveObjectMax
+	if c.Publication {
+		finalCeiling = chunkfs.MaxLivePublicationBytes
+	}
+	if c.MaxFinalBytes < 4096 || c.MaxFinalBytes > finalCeiling {
+		return fmt.Errorf("maximum test file must be between 4096 and %d bytes for this layout", finalCeiling)
 	}
 	if c.BlockBytes != 0 && (c.BlockBytes < 4096 || c.BlockBytes > 16<<20 || c.BlockBytes&(c.BlockBytes-1) != 0) {
 		return errors.New("cloud immutable block size invalid")
 	}
 	if c.MaxTransferBytes != 0 && (c.MaxTransferBytes < 4096 || c.MaxTransferBytes > chunkfs.MaxLiveTransferBudget) {
-		return errors.New("cloud payload admission budget must be <=1,000,000,000 bytes")
+		return fmt.Errorf("cloud payload admission budget must be <=%d bytes", chunkfs.MaxLiveTransferBudget)
 	}
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "finalize-batch" && c.Action != "cleanup" &&
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&

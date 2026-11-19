@@ -45,17 +45,23 @@ type TransferBudgetStats struct {
 }
 
 const (
-	MaxLiveTransferBudget int64  = 1_000_000_000
+	MaxLiveTransferBudget int64  = 2_000_000_000
 	MaxLiveTransferOps    uint64 = 50000
 )
 
 func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, maxFinal int64) (*TransferBudget, error) {
-	if remote, ok := store.(*SberDiskAdapter); ok && remote.SandboxRoot() != scope {
-		return nil, ErrInvalid
+	finalCeiling := DefaultLiveObjectMax
+	if remote, ok := store.(*SberDiskAdapter); ok {
+		if remote == nil || remote.SandboxRoot() != scope {
+			return nil, ErrInvalid
+		}
+		if remote.publicationJournal != "" {
+			finalCeiling = remote.maxFinal
+		}
 	}
 	if store == nil || dir == "" || scope == "" || maxBytes < 4096 ||
 		maxBytes > MaxLiveTransferBudget || blockBytes < 4096 ||
-		blockBytes > 16<<20 || maxFinal <= 0 || maxFinal > DefaultLiveObjectMax {
+		blockBytes > 16<<20 || maxFinal <= 0 || maxFinal > finalCeiling {
 		return nil, ErrInvalid
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {

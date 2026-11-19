@@ -14,7 +14,7 @@ import (
 // A nil writer supports GET-only cold reads/recovery; it is never constructed
 // implicitly. The legacy constructor cannot access ordinary publication paths.
 func NewSberDiskPublicationAdapter(c *sdk.Client, w *sdk.SandboxWriter, root, journal string, maxChunk, maxFinal int64) (*SberDiskAdapter, error) {
-	a, err := NewSberDiskAdapter(c, w, root, maxChunk, maxFinal)
+	a, err := newSberDiskAdapter(c, w, root, maxChunk, maxFinal, MaxLivePublicationBytes)
 	if err != nil {
 		return nil, err
 	}

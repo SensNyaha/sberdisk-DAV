@@ -13,6 +13,13 @@ func publicationForGCFile(f completionGCFile) chunkfs.Publication {
 	return chunkfs.Publication{VolumeID: f.VolumeID, Key: f.Final.Key, Size: f.Final.Identity.Size, SHA256: f.Final.SHA256}
 }
 
+func reviewedFinalCeiling(p completionGCPlan) int64 {
+	if p.PublicationProtocol == 1 && p.PublicationPrefix == ordinaryPublicationPrefix {
+		return chunkfs.MaxLivePublicationBytes
+	}
+	return chunkfs.DefaultLiveObjectMax
+}
+
 // Optional fields preserve the canonical encoding of every legacy plan.
 // A new ordinary context is explicit and old strict plan decoders refuse it.
 func validPublicationPlan(p completionGCPlan) bool {

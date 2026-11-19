@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,6 +17,40 @@ type noNetworkSource struct{}
 
 func (noNetworkSource) Credentials(context.Context) (sdk.Credentials, error) {
 	return sdk.Credentials{Authorization: "offline-fixture-token-not-valid"}, nil
+}
+
+func TestOrdinaryPublicationTierBindsAdapterAndTransferLimit(t *testing.T) {
+	client, err := sdk.New(noNetworkSource{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const root = "/_go_sberdisk_rwtest_publicationtier"
+	const block = 2 << 20
+	base := t.TempDir()
+	journal := filepath.Join(base, "journal")
+	if err = os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = NewSberDiskPublicationAdapter(client, nil, root, journal, block, MaxLivePublicationBytes+1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("publication accepted oversized tier", err)
+	}
+	a, err := NewSberDiskPublicationAdapter(client, nil, root, journal, block, MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(base, "state")
+	if _, err = NewTransferBudget(a, state, root, MaxLiveTransferBudget, block, MaxLivePublicationBytes+1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("ledger accepted limit higher than adapter", err)
+	}
+	b, err := NewTransferBudget(a, state, root, MaxLiveTransferBudget, block, MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	p := Publication{VolumeID: strings.Repeat("a", 32), Key: "files/large.bin", Size: MaxLivePublicationBytes + 1, SHA256: strings.Repeat("b", 64)}
+	if err := b.PreflightPublication(context.Background(), p, false); !errors.Is(err, ErrInvalid) || b.Stats().AttemptedOps != 0 {
+		t.Fatal("oversized proof spent ledger or reached provider", err)
+	}
 }
 func TestSberDiskAdapterPinnedSandboxAndFailClosed(t *testing.T) {
 	client, err := sdk.New(noNetworkSource{})

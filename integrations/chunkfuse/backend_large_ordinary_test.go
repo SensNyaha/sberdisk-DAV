@@ -1,0 +1,396 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+const (
+	largeStockName   = "large-ordinary.bin"
+	largeStockSize   = (112 << 20) + 37
+	largeStockBlock  = 2 << 20
+	largeStockLedger = chunkfs.MaxLiveTransferBudget
+)
+
+// The webseed and metainfo generator share a deterministic byte source. It
+// supports overlapping ranges without materializing a full seed file.
+type largeStockSeed struct{}
+
+func (largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, fs.ErrInvalid
+	}
+	if off >= largeStockSize {
+		return 0, io.EOF
+	}
+	n := min(int64(len(p)), largeStockSize-off)
+	for i := int64(0); i < n; i++ {
+		pos := uint64(off + i)
+		word := (pos/8 + 1) * 0x9e3779b97f4a7c15
+		word ^= word >> 29
+		word *= 0xbf58476d1ce4e5b9
+		p[i] = byte(word >> ((pos % 8) * 8))
+	}
+	if n != int64(len(p)) {
+		return int(n), io.EOF
+	}
+	return int(n), nil
+}
+
+func largeStockMetainfo(t *testing.T, baseURL string) ([]byte, string) {
+	t.Helper()
+	const piece = 256 << 10
+	var pieces bytes.Buffer
+	full := sha256.New()
+	for at := int64(0); at < largeStockSize; at += piece {
+		next := min(int64(piece), largeStockSize-at)
+		h := sha1.New()
+		if read, err := io.Copy(io.MultiWriter(h, full), io.NewSectionReader(largeStockSeed{}, at, next)); err != nil || read != next {
+			t.Fatal("virtual seed piece", read, err)
+		}
+		pieces.Write(h.Sum(nil))
+	}
+	announce := baseURL + "/announce"
+	url := baseURL + "/"
+	var torrent bytes.Buffer
+	fmt.Fprintf(&torrent, "d8:announce%d:%s4:infod6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:", len(announce), announce, largeStockSize, len(largeStockName), largeStockName, piece, pieces.Len())
+	torrent.Write(pieces.Bytes())
+	fmt.Fprintf(&torrent, "7:privatei1ee8:url-listl%d:%see", len(url), url)
+	return torrent.Bytes(), hex.EncodeToString(full.Sum(nil))
+}
+
+func TestLargeOrdinaryStockKernelOffline(t *testing.T) {
+	runLargeOrdinaryStock(t, false)
+}
+
+func TestLargeOrdinaryStockRealProvider(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_LARGE_ORDINARY_STOCK") != "1" {
+		t.Skip("explicit fresh large ordinary test")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
+		t.Fatal("real scoped writes require authorization")
+	}
+	runLargeOrdinaryStock(t, true)
+}
+
+func runLargeOrdinaryStock(t *testing.T, live bool) {
+	t.Helper()
+	for _, name := range []string{"transmission-cli", "fusermount3", "mountpoint"} {
+		if _, err := exec.LookPath(name); err != nil {
+			if live {
+				t.Fatal("live dependency unavailable", name)
+			}
+			t.Skip("kernel or stock client unavailable")
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		if live {
+			t.Fatal("live FUSE unavailable")
+		}
+		t.Skip("kernel FUSE unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Minute)
+	defer cancel()
+	cli := currentCompletionCLI(t, live)
+	base, root := filepath.Join(t.TempDir(), "large-ordinary"), ""
+	if live {
+		base = "/data/large-ordinary"
+		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v137large_[a-f0-9]{16}$`).MatchString(root) {
+			t.Fatal("fresh disposable scope required")
+		}
+	}
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal("one-use scope already exists; inspect and never repeat", err)
+	}
+	state, queue, journal, mnt := base+"/state", base+"/queue", base+"/journal", base+"/mnt"
+	work := base + "/stock"
+	for _, dir := range []string{state, queue, journal, mnt, work} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const maxFile = chunkfs.MaxLivePublicationBytes
+	const token = "/run/sberdisk/token.json"
+	common := []string{
+		"-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mnt,
+		"-block-bytes=2097152", "-stage-max-bytes=16777216", "-total-stage-max-bytes=16777216",
+		"-network-max-requests=4", "-network-rate-mibps=8",
+	}
+	var adapter *chunkfs.SberDiskAdapter
+	var beforeQuota chunkfs.QuotaSnapshot
+	if live {
+		if err := validateCloudDNS(ctx); err != nil {
+			t.Fatal("validate public cloud DNS", err)
+		}
+		client, err := sdk.New(privateJSONCredentials{path: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = client.ProfileReachable(ctx); err != nil {
+			t.Fatal("verified TLS profile", err)
+		}
+		adapter, err = chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, largeStockBlock, maxFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		beforeQuota, err = adapter.ReadQuota(ctx)
+		if err != nil || beforeQuota.AvailableBytes < 512<<20 {
+			t.Fatal("read-only quota preflight")
+		}
+		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("one-use root setup failed; retain state", err)
+		}
+		common = append(common, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+root, "-token-file="+token,
+			"-max-live-file-bytes="+strconv.FormatInt(maxFile, 10), "-max-live-transfer-bytes="+strconv.FormatInt(largeStockLedger, 10))
+	} else {
+		common = append(common, "-backend=offline", "-offline-cloud="+base+"/cloud")
+	}
+	startOwner := func(name string, ro bool) (<-chan struct{}, func()) {
+		t.Helper()
+		args := append([]string{}, common...)
+		if ro {
+			args = append(args, "-read-only")
+		} else if live {
+			args = append(args, "-approve-live-writes")
+		}
+		log, err := os.OpenFile(base+"/"+name+".log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(ctx, cli, args...)
+		cmd.Stdout, cmd.Stderr = log, log
+		if err = cmd.Start(); err != nil {
+			log.Close()
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		var ownerErr error
+		go func() { ownerErr = errors.Join(cmd.Wait(), log.Close()); close(done) }()
+		deadline := time.NewTimer(90 * time.Second)
+		defer deadline.Stop()
+		for exec.Command("mountpoint", "-q", mnt).Run() != nil {
+			select {
+			case <-done:
+				t.Fatal("same owner stopped before mount", ownerErr)
+			case <-deadline.C:
+				t.Fatal("same owner mount unconfirmed")
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+		stopped := false
+		return done, func() {
+			t.Helper()
+			if stopped {
+				return
+			}
+			stopped = true
+			if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {
+				t.Fatal("same owner unmount", err)
+			}
+			select {
+			case <-done:
+				if ownerErr != nil {
+					t.Fatal("same owner exit", ownerErr)
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatal("same owner terminal state unconfirmed")
+			}
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/announce":
+			fmt.Fprint(w, "d8:intervali2e5:peers0:e")
+		case "/" + largeStockName:
+			http.ServeContent(w, r, largeStockName, time.Time{}, io.NewSectionReader(largeStockSeed{}, 0, largeStockSize))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	raw, wantSHA := largeStockMetainfo(t, server.URL)
+	torrent := work + "/source.torrent"
+	ordinaryExclusiveBytes(t, torrent, raw)
+	ownerDone, stop := startOwner("owner", false)
+	defer stop()
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stock, entered, release, meta := startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, 0, 32)
+	defer stock.stop(t)
+	if len(meta.Files) != 1 || meta.Files[0].File != largeStockName || meta.Files[0].Size != largeStockSize {
+		t.Fatal("original torrent metainfo differs")
+	}
+	var peakLocal int64
+	sampleDisk := func() {
+		var allocated int64
+		err := filepath.WalkDir(state, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					return nil
+				}
+				return err
+			}
+			info, err := entry.Info()
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if st, ok := info.Sys().(*syscall.Stat_t); ok {
+				allocated += st.Blocks * 512
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal("sample allocated state bytes", err)
+		}
+		peakLocal = max(peakLocal, allocated)
+		if peakLocal > 32<<20 {
+			t.Fatal("allocated namespace state exceeded 32 MiB")
+		}
+	}
+	wait := func(reason string) {
+		select {
+		case <-ownerDone:
+			t.Fatal("same owner stopped during " + reason)
+		case <-stock.done:
+			t.Fatal("same stock client stopped during " + reason)
+		case <-ctx.Done():
+			t.Fatal("deadline during " + reason)
+		case <-time.After(time.Second):
+			sampleDisk()
+		}
+	}
+	for {
+		if _, err = os.Stat(entered); err == nil {
+			break
+		}
+		wait("stock download")
+	}
+	sampleDisk()
+	t.Log("LARGE_ORDINARY_STOCK_CALLBACK_ENTERED")
+	ordinaryExclusiveBytes(t, release, []byte("release"))
+	for {
+		var job completionJob
+		err = q.locked(ctx, func() error { var e error; job, e = q.readJob(meta.InfoHash); return e })
+		if err != nil || job.State == "blocked" {
+			t.Fatal("automatic final blocked; keep all evidence", err)
+		}
+		if job.State == "complete" {
+			if len(job.Entries) != 1 || job.Entries[0].Size != largeStockSize || job.Entries[0].SHA256 != wantSHA {
+				t.Fatal("sealed completion differs from original seed")
+			}
+			break
+		}
+		wait("automatic ordinary publication")
+	}
+	stock.stop(t)
+	stop()
+	t.Log("LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE")
+	if raw, err := os.ReadFile(base + "/owner.log"); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.Contains(line, "CHUNKFS_NETWORK_ADMISSION_STATS") || strings.Contains(line, "CHUNKFS_READ_CACHE_STATS") || strings.Contains(line, "CHUNKFS_TRANSFER_BUDGET") {
+				t.Log(line)
+			}
+		}
+	}
+	planPath := base + "/retained-plan.json"
+	args := append(append([]string{}, common...), "-action=plan-completion-gc", "-completion-infohash="+meta.InfoHash, "-gc-plan-output="+planPath)
+	log, err := exec.CommandContext(ctx, cli, args...).CombinedOutput()
+	ordinaryExclusiveBytes(t, base+"/retained-plan.log", log)
+	if err != nil {
+		t.Fatal("independent GET-only final/source review failed", err)
+	}
+	var plan completionGCPlan
+	if err = completionRead(planPath, &plan); err != nil || len(plan.Files) != 1 || plan.FinalBytes != largeStockSize || plan.Files[0].Final.SHA256 != wantSHA || plan.Files[0].Final.Key != "files/"+largeStockName || plan.PublicationProtocol != 1 ||
+		plan.SourceObjects < (largeStockSize+largeStockBlock-1)/largeStockBlock || plan.SourceBytes != int64(plan.SourceObjects)*largeStockBlock || !validPublicationPlan(plan) || plan.MutationAuthorized {
+		t.Fatal("independent GET proof differs", err)
+	}
+	if live {
+		if plan.Files[0].Final.Identity.ID <= 0 {
+			t.Fatal("final identity missing")
+		}
+		if pending, err := sdk.ListSandboxPendingUploads(root, journal); err != nil || len(pending) != 0 {
+			t.Fatal("SDK pending evidence", err)
+		}
+	}
+	_, stop = startOwner("cold-ro", true)
+	defer stop()
+	fd, err := os.Open(mnt + "/" + largeStockName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []int64{0, largeStockSize/2 - 4096, largeStockSize - 32768} {
+		var got, want [32768]byte
+		_, seedErr := largeStockSeed{}.ReadAt(want[:], at)
+		if n, e := fd.ReadAt(got[:], at); e != nil || seedErr != nil || n != len(want) || got != want {
+			fd.Close()
+			t.Fatal("cold kernel range differs", at, e)
+		}
+	}
+	fd.Close()
+	w, err := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
+	if w != nil {
+		w.Close()
+	}
+	if !errors.Is(err, syscall.EROFS) {
+		t.Fatal("cold kernel write guard", err)
+	}
+	stop()
+	sampleDisk()
+	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
+	result := map[string]any{
+		"real_provider": live, "stock": true, "size": largeStockSize, "source_objects": plan.SourceObjects,
+		"source_bytes": plan.SourceBytes, "automatic_final": true, "independent_full_final_sha": true,
+		"cold_ro_ranges": 3, "seed_disk_bytes": 0, "sampled_state_peak_allocated": peakLocal,
+		"memory_peak_bytes": strings.TrimSpace(string(peak)), "metadata_sha256": wantSHA,
+	}
+	if live {
+		quota, err := adapter.ReadQuota(ctx)
+		if err != nil {
+			t.Fatal("read-only quota observation", err)
+		}
+		ledger, err := os.ReadFile(state + "/transfer-budget.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		result["ledger"] = json.RawMessage(ledger)
+		result["quota_used_delta"] = quota.UsedBytes - beforeQuota.UsedBytes
+	}
+	if err = completionCrashWrite(base+"/result.json", result); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d peak_sampled_state=%d real=%t", largeStockSize, plan.SourceObjects, peakLocal, live)
+}

@@ -55,7 +55,7 @@ func (p completionPurgePlan) valid() bool {
 		}
 		hashes[c.InfoHash] = true
 		for _, f := range c.Files {
-			if len(f.Sources) != 0 || volumes[f.VolumeID] || !isHexID(f.ID) || !isHexID(f.VolumeID) || f.Final.Identity.ID <= 0 || ids[f.Final.Identity.ID] || f.Final.Identity.Size < 0 || f.Final.Identity.Size > chunkfs.DefaultLiveObjectMax || !validGCSHA(f.Final.SHA256) {
+			if len(f.Sources) != 0 || volumes[f.VolumeID] || !isHexID(f.ID) || !isHexID(f.VolumeID) || f.Final.Identity.ID <= 0 || ids[f.Final.Identity.ID] || f.Final.Identity.Size < 0 || f.Final.Identity.Size > reviewedFinalCeiling(c) || !validGCSHA(f.Final.SHA256) {
 				return false
 			}
 			volumes[f.VolumeID] = true

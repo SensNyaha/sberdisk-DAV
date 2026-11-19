@@ -58,7 +58,7 @@ func (p completionCleanupPolicy) valid() bool {
 		var sourceBytes, finalBytes int64
 		count := 0
 		for _, f := range c.Files {
-			if len(f.ID) != 32 || !isHexID(f.ID) || len(f.VolumeID) != 32 || !isHexID(f.VolumeID) || volumes[f.VolumeID] || f.Final.Identity.ID <= 0 || ids[f.Final.Identity.ID] || f.Final.Identity.Size < 0 || f.Final.Identity.Size > chunkfs.DefaultLiveObjectMax || !validGCSHA(f.Final.SHA256) {
+			if len(f.ID) != 32 || !isHexID(f.ID) || len(f.VolumeID) != 32 || !isHexID(f.VolumeID) || volumes[f.VolumeID] || f.Final.Identity.ID <= 0 || ids[f.Final.Identity.ID] || f.Final.Identity.Size < 0 || f.Final.Identity.Size > reviewedFinalCeiling(c) || !validGCSHA(f.Final.SHA256) {
 				return false
 			}
 			volumes[f.VolumeID], ids[f.Final.Identity.ID] = true, true

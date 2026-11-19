@@ -717,6 +717,11 @@ func ordinaryStartStock(t *testing.T, ctx context.Context, base, seed, source, m
 	if out, err := exec.CommandContext(ctx, "transmission-create", "-p", "-s", "16", "-t", web.URL+"/announce", "-w", web.URL+"/", "-o", torrent, filepath.Join(seed, source)).CombinedOutput(); err != nil {
 		t.Fatal("stock metainfo", err, string(out))
 	}
+	return startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, index, 0)
+}
+
+func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt string, q *completionQueue, cli string, index, cacheMiB int) (*fairnessClient, string, string, completionTorrent) {
+	t.Helper()
 	if err := os.Chmod(torrent, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +740,8 @@ func ordinaryStartStock(t *testing.T, ctx context.Context, base, seed, source, m
 	if err := os.Mkdir(clientDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	ordinaryExclusiveBytes(t, filepath.Join(clientDir, "settings.json"), []byte(`{"dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":0}`))
+	settings := fmt.Sprintf(`{"dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":%d}`, cacheMiB)
+	ordinaryExclusiveBytes(t, filepath.Join(clientDir, "settings.json"), []byte(settings))
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
 	hook, entered, release := filepath.Join(work, "hook.sh"), filepath.Join(work, "hook.entered"), filepath.Join(work, "hook.release")
 	script := "#!/bin/sh\nset -eu\n: > " + quote(entered) + "\nwhile [ ! -f " + quote(release) + " ]; do sleep 0.05; done\nexec " + quote(cli) + " -action enqueue-completion -completion-queue " + quote(q.dir) + "\n"

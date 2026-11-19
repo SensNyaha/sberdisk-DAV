@@ -28,7 +28,10 @@ type SberDiskAdapter struct {
 	publicationJournal string // explicit opt-in; readonly evidence is allowed
 }
 
-const DefaultLiveObjectMax int64 = 100_000_000
+const (
+	DefaultLiveObjectMax    int64 = 100_000_000
+	MaxLivePublicationBytes int64 = 128 << 20
+)
 
 // SandboxRoot is solely the strict dedicated SDK test sandbox, never an
 // arbitrary account folder. This immutable binding is persisted by FUSE.
@@ -59,8 +62,12 @@ func validAdapterSandbox(root string) bool {
 // writer. maxFinal is a HARD per-test safety bound; the caller must never
 // treat a successful 100-MiB test as proof that giant files are allowed.
 func NewSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChunk, maxFinal int64) (*SberDiskAdapter, error) {
+	return newSberDiskAdapter(c, w, root, maxChunk, maxFinal, DefaultLiveObjectMax)
+}
+
+func newSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChunk, maxFinal, ceiling int64) (*SberDiskAdapter, error) {
 	if c == nil || !validAdapterSandbox(root) || maxChunk < 4096 || maxChunk > 16<<20 ||
-		maxFinal < 0 || maxFinal > DefaultLiveObjectMax {
+		maxFinal < 0 || maxFinal > ceiling {
 		return nil, ErrInvalid
 	}
 	return &SberDiskAdapter{client: c, writer: w, sandbox: root, maxChunk: maxChunk, maxFinal: maxFinal}, nil

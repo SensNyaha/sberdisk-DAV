@@ -448,7 +448,7 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P0-04
 
-**Файлы существенно >100 МБ. Приоритет P0; статус TODO.**
+**Файлы существенно >100 МБ. Приоритет P0. Статус IN_PROGRESS.**
 
 - Результат: streaming финализация 100 МБ → 256/512 МБ → 1 ГБ → несколько
   ГБ и большие multi-file без RAM/SSD полного размера, с budget/quota audit.
@@ -457,9 +457,10 @@ Transmission, затем отдельная совместимость qBittorre
   [ledger](../pkg/chunkfs/transfer_budget.go),
   [parallel final](../pkg/chunkfs/parallel_source.go),
   [spool](../pkg/chunkfs/final_spool.go), [SDK upload](../pkg/sberdisk/sandbox_writer.go).
-- Уже есть: SDK не ограничен 100 МБ; ChunkFS adapter/CLI всё ещё ограничены
-  100 000 000 байт, transfer ledger — 1 000 000 000. Это test policy, не
-  доказанный предел SberDisk. >32 МиБ используют bounded prefetch, не whole RAM.
+- Для ordinary layout CLI поддерживает явный потолок 128 МиБ на файл и
+  общий ledger до 2 ГБ. Default остаётся 100 МБ на файл и 500 МБ на ledger.
+  Файл 117440549 байт прошёл stock/offline kernel цикл с полным SHA и
+  cold RO ranges. Это политика теста. [Первый размерный порог](ORDINARY_LARGE_FILE_TIER.md).
   `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
   [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);
   `PRODUCTION_ACCEPTED` — нет.
@@ -474,7 +475,8 @@ Transmission, затем отдельная совместимость qBittorre
   и GiB streamed mock без huge buffers; fault slow GET/multipart/session;
   staged live только после согласия. Историческая остановленная ~447 МиБ
   передача не PASS и не доказательство серверного лимита.
-- Зависимости: P0-05/P1-01; enlarged live gate BLOCKED до отдельного согласия.
+- Зависимости: P0-05/P1-01. Для каждого live tier фиксируются точный scope
+  и совокупный бюджет. Пользователь разрешил необходимые объёмы payload.
 - Риски: streaming session может быть одноразовой; после неизвестного POST
   большой файл остаётся quarantined, а не перезапускается за счёт quota.
 

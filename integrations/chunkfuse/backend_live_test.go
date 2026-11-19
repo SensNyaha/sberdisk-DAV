@@ -50,7 +50,7 @@ func TestV94LiveGuardRejectsMissingApprovalAndInvalidInputsWithoutNetwork(t *tes
 		{"root-nested", func(c *liveConfig) { c.SandboxRoot = "/_go_sberdisk_rwtest_v94strictsandbox/child" }},
 		{"root-dotdot", func(c *liveConfig) { c.SandboxRoot = "/_go_sberdisk_rwtest_v94strictsandbox/../x" }},
 		{"bad-file-cap", func(c *liveConfig) { c.MaxFinalBytes = 100_000_001 }},
-		{"bad-network-budget", func(c *liveConfig) { c.MaxTransferBytes = 1_000_000_001 }},
+		{"bad-network-budget", func(c *liveConfig) { c.MaxTransferBytes = chunkfs.MaxLiveTransferBudget + 1 }},
 		{"bad-cloud-block", func(c *liveConfig) { c.BlockBytes = 12345 }},
 		{"unsafe-token-path", func(c *liveConfig) { c.TokenFile = "/nonexistent/private.json" }},
 		{"unsafe-action", func(c *liveConfig) { c.Action = "purge" }},
@@ -92,6 +92,22 @@ func TestV94LiveGuardRejectsMissingApprovalAndInvalidInputsWithoutNetwork(t *tes
 		t.Fatal("credential loader accepted permissive token file")
 	}
 }
+func TestOrdinaryLiveFileTierRequiresPublicationAndExplicitSize(t *testing.T) {
+	cfg := testLiveConfig(t)
+	cfg.MaxFinalBytes = chunkfs.MaxLivePublicationBytes
+	if err := validateLiveConfig(cfg); err == nil {
+		t.Fatal("legacy layout admitted extended file limit")
+	}
+	cfg.Publication = true
+	if err := validateLiveConfig(cfg); err != nil {
+		t.Fatal("ordinary layout refused explicit file limit", err)
+	}
+	cfg.MaxFinalBytes++
+	if err := validateLiveConfig(cfg); err == nil {
+		t.Fatal("ordinary layout admitted file above its limit")
+	}
+}
+
 func TestV94PersistentNamespaceBoundToBackendAndSandbox(t *testing.T) {
 	base := t.TempDir()
 	state := filepath.Join(base, "state")
