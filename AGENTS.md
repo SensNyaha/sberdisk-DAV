@@ -30,6 +30,13 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Kernel staging ENOSPC on a private 32-page tmpfs verified before record
+  and before manifest write/rename. Original ACK bytes remain readable,
+  same FD retries after release, fsync/reopen and cumulative ledger pass.
+  Zero Store attempts during failure. Only definite pre-rename ENOSPC
+  permits immediate retry. Old build reproduces both EIO cases via overlay.
+  Focused kernel race 4.093s and ChunkFS race 32.149s, vet, CLI build and
+  Windows cross-build passed. Live SSD/endurance criteria remain open.
 - First fresh real 256 MiB stock actor `2cc032e` failed at 74.9%/1717.97s
   on HTTP502 after matching 2-MiB SDK receipt. State pending, 203 receipts,
   SDKpending0, 99 current+103 retired, 280 staged records, job registered and

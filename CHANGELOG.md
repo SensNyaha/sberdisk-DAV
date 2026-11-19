@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-19 — recoverable staging ENOSPC
+
+- FUSE reports `ENOSPC` when the staging filesystem runs out of space.
+  If creating the next manifest fails for lack of space before rename,
+  ChunkFS keeps the authoritative manifest and removes the uncommitted
+  record. A failure at or after the rename attempt stays quarantined.
+- Kernel FUSE tests fill a private 32-page tmpfs before the record write
+  and before the manifest write. Both check original bytes under pressure,
+  same-descriptor retry, fsync, byte-exact reopen and cumulative accounting.
+  The previous build reproduces `EIO` at both boundaries and blocks reads
+  and retry after the manifest failure. ChunkFS race and vet, focused FUSE
+  race, vet and CLI build, and the Windows ChunkFS cross-build passed.
+
 ## 2026-11-19 — separately admitted retry for signed block verification
 
 - Independent verification of a pending block retries a signed download

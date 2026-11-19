@@ -47,7 +47,14 @@ func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
 	m.Records = append(append([]Record(nil), v.m.Records...), Record{
 		Seq: seq, Block: index, Offset: offset, Length: int64(len(p)), SHA256: digest(p),
 	})
-	return v.save(m)
+	err = v.save(m)
+	if err != nil && !v.poisoned {
+		if removeErr := os.Remove(name); removeErr != nil {
+			v.poisoned = true
+			return errors.Join(err, removeErr)
+		}
+	}
+	return err
 }
 
 // WriteAt accepts arbitrary aligned or unaligned partial writes. It

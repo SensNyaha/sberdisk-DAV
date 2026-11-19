@@ -525,6 +525,16 @@ Transmission, затем отдельная совместимость qBittorre
   Повтор 256 МиБ после обоих исправлений прошёл офлайн за 618,58 с.
   В этом прогоне запись и публикация потребовали 3,33 ГБ application payload,
   исходных объектов 353. [Сравнение](ORDINARY_LARGE_FILE_TIER.md#shared-staging-comparison).
+  Kernel FUSE проверен при двух реальных ENOSPC в отдельном tmpfs на 32
+  страницы. При отказе записи record и отказе записи manifest до rename
+  исходные ACK bytes читаются, тот же FD принимает повтор после освобождения
+  места, `fsync` и reopen сохраняют байты и учёт. Отказы сохраняют manifest и
+  расход 0. После успешного повтора на два блока ledger учитывает два PUT
+  и два проверочных GET. [Тест](../integrations/chunkfuse/staging_disk_full_test.go).
+  Старые исходники воспроизвели `EIO` через Go overlay. Новый focused race
+  PASS 4,093 с, ChunkFS race PASS 32,149 с, vet и сборка PASS. Tmpfs проверяет
+  фактический ENOSPC ядра. Длительная работа на ограниченном SSD остаётся
+  отдельным критерием приёмки.
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной

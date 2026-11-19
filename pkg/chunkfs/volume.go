@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 var (
@@ -140,7 +141,7 @@ func Open(o Options) (*Volume, error) {
 		var idBytes [16]byte
 		if _, err = rand.Read(idBytes[:]); err == nil {
 			v.m = manifest{VolumeID: hex.EncodeToString(idBytes[:]), Version: 1, BlockBytes: o.BlockBytes, Blocks: map[string]BlockRef{}, Records: []Record{}}
-			err = v.persist()
+			_, err = v.persist(v.m)
 		}
 	} else if err == nil {
 		err = json.Unmarshal(raw, &v.m)
@@ -281,47 +282,51 @@ func (v *Volume) validate() error {
 	}
 	return nil
 }
-func (v *Volume) persist() error {
-	raw, err := json.Marshal(v.m)
+
+// persist reports whether the manifest rename was attempted. A failure
+// before that point leaves the current manifest untouched.
+func (v *Volume) persist(m manifest) (bool, error) {
+	raw, err := json.Marshal(m)
 	if err != nil {
-		return err
+		return false, err
 	}
 	f, err := os.CreateTemp(v.dir, ".manifest-next-*")
 	if err != nil {
-		return err
+		return false, err
 	}
 	temp := f.Name()
 	defer os.Remove(temp)
 	if err = f.Chmod(0600); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	if _, err = f.Write(raw); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	if err = f.Sync(); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	if err = f.Close(); err != nil {
-		return err
+		return false, err
 	}
 	if err = os.Rename(temp, filepath.Join(v.dir, "manifest.json")); err != nil {
-		return err
+		return true, err
 	}
-	return syncDir(v.dir)
+	return true, syncDir(v.dir)
 }
 func (v *Volume) save(m manifest) error {
-	old := v.m
-	v.m = m
-	if err := v.persist(); err != nil {
-		// If the rename completed but directory fsync failed, memory and
-		// disk might differ. Fail closed until a fresh locked reopen.
-		v.poisoned = true
-		v.m = old
+	renameAttempted, err := v.persist(m)
+	if err != nil {
+		// ENOSPC before rename leaves the old manifest authoritative.
+		// Keep the existing quarantine if replacing it was attempted.
+		if renameAttempted || !errors.Is(err, syscall.ENOSPC) {
+			v.poisoned = true
+		}
 		return err
 	}
+	v.m = m
 	return nil
 }
 
