@@ -107,6 +107,15 @@ func validFinalKey(key, id string) bool {
 		!strings.Contains(key, "..") && !strings.ContainsAny(key, "\\\x00\r\n")
 }
 
+func (v *Volume) finalSourceLocked(ctx context.Context, store Store, parallel bool) (io.ReadCloser, error) {
+	if parallel {
+		return newParallelFinalSource(ctx, store, v.m.Blocks, v.m.Size, v.m.BlockBytes)
+	}
+	source := v.snapshotStreamLocked(ctx)
+	source.store = store
+	return source, nil
+}
+
 // Finalize requires an explicit trusted final byte count and SHA256 obtained
 // independently of the cloud. It creates one durable intent before Put.
 // A lost server response is NEVER automatically retried.
@@ -149,9 +158,14 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	limitedStore := finalReadLimitedStore{Store: v.store, budget: v.finalRAMBudget}
 	// Every immutable chunk GET in every phase goes through the same
 	// namespace-wide permit pool (including the independent digest).
-	source := v.snapshotStreamLocked(ctx)
-	source.store = limitedStore
+	parallel := size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
+	source, err := v.finalSourceLocked(ctx, limitedStore, parallel)
+	if err != nil {
+		return err
+	}
 	count, sha, err := digestStream(ctx, source)
+	// Join the read-ahead workers before starting the next source, so both
+	// phases can reuse the same fixed finalizer memory reservation.
 	source.Close()
 	if err != nil {
 		return err
@@ -191,17 +205,10 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		// A larger block falls back to the existing sequential Stream.
 		// Neither path scales its local buffers with torrent size.
 		prefetchCtx, prefetchCancel := context.WithCancel(ctx)
-		var remoteSource io.ReadCloser
-		if size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes {
-			remoteSource, err = newParallelFinalSource(prefetchCtx, limitedStore, v.m.Blocks, size, v.m.BlockBytes)
-			if err != nil {
-				prefetchCancel()
-				return err
-			}
-		} else {
-			sequential := v.snapshotStreamLocked(prefetchCtx)
-			sequential.store = limitedStore
-			remoteSource = sequential
+		remoteSource, err := v.finalSourceLocked(prefetchCtx, limitedStore, parallel)
+		if err != nil {
+			prefetchCancel()
+			return err
 		}
 		counted := &countedFinalSource{source: remoteSource}
 		prefetched, e := NewPrefetchedReader(prefetchCtx, counted, size, FinalPrefetchBytes)

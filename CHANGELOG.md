@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-19 — read-ahead for the final digest
+
+- Large finalization uses the same ordered, bounded block reader for the
+  independent pre-upload digest and the multipart source. The digest closes
+  its workers before the multipart source starts. The aggregate final RAM
+  and GET gates cover both phases. A mismatched digest fails before any
+  final intent. Focused race tests, the ChunkFS suite, both kernel crash
+  matrices, vet and CLI build passed.
+
 ## 2026-11-19 — final publication admission refusal before dispatch
 
 - A definitive refusal by the network or payload gate clears the

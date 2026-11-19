@@ -142,6 +142,21 @@ tests passed race in 18.051s. Vet, the CLI build and the live helper build
 passed. The signed-download failure is injected offline. The real failure
 log did not retain the exact GET endpoint.
 
+### Bounded parallel digest
+
+Files above the spool ceiling with blocks up to 2 MiB now use the ordered
+block reader for the independent digest before publication. The same shared
+RAM and GET limits apply. The digest source finishes and joins its workers
+before multipart read-ahead starts. Both passes verify exact block SHA-256.
+The trusted end-to-end SHA is required before the final intent is written.
+
+The regression gates the first two GETs on one another. The sequential
+build exceeded its test deadline. With read-ahead, the digest reached
+the deliberate wrong SHA, performed no PUT and held at most the configured
+two GET permits. All permits and the RAM reservation returned. Focused
+race passed in 16.385s, ChunkFS race in 29.956s and focused kernel FUSE race
+in 44.791s. Vet and CLI build passed. This is an offline measurement.
+
 ## Shared staging comparison
 
 The two staging fixes were checked against the same 268435419-byte fixture

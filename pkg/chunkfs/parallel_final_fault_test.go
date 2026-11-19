@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type v108SecondPassFaultStore struct {
@@ -73,6 +74,53 @@ func v108VolumeFixture(t *testing.T) (*Volume, OfflineStore, []byte) {
 	}
 	return v, store, want
 }
+
+type digestConcurrencyProbe struct {
+	OfflineStore
+	reads  atomic.Int64
+	paired chan struct{}
+}
+
+func (s *digestConcurrencyProbe) Get(ctx context.Context, key string) ([]byte, error) {
+	position := s.reads.Add(1)
+	if position == 2 {
+		close(s.paired)
+	}
+	if position <= 2 {
+		select {
+		case <-s.paired:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestLargeFinalDigestReadsInParallelBeforeIntent(t *testing.T) {
+	v, offline, want := v108VolumeFixture(t)
+	defer v.Close()
+	remote := &digestConcurrencyProbe{OfflineStore: offline, paired: make(chan struct{})}
+	final := &v108CountingFinalStore{FinalStore: offline}
+	budget, err := NewFinalRAMBudget(24<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.store, v.finalStore, v.finalRAMBudget = remote, final, budget
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	key := fmt.Sprintf("final/%s/parallel-digest.bin", v.VolumeID())
+	if err := v.Finalize(ctx, key, int64(len(want)), digest(want[:len(want)-1])); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("independent digest must reach the deliberate SHA mismatch: %v", err)
+	}
+	if _, exists := v.FinalState(); exists || final.uploads.Load() != 0 {
+		t.Fatal("digest mismatch admitted a final intent or upload")
+	}
+	used, _, active, peak := budget.Stats()
+	if used != 0 || active != 0 || peak != 2 || remote.reads.Load() != int64(len(v.RemoteBlocks())) {
+		t.Fatalf("independent digest resource accounting: used=%d active=%d peak=%d reads=%d", used, active, peak, remote.reads.Load())
+	}
+}
+
 func TestV108CorruptEarlyParallelGETNeverCreatesFinalIntent(t *testing.T) {
 	v, offline, want := v108VolumeFixture(t)
 	defer v.Close()
