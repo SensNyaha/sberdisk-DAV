@@ -283,6 +283,16 @@ Any continuation must preserve the registered job, original evidence and
 cumulative spend. Further readback can distinguish retained-piece integrity
 from the unresolved application error.
 
+The FUSE file callbacks now add the operation and a fixed cause label when
+an error reaches the caller as EIO. An actual kernel test staged one block,
+corrupted its local record, then forced a flush by writing the next block.
+The caller received EIO, the owner logged `operation=write cause=corrupt`,
+and the manifest matched its original bytes. A separate test covered a
+transport-body EOF without logging the URL. The focused race run passed
+in 32.749s with both ENOSPC cuts, ordinary stock and the ordinary SIGKILL
+matrix. Vet and CLI build passed. The reproduction exercises diagnostics
+for one cause of EIO. The original live error remains unclassified.
+
 ### Bounded reads for torrent piece verification
 
 After flushing staging, completion can use the existing ordered read-ahead

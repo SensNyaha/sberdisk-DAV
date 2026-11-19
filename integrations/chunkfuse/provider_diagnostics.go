@@ -3,8 +3,12 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"io"
 	"log"
+	"os"
+	"syscall"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -62,4 +66,43 @@ func logProviderFailure(err error) {
 		kind = safeProviderLabel(protocol.Kind)
 	}
 	log.Printf("CHUNKFS_PROVIDER_FAILURE http=%d uncertain=%t stage=%s cause=%s", status, uncertain, stage, kind)
+}
+
+// Report the FUSE operation when its error reaches the application as EIO.
+// Operation labels come from the file callbacks, with causes chosen locally.
+func treeIOErr(operation string, err error) syscall.Errno {
+	status := treeErr(err)
+	if status != syscall.EIO {
+		return status
+	}
+	cause := "unknown"
+	switch {
+	case errors.Is(err, chunkfs.ErrPending):
+		cause = "uncertain"
+	case errors.Is(err, chunkfs.ErrCorrupt):
+		cause = "corrupt"
+	case errors.Is(err, chunkfs.ErrInvalid):
+		cause = "invalid"
+	case errors.Is(err, context.DeadlineExceeded):
+		cause = "deadline"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		cause = "unexpected_eof"
+	case errors.Is(err, os.ErrClosed), errors.Is(err, io.ErrClosedPipe):
+		cause = "closed"
+	case errors.Is(err, os.ErrNotExist):
+		cause = "missing"
+	case errors.Is(err, os.ErrExist):
+		cause = "exists"
+	case errors.Is(err, syscall.EIO):
+		cause = "local_io"
+	default:
+		var api *sdk.APIError
+		if errors.As(err, &api) {
+			cause = "provider_http"
+		} else if kind := safeProviderLabel(sdk.TransportFailureKind(err)); kind != "other" && kind != "transport" {
+			cause = kind
+		}
+	}
+	log.Printf("CHUNKFS_FUSE_IO_FAILURE operation=%s cause=%s", operation, cause)
+	return status
 }

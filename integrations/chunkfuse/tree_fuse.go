@@ -172,7 +172,7 @@ func (n *treeFile) vol() *chunkfs.Volume { return n.ns.volume(n.id) }
 func (n *treeFile) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	v := n.vol()
 	if v == nil {
-		return syscall.EIO
+		return treeIOErr("getattr", os.ErrNotExist)
 	}
 	out.Attr.Mode = syscall.S_IFREG | 0600
 	out.Attr.Ino = inodeNumber(n.id)
@@ -182,11 +182,11 @@ func (n *treeFile) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.Attr
 func (n *treeFile) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
 	v := n.vol()
 	if v == nil {
-		return nil, 0, syscall.EIO
+		return nil, 0, treeIOErr("open", os.ErrNotExist)
 	}
 	if flags&syscall.O_TRUNC != 0 {
 		if err := n.ns.Truncate(ctx, n.id, 0); err != nil {
-			return nil, 0, treeErr(err)
+			return nil, 0, treeIOErr("open_truncate", err)
 		}
 	}
 	return nil, fuse.FOPEN_DIRECT_IO, 0
@@ -194,43 +194,43 @@ func (n *treeFile) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint3
 func (n *treeFile) Read(ctx context.Context, fh fs.FileHandle, p []byte, offset int64) (fuse.ReadResult, syscall.Errno) {
 	v := n.vol()
 	if v == nil {
-		return nil, syscall.EIO
+		return nil, treeIOErr("read", os.ErrNotExist)
 	}
 	count, err := v.ReadAt(ctx, p, offset)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, treeErr(err)
+		return nil, treeIOErr("read", err)
 	}
 	return fuse.ReadResultData(p[:count]), 0
 }
 func (n *treeFile) Write(ctx context.Context, fh fs.FileHandle, p []byte, offset int64) (uint32, syscall.Errno) {
 	v := n.vol()
 	if v == nil {
-		return 0, syscall.EIO
+		return 0, treeIOErr("write", os.ErrNotExist)
 	}
 	count, err := n.ns.WriteAt(ctx, n.id, p, offset)
 	if err != nil {
-		return uint32(count), treeErr(err)
+		return uint32(count), treeIOErr("write", err)
 	}
 	return uint32(count), 0
 }
 func (n *treeFile) Fsync(ctx context.Context, fh fs.FileHandle, flags uint32) syscall.Errno {
 	v := n.vol()
 	if v == nil {
-		return syscall.EIO
+		return treeIOErr("fsync", os.ErrNotExist)
 	}
-	return treeErr(n.ns.Sync(ctx, n.id))
+	return treeIOErr("fsync", n.ns.Sync(ctx, n.id))
 }
 func (n *treeFile) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
 	v := n.vol()
 	if v == nil {
-		return syscall.EIO
+		return treeIOErr("setattr", os.ErrNotExist)
 	}
 	if sz, ok := in.GetSize(); ok {
 		if sz > uint64(^uint64(0)>>1) {
 			return syscall.EFBIG
 		}
 		if err := n.ns.Truncate(ctx, n.id, int64(sz)); err != nil {
-			return treeErr(err)
+			return treeIOErr("setattr", err)
 		}
 	}
 	return n.Getattr(ctx, fh, out)

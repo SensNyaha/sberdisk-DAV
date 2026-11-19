@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-19 — safe FUSE file I/O diagnostics
+
+- A FUSE file error mapped to EIO logs its operation and a fixed cause
+  label. The kernel test forced corrupt-stage write pressure and checked
+  both the returned errno and the diagnostic. The ENOSPC, transport-privacy,
+  and ordinary restart regressions passed. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#third-real-256-mib-attempt).
+
 ## 2026-11-19 — real first-byte crash proof and retained partial stock run
 
 - At the first byte of the real multipart response, independent GET proved

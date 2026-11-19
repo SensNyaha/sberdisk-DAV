@@ -10,12 +10,15 @@ import (
 	"io"
 	"log"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/hanwen/go-fuse/v2/fs"
 )
 
 func TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine(t *testing.T) {
@@ -68,5 +71,83 @@ func TestUncertainPreUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 	treeErr(errors.Join(chunkfs.ErrPending, errors.New("private-host secret-value")))
 	if !strings.Contains(buf.String(), "cause=transport") || strings.Contains(buf.String(), "private") || strings.Contains(buf.String(), "secret") {
 		t.Fatal("generic unknown cause leaked raw values")
+	}
+}
+
+func TestFUSEIOErrorReportsSanitizedOperation(t *testing.T) {
+	var logOutput bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logOutput)
+	defer log.SetOutput(old)
+	err := &url.Error{Op: "GET", URL: "https://private-host/path?token=fixture-secret", Err: io.ErrUnexpectedEOF}
+	if treeIOErr("write", err) != syscall.EIO {
+		t.Fatal("IO diagnostic changed the caller's errno")
+	}
+	got := logOutput.String()
+	if !strings.Contains(got, "CHUNKFS_FUSE_IO_FAILURE operation=write cause=unexpected_eof") || strings.Contains(got, "private-host") || strings.Contains(got, "fixture-secret") {
+		t.Fatal("missing or unsafe IO diagnostic")
+	}
+	logOutput.Reset()
+	if treeIOErr("write", chunkfs.ErrBudget) != syscall.ENOSPC || logOutput.Len() != 0 {
+		t.Fatal("ordinary staging budget refusal changed")
+	}
+}
+
+func TestKernelFUSEWritePressureReportsCorruptStage(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	base, mnt := t.TempDir(), t.TempDir()
+	const block = 4096
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store, block, block, block, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	entry, err := n.create(nsRoot, "fixture-private-name", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Unmount(); server.Wait() }()
+	fd, err := os.OpenFile(filepath.Join(mnt, entry.Name), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fd.Close()
+	original := bytes.Repeat([]byte{1}, block)
+	if count, err := fd.WriteAt(original, 0); err != nil || count != len(original) {
+		t.Fatal("staged fixture missing", err)
+	}
+	volume := n.volumePath(entry.ID)
+	records, err := filepath.Glob(filepath.Join(volume, "stage", "record-*.bin"))
+	if err != nil || len(records) != 1 {
+		t.Fatal("expected one staged record", err)
+	}
+	manifest := filepath.Join(volume, "manifest.json")
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(records[0], bytes.Repeat([]byte{2}, block), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var logOutput bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logOutput)
+	count, err := fd.WriteAt(original, block)
+	log.SetOutput(old)
+	if count != 0 || !errors.Is(err, syscall.EIO) {
+		t.Fatal("corrupt staging was not reported to the writer", err)
+	}
+	if got := logOutput.String(); !strings.Contains(got, "CHUNKFS_FUSE_IO_FAILURE operation=write cause=corrupt") || strings.Contains(got, entry.Name) {
+		t.Fatal("missing or unsafe staging diagnostic from the mount")
+	}
+	if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("corrupt staging advanced the manifest", err)
 	}
 }
