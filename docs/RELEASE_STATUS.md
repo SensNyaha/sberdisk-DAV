@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+2026-11-19. The ordinary layout passed bounded real Transmission publication,
+normal RO rclone read and a separately approved mounted GC/purge on the same
+scope. Four exact source IDs were purged and provider quota increased by
+262144 bytes. All three original finals passed independent ID/SHA and cold
+final-only RO readback. A fresh nil-writer repeat of the four completed
+recovery actions preserved all non-budget evidence. Large file tiers,
+endurance, auth bootstrap and the full v1 release gates are still open.
+Six actual ordinary-layout SIGKILL cuts passed. Five jobs recovered and one
+stayed blocked before upload. Real HTTP mid-transfer recovery remains open.
+[Current test scope and results](ORDINARY_PUBLICATION_RECOVERY.md).
+
 2026-11-18 subsequent [approved real scoped stock progress](TORRENT_COMPLETION_SCOPED_STOCK_PROGRESS.md)
 PASS109.03s: actual stock/FUSE/fsync/read/callback after tx admission and before
 source POST, then exact4 confirmed old source deletions/new automatic final,

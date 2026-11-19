@@ -30,6 +30,24 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Ordinary-layout real completion matrix passed six actual FUSE-owner SIGKILL
+  boundaries in 459.88s. Five jobs complete with original provider ID/receipt
+  and bytes, one safely blocked before the upload. Two initial uploads during
+  early recovery, zero late replays. Sources retained, no delete/purge for
+  crash fixture. 735152/30M aggregate reserved, 159 attempts. Same helpers
+  terminal, mounts absent, runtime exited/OOM=false/JWT discarded. Legacy and
+  ordinary loopback kernel race matrices PASS32.556s, vet/build pass. Real
+  mid-session/mid-body/lost-reply ordinary recovery and large/endurance remain
+  open. See docs/ORDINARY_PUBLICATION_RECOVERY.md.
+- User approved the exact four-source ordinary test cleanup in review
+  205271c1... . Real current-CLI mounted automatic GC/purge passed in 235.03s.
+  Exactly four original chunks were purged, with 262144 bytes returned by
+  provider quota evidence. All three original final IDs/SHA and cold
+  final-only RO/EROFS passed with zero source refs. A separate nil-writer
+  run of all four completed recovery CLIs passed in 118.41s. Non-budget
+  evidence stayed byte-identical and the cumulative ledger is now
+  4595323/20M/211. All runtimes exited/OOM=false/JWT discarded. This review
+  is consumed. See docs/ORDINARY_PUBLICATION_RECOVERY.md.
 - New CLI multi namespaces default to namespace3/files with a separate original
   completion queue, explicit publication binding capability and sealed original
   torrent paths. Whole-list target GET preflight precedes first final intent;
@@ -45,10 +63,8 @@ Implemented (updated 2026-11-19; historical notes below are not the current API 
   Automatic review twice rejected new-root live GC/purge before execution,
   requiring scoped consent despite broad active goal. Safe preparation only
   was executed; no deletion policies/flags. Exact four-source262144-byte
-  continuation is PREPARED ONLY, private review SHA205271c1... in ignored
-  dist/ordinary-retained-cleanup-scope-review.json. No consent yet for this
-  root. New-layout real cleanup/crash/endurance and full production remain
-  open. See docs/ORDINARY_PUBLICATION_NAMESPACE.md.
+  continuation was subsequently approved and consumed as recorded above.
+  See docs/ORDINARY_PUBLICATION_NAMESPACE.md for the preparation checkpoint.
 - Immutable ordinary Volume foundation: BindPublication persists manifest2
   route before final intent; Publication owner domain binds VolumeID/key/size/
   SHA. Explicit publication SDK adapter uses journaled UploadOwnedFor and exact

@@ -16,8 +16,9 @@ Namespace3/manifest2 and queue publication fences protect owner-aware finals,
 whole-list collision preflight and GC/purge provenance. Existing namespaces
 keep their layout; `-legacy-publication` selects fresh legacy experiments.
 Real stock single/multifile automatic finals and an independent ordinary RO
-rclone listing/read passed. All four source chunks remain; live cleanup of
-this new scope awaits exact-scope approval. Full P0-01/production remain open.
+rclone listing/read passed. The separately approved real owner cleanup
+purged four source chunks and returned 256 KiB of quota. All three original
+finals passed cold readback. Production acceptance remains open.
 [Upgrade, validation and limits](docs/ORDINARY_PUBLICATION_NAMESPACE.md).
 
 SDK uploads can now bind durable provenance to a caller context before POST;

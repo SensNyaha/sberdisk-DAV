@@ -77,8 +77,7 @@ plans now use a dedicated 0700 directory. Neither was a real-provider mutation
 failure. Full regression counts above precede these test-only additions;
 production code did not change afterward.
 
-Real automatic source deletion/purge for this new layout has not been
-accepted. Automatic permission review rejected the fresh bounded live
+At the initial preparation checkpoint, automatic permission review rejected the fresh bounded live
 lifecycle twice before execution, requiring separate exact-scope consent
 despite the active broad RW/necessary-deletion goal. The safe preparation
 uses no deletion policy, destructive flags or GC/purge transactions. This
@@ -119,7 +118,7 @@ JWTs were discarded. Memory peaks 47017984 and 44527616 bytes respectively.
 Private plans, original receipts, seed, action/evidence hashes and logs are
 retained only under ignored `dist/ordinary-stock-*`.
 
-Next bounded continuation is prepared, not executed: mounted owned GC and
+The subsequent bounded continuation used mounted owned GC and
 selective permanent purge of exactly the four reviewed source IDs/262144
 bytes, preserving all three original final IDs. No new producer/data upload;
 maximum four soft-delete and four purge POSTs, no uncertain replay. The private
@@ -127,10 +126,9 @@ maximum four soft-delete and four purge POSTs, no uncertain replay. The private
 exact ID/path/size/SHA and proposed two-job/four-source lifetime policies.
 Review SHA256 is
 `205271c1b11925f63721f872f5297e48a6336b0a8987b15f6ab776790be81a89`.
-Automatic review requires separate exact-scope consent; it has not been
-granted for this new root. Do not rerun the consumed preparation actor.
+The user granted this exact-scope consent and the continuation passed.
+See [cleanup and recovery evidence](ORDINARY_PUBLICATION_RECOVERY.md).
 
-No new real-process crash cuts, multi-GB workloads, endurance, general
-fairness, complete auth bootstrap or full production/v1 acceptance are
-claimed. Historical legacy-layout fault tests do not prove equivalent
-ordinary-layout real crash acceptance. Full P0-01/P0-03 remain open.
+The later real ordinary-layout crash matrix is covered in the linked recovery
+report. Multi-GB workloads, endurance, general fairness, complete auth
+bootstrap and the full production/v1 gates remain open.

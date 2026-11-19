@@ -1,5 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Latest P0-01/03 evidence (2026-11-19). The separately approved ordinary
+stock test cleanup passed on the real provider in 235.03s. All four exact
+sources were GC'd and purged, yielding 262144 bytes of quota. The three
+original final IDs and hashes, plus cold final-only kernel RO reads, passed.
+Separate completed recovery CLI repeats passed in 118.41s with evidence
+unchanged apart from the cumulative ledger (4595323/20M/211).
+Six actual ordinary-layout SIGKILL boundaries also passed on real API in
+459.88s. Five jobs completed, one blocked before upload and no uncertain
+POST was repeated. Real HTTP session/body/lost-reply recovery and larger
+file tiers remain open.
+[Evidence and remaining limits](docs/ORDINARY_PUBLICATION_RECOVERY.md).
+
 Latest P0-01 integration (2026-11-19): new CLI namespaces default to namespace3/
 files with original torrent paths and queue publication fences. Whole-list
 collision preflight and owner-context GC/purge proof implemented. Full root619/

@@ -49,9 +49,27 @@ var completionCrashStages = []string{"pending", "sealed", "intent", "receipt", "
 type completionCrashConfig struct {
 	Version                             int
 	Root, Base, Stage, InfoHash, SHA256 string
-	Live                                bool
+	Live, Ordinary                      bool
 	MockAddress, MockCA                 string
 }
+
+func (cfg completionCrashConfig) file() string {
+	if cfg.Ordinary {
+		return "payload-" + cfg.Stage + ".bin"
+	}
+	return "payload.bin"
+}
+
+func (cfg completionCrashConfig) validLiveScope() bool {
+	pattern := `^/_go_sberdisk_rwtest_v127_[a-f0-9]{16}$`
+	flag := "SBERDISK_LIVE_COMPLETION_CRASH"
+	if cfg.Ordinary {
+		pattern = `^/_go_sberdisk_rwtest_v136ordinarycrash_[a-f0-9]{16}$`
+		flag = "SBERDISK_LIVE_ORDINARY_COMPLETION_CRASH"
+	}
+	return os.Getenv(flag) == "1" && os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") == "1" && regexp.MustCompile(pattern).MatchString(cfg.Root)
+}
+
 type completionCrashBoundary struct {
 	Stage, QueueState                                              string
 	PID                                                            int
@@ -60,9 +78,11 @@ type completionCrashBoundary struct {
 	SDKPending                                                     int
 }
 type completionCrashVolume struct {
-	Final   *chunkfs.FinalRecord
-	Pending *chunkfs.Intent
-	Records []chunkfs.Record
+	Version        int
+	PublicationKey string
+	Final          *chunkfs.FinalRecord
+	Pending        *chunkfs.Intent
+	Records        []chunkfs.Record
 }
 
 func completionCrashWrite(name string, value any) error {
@@ -128,6 +148,10 @@ func completionCrashTLS(cfg completionCrashConfig) (func(), error) {
 	return func() { tr.CloseIdleConnections(); http.DefaultTransport = old }, nil
 }
 func completionCrashStore(cfg completionCrashConfig) (*chunkfs.TransferBudget, *chunkfs.SberDiskAdapter, error) {
+	return openCompletionCrashStore(cfg, true)
+}
+
+func openCompletionCrashStore(cfg completionCrashConfig, writable bool) (*chunkfs.TransferBudget, *chunkfs.SberDiskAdapter, error) {
 	var source sdk.CredentialSource = v96Creds{}
 	if cfg.Live {
 		source = privateJSONCredentials{path: "/run/sberdisk/token.json"}
@@ -136,11 +160,20 @@ func completionCrashStore(cfg completionCrashConfig) (*chunkfs.TransferBudget, *
 	if err != nil {
 		return nil, nil, err
 	}
-	w, err := sdk.NewSandboxWriterWithJournal(c, cfg.Root, filepath.Join(cfg.Base, "journal"))
-	if err != nil {
-		return nil, nil, err
+	journal := filepath.Join(cfg.Base, "journal")
+	var writer *sdk.SandboxWriter
+	if writable {
+		writer, err = sdk.NewSandboxWriterWithJournal(c, cfg.Root, journal)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	a, err := chunkfs.NewSberDiskAdapter(c, w, cfg.Root, completionCrashBlock, 1<<20)
+	var a *chunkfs.SberDiskAdapter
+	if cfg.Ordinary {
+		a, err = chunkfs.NewSberDiskPublicationAdapter(c, writer, cfg.Root, journal, completionCrashBlock, 1<<20)
+	} else {
+		a, err = chunkfs.NewSberDiskAdapter(c, writer, cfg.Root, completionCrashBlock, 1<<20)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -205,6 +238,59 @@ func (p *completionCrashProbe) PutOnce(context.Context, string, []byte) error {
 	return errors.New("crash helper sources are clean; immutable PUT refused")
 }
 func (p *completionCrashProbe) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
+	return p.putFinal(size, r, func(source io.Reader) error {
+		return p.final.PutStreamOnce(ctx, key, size, source)
+	})
+}
+
+func (p *completionCrashProbe) publicationStore() chunkfs.PublicationStore {
+	return p.Store.(chunkfs.PublicationStore)
+}
+
+func (p *completionCrashProbe) CheckPublicationRoute(key string) error {
+	return p.publicationStore().CheckPublicationRoute(key)
+}
+
+func (p *completionCrashProbe) PreflightPublication(ctx context.Context, pub chunkfs.Publication, existing bool) error {
+	return p.publicationStore().PreflightPublication(ctx, pub, existing)
+}
+
+func (p *completionCrashProbe) PutPublishedOnce(ctx context.Context, pub chunkfs.Publication, r io.Reader) error {
+	return p.putFinal(pub.Size, r, func(source io.Reader) error {
+		if pub.Key != "files/"+p.cfg.file() || pub.SHA256 != p.cfg.SHA256 || !p.cfg.Ordinary {
+			return errors.New("unexpected crash publication route")
+		}
+		if err := p.publicationStore().PutPublishedOnce(ctx, pub, source); err != nil {
+			return err
+		}
+		identity, err := p.inspectPublication(ctx, pub)
+		if err != nil {
+			return err
+		}
+		return completionCrashWrite(filepath.Join(p.cfg.Base, "publication-receipt.json"), identity)
+	})
+}
+
+func (p *completionCrashProbe) inspectPublication(ctx context.Context, pub chunkfs.Publication) (chunkfs.ObjectIdentity, error) {
+	identity, err := p.Store.(chunkfs.ObjectInspector).InspectObject(ctx, pub.Key)
+	if err != nil {
+		return identity, err
+	}
+	owner, err := pub.OwnerSHA256()
+	if err != nil {
+		return identity, err
+	}
+	receipt, err := sdk.ReadSandboxOwnedUploadFor(p.cfg.Root, filepath.Join(p.cfg.Base, "journal"), p.cfg.Root+"/"+pub.Key, identity.ID, owner)
+	if err != nil {
+		return identity, err
+	}
+	if identity.ID <= 0 || identity.Size != pub.Size || receipt.FileID != identity.ID || receipt.FileBytes != pub.Size || receipt.SourceSHA256 != pub.SHA256 {
+		return identity, errors.New("publication receipt identity differs")
+	}
+	return identity, nil
+}
+
+func (p *completionCrashProbe) putFinal(size int64, r io.Reader, upload func(io.Reader) error) error {
 	count := p.finalCalls.Add(1)
 	if err := completionCrashWrite(filepath.Join(p.cfg.Base, fmt.Sprintf("%s-final-call-%d.json", p.mode, count)), map[string]any{"size": size}); err != nil {
 		return err
@@ -216,7 +302,7 @@ func (p *completionCrashProbe) PutStreamOnce(ctx context.Context, key string, si
 		return p.selfKill()
 	}
 	h := sha256.New()
-	if err := p.final.PutStreamOnce(ctx, key, size, io.TeeReader(r, h)); err != nil {
+	if err := upload(io.TeeReader(r, h)); err != nil {
 		return err
 	}
 	if size != completionCrashBytes || hex.EncodeToString(h.Sum(nil)) != p.cfg.SHA256 {
@@ -271,6 +357,19 @@ func (r *completionCrashReader) Close() error {
 }
 func (p *completionCrashProbe) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
 	r, err := p.final.OpenFinal(ctx, key)
+	return p.gateReadback(r, err)
+}
+
+func (p *completionCrashProbe) OpenPublished(ctx context.Context, pub chunkfs.Publication) (io.ReadCloser, error) {
+	r, err := p.publicationStore().OpenPublished(ctx, pub)
+	return p.gateReadback(r, err)
+}
+
+func (p *completionCrashProbe) ReadPublishedAt(ctx context.Context, pub chunkfs.Publication, b []byte, offset int64) (int, error) {
+	return p.publicationStore().ReadPublishedAt(ctx, pub, b, offset)
+}
+
+func (p *completionCrashProbe) gateReadback(r io.ReadCloser, err error) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +396,7 @@ func TestCompletionCrashHelper(t *testing.T) {
 	if completionRead(filepath.Join(base, "config.json"), &cfg) != nil || cfg.Version != 1 || cfg.Base != base || !validCompletionHash(cfg.InfoHash) {
 		t.Fatal("one-use helper config invalid")
 	}
-	if cfg.Live && (os.Getenv("SBERDISK_LIVE_COMPLETION_CRASH") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || !regexp.MustCompile(`^/_go_sberdisk_rwtest_v127_[a-f0-9]{16}$`).MatchString(cfg.Root)) {
+	if cfg.Live && !cfg.validLiveScope() {
 		t.Fatal("live helper approval/scope invalid")
 	}
 	restore, err := completionCrashTLS(cfg)
@@ -305,7 +404,8 @@ func TestCompletionCrashHelper(t *testing.T) {
 		t.Fatal("helper TLS setup failed")
 	}
 	defer restore()
-	store, _, err := completionCrashStore(cfg)
+	writable := !cfg.Ordinary || mode == "crash" || cfg.Stage == "pending" || cfg.Stage == "sealed"
+	store, _, err := openCompletionCrashStore(cfg, writable)
 	if err != nil {
 		t.Fatal("same ledger unavailable")
 	}
@@ -325,7 +425,7 @@ func TestCompletionCrashHelper(t *testing.T) {
 	if err = q.prepare(ctx, n, mnt); err != nil {
 		t.Fatal("seal restore failed")
 	}
-	v, id, err := n.completionVolume("payload.bin")
+	v, id, err := n.completionVolume(cfg.file())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +475,7 @@ func TestCompletionCrashHelper(t *testing.T) {
 			if hex.EncodeToString(h[:]) != cfg.SHA256 {
 				t.Fatal("independent fixture changed")
 			}
-			fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_RDWR, 0)
+			fd, err := os.OpenFile(filepath.Join(mnt, cfg.file()), os.O_RDWR, 0)
 			if err != nil {
 				t.Fatal("fresh FUSE FD unavailable")
 			}
@@ -395,7 +495,21 @@ func TestCompletionCrashHelper(t *testing.T) {
 				if !ok || !rec.Verified {
 					t.Fatal("ordinary final not verified")
 				}
-				r, err := store.OpenFinal(ctx, rec.Key)
+				var r io.ReadCloser
+				if cfg.Ordinary {
+					pub := chunkfs.Publication{VolumeID: v.VolumeID(), Key: rec.Key, Size: rec.Size, SHA256: rec.SHA256}
+					var original chunkfs.ObjectIdentity
+					if rec.Key != "files/"+cfg.file() || v.PublicationKey() != rec.Key || completionRead(filepath.Join(base, "publication-receipt.json"), &original) != nil {
+						t.Fatal("original ordinary route/receipt unavailable")
+					}
+					current, e := probe.inspectPublication(ctx, pub)
+					if e != nil || current != original {
+						t.Fatal("original provider identity not preserved", e)
+					}
+					r, err = store.OpenPublished(ctx, pub)
+				} else {
+					r, err = store.OpenFinal(ctx, rec.Key)
+				}
 				if err != nil {
 					t.Fatal("independent final unavailable")
 				}
@@ -426,7 +540,7 @@ func TestCompletionCrashHelper(t *testing.T) {
 	}
 }
 
-func TestCompletionQueueSIGKILLSDKKernelFUSE(t *testing.T) { completionCrashMatrix(t, false) }
+func TestCompletionQueueSIGKILLSDKKernelFUSE(t *testing.T) { completionCrashMatrix(t, false, false) }
 func TestCompletionRealProviderQueueSIGKILL(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_COMPLETION_CRASH") != "1" {
 		t.Skip("explicit live completion crash opt-in")
@@ -434,10 +548,21 @@ func TestCompletionRealProviderQueueSIGKILL(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
 		t.Fatal("live writes require opt-in")
 	}
-	completionCrashMatrix(t, true)
+	completionCrashMatrix(t, true, false)
 }
 
-func completionCrashMatrix(t *testing.T, live bool) {
+func TestOrdinaryCompletionQueueSIGKILLSDKKernelFUSE(t *testing.T) {
+	completionCrashMatrix(t, false, true)
+}
+
+func TestOrdinaryCompletionRealProviderQueueSIGKILL(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_ORDINARY_COMPLETION_CRASH") != "1" {
+		t.Skip("explicit fresh ordinary completion crash opt-in")
+	}
+	completionCrashMatrix(t, true, true)
+}
+
+func completionCrashMatrix(t *testing.T, live, ordinary bool) {
 	for _, bin := range []string{"fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			if live {
@@ -457,8 +582,11 @@ func completionCrashMatrix(t *testing.T, live bool) {
 	if live {
 		base = "/data/completion-crash"
 		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
-		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v127_[a-f0-9]{16}$`).MatchString(root) {
-			t.Fatal("unique v127 root required")
+		if ordinary {
+			base = "/data/ordinary-completion-crash"
+		}
+		if !(completionCrashConfig{Root: root, Ordinary: ordinary}).validLiveScope() {
+			t.Fatal("fresh disposable root and live write approval required")
 		}
 		if os.Mkdir(base, 0700) != nil {
 			t.Fatal("one-use fixture exists; inspect, never reset")
@@ -466,7 +594,7 @@ func completionCrashMatrix(t *testing.T, live bool) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	template := completionCrashConfig{Version: 1, Root: root, Live: live}
+	template := completionCrashConfig{Version: 1, Root: root, Live: live, Ordinary: ordinary}
 	if !live {
 		server := httptest.NewTLSServer(newV96Cloud())
 		defer server.Close()
@@ -548,7 +676,7 @@ func completionCrashMatrix(t *testing.T, live bool) {
 		if os.WriteFile(filepath.Join(cfg.Base, "original.bin"), original, 0600) != nil {
 			t.Fatal("independent fixture unavailable")
 		}
-		raw := completionMetainfo([]string{"payload.bin"}, [][]byte{original}, false)
+		raw := completionMetainfo([]string{cfg.file()}, [][]byte{original}, false)
 		meta, err := parseCompletionTorrent(raw)
 		if err != nil {
 			t.Fatal(err)
@@ -563,8 +691,14 @@ func completionCrashMatrix(t *testing.T, live bool) {
 		}
 		mnt := filepath.Join(cfg.Base, "mnt")
 		done := make(chan error, 1)
+		queue := filepath.Join(cfg.Base, "queue")
+		publicationQueue := ""
+		if ordinary {
+			publicationQueue = queue
+		}
 		go func() {
-			done <- runMultiMountWithCompletion(mnt, filepath.Join(cfg.Base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, false, filepath.Join(cfg.Base, "queue"), completionCrashPolicy())
+			err := runMultiMountLifecycleLayout(mnt, filepath.Join(cfg.Base, "state"), store, completionCrashBlock, 8192, 16384, 1<<20, false, queue, nil, nil, publicationQueue, completionCrashPolicy())
+			done <- errors.Join(err, store.Close())
 		}()
 		mounted := false
 		for i := 0; i < 200; i++ {
@@ -589,7 +723,7 @@ func completionCrashMatrix(t *testing.T, live bool) {
 		if err = q.register(ctx, raw); err != nil {
 			t.Fatal(err)
 		}
-		fd, err := os.OpenFile(filepath.Join(mnt, "payload.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		fd, err := os.OpenFile(filepath.Join(mnt, cfg.file()), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil {
 			t.Fatal("initial FUSE source unavailable")
 		}
@@ -612,9 +746,6 @@ func completionCrashMatrix(t *testing.T, live bool) {
 			}
 		case <-time.After(20 * time.Second):
 			t.Fatal("initial mount terminal state unconfirmed")
-		}
-		if err = store.Close(); err != nil {
-			t.Fatal(err)
 		}
 		if err = q.enqueue(ctx, cfg.InfoHash, "", false); err != nil {
 			t.Fatal(err)
@@ -723,6 +854,17 @@ func completionCrashMatrix(t *testing.T, live bool) {
 		if b.Sealed != expectSeal || b.FinalIntent != expectIntent || b.FinalVerified != expectVerified || b.FinalCalls != calls || b.StoreReturned != expectReturned {
 			t.Fatal("crash boundary layout differs")
 		}
+		if ordinary && expectIntent {
+			j, err := q.readJob(cfg.InfoHash)
+			if err != nil || len(j.Entries) != 1 {
+				t.Fatal("ordinary durable seal is missing", err)
+			}
+			rec, err := completionCrashManifest(&namespace{dir: filepath.Join(cfg.Base, "state")}, j.Entries[0].ID)
+			key := "files/" + cfg.file()
+			if err != nil || rec.Version != 2 || rec.PublicationKey != key || rec.Final == nil || rec.Final.Key != key {
+				t.Fatal("ordinary crash route is missing", err)
+			}
+		}
 		if stage == "complete" && b.QueueState != "complete" || stage != "complete" && b.QueueState != map[bool]string{true: "verified", false: "pending"}[expectSeal] {
 			t.Fatal("crash queue phase differs")
 		}
@@ -773,7 +915,7 @@ func completionCrashMatrix(t *testing.T, live bool) {
 		after = quota()
 	}
 	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
-	result := map[string]any{"stages": len(completionCrashStages), "actual_sigkill": true, "real_kernel_fuse": true, "five_completed_one_safely_blocked": true, "uncertain_final_reposts": 0, "source_blocks_retained": true, "cloud_delete_or_purge": false, "reserved_payload_bytes": totalReserved, "quota_before": before, "quota_after": after, "expected_stored_bytes": 6*5*4096 + 5*completionCrashBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}
+	result := map[string]any{"stages": len(completionCrashStages), "ordinary_namespace": ordinary, "actual_sigkill": true, "real_kernel_fuse": true, "five_completed_one_safely_blocked": true, "uncertain_final_reposts": 0, "source_blocks_retained": true, "cloud_delete_or_purge": false, "reserved_payload_bytes": totalReserved, "quota_before": before, "quota_after": after, "expected_stored_bytes": 6*5*4096 + 5*completionCrashBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}
 	if err = completionCrashWrite(filepath.Join(base, "result.json"), result); err != nil {
 		t.Fatal(err)
 	}

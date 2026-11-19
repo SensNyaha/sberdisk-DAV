@@ -184,8 +184,13 @@ Transmission, затем отдельная совместимость qBittorre
   реализована по умолчанию для новых namespace3: исходные logical paths,
   отдельный `files/`, stock automatic finals и обычный RO rclone проверены
   на real API. Legacy namespace1/2 сохраняют старый final layout.
-- Осталось: real GC/purge нового layout после exact-scope согласования,
-  его crash/restart acceptance и broader multifile/large/fault/endurance.
+- Отдельно согласованный real mounted GC/purge того же теста прошёл для
+  четырёх чанков. Вернулось 256 КиБ квоты, все три исходных ID/SHA финалов
+  и cold final-only read подтверждены. Шесть real SIGKILL границ нового
+  layout прошли, пять заданий восстановились, одно заблокировано до POST. См.
+  [cleanup and recovery evidence](ORDINARY_PUBLICATION_RECOVERY.md).
+- Осталось подтвердить более крупные торренты, длительную работу и recovery
+  после обрыва реального HTTP-запроса в новом layout.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

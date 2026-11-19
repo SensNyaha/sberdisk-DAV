@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-19 — real ordinary source cleanup and recovery
+
+- Six actual ordinary-layout owner SIGKILL cuts passed on the real provider
+  in 459.88s. Five jobs completed with original IDs and bytes, one blocked
+  before upload without replay. Both layouts passed kernel race tests and vet.
+- Exact approved mounted GC and permanent purge confirmed all four original
+  sources in 235.03s and returned 262144 bytes of quota. Original final IDs,
+  hashes and cold final-only RO reads passed for all three files. The four
+  completed GET-only recovery actions passed in 118.41s with identical
+  non-budget evidence and cumulative budget 4595323/20M/211.
+  [Evidence and scope](docs/ORDINARY_PUBLICATION_RECOVERY.md).
+
 ## 2026-11-19 — default ordinary torrent namespace publication
 
 - New CLI multi namespaces use namespace3/files, original torrent paths,
