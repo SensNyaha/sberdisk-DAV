@@ -307,3 +307,13 @@ CLI build passed before the verification retry was added.
 The caps are experimental admission policies. Provider capacity, 512 MiB,
 GiB and large multi-file cases need independent measurement. Interrupted
 large transfers and endurance also remain separate acceptance gates.
+
+## 512 MiB SDK streaming checkpoint
+
+The SDK loopback peer received one 536870912-byte multipart file with
+the exact Content-Length and SHA-256, after one create-only session.
+The source generator and the peer use bounded buffers. Both the existing
+256 MiB case and the 512 MiB case passed race in 6.857s, including 3.80s
+for the larger case. SDK vet passed. This checks the SDK stream against a
+local HTTP peer. The production CLI, stock kernel path and provider limits
+have their own acceptance gates for this tier.

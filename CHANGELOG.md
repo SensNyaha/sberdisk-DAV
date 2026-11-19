@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-19 — 512 MiB SDK stream over loopback
+
+- The SDK streamed exactly 536870912 bytes in one multipart request with
+  the correct Content-Length and SHA-256 after one create-only session.
+  The 256 MiB and 512 MiB loopback race cases and SDK vet passed.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#512-mib-sdk-streaming-checkpoint).
+
 ## 2026-11-19 — first-byte multipart response crash checkpoint
 
 - An independent test holds the final multipart response at its first byte

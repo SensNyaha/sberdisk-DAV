@@ -29,10 +29,19 @@ func TestSandboxLarge256MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("256 MiB local-only streaming acceptance")
 	}
-	const (
-		root       = "/_go_sberdisk_rwtest_streamlarge20261101"
-		size int64 = 256 << 20
-	)
+	testSandboxLargeStreamingUpload(t, 256<<20)
+}
+
+func TestSandboxLarge512MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("512 MiB local-only streaming acceptance")
+	}
+	testSandboxLargeStreamingUpload(t, 512<<20)
+}
+
+func testSandboxLargeStreamingUpload(t *testing.T, size int64) {
+	t.Helper()
+	const root = "/_go_sberdisk_rwtest_streamlarge20261101"
 	var completed atomic.Bool
 	var bodyLength atomic.Int64
 	var sessions atomic.Int64
@@ -56,7 +65,7 @@ func TestSandboxLarge256MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
 			if e := json.NewDecoder(r.Body).Decode(&req); e != nil || len(req.Files) != 1 ||
 				req.Files[0].Size != size || req.Files[0].AutoRename ||
 				req.Files[0].FilePath != root+"/large.bin" {
-				t.Error("invalid 256 MiB create-only upload session")
+				t.Error("invalid create-only upload session for streaming fixture")
 				w.WriteHeader(400)
 				return
 			}
