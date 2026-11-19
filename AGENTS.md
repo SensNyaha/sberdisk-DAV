@@ -30,6 +30,17 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Unverified ordinary final recovery settles residual pending3 only after
+  exact original receipt2/attempt/owner/ID/size/SHA and fresh full GET plus
+  close identity proof. Real v141 test reconstructed the pending marker from
+  the actual upload, SIGKILLed before Volume verification and passed read-only
+  restart in 130.72s. Same final and 16507 bytes, five sources, six receipts,
+  zero pending and no new uploads; ledger 131441/5M/29, used quota +36987.
+  Mount absent, helpers terminal, runtime exited/OOM=false/JWT discarded.
+  Original harness read failure preserved; both scopes consumed. Root and
+  rclone race/vet, focused kernel race44.375s and vet/build PASS. Exact SDK
+  unlink cut and unconfirmed outcomes remain open. See
+  docs/ORDINARY_PUBLICATION_RECOVERY.md.
 - Real ordinary early request SIGKILL in two independent v140 scopes. The
   session response cut passed in 124.20s. The multipart body cut passed in
   181.34s with source prefix32768/65573 and TCP ACK delta33215. Fresh

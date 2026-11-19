@@ -69,6 +69,10 @@ func (v *Volume) verifyFinal(ctx context.Context, rec FinalRecord) error {
 	if err != nil {
 		return fmt.Errorf("%w: final read unavailable: %w", ErrPending, err)
 	}
+	return verifyFinalStream(rec, reader)
+}
+
+func verifyFinalStream(rec FinalRecord, reader io.ReadCloser) error {
 	defer reader.Close()
 	h := sha256.New()
 	count, err := io.CopyBuffer(h, reader, make([]byte, 256<<10))
@@ -240,8 +244,9 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	return v.save(m)
 }
 
-// RecoverFinal ONLY independently reads the exact final object; it will not
-// retry a POST even if the remote object is missing.
+// RecoverFinal independently reads the exact final object and can settle a
+// confirmed ordinary upload's residual local journal marker. It never sends
+// a mutation request. The caller owns the namespace and its SDK journal.
 func (v *Volume) RecoverFinal(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -261,7 +266,26 @@ func (v *Volume) RecoverFinal(ctx context.Context) error {
 		return nil
 	}
 	intent := *v.m.Final
-	if err := v.verifyFinal(ctx, intent); err != nil {
+	if recovery, ok := v.finalStore.(publicationRecoveryStore); v.m.Version == 2 && ok {
+		r, settle, err := recovery.OpenPublishedRecovery(ctx, v.publication(intent))
+		if err != nil {
+			return fmt.Errorf("%w: final recovery read unavailable: %w", ErrPending, err)
+		}
+		if r == nil {
+			return ErrCorrupt
+		}
+		if err := verifyFinalStream(intent, r); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if settle != nil {
+			if err := settle(); err != nil {
+				return fmt.Errorf("%w: confirmed upload journal settlement: %w", ErrPending, err)
+			}
+		}
+	} else if err := v.verifyFinal(ctx, intent); err != nil {
 		return err
 	}
 	intent.Verified = true

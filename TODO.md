@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 ordinary confirmed-receipt checkpoint (2026-11-19). A fresh real
+SIGKILL run passed in 130.72s with the original receipt and reconstructed
+residual `pending3`. GET-only recovery completed the job, verified the same
+provider ID and 16507-byte final, cleared the marker and made zero new uploads.
+The unconfirmed provider outcome and exact pre-SDK applied-response cut
+remain open. Next P0 acceptance extends the large-file tier and tests resource
+limits under interrupted and sustained load. [Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#resume-when-the-owner-receipt-is-already-durable).
+
 Real ordinary session/mid-body checkpoint (2026-11-19). Both actual SIGKILL
 cuts retained source bytes and durable unresolved state with zero final
 replays. Exact session and partial-body transport evidence, full fresh
@@ -378,10 +386,10 @@ live-тесты разрешены в уникальных sandbox. Новое �
 
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
-| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | bounded automatic stock/final/GC/purge/cold13 | ordinary physical layout; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; crash/recovery; namespace guard; two-client progress with pending sealed fsync | wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | dynamic scoped GC/purge, rotation, kernel/SIGKILL | fresh1048559-byte actualCLI stock/17sources/final/GC/purge/quota/cold13 | broader multifile/size/fault/endurance; original failures retained | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Файлы существенно >100 МБ | P0 | TODO | bounded stream | >33 МиБ | staged live approval; caps | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | bounded 128 МиБ tier | 112 МиБ, stock/CLI/FUSE | большие tiers и interruption/endurance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | TODO | partial | bounded fixtures | scale/fairness/ENOSPC soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | TODO | partial | CLI + healthy FUSE | no explicit recovery yet | [детали](docs/TODO_RELEASE.md#p1-02) |

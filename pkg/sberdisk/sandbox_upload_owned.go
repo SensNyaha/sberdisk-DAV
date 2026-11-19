@@ -71,6 +71,10 @@ func (j *sandboxUploadJournal) recordOwnedUpload(full string, id, size int64) er
 }
 
 func (j *sandboxUploadJournal) readOwnedUpload(full string, id int64) (OwnedUploadInfo, error) {
+	return j.readOwnedUploadSync(full, id, false)
+}
+
+func (j *sandboxUploadJournal) readOwnedUploadSync(full string, id int64, durable bool) (OwnedUploadInfo, error) {
 	var out OwnedUploadInfo
 	if j == nil || id <= 0 {
 		return out, ErrWriteContractUnverified
@@ -83,7 +87,11 @@ func (j *sandboxUploadJournal) readOwnedUpload(full string, id int64) (OwnedUplo
 	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 2048 || runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0 {
 		return out, ErrSandboxUploadOutcomeUncertain
 	}
-	f, err := os.Open(file)
+	flags := os.O_RDONLY
+	if durable {
+		flags = os.O_RDWR
+	}
+	f, err := os.OpenFile(file, flags, 0)
 	if err != nil {
 		return out, err
 	}
@@ -101,7 +109,65 @@ func (j *sandboxUploadJournal) readOwnedUpload(full string, id int64) (OwnedUplo
 	if !errors.Is(d.Decode(&extra), io.EOF) {
 		return OwnedUploadInfo{}, ErrSandboxUploadOutcomeUncertain
 	}
+	if durable {
+		if err := f.Sync(); err != nil {
+			return OwnedUploadInfo{}, err
+		}
+	}
 	return out, nil
+}
+
+// PrepareConfirmedSandboxUploadRelease binds a residual pending3 marker to
+// the original durable owner receipt. The returned operation does local IO
+// only, and may be called only after fresh verification of this exact object
+// and its complete digest. The caller must hold exclusive namespace/journal
+// ownership and establish that the original upload process has terminated.
+// A missing pending marker returns nil; no receipt or ownership is created.
+func PrepareConfirmedSandboxUploadRelease(root, dir, full, owner string, id, size int64, sourceSHA string) (func() error, error) {
+	if err := validateSandboxRoot(root); err != nil {
+		return nil, err
+	}
+	if !validCloudPath(full, false) || !strings.HasPrefix(full, root+"/") || id <= 0 || size < 0 || !validPendingDigest(owner) || !validPendingDigest(sourceSHA) {
+		return nil, ErrWriteContractUnverified
+	}
+	j, err := openSandboxUploadJournal(root, dir)
+	if err != nil {
+		return nil, err
+	}
+	marker := j.marker(full)
+	st, err := os.Lstat(marker)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil || !st.Mode().IsRegular() || runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0 {
+		return nil, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
+	pending, err := j.info(full)
+	if err != nil || pending.Version != 3 || pending.OwnerSHA256 != owner || pending.ExpectedSize != size || pending.SourceSHA256 != sourceSHA {
+		return nil, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
+	receipt, err := j.readOwnedUpload(full, id)
+	if err != nil || receipt.Version != 2 || receipt.OwnerSHA256 != owner || receipt.FileBytes != size || receipt.SourceSHA256 != sourceSHA || !receipt.CreatedAt.Equal(pending.CreatedAt) || receipt.ConfirmedAt.Before(receipt.CreatedAt) {
+		return nil, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
+	return func() error {
+		current, err := os.Lstat(marker)
+		if err != nil || !os.SameFile(st, current) || st.Mode() != current.Mode() {
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+		}
+		now, err := j.info(full)
+		if err != nil || now != pending {
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+		}
+		durable, err := j.readOwnedUploadSync(full, id, true)
+		if err != nil || durable != receipt {
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+		}
+		if err := j.syncDirectory(); err != nil {
+			return err
+		}
+		return j.release(full)
+	}, nil
 }
 
 // ReadSandboxOwnedUpload performs local bounded receipt verification only.

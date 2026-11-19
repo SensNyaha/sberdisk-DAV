@@ -215,7 +215,10 @@ Transmission, затем отдельная совместимость qBittorre
   [multi parser](../pkg/chunkmerge/torrent_v1_multi.go),
   [tree IO](../integrations/chunkfuse/namespace_io.go).
 - Уже есть: clean-source preflight всего batch, ≤2 finalizers, общий RAM/GET
-  budget, durable final intent, read-only RecoverFinal, запрет повторного POST.
+  budget, durable final intent, GET-only RecoverFinal, запрет повторного POST.
+  Для непроверенного ordinary intent recovery снимает локальный `pending3`
+  после сверки полной SHA-256, ID, доступной ревизии и исходной квитанции
+  этой попытки. [Границы восстановления](ORDINARY_PUBLICATION_RECOVERY.md#resume-when-the-owner-receipt-is-already-durable).
   `IMPLEMENTED` — ручной путь; `OFFLINE_TESTED/LIVE_TESTED` —
   [v121](RW_V121_BATCH_PUBLICATION.md),
   [batch regression](../integrations/chunkfuse/finalize_batch_test.go).

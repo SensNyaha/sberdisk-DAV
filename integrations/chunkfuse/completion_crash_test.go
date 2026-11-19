@@ -82,6 +82,10 @@ func (cfg completionCrashConfig) validLiveScope() bool {
 		pattern = `^/_go_sberdisk_rwtest_v140ordinaryinterrupt_[a-f0-9]{16}$`
 		flag = "SBERDISK_LIVE_ORDINARY_COMPLETION_INTERRUPT"
 	}
+	if cfg.Ordinary && cfg.Stage == "settle" {
+		pattern = `^/_go_sberdisk_rwtest_v141confirmedmarker_[a-f0-9]{16}$`
+		flag = "SBERDISK_LIVE_ORDINARY_CONFIRMED_MARKER"
+	}
 	return os.Getenv(flag) == "1" && os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") == "1" && regexp.MustCompile(pattern).MatchString(cfg.Root)
 }
 
@@ -275,7 +279,7 @@ func (p *completionCrashProbe) PutPublishedOnce(ctx context.Context, pub chunkfs
 		if pub.Key != "files/"+p.cfg.file() || pub.SHA256 != p.cfg.SHA256 || !p.cfg.Ordinary {
 			return errors.New("unexpected crash publication route")
 		}
-		if p.mode == "crash" && p.cfg.Stage == "response" {
+		if p.mode == "crash" && (p.cfg.Stage == "response" || p.cfg.Stage == "settle") {
 			ctx = p.holdUploadVisibilityResponse(ctx, pub)
 		}
 		if p.mode == "crash" && earlyPublicationCut(p.cfg.Stage) {
@@ -288,7 +292,13 @@ func (p *completionCrashProbe) PutPublishedOnce(ctx context.Context, pub chunkfs
 		if err != nil {
 			return err
 		}
-		return completionCrashWrite(filepath.Join(p.cfg.Base, "publication-receipt.json"), identity)
+		if err := completionCrashWrite(filepath.Join(p.cfg.Base, "publication-receipt.json"), identity); err != nil {
+			return err
+		}
+		if p.mode == "crash" && p.cfg.Stage == "settle" {
+			return p.recreateConfirmedMarker()
+		}
+		return nil
 	})
 }
 
@@ -330,7 +340,7 @@ func (p *completionCrashProbe) putFinal(size int64, r io.Reader, upload func(io.
 		return errors.New("final source differs before crash")
 	}
 	p.storeReturned.Store(true)
-	if p.mode == "crash" && p.cfg.Stage == "receipt" {
+	if p.mode == "crash" && (p.cfg.Stage == "receipt" || p.cfg.Stage == "settle") {
 		return p.selfKill()
 	}
 	return nil
@@ -384,6 +394,16 @@ func (p *completionCrashProbe) OpenFinal(ctx context.Context, key string) (io.Re
 func (p *completionCrashProbe) OpenPublished(ctx context.Context, pub chunkfs.Publication) (io.ReadCloser, error) {
 	r, err := p.publicationStore().OpenPublished(ctx, pub)
 	return p.gateReadback(r, err)
+}
+
+func (p *completionCrashProbe) OpenPublishedRecovery(ctx context.Context, pub chunkfs.Publication) (io.ReadCloser, func() error, error) {
+	if s, ok := p.Store.(interface {
+		OpenPublishedRecovery(context.Context, chunkfs.Publication) (io.ReadCloser, func() error, error)
+	}); ok {
+		return s.OpenPublishedRecovery(ctx, pub)
+	}
+	r, err := p.OpenPublished(ctx, pub)
+	return r, nil, err
 }
 
 func (p *completionCrashProbe) ReadPublishedAt(ctx context.Context, pub chunkfs.Publication, b []byte, offset int64) (int, error) {
@@ -471,16 +491,20 @@ func TestCompletionCrashHelper(t *testing.T) {
 	go func() { defer close(done); q.run(ctx, n) }()
 	defer func() { cancel(); <-done }()
 	for {
-		j, err := q.readJob(cfg.InfoHash)
-		if err != nil {
-			t.Fatal("same job unavailable")
+		var j completionJob
+		if err := q.locked(ctx, func() error {
+			var readErr error
+			j, readErr = q.readJob(cfg.InfoHash)
+			return readErr
+		}); err != nil {
+			t.Fatal("same job unavailable", err)
 		}
 		if mode == "crash" && cfg.Stage == "complete" && j.State == "complete" {
 			if err = probe.selfKill(); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if mode == "crash" && (cfg.Stage == "response" || earlyPublicationCut(cfg.Stage)) && (j.State == "complete" || j.State == "blocked") {
+		if mode == "crash" && (cfg.Stage == "response" || cfg.Stage == "settle" || earlyPublicationCut(cfg.Stage)) && (j.State == "complete" || j.State == "blocked") {
 			t.Fatal("expected publication fault boundary was not reached")
 		}
 		if mode == "recover" && (j.State == "complete" || j.State == "blocked") {
@@ -593,8 +617,9 @@ func completionCrashMatrix(t *testing.T, live, ordinary bool) {
 func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string) {
 	responseCut := len(stages) == 1 && stages[0] == "response"
 	requestCut := len(stages) == 1 && earlyPublicationCut(stages[0])
+	settlementCut := len(stages) == 1 && stages[0] == "settle"
 	template := completionCrashConfig{Version: 1, Root: "/_go_sberdisk_rwtest_v96mockonly", Live: live, Ordinary: ordinary}
-	if responseCut || requestCut {
+	if responseCut || requestCut || settlementCut {
 		template.Stage = stages[0]
 	}
 	for _, bin := range []string{"fusermount3", "mountpoint"} {
@@ -623,6 +648,9 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		}
 		if requestCut {
 			base = "/data/ordinary-completion-interruption"
+		}
+		if settlementCut {
+			base = "/data/ordinary-confirmed-marker"
 		}
 		if !template.validLiveScope() {
 			t.Fatal("fresh disposable root and live write approval required")
@@ -885,7 +913,7 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		}
 		var b completionCrashBoundary
 		pendingCount := 0
-		if stage == "response" || earlyPublicationCut(stage) {
+		if stage == "response" || stage == "settle" || earlyPublicationCut(stage) {
 			pendingCount = 1
 		}
 		if completionRead(filepath.Join(cfg.Base, "crash-boundary.json"), &b) != nil || b.Stage != stage || b.PID != cmd.Process.Pid || b.SDKPending != pendingCount || !b.CleanSource {
@@ -894,7 +922,7 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		expectSeal := stage != "pending"
 		expectIntent := stage != "pending" && stage != "sealed"
 		expectVerified := stage == "verified" || stage == "complete"
-		expectReturned := stage == "receipt" || stage == "verified" || stage == "complete"
+		expectReturned := stage == "receipt" || stage == "settle" || stage == "verified" || stage == "complete"
 		calls := int32(0)
 		if expectIntent {
 			calls = 1
@@ -973,6 +1001,12 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 				}
 			}
 		}
+		if stage == "settle" {
+			pending, err := sdk.ListSandboxPendingUploads(root, filepath.Join(cfg.Base, "journal"))
+			if err != nil || len(pending) != 0 || result.State != "complete" || result.NewFinalCalls != 0 || !result.IndependentFinal {
+				t.Fatal("recovery did not settle only the confirmed marker", err)
+			}
+		}
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
 			t.Fatal("fresh helper mount not removed")
 		}
@@ -984,6 +1018,14 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 		after = quota()
 	}
 	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
+	if settlementCut {
+		result := map[string]any{"stage": "settle", "actual_sigkill": true, "reconstructed_confirmed_marker": true, "real_kernel_fuse": true, "ordinary_namespace": true, "pending_marker_settled": true, "new_final_calls": 0, "reserved_payload_bytes": totalReserved, "quota_before": before, "quota_after": after, "memory_peak_bytes": strings.TrimSpace(string(peak))}
+		if err = completionCrashWrite(filepath.Join(base, "result.json"), result); err != nil {
+			t.Fatal(err)
+		}
+		t.Log("COMPLETION_CONFIRMED_MARKER_SETTLED_GET_ONLY_PASS")
+		return
+	}
 	if requestCut {
 		result := map[string]any{"stage": stages[0], "actual_sigkill": true, "real_kernel_fuse": true, "ordinary_namespace": true, "pending_marker_preserved": true, "remote_directory_empty_after_restart": true, "new_final_calls": 0, "reserved_payload_bytes": totalReserved, "quota_before": before, "quota_after": after, "memory_peak_bytes": strings.TrimSpace(string(peak))}
 		if err = completionCrashWrite(filepath.Join(base, "result.json"), result); err != nil {

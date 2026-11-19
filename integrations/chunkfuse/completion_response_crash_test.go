@@ -43,6 +43,17 @@ func TestOrdinaryCompletionAppliedResponseSIGKILLReal(t *testing.T) {
 	completionCrashStagesRun(t, true, true, []string{"response"})
 }
 
+func TestOrdinaryCompletionConfirmedMarkerRecoveryKernel(t *testing.T) {
+	completionCrashStagesRun(t, false, true, []string{"settle"})
+}
+
+func TestOrdinaryCompletionConfirmedMarkerRecoveryReal(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_ORDINARY_CONFIRMED_MARKER") != "1" {
+		t.Skip("explicit fresh ordinary confirmed marker recovery opt-in")
+	}
+	completionCrashStagesRun(t, true, true, []string{"settle"})
+}
+
 // Installed only on the single test final upload's context. Let the SDK
 // receive the multipart response and parse its success receipt. Hold the
 // response to its first visibility GET, before it can persist ownership.
@@ -77,11 +88,27 @@ func (p *completionCrashProbe) holdUploadVisibilityResponse(ctx context.Context,
 				return
 			}
 			marker := heldPublicationResponse{Boundary: b, Pending: pending[0]}
-			if completionCrashWrite(filepath.Join(p.cfg.Base, "response-held.json"), marker) == nil {
+			if completionCrashWrite(filepath.Join(p.cfg.Base, "response-held.json"), marker) == nil && p.cfg.Stage == "response" {
 				<-ctx.Done()
 			}
 		},
 	})
+}
+
+// Recreate the exact crash image from the original marker captured while it
+// was still live. The SDK must complete normally and persist its actual
+// receipt first. SIGKILL follows the reconstruction, not the SDK's unlink.
+func (p *completionCrashProbe) recreateConfirmedMarker() error {
+	var captured heldPublicationResponse
+	if err := completionRead(filepath.Join(p.cfg.Base, "response-held.json"), &captured); err != nil {
+		return err
+	}
+	journal := filepath.Join(p.cfg.Base, "journal")
+	pending, err := sdk.ListSandboxPendingUploads(p.cfg.Root, journal)
+	if err != nil || len(pending) != 0 || !validGCSHA(captured.Pending.PathDigest) || captured.Pending.SourceSHA256 != p.cfg.SHA256 {
+		return errors.New("expected original confirmed upload before reconstructing marker")
+	}
+	return completionCrashWrite(filepath.Join(journal, captured.Pending.PathDigest+".pending"), captured.Pending)
 }
 
 func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCrashConfig, cmd *exec.Cmd, wait <-chan error, client *sdk.Client) (heldPublicationResponse, error) {

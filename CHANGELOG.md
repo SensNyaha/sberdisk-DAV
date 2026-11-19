@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-19 — resume ordinary publication with a confirmed journal receipt
+
+- GET-only recovery clears the local residual pending marker when the exact
+  original receipt, attempt, provider ID, full SHA-256 and post-read identity
+  agree. The real SIGKILL test with a reconstructed journal image passed in
+  130.72s. The original final and source reads passed after restart, with zero
+  new uploads. Root and rclone race and vet passed. The focused kernel crash
+  suite passed in 44.375s. [Evidence and limits](docs/ORDINARY_PUBLICATION_RECOVERY.md#resume-when-the-owner-receipt-is-already-durable).
+
 ## 2026-11-19 — real early upload interruptions
 
 - Actual SIGKILL at session response and mid-multipart passed in two fresh

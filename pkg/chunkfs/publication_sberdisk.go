@@ -145,6 +145,23 @@ func (s *SberDiskAdapter) OpenPublished(ctx context.Context, p Publication) (io.
 	return s.openPublishedEntry(ctx, p, entry, 0)
 }
 
+func (s *SberDiskAdapter) OpenPublishedRecovery(ctx context.Context, p Publication) (io.ReadCloser, func() error, error) {
+	entry, err := s.publishedObject(ctx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	full, owner, err := s.publicationTarget(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	settle, err := sdk.PrepareConfirmedSandboxUploadRelease(s.sandbox, s.publicationJournal, full, owner, entry.ID, p.Size, p.SHA256)
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := s.openPublishedEntry(ctx, p, entry, 0)
+	return r, settle, err
+}
+
 type publishedReadCloser struct {
 	io.ReadCloser
 	once   sync.Once

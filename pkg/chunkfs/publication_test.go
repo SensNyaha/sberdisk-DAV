@@ -148,6 +148,58 @@ func TestPublicationRecoveryRequiresOriginalReceiptNoReplay(t *testing.T) {
 	}
 }
 
+type settlementAuditReader struct {
+	io.Reader
+	closeErr error
+}
+
+func (r settlementAuditReader) Close() error { return r.closeErr }
+
+type settlementAuditStore struct {
+	*publicationLostResponse
+	data     []byte
+	closeErr error
+	settled  bool
+}
+
+func (s *settlementAuditStore) OpenPublishedRecovery(context.Context, Publication) (io.ReadCloser, func() error, error) {
+	return settlementAuditReader{bytes.NewReader(s.data), s.closeErr}, func() error { s.settled = true; return nil }, nil
+}
+
+func TestPublicationSettlementRequiresFullDigestAndCloseProof(t *testing.T) {
+	for _, failure := range []string{"wrong-content", "changed-at-close"} {
+		t.Run(failure, func(t *testing.T) {
+			ctx := context.Background()
+			v, cloud, data, dir := finalFixture(t)
+			v.Close()
+			store := &settlementAuditStore{publicationLostResponse: &publicationLostResponse{OfflineStore: cloud}, data: bytes.Clone(data)}
+			if failure == "wrong-content" {
+				store.data[0] ^= 1
+			} else {
+				store.closeErr = ErrCorrupt
+			}
+			v, err := Open(Options{Dir: dir, Store: store, BlockBytes: 4096, MaxStageBytes: 4096})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer v.Close()
+			const key = "files/recovery-check.bin"
+			if err := v.BindPublication(ctx, key); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Finalize(ctx, key, int64(len(data)), digest(data)); !errors.Is(err, ErrPending) {
+				t.Fatal("test requires unresolved final intent", err)
+			}
+			if err := v.RecoverFinal(ctx); !errors.Is(err, ErrCorrupt) || store.settled || store.puts != 1 {
+				t.Fatal("failed cloud proof advanced the publication", err)
+			}
+			if final, ok := v.FinalState(); !ok || final.Verified {
+				t.Fatal("failed recovery changed the final intent")
+			}
+		})
+	}
+}
+
 func TestPublicationManifestAndLegacyContracts(t *testing.T) {
 	ctx := context.Background()
 	v, store, data, dir := finalFixture(t)

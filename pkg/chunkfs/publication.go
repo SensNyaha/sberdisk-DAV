@@ -62,6 +62,12 @@ type PublicationStore interface {
 	ReadPublishedAt(context.Context, Publication, []byte, int64) (int, error)
 }
 
+// publicationRecoveryStore can settle an original confirmed upload's local
+// journal after the caller verifies the exact stream and checks Close.
+type publicationRecoveryStore interface {
+	OpenPublishedRecovery(context.Context, Publication) (io.ReadCloser, func() error, error)
+}
+
 // BindPublication irreversibly binds a clean Volume before its first final
 // intent. Namespace callers must first attest the original path/seal and the
 // entire list of routes. This method alone does not grant namespace authority.

@@ -137,6 +137,64 @@ These two scopes retain their original chunks and unresolved intents. They
 establish safe blocking and readable sources for the tested boundaries.
 Automatic recovery of an unresolved server-side operation remains open.
 
+## Resume when the owner receipt is already durable
+
+For an unverified ordinary final intent, `RecoverFinal` now retires a
+residual SDK pending3 marker if its owner, path, size, full source SHA and
+original attempt time match the existing receipt for the exact provider ID.
+The recovery stream must match the trusted size and SHA, and its close must
+recheck the provider ID and available revision. The settlement operation
+checks the original marker inode and both records again, syncs the original
+receipt, and removes only that local marker. The namespace must exclusively
+own the SDK journal and the original writer must have terminated.
+
+No additional full read is needed to settle the marker. Existing network
+and cumulative payload accounting wrap the recovery stream. The original
+receipt survives and the completion worker records the verified final and
+job normally. A crash after marker removal can still recover from that
+receipt using the existing independent GET. A missing receipt, a different
+owner, changed marker, wrong digest or failed identity check leaves the
+original evidence protected. This path neither creates new receipts nor
+replays a potentially executed mutation.
+
+The fixture uses a real normal upload to produce the confirmed owner receipt.
+It captures the original pending metadata while the SDK is checking
+visibility, then reconstructs that marker after the upload returns and
+before Volume verification. An actual SIGKILL follows reconstruction. The
+fresh nil-writer helper exercises the production restart path against this
+exact journal image. The fixture does not interrupt the SDK unlink syscall.
+
+The fresh real-provider run passed in 130.72s with verified TLS. After
+SIGKILL the nil-writer owner reopened the same namespace and completed the
+job. Independent GET matched the original provider identity and all 16507
+bytes. The fresh FUSE mount read the original data and rejected writes with
+EROFS. The journal retained six original owner receipts with zero pending
+markers. Recovery issued zero upload calls. The five source blocks and the
+final were retained. The cumulative ledger reserved 131441 of 5000000 bytes
+across 29 attempts. Used quota increased by 36987 bytes, matching those six
+objects. Both helpers were terminal, the mount was absent, and the runtime
+exited with OOM=false and the temporary credential discarded. Peak memory
+was 29089792 bytes.
+
+The first real run failed in the test while it read the job without the
+queue lock. Its retained state already showed a completed job, a verified
+final and zero pending markers. The test now reads under the queue lock and
+reports the underlying error. That first scope remains recorded as a failed
+run and was left intact. The passing run used a separate scope and ledger.
+
+`go test -race -count=1 ./...` and `go vet ./...` passed in the root and
+rclone modules. In chunkfuse, `go test -race -count=1` passed the legacy and
+ordinary kernel crash matrices, the interrupted request and applied response
+cases, and the confirmed-marker case in 44.375s. Focused ordinary SDK volume
+and stock kernel regressions passed in 33.038s. Chunkfuse vet and the live
+test build passed. The live case is `TestOrdinaryCompletionConfirmedMarkerRecoveryReal`.
+
+Settlement applies to unverified ordinary final intents with both original
+records. Unresolved provider operations and the earlier pre-SDK applied
+response cut remain separate acceptance cases.
+
+## Exact ordinary source cleanup
+
 For source cleanup the user authorized only the four source IDs already
 observed in the ordinary stock scope. The runtime verifies the approved
 review hash, every original state/queue/SDK evidence hash and both original

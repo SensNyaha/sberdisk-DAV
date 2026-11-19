@@ -268,7 +268,8 @@ func (j *sandboxUploadJournal) setSourceChecksum(full, digest string) error {
 
 // A marker is removed ONLY on confirmed success or before the first
 // potentially mutating session POST. Even HTTP 409 after session POST
-// is ambiguous. Never automatically clear it during reconciliation.
+// is ambiguous. An unresolved request must keep its marker. Recovery of a
+// confirmed owner receipt uses PrepareConfirmedSandboxUploadRelease first.
 func (j *sandboxUploadJournal) release(full string) error {
 	if err := os.Remove(j.marker(full)); err != nil {
 		return fmt.Errorf("sandbox upload journal release failed: %w", err)

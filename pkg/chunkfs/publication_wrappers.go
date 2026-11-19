@@ -16,6 +16,14 @@ func publicationStore(store any, key string) (PublicationStore, error) {
 	return s, nil
 }
 
+func openPublishedRecovery(ctx context.Context, store PublicationStore, p Publication) (io.ReadCloser, func() error, error) {
+	if recovery, ok := store.(publicationRecoveryStore); ok {
+		return recovery.OpenPublishedRecovery(ctx, p)
+	}
+	r, err := store.OpenPublished(ctx, p)
+	return r, nil, err
+}
+
 func (c *ReadCache) CheckPublicationRoute(key string) error {
 	_, err := publicationStore(c.underlying, key)
 	return err
@@ -40,6 +48,13 @@ func (c *ReadCache) OpenPublished(ctx context.Context, p Publication) (io.ReadCl
 		return nil, err
 	}
 	return s.OpenPublished(ctx, p)
+}
+func (c *ReadCache) OpenPublishedRecovery(ctx context.Context, p Publication) (io.ReadCloser, func() error, error) {
+	s, err := publicationStore(c.underlying, p.Key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return openPublishedRecovery(ctx, s, p)
 }
 func (c *ReadCache) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
 	s, err := publicationStore(c.underlying, p.Key)
@@ -80,18 +95,29 @@ func (b *TransferBudget) PutPublishedOnce(ctx context.Context, p Publication, r 
 	return s.PutPublishedOnce(ctx, p, r)
 }
 func (b *TransferBudget) OpenPublished(ctx context.Context, p Publication) (io.ReadCloser, error) {
+	r, _, err := b.openPublished(ctx, p, false)
+	return r, err
+}
+func (b *TransferBudget) OpenPublishedRecovery(ctx context.Context, p Publication) (io.ReadCloser, func() error, error) {
+	return b.openPublished(ctx, p, true)
+}
+func (b *TransferBudget) openPublished(ctx context.Context, p Publication, recovery bool) (io.ReadCloser, func() error, error) {
 	s, err := publicationStore(b.underlying, p.Key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !p.valid() || p.Size > b.maxFinal {
-		return nil, ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	// The trusted manifest size bounds this whole read before metadata/GET.
 	if err = b.reserve(ctx, p.Size); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.OpenPublished(ctx, p)
+	if recovery {
+		return openPublishedRecovery(ctx, s, p)
+	}
+	r, err := s.OpenPublished(ctx, p)
+	return r, nil, err
 }
 func (b *TransferBudget) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
 	s, err := publicationStore(b.underlying, p.Key)
@@ -142,27 +168,40 @@ func (s *NetworkStore) PutPublishedOnce(ctx context.Context, p Publication, r io
 	return f.PutPublishedOnce(ctx, p, &networkUploadReader{source: r, budget: s.budget, ctx: ctx})
 }
 func (s *NetworkStore) OpenPublished(ctx context.Context, p Publication) (io.ReadCloser, error) {
+	r, _, err := s.openPublished(ctx, p, false)
+	return r, err
+}
+func (s *NetworkStore) OpenPublishedRecovery(ctx context.Context, p Publication) (io.ReadCloser, func() error, error) {
+	return s.openPublished(ctx, p, true)
+}
+func (s *NetworkStore) openPublished(ctx context.Context, p Publication, recovery bool) (io.ReadCloser, func() error, error) {
 	f, err := publicationStore(s.underlying, p.Key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !p.valid() {
-		return nil, ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	release, err := s.budget.acquire(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	r, err := f.OpenPublished(ctx, p)
+	var r io.ReadCloser
+	var settle func() error
+	if recovery {
+		r, settle, err = openPublishedRecovery(ctx, f, p)
+	} else {
+		r, err = f.OpenPublished(ctx, p)
+	}
 	if err != nil {
 		release()
-		return nil, err
+		return nil, nil, err
 	}
 	if r == nil {
 		release()
-		return nil, ErrCorrupt
+		return nil, nil, ErrCorrupt
 	}
-	return &networkReadCloser{reader: r, budget: s.budget, ctx: ctx, release: release}, nil
+	return &networkReadCloser{reader: r, budget: s.budget, ctx: ctx, release: release}, settle, nil
 }
 func (s *NetworkStore) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
 	f, err := publicationStore(s.underlying, p.Key)
