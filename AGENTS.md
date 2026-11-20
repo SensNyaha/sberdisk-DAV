@@ -30,6 +30,14 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Retained256MiB resumed with64MiB stage to100% and normal callback, seed
+  21757915/73662427 bytes. Old worker hit combined pass deadline in1839.33s,
+  job pending/attempts2/no final, 268 exact receipts/Volume+SDKpending0,
+  403 staged records/41664475 bytes/45 blocks, ledger1780482048/6GB/849.
+  Same helpers exit0, mount absent/OOMfalse/JWT discarded. The split-pass
+  build recovered a paced deadline offline, focused race48.666s, stock256
+  fullSHA/254 sources/cold/EROFS PASS520.90s, full race373/69 gated skips
+  PASS923.811s/vet/build. See docs/ORDINARY_LARGE_FILE_TIER.md.
 - Retained 256MiB stock with32MiB stage reached92.0%. Close drained beyond
   the controller deadline, engine exited/OOMfalse, pre-exit unmount unproven.
   Ledger1648361472/6GB/786, 248 exact receipts/SDKpending0, Volume pending1,

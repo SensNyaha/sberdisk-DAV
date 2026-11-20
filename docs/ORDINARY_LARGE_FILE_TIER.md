@@ -373,6 +373,25 @@ the mount was absent, and the temporary credential was discarded.
 The full default ChunkFUSE race suite on `7aab420` passed in 919.343s with
 372 named passes and 69 gated skips. Vet and the CLI build passed.
 
+### 64 MiB retained stock resume and completion deadline
+
+The next stock resume used the recovered block and a 64 MiB staging
+allowance. Transmission reached 100% and invoked its normal completion
+callback. The loopback seed sent 21757915 bytes against its 73662427-byte
+ceiling. The old completion worker hit its combined staging and verification
+deadline before publishing a final. The run ended in 1839.33s with the
+registered torrent's job in `pending`, two attempts, and no sealed entries.
+
+The final snapshot held 109 current and 159 retired refs with 268 matching
+SDK receipts and 403 staged records covering 41664475 bytes in 45 blocks.
+The Volume and SDK had no pending uploads. The original SDK receipts and
+client evidence were preserved. The same client, seed and owner exited
+with code zero, the mount was absent, OOM was false, and the temporary
+credential was discarded. Peak memory was 135733248 bytes. The 6 GB ledger
+reached 1780482048 bytes and 849 operations. The stock run retains its
+failed publication result. The remaining job can advance on the split-pass
+worker after exact state review.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline
@@ -395,6 +414,9 @@ passed under race in 520.90s. The independent review verified all
 268435419 final bytes, 254 source objects, cold ranges and EROFS. The owner
 admitted 2701197276 application bytes. Peak sampled namespace allocation
 was 67952640 bytes. This run used the loopback provider.
+
+The full default ChunkFUSE suite on `e9bd3e8` passed under race in 923.811s
+with 373 named passes and 69 gated skips. Vet and the CLI build passed.
 
 After flushing staging, completion can use the existing ordered read-ahead
 for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies
