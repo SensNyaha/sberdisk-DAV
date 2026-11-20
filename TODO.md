@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 checkpoint (2026-11-20). Two unresolved immutable generations can
+be retained while the next key is planned from acknowledged staging. A
+real-scope copy passed the local CLI rotation with a size-bound SDK marker
+from before the body hash. The earlier provider proof stopped at the test
+guard before its session POST. Its state and charged reservation are retained.
+[Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
+
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an
 explicit 256 MiB file cap and a 6 GB cumulative ledger. Stock Transmission,
 production CLI and kernel FUSE verified a 268435419-byte file offline with

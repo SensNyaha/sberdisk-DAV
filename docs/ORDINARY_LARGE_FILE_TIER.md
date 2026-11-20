@@ -795,11 +795,14 @@ file supplied as `-pending-block-plan` receives the plan. Apply requires
 that same file and its exact `-pending-block-plan-sha256`.
 
 Planning checks the namespace, queue, cumulative ledger, manifest and
-SDK marker under the original owner locks. The SDK must hold a complete
-source digest and the acknowledged local records must reconstruct the
-pending block. The local action requires a block without a committed
-predecessor. Apply atomically records the old unresolved intent and
-marker fingerprint in manifest version 3, then advances the sequence.
+SDK marker under the original owner locks. The acknowledged local records
+must reconstruct the pending block and match the Volume intent SHA-256.
+The scoped version-2 SDK marker must agree on size and any recorded source
+hash. The SDK can leave this hash empty when a session or partial body
+fails before it has consumed the full source. The local action requires a
+block without a committed predecessor. Apply atomically records the old
+unresolved intent and marker fingerprint in manifest version 3, then
+advances the sequence.
 The SDK marker remains in place. A separate flush can use a different
 immutable key. Version-3 manifests fence old readers and keep cleanup
 blocked while they hold an unresolved old generation.
@@ -819,6 +822,24 @@ in 12.86s. The 1304 staging records, old marker and receipts, queue and
 ledger at 29360128/6 GB in 14 operations were byte-identical. The source
 volume was mounted read-only and retained. The local action did not
 publish the file.
+
+The first provider proof stopped in 60.83s on a test HTTP guard that
+required the SDK source SHA-256 before the session POST. The SDK only
+writes that checksum while streaming the multipart body. The guard rejected
+the request before delegating the session POST. The actor retained its
+second pending intent and an exact size-bound SDK marker with an empty
+source hash. It added one 2097152-byte reservation to the existing ledger
+for a total of 31457280/6 GB in 15 operations. The runtime exited without
+OOM and discarded its temporary JWT. This actor and its key stay retained.
+
+A separate no-network copy exercised the early-marker path in 27.00s.
+The previous CLI refused it. The new CLI also refused the wrong plan hash,
+then applied the exact plan and changed only the manifest. It preserved
+both marker files and all six receipts, acknowledged staging, queue records
+and ledger byte-for-byte. The planned third immutable key differs from both
+archived keys. The local step issued zero cloud requests. FUSE race checks
+for the read-only mount, local lifecycle rotation and cleanup CLI guards
+passed in 6.789s. FUSE vet and the updated CLI build passed.
 
 ## 512 MiB SDK streaming checkpoint
 
