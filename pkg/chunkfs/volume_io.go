@@ -101,26 +101,21 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 // blockBytes overlays all dirty acknowledged writes on the last verified
 // immutable remote block, in journal sequence order. Unwritten holes are 0.
 func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
-	buf := make([]byte, int(v.m.BlockBytes))
-	if ref, ok := v.m.Blocks[strconv.FormatInt(index, 10)]; ok {
-		data, err := readImmutableBlock(ctx, v.store, ref.Key)
-		if err != nil {
-			return nil, err
-		}
-		if int64(len(data)) != v.m.BlockBytes || digest(data) != ref.SHA256 {
-			return nil, ErrCorrupt
-		}
-		copy(buf, data)
+	ref := v.m.Blocks[strconv.FormatInt(index, 10)]
+	buf, err := readBlockRef(ctx, v.store, ref, v.m.BlockBytes)
+	if err != nil {
+		return nil, err
+	}
+	if ref.Key != "" {
+		buf = append([]byte(nil), buf...)
 	}
 	for _, rec := range v.m.Records {
 		if rec.Block != index {
 			continue
 		}
-		p, err := os.ReadFile(v.recPath(rec.Seq))
-		if err != nil || int64(len(p)) != rec.Length || digest(p) != rec.SHA256 {
-			return nil, ErrCorrupt
+		if err := overlayRecord(v.stage, buf, rec); err != nil {
+			return nil, err
 		}
-		copy(buf[rec.Offset:rec.Offset+rec.Length], p)
 	}
 	return buf, nil
 }

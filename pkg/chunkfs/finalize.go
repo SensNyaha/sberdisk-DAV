@@ -111,7 +111,7 @@ func (v *Volume) finalSourceLocked(ctx context.Context, store Store, parallel bo
 	if parallel {
 		return newParallelFinalSource(ctx, store, v.m.Blocks, v.m.Size, v.m.BlockBytes)
 	}
-	source := v.snapshotStreamLocked(ctx)
+	source := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
 	source.store = store
 	return source, nil
 }
@@ -186,7 +186,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 			return e
 		}
 		defer release()
-		spoolSource := v.snapshotStreamLocked(ctx)
+		spoolSource := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
 		spoolSource.store = limitedStore
 		spool, cleanup, e := SpoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA)
 		if e != nil {

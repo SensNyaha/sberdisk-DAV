@@ -3,7 +3,6 @@ package chunkfs
 import (
 	"context"
 	"io"
-	"strconv"
 	"sync"
 )
 
@@ -31,7 +30,7 @@ type parallelFinalSource struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	store      Store
-	refs       map[string]BlockRef
+	snapshot   blockSnapshot
 	size       int64
 	blockBytes int64
 	jobs       chan int64
@@ -49,6 +48,10 @@ type parallelFinalSource struct {
 }
 
 func newParallelFinalSource(ctx context.Context, store Store, refs map[string]BlockRef, size, blockBytes int64) (*parallelFinalSource, error) {
+	return newParallelBlockStream(ctx, store, snapshotBlocks(refs, nil, ""), size, blockBytes)
+}
+
+func newParallelBlockStream(ctx context.Context, store Store, snapshot blockSnapshot, size, blockBytes int64) (*parallelFinalSource, error) {
 	if ctx == nil || store == nil || size < 0 || blockBytes < 4096 || blockBytes > parallelFinalMaxBlockBytes ||
 		blockBytes&(blockBytes-1) != 0 {
 		return nil, ErrInvalid
@@ -62,12 +65,8 @@ func newParallelFinalSource(ctx context.Context, store Store, refs map[string]Bl
 		cancel()
 		return nil, ErrInvalid
 	}
-	copyRefs := make(map[string]BlockRef, len(refs))
-	for key, ref := range refs {
-		copyRefs[key] = ref
-	}
 	p := &parallelFinalSource{
-		ctx: cctx, cancel: cancel, store: store, refs: copyRefs,
+		ctx: cctx, cancel: cancel, store: store, snapshot: snapshot,
 		size: size, blockBytes: blockBytes,
 		jobs:    make(chan int64),
 		results: make(chan parallelBlockResult, slots),
@@ -126,24 +125,8 @@ func newParallelFinalSource(ctx context.Context, store Store, refs map[string]Bl
 	return p, nil
 }
 func (p *parallelFinalSource) fetch(index int64) parallelBlockResult {
-	result := parallelBlockResult{index: index}
-	ref, ok := p.refs[strconv.FormatInt(index, 10)]
-	if !ok {
-		// Sparse file holes retain exactly the POSIX zero-fill semantics.
-		result.data = make([]byte, int(p.blockBytes))
-		return result
-	}
-	raw, err := readImmutableBlock(p.ctx, p.store, ref.Key)
-	if err != nil {
-		result.err = err
-		return result
-	}
-	if int64(len(raw)) != p.blockBytes || digest(raw) != ref.SHA256 {
-		result.err = ErrCorrupt
-		return result
-	}
-	result.data = raw
-	return result
+	data, err := p.snapshot.read(p.ctx, p.store, index, p.blockBytes)
+	return parallelBlockResult{index: index, data: data, err: err}
 }
 func (p *parallelFinalSource) nextBlock() (parallelBlockResult, error) {
 	if found, ok := p.waiting[p.next]; ok {

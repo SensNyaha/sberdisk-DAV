@@ -1,0 +1,115 @@
+package chunkfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestStagedVerificationStreamRealDiskOverlayAndRevision(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(root, "cloud")}
+	dir := filepath.Join(root, "volume")
+	v := createVolume(t, dir, store, 4096, 8192)
+	defer v.Close()
+	base := bytes.Repeat([]byte{0x21}, 4096)
+	if _, err := v.WriteAt(ctx, base, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := []byte("first-stage")
+	second := []byte("replacement")
+	if _, err := v.WriteAt(ctx, first, 15); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.WriteAt(ctx, second, 17); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.WriteAt(ctx, []byte("tail"), 2*4096+3); err != nil {
+		t.Fatal(err)
+	}
+	before, err := v.StagedVerificationRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.VerificationRevision(); !errors.Is(err, ErrPending) {
+		t.Fatalf("clean verification accepted dirty journal: %v", err)
+	}
+	if s, err := v.OpenVerificationStream(ctx); err == nil {
+		s.Close()
+		t.Fatal("clean verification accepted dirty journal")
+	}
+	s, err := v.OpenStagedVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]byte, 2*4096+7)
+	copy(want, base)
+	copy(want[15:], first)
+	copy(want[17:], second)
+	copy(want[2*4096+3:], "tail")
+	got, readErr := io.ReadAll(s)
+	closeErr := s.Close()
+	if readErr != nil || closeErr != nil || !bytes.Equal(got, want) {
+		t.Fatalf("staged stream mismatch: read=%v close=%v", readErr, closeErr)
+	}
+	after, err := v.StagedVerificationRevision()
+	if err != nil || after != before {
+		t.Fatalf("unchanged revision: %d %d %v", before, after, err)
+	}
+	if _, err := v.WriteAt(ctx, []byte("new"), 50); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := v.StagedVerificationRevision()
+	if err != nil || changed == before {
+		t.Fatalf("write must invalidate verification: %d %d %v", before, changed, err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = createVolume(t, dir, store, 4096, 8192)
+	reopened, err := v.OpenStagedVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, readErr = io.ReadAll(reopened)
+	closeErr = reopened.Close()
+	copy(want[50:], "new")
+	if readErr != nil || closeErr != nil || !bytes.Equal(got, want) {
+		t.Fatalf("reopened staged stream mismatch: %v %v", readErr, closeErr)
+	}
+}
+
+func TestStagedVerificationStreamDetectsCorruptRecord(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	v := createVolume(t, filepath.Join(root, "volume"), OfflineStore{Root: filepath.Join(root, "cloud")}, 4096, 4096)
+	defer v.Close()
+	if _, err := v.WriteAt(ctx, []byte("durable"), 4); err != nil {
+		t.Fatal(err)
+	}
+	s, err := v.OpenStagedVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(v.recPath(v.m.Records[0].Seq), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.ReadAll(s)
+	if !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("corrupt staged record was exposed: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if used, _, _, _ := v.finalRAMBudget.Stats(); used != 0 {
+		t.Fatalf("reservation leaked: %d", used)
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"strconv"
 	"sync"
 )
 
@@ -19,7 +18,7 @@ type Stream struct {
 	blockSize  int64
 	size       int64
 	pos        int64
-	refs       map[string]BlockRef
+	snapshot   blockSnapshot
 	blockIndex int64
 	data       []byte
 	closed     bool
@@ -33,31 +32,47 @@ type Stream struct {
 // The caller must Close the stream, including after EOF/cancellation: its
 // source-generation pin blocks GC and retains a closed Volume's owner lock.
 func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
-	return v.openStream(ctx, false)
+	return v.openStream(ctx, false, false)
 }
 
 // OpenVerificationStream uses bounded, ordered read-ahead for large clean
 // files while retaining the same snapshot checks and source-generation pin.
 // The caller must Close even after EOF or cancellation.
 func (v *Volume) OpenVerificationStream(ctx context.Context) (*Stream, error) {
-	return v.openStream(ctx, true)
+	return v.openStream(ctx, true, false)
+}
+
+// OpenStagedVerificationStream includes acknowledged staging in a completion
+// read. Compare StagedVerificationRevision before the read and after Close
+// under the caller's write admission. Concurrent staging changes can make
+// the read fail and must invalidate an otherwise successful verification.
+func (v *Volume) OpenStagedVerificationStream(ctx context.Context) (*Stream, error) {
+	return v.openStream(ctx, true, true)
 }
 
 // VerificationRevision identifies the current clean source state of this open
 // Volume. Compare revisions only on the same Volume after excluding writers.
 func (v *Volume) VerificationRevision() (uint64, error) {
+	return v.verificationRevision(false)
+}
+
+func (v *Volume) StagedVerificationRevision() (uint64, error) {
+	return v.verificationRevision(true)
+}
+
+func (v *Volume) verificationRevision(includeStaging bool) (uint64, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.closed {
 		return 0, io.ErrClosedPipe
 	}
-	if v.poisoned || v.m.Pending != nil || len(v.m.Records) != 0 || v.m.Final != nil {
+	if v.poisoned || v.m.Pending != nil || !includeStaging && len(v.m.Records) != 0 || v.m.Final != nil {
 		return 0, ErrPending
 	}
 	return v.revision, nil
 }
 
-func (v *Volume) openStream(ctx context.Context, readAhead bool) (*Stream, error) {
+func (v *Volume) openStream(ctx context.Context, readAhead, includeStaging bool) (*Stream, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.closed {
@@ -72,16 +87,26 @@ func (v *Volume) openStream(ctx context.Context, readAhead bool) (*Stream, error
 	if v.poisoned || v.m.Pending != nil {
 		return nil, ErrPending
 	}
-	if len(v.m.Records) != 0 || v.m.Final != nil && v.m.Final.Pruning {
+	staged := includeStaging && len(v.m.Records) != 0
+	if (!includeStaging && len(v.m.Records) != 0) || v.m.Final != nil && v.m.Final.Pruning {
 		return nil, ErrInvalid
 	}
-	if readAhead && v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes {
+	parallel := readAhead && v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
+	if parallel || staged {
 		releaseRAM, err := v.finalRAMBudget.reserve(finalRAMReservation(v.m.Size, v.m.BlockBytes))
 		if err != nil {
 			return nil, err
 		}
 		store := finalReadLimitedStore{Store: v.store, budget: v.finalRAMBudget}
-		source, err := v.finalSourceLocked(ctx, store, true)
+		snapshot := snapshotBlocks(v.m.Blocks, v.m.Records, v.stage)
+		var source io.ReadCloser
+		if parallel {
+			source, err = newParallelBlockStream(ctx, store, snapshot, v.m.Size, v.m.BlockBytes)
+		} else {
+			s := v.snapshotStreamLocked(ctx, snapshot)
+			s.store = store
+			source = s
+		}
 		if err != nil {
 			releaseRAM()
 			return nil, err
@@ -92,17 +117,13 @@ func (v *Volume) openStream(ctx context.Context, readAhead bool) (*Stream, error
 			return errors.Join(source.Close(), v.releaseStream())
 		}}, nil
 	}
-	s := v.snapshotStreamLocked(ctx)
+	s := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
 	v.streamReaders++
 	s.onClose = v.releaseStream
 	return s, nil
 }
-func (v *Volume) snapshotStreamLocked(ctx context.Context) *Stream {
-	refs := make(map[string]BlockRef, len(v.m.Blocks))
-	for k, ref := range v.m.Blocks {
-		refs[k] = ref
-	}
-	return &Stream{ctx: ctx, store: v.store, blockSize: v.m.BlockBytes, size: v.m.Size, refs: refs, blockIndex: -1}
+func (v *Volume) snapshotStreamLocked(ctx context.Context, snapshot blockSnapshot) *Stream {
+	return &Stream{ctx: ctx, store: v.store, blockSize: v.m.BlockBytes, size: v.m.Size, snapshot: snapshot, blockIndex: -1}
 }
 func (s *Stream) Read(p []byte) (int, error) {
 	s.mu.Lock()
@@ -123,16 +144,9 @@ func (s *Stream) Read(p []byte) (int, error) {
 	for n < len(p) && s.pos < s.size {
 		idx := s.pos / s.blockSize
 		if s.data == nil || s.blockIndex != idx {
-			data := make([]byte, int(s.blockSize))
-			if ref, ok := s.refs[strconv.FormatInt(idx, 10)]; ok {
-				raw, err := readImmutableBlock(s.ctx, s.store, ref.Key)
-				if err != nil {
-					return n, err
-				}
-				if int64(len(raw)) != s.blockSize || digest(raw) != ref.SHA256 {
-					return n, ErrCorrupt
-				}
-				copy(data, raw)
+			data, err := s.snapshot.read(s.ctx, s.store, idx, s.blockSize)
+			if err != nil {
+				return n, err
 			}
 			s.data = data
 			s.blockIndex = idx
@@ -159,7 +173,7 @@ func (s *Stream) Close() error {
 	}
 	s.closed = true
 	s.data = nil
-	s.refs = nil
+	s.snapshot = blockSnapshot{}
 	s.readAhead = nil
 	if s.onClose != nil {
 		release := s.onClose

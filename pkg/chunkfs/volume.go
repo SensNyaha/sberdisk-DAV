@@ -196,7 +196,11 @@ func digest(p []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 func (v *Volume) recPath(seq uint64) string {
-	return filepath.Join(v.stage, fmt.Sprintf("record-%020d.bin", seq))
+	return stageRecordPath(v.stage, seq)
+}
+
+func stageRecordPath(stage string, seq uint64) string {
+	return filepath.Join(stage, fmt.Sprintf("record-%020d.bin", seq))
 }
 
 // Only unreferenced record names left by pre-commit process interruption

@@ -1,0 +1,70 @@
+package chunkfs
+
+import (
+	"context"
+	"os"
+	"strconv"
+)
+
+// blockSnapshot retains the immutable block references and, when requested,
+// the acknowledged staging descriptors in their original write order.
+type blockSnapshot struct {
+	refs    map[string]BlockRef
+	records map[int64][]Record
+	stage   string
+}
+
+func snapshotBlocks(refs map[string]BlockRef, records []Record, stage string) blockSnapshot {
+	snapshot := blockSnapshot{refs: make(map[string]BlockRef, len(refs)), stage: stage}
+	for key, ref := range refs {
+		snapshot.refs[key] = ref
+	}
+	if len(records) != 0 {
+		snapshot.records = make(map[int64][]Record)
+		for _, record := range records {
+			snapshot.records[record.Block] = append(snapshot.records[record.Block], record)
+		}
+	}
+	return snapshot
+}
+
+func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int64) ([]byte, error) {
+	if ref.Key == "" {
+		return make([]byte, int(blockBytes)), nil
+	}
+	data, err := readImmutableBlock(ctx, store, ref.Key)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != blockBytes || digest(data) != ref.SHA256 {
+		return nil, ErrCorrupt
+	}
+	return data, nil
+}
+
+func overlayRecord(stage string, block []byte, record Record) error {
+	data, err := os.ReadFile(stageRecordPath(stage, record.Seq))
+	if err != nil || int64(len(data)) != record.Length || digest(data) != record.SHA256 {
+		return ErrCorrupt
+	}
+	copy(block[record.Offset:record.Offset+record.Length], data)
+	return nil
+}
+
+func (s blockSnapshot) read(ctx context.Context, store Store, index, blockBytes int64) ([]byte, error) {
+	ref := s.refs[strconv.FormatInt(index, 10)]
+	data, err := readBlockRef(ctx, store, ref, blockBytes)
+	if err != nil {
+		return nil, err
+	}
+	records := s.records[index]
+	if len(records) != 0 && ref.Key != "" {
+		data = append([]byte(nil), data...)
+	}
+	for _, record := range records {
+		if err := overlayRecord(s.stage, data, record); err != nil {
+			return nil, err
+		}
+	}
+	return data, nil
+}
