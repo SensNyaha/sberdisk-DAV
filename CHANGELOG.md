@@ -8,6 +8,8 @@
   SDK marker remains in place and cleanup stays fenced. A later normal
   flush uses a new immutable key. Recovery also accepts a size-bound SDK
   marker from an early failure before the full source hash was recorded.
+  A real-provider block flush and cold FUSE verification of 544 retained
+  torrent pieces passed.
   [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 ## 2026-11-20 — expose staged bytes after an absent pending upload

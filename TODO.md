@@ -5,6 +5,9 @@ be retained while the next key is planned from acknowledged staging. A
 real-scope copy passed the local CLI rotation with a size-bound SDK marker
 from before the body hash. The earlier provider proof stopped at the test
 guard before its session POST. Its state and charged reservation are retained.
+The new immutable block passed on the real provider, with separate full
+SHA-256 and ID checks. A cold nil-writer kernel mount verified 544 torrent
+pieces and EROFS. A full stock resume and healthy fresh 256 MiB run remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an

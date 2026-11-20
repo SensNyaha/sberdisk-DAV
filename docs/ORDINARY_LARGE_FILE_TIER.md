@@ -841,6 +841,27 @@ archived keys. The local step issued zero cloud requests. FUSE race checks
 for the read-only mount, local lifecycle rotation and cleanup CLI guards
 passed in 6.789s. FUSE vet and the updated CLI build passed.
 
+On a separate real-provider copy, the third key was absent before upload.
+The 2097152-byte flush passed in 114.81s with one session POST and one
+multipart POST over verified TLS. The Volume committed the block after a
+full GET and a separate nil-writer SDK client verified the same provider ID,
+size, receipt and SHA-256 with its own full GET. The 22 local records for
+that block were removed after commit. All other staging, queue records, old
+receipts and both earlier marker files matched the starting bytes. The
+ledger reached 37748736/6 GB in 18 operations. Peak container memory was
+161968128 bytes. The actor exited without OOM and discarded its JWT.
+
+A different cold, nil-writer mount of the actual CLI verified 544 of 1024
+torrent pieces, 142606336 complete bytes, and returned EROFS for a write
+open. It read all seven committed block objects through the verified API
+and matched the original torrent metainfo checksums. It passed in 96.59s.
+The original resume file, both unresolved markers and all non-budget state
+were byte-identical. The cumulative ledger reached 52428800/6 GB in 25
+operations. The mount was absent before container exit, all helpers were
+terminal and the temporary JWT was discarded. This checkpoint covers block
+recovery and cold partial-torrent reads. Full stock resume, publication of
+this torrent and a healthy fresh 256 MiB provider run remain open here.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
