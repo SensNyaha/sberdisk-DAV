@@ -497,6 +497,10 @@ Transmission, затем отдельная совместимость qBittorre
   последовательным аудитом ledger 4808769388/6 ГБ/2663. Изначальный
   непрерывный stock-прогон остаётся FAIL. Полная непрерывная live-приёмка
   размера остаётся открытой.
+  Новый прогон 256 МиБ с буфером 64 МиБ остановился на 75,7%.
+  GET-only проверка и FUSE на отдельной копии подтвердили 2 МиБ
+  ожидающего блока по исходной квитанции. Полная приёмка остаётся открытой.
+  [Отчёт о восстановлении](ORDINARY_LARGE_FILE_TIER.md#stock-kernel-checkpoint-with-a-64-mib-staging-budget).
   [Размерные пороги](ORDINARY_LARGE_FILE_TIER.md).
   `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
   [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);

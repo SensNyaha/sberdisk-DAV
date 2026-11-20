@@ -448,7 +448,32 @@ at 67977216 bytes. The rclone race suite and vet also passed.
 The same helper and owner binaries were used for a separate real-provider
 attempt with verified TLS, a fresh disposable root and the existing 6 GB
 cumulative ceiling. The read-only credential preflight succeeded and the
-mounted owner started stock Transmission. The full real result remains open.
+mounted owner started stock Transmission.
+
+The stock run stopped at 75.7% after 2593.47s. The first owner failure was
+a deadline reported through FUSE as `EIO`. The SDK retained a matching
+receipt for the exact pending 2 MiB generation, and its own pending
+journal was empty. The job was registered and had no final intent. The
+snapshot held 73 current blocks, 74 matching receipts in total, and 646
+staged records with 67104784 bytes in 75 blocks. Host verification matched
+every record against the seed and reconstructed the pending digest. The
+ledger reached 322961408/6 GB in 154 operations. The original runtime exited
+with its mount absent, peak memory 218198016 bytes, no OOM and its temporary
+credential discarded. The exact remote step of the original deadline
+was unavailable in its diagnostic.
+
+The first read-only follow-up on a separate copy matched provider ID and
+size to the receipt. Its one full GET did not prove the bytes. The copy
+retained all 738 other files byte-identical, with 325058560/6 GB in 155
+operations. A second copy carried those reservations forward. It proved
+the same provider ID and size before and after a full SHA-256 read, then
+reconciled the exact pending block through nil-writer FUSE. A kernel read
+matched the 2 MiB digest and a write was refused with `EROFS`. Only the
+budget, manifest, and twenty superseded staging records changed. The
+remaining 717 files were byte-identical. The follow-up finished in 63.50s
+with 329252864/6 GB in 157 operations, peak memory 113336320 bytes, no mount
+or OOM, and the temporary credential discarded. The failed stock run
+and its original volume are preserved. Uninterrupted acceptance remains open.
 
 ### Write admission during piece verification
 
@@ -522,6 +547,8 @@ and `go vet` passed and both images released their mount and loop device.
 The first run proved overlapping staging and both publications. Its
 independent plan was refused because the test's output parent lacked the
 required private mode. The corrected run created a mode-0700 parent.
+The existing single-torrent 112 MiB test passed separately in 172.34s
+after the test helper reuse, with 69 source objects and a cold remount.
 Sustained SSD testing and real-provider acceptance of this workload remain
 open.
 
