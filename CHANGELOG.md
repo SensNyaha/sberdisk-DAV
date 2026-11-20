@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — retry a timed-out signed GET when verifying a block
+
+- Immutable block verification and read-only recovery may use one more
+  signed GET when the download times out inside an active operation context.
+  The same key, transfer ledger and size/SHA-256 checks apply to the retry.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#signed-download-timeouts-during-block-verification).
+
 ## 2026-11-20 — verify two stock clients on bounded disk staging
 
 - A kernel FUSE integration test runs two stock Transmission clients on one

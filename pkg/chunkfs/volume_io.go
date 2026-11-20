@@ -229,8 +229,14 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	return v.verifyAndCommit(commitCtx)
 }
 func readImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
+	return readImmutableBlockWithRetry(ctx, store, key, false)
+}
+
+func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, verification bool) ([]byte, error) {
 	data, err := store.Get(ctx, key)
-	if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) {
+	// A signed read timeout uses the same one-retry allowance as a 502,
+	// and only while settling an existing immutable intent.
+	if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) && !(verification && errors.Is(err, ErrSignedBlockReadTimeout)) {
 		return data, err
 	}
 	// Re-enter the Store so the second GET gets its own durable payload
@@ -239,6 +245,9 @@ func readImmutableBlock(ctx context.Context, store Store, key string) ([]byte, e
 	case <-ctx.Done():
 		return nil, errors.Join(err, ctx.Err())
 	case <-time.After(200 * time.Millisecond):
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, errors.Join(err, ctxErr)
 	}
 	data, retryErr := store.Get(ctx, key)
 	if retryErr != nil {
@@ -252,7 +261,7 @@ func (v *Volume) verifyAndCommit(ctx context.Context) error {
 	if pending == nil {
 		return nil
 	}
-	data, err := readImmutableBlock(ctx, v.store, pending.Key)
+	data, err := readImmutableBlockWithRetry(ctx, v.store, pending.Key, true)
 	if err != nil {
 		return fmt.Errorf("%w: remote verification unavailable: %w", ErrPending, err)
 	}

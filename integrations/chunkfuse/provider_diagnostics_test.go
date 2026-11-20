@@ -72,6 +72,12 @@ func TestUncertainPreUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 	if !strings.Contains(buf.String(), "cause=transport") || strings.Contains(buf.String(), "private") || strings.Contains(buf.String(), "secret") {
 		t.Fatal("generic unknown cause leaked raw values")
 	}
+	buf.Reset()
+	err = errors.Join(chunkfs.ErrPending, chunkfs.ErrSignedBlockReadTimeout,
+		&url.Error{Op: "GET", URL: "https://private-host/path?token=secret-value", Err: context.DeadlineExceeded})
+	if treeErr(err) != syscall.EIO || !strings.Contains(buf.String(), "http=0 uncertain=true stage=signed_download cause=deadline") || strings.Contains(buf.String(), "private") || strings.Contains(buf.String(), "secret") {
+		t.Fatal("missing or unsafe signed download timeout diagnostic")
+	}
 }
 
 func TestFUSEIOErrorReportsSanitizedOperation(t *testing.T) {

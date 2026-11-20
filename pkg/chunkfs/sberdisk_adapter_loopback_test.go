@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,9 +18,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +42,7 @@ type localLoopbackCloud struct {
 	nextSession int64
 	uploads     int
 	deletes     int
+	signedReads bool
 }
 
 func newLocalLoopbackCloud() *localLoopbackCloud {
@@ -63,8 +67,8 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing mock auth", 401)
 		return
 	}
-	if r.Header.Get("Origin") != "https://files.sberdisk.ru" ||
-		r.Header.Get("Language") != "ru" {
+	signedRead := s.signedReads && r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/")
+	if !signedRead && (r.Header.Get("Origin") != "https://files.sberdisk.ru" || r.Header.Get("Language") != "ru") {
 		http.Error(w, "wrong required browser headers", 422)
 		return
 	}
@@ -85,9 +89,13 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		for p, b := range s.data {
 			if path.Dir(p) == parent {
-				entries = append(entries, sdk.Entry{
+				entry := sdk.Entry{
 					ID: s.ids[p], Name: path.Base(p), FilePath: parent, Bytes: int64(len(b)), IsFolder: false,
-				})
+				}
+				if s.signedReads {
+					entry.DownloadURL = "https://download.sberdisk.ru/signed/" + strconv.FormatInt(entry.ID, 10)
+				}
+				entries = append(entries, entry)
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": entries, "meta": map[string]any{
@@ -117,8 +125,8 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.dirs[p] = s.nextID
 		w.WriteHeader(201)
 		_, _ = w.Write([]byte(`{"operationId":"local-mkdir","payload":{"message":"ok"}}`))
-	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
-		id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/download/file/"), 10, 64)
+	case signedRead || r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
+		id, err := strconv.ParseInt(path.Base(r.URL.Path), 10, 64)
 		if err != nil {
 			w.WriteHeader(404)
 			return
@@ -209,6 +217,111 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"operationId":"local-delete","payload":{"message":"ok"}}`))
 	default:
 		http.Error(w, "unmodeled method/path", 404)
+	}
+}
+
+func TestBlockVerificationRetriesIsolatedSignedDownloadTimeout(t *testing.T) {
+	const block = 4096
+	const root = "/_go_sberdisk_rwtest_v94loopback123456"
+	for _, tc := range []struct {
+		name       string
+		failDials  int64
+		limit      int64
+		wantGETs   int64
+		wantCommit bool
+	}{
+		{"single timeout", 1, 3 * block, 2, true},
+		{"repeated timeout", 2, 3 * block, 2, false},
+		{"retry denied by budget", 1, 2 * block, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := newLocalLoopbackCloud()
+			mock.signedReads = true
+			server := httptest.NewTLSServer(mock)
+			defer server.Close()
+			roots := x509.NewCertPool()
+			roots.AddCert(server.Certificate())
+			original := http.DefaultTransport
+			transport := original.(*http.Transport).Clone()
+			transport.Proxy = nil
+			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
+			transport.TLSHandshakeTimeout = 250 * time.Millisecond
+			var downloadDials atomic.Int64
+			transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
+				host, port, err := net.SplitHostPort(endpoint)
+				if err != nil || port != "443" || (host != "apigw.sberdisk.ru" && host != "upload.sberdisk.ru" && host != "download.sberdisk.ru") {
+					return nil, errors.New("test denies external network destination")
+				}
+				if host == "download.sberdisk.ru" && downloadDials.Add(1) <= tc.failDials {
+					client, stalledPeer := net.Pipe()
+					go func() { defer stalledPeer.Close(); _, _ = io.Copy(io.Discard, stalledPeer) }()
+					return client, nil
+				}
+				return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, server.Listener.Addr().String())
+			}
+			http.DefaultTransport = transport
+			client, err := sdk.New(noNetworkSource{})
+			http.DefaultTransport = original
+			if err != nil {
+				t.Fatal(err)
+			}
+			base := t.TempDir()
+			journal := filepath.Join(base, "journal")
+			if err := os.Mkdir(journal, 0700); err != nil {
+				t.Fatal(err)
+			}
+			writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			adapter, err := NewSberDiskAdapter(client, writer, root, block, DefaultLiveObjectMax)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ledger, err := NewTransferBudget(adapter, filepath.Join(base, "budget"), root, tc.limit, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			v := createVolume(t, filepath.Join(base, "volume"), ledger, block, block)
+			defer v.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			payload := bytes.Repeat([]byte{0xd7}, block)
+			if n, err := v.WriteAt(ctx, payload, 0); n != block || err != nil {
+				t.Fatalf("stage write: %d %v", n, err)
+			}
+			err = v.Sync(ctx)
+			var key string
+			if tc.wantCommit {
+				if err != nil || v.HasPending() || v.StageBytes() != 0 || v.m.Blocks["0"].SHA256 != digest(payload) {
+					t.Fatalf("signed GET timeout prevented verification: %v", err)
+				}
+				key = v.m.Blocks["0"].Key
+			} else {
+				if !errors.Is(err, ErrPending) || !v.HasPending() || v.StageBytes() != block || sdk.TransportFailureKind(err) != "timeout" {
+					t.Fatalf("failed GET lost pending intent or timeout: %v", err)
+				}
+				if tc.limit == 2*block && !errors.Is(err, ErrBudget) {
+					t.Fatalf("failed retry lost transfer budget refusal: %v", err)
+				}
+				key = v.m.Pending.Key
+				if err := v.Sync(ctx); !errors.Is(err, ErrPending) {
+					t.Fatalf("pending retry repeated a mutation: %v", err)
+				}
+			}
+			mock.mu.Lock()
+			objectID, uploads, sessions := mock.ids[root+"/"+key], mock.uploads, mock.nextSession
+			mock.mu.Unlock()
+			receipt, err := sdk.ReadSandboxOwnedUpload(root, journal, root+"/"+key, objectID)
+			if err != nil || receipt.FileBytes != block || receipt.SourceSHA256 != digest(payload) {
+				t.Fatalf("original upload receipt missing: %v", err)
+			}
+			stats := ledger.Stats()
+			if uploads != 1 || sessions != 1 || downloadDials.Load() != tc.wantGETs || stats.AttemptedOps != uint64(1+tc.wantGETs) || stats.ReservedBytes != (1+tc.wantGETs)*block {
+				t.Fatalf("sessions=%d uploads=%d GET dials=%d accounting=%+v", sessions, uploads, downloadDials.Load(), stats)
+			}
+		})
 	}
 }
 

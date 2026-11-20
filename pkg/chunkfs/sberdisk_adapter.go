@@ -183,18 +183,33 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 	}
 	reader, err := s.download(ctx, e, 0)
 	if err != nil {
-		return nil, err
+		return nil, signedBlockReadError(ctx, e.DownloadURL != "", err)
 	}
 	defer reader.Close()
 	p, err := io.ReadAll(io.LimitReader(reader, e.Bytes+1))
 	if err != nil {
-		return nil, err
+		return nil, signedBlockReadError(ctx, e.DownloadURL != "", err)
 	}
 	if int64(len(p)) != e.Bytes {
 		return nil, ErrCorrupt
 	}
 	return p, nil
 }
+
+// ErrSignedBlockReadTimeout identifies a timeout inside a signed block GET
+// while the caller's operation context was still live.
+var ErrSignedBlockReadTimeout = errors.New("signed block download timed out")
+
+func signedBlockReadError(ctx context.Context, signed bool, err error) error {
+	if signed && ctx.Err() == nil {
+		kind := sdk.TransportFailureKind(err)
+		if kind == "timeout" || kind == "deadline" {
+			return errors.Join(ErrSignedBlockReadTimeout, err)
+		}
+	}
+	return err
+}
+
 func (s *SberDiskAdapter) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
 	if s.writer == nil || !strings.HasPrefix(key, "final/") || size < 0 ||
 		size > s.maxFinal || r == nil {

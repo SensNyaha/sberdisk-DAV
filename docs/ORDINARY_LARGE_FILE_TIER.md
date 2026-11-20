@@ -157,6 +157,26 @@ stock, kernel FUSE and crash recovery race cases passed in 30.416s. Vet
 and the current FUSE CLI build passed. These cases injected the failure
 offline. The same single-attempt policy for upload sessions remains in force.
 
+### Signed download timeouts during block verification
+
+When ChunkFS settles an immutable block intent, a timeout inside its
+signed download can use the existing single retry allowance. Each attempt
+uses the same key and makes its own durable transfer reservation. The
+caller context must remain active. The returned block still needs the
+exact size and SHA-256 before the manifest advances. A failed retry
+preserves the intent, accepted local bytes and the existing upload
+receipt. The historical live deadline in the 64 MiB staging test remains
+unclassified at the transport step.
+
+An isolated TLS peer reproduced a verification timeout after one
+metadata-confirmed upload. With the new policy one timed-out attempt
+followed by a successful signed GET settled the block. Two timeouts
+preserved the intent, and a denied reservation produced zero extra GETs.
+Every case opened one upload session and performed one multipart POST.
+The root race suite and vet passed. The focused FUSE race run passed
+in 57.939s, including stock progress, SIGKILL and diagnostic privacy.
+FUSE vet and the CLI build passed.
+
 ### Second real 256 MiB attempt
 
 The fresh stock Transmission and kernel FUSE run ended after 4702.22s

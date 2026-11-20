@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+	"time"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
@@ -47,7 +48,7 @@ func TestV114ImmutableFailurePreservesCauseAndDoesNotRepeatPut(t *testing.T) {
 
 type immutableVerificationFault struct {
 	OfflineStore
-	response *sdk.APIError
+	response error
 	failGETs int
 	puts     int
 	gets     int
@@ -171,6 +172,41 @@ func TestImmutableVerificationRetriesSigned502WithinTransferBudget(t *testing.T)
 				t.Fatalf("puts=%d gets=%d ledger=%+v", store.puts, store.gets, stats)
 			}
 		})
+	}
+}
+
+func TestBlockVerificationTimeoutRetryRequiresSignedGETAndLiveContext(t *testing.T) {
+	ctx := t.Context()
+	expired, cancel := context.WithDeadline(ctx, time.Time{})
+	defer cancel()
+	for _, tc := range []struct {
+		name   string
+		ctx    context.Context
+		signed bool
+	}{
+		{"unsigned GET", ctx, false},
+		{"expired signed GET", expired, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := signedBlockReadError(tc.ctx, tc.signed, context.DeadlineExceeded)
+			if errors.Is(err, ErrSignedBlockReadTimeout) {
+				t.Fatal("ineligible timeout was marked retryable")
+			}
+			store := &immutableVerificationFault{response: err, failGETs: 2}
+			if _, err := readImmutableBlockWithRetry(ctx, store, "block", true); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
+				t.Fatal("ineligible timeout repeated a GET", err, store.gets)
+			}
+		})
+	}
+	timeout := signedBlockReadError(ctx, true, context.DeadlineExceeded)
+	for _, tc := range []struct {
+		ctx          context.Context
+		verification bool
+	}{{expired, true}, {ctx, false}} {
+		store := &immutableVerificationFault{response: timeout, failGETs: 2}
+		if _, err := readImmutableBlockWithRetry(tc.ctx, store, "block", tc.verification); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
+			t.Fatal("non-verification or expired retry started another GET", err, store.gets)
+		}
 	}
 }
 
