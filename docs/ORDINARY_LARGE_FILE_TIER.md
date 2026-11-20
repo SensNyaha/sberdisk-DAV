@@ -1296,6 +1296,14 @@ including the failed long GET and the cold ranges. Both helpers ended,
 the mount was absent and Docker exited without OOM and discarded its
 temporary credential. The original continuous actor remains failed.
 
+The normal mounted owner completed the original verified queue job on
+a new copy in 37.91s. It rechecked the published file with two metadata
+admissions, zero payload and no new upload receipt. The manifest, stock
+files and SDK journal matched byte-for-byte, and the original job is now
+complete. The ledger remains at 1860271980/6 GB, with 419 operations.
+The mount and helper exited, Docker reported no OOM and discarded the
+temporary credential.
+
 Stock 256 and 512 MiB with the current build passed the offline kernel
 profiles in 265.53s and 616.07s. They verified the full expected bytes,
 73 and 185 source objects respectively, three cold ranges and EROFS.

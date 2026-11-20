@@ -47,6 +47,8 @@ range recovery passed on all 268435419 bytes, cleared the local stage
 after SHA-256 verification and preserved the original SDK receipts.
 Cold kernel reads and EROFS passed. The original continuous test
 remains failed and a fresh continuous scope is running.
+The normal owner subsequently completed the original saved job through
+two metadata admissions, with zero payload and the same SDK receipts.
 The 112 MiB exact-plan GC and purge confirmed all ten test chunks.
 Available quota increased by exactly 20971520 bytes. Cold kernel
 reads and EROFS passed on the final-only state.
