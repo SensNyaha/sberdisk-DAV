@@ -2775,3 +2775,7 @@
 
 - Full completion-family `-race` (241.993s) and vet passed. Stock Transmission, production SDK HTTPS loopback, actual kernel FUSE, final/GC/purge and cold reads passed for three files/two jobs/four source objects.
 - One fresh, separately bounded live SberDisk staging-progress actor failed during local manifest observation after 131072 bytes of reserved payload and two attempts. Original local evidence and cloud scope retained, no replay or deletion; genuine live acceptance NOT claimed. The later fresh Linux volume invocation was policy-blocked before a run and its unused volume was removed. Temporary copied token deleted. Details: docs/STAGED_VERIFICATION_LIVE_ACCEPTANCE_2026-11-20.md.
+
+## 2026-11-20 — explicit no-PUT staged verification regression
+
+- Added a standalone real-disk staged completion piece reader with a counted immutable Store wrapper: correct cross-piece staged bytes verify SHA-256; altered metainfo fails `ErrCorrupt`; **zero** `PutOnce` invocations in both cases. The production namespace identity gate was intentionally not widened to accept arbitrary Store wrappers. Queue-level three-attempt no-final/no-stage-prune test remains. Both focused `-race` tests and integration-module `go vet` pass.

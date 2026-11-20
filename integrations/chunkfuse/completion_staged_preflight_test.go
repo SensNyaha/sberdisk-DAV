@@ -5,14 +5,27 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
+
+type stagedPutProbe struct {
+	chunkfs.OfflineStore
+	putCalls atomic.Int64
+}
+
+func (s *stagedPutProbe) PutOnce(ctx context.Context, key string, payload []byte) error {
+	s.putCalls.Add(1)
+	return s.OfflineStore.PutOnce(ctx, key, payload)
+}
 
 // This runs on a real local filesystem and its files persist through the
 // closed/reopened volume owner. No provider PUT is allowed for a false event.
@@ -83,5 +96,46 @@ func TestCompletionStagedPreflightRejectsFalsePieceBeforeCloudPut(t *testing.T) 
 	j, err := q.readJob(meta.InfoHash)
 	if err != nil || j.State != "blocked" {
 		t.Fatalf("invalid job must block: %v %+v", err, j.State)
+	}
+}
+
+// The explicit Store probe is tested on a standalone Volume because namespace
+// identity deliberately rejects arbitrary wrappers around cloud credentials.
+func TestStagedCompletionPieceReaderDispatchesNoPUT(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	store := &stagedPutProbe{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}}
+	v, err := chunkfs.Open(chunkfs.Options{Dir: filepath.Join(base, "volume"), Store: store, BlockBytes: 65536, MaxStageBytes: 65536})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	good := bytes.Repeat([]byte{0x73}, 31011)
+	if n, err := v.WriteAt(ctx, good, 0); n != len(good) || err != nil {
+		t.Fatalf("write: %d %v", n, err)
+	}
+	meta, err := parseCompletionTorrent(completionMetainfo([]string{"stage.bin"}, [][]byte{good}, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []completionEntry{{File: "stage.bin", Size: int64(len(good))}}
+	if err = readCompletionPieces(ctx, meta, []*chunkfs.Volume{v}, entries, true); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(good)
+	if entries[0].SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatal("staged file digest")
+	}
+	bad := append([]byte(nil), good...)
+	bad[len(bad)-1] ^= 0xff
+	wrong, err := parseCompletionTorrent(completionMetainfo([]string{"stage.bin"}, [][]byte{bad}, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = readCompletionPieces(ctx, wrong, []*chunkfs.Volume{v}, entries, true); !errors.Is(err, chunkfs.ErrCorrupt) {
+		t.Fatalf("incorrect torrent piece was accepted: %v", err)
+	}
+	if got := store.putCalls.Load(); got != 0 {
+		t.Fatalf("verification dispatched %d immutable uploads", got)
 	}
 }
