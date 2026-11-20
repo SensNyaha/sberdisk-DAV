@@ -47,7 +47,7 @@ func ordinaryCompletionFixture(t *testing.T) (*namespace, *completionQueue, comp
 		t.Fatal(err)
 	}
 	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
-	n, err := openNamespaceWithLayout(filepath.Join(base, "state"), store, 4096, 8192, 32768, 0, false, queue)
+	n, err := openNamespaceWithLayout(filepath.Join(base, "state"), store, 4096, 8192, 32768, 0, namespaceMount, queue)
 	if err != nil {
 		t.Fatal(err)
 	}

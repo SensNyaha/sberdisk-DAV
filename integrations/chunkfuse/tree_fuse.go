@@ -274,7 +274,11 @@ func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store,
 	if _, err := os.Stat(filepath.Join(state, "manifest.json")); err == nil {
 		return fmt.Errorf("legacy single-file volume cannot be used as multi-file tree")
 	}
-	ns, err := openNamespaceWithLayout(state, store, block, budget, totalBudget, maxLogical, false, publicationQueue, network...)
+	mode := namespaceMount
+	if readOnly {
+		mode = namespaceReadOnlyMount
+	}
+	ns, err := openNamespaceWithLayout(state, store, block, budget, totalBudget, maxLogical, mode, publicationQueue, network...)
 	if err != nil {
 		return err
 	}

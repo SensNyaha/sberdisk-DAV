@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-20 — expose staged bytes after an absent pending upload
+
+- A read-only SberDisk FUSE mount can expose acknowledged staging after
+  the provider's exact lookup reports the pending block absent. It
+  keeps the pending intent and uses the existing committed block and
+  staging records as its read source.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#read-only-mount-with-an-absent-pending-block).
+
 ## 2026-11-20 — retry a timed-out signed GET when verifying a block
 
 - Immutable block verification and read-only recovery may use one more

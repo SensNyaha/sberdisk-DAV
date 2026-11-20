@@ -756,6 +756,25 @@ byte-identical. The audit runtime exited without OOM and discarded its
 temporary credential. The multipart outcome remains unknown and the
 original scope stays preserved. Uninterrupted acceptance remains open.
 
+### Read-only mount with an absent pending block
+
+The SberDisk multi-file read-only mount first tries the existing exact
+pending-block recovery. When the provider's exact file lookup returns
+404, the mount exposes the committed refs and acknowledged staged
+records. The kernel enforces `EROFS`. The upload intent and SDK marker
+remain available for later review. Writable startup and cleanup planning
+still require resolved dependencies. Other provider errors retain the
+existing startup behavior.
+
+A verified loopback TLS peer consumed one multipart POST and returned
+502. The older kernel FUSE mount refused the staged bytes after the
+exact lookup found the name absent. The new read-only mount returned
+the exact staged bytes and `EROFS`, with the manifest and SDK marker
+byte-identical. Writable startup refused the unresolved block and the
+multipart count remained one. The focused FUSE race suite passed in
+89.206s. It covered the previous confirmed-block recovery, stock staging
+and the multipart-response SIGKILL cut. FUSE vet and the CLI build passed.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

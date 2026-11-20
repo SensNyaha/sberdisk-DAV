@@ -141,7 +141,7 @@ func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int6
 		if f.publication {
 			publicationQueue = f.q.dir
 		}
-		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, 1<<20, false, publicationQueue)
+		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, 1<<20, namespaceMount, publicationQueue)
 	}
 	if err != nil {
 		t.Fatal(err)

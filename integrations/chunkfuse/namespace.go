@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 const nsRoot = "root"
@@ -252,13 +255,26 @@ func openNamespaceWithConfig(dir string, store chunkfs.Store, block, budget, tot
 	return openNamespaceForReview(dir, store, block, budget, totalBudget, maxLogical, false, opts...)
 }
 
+type namespaceOpenMode uint8
+
+const (
+	namespaceMount namespaceOpenMode = iota
+	namespaceReadOnlyMount
+	namespaceProofReview
+)
+
 // Cleanup review refuses source uncertainty rather than committing recovery
 // as a side effect of planning. Ordinary mounts retain their existing path.
 func openNamespaceForReview(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, review bool, opts ...networkPolicy) (*namespace, error) {
-	return openNamespaceWithLayout(dir, store, block, budget, totalBudget, maxLogical, review, "", opts...)
+	mode := namespaceMount
+	if review {
+		mode = namespaceProofReview
+	}
+	return openNamespaceWithLayout(dir, store, block, budget, totalBudget, maxLogical, mode, "", opts...)
 }
 
-func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, review bool, publicationQueue string, opts ...networkPolicy) (*namespace, error) {
+func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, mode namespaceOpenMode, publicationQueue string, opts ...networkPolicy) (*namespace, error) {
+	review := mode == namespaceProofReview
 	if publicationQueue != "" && (!filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !filepath.IsAbs(publicationQueue) || filepath.Clean(publicationQueue) != publicationQueue) {
 		return nil, errNSInvalid
 	}
@@ -438,15 +454,20 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 			// A crash may happen after an immutable remote PUT committed,
 			// but before the response was journaled. Reconcile the exact
 			// known object by read-only GET and digest verification. Never
-			// replay an uncertain PUT; if absent/corrupt, refuse to mount.
+			// replay an uncertain PUT. Read-only mounts can expose the old
+			// refs and staged records when the exact cloud name is absent.
 			// The deadline covers the paginated lookup and the signed body.
 			recoveryCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			recoveryErr := v.Recover(recoveryCtx)
 			cancel()
 			if recoveryErr != nil {
-				_ = v.Close()
-				n.close()
-				return nil, fmt.Errorf("file %s: uncertain cloud upload remains quarantined: %w", id, recoveryErr)
+				var status *sdk.APIError
+				if mode != namespaceReadOnlyMount || backend != "sberdisk" || !errors.As(recoveryErr, &status) || status.Operation != "find" || status.StatusCode != http.StatusNotFound {
+					_ = v.Close()
+					n.close()
+					return nil, fmt.Errorf("file %s: uncertain cloud upload remains quarantined: %w", id, recoveryErr)
+				}
+				log.Print("CHUNKFS_PENDING_BLOCK_RETAINED_READ_ONLY")
 			}
 		}
 		n.volumes[id] = v
