@@ -2788,3 +2788,7 @@
 ## 2026-11-20 — limit damaged staging file reads to declared length
 
 - Shared overlay reads at most the acknowledged record length plus one byte, instead of loading arbitrary on-disk file sizes into memory before validation. Exact SHA-256 and size checks remain mandatory. A real disk test grows a three-byte acknowledged record into a 128-MiB sparse file and verifies ErrCorrupt without exposing its bytes; the complete ChunkFS race suite and vet pass.
+
+## 2026-11-20 — staged snapshots fail closed after journal flush
+
+- Regression test proves an open staged-verification snapshot refuses stale local records with ErrCorrupt after a concurrent Sync makes a new verified immutable block and prunes its acknowledged staging payload. The caller-visible revision changes, the stale stream yields zero unchecked bytes, and a newly opened clean stream verifies exact original bytes. Full ChunkFS -race and vet pass. No provider mutation needed for this real-disk proof.

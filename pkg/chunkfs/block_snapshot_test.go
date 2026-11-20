@@ -113,3 +113,47 @@ func TestStagedVerificationStreamDetectsCorruptRecord(t *testing.T) {
 		t.Fatalf("reservation leaked: %d", used)
 	}
 }
+
+func TestStagedSnapshotFailsClosedAfterJournalFlush(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(root, "cloud")}
+	v := createVolume(t, filepath.Join(root, "volume"), store, 4096, 8192)
+	defer v.Close()
+	original := bytes.Repeat([]byte{0x35}, 4096)
+	if n, err := v.WriteAt(ctx, original, 0); err != nil || n != len(original) {
+		t.Fatalf("write: %d %v", n, err)
+	}
+	reader, err := v.OpenStagedVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	before, err := v.StagedVerificationRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, err := v.StagedVerificationRevision()
+	if err != nil || after == before {
+		t.Fatalf("flushed staging did not change revision: %d %d %v", before, after, err)
+	}
+	got, err := io.ReadAll(reader)
+	if !errors.Is(err, ErrCorrupt) || len(got) != 0 {
+		t.Fatalf("stale staged snapshot yielded %d unchecked bytes: %v", len(got), err)
+	}
+	fresh, err := v.OpenVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, readErr := io.ReadAll(fresh)
+	closeErr := fresh.Close()
+	if readErr != nil || closeErr != nil || !bytes.Equal(got, original) {
+		t.Fatalf("flushed clean source failed: %v %v", readErr, closeErr)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
