@@ -2770,3 +2770,8 @@
 - Completion worker validates bounded pending torrents (aggregate <=4 MiB) using SHA-checked staging overlays before completion-driven cloud uploads, rejecting incorrect torrent callback data without consuming cloud mutation attempts. Larger jobs retain unchanged incremental flush/clean-read behavior.
 - Keeps authoritative journaled staged upload, cloud verification, clean verification, durable seal, final upload and cleanup sequencing. No new POST retries or independent mutation endpoints.
 - Added real-local-disk negative-case three-attempt proof of invalid staged torrent refusal with no source PUT, no stage pruning and a blocked queue. Focused race regression covers staged checkpoint/resume and cross-file complete/final. See docs/STAGED_COMPLETION_PREFLIGHT.md.
+
+## 2026-11-20 — staged-completion full SDK/FUSE and bounded live acceptance review
+
+- Full completion-family `-race` (241.993s) and vet passed. Stock Transmission, production SDK HTTPS loopback, actual kernel FUSE, final/GC/purge and cold reads passed for three files/two jobs/four source objects.
+- One fresh, separately bounded live SberDisk staging-progress actor failed during local manifest observation after 131072 bytes of reserved payload and two attempts. Original local evidence and cloud scope retained, no replay or deletion; genuine live acceptance NOT claimed. The later fresh Linux volume invocation was policy-blocked before a run and its unused volume was removed. Temporary copied token deleted. Details: docs/STAGED_VERIFICATION_LIVE_ACCEPTANCE_2026-11-20.md.
