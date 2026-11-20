@@ -1028,6 +1028,14 @@ ledger is 583008256/6 GB in 278 operations. Peak memory was 289767424
 bytes. The helpers exited cleanly, the mount was absent, and Docker
 exited without OOM and discarded the credential.
 
+A separate owner then processed the saved pending job and verified the
+268435419-byte final in 1980.80s. The version-4 manifest discarded its
+staged records and retained all 58 sources and four uncertain markers.
+The original SDK and stock files matched. The ledger was
+1484783542/6 GB in 456 operations, and peak memory was 291213312 bytes.
+The owner exited cleanly, the mount was absent, and Docker exited
+without OOM and discarded the credential.
+
 ### Publish directly from verified staging
 
 Ordinary large files above 32 MiB with block sizes up to 2 MiB can retain
@@ -1158,6 +1166,14 @@ original SDK journal bytes match. The ledger reached 843153630/2 GB in
 143 operations. The mount was absent, the helpers ended, and Docker
 exited without OOM and discarded the credential.
 
+The exact-plan continuation passed in 1765.53s. It sent the first
+soft-delete for each of the ten reviewed sources and confirmed all ten.
+The manifest is final-only, the original SDK upload receipts match and
+the ledger reached 1099006248/2 GB in 197 operations. Peak memory was
+28897280 bytes. All helpers exited, the mount was absent, and Docker
+discarded the credential. The ten objects are in Trash pending the
+separate purge review.
+
 The initial pruning check can now reopen one EOF-interrupted final from
 byte zero. It uses the same durable ledger for both whole-object
 reservations. The full hash and close-time identity still gate pruning.
@@ -1175,6 +1191,27 @@ correct SHA-256 prefix and more than 1 MiB of extra response data.
 The verifier returns corruption after the first excess byte. ChunkFS
 race passed in 40.183s. The focused kernel stock, crash and GC race
 suite passed in 193.169s. Both vet checks and the CLI build passed.
+
+### Fresh 256 MiB stock timeout with a confirmed final receipt
+
+The uninterrupted stock run reached its completion callback at 22:44:51
+local time, with a verified job at 22:53:43 and a final intent at
+23:07:13. At 23:17:18 the ledger reserved the full final readback.
+The 100-minute test controller expired at 23:22:47 while that read was
+still unconfirmed. The harness did not prove helper termination or
+unmount before Docker exit. Docker reported no OOM and discarded its
+temporary credential.
+
+The stopped state has a version-4 manifest with 1325 staged records,
+75 source references and one unverified final. Its 268435419-byte
+version-2 provider receipt matches the original final SHA-256 and the
+verified queue entry. The SDK retained 76 receipts and zero pending
+markers. The ledger is 1323302838/6 GB in 379 operations and peak memory
+was 324059136 bytes. The original continuous test remains failed.
+
+The complete default race suite on `940063b` passed with 392 named
+ChunkFUSE passes and 74 gated skips. Root and rclone race and all three
+vet runs passed. Total host runtime was 1009.86s.
 
 ## 512 MiB SDK streaming checkpoint
 

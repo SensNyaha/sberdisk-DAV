@@ -36,6 +36,13 @@ The saved profile reached 100% and queued publication. The test controller
 stopped early because it checked the hook directory as a regular file.
 The archived state keeps the original pending job, 58 receipts, four
 uncertain markers and the 583008256/6 GB ledger in 278 operations.
+The separate owner published and verified the retained 256 MiB final
+from that job, preserving all 58 sources and four uncertain markers.
+A fresh 256 MiB stock run stopped at the controller timeout with a
+matching final upload receipt and unverified readback.
+The 112 MiB exact-plan GC then confirmed all ten soft-deletes with its
+verified final intact. Permanent quota reclamation has its own gate.
+[Latest evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-stock-timeout-with-a-confirmed-final-receipt).
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an
