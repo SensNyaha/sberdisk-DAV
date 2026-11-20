@@ -392,6 +392,29 @@ reached 1780482048 bytes and 849 operations. The stock run retains its
 failed publication result. The remaining job can advance on the split-pass
 worker after exact state review.
 
+### Split-pass continuation stopped at upload session timeout
+
+The mounted split-pass owner continued the registered job from its exact
+268 receipts and 45 staged blocks. In 1653.38s it confirmed 20 additional
+source blocks and stopped during another upload session with a transport
+timeout and uncertain outcome. The job was blocked at attempt three.
+The snapshot had 121 current and 167 retired refs, 166 staged records
+covering 17825755 bytes in 25 blocks, one Volume intent and one SDK
+version-2 reservation without a source digest. The ledger ended at
+1885339648/6 GB and 899 operations. The prior SDK and stock evidence
+was preserved. The same owner exited, the mount was absent, peak memory
+was 66457600 bytes, OOM was false, and the credential was discarded.
+
+An independent nil-writer audit verified the predecessor's provider ID,
+size and full SHA-256 against its receipt. Applying the three original
+staged records to that predecessor reproduced the exact pending SHA-256.
+The pending generation's name was absent from its parent listing. The
+audit retained the uncertain session and both markers. It completed in
+72.97s with 4 MiB charged across two GET reservations. The ledger reached
+1889533952/6 GB and 901 operations. All other evidence was byte-identical.
+The audit runtime exited with no mount or OOM and discarded its temporary
+credential. The continuation retains its failed publication result.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline

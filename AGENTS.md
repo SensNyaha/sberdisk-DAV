@@ -30,6 +30,13 @@ Maintainer workflow:
   and material limits. Never include private runtime data or credentials.
 
 Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+- Split-pass real256MiB owner confirmed20 more sources, then session timeout
+  FAIL1653.38s. Job blocked/attempts3/no final, 288 receipts, 166 staged
+  records/17825755 bytes/25 blocks, Volume and SDK pending1. GET-only audit
+  PASS72.97s: predecessor provider ID/size/SHA and exact pending SHA from
+  three staged records, target absent in parent listing. Keep unknown POST
+  and both markers. Ledger1889533952/6GB/901, all other evidence exact,
+  runtimes exited/mount absent/OOMfalse/JWT discarded. See large-file report.
 - Retained256MiB resumed with64MiB stage to100% and normal callback, seed
   21757915/73662427 bytes. Old worker hit combined pass deadline in1839.33s,
   job pending/attempts2/no final, 268 exact receipts/Volume+SDKpending0,
