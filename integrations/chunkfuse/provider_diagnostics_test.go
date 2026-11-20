@@ -40,6 +40,11 @@ func TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine(t *testing.T
 		t.Fatal("untrusted diagnostic fields leaked")
 	}
 	buf.Reset()
+	if treeErr(errors.Join(chunkfs.ErrPending, &sdk.UploadTransportError{Stage: "session", Kind: "dial"})) != syscall.EIO ||
+		!strings.Contains(buf.String(), "uncertain=true stage=session cause=dial") {
+		t.Fatal("dial diagnostic changed the required quarantine")
+	}
+	buf.Reset()
 	if treeErr(errNSMissing) != syscall.ENOENT || buf.Len() != 0 {
 		t.Fatal("normal lookup was logged")
 	}

@@ -74,6 +74,9 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 	// allowing multipart upload responses up to ten minutes.
 	uploadTransport := transport.Clone()
 	uploadTransport.ResponseHeaderTimeout = 10 * time.Minute
+	if uploadTransport.DialContext != nil {
+		uploadTransport.DialContext = retryUploadDial(uploadTransport.DialContext)
+	}
 	return &Client{
 		endpoint:       APIEndpoint,
 		uploadEndpoint: UploadAPIEndpoint,

@@ -25,6 +25,7 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 		{context.DeadlineExceeded, "deadline"},
 		{context.Canceled, "cancelled"},
 		{&net.DNSError{Name: "private-host", Err: "private-dns-reply"}, "dns"},
+		{&net.OpError{Op: "dial", Err: errors.New("private-connect-details")}, "dial"},
 		{x509.UnknownAuthorityError{}, "tls_unknown_authority"},
 		{x509.HostnameError{Host: "private-host"}, "tls_hostname"},
 		{io.ErrUnexpectedEOF, "unexpected_eof"},
@@ -43,6 +44,43 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 		if errors.As(got, &raw) {
 			t.Fatal("private URL is reachable through the error chain")
 		}
+	}
+}
+
+func TestUploadDialRetriesBeforeSessionAndNeverReplaysAmbiguousPOST(t *testing.T) {
+	var dials, posts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/files":
+			emptyRemoteList(w)
+		case r.Method == http.MethodPost && r.URL.Path == "/upload/multisessions":
+			posts.Add(1)
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			t.Error("unexpected provider request")
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	writer := offlineUploadWriter(t, server.URL)
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	defer transport.CloseIdleConnections()
+	defaultDial := transport.DialContext
+	transport.DialContext = retryUploadDial(func(ctx context.Context, network, address string) (net.Conn, error) {
+		if dials.Add(1) == 1 {
+			return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("unavailable connection")}
+		}
+		return defaultDial(ctx, network, address)
+	})
+	writer.c.uploadHTTPClient.Transport = transport
+	file := safeConcurrentTestRoot + "/connection-failure.bin"
+	_, err := writer.Upload(t.Context(), file, "application/octet-stream", 4, strings.NewReader("test"))
+	if !IsStatus(err, http.StatusBadGateway) || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatalf("expected one ambiguous response after successful connection retry, got %v", err)
+	}
+	_, err = writer.Upload(t.Context(), file, "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || dials.Load() != 2 || posts.Load() != 1 {
+		t.Fatalf("dispatch counts differ: dials=%d posts=%d err=%v", dials.Load(), posts.Load(), err)
 	}
 }
 

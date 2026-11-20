@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — retry one failed upload connection before HTTP dispatch
+
+- The SDK upload transport can retry a typed dial failure once before it
+  obtains a connection, within the same deadline. FUSE reports a safe dial
+  category. The single HTTP dispatch and existing upload journal rules apply.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#connection-failure-during-the-stock-resume).
+
 ## 2026-11-20 — rotate an unresolved immutable block to a new key locally
 
 - The unmounted SberDisk namespace can prepare and apply a SHA-256-bound

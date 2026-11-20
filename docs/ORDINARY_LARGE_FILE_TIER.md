@@ -866,6 +866,45 @@ terminal and the temporary JWT was discarded. This checkpoint covers block
 recovery and cold partial-torrent reads. Full stock resume, publication of
 this torrent and a healthy fresh 256 MiB provider run remain open here.
 
+### Connection failure during the stock resume
+
+Stock Transmission opened a separate copy of the proven resume state
+through the actual writable kernel FUSE mount. It transferred 48758784
+bytes from the bounded loopback seed and reached 83.7%. At 358.02s the run
+stopped with EIO. The first provider diagnostic identified the upload
+session stage and the connection phase with no HTTP status. The transport
+error did not identify a more specific cause. The job stayed registered
+with no final and one new pending block. All seven earlier receipts, both
+earlier markers and the original stock state remained byte-identical. The
+stopped state held 14 committed sources and 1301 staging records totaling
+134099088 bytes. The expected 2097152-byte pending block matched the Volume
+SHA-256 using 20 retained records. The ledger reached 83886080/6 GB in 40
+operations and peak memory was 240799744 bytes. The owned processes exited,
+the mount was absent and Docker discarded the temporary JWT.
+
+A separate read-only copy verified that the exact pending name was absent
+from its provider parent listing and that the final path was absent. It
+passed in 24.69s with zero payload reads. Every file and the cumulative
+ledger matched byte-for-byte. Absence confirms the visible provider state
+at observation time. It does not settle the earlier session or authorize
+its replay. Retain the stopped writer and all three markers.
+
+The SDK upload transport now retries one failed dial within a shared
+30-second deadline when the dial returned no connection and the error is
+a typed dial failure. The HTTP request keeps its existing single dispatch
+and journal. The offline SDK fixture proved two dial attempts and one
+session POST, followed by durable quarantine after a 502 response. A read-
+only real upload-host probe passed in 9.47s after a synthetic first dial
+failure. It made one provider GET with verified TLS and received HTTP 405.
+The Docker runtime exited without OOM and discarded its temporary JWT.
+The root race suite and vet passed. Focused FUSE race tests for the
+read-only mount, cleanup gates and safe dial diagnostics passed. FUSE
+vet and the CLI build passed. The rclone race and vet check passed on
+the preceding `5347521` checkpoint.
+This exercises the connection retry. The original actor's underlying
+connection error was not classified as a typed dial failure. Full stock
+resume and fresh uninterrupted 256 MiB and 512 MiB runs remain open.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

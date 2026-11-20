@@ -31,6 +31,28 @@ const (
 	uploadResponseStarted
 )
 
+func retryUploadDial(dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		// Share the default dialer's 30-second budget across both attempts.
+		// The transport receives this connection only after the hook returns.
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		conn, err := dial(ctx, network, address)
+		var failure *net.OpError
+		var dns *net.DNSError
+		if conn != nil || !errors.As(err, &failure) || failure.Op != "dial" ||
+			(errors.As(err, &dns) && dns.IsNotFound) || ctx.Err() != nil {
+			return conn, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+		return dial(ctx, network, address)
+	}
+}
+
 // RequestPhase reports the furthest observed transport milestone. It is
 // diagnostic only. A milestone cannot establish the remote outcome.
 func (e *UploadTransportError) RequestPhase() string {
@@ -112,6 +134,7 @@ func TransportFailureKind(err error) string {
 	var verification *tls.CertificateVerificationError
 	var dns *net.DNSError
 	var network net.Error
+	var operation *net.OpError
 	switch {
 	case errors.Is(err, context.Canceled):
 		kind = "cancelled"
@@ -129,6 +152,8 @@ func TransportFailureKind(err error) string {
 		kind = "dns"
 	case errors.As(err, &network) && network.Timeout():
 		kind = "timeout"
+	case errors.As(err, &operation) && operation.Op == "dial":
+		kind = "dial"
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		kind = "unexpected_eof"
 	}

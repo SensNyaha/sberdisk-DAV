@@ -7,7 +7,11 @@ from before the body hash. The earlier provider proof stopped at the test
 guard before its session POST. Its state and charged reservation are retained.
 The new immutable block passed on the real provider, with separate full
 SHA-256 and ID checks. A cold nil-writer kernel mount verified 544 torrent
-pieces and EROFS. A full stock resume and healthy fresh 256 MiB run remain open.
+pieces and EROFS. Stock resumed and stopped at 83.7% on an upload-session
+connection failure. A separate real GET found the pending object and final
+path absent, with all local bytes and the ledger preserved. One bounded
+pre-HTTP dial retry passed offline with one POST and live with one GET.
+Full stock resume and healthy fresh 256 MiB and 512 MiB runs remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an
