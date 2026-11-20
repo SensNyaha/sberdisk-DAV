@@ -1285,6 +1285,21 @@ size-aware build, offline stock 256 and 512 MiB passed full final SHA,
 source proof, three cold kernel ranges and EROFS in 270.88s and 636.58s,
 with 73 and 190 retained sources respectively.
 
+The actual CLI then recovered the fresh run's confirmed final on a new
+copy in 1462.17s. Its 32 metered ranges and two metadata reservations
+verified the original 268435419-byte SHA-256 and object identity. The
+local final changed only to verified and cleared 1325 staged records.
+The earlier receipts, queue and source references remained byte-exact.
+Three cold kernel ranges and EROFS passed under a separate nil-writer
+mount. The ledger advanced to 1860271980/6 GB in 417 operations,
+including the failed long GET and the cold ranges. Both helpers ended,
+the mount was absent and Docker exited without OOM and discarded its
+temporary credential. The original continuous actor remains failed.
+
+Stock 256 and 512 MiB with the current build passed the offline kernel
+profiles in 265.53s and 616.07s. They verified the full expected bytes,
+73 and 185 source objects respectively, three cold ranges and EROFS.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

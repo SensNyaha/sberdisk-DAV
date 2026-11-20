@@ -42,8 +42,11 @@ A fresh 256 MiB stock run stopped at the controller timeout with a
 matching final upload receipt and unverified readback.
 The retained final passed independent whole-file SHA-256 in 32 ranges
 and cold kernel reads with EROFS. The fresh run's GET-only full stream
-stopped on EOF with every non-budget file intact. Metered range
-verification is ready for a separate proof on that saved receipt.
+stopped on EOF with every non-budget file intact. A separate metered
+range recovery passed on all 268435419 bytes, cleared the local stage
+after SHA-256 verification and preserved the original SDK receipts.
+Cold kernel reads and EROFS passed. The original continuous test
+remains failed and a fresh continuous scope is running.
 The 112 MiB exact-plan GC and purge confirmed all ten test chunks.
 Available quota increased by exactly 20971520 bytes. Cold kernel
 reads and EROFS passed on the final-only state.
