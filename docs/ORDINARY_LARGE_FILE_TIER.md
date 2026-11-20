@@ -177,6 +177,19 @@ The root race suite and vet passed. The focused FUSE race run passed
 in 57.939s, including stock progress, SIGKILL and diagnostic privacy.
 FUSE vet and the CLI build passed.
 
+A separate 4 KiB real-provider kernel FUSE case passed in 120.17s. It
+used a fresh root, a disk-backed state volume, and normal verified TLS.
+A local socket interrupted the first signed download before it reached
+the provider. The retry fetched the exact block and let the same kernel
+descriptor finish fsync. Cold reopening with a nil writer proved the
+original receipt ID and complete bytes and enforced `EROFS`. The ledger
+recorded 16384 bytes and four operations, including the failed attempt
+and cold read. The archived state matched one committed block and one
+receipt, with no pending state. The runtime exited with its mount absent,
+peak memory 54792192 bytes, no OOM and its temporary credential discarded.
+This case covers the bounded read retry. The continuous large-file gate
+remains open.
+
 ### Second real 256 MiB attempt
 
 The fresh stock Transmission and kernel FUSE run ended after 4702.22s
