@@ -2804,3 +2804,8 @@
 ## 2026-11-20 — fresh post-hardening stock/kernel acceptance
 
 - After bounded staging and reopen validation changes, repeated real Linux kernel FUSE + stock Transmission + production SDK HTTPS loopback full lifecycle under -race: PASS 20.39s; three ordinary final files, two jobs, four owned source objects, verified automatic soft-delete/purge and fresh cold read-only range. The completion staged preflight race check and FUSE module go vet also pass. This is local API emulation, NOT a new real-provider run. The previous live scope and ledger remain untouched.
+
+## 2026-11-20 — cancellation-safe completion error classification
+
+- A real-local-disk completion fixture with an immutable source GET interrupted mid-read reproduced incorrect `ErrCorrupt` wrapping for both `context.Canceled` and `context.DeadlineExceeded`. Completion verification now returns the interruption and closes the source stream without falsely asserting a SHA/piece mismatch. Actual corrupt pieces and short files remain fail-closed. No PUT, retry, durable journal or publication behavior changed.
+- Both explicit interruption tests pass with `-race`; the full `TestCompletion*` race suite passes (236.211s), as do integration `go vet` and an independent production SDK + HTTPS-loopback + kernel FUSE + Transmission/GC/purge/cold lifecycle under `-race` (18.89s; three files, two jobs, four source objects). This is offline SDK acceptance, not a live SberDisk mutation.

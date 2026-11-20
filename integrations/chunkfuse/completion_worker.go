@@ -192,6 +192,11 @@ func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*c
 			}
 		}
 		closeErr := r.Close()
+		// A canceled source GET is not evidence of damaged torrent bytes.
+		// Preserve the interruption without labeling it ErrCorrupt.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return errors.Join(err, closeErr)
+		}
 		if !errors.Is(err, io.EOF) || closeErr != nil || count != meta.Files[i].Size {
 			if errors.Is(err, io.EOF) {
 				err = nil
