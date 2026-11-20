@@ -88,12 +88,12 @@ func (v *Volume) openStream(ctx context.Context, readAhead, includeStaging bool)
 		return nil, ErrPending
 	}
 	staged := includeStaging && len(v.m.Records) != 0
-	if (!includeStaging && len(v.m.Records) != 0) || v.m.Final != nil && v.m.Final.Pruning {
+	if (!includeStaging && len(v.m.Records) != 0) || v.finalReadRequired() {
 		return nil, ErrInvalid
 	}
 	parallel := readAhead && v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
 	if parallel || staged {
-		releaseRAM, err := v.finalRAMBudget.reserve(finalRAMReservation(v.m.Size, v.m.BlockBytes))
+		releaseRAM, err := v.finalRAMBudget.reserve(v.finalRAMBytesLocked(staged))
 		if err != nil {
 			return nil, err
 		}

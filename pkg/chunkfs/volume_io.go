@@ -141,7 +141,7 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 	if limit > v.m.Size-offset {
 		limit = v.m.Size - offset
 	}
-	if v.m.Final != nil && v.m.Final.Pruning {
+	if v.finalReadRequired() {
 		if v.finalStore == nil {
 			return 0, ErrPending
 		}
@@ -309,6 +309,20 @@ func (v *Volume) Sync(ctx context.Context) error {
 		return err
 	}
 	return v.flushStaged(ctx, 0)
+}
+
+// SyncSealed acknowledges a namespace seal whose source records were
+// already fsynced. It never creates a block upload while a final is pending.
+func (v *Volume) SyncSealed(ctx context.Context) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return os.ErrClosed
+	}
+	if v.poisoned || v.m.Pending != nil || v.m.Final != nil && !v.m.Final.Verified {
+		return ErrPending
+	}
+	return ctx.Err()
 }
 
 // FlushStaged commits whole dirty blocks until at most keepBytes of staged

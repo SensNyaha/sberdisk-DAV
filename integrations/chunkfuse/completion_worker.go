@@ -57,11 +57,19 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		if _, exists := v.FinalState(); exists {
 			return nil, chunkfs.ErrPending
 		}
+		if v.StageBytes() != 0 {
+			n.mu.Lock()
+			sealed := n.sealed[id]
+			n.mu.Unlock()
+			if sealed {
+				return nil, chunkfs.ErrPending
+			}
+		}
 		vols[i] = v
 		entries[i] = completionEntry{File: f.File, Size: f.Size, ID: id}
 	}
 	// For bounded jobs, reject false completion before consuming cloud PUTs.
-	// Large torrents retain the existing incremental staging path.
+	// Large ordinary files use their sealed staged source after verification.
 	const stagedPreflightMaxBytes int64 = 4 << 20
 	var total int64
 	var staged bool
@@ -81,15 +89,22 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 	// Only flush existing acknowledged bytes after the whole layout preflight.
 	yieldAt := time.Now().Add(completionPollInterval)
 	stagingAdvanced := false
+	includeStaging := false
+	stagedRoom := n.sealedStageRoom()
 	for _, v := range vols {
-		for before := v.StageBytes(); ; {
-			keep := int64(0)
-			if separatePhases && before > 0 {
+		keep := int64(0)
+		stagedPublication := n.canPublishStaging(v)
+		if stagedPublication {
+			keep = stagedRoom
+		}
+		for before := v.StageBytes(); before > keep; {
+			turnLimit := keep
+			if separatePhases {
 				// One block can outlast a scheduling turn. Let its durable
 				// write finish, then release namespace admission before more.
-				keep = before - 1
+				turnLimit = before - 1
 			}
-			if err := v.FlushStaged(ctx, keep); err != nil {
+			if err := v.FlushStaged(ctx, turnLimit); err != nil {
 				if separatePhases && stagingAdvanced && err == context.DeadlineExceeded && ctx.Err() == context.DeadlineExceeded && !v.HasPending() {
 					return nil, errCompletionStagingProgress
 				}
@@ -100,30 +115,36 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 			if separatePhases && stagingAdvanced && (!time.Now().Before(yieldAt) || ctx.Err() == context.DeadlineExceeded) {
 				return nil, errCompletionStagingProgress
 			}
-			if after == 0 {
-				break
-			}
 			before = after
+		}
+		if stagedPublication {
+			remaining := v.StageBytes()
+			includeStaging = includeStaging || remaining != 0
+			stagedRoom -= remaining
 		}
 	}
 	if separatePhases && stagingAdvanced {
 		return nil, errCompletionStagingProgress
 	}
 	if !separatePhases {
-		return entries, readCompletionPieces(ctx, meta, vols, entries, false)
+		return entries, readCompletionPieces(ctx, meta, vols, entries, includeStaging)
 	}
 	// The mounted worker performs remote reads outside global write admission.
 	// The caller still owns admission for staging and for committing a seal.
 	revisions := make([]uint64, len(vols))
+	revisionOf := (*chunkfs.Volume).VerificationRevision
+	if includeStaging {
+		revisionOf = (*chunkfs.Volume).StagedVerificationRevision
+	}
 	for i, v := range vols {
-		revision, err := v.VerificationRevision()
+		revision, err := revisionOf(v)
 		if err != nil {
 			return nil, err
 		}
 		revisions[i] = revision
 	}
 	n.ioMu.Unlock()
-	readErr := readCompletionPieces(ctx, meta, vols, entries, false)
+	readErr := readCompletionPieces(ctx, meta, vols, entries, includeStaging)
 	n.ioMu.Lock()
 	if err := n.completionGuard(); err != nil {
 		return nil, err
@@ -133,7 +154,7 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		if err != nil || id != entry.ID || v != vols[i] {
 			return nil, errCompletionSourceChanged
 		}
-		revision, err := v.VerificationRevision()
+		revision, err := revisionOf(v)
 		if err != nil || revision != revisions[i] {
 			return nil, errCompletionSourceChanged
 		}
@@ -461,6 +482,9 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 				logProviderFailure(err)
 				if errors.Is(err, errCompletionSourceChanged) {
 					log.Print("CHUNKFS_COMPLETION_SOURCE_CHANGED")
+				}
+				if errors.Is(err, chunkfs.ErrCorrupt) {
+					log.Print("CHUNKFS_COMPLETION_SOURCE_INTEGRITY_FAILURE")
 				}
 				if errors.Is(err, context.DeadlineExceeded) {
 					log.Print("CHUNKFS_COMPLETION_PASS_DEADLINE")

@@ -208,6 +208,45 @@ func TestGlobalStagingBudgetAcrossMultipleFiles(t *testing.T) {
 	}
 }
 
+func TestNamespaceSealedStagingCountsAgainstSharedBudget(t *testing.T) {
+	const block = 4096
+	ctx := t.Context()
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "cloud")}
+	ns, err := openNamespaceWithTotal(filepath.Join(root, "state"), store, block, 2*block, 2*block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.close()
+	a, err := ns.create(nsRoot, "first.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ns.create(nsRoot, "second.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{19}, block)
+	if n, err := ns.WriteAt(ctx, a.ID, payload, 0); n != block || err != nil {
+		t.Fatalf("stage first: %d %v", n, err)
+	}
+	if ns.sealedStageRoom() != block {
+		t.Fatal("finalization must reserve one block of shared headroom")
+	}
+	ns.sealed = map[string]bool{a.ID: true}
+	if candidates, used := ns.stagePressure(); used != block || len(candidates) != 0 || ns.sealedStageRoom() != 0 {
+		t.Fatal("sealed source still occupies capacity and cannot be flushed")
+	}
+	for _, offset := range []int64{0, block} {
+		if n, err := ns.WriteAt(ctx, b.ID, payload, offset); n != block || err != nil {
+			t.Fatalf("disjoint write %d: %d %v", offset, n, err)
+		}
+	}
+	if _, used := ns.stagePressure(); used != 2*block || len(ns.volume(a.ID).RemoteBlocks()) != 0 || len(ns.volume(b.ID).RemoteBlocks()) != 1 {
+		t.Fatal("pressure failed to flush only the disjoint source")
+	}
+}
+
 func TestGlobalStagingFlushesOnlyEnoughForIncomingWrite(t *testing.T) {
 	const block = 4096
 	ctx := context.Background()

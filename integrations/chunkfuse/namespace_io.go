@@ -18,22 +18,31 @@ type volumePressure struct {
 	v     *chunkfs.Volume
 }
 
+func (n *namespace) sealedStageRoom() int64 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	room := n.totalBudget - n.blocks
+	for id, v := range n.volumes {
+		if n.sealed[id] {
+			room -= v.StageBytes()
+		}
+	}
+	// One block of pressure headroom allows other files to stage and flush
+	// writes while the sealed finalizer holds the original records in place.
+	return max(0, room)
+}
+
 func (n *namespace) stagePressure() ([]volumePressure, int64) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	all := make([]volumePressure, 0, len(n.volumes))
 	var used int64
 	for id, v := range n.volumes {
-		// A durable seal is admitted only after fsync and zero dirty/pending
-		// source state. Namespace mutation paths cannot dirty it afterward.
-		// Finalize holds that Volume's mutex over HTTP, so do not take it
-		// merely to rediscover a known zero while another file is writing.
-		if n.sealed[id] {
-			continue
-		}
 		b := v.StageBytes()
 		used += b
-		if b > 0 {
+		// A sealed file can retain acknowledged staging until publication.
+		// Count it without taking its finalizer's mutex or flushing it.
+		if b > 0 && !n.sealed[id] {
 			all = append(all, volumePressure{id: id, bytes: b, v: v})
 		}
 	}
@@ -178,12 +187,10 @@ func (n *namespace) Sync(ctx context.Context, id string) error {
 		return os.ErrNotExist
 	}
 	if sealed {
-		// The durable clean seal excludes namespace writes/removal, so this
-		// Volume cannot acquire dirty source state. Its own Sync still checks
-		// final/poison/closed state under the Volume mutex; waiting for a final
-		// must not retain global admission needed by unrelated writers.
+		// The seal freezes already-durable records. Waiting for this file's
+		// finalizer must not retain global admission for unrelated writers.
 		n.ioMu.Unlock()
-		return v.Sync(ctx)
+		return v.SyncSealed(ctx)
 	}
 	defer n.ioMu.Unlock()
 	return v.Sync(ctx)

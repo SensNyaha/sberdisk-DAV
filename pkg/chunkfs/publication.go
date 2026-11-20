@@ -9,6 +9,10 @@ import (
 	"unicode/utf8"
 )
 
+// An older owner must refuse a manifest that can retain staging alongside
+// an unresolved final, or that requires reads from the confirmed final.
+const manifestWithStagedPublication = 4
+
 // Publication identifies one caller-owned immutable ordinary final. Its caller
 // context includes the VolumeID, canonical key and independently trusted bytes.
 // It is an integrity binding, not authority to mutate/delete cloud objects.
@@ -73,6 +77,28 @@ type publicationRecoveryStore interface {
 // entire list of routes. This method alone does not grant namespace authority.
 // Manifest2 fences older Volume implementations, even before Final exists.
 func (v *Volume) BindPublication(ctx context.Context, key string) error {
+	return v.bindPublication(ctx, key, false)
+}
+
+// SupportsStagedPublication identifies large volumes that fit the ordered
+// read-ahead window. A namespace still has to verify and seal the file.
+func (v *Volume) SupportsStagedPublication() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.supportsStagedPublication()
+}
+
+func (v *Volume) supportsStagedPublication() bool {
+	return v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
+}
+
+// BindStagedPublication freezes acknowledged source records in a verified
+// namespace file. The final still requires an independent SHA-256 and readback.
+func (v *Volume) BindStagedPublication(ctx context.Context, key string) error {
+	return v.bindPublication(ctx, key, true)
+}
+
+func (v *Volume) bindPublication(ctx context.Context, key string, staged bool) error {
 	if ctx == nil || !validPublicationKey(key) {
 		return ErrInvalid
 	}
@@ -84,8 +110,11 @@ func (v *Volume) BindPublication(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if v.poisoned || v.m.Pending != nil || len(v.m.Records) != 0 {
+	if v.poisoned || v.m.Pending != nil || !staged && len(v.m.Records) != 0 {
 		return ErrPending
+	}
+	if staged && (!v.supportsStagedPublication() || len(v.m.Records) == 0 || v.m.Final != nil) {
+		return ErrInvalid
 	}
 	store, ok := v.finalStore.(PublicationStore)
 	if !ok {
@@ -95,7 +124,7 @@ func (v *Volume) BindPublication(ctx context.Context, key string) error {
 		return err
 	}
 	if v.m.PublicationKey != "" {
-		if v.m.PublicationKey == key {
+		if v.m.PublicationKey == key && (!staged || v.m.Version == manifestWithStagedPublication) {
 			return nil
 		}
 		return ErrInvalid
@@ -104,11 +133,19 @@ func (v *Volume) BindPublication(ctx context.Context, key string) error {
 		return ErrPending
 	}
 	m := v.m
-	if m.Version == 1 {
+	if staged {
+		m.Version = manifestWithStagedPublication
+	} else if m.Version == 1 {
 		m.Version = 2
 	}
 	m.PublicationKey = key
 	return v.save(m)
+}
+
+// An ordinary staged final becomes the read source at verification. Earlier
+// filesystem reads still depend on the acknowledged local records.
+func (v *Volume) finalReadRequired() bool {
+	return v.m.Final != nil && (v.m.Final.Pruning || v.m.Version == manifestWithStagedPublication && v.m.Final.Verified)
 }
 
 // PublicationKey returns the persisted immutable route, not a proposed path.

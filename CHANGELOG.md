@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-20 — publish large ordinary finals from verified staging
+
+- Large ordinary completions can stream the sealed local journal alongside
+  their verified cloud blocks. A lost final response leaves staging readable.
+  Successful readback commits the final and frees the acknowledged records.
+  Sealed staging remains charged against the shared budget.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#publish-directly-from-verified-staging).
+
 ## 2026-11-20 — bound namespace tree loading and persistence
 
 - Namespace mounts reject oversized tree files before reading their contents.

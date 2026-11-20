@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -97,6 +98,7 @@ type Volume struct {
 	finalStore     FinalStore
 	m              manifest
 	revision       uint64 // changes with each successful manifest commit
+	stageBytes     atomic.Int64
 	lock           *os.File
 	closed         bool
 	poisoned       bool
@@ -184,6 +186,7 @@ func openVolume(o Options, create bool) (*Volume, error) {
 		v.Close()
 		return nil, err
 	}
+	v.stageBytes.Store(v.stagedBytes())
 	return v, nil
 }
 func isLowerHex(s string) bool {
@@ -243,8 +246,11 @@ func syncDir(dir string) error {
 	return fd.Sync()
 }
 func (v *Volume) validate() error {
+	stagedPublication := v.m.Version == manifestWithStagedPublication && validPublicationKey(v.m.PublicationKey) &&
+		v.supportsStagedPublication() && v.m.Pending == nil && (len(v.m.Records) != 0 || v.m.Final != nil && v.m.Final.Verified)
 	versionOK := len(v.m.Superseded) == 0 && (v.m.Version == 1 && v.m.PublicationKey == "" || v.m.Version == 2 && validPublicationKey(v.m.PublicationKey)) ||
-		v.m.Version == manifestWithSupersededBlocks && len(v.m.Superseded) > 0 && (v.m.PublicationKey == "" || validPublicationKey(v.m.PublicationKey))
+		v.m.Version == manifestWithSupersededBlocks && len(v.m.Superseded) > 0 && (v.m.PublicationKey == "" || validPublicationKey(v.m.PublicationKey)) ||
+		stagedPublication
 	if !versionOK || len(v.m.VolumeID) != 32 || !isLowerHex(v.m.VolumeID) ||
 		v.m.BlockBytes < 4096 || v.m.Size < 0 ||
 		v.m.Blocks == nil || v.m.Seq == ^uint64(0) {
@@ -302,7 +308,7 @@ func (v *Volume) validate() error {
 			!validDigest(f.SHA256) || f.GCKey != "" && !strings.HasPrefix(f.GCKey, prefix) ||
 			f.Pruning && !f.Verified || f.GCDone && !f.Pruning || f.GCDone && f.GCKey != "" ||
 			f.GCDone && (len(v.m.Blocks) > 0 || len(v.m.Retired) > 0) ||
-			len(v.m.Records) > 0 {
+			len(v.m.Records) > 0 && (v.m.Version != manifestWithStagedPublication || f.Verified) {
 			return ErrInvalid
 		}
 		if f.Pruning && v.finalStore == nil {
@@ -369,6 +375,7 @@ func (v *Volume) save(m manifest) error {
 		return err
 	}
 	v.m = m
+	v.stageBytes.Store(v.stagedBytes())
 	v.revision++
 	return nil
 }
@@ -413,7 +420,7 @@ func (v *Volume) check() error {
 	if v.closed {
 		return os.ErrClosed
 	}
-	if v.poisoned || v.m.Pending != nil || v.m.Final != nil {
+	if v.poisoned || v.m.Pending != nil || v.m.Final != nil || v.m.Version == manifestWithStagedPublication {
 		return ErrPending
 	}
 	return nil
@@ -436,9 +443,7 @@ func (v *Volume) stagedBytes() int64 {
 	return count
 }
 func (v *Volume) StageBytes() int64 {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	return v.stagedBytes()
+	return v.stageBytes.Load()
 }
 func (v *Volume) RemoteBlocks() []string {
 	v.mu.Lock()

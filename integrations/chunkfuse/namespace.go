@@ -440,7 +440,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 			n.close()
 			return nil, fmt.Errorf("file volume %s: %w", id, e)
 		}
-		if n.sealed[id] && (v.StageBytes() != 0 || v.HasPending()) {
+		if n.sealed[id] && !n.completionSourceReady(v) {
 			_ = v.Close()
 			n.close()
 			return nil, errNSInvalid
@@ -475,7 +475,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 	for id, seal := range n.completionSeals {
 		v := n.volumes[id]
 		item, ok := n.nodes[id]
-		if v == nil || !ok || item.Kind != "file" || v.Size() != seal.Size || v.StageBytes() != 0 || v.HasPending() {
+		if v == nil || !ok || item.Kind != "file" || v.Size() != seal.Size || !n.completionSourceReady(v) {
 			n.close()
 			return nil, errNSInvalid
 		}

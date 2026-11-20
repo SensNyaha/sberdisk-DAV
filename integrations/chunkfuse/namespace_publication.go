@@ -117,6 +117,14 @@ func (n *namespace) logicalPathLocked(id string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
+func (n *namespace) canPublishStaging(v *chunkfs.Volume) bool {
+	return n.publicationPrefix != "" && v.SupportsStagedPublication()
+}
+
+func (n *namespace) completionSourceReady(v *chunkfs.Volume) bool {
+	return !v.HasPending() && (v.StageBytes() == 0 || n.canPublishStaging(v))
+}
+
 func (n *namespace) validatePublicationRoutes() error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -141,7 +149,7 @@ func (n *namespace) validatePublicationRoutes() error {
 			return err
 		}
 		seal, ok := n.completionSeals[id]
-		if key != n.publicationPrefix+"/"+file || !ok || !n.sealed[id] || v.Size() != seal.Size || v.StageBytes() != 0 || v.HasPending() {
+		if key != n.publicationPrefix+"/"+file || !ok || !n.sealed[id] || v.Size() != seal.Size || !n.completionSourceReady(v) {
 			return errNSCompletionRequired
 		}
 		if hasFinal && (final.Key != key || final.Size != seal.Size || final.SHA256 != seal.SHA256) {

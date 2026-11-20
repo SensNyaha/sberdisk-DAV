@@ -102,7 +102,8 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 	}
 	jobs := make([]job, 0, len(entries))
 	// Resolve and check the entire batch before any source GET or final intent.
-	// Only already-fsynced sources are accepted; this action never flushes dirty uploads.
+	// Sealed ordinary large sources can use their acknowledged local records.
+	// This action never flushes records into separate cloud objects.
 	for i, e := range entries {
 		parent := nsRoot
 		for _, name := range strings.Split(e.File, "/") {
@@ -113,7 +114,7 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 			parent = item.ID
 		}
 		v := ns.volume(parent)
-		if v == nil || v.Size() != e.Size || v.StageBytes() != 0 || v.HasPending() {
+		if v == nil || v.Size() != e.Size || !ns.completionSourceReady(v) {
 			return fmt.Errorf("batch item %d must be a clean, complete file", i)
 		}
 		key := ns.publicationKey(e.File, v)
@@ -152,7 +153,11 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 		// Bind before releasing admission, then perform only GET preflight
 		// outside ioMu so disjoint clients retain progress after sealing.
 		for _, j := range jobs {
-			if err := j.volume.BindPublication(ctx, j.key); err != nil {
+			bind := j.volume.BindPublication
+			if j.volume.StageBytes() != 0 {
+				bind = j.volume.BindStagedPublication
+			}
+			if err := bind(ctx, j.key); err != nil {
 				return err
 			}
 		}

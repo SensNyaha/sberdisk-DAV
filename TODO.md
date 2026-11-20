@@ -18,6 +18,10 @@ Cold kernel read-only verification retained all previously verified pieces
 and passed 694 of 1024 pieces and EROFS with the same blocked job and markers.
 The next stock resume reported seeding without invoking completion. A copy
 of its stopped volume matched all 1366 original input files and its ledger.
+The staged finalizer now verifies and streams large ordinary sources from
+their durable local records and existing cloud blocks. Offline stock/kernel
+256 MiB and the lost-response recovery test passed. A separate real mount
+blocked the incomplete source before any new upload, with journal intact.
 Full stock publication and healthy fresh 256 MiB and 512 MiB runs remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 

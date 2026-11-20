@@ -202,7 +202,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	const token = "/run/sberdisk/token.json"
 	common := []string{
 		"-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mnt,
-		fmt.Sprintf("-block-bytes=%d", tier.block), fmt.Sprintf("-stage-max-bytes=%d", tier.stage), fmt.Sprintf("-total-stage-max-bytes=%d", tier.stage),
+		fmt.Sprintf("-block-bytes=%d", tier.block), fmt.Sprintf("-stage-max-bytes=%d", tier.stage), fmt.Sprintf("-total-stage-max-bytes=%d", tier.stage+tier.block),
 		"-network-max-requests=4", "-network-rate-mibps=8",
 	}
 	var adapter *chunkfs.SberDiskAdapter
@@ -323,6 +323,34 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	sampleDisk()
 	t.Log("LARGE_ORDINARY_STOCK_CALLBACK_ENTERED")
+	manifests, err := filepath.Glob(filepath.Join(state, "volumes", "*", "manifest.json"))
+	if err != nil || len(manifests) != 1 {
+		t.Fatal("expected one source manifest at the completion hook", err)
+	}
+	readManifest := func() (int, int, map[string]string) {
+		var snapshot struct {
+			Version int
+			Records []chunkfs.Record
+			Blocks  map[string]chunkfs.BlockRef
+			Retired []chunkfs.BlockRef
+		}
+		raw, err := os.ReadFile(manifests[0])
+		if err != nil {
+			t.Fatal("read source manifest", err)
+		}
+		if err := json.Unmarshal(raw, &snapshot); err != nil {
+			t.Fatal("decode source manifest", err)
+		}
+		refs := make(map[string]string)
+		for _, ref := range snapshot.Blocks {
+			refs[ref.Key] = ref.SHA256
+		}
+		for _, ref := range snapshot.Retired {
+			refs[ref.Key] = ref.SHA256
+		}
+		return snapshot.Version, len(snapshot.Records), refs
+	}
+	_, stagedAtHook, refsAtHook := readManifest()
 	ordinaryExclusiveBytes(t, release, []byte("release"))
 	for {
 		var job completionJob
@@ -357,8 +385,29 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	var plan completionGCPlan
 	if err = completionRead(planPath, &plan); err != nil || len(plan.Files) != 1 || plan.FinalBytes != seed.size || plan.Files[0].Final.SHA256 != wantSHA || plan.Files[0].Final.Key != "files/"+largeStockName || plan.PublicationProtocol != 1 ||
-		int64(plan.SourceObjects) < (seed.size+tier.block-1)/tier.block || plan.SourceBytes != int64(plan.SourceObjects)*tier.block || !validPublicationPlan(plan) || plan.MutationAuthorized {
+		plan.SourceBytes != int64(plan.SourceObjects)*tier.block || !validPublicationPlan(plan) || plan.MutationAuthorized {
 		t.Fatal("independent GET proof differs", err)
+	}
+	version, remaining, refsAfter := readManifest()
+	if remaining != 0 || len(refsAfter) != plan.SourceObjects || len(plan.Files[0].Sources) != len(refsAfter) {
+		t.Fatal("publication left staging or changed the reviewed source set")
+	}
+	for _, source := range plan.Files[0].Sources {
+		if refsAfter[source.Key] != source.SHA256 {
+			t.Fatal("independent source proof does not match the retained manifest")
+		}
+	}
+	if stagedAtHook != 0 && tier.block <= 2<<20 {
+		if version != 4 || len(refsAtHook) != len(refsAfter) {
+			t.Fatal("staged publication created an extra immutable block")
+		}
+		for key, sum := range refsAtHook {
+			if refsAfter[key] != sum {
+				t.Fatal("staged publication changed a retained block reference")
+			}
+		}
+	} else if int64(plan.SourceObjects) < (seed.size+tier.block-1)/tier.block {
+		t.Fatal("expected cloud sources covering the clean original")
 	}
 	if live {
 		if plan.Files[0].Final.Identity.ID <= 0 {
@@ -397,6 +446,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		"real_provider": live, "stock": true, "size": seed.size, "source_objects": plan.SourceObjects,
 		"source_bytes": plan.SourceBytes, "automatic_final": true, "independent_full_final_sha": true,
 		"cold_ro_ranges": 3, "seed_disk_bytes": 0, "sampled_state_peak_allocated": peakLocal,
+		"staged_records_at_hook": stagedAtHook, "final_manifest_version": version,
 		"memory_peak_bytes": strings.TrimSpace(string(peak)), "metadata_sha256": wantSHA,
 	}
 	if live {
@@ -414,7 +464,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	if err = completionCrashWrite(base+"/result.json", result); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d peak_sampled_state=%d real=%t", seed.size, plan.SourceObjects, peakLocal, live)
+	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d staged_at_hook=%d manifest_version=%d peak_sampled_state=%d real=%t", seed.size, plan.SourceObjects, stagedAtHook, version, peakLocal, live)
 }
 
 func startLargeStockOwner(t *testing.T, ctx context.Context, cli, mnt, logPath string, args []string) (<-chan struct{}, func()) {

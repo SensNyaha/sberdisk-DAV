@@ -966,6 +966,56 @@ and no new pending or final intent. This actor did no budgeted payload I/O.
 The earlier independent kernel read had proved only 694 complete pieces.
 The existing resume file and the actor evidence are retained.
 
+A fresh Transmission profile on another copy also reported seeding, then
+ran the callback. It sent zero webseed bytes and did not advance the
+manifest write sequence. The previous CLI uploaded 16 additional source
+blocks from staging before the controller stopped the stock client. The
+run took 700.38s. The stopped state contains 44 source receipts, 1047
+staged records totaling 107884688 bytes and the original four unresolved
+markers. No new pending block or final exists. The queue is pending and
+the ledger is 276824064/6 GB in 132 operations. The helpers exited, the
+mount was absent and Docker discarded the credential tmpfs.
+
+### Publish directly from verified staging
+
+Ordinary large files above 32 MiB with block sizes up to 2 MiB can retain
+acknowledged staging through piece verification, the durable namespace
+seal and final upload. The staged source uses the same ordered read-ahead
+and independently checks immutable block and record digests. The mounted
+worker releases namespace admission during the read and rechecks each
+original file identity and revision before the seal. When needed it frees
+enough staging for one block of shared admission before verification.
+Sealed bytes count against the shared limit without locking the active
+finalizer, and sealed fsync can acknowledge their existing durability.
+
+The version-4 manifest freezes these records with the ordinary route.
+The finalizer uses at most a 40 MiB application reservation. It keeps
+the records through an unconfirmed final outcome. Only verified readback
+can commit a new read source and release staging. A later read then uses
+the ordinary final and its existing publication receipt. Older owners
+refuse the new volume format. Committed and retired cloud chunks retain
+their original references and cleanup authority.
+
+On disk, the race test for a lost applied reply reopened the original
+staged bytes, recovered the exact final and released the records with one
+original final call. ChunkFS race passed in 39.630s. The namespace, queue
+and batch focused races passed, including the shared staging admission
+test. FUSE vet and CLI build passed. The first budget test fixture needed
+an initialized namespace seal map. The corrected suite passed.
+
+An initial stock/kernel offline 256 MiB run passed in 496.13s with an
+independent full SHA-256, 258 original sources and three cold ranges.
+Peak sampled state was 34091008 bytes.
+
+The current CLI on a separate real copy of the false callback stopped at
+source integrity verification in 60.06s. All manifests, the four SDK
+markers, 44 receipts and stock files matched byte-for-byte. Only the job
+status and the cumulative ledger changed. There was no new upload or
+final. Three 2 MiB GET reservations advanced the ledger to
+283115520/6 GB in 135 operations. The same helpers exited, the mount was
+absent and Docker discarded the credentials. Full live publication with
+the direct staged path remains a separate acceptance gate.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

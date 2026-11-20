@@ -135,7 +135,20 @@ func finalRAMReservation(size, block int64) int64 {
 func (v *Volume) FinalRAMBytes() int64 {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return finalRAMReservation(v.m.Size, v.m.BlockBytes)
+	return v.finalRAMBytesLocked(len(v.m.Records) != 0)
+}
+
+func (v *Volume) finalRAMBytesLocked(staged bool) int64 {
+	bytes := finalRAMReservation(v.m.Size, v.m.BlockBytes)
+	if staged {
+		// Overlay copies and bounded record reads are in addition to the
+		// ordinary source and downstream read-ahead buffers.
+		if v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes {
+			return bytes + 2*parallelFinalReadWindowBytes
+		}
+		return bytes + 2*v.m.BlockBytes
+	}
+	return bytes
 }
 func defaultFinalRAMBudget() *FinalRAMBudget {
 	b, _ := NewFinalRAMBudget(64<<20, 8)

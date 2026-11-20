@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 )
@@ -109,6 +110,9 @@ func validFinalKey(key, id string) bool {
 
 func (v *Volume) finalSourceLocked(ctx context.Context, store Store, parallel bool) (io.ReadCloser, error) {
 	if parallel {
+		if len(v.m.Records) != 0 {
+			return newParallelBlockStream(ctx, store, snapshotBlocks(v.m.Blocks, v.m.Records, v.stage), v.m.Size, v.m.BlockBytes)
+		}
 		return newParallelFinalSource(ctx, store, v.m.Blocks, v.m.Size, v.m.BlockBytes)
 	}
 	source := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
@@ -138,9 +142,13 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		}
 		return ErrPending
 	}
+	staged := len(v.m.Records) != 0
 	if v.finalStore == nil || !v.acceptsFinalKey(key) || size != v.m.Size ||
-		!validDigest(expectedSHA) || len(v.m.Records) != 0 {
+		!validDigest(expectedSHA) || staged && v.m.Version != manifestWithStagedPublication {
 		return ErrInvalid
+	}
+	if staged && v.streamReaders != 0 {
+		return ErrBusy
 	}
 	if v.m.PublicationKey != "" {
 		if err := v.finalStore.(PublicationStore).PreflightPublication(ctx, Publication{VolumeID: v.m.VolumeID, Key: key, Size: size, SHA256: expectedSHA}, false); err != nil {
@@ -150,7 +158,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	// Fail closed on mount-global RAM admission BEFORE any cloud source
 	// GET or durable final upload intent. The same reservation covers
 	// the hash prepass, buffered producer and multipart completion.
-	releaseRAM, ramErr := v.finalRAMBudget.reserve(finalRAMReservation(size, v.m.BlockBytes))
+	releaseRAM, ramErr := v.finalRAMBudget.reserve(v.finalRAMBytesLocked(staged))
 	if ramErr != nil {
 		return ramErr
 	}
@@ -166,8 +174,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	count, sha, err := digestStream(ctx, source)
 	// Join the read-ahead workers before starting the next source, so both
 	// phases can reuse the same fixed finalizer memory reservation.
-	source.Close()
-	if err != nil {
+	if err = errors.Join(err, source.Close()); err != nil {
 		return err
 	}
 	if count != size || sha != expectedSHA {
@@ -253,10 +260,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	if err = v.verifyFinal(ctx, intent); err != nil {
 		return err
 	}
-	intent.Verified = true
-	m = v.m
-	m.Final = &intent
-	return v.save(m)
+	return v.commitVerifiedFinal(intent)
 }
 
 // RecoverFinal independently reads the exact final object and can settle a
@@ -279,6 +283,9 @@ func (v *Volume) RecoverFinal(ctx context.Context) error {
 			return v.finalStore.(PublicationStore).PreflightPublication(ctx, v.publication(*v.m.Final), true)
 		}
 		return nil
+	}
+	if len(v.m.Records) != 0 && v.streamReaders != 0 {
+		return ErrBusy
 	}
 	intent := *v.m.Final
 	if recovery, ok := v.finalStore.(publicationRecoveryStore); v.m.PublicationKey != "" && ok {
@@ -303,10 +310,29 @@ func (v *Volume) RecoverFinal(ctx context.Context) error {
 	} else if err := v.verifyFinal(ctx, intent); err != nil {
 		return err
 	}
+	return v.commitVerifiedFinal(intent)
+}
+
+func (v *Volume) commitVerifiedFinal(intent FinalRecord) error {
 	intent.Verified = true
 	m := v.m
 	m.Final = &intent
-	return v.save(m)
+	records := m.Records
+	if len(records) != 0 {
+		m.Records = nil
+	}
+	if err := v.save(m); err != nil {
+		return err
+	}
+	if len(records) == 0 {
+		return nil
+	}
+	// The verified final and absence of staging references are already
+	// durable. An interrupted prune leaves only unreferenced local files.
+	for _, record := range records {
+		_ = os.Remove(v.recPath(record.Seq))
+	}
+	return syncDir(v.stage)
 }
 func (v *Volume) gcCandidates() []string {
 	out := make([]string, 0, len(v.m.Blocks)+len(v.m.Retired))
