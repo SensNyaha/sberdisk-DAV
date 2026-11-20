@@ -1232,6 +1232,38 @@ check failed. The new copy carried forward the GET reservation
 The helpers exited, the mount was absent, and Docker discarded the
 credential.
 
+The next independent review used 32 ranges of up to 8 MiB. It checked
+all 268435419 bytes and the original SHA-256, provider ID and upload
+receipt in 1361.75s. A cold nil-writer FUSE mount matched three 32 KiB
+ranges and returned `EROFS` for a write open. Every file other than
+the ledger remained byte-identical. The ledger reached
+2021752684/6 GB in 492 operations, and all helpers and the mount exited.
+
+Separately, the first GET-only recovery of the fresh run's confirmed
+receipt stopped with `unexpected EOF` after 1382.62s. Provider
+publication was already confirmed in the SDK journal. The namespace
+still had the original unverified final, source references and staging.
+Every file other than the ledger remained byte-identical. The ledger
+reached 1591738257/6 GB in 380 operations. The mount was absent, helpers
+were terminal and Docker discarded the temporary credential.
+
+Large ordinary SberDisk final verification now streams sequential ranges
+of up to 8 MiB above 128 MiB. One HTTP body is active per proof and the
+existing network pacer regulates bytes as they are read. Each range
+charges its own durable reservation. The proof holds the original
+provider ID and available creation and revision fields across every
+signed range, checks the final EOF and validates the whole-file SHA-256
+before committing or settling a matching pending journal marker.
+
+The final range implementation passed the ChunkFS race suite in 41.683s
+and the focused ChunkFUSE stock, crash and GC race suite in 199.059s.
+Both vet checks and the CLI build passed. The tests cover the exact
+GET count, a short range, an excess tail byte, a changed identity and
+refusal when the remaining ledger cannot cover the file. On the prior
+size-aware build, offline stock 256 and 512 MiB passed full final SHA,
+source proof, three cold kernel ranges and EROFS in 270.88s and 636.58s,
+with 73 and 190 retained sources respectively.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

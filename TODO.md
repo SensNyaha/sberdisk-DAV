@@ -40,6 +40,10 @@ The separate owner published and verified the retained 256 MiB final
 from that job, preserving all 58 sources and four uncertain markers.
 A fresh 256 MiB stock run stopped at the controller timeout with a
 matching final upload receipt and unverified readback.
+The retained final passed independent whole-file SHA-256 in 32 ranges
+and cold kernel reads with EROFS. The fresh run's GET-only full stream
+stopped on EOF with every non-budget file intact. Metered range
+verification is ready for a separate proof on that saved receipt.
 The 112 MiB exact-plan GC then confirmed all ten soft-deletes with its
 verified final intact. Permanent quota reclamation has its own gate.
 [Latest evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-stock-timeout-with-a-confirmed-final-receipt).

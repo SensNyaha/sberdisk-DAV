@@ -146,20 +146,53 @@ func (s *SberDiskAdapter) OpenPublished(ctx context.Context, p Publication) (io.
 }
 
 func (s *SberDiskAdapter) OpenPublishedRecovery(ctx context.Context, p Publication) (io.ReadCloser, func() error, error) {
-	entry, err := s.publishedObject(ctx, p)
-	if err != nil {
-		return nil, nil, err
-	}
-	full, owner, err := s.publicationTarget(p)
-	if err != nil {
-		return nil, nil, err
-	}
-	settle, err := sdk.PrepareConfirmedSandboxUploadRelease(s.sandbox, s.publicationJournal, full, owner, entry.ID, p.Size, p.SHA256)
+	entry, settle, err := s.preparePublishedRecovery(ctx, p)
 	if err != nil {
 		return nil, nil, err
 	}
 	r, err := s.openPublishedEntry(ctx, p, entry, 0)
 	return r, settle, err
+}
+
+func (s *SberDiskAdapter) preparePublishedRecovery(ctx context.Context, p Publication) (sdk.Entry, func() error, error) {
+	entry, err := s.publishedObject(ctx, p)
+	if err != nil {
+		return sdk.Entry{}, nil, err
+	}
+	full, owner, err := s.publicationTarget(p)
+	if err != nil {
+		return sdk.Entry{}, nil, err
+	}
+	settle, err := sdk.PrepareConfirmedSandboxUploadRelease(s.sandbox, s.publicationJournal, full, owner, entry.ID, p.Size, p.SHA256)
+	if err != nil {
+		return sdk.Entry{}, nil, err
+	}
+	return entry, settle, nil
+}
+
+func (s *SberDiskAdapter) preparePublishedRangeRecovery(ctx context.Context, p Publication) (publishedRangeRecovery, error) {
+	original, settle, err := s.preparePublishedRecovery(ctx, p)
+	if err != nil {
+		return publishedRangeRecovery{}, err
+	}
+	freshEntry := func() (sdk.Entry, error) {
+		entry, err := s.publishedObject(ctx, p)
+		if err == nil && !samePublishedEntry(original, entry) {
+			return sdk.Entry{}, ErrCorrupt
+		}
+		return entry, err
+	}
+	return publishedRangeRecovery{
+		openAt: func(off int64) (io.ReadCloser, error) {
+			entry, err := freshEntry()
+			if err != nil {
+				return nil, err
+			}
+			return s.openPublishedEntry(ctx, p, entry, off)
+		},
+		close:  func() error { _, err := freshEntry(); return err },
+		settle: settle,
+	}, nil
 }
 
 type publishedReadCloser struct {
@@ -173,6 +206,13 @@ func (r *publishedReadCloser) Close() error {
 	r.once.Do(func() { r.err = errors.Join(r.ReadCloser.Close(), r.verify()) })
 	return r.err
 }
+
+func samePublishedEntry(original, fresh sdk.Entry) bool {
+	return fresh.ID == original.ID &&
+		(original.ChangedAt == "" || fresh.ChangedAt == original.ChangedAt) &&
+		(original.CreatedAt == "" || fresh.CreatedAt == original.CreatedAt)
+}
+
 func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication, entry sdk.Entry, off int64) (io.ReadCloser, error) {
 	body, err := s.download(ctx, entry, off)
 	if err != nil {
@@ -183,7 +223,7 @@ func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication,
 		if err != nil {
 			return err
 		}
-		if fresh.ID != entry.ID || entry.ChangedAt != "" && fresh.ChangedAt != entry.ChangedAt || entry.CreatedAt != "" && fresh.CreatedAt != entry.CreatedAt {
+		if !samePublishedEntry(entry, fresh) {
 			return ErrCorrupt
 		}
 		return nil
