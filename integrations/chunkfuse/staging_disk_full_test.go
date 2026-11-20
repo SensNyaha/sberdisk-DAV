@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -17,62 +18,131 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func fillStagingFilesystem(t *testing.T, root string, freePages uint64) func() {
+func fillStagingFilesystem(t *testing.T, root string, freeBlocks uint64) func() {
 	t.Helper()
 	var stats syscall.Statfs_t
 	if err := syscall.Statfs(root, &stats); err != nil {
 		t.Fatal(err)
 	}
-	if stats.Type != unix.TMPFS_MAGIC || stats.Blocks != 32 || int64(stats.Bsize) != int64(os.Getpagesize()) || stats.Bavail <= freePages {
-		t.Fatalf("expected an isolated 32-page tmpfs: %+v", stats)
+	privateTmpfs := stats.Type == unix.TMPFS_MAGIC && stats.Blocks == 32 && int64(stats.Bsize) == int64(os.Getpagesize())
+	privateExt4 := stats.Type == unix.EXT4_SUPER_MAGIC && stats.Bsize == 4096 && stats.Blocks > 0 && stats.Blocks <= (16<<20)/4096
+	if (!privateTmpfs && !privateExt4) || stats.Bavail <= freeBlocks {
+		t.Fatalf("expected an isolated bounded staging filesystem: %+v", stats)
 	}
-	filler := filepath.Join(root, "test-filler")
-	f, err := os.OpenFile(filler, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		t.Fatal(err)
+	fillers := make([]string, 0, 17)
+	allocate := func(blocks uint64) {
+		name := filepath.Join(root, fmt.Sprintf("test-filler-%02d", len(fillers)))
+		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = errors.Join(unix.Fallocate(int(f.Fd()), 0, 0, int64(blocks)*int64(stats.Bsize)), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		fillers = append(fillers, name)
+		if err = syscall.Statfs(root, &stats); err != nil {
+			t.Fatal(err)
+		}
 	}
-	err = unix.Fallocate(int(f.Fd()), 0, 0, int64(stats.Bavail-freePages)*int64(stats.Bsize))
-	if err = errors.Join(err, f.Close()); err != nil {
-		t.Fatal(err)
+	blocks := stats.Bavail - freeBlocks
+	if privateExt4 {
+		// Large extents can consume extra metadata blocks. Leave room for
+		// those, then fill the tail with one extent stored in each file's inode.
+		if blocks <= 16 {
+			t.Fatal("ext4 staging fixture has too little free space")
+		}
+		blocks -= 16
 	}
-	if err := syscall.Statfs(root, &stats); err != nil || stats.Bavail != freePages {
-		t.Fatalf("tmpfs has %d free blocks, want %d: %v", stats.Bavail, freePages, err)
+	allocate(blocks)
+	for privateExt4 && stats.Bavail > freeBlocks && len(fillers) < cap(fillers) {
+		allocate(1)
+	}
+	if err := syscall.Statfs(root, &stats); err != nil || stats.Bavail != freeBlocks {
+		t.Fatalf("staging filesystem has %d free blocks, want %d: %v", stats.Bavail, freeBlocks, err)
 	}
 	return func() {
-		if err := os.Remove(filler); err != nil {
-			t.Fatal(err)
+		for _, filler := range fillers {
+			if err := os.Remove(filler); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }
 
 func TestKernelStagingENOSPCPreservesAcknowledgedWrites(t *testing.T) {
+	block := int64(os.Getpagesize())
+	testKernelStagingENOSPC(t, block, func(t *testing.T, base string) string {
+		t.Helper()
+		disk := filepath.Join(base, "staging")
+		if err := os.Mkdir(disk, 0700); err != nil {
+			t.Fatal(err)
+		}
+		options := fmt.Sprintf("size=%d,mode=0700", 32*block)
+		err := syscall.Mount("tmpfs", disk, "tmpfs", syscall.MS_NODEV|syscall.MS_NOSUID|syscall.MS_NOEXEC, options)
+		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+			t.Skip("isolated tmpfs mount unavailable")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := syscall.Unmount(disk, 0); err != nil {
+				t.Error(err)
+			}
+		})
+		return disk
+	})
+}
+
+func TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4(t *testing.T) {
+	root := os.Getenv("SBERDISK_STAGING_ENOSPC_EXT4_ROOT")
+	if root == "" {
+		t.Skip("requires the private ext4 image from testdata/staging_ext4_enospc.sh")
+	}
+	st, err := os.Lstat(root)
+	if err != nil || !st.IsDir() || !filepath.IsAbs(root) || filepath.Clean(root) != root {
+		t.Fatal("expected the exact staging mount directory", err)
+	}
+	var stats, parent syscall.Statfs_t
+	if err := syscall.Statfs(root, &stats); err != nil || stats.Type != unix.EXT4_SUPER_MAGIC || stats.Bsize != 4096 || stats.Blocks == 0 || stats.Blocks > (16<<20)/4096 {
+		t.Fatal("expected a bounded ext4 staging image", err)
+	}
+	if err := syscall.Statfs(filepath.Dir(root), &parent); err != nil || stats.Fsid == parent.Fsid {
+		t.Fatal("expected a separate mounted filesystem", err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "lost+found" || !entries[0].IsDir() {
+		t.Fatal("expected a fresh ext4 staging image", err)
+	}
+	testKernelStagingENOSPC(t, 4096, func(t *testing.T, _ string) string {
+		t.Helper()
+		disk, err := os.MkdirTemp(root, "staging-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(disk); err != nil {
+				t.Error(err)
+			}
+		})
+		return disk
+	})
+}
+
+func testKernelStagingENOSPC(t *testing.T, block int64, makeDisk func(*testing.T, string) string) {
+	t.Helper()
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")
 	}
-	block := int64(os.Getpagesize())
-	for name, freePages := range map[string]uint64{"before-record": 0, "before-manifest": 1} {
+	for name, freeBlocks := range map[string]uint64{"before-record": 0, "before-manifest": 1} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			base := t.TempDir()
-			disk, mnt := filepath.Join(base, "staging"), filepath.Join(base, "mnt")
-			for _, path := range []string{disk, mnt} {
-				if err := os.Mkdir(path, 0700); err != nil {
-					t.Fatal(err)
-				}
-			}
-			options := fmt.Sprintf("size=%d,mode=0700", 32*block)
-			err := syscall.Mount("tmpfs", disk, "tmpfs", syscall.MS_NODEV|syscall.MS_NOSUID|syscall.MS_NOEXEC, options)
-			if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
-				t.Skip("isolated tmpfs mount unavailable")
-			}
-			if err != nil {
+			disk := makeDisk(t, base)
+			mnt := filepath.Join(base, "mnt")
+			if err := os.Mkdir(mnt, 0700); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() {
-				if err := syscall.Unmount(disk, 0); err != nil {
-					t.Error(err)
-				}
-			})
 			state := filepath.Join(disk, "state")
 			remote := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
 			ledgerDir := filepath.Join(base, "ledger")
@@ -119,7 +189,18 @@ func TestKernelStagingENOSPCPreservesAcknowledgedWrites(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			clear := fillStagingFilesystem(t, disk, freePages)
+			clear := fillStagingFilesystem(t, disk, freeBlocks)
+			// The direct path identifies the failed persistence step. The FD
+			// below independently checks what kernel FUSE returns to the client.
+			written, writeErr := ns.WriteAt(ctx, entry.ID, next, block)
+			var pathErr *os.PathError
+			if written != 0 || !errors.Is(writeErr, syscall.ENOSPC) || !errors.As(writeErr, &pathErr) {
+				t.Fatalf("staging write did not report its failing path: %d %v", written, writeErr)
+			}
+			if name == "before-record" && filepath.Dir(pathErr.Path) != filepath.Join(ns.volumePath(entry.ID), "stage") ||
+				name == "before-manifest" && (filepath.Dir(pathErr.Path) != ns.volumePath(entry.ID) || !strings.HasPrefix(filepath.Base(pathErr.Path), ".manifest-next-")) {
+				t.Fatal("staging write did not reach the intended persistence step", pathErr.Op)
+			}
 			if wrote, err := fd.WriteAt(next, block); wrote != 0 || !errors.Is(err, syscall.ENOSPC) {
 				t.Errorf("full filesystem write: %d %v", wrote, err)
 			}

@@ -470,6 +470,31 @@ race run passed in 63.104s and the ChunkFS race run in 33.820s. The CLI
 build and both vet checks passed. The existing live 256 MiB attempt uses
 its earlier sealed build.
 
+### ENOSPC on a disk-backed ext4 image
+
+The [ext4 test runner](../integrations/chunkfuse/testdata/staging_ext4_enospc.sh)
+creates a separate 16 MiB image inside a disposable Docker container. It
+attaches only an unused loop slot and verifies ownership before detach.
+The backing filesystem was Docker's `overlayfs`. The mounted ext4 image
+reported 2811 data blocks with a 4096-byte allocation unit.
+
+Six independent image runs passed under race. The underlying write
+identified the failing record or temporary manifest file, and kernel FUSE
+returned `ENOSPC` in both cases. The durable manifest and acknowledged
+bytes stayed intact and the transfer ledger showed zero Store attempts
+under pressure. The same descriptor accepted the retry after space was
+released. After fsync and reopen, both blocks matched their expected bytes
+and the ledger retained four operations and 16384 bytes. Each run released
+the mount and loop device. The tmpfs regression and FUSE vet also passed.
+The control restored the old manifest-error quarantine in isolation. It
+reproduced `EIO` on the same descriptor after the manifest ENOSPC. The
+current code passed again on a fresh image.
+
+The initial filler exposed ext4 extent metadata overhead. The test now
+allocates the last blocks separately and measures exact free space before
+each cut. Sustained resource testing on a larger SSD-backed filesystem
+remains open.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline

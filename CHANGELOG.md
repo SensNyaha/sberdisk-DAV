@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — test staging ENOSPC on a disk-backed ext4 image
+
+- The kernel FUSE recovery test now also runs with a separate 16 MiB ext4
+  image. It verifies the exact failed write, acknowledged bytes, retry on
+  the same descriptor, and cumulative transfer accounting after reopen.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#enospc-on-a-disk-backed-ext4-image).
+
 ## 2026-11-20 — release global write admission during torrent verification
 
 - The mounted completion worker reads torrent pieces while other files can
