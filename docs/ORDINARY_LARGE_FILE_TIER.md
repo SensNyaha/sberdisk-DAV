@@ -1171,7 +1171,7 @@ soft-delete for each of the ten reviewed sources and confirmed all ten.
 The manifest is final-only, the original SDK upload receipts match and
 the ledger reached 1099006248/2 GB in 197 operations. Peak memory was
 28897280 bytes. All helpers exited, the mount was absent, and Docker
-discarded the credential. The ten objects are in Trash pending the
+discarded the credential. The ten objects entered Trash for the
 separate purge review.
 
 The initial pruning check can now reopen one EOF-interrupted final from
@@ -1182,6 +1182,27 @@ prevents a retry. Repeated EOF and exhausted budget leave the original
 manifest and source set intact. The tests use a physical local namespace
 and a truncated stream. ChunkFS race passed in 40.118s. Focused FUSE GC
 and purge race passed in 156.132s, and both vet checks and CLI build passed.
+
+### 112 MiB final after exact source purge
+
+The GET-only purge plan matched the ten soft-deleted IDs, their sizes
+and original final in 980.92s. Execution confirmed all ten permanent
+deletions for 20971520 bytes in 1896.42s. The final's full proof passed
+and provider available quota increased by exactly 20971520 bytes.
+The original execution wrapper reported failure because it expected
+the queue binding file to remain byte-identical. The independent
+disk audit found exactly the required `PurgeProtocol=1` upgrade, ten
+attempted and ten absent receipts for the reviewed IDs, the completed
+transaction and the ledger update. The original final manifest, source
+receipts and all other prior files matched byte-for-byte.
+
+A separate nil-writer cold kernel mount passed in 78.20s. Three 32 KiB
+ranges matched the original virtual source and a write open returned
+`EROFS`. The final had zero source references. All non-budget files
+matched and the cumulative ledger ended at 1451426199/2 GB in 262
+operations. All helpers exited, the mount was absent and Docker
+discarded the credentials. The purge had ten confirmed attempts and
+its plan is consumed.
 
 ### Bounded final proof
 
