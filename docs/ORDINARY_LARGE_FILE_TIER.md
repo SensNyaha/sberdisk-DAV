@@ -709,6 +709,21 @@ The caps are experimental admission policies. Provider capacity, 512 MiB,
 GiB and large multi-file cases need independent measurement. Interrupted
 large transfers and endurance also remain separate acceptance gates.
 
+### 128 MiB staging checkpoint with signed GET retry
+
+The offline 256 MiB stock and kernel FUSE test on `c1d9874` used 128 MiB
+of staging and retained the 2 MiB block size. The larger staging cap was
+set in this test fixture. The run passed in 407.25s. Independent review
+verified the entire 268435419-byte final, 174 source objects, cold kernel
+ranges, and `EROFS`. The owner admitted 2170617820 application bytes and
+peak sampled namespace allocation was 135802880 bytes. The rclone race
+suite and vet passed separately.
+
+The same helper and CLI binaries started a fresh real-provider attempt
+with the existing 6 GB cumulative transfer ceiling and verified TLS.
+The measured offline traffic plus the independent review allowance was
+2810249143 bytes. The real publication and final digest remain open.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
