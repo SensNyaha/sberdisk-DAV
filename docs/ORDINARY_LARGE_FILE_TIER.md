@@ -813,7 +813,11 @@ reopened, and verified one new upload under a different key. Ordinary
 final publication succeeded and cleanup refused the unresolved old key.
 The full root race suite and vet passed. The focused FUSE race suite
 passed in 111.010s with lifecycle rotation, cleanup fences and read-only
-recovery. CLI build and FUSE vet passed.
+recovery. CLI build and FUSE vet passed. A sealed `ad354b3` source snapshot
+and its prebuilt CLI passed the complete offline FUSE race run in 946.383s,
+with 378 named passes, 74 gated skips and a successful vet run. An earlier
+run against the changing workspace recorded two CLI build failures while
+the sources were being edited. Both tests passed on the sealed snapshot.
 
 The actual CLI used a separate copy of the retained 256 MiB state for
 plan and apply. Docker had no network and no credentials. A wrong SHA-256
