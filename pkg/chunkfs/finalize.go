@@ -63,28 +63,59 @@ func (v *Volume) FinalState() (FinalRecord, bool) {
 	}
 	return *v.m.Final, true
 }
+
+var errFinalReadInterrupted = errors.New("final read interrupted")
+
+func finalReadEOF(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
 func (v *Volume) verifyFinal(ctx context.Context, rec FinalRecord) error {
 	if v.finalStore == nil {
 		return ErrInvalid
 	}
 	reader, err := v.openFinal(ctx, rec)
 	if err != nil {
+		if finalReadEOF(err) {
+			err = errors.Join(errFinalReadInterrupted, err)
+		}
 		return fmt.Errorf("%w: final read unavailable: %w", ErrPending, err)
 	}
 	return verifyFinalStream(rec, reader)
 }
 
 func verifyFinalStream(rec FinalRecord, reader io.ReadCloser) error {
-	defer reader.Close()
 	h := sha256.New()
 	count, err := io.CopyBuffer(h, reader, make([]byte, 256<<10))
+	closeErr := reader.Close()
 	if err != nil {
+		if closeErr == nil && finalReadEOF(err) {
+			err = errors.Join(errFinalReadInterrupted, err)
+		} else if closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
 		return fmt.Errorf("%w: final read failed: %w", ErrPending, err)
 	}
 	if count != rec.Size || hex.EncodeToString(h.Sum(nil)) != rec.SHA256 {
 		return ErrCorrupt
 	}
-	return reader.Close()
+	return closeErr
+}
+
+func (v *Volume) verifyFinalBeforePruning(ctx context.Context, rec FinalRecord) error {
+	err := v.verifyFinal(ctx, rec)
+	if !errors.Is(err, errFinalReadInterrupted) {
+		return err
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return errors.Join(err, ctxErr)
+	}
+	// Reopen from byte zero through the same store and its transfer budget.
+	// Pruning changes and delete intents follow a successful full read.
+	if retryErr := v.verifyFinal(ctx, rec); retryErr != nil {
+		return errors.Join(err, retryErr)
+	}
+	return nil
 }
 func digestStream(ctx context.Context, r io.Reader) (int64, string, error) {
 	h := sha256.New()
@@ -426,7 +457,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
 	if err := checkGCReady(ctx, v.store); err != nil {
 		return fmt.Errorf("%w: source cleanup admission refused: %w", ErrPending, err)
 	}
-	if err := v.verifyFinal(ctx, *v.m.Final); err != nil {
+	if err := v.verifyFinalBeforePruning(ctx, *v.m.Final); err != nil {
 		return err
 	}
 	if !v.m.Final.Pruning {

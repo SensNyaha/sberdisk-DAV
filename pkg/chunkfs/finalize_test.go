@@ -110,6 +110,109 @@ func TestFinalStreamingVerificationAndCleanup(t *testing.T) {
 	}
 }
 
+type interruptedGCFinalReader struct {
+	io.ReadCloser
+	closeErr error
+}
+
+func (r *interruptedGCFinalReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p[:min(len(p), 128)])
+	if err != nil {
+		return n, err
+	}
+	return n, io.ErrUnexpectedEOF
+}
+
+func (r *interruptedGCFinalReader) Close() error {
+	return errors.Join(r.ReadCloser.Close(), r.closeErr)
+}
+
+type interruptedGCFinalStore struct {
+	OfflineStore
+	cuts, opened, deleted int
+	closeErr              error
+}
+
+func (s *interruptedGCFinalStore) OpenPublished(ctx context.Context, p Publication) (io.ReadCloser, error) {
+	r, err := s.OfflineStore.OpenPublished(ctx, p)
+	s.opened++
+	if err == nil && s.opened <= s.cuts {
+		return &interruptedGCFinalReader{r, s.closeErr}, nil
+	}
+	return r, err
+}
+
+func (s *interruptedGCFinalStore) DeleteChunk(ctx context.Context, key string) error {
+	s.deleted++
+	return s.OfflineStore.DeleteChunk(ctx, key)
+}
+
+func TestGCReopensInterruptedFinalWithinCumulativeBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		cuts, reserved int
+		maxReads       int64
+		closeErr, want error
+	}{
+		{name: "complete reread", cuts: 1, reserved: 2, maxReads: 2},
+		{name: "both interrupted", cuts: 2, reserved: 2, maxReads: 3, want: io.ErrUnexpectedEOF},
+		{name: "retry denied by ledger", cuts: 1, reserved: 1, maxReads: 1, want: ErrBudget},
+		{name: "interrupted with changed identity", cuts: 1, reserved: 1, maxReads: 2, closeErr: ErrCorrupt, want: ErrCorrupt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			v, store, expected, path := finalFixture(t)
+			const key = "files/complete.bin"
+			size := int64(len(expected))
+			if err := v.BindPublication(ctx, key); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Finalize(ctx, key, size, digest(expected)); err != nil {
+				t.Fatal(err)
+			}
+			old, err := v.InspectReferences()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = v.Close(); err != nil {
+				t.Fatal(err)
+			}
+			remote := &interruptedGCFinalStore{OfflineStore: store, cuts: tc.cuts, closeErr: tc.closeErr}
+			ledger, err := NewTransferBudget(remote, t.TempDir(), "cleanup-final-eof", tc.maxReads*size, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			v, err = Open(Options{Dir: path, Store: ledger, BlockBytes: 4096, MaxStageBytes: 4096})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer v.Close()
+			err = v.GarbageCollect(ctx)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("cleanup returned %v, want %v", err, tc.want)
+			}
+			stats := ledger.Stats()
+			if remote.opened != tc.reserved || stats.ReservedBytes != int64(tc.reserved)*size {
+				t.Fatalf("final GET accounting differs, opens=%d reserved=%d", remote.opened, stats.ReservedBytes)
+			}
+			fresh, err := v.InspectReferences()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want != nil {
+				if remote.deleted != 0 || old.ManifestSHA256 != fresh.ManifestSHA256 {
+					t.Fatal("failed final proof changed the manifest or issued delete calls")
+				}
+				return
+			}
+			if remote.deleted != len(old.References) || len(fresh.References) != 0 || !fresh.Final.GCDone {
+				t.Fatal("verified reread did not retire the exact original source set")
+			}
+		})
+	}
+}
+
 func TestFinalizedSyncPreservesPoisonCloseAndCancellation(t *testing.T) {
 	v, _, expected, _ := finalFixture(t)
 	defer v.Close()

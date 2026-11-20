@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-20 — retry one interrupted final read before source pruning
+
+- Cleanup can reopen an interrupted final stream once through the same
+  cumulative transfer ledger. The replacement stream must pass full size,
+  SHA-256 and close-time identity verification before a delete intent.
+
 ## 2026-11-20 — bound parallel source checks in manual GC preflight
 
 - Initial review for manual GC uses the same network gate and 8 MiB source

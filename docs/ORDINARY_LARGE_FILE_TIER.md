@@ -1014,6 +1014,20 @@ The cumulative ledger was 511705088/6 GB in 244 operations. This run
 retains its failed acceptance outcome and provides a new bounded
 checkpoint for resuming the saved stock profile.
 
+Stock then resumed the saved profile and reached 100% using 19693531
+new webseed bytes. The callback left the original job pending with one
+attempt. The controller expected a regular marker file while the hook
+created a directory. It stopped the owner before publication and reported
+a missing callback. The stopped state confirms the directory and the
+pending job. Future controllers check the directory marker.
+
+The interrupted harness took 622.48s and preserved the earlier receipts
+and four uncertain markers. There are 58 current sources, 2026 durable
+records totaling 194670699 bytes, and no pending block or final. The
+ledger is 583008256/6 GB in 278 operations. Peak memory was 289767424
+bytes. The helpers exited cleanly, the mount was absent, and Docker
+exited without OOM and discarded the credential.
+
 ### Publish directly from verified staging
 
 Ordinary large files above 32 MiB with block sizes up to 2 MiB can retain
@@ -1133,6 +1147,25 @@ serial path reached the test deadline with one request active during the
 proof. The new path cancels and joins the peers, creates no transaction
 and preserves the original manifest. The focused GC, purge and owner
 cleanup race suite passed in 176.234s. Vet and the CLI build passed.
+
+### Interrupted final stream before source pruning
+
+The 112 MiB manual GC passed the first two full proofs and stopped on an
+unexpected EOF in the final read immediately before pruning. The original
+actor took 1748.98s and saved the blocked transaction with zero delete
+attempts. The final remains verified, all ten sources are live, and the
+original SDK journal bytes match. The ledger reached 843153630/2 GB in
+143 operations. The mount was absent, the helpers ended, and Docker
+exited without OOM and discarded the credential.
+
+The initial pruning check can now reopen one EOF-interrupted final from
+byte zero. It uses the same durable ledger for both whole-object
+reservations. The full hash and close-time identity still gate pruning.
+An error during close after a short read preserves that evidence and
+prevents a retry. Repeated EOF and exhausted budget leave the original
+manifest and source set intact. The tests use a physical local namespace
+and a truncated stream. ChunkFS race passed in 40.118s. Focused FUSE GC
+and purge race passed in 156.132s, and both vet checks and CLI build passed.
 
 ## 512 MiB SDK streaming checkpoint
 

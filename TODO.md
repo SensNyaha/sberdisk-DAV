@@ -32,6 +32,10 @@ and stopped at 92.6% on its local webseed allowance. It kept 50 receipts,
 the previous four uncertain markers and the 511705088/6 GB ledger in 244
 operations. All owned helpers exited and the mount was absent.
 [Recheck evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fully-verify-existing-files-in-a-fresh-transmission-profile).
+The saved profile reached 100% and queued publication. The test controller
+stopped early because it checked the hook directory as a regular file.
+The archived state keeps the original pending job, 58 receipts, four
+uncertain markers and the 583008256/6 GB ledger in 278 operations.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an
