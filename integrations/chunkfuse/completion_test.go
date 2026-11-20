@@ -637,6 +637,111 @@ func TestCompletionVerificationSealAndUnrelatedWriterProgress(t *testing.T) {
 	}
 }
 
+func TestMountedCompletionVerificationAllowsWritesWithoutSealingStaleSource(t *testing.T) {
+	for _, rewrite := range []bool{false, true} {
+		t.Run(fmt.Sprintf("source-rewrite=%t", rewrite), func(t *testing.T) {
+			n, q, m, data := completionFixture(t, false)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_, id, err := n.completionVolume(m.Files[0].File)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = n.Sync(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			cloud := chunkfs.OfflineStore{Root: n.scope}
+			sourceRelease := make(chan struct{})
+			store := &completionPhaseStore{
+				batchProbeStore: &batchProbeStore{OfflineStore: cloud},
+				sourceEntered:   make(chan struct{}), sourceRelease: sourceRelease,
+			}
+			if err = n.volume(id).Close(); err != nil {
+				t.Fatal(err)
+			}
+			v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), Store: store, FinalStore: cloud, BlockBytes: 4096, MaxStageBytes: 8192})
+			if err != nil {
+				t.Fatal(err)
+			}
+			n.volumes[id] = v
+			var release sync.Once
+			releaseSource := func() { release.Do(func() { close(sourceRelease) }) }
+			processed := make(chan struct{})
+			var processErr error
+			go func() {
+				defer close(processed)
+				processErr = q.processTracked(ctx, n, m.InfoHash, nil, true)
+			}()
+			defer func() { releaseSource(); <-processed }()
+			select {
+			case <-store.sourceEntered:
+			case <-ctx.Done():
+				t.Fatal("source verification did not reach the held GET")
+			}
+
+			written := make(chan error, 1)
+			go func() {
+				if rewrite {
+					_, err := n.WriteAt(ctx, id, []byte{99}, 0)
+					if err == nil {
+						err = n.Sync(ctx, id)
+					}
+					written <- err
+					return
+				}
+				item, err := n.create(nsRoot, "sibling.bin", "file")
+				if err == nil {
+					_, err = n.WriteAt(ctx, item.ID, []byte{43}, 0)
+				}
+				if err == nil {
+					err = n.Sync(ctx, item.ID)
+				}
+				if err == nil {
+					var got [1]byte
+					_, err = n.volume(item.ID).ReadAt(ctx, got[:], 0)
+					if err == nil && got[0] != 43 {
+						err = errors.New("sibling bytes differ after sync")
+					}
+				}
+				written <- err
+			}()
+			select {
+			case err = <-written:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(time.Second):
+				releaseSource()
+				<-written
+				t.Fatal("verification GET held global write admission")
+			}
+			releaseSource()
+			<-processed
+			job, err := q.readJob(m.InfoHash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rewrite {
+				if !errors.Is(processErr, errCompletionSourceChanged) || job.State != "pending" || job.Attempts != 1 || len(job.Entries) != 0 || n.sealed[id] {
+					t.Fatal("concurrent source rewrite left a verified seal", processErr)
+				}
+				var got [1]byte
+				if _, err = v.ReadAt(ctx, got[:], 0); err != nil || got[0] != 99 {
+					t.Fatal("acknowledged rewrite was lost", err)
+				}
+				if _, ok := v.FinalState(); ok {
+					t.Fatal("concurrent rewrite created a final intent")
+				}
+				return
+			}
+			wantSHA := sha256.Sum256(data[0])
+			if processErr != nil || job.State != "verified" || len(job.Entries) != 1 || job.Entries[0].SHA256 != hex.EncodeToString(wantSHA[:]) || !n.sealed[id] {
+				t.Fatal("unchanged source did not get the original durable seal", processErr)
+			}
+		})
+	}
+}
+
 func TestCompletionSelectedStatusIsLocalRedactedAndDoesNotRetry(t *testing.T) {
 	_, q, m, _ := completionFixture(t, false)
 	j, err := q.readJob(m.InfoHash)

@@ -43,6 +43,20 @@ func (v *Volume) OpenVerificationStream(ctx context.Context) (*Stream, error) {
 	return v.openStream(ctx, true)
 }
 
+// VerificationRevision identifies the current clean source state of this open
+// Volume. Compare revisions only on the same Volume after excluding writers.
+func (v *Volume) VerificationRevision() (uint64, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return 0, io.ErrClosedPipe
+	}
+	if v.poisoned || v.m.Pending != nil || len(v.m.Records) != 0 || v.m.Final != nil {
+		return 0, ErrPending
+	}
+	return v.revision, nil
+}
+
 func (v *Volume) openStream(ctx context.Context, readAhead bool) (*Stream, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()

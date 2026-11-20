@@ -432,6 +432,8 @@ preserved the exact SDK reservation across reopen, and issued zero further
 requests. The root race suite and vet passed. The focused FUSE race suite
 passed in 59.176s, including the multipart SIGKILL and stock staging
 progress scenarios. FUSE vet and the CLI build passed.
+The full FUSE race suite on that code passed in 991.225s, with 374 named
+passes and 70 gated skips. Vet passed on the same production source.
 
 ### Stock kernel checkpoint with a 64 MiB staging budget
 
@@ -447,6 +449,26 @@ The same helper and owner binaries were used for a separate real-provider
 attempt with verified TLS, a fresh disposable root and the existing 6 GB
 cumulative ceiling. The read-only credential preflight succeeded and the
 mounted owner started stock Transmission. The full real result remains open.
+
+### Write admission during piece verification
+
+The mounted worker flushes staged data under namespace write admission,
+then releases it for torrent piece reads. Each open Volume tracks its
+manifest revision. Under write admission again, the worker checks every
+original path, file identity and clean revision, then compares the queue
+record under its own lock before saving the result. Changed sources use
+the existing bounded attempt policy and leave the job without a seal or
+publication intent. Unrelated namespace writes can proceed throughout
+the remote read.
+
+A deterministic held-GET test reproduced the write stall with the prior
+worker. With the change, a sibling write and fsync completed while the
+GET was still held. A concurrent rewrite of the source also completed
+and synced. The stale verification left the job pending with no seal or
+final intent and the rewritten bytes remained readable. The focused FUSE
+race run passed in 63.104s and the ChunkFS race run in 33.820s. The CLI
+build and both vet checks passed. The existing live 256 MiB attempt uses
+its earlier sealed build.
 
 ### Bounded reads for torrent piece verification
 

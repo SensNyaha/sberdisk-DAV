@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — release global write admission during torrent verification
+
+- The mounted completion worker reads torrent pieces while other files can
+  write and sync. It checks the original file identities and clean source
+  revisions again under the write lock before committing any completion seal.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#write-admission-during-piece-verification).
+
 ## 2026-11-20 — record the observed upload transport phase
 
 - Upload session and multipart transport errors report a fixed phase when

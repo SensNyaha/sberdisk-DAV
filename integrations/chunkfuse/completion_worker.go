@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 const completionPollInterval = 500 * time.Millisecond
 
 var errCompletionStagingProgress = errors.New("completion staging advanced")
+var errCompletionSourceChanged = errors.New("completion source changed during verification")
 
 func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, error) {
 	id := nsRoot
@@ -89,13 +91,46 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 	if separatePhases && stagingAdvanced {
 		return nil, errCompletionStagingProgress
 	}
+	if !separatePhases {
+		return entries, readCompletionPieces(ctx, meta, vols, entries)
+	}
+	// The mounted worker performs remote reads outside global write admission.
+	// The caller still owns admission for staging and for committing a seal.
+	revisions := make([]uint64, len(vols))
+	for i, v := range vols {
+		revision, err := v.VerificationRevision()
+		if err != nil {
+			return nil, err
+		}
+		revisions[i] = revision
+	}
+	n.ioMu.Unlock()
+	readErr := readCompletionPieces(ctx, meta, vols, entries)
+	n.ioMu.Lock()
+	if err := n.completionGuard(); err != nil {
+		return nil, err
+	}
+	for i, entry := range entries {
+		v, id, err := n.completionVolume(entry.File)
+		if err != nil || id != entry.ID || v != vols[i] {
+			return nil, errCompletionSourceChanged
+		}
+		revision, err := v.VerificationRevision()
+		if err != nil || revision != revisions[i] {
+			return nil, errCompletionSourceChanged
+		}
+	}
+	return entries, readErr
+}
+
+func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*chunkfs.Volume, entries []completionEntry) error {
 	piece, pieceBytes := 0, int64(0)
 	ph := sha1.New()
 	buf := make([]byte, 128<<10)
 	for i, v := range vols {
 		r, err := v.OpenVerificationStream(ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		h := sha256.New()
 		var count int64
@@ -137,20 +172,20 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 			if errors.Is(err, io.EOF) {
 				err = nil
 			}
-			return nil, errors.Join(chunkfs.ErrCorrupt, err, closeErr)
+			return errors.Join(chunkfs.ErrCorrupt, err, closeErr)
 		}
 		entries[i].SHA256 = hex.EncodeToString(h.Sum(nil))
 	}
 	if pieceBytes > 0 {
 		if piece >= len(meta.Hashes) || !bytes.Equal(ph.Sum(nil), meta.Hashes[piece][:]) {
-			return nil, chunkfs.ErrCorrupt
+			return chunkfs.ErrCorrupt
 		}
 		piece++
 	}
 	if piece != len(meta.Hashes) {
-		return nil, chunkfs.ErrCorrupt
+		return chunkfs.ErrCorrupt
 	}
-	return entries, nil
+	return nil
 }
 
 // Called under n.mu. Sealing a file also prevents moving/unlinking a parent
@@ -266,6 +301,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	}
 	verifiedThisPass := j.State == "pending"
 	if verifiedThisPass {
+		before := j
 		entries, err := n.verifyCompletion(ctx, meta, separatePhases)
 		if errors.Is(err, errCompletionStagingProgress) {
 			log.Print("CHUNKFS_COMPLETION_STAGING_PROGRESS")
@@ -278,14 +314,14 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 			} else {
 				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
 			}
-			if save := q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); save != nil {
+			if save := q.saveVerification(ctx, before, j); save != nil {
 				return save
 			}
 			return err
 		}
 		j.Entries, j.State = entries, "verified"
 		// Durable seal before any final POST; restored before exposing a new mount.
-		if err = q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); err != nil {
+		if err = q.saveVerification(ctx, before, j); err != nil {
 			return err
 		}
 	}
@@ -333,6 +369,20 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	log.Printf("CHUNKFS_COMPLETION_VERIFIED_FINALS files=%d", len(batch))
 	return nil
 }
+
+func (q *completionQueue) saveVerification(ctx context.Context, before, after completionJob) error {
+	return q.locked(ctx, func() error {
+		current, err := q.readJob(before.InfoHash)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(current, before) {
+			return errNSBusy
+		}
+		return q.save(before.InfoHash+".job", after, false)
+	})
+}
+
 func (q *completionQueue) block(ctx context.Context, j completionJob, cause error) error {
 	j.State = "blocked"
 	// Retain a failed local commit as verified too: restart can only recheck,
@@ -379,6 +429,9 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 					return // do not repeatedly retry a corrupt/failed durable event
 				}
 				logProviderFailure(err)
+				if errors.Is(err, errCompletionSourceChanged) {
+					log.Print("CHUNKFS_COMPLETION_SOURCE_CHANGED")
+				}
 				if errors.Is(err, context.DeadlineExceeded) {
 					log.Print("CHUNKFS_COMPLETION_PASS_DEADLINE")
 				}

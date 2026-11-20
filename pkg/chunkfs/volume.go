@@ -90,6 +90,7 @@ type Volume struct {
 	store          Store
 	finalStore     FinalStore
 	m              manifest
+	revision       uint64 // changes with each successful manifest commit
 	lock           *os.File
 	closed         bool
 	poisoned       bool
@@ -331,6 +332,7 @@ func (v *Volume) save(m manifest) error {
 		return err
 	}
 	v.m = m
+	v.revision++
 	return nil
 }
 
