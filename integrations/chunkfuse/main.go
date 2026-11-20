@@ -404,6 +404,7 @@ func main() {
 		if action == "plan-completion-gc" {
 			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, sdkJournal, gcPlanOutput, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
 				logProviderFailure(err)
+				logCleanupFailure(&cleanupStageError{"review", err})
 				log.Fatal("GC plan refused; no cloud mutation; private evidence retained")
 			}
 			return
@@ -453,6 +454,7 @@ func main() {
 		}
 		if action == "plan-completion-gc" {
 			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, "", gcPlanOutput, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+				logCleanupFailure(&cleanupStageError{"review", err})
 				log.Fatal("offline GC plan refused; evidence retained")
 			}
 			return

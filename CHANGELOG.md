@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-20 — classify read-only completion plan refusals
+
+- The GC planning CLI logs the existing fixed review labels for refusals.
+  They identify the failure class and object proof step when available.
+  The CLI smoke check reported a missing namespace using only fixed labels.
+
 ## 2026-11-20 — let other writers advance between completion blocks
 
 - A mounted staging pass checks the worker's 500 ms scheduling interval
