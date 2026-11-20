@@ -2,6 +2,11 @@
 # Run from the chunkfuse module in a disposable Linux container with FUSE,
 # CAP_SYS_ADMIN and the cgroup rule b 7:7 rwm. Uses only an unused loop7 slot.
 set -eu
+case "${1:-enospc}" in
+    enospc) selected=TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4; timeout=3m ;;
+    shared-stock) selected=TestOrdinaryStockSharedStagingOnExt4; timeout=17m ;;
+    *) echo 'usage: staging_ext4_enospc.sh [enospc|shared-stock]' >&2; exit 2 ;;
+esac
 test -e /.dockerenv
 test -c /dev/fuse
 test -d /sys/block/loop7
@@ -64,4 +69,4 @@ mounted=1
 findmnt -n -o FSTYPE,OPTIONS --target "$mountpoint"
 stat -f -c 'blocks=%b free=%a allocation_unit=%S' "$mountpoint"
 SBERDISK_STAGING_ENOSPC_EXT4_ROOT="$mountpoint" \
-    go test -race -count=1 -v -timeout=3m -run '^TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4$' .
+    go test -race -count=1 -v -timeout="$timeout" -run "^${selected}\$" .

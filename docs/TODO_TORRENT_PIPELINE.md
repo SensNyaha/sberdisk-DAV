@@ -570,6 +570,10 @@ Transmission, затем отдельная совместимость qBittorre
   последовательных race-прогонах. Проверены точный файл отказа, errno
   через FUSE, принятые байты, повтор через тот же дескриптор, fsync и
   переоткрытие с исходным учётом. [Отчёт](ORDINARY_LARGE_FILE_TIER.md#enospc-on-a-disk-backed-ext4-image).
+  Два штатных Transmission одновременно прошли через один kernel FUSE
+  с общим staging 6 МиБ на отдельном ext4-образе 16 МиБ. Подтверждены
+  прогресс обоих клиентов до callback, два полных SHA, 234 источника и
+  cold RO. [Отчёт](ORDINARY_LARGE_FILE_TIER.md#two-stock-clients-on-shared-ext4-staging).
   Отказ network admission или transfer ledger до вызова Store.PutOnce
   позволяет снять локальное намерение immutable PUT. Для этого требуется
   долговечная запись manifest. При отказе обновления manifest или ошибке

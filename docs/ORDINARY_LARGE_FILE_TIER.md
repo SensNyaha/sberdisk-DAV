@@ -500,6 +500,31 @@ allocates the last blocks separately and measures exact free space before
 each cut. Sustained resource testing on a larger SSD-backed filesystem
 remains open.
 
+### Two stock clients on shared ext4 staging
+
+The private ext4 runner's `shared-stock` mode starts two unmodified
+Transmission processes and one production CLI FUSE mount. The two
+loopback webseeds generate distinct torrents with 92274676 total bytes
+without storing seed files. Namespace state lives on a 16 MiB image with
+11157504 bytes initially free. The two torrents share a 6291456-byte
+staging budget, 1 MiB blocks, four network permits and an 8 MiB/s cap.
+The queue and offline cloud emulator use separate paths outside the
+small staging filesystem. Docker limits are 2 CPU and 2 GiB.
+
+Both clients entered the webseed barrier and confirmed source blocks
+before either completion callback. Peak sampled ext4 consumption was
+6664192 bytes. The two callback jobs completed automatically and two
+independent CLI plans verified both full final SHA-256 digests and 234
+source objects. The cold kernel FUSE mount passed six ranges and `EROFS`
+for both files. The race test passed in 208.02s. The ext4 ENOSPC regression
+and `go vet` passed and both images released their mount and loop device.
+
+The first run proved overlapping staging and both publications. Its
+independent plan was refused because the test's output parent lacked the
+required private mode. The corrected run created a mode-0700 parent.
+Sustained SSD testing and real-provider acceptance of this workload remain
+open.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline

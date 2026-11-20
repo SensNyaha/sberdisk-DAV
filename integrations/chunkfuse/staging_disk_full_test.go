@@ -95,6 +95,24 @@ func TestKernelStagingENOSPCPreservesAcknowledgedWrites(t *testing.T) {
 }
 
 func TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4(t *testing.T) {
+	root := privateStagingExt4Root(t)
+	testKernelStagingENOSPC(t, 4096, func(t *testing.T, _ string) string {
+		t.Helper()
+		disk, err := os.MkdirTemp(root, "staging-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(disk); err != nil {
+				t.Error(err)
+			}
+		})
+		return disk
+	})
+}
+
+func privateStagingExt4Root(t *testing.T) string {
+	t.Helper()
 	root := os.Getenv("SBERDISK_STAGING_ENOSPC_EXT4_ROOT")
 	if root == "" {
 		t.Skip("requires the private ext4 image from testdata/staging_ext4_enospc.sh")
@@ -114,19 +132,7 @@ func TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != "lost+found" || !entries[0].IsDir() {
 		t.Fatal("expected a fresh ext4 staging image", err)
 	}
-	testKernelStagingENOSPC(t, 4096, func(t *testing.T, _ string) string {
-		t.Helper()
-		disk, err := os.MkdirTemp(root, "staging-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := os.RemoveAll(disk); err != nil {
-				t.Error(err)
-			}
-		})
-		return disk
-	})
+	return root
 }
 
 func testKernelStagingENOSPC(t *testing.T, block int64, makeDisk func(*testing.T, string) string) {

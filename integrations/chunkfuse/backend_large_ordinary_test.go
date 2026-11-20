@@ -73,7 +73,10 @@ var largeStock512MiB = largeStockTier{
 
 // The webseed and metainfo generator share a deterministic byte source. It
 // supports overlapping ranges without materializing a full seed file.
-type largeStockSeed struct{ size int64 }
+type largeStockSeed struct {
+	size int64
+	salt uint64
+}
 
 func (seed largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 {
@@ -85,7 +88,7 @@ func (seed largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
 	n := min(int64(len(p)), seed.size-off)
 	for i := int64(0); i < n; i++ {
 		pos := uint64(off + i)
-		word := (pos/8 + 1) * 0x9e3779b97f4a7c15
+		word := (pos/8 + 1 + seed.salt) * 0x9e3779b97f4a7c15
 		word ^= word >> 29
 		word *= 0xbf58476d1ce4e5b9
 		p[i] = byte(word >> ((pos % 8) * 8))
@@ -96,7 +99,7 @@ func (seed largeStockSeed) ReadAt(p []byte, off int64) (int, error) {
 	return int(n), nil
 }
 
-func largeStockMetainfo(t *testing.T, baseURL string, seed largeStockSeed) ([]byte, string) {
+func largeStockMetainfo(t *testing.T, baseURL, name string, seed largeStockSeed) ([]byte, string) {
 	t.Helper()
 	const piece = 256 << 10
 	var pieces bytes.Buffer
@@ -112,7 +115,7 @@ func largeStockMetainfo(t *testing.T, baseURL string, seed largeStockSeed) ([]by
 	announce := baseURL + "/announce"
 	url := baseURL + "/"
 	var torrent bytes.Buffer
-	fmt.Fprintf(&torrent, "d8:announce%d:%s4:infod6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:", len(announce), announce, seed.size, len(largeStockName), largeStockName, piece, pieces.Len())
+	fmt.Fprintf(&torrent, "d8:announce%d:%s4:infod6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:", len(announce), announce, seed.size, len(name), name, piece, pieces.Len())
 	torrent.Write(pieces.Bytes())
 	fmt.Fprintf(&torrent, "7:privatei1ee8:url-listl%d:%see", len(url), url)
 	return torrent.Bytes(), hex.EncodeToString(full.Sum(nil))
@@ -236,56 +239,13 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		common = append(common, "-backend=offline", "-offline-cloud="+base+"/cloud")
 	}
 	startOwner := func(name string, ro bool) (<-chan struct{}, func()) {
-		t.Helper()
 		args := append([]string{}, common...)
 		if ro {
 			args = append(args, "-read-only")
 		} else if live {
 			args = append(args, "-approve-live-writes")
 		}
-		log, err := os.OpenFile(base+"/"+name+".log", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cmd := exec.CommandContext(ctx, cli, args...)
-		cmd.Stdout, cmd.Stderr = log, log
-		if err = cmd.Start(); err != nil {
-			log.Close()
-			t.Fatal(err)
-		}
-		done := make(chan struct{})
-		var ownerErr error
-		go func() { ownerErr = errors.Join(cmd.Wait(), log.Close()); close(done) }()
-		deadline := time.NewTimer(90 * time.Second)
-		defer deadline.Stop()
-		for exec.Command("mountpoint", "-q", mnt).Run() != nil {
-			select {
-			case <-done:
-				t.Fatal("same owner stopped before mount", ownerErr)
-			case <-deadline.C:
-				t.Fatal("same owner mount unconfirmed")
-			case <-time.After(100 * time.Millisecond):
-			}
-		}
-		stopped := false
-		return done, func() {
-			t.Helper()
-			if stopped {
-				return
-			}
-			stopped = true
-			if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {
-				t.Fatal("same owner unmount", err)
-			}
-			select {
-			case <-done:
-				if ownerErr != nil {
-					t.Fatal("same owner exit", ownerErr)
-				}
-			case <-time.After(30 * time.Second):
-				t.Fatal("same owner terminal state unconfirmed")
-			}
-		}
+		return startLargeStockOwner(t, ctx, cli, mnt, base+"/"+name+".log", args)
 	}
 	seed := largeStockSeed{size: tier.size}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -299,7 +259,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		}
 	}))
 	defer server.Close()
-	raw, wantSHA := largeStockMetainfo(t, server.URL, seed)
+	raw, wantSHA := largeStockMetainfo(t, server.URL, largeStockName, seed)
 	torrent := work + "/source.torrent"
 	ordinaryExclusiveBytes(t, torrent, raw)
 	ownerDone, stop := startOwner("owner", false)
@@ -455,4 +415,51 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		t.Fatal(err)
 	}
 	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d peak_sampled_state=%d real=%t", seed.size, plan.SourceObjects, peakLocal, live)
+}
+
+func startLargeStockOwner(t *testing.T, ctx context.Context, cli, mnt, logPath string, args []string) (<-chan struct{}, func()) {
+	t.Helper()
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, cli, args...)
+	cmd.Stdout, cmd.Stderr = log, log
+	if err = cmd.Start(); err != nil {
+		log.Close()
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var ownerErr error
+	go func() { ownerErr = errors.Join(cmd.Wait(), log.Close()); close(done) }()
+	deadline := time.NewTimer(90 * time.Second)
+	defer deadline.Stop()
+	for exec.Command("mountpoint", "-q", mnt).Run() != nil {
+		select {
+		case <-done:
+			t.Fatal("same owner stopped before mount", ownerErr)
+		case <-deadline.C:
+			t.Fatal("same owner mount unconfirmed")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	stopped := false
+	return done, func() {
+		t.Helper()
+		if stopped {
+			return
+		}
+		stopped = true
+		if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {
+			t.Fatal("same owner unmount", err)
+		}
+		select {
+		case <-done:
+			if ownerErr != nil {
+				t.Fatal("same owner exit", ownerErr)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("same owner terminal state unconfirmed")
+		}
+	}
 }

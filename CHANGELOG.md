@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — verify two stock clients on bounded disk staging
+
+- A kernel FUSE integration test runs two stock Transmission clients on one
+  16 MiB ext4 image with a shared staging cap. It checks overlapping
+  progress, both final files, source proofs and a cold read-only remount.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#two-stock-clients-on-shared-ext4-staging).
+
 ## 2026-11-20 — test staging ENOSPC on a disk-backed ext4 image
 
 - The kernel FUSE recovery test now also runs with a separate 16 MiB ext4
