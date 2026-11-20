@@ -2764,3 +2764,9 @@
 - Shared block snapshot helper now verifies immutable source hashes, overlays SHA-checked acknowledged stage records in write order, and preserves sparse zeros for sequential/parallel source streams and ordinary ReadAt.
 - Added opt-in staged verification stream and revision guard; clean-only completion and normal final publication remain unchanged. Stream owner pins, read-ahead limits and namespace GET/RAM reservations retained.
 - Real local disk staging, restart, overlapping writes, sparse reads, record corruption rejection and revision invalidation pass under race detector; full ChunkFS race suite passed. Validation and unverified live-provider limits: docs/STAGED_VERIFICATION_SNAPSHOT.md.
+
+## 2026-11-20 — early staged completion integrity preflight
+
+- Completion worker validates bounded pending torrents (aggregate <=4 MiB) using SHA-checked staging overlays before completion-driven cloud uploads, rejecting incorrect torrent callback data without consuming cloud mutation attempts. Larger jobs retain unchanged incremental flush/clean-read behavior.
+- Keeps authoritative journaled staged upload, cloud verification, clean verification, durable seal, final upload and cleanup sequencing. No new POST retries or independent mutation endpoints.
+- Added real-local-disk negative-case three-attempt proof of invalid staged torrent refusal with no source PUT, no stage pruning and a blocked queue. Focused race regression covers staged checkpoint/resume and cross-file complete/final. See docs/STAGED_COMPLETION_PREFLIGHT.md.

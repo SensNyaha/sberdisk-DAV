@@ -60,6 +60,24 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		vols[i] = v
 		entries[i] = completionEntry{File: f.File, Size: f.Size, ID: id}
 	}
+	// For bounded jobs, reject false completion before consuming cloud PUTs.
+	// Large torrents retain the existing incremental staging path.
+	const stagedPreflightMaxBytes int64 = 4 << 20
+	var total int64
+	var staged bool
+	for _, v := range vols {
+		if v.Size() > stagedPreflightMaxBytes-total {
+			total = stagedPreflightMaxBytes + 1
+			break
+		}
+		total += v.Size()
+		staged = staged || v.StageBytes() != 0
+	}
+	if staged && total <= stagedPreflightMaxBytes {
+		if err := readCompletionPieces(ctx, meta, vols, entries, true); err != nil {
+			return nil, err
+		}
+	}
 	// Only flush existing acknowledged bytes after the whole layout preflight.
 	yieldAt := time.Now().Add(completionPollInterval)
 	stagingAdvanced := false
@@ -92,7 +110,7 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		return nil, errCompletionStagingProgress
 	}
 	if !separatePhases {
-		return entries, readCompletionPieces(ctx, meta, vols, entries)
+		return entries, readCompletionPieces(ctx, meta, vols, entries, false)
 	}
 	// The mounted worker performs remote reads outside global write admission.
 	// The caller still owns admission for staging and for committing a seal.
@@ -105,7 +123,7 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		revisions[i] = revision
 	}
 	n.ioMu.Unlock()
-	readErr := readCompletionPieces(ctx, meta, vols, entries)
+	readErr := readCompletionPieces(ctx, meta, vols, entries, false)
 	n.ioMu.Lock()
 	if err := n.completionGuard(); err != nil {
 		return nil, err
@@ -123,12 +141,18 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 	return entries, readErr
 }
 
-func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*chunkfs.Volume, entries []completionEntry) error {
+func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*chunkfs.Volume, entries []completionEntry, includeStaging bool) error {
 	piece, pieceBytes := 0, int64(0)
 	ph := sha1.New()
 	buf := make([]byte, 128<<10)
 	for i, v := range vols {
-		r, err := v.OpenVerificationStream(ctx)
+		var r *chunkfs.Stream
+		var err error
+		if includeStaging {
+			r, err = v.OpenStagedVerificationStream(ctx)
+		} else {
+			r, err = v.OpenVerificationStream(ctx)
+		}
 		if err != nil {
 			return err
 		}
