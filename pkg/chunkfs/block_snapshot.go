@@ -43,6 +43,9 @@ func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int
 }
 
 func overlayRecord(stage string, block []byte, record Record) error {
+	if record.Offset < 0 || record.Length <= 0 || record.Offset > int64(len(block)) || record.Length > int64(len(block))-record.Offset {
+		return ErrCorrupt
+	}
 	data, err := os.ReadFile(stageRecordPath(stage, record.Seq))
 	if err != nil || int64(len(data)) != record.Length || digest(data) != record.SHA256 {
 		return ErrCorrupt

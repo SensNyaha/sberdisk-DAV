@@ -2779,3 +2779,8 @@
 ## 2026-11-20 — explicit no-PUT staged verification regression
 
 - Added a standalone real-disk staged completion piece reader with a counted immutable Store wrapper: correct cross-piece staged bytes verify SHA-256; altered metainfo fails `ErrCorrupt`; **zero** `PutOnce` invocations in both cases. The production namespace identity gate was intentionally not widened to accept arbitrary Store wrappers. Queue-level three-attempt no-final/no-stage-prune test remains. Both focused `-race` tests and integration-module `go vet` pass.
+
+## 2026-11-20 — bounded staged overlay rejects invalid ranges
+
+- A large (>32 MiB) four-worker staged-snapshot race test exposed a missing range guard: a malformed journal descriptor crossing the immutable block boundary panicked during overlay. The shared overlay now returns ErrCorrupt before reading/writing bytes on negative, zero or out-of-bounds ranges. Validated on real local disk with 34 ordered 1-MiB blocks, overlapping local stage writes, tamper detection and repeated corruption refusal, without exposing unverified bytes.
+- The retained failed real-provider staging scope was inspected read-only: one pending and one registered job, 131072/20000000 bytes reserved for two attempts, 34 staged records, one remote block reference and no final. No provider mutation/replay/cleanup. Full local race and FUSE integration checks recorded separately.
