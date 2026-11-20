@@ -1340,6 +1340,13 @@ also reject extra data in the first interval and in the final interval
 without settling the publication. Two ChunkFUSE SDK and kernel loopback
 regressions passed under race in 10.808s. Vet and both Linux builds passed.
 
+The range build also passed the stock 256 and 512 MiB kernel profiles
+under race on an independent Docker disk volume in 284.93s and 604.85s.
+The tests verified every final byte, 75 and 182 original source objects,
+three cold ranges, and EROFS. Peak sampled namespace allocation was
+135798784 and 204066816 bytes. The cloud side of those two profiles ran
+against the offline store.
+
 ### Fresh 256 MiB multipart TLS timeout
 
 The next fresh stock test on the metered recovery build reached 99.1%.
