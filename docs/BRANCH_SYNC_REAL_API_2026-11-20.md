@@ -20,4 +20,13 @@ Tests used the unchanged pinned native production SDK (`cf66a37aee53c33a0881e85f
 
 Neither check printed file names/IDs or raw credentials. No provider POST or DELETE was repeated, no ledger was reset, and the active `go-sberdisk-staged-profile-large256-325afca97aeb421e` Docker container was left running.
 
-An independent read-only production SDK SHA-256 probe for the existing 117,440,549-byte final is stored outside Git in ignored `dist/real-api-read-112-merged`. It binds the expected SHA-256 from the retained v4 manifest and accepts at most the expected body length plus one byte. Report its separate result only after an explicit successful terminal exit; the historical test already verified this file, but that fact must not be confused with a new PASS.
+## Independent real API content reads
+
+A read-only production SDK diagnostic, built for Windows from the current merged repository, lives in ignored `dist/real-api-read-112-merged` and uses the existing protected local JWT. It binds the expected SHA-256 `22283f48d8bb71fd4b8abe38e53ac0a0fb916c81248a908631dc60889994a4e0` and 117,440,549-byte length from the retained version-4 manifest, and caps body reads at expected bytes plus one.
+
+- **Full independent GET / SHA-256: INCOMPLETE.** The streamed body did not finish within the bounded 12-minute context; the SDK returned `context deadline exceeded`, exit 1. This is not a data-corruption finding or a passed whole-file SHA test. Do not infer that it is safe to retry uncertain POSTs.
+- **First 4,096 bytes: PASS.** The actual cloud download matched all bytes of the deterministic original virtual-webseed fixture.
+- **Last 4,096 bytes: PASS.** A separate bounded SDK HTTP Range read from offset `117436453` matched every byte against the same deterministic source. The SDK requires HTTP 206 and a matching `Content-Range` on nonzero offsets.
+- **ChunkFS regression: PASS.** The merged `go test -race -count=1 ./pkg/chunkfs` returned PASS (50.586s) and `go vet ./pkg/chunkfs` passed in a resource-limited offline container.
+
+No mutation, cleanup, GC, replay, or token export was performed. The in-progress 256-MiB stock Transmission/FUSE container and retained live scopes were left untouched. A future whole-file proof must use an independently bounded read window and account for observed slow provider streaming; this run did **not** prove the entire 112 MiB anew.
