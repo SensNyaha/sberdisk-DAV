@@ -518,16 +518,12 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	// Once a session POST could have been sent, retain the marker for
 	// every ambiguous outcome, including a crash or network timeout.
 	journalRelease = false
-	res, err := w.send(ctx, w.c.uploadEndpoint, mutation.Route.Path, "application/json", strings.NewReader(string(mutation.Body)))
+	res, err := w.sendUpload(ctx, "session", mutation.Route.Path, "application/json", strings.NewReader(string(mutation.Body)))
 	if err != nil {
 		// A lost session-creation response may still leave a name reservation.
 		// Do not blindly request a second session for the same pathname.
 		w.quarantineUpload(full)
-		if ctx.Err() != nil {
-			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("session", err), ctx.Err())
-		}
-		// Avoid forwarding a transport URL containing sensitive diagnostics.
-		return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("session", err))
+		return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
 	}
 	if res.StatusCode != http.StatusOK {
 		status := res.StatusCode
@@ -619,16 +615,11 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		pipeW.CloseWithError(e)
 		done <- e
 	}()
-	response, err := w.send(ctx, w.c.uploadEndpoint, "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
+	response, err := w.sendUpload(ctx, "multipart", "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
 		pipeR.CloseWithError(err)
 		<-done
-		if ctx.Err() != nil {
-			return Entry{}, errors.Join(safeUploadTransportError("multipart", err), ctx.Err())
-		}
-		// The underlying *url.Error includes the upload session URL.
-		// Avoid leaking its ID in logs or displaying the server URL.
-		return Entry{}, safeUploadTransportError("multipart", err)
+		return Entry{}, err
 	}
 	defer response.Body.Close()
 	if streamErr := <-done; streamErr != nil {

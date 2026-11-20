@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — record the observed upload transport phase
+
+- Upload session and multipart transport errors report a fixed phase when
+  the transport observed one. The SDK keeps the existing reservation and
+  quarantine rules for uncertain requests.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#upload-transport-phase-diagnostics).
+
 ## 2026-11-20 — classify read-only completion plan refusals
 
 - The GC planning CLI logs the existing fixed review labels for refusals.

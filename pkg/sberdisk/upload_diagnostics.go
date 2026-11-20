@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,8 +18,36 @@ import (
 // deliberately does not wrap the raw transport error, which can contain a
 // session URL, signed query or private hostname. It never authorizes a retry.
 type UploadTransportError struct {
-	Stage string
-	Kind  string
+	Stage        string
+	Kind         string
+	requestPhase uint32
+}
+
+const (
+	uploadGettingConnection uint32 = iota + 1
+	uploadTLSHandshake
+	uploadWritingRequest
+	uploadAwaitingHeaders
+	uploadResponseStarted
+)
+
+// RequestPhase reports the furthest observed transport milestone. It is
+// diagnostic only. A milestone cannot establish the remote outcome.
+func (e *UploadTransportError) RequestPhase() string {
+	switch e.requestPhase {
+	case uploadGettingConnection:
+		return "connection"
+	case uploadTLSHandshake:
+		return "tls_handshake"
+	case uploadWritingRequest:
+		return "request_write"
+	case uploadAwaitingHeaders:
+		return "response_headers"
+	case uploadResponseStarted:
+		return "response_started"
+	default:
+		return ""
+	}
 }
 
 // UploadProtocolError identifies a failed response/source invariant without
@@ -29,11 +59,46 @@ func (e *UploadProtocolError) Error() string {
 }
 
 func (e *UploadTransportError) Error() string {
+	if phase := e.RequestPhase(); phase != "" {
+		return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s phase=%s", e.Stage, e.Kind, phase)
+	}
 	return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s", e.Stage, e.Kind)
 }
 
 func safeUploadTransportError(stage string, err error) *UploadTransportError {
 	return &UploadTransportError{Stage: stage, Kind: TransportFailureKind(err)}
+}
+
+func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentType string, body io.Reader, knownLength ...int64) (*http.Response, error) {
+	var observed atomic.Uint32
+	note := func(next uint32) {
+		for previous := observed.Load(); next > previous; previous = observed.Load() {
+			if observed.CompareAndSwap(previous, next) {
+				return
+			}
+		}
+	}
+	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn:           func(string) { note(uploadGettingConnection) },
+		TLSHandshakeStart: func() { note(uploadTLSHandshake) },
+		GotConn:           func(httptrace.GotConnInfo) { note(uploadWritingRequest) },
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				note(uploadAwaitingHeaders)
+			}
+		},
+		GotFirstResponseByte: func() { note(uploadResponseStarted) },
+	})
+	res, err := w.send(traced, w.c.uploadEndpoint, route, contentType, body, knownLength...)
+	if err == nil {
+		return res, nil
+	}
+	failure := safeUploadTransportError(stage, err)
+	failure.requestPhase = observed.Load()
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, errors.Join(failure, ctxErr)
+	}
+	return nil, failure
 }
 
 // TransportFailureKind exposes a fixed safe category for GET/download

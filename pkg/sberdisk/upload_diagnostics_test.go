@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
@@ -65,6 +67,101 @@ func TestV112SessionTransportFailureKeepsQuarantineAndSafeStage(t *testing.T) {
 	_, err = writer.Upload(context.Background(), file, "application/octet-stream", 4, forbiddenInputReader{})
 	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || gets.Load() != 1 || posts.Load() != 1 {
 		t.Fatal("diagnostics allowed replay")
+	}
+}
+
+func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.T) {
+	for _, phase := range []string{"tls_handshake", "response_headers"} {
+		t.Run(phase, func(t *testing.T) {
+			var gets, posts, uploadDials atomic.Int32
+			release := make(chan struct{})
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/files":
+					gets.Add(1)
+					emptyRemoteList(w)
+				case r.Method == http.MethodPost && r.URL.Path == "/upload/multisessions":
+					if _, err := io.Copy(io.Discard, r.Body); err != nil {
+						t.Error("request write did not finish", err)
+					}
+					posts.Add(1)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+					}
+				default:
+					t.Error("unexpected provider request")
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			defer close(release)
+			transport := server.Client().Transport.(*http.Transport).Clone()
+			transport.Proxy = nil
+			transport.TLSClientConfig.ServerName = "example.com"
+			transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+			}
+			defer transport.CloseIdleConnections()
+			upload := transport.Clone()
+			defer upload.CloseIdleConnections()
+			upload.ResponseHeaderTimeout = 350 * time.Millisecond
+			upload.TLSHandshakeTimeout = 350 * time.Millisecond
+			dial := transport.DialContext
+			upload.DialContext = func(ctx context.Context, network, target string) (net.Conn, error) {
+				uploadDials.Add(1)
+				if phase == "response_headers" {
+					return dial(ctx, network, target)
+				}
+				client, peer := net.Pipe()
+				go func() {
+					defer peer.Close()
+					_, _ = io.Copy(io.Discard, peer)
+				}()
+				return client, nil
+			}
+			c, err := New(fakeSource{c: Credentials{Authorization: "fixture-private-cookie"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.httpClient.Transport = transport
+			c.uploadHTTPClient.Transport = upload
+			dir := t.TempDir()
+			if err := os.Chmod(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			writer, err := NewSandboxWriterWithJournal(c, safeConcurrentTestRoot, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const file = safeConcurrentTestRoot + "/private-timeout-file.bin"
+			_, err = writer.UploadOwned(t.Context(), file, "application/octet-stream", 4, forbiddenInputReader{})
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !strings.Contains(err.Error(), "stage=session") || !strings.Contains(err.Error(), "phase="+phase) {
+				t.Fatalf("missing safe %s diagnostic: %v", phase, err)
+			}
+			var raw *url.Error
+			if strings.Contains(err.Error(), "private") || errors.As(err, &raw) {
+				t.Fatal("private transport details escaped")
+			}
+			pending, err := ReadSandboxPendingUpload(safeConcurrentTestRoot, dir, file)
+			if err != nil || pending.Version != 2 || pending.ExpectedSize != 4 || pending.SourceSHA256 != "" {
+				t.Fatal("session timeout changed the pending reservation", err)
+			}
+			fresh, err := NewSandboxWriterWithJournal(c, safeConcurrentTestRoot, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = fresh.UploadOwned(t.Context(), file, "application/octet-stream", 4, forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("fresh writer ignored the pending reservation", err)
+			}
+			var wantPosts int32
+			if phase == "response_headers" {
+				wantPosts = 1
+			}
+			if gets.Load() != 1 || posts.Load() != wantPosts || uploadDials.Load() != 1 {
+				t.Fatalf("session attempt repeated: GET=%d POST=%d dials=%d", gets.Load(), posts.Load(), uploadDials.Load())
+			}
+		})
 	}
 }
 

@@ -415,6 +415,24 @@ audit retained the uncertain session and both markers. It completed in
 The audit runtime exited with no mount or OOM and discarded its temporary
 credential. The continuation retains its failed publication result.
 
+### Upload transport phase diagnostics
+
+The SDK records the furthest transport milestone observed for each upload
+session or multipart request. The mounted owner logs one fixed phase label
+alongside its existing stage and failure class. Labels cover connection
+acquisition, TLS handshake, request writing, waiting for headers, and the
+first response byte. The previous timeout's exact phase remains unknown.
+Reservations, outcome quarantine, and retry behavior follow the existing
+rules regardless of the reported phase.
+
+A controlled TLS peer stalled the handshake and a certificate-verified
+HTTP server stalled after receiving one session POST. The previous sender
+omitted the phase for both failures. The new sender reported each phase,
+preserved the exact SDK reservation across reopen, and issued zero further
+requests. The root race suite and vet passed. The focused FUSE race suite
+passed in 59.176s, including the multipart SIGKILL and stock staging
+progress scenarios. FUSE vet and the CLI build passed.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline

@@ -65,7 +65,13 @@ func logProviderFailure(err error) {
 		stage = safeProviderLabel(protocol.Stage)
 		kind = safeProviderLabel(protocol.Kind)
 	}
-	log.Printf("CHUNKFS_PROVIDER_FAILURE http=%d uncertain=%t stage=%s cause=%s", status, uncertain, stage, kind)
+	suffix := ""
+	if transportFound && !protocolFound {
+		if phase := transport.RequestPhase(); phase != "" {
+			suffix = " phase=" + phase
+		}
+	}
+	log.Printf("CHUNKFS_PROVIDER_FAILURE http=%d uncertain=%t stage=%s cause=%s%s", status, uncertain, stage, kind, suffix)
 }
 
 // Report the FUSE operation when its error reaches the application as EIO.
