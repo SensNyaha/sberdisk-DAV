@@ -501,6 +501,11 @@ Transmission, затем отдельная совместимость qBittorre
   GET-only проверка и FUSE на отдельной копии подтвердили 2 МиБ
   ожидающего блока по исходной квитанции. Полная приёмка остаётся открытой.
   [Отчёт о восстановлении](ORDINARY_LARGE_FILE_TIER.md#stock-kernel-checkpoint-with-a-64-mib-staging-budget).
+  Прогон 256 МиБ с буфером 128 МиБ остановился на 65,6% после HTTP 502
+  в multipart POST. Сверены 1304 записи и точный SHA ожидающего блока.
+  Независимый GET увидел отсутствие имени в листинге. Маркеры и ledger
+  сохранились, исход POST остаётся неопределённым.
+  [Отчёт](ORDINARY_LARGE_FILE_TIER.md#128-mib-staging-checkpoint-with-signed-get-retry).
   [Размерные пороги](ORDINARY_LARGE_FILE_TIER.md).
   `IMPLEMENTED/OFFLINE_TESTED` — streaming; `LIVE_TESTED` —
   [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md)/[v121](RW_V121_BATCH_PUBLICATION.md);

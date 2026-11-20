@@ -190,6 +190,9 @@ peak memory 54792192 bytes, no OOM and its temporary credential discarded.
 This case covers the bounded read retry. The continuous large-file gate
 remains open.
 
+The full FUSE race run on `10060ef` passed in 785.529s with 377 named
+passes and 73 gated skips. FUSE vet passed on the same production source.
+
 ### Second real 256 MiB attempt
 
 The fresh stock Transmission and kernel FUSE run ended after 4702.22s
@@ -722,7 +725,25 @@ suite and vet passed separately.
 The same helper and CLI binaries started a fresh real-provider attempt
 with the existing 6 GB cumulative transfer ceiling and verified TLS.
 The measured offline traffic plus the independent review allowance was
-2810249143 bytes. The real publication and final digest remain open.
+2810249143 bytes.
+
+The real run stopped at 65.6% after 351.88s. The first logged failure was
+HTTP 502 on the multipart POST. The mounted state held six committed
+blocks with matching receipts and one unresolved SDK version-2 marker.
+The marker's complete source digest and the Volume's intent matched the
+exact 2 MiB block rebuilt from 22 staged records. Host verification
+matched all 1304 staged records and their 134099104 bytes against the
+seed, across 103 dirty blocks. The job remained registered with no final
+intent. The cumulative ledger was 27262976/6 GB in 13 operations. The same
+owner and stock client exited with no mount or OOM. Peak memory was
+282034176 bytes and the temporary credential was discarded.
+
+A separate GET-only audit on a copy took 18.41s. The exact name was absent
+from the provider's parent listing. The audit used zero file-payload GETs.
+The transfer ledger, SDK marker, manifest, staged records and queue remained
+byte-identical. The audit runtime exited without OOM and discarded its
+temporary credential. The multipart outcome remains unknown and the
+original scope stays preserved. Uninterrupted acceptance remains open.
 
 ## 512 MiB SDK streaming checkpoint
 
