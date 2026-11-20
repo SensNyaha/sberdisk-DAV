@@ -84,6 +84,77 @@ func TestUploadDialRetriesBeforeSessionAndNeverReplaysAmbiguousPOST(t *testing.T
 	}
 }
 
+func TestUploadMultipartAllowsSlowVerifiedHandshake(t *testing.T) {
+	var handshakes, sessions, uploads atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/upload/multisessions":
+			sessions.Add(1)
+			w.Header().Set("Connection", "close")
+		case r.Method == http.MethodPost && r.URL.Path == "/upload/file/fixture-session":
+			uploads.Add(1)
+			got, err := io.ReadAll(r.Body)
+			if err != nil || string(got) != "test" || r.ContentLength != 4 {
+				t.Error("multipart request payload differs", err)
+			}
+		default:
+			t.Error("unexpected upload request")
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	server.TLS = &tls.Config{GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if handshakes.Add(1) == 2 {
+			timer := time.NewTimer(11 * time.Second)
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+			case <-hello.Context().Done():
+				return nil, hello.Context().Err()
+			}
+		}
+		return nil, nil
+	}}
+	server.StartTLS()
+	defer server.Close()
+
+	client, err := New(fakeSource{c: Credentials{Authorization: "fixture-no-secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &SandboxWriter{c: client}
+	transport := client.uploadHTTPClient.Transport.(*http.Transport)
+	defer transport.CloseIdleConnections()
+	transport.Proxy = nil
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if address != "upload.sberdisk.ru:443" {
+			return nil, errors.New("test refuses all other destinations")
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots, ServerName: "example.com"}
+	ctx, cancel := context.WithTimeout(t.Context(), 23*time.Second)
+	defer cancel()
+	res, err := writer.sendUpload(ctx, "session", "/upload/multisessions", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = res.Body.Close(); err != nil || res.StatusCode != http.StatusOK {
+		t.Fatal("upload session response differs", err)
+	}
+	res, err = writer.sendUpload(ctx, "multipart", "/upload/file/fixture-session", "application/octet-stream", strings.NewReader("test"), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = res.Body.Close(); err != nil || res.StatusCode != http.StatusOK || res.TLS == nil || len(res.TLS.VerifiedChains) == 0 {
+		t.Fatal("verified multipart response differs", err)
+	}
+	if handshakes.Load() != 2 || sessions.Load() != 1 || uploads.Load() != 1 {
+		t.Fatalf("handshakes=%d sessions=%d multipart posts=%d", handshakes.Load(), sessions.Load(), uploads.Load())
+	}
+}
+
 func TestV112SessionTransportFailureKeepsQuarantineAndSafeStage(t *testing.T) {
 	var gets, posts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { gets.Add(1); emptyRemoteList(w) }))

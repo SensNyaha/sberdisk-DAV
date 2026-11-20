@@ -74,6 +74,10 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 	// allowing multipart upload responses up to ten minutes.
 	uploadTransport := transport.Clone()
 	uploadTransport.ResponseHeaderTimeout = 10 * time.Minute
+	// Multipart can need a new TLS connection after the upload session
+	// has already been issued. Allow that handshake to finish before
+	// handing a verified connection to the non-repeatable request body.
+	uploadTransport.TLSHandshakeTimeout = 30 * time.Second
 	if uploadTransport.DialContext != nil {
 		uploadTransport.DialContext = retryUploadDial(uploadTransport.DialContext)
 	}

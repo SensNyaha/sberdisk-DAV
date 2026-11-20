@@ -1365,6 +1365,26 @@ byte-identical. Both pending markers remain intact. The cloud listing
 observation leaves the outcome of the previously issued upload session
 unresolved. The audit sent zero POSTs and the runtime exited without OOM.
 
+The upload transport now allows 30 seconds for a verified TLS handshake.
+The regression opens a new connection after the session response and
+holds the multipart handshake for 11 seconds. The earlier build failed
+at the same TLS milestone as the live scope. The new build received a
+verified response with one session POST and one multipart POST and the
+original body. The existing timeout and ambiguous response tests still
+hold the durable markers and refuse replay.
+
+A new disposable real scope exercised the updated SDK with a controlled
+11005 ms delay before the first upload ClientHello. The 4096-byte file
+uploaded over verified TLS and two exact signed ranges matched the
+original bytes. The independent SDK observed the same ID, size and
+revision. The durable owner receipt matched the source and the journal
+had zero pending uploads. The run took 47.62s, retained the file and
+receipt, and discarded the temporary credential on container exit.
+
+Linux SDK and ChunkFS race suites passed in 29.106s and 44.657s.
+The focused stock 112 MiB and two SDK/kernel scenarios passed in
+180.544s under race, with vet and both builds passing.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

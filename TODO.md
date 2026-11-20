@@ -50,6 +50,9 @@ remains failed. Another fresh 256 MiB stock test stopped at 99.1% on a
 multipart TLS handshake timeout, before the completion callback. A
 separate GET audit matched the control source, found neither the pending
 object nor final, and kept both pending markers and the cumulative ledger.
+The upload handshake allowance is now 30 seconds. A new 4 KiB real
+upload with a controlled 11-second handshake delay and independent
+bounded readback passed. Continuous large-file acceptance remains open.
 [Timeout evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.

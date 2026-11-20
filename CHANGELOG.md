@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-21 — allow more time for verified upload TLS handshakes
+
+- The upload transport allows 30 seconds for TLS setup before handing
+  the connection to an upload request. Certificate checks and the
+  existing quarantine of uncertain POSTs still apply.
+
 ## 2026-11-21 — verify large ordinary SberDisk finals in metered ranges
 
 - Whole-file verification and recovery above 128 MiB now use signed
