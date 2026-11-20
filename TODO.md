@@ -27,6 +27,11 @@ The independent check verified the full final, ten source IDs and hashes,
 and cold kernel read-only access. Healthy uninterrupted 256 MiB and
 512 MiB provider runs remain open.
 [Staged publication evidence](docs/ORDINARY_LARGE_FILE_TIER.md#real-staged-publication-at-112-mib).
+The retained 256 MiB stock test with a full recheck wrote missing pieces
+and stopped at 92.6% on its local webseed allowance. It kept 50 receipts,
+the previous four uncertain markers and the 511705088/6 GB ledger in 244
+operations. All owned helpers exited and the mount was absent.
+[Recheck evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fully-verify-existing-files-in-a-fresh-transmission-profile).
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an

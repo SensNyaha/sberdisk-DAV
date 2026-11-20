@@ -997,6 +997,23 @@ completion worker still verifies the full metainfo before publishing.
 [Torrent startup](https://github.com/transmission/transmission/blob/4.0.5/libtransmission/torrent.cc#L886-L959) ·
 [CLI startup](https://github.com/transmission/transmission/blob/4.0.5/cli/cli.cc#L268-L287).
 
+The separate real 256 MiB run with a fresh `full` profile performed the
+recheck, wrote missing bytes and reached 92.6%. It stopped after the local
+webseed refused more payload at its fixture allowance. The seed
+receipt recorded 103251968 bytes delivered against the 103284699-byte
+ceiling. The callback and final were absent. The controller sent SIGINT
+to the exact stock PID and observed normal exit for all three helpers.
+The mount was absent, Docker exited without OOM and discarded its JWT.
+The run took 2277.47s with peak memory of 295751680 bytes.
+
+The stopped volume has 50 current source receipts, 2026 staged
+records totaling 194113680 bytes and a blocked job. The 44 earlier
+receipts and four uncertain markers matched byte-for-byte. There was no
+new pending upload. The saved stock bitfield reported 15182 blocks.
+The cumulative ledger was 511705088/6 GB in 244 operations. This run
+retains its failed acceptance outcome and provides a new bounded
+checkpoint for resuming the saved stock profile.
+
 ### Publish directly from verified staging
 
 Ordinary large files above 32 MiB with block sizes up to 2 MiB can retain
