@@ -103,12 +103,15 @@ func openCompletionQueue(dir string) (*completionQueue, error) {
 	}
 	return &completionQueue{dir: dir}, nil
 }
+
+const maxCompletionRecordBytes = 4 << 20
+
 func completionRead(name string, out any) error {
 	st, err := os.Lstat(name)
 	if err != nil {
 		return err
 	}
-	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() <= 0 || st.Size() > 4<<20 {
+	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() <= 0 || st.Size() > maxCompletionRecordBytes {
 		return errNSInvalid
 	}
 	f, err := os.Open(name)
@@ -120,7 +123,7 @@ func completionRead(name string, out any) error {
 	if err != nil || !os.SameFile(st, info) {
 		return errNSInvalid
 	}
-	d := json.NewDecoder(io.LimitReader(f, (4<<20)+1))
+	d := json.NewDecoder(io.LimitReader(f, maxCompletionRecordBytes+1))
 	d.DisallowUnknownFields()
 	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
 		return errNSInvalid

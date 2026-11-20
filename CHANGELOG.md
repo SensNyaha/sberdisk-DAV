@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-20 — bound namespace tree loading and persistence
+
+- Namespace mounts reject oversized tree files before reading their contents.
+  Saves for queue-bound namespaces respect the existing completion reader
+  limit, preserving the last durable tree when the next version exceeds it.
+
 ## 2026-11-20 — retry one failed upload connection before HTTP dispatch
 
 - The SDK upload transport can retry a typed dial failure once before it

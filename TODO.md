@@ -16,6 +16,8 @@ stopped before publication on HTTP 502 during source upload-session creation.
 Independent GET confirmed the exact pending object and final path were absent.
 Cold kernel read-only verification retained all previously verified pieces
 and passed 694 of 1024 pieces and EROFS with the same blocked job and markers.
+The next stock resume reported seeding without invoking completion. A copy
+of its stopped volume matched all 1366 original input files and its ledger.
 Full stock publication and healthy fresh 256 MiB and 512 MiB runs remain open.
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 

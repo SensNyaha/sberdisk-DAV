@@ -948,6 +948,24 @@ in 960.226s with 378 named passes and 74 gated skips. FUSE vet and the rclone
 race suite and vet passed in the same no-network Docker run. Total host
 time was 982.03s.
 
+### Saved stock progress can falsely report seeding after a failed write
+
+The local rotation for the 694-piece checkpoint passed in 13.94s. It
+changed only the manifest and retained all four journal markers and the
+205520896/6 GB ledger in 98 operations. A separate copy mounted with
+the existing stock resume file and a 4 MiB Transmission cache. The stock
+client reported seeding throughout the observed run. The completion hook
+never ran. The live runtime reached its 6350-second container deadline,
+then exited without OOM. That container exit does not establish graceful
+helper shutdown or pre-exit unmount.
+
+The stopped Docker volume was copied and checked against all 1366 original
+input file hashes. Every original matched, including the ledger. The job
+is still blocked. The manifest has 28 committed sources, 1305 staged records
+and no new pending or final intent. This actor did no budgeted payload I/O.
+The earlier independent kernel read had proved only 694 complete pieces.
+The existing resume file and the actor evidence are retained.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

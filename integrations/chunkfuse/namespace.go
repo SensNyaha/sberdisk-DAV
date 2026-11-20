@@ -113,7 +113,7 @@ func (n *namespace) save(nodes map[string]entryMeta, tomb []string) error {
 		}
 		disk.Version, disk.PublicationPrefix = 3, n.publicationPrefix
 	}
-	blob, err := json.Marshal(disk)
+	blob, err := marshalNamespaceTree(disk)
 	if err != nil {
 		return err
 	}
@@ -354,7 +354,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 	}
 	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
 	n.minFreeBytes = minFree
-	content, err := os.ReadFile(n.statePath())
+	content, err := readNamespaceTree(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}
 		if publicationQueue != "" {
