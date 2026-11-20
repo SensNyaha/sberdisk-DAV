@@ -1044,7 +1044,26 @@ status and the cumulative ledger changed. There was no new upload or
 final. Three 2 MiB GET reservations advanced the ledger to
 283115520/6 GB in 135 operations. The same helpers exited, the mount was
 absent and Docker discarded the credentials. Full live publication with
-the direct staged path remains a separate acceptance gate.
+the direct staged path then passed in a fresh 112 MiB scope.
+
+### Real staged publication at 112 MiB
+
+Stock Transmission, the production FUSE CLI and the real SberDisk API
+passed in 1744.98s on a native Linux Docker volume with verified TLS.
+The stock callback found 827 staged records. The version-4 final manifest
+kept the same ten verified cloud source references and released the stage.
+Independent GET verified all 117440549 final bytes, the provider identity,
+and ten source IDs, sizes and SHA-256 values. A separate cold kernel mount
+matched three ranges and returned `EROFS` for a write open. Both helpers
+were terminal, the mount was absent, Docker exited without OOM and discarded
+the temporary JWT. Host time was 1753.03s.
+
+Peak memory was 299868160 bytes and peak sampled namespace allocation was
+101187584 bytes with a 96 MiB per-file staging ceiling. The virtual webseed
+used zero seed disk bytes. Account quota observation rose 138412069 bytes,
+equal to the final plus ten 2 MiB sources. The final cumulative ledger
+was 448888943/2 GB in 76 attempts. This checkpoint retained the independently
+reviewed sources for the subsequent cleanup test.
 
 ### Cold kernel lookup reports the persisted size
 
@@ -1052,6 +1071,32 @@ The cold lookup regression returned zero bytes for a persisted 9493-byte
 sparse file on the previous build. The corrected kernel lookup and
 `stat` agree on 9493 bytes. The focused kernel check passed in 1.063s.
 Namespace race passed in 1.535s, and FUSE vet and CLI build passed.
+The sealed `8072570` baseline passed the complete default ChunkFUSE race
+suite in 907.221s, with 391 named passes and 74 gated skips. Root and rclone
+race and all three vet checks passed in the same offline Docker run. Total
+host time was 994.01s.
+
+### Reproduce the staged publication profile
+
+Set `SBERDISK_LARGE_STOCK_STAGED=1` for the existing large stock fixtures
+to exercise publication with records still in staging. The 112, 256
+and 512 MiB fixtures use per-file stage ceilings of 96, 128 and 192 MiB
+and one additional 2 MiB block of shared headroom. The larger fixtures
+also keep their existing size-specific opt-ins. The ordinary CLI and
+default test limits are unaffected.
+
+The profile requires at least one staged record at the completion
+callback. The existing proof checks that the final manifest is version
+4, that the same sources remain after publication and that all final
+bytes and cold ranges match. The report includes both stage ceilings.
+The 112 MiB fixture passed under race in 96.98s with 821 staged records,
+10 verified sources and 101171200 sampled namespace bytes.
+The 512 MiB fixture passed under race in 612.98s with 1898 staged records
+at the callback and a version-4 final manifest. Independent proof checked
+536870875 final bytes, 187 sources, three cold ranges and `EROFS`.
+Sampled namespace allocation peaked at 203878400 bytes. The owner admitted
+3019964380 application bytes. This run used an offline provider under
+2 CPU and 2 GiB. FUSE vet passed. Live acceptance at this tier is still open.
 
 ## 512 MiB SDK streaming checkpoint
 

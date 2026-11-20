@@ -22,7 +22,11 @@ The staged finalizer now verifies and streams large ordinary sources from
 their durable local records and existing cloud blocks. Offline stock/kernel
 256 MiB and the lost-response recovery test passed. A separate real mount
 blocked the incomplete source before any new upload, with journal intact.
-Full stock publication and healthy fresh 256 MiB and 512 MiB runs remain open.
+Direct staged stock publication at 112 MiB passed on the real provider.
+The independent check verified the full final, ten source IDs and hashes,
+and cold kernel read-only access. Healthy uninterrupted 256 MiB and
+512 MiB provider runs remain open.
+[Staged publication evidence](docs/ORDINARY_LARGE_FILE_TIER.md#real-staged-publication-at-112-mib).
 [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
 
 P0-04 second size tier (2026-11-19). Ordinary publication accepts an

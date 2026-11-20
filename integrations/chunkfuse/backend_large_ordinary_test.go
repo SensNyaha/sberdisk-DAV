@@ -37,6 +37,7 @@ type largeStockTier struct {
 	maxFile      int64
 	block        int64
 	stage        int64
+	directStage  int64
 	ledger       int64
 	timeout      time.Duration
 }
@@ -47,6 +48,7 @@ var largeStock112MiB = largeStockTier{
 	maxFile:      128 << 20,
 	block:        2 << 20,
 	stage:        16 << 20,
+	directStage:  96 << 20,
 	ledger:       2_000_000_000,
 	timeout:      65 * time.Minute,
 }
@@ -57,6 +59,7 @@ var largeStock256MiB = largeStockTier{
 	maxFile:      256 << 20,
 	block:        2 << 20,
 	stage:        32 << 20,
+	directStage:  128 << 20,
 	ledger:       6_000_000_000,
 	timeout:      105 * time.Minute,
 }
@@ -67,6 +70,7 @@ var largeStock512MiB = largeStockTier{
 	maxFile:      512 << 20,
 	block:        2 << 20,
 	stage:        64 << 20,
+	directStage:  192 << 20,
 	ledger:       12_000_000_000,
 	timeout:      210 * time.Minute,
 }
@@ -164,6 +168,10 @@ func runLargeOrdinaryStockLive(t *testing.T, tier largeStockTier, env string) {
 
 func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	t.Helper()
+	requireStagedPublication := os.Getenv("SBERDISK_LARGE_STOCK_STAGED") == "1"
+	if requireStagedPublication {
+		tier.stage = tier.directStage
+	}
 	for _, name := range []string{"transmission-cli", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(name); err != nil {
 			if live {
@@ -397,6 +405,9 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 			t.Fatal("independent source proof does not match the retained manifest")
 		}
 	}
+	if requireStagedPublication && stagedAtHook == 0 {
+		t.Fatal("expected acknowledged staging at the stock completion callback")
+	}
 	if stagedAtHook != 0 && tier.block <= 2<<20 {
 		if version != 4 || len(refsAtHook) != len(refsAfter) {
 			t.Fatal("staged publication created an extra immutable block")
@@ -447,6 +458,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		"source_bytes": plan.SourceBytes, "automatic_final": true, "independent_full_final_sha": true,
 		"cold_ro_ranges": 3, "seed_disk_bytes": 0, "sampled_state_peak_allocated": peakLocal,
 		"staged_records_at_hook": stagedAtHook, "final_manifest_version": version,
+		"per_file_stage_ceiling_bytes": tier.stage, "total_stage_ceiling_bytes": tier.stage + tier.block,
 		"memory_peak_bytes": strings.TrimSpace(string(peak)), "metadata_sha256": wantSHA,
 	}
 	if live {

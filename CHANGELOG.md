@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-20 — reproduce large stock publication with durable staging
+
+- The existing stock fixtures have an opt-in staging profile for 112,
+  256 and 512 MiB. It checks that publication keeps the original source
+  objects, verifies the ordinary final and releases the stage.
+- Real 112 MiB publication and cold kernel reads passed. The 512 MiB profile
+  passed with the offline provider.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#real-staged-publication-at-112-mib).
+
 ## 2026-11-20 — return the durable file size on the first FUSE lookup
 
 - The first lookup in a cold namespace now exposes the same logical file size
