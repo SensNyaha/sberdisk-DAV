@@ -1340,6 +1340,31 @@ also reject extra data in the first interval and in the final interval
 without settling the publication. Two ChunkFUSE SDK and kernel loopback
 regressions passed under race in 10.808s. Vet and both Linux builds passed.
 
+### Fresh 256 MiB multipart TLS timeout
+
+The next fresh stock test on the metered recovery build reached 99.1%.
+It stopped on a verified-TLS handshake timeout opening the multipart
+connection, before the completion callback. The owner then returned
+write errors against the unresolved block. The test failed in 2138.88s
+and finished host teardown in 2150.19s. The job stayed registered with
+zero completion attempts and no final intent. The stopped volume has
+54 committed blocks with 54 matching receipts, 1282 staged records
+containing 134168560 bytes, and one pending block and SDK reservation.
+The ledger was 228589568/6 GB in 109 operations. The helpers ended, the
+mount was absent, and Docker exited without OOM and discarded the
+temporary credential. Peak cgroup memory was 296398848 bytes.
+
+A separate GET-only audit on a new copy verified all staged records
+against their SHA-256 and the virtual seed, rebuilt the pending block,
+and matched all 54 local receipts. SberDisk returned the exact ID and
+full SHA-256 of one committed 2 MiB control object, with no pending
+target in its parent listing and no final at the ordinary route.
+The runtime audit passed in 31.75s. The cumulative ledger advanced to
+230686720/6 GB in 114 operations, with every other recorded file
+byte-identical. Both pending markers remain intact. The cloud listing
+observation leaves the outcome of the previously issued upload session
+unresolved. The audit sent zero POSTs and the runtime exited without OOM.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

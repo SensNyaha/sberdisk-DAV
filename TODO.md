@@ -46,7 +46,11 @@ stopped on EOF with every non-budget file intact. A separate metered
 range recovery passed on all 268435419 bytes, cleared the local stage
 after SHA-256 verification and preserved the original SDK receipts.
 Cold kernel reads and EROFS passed. The original continuous test
-remains failed and a fresh continuous scope is running.
+remains failed. Another fresh 256 MiB stock test stopped at 99.1% on a
+multipart TLS handshake timeout, before the completion callback. A
+separate GET audit matched the control source, found neither the pending
+object nor final, and kept both pending markers and the cumulative ledger.
+[Timeout evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.
 Large-final verification now requests closed byte intervals and checks
