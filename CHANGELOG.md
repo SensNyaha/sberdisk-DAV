@@ -2796,3 +2796,11 @@
 ## 2026-11-20 — bounded staging validation on volume reopen
 
 - The same size-limited SHA-256-checked staged record reader now serves both snapshot overlays and volume manifest validation at startup. A real-disk test truncates the acknowledged four-byte record to a 128-MiB sparse file, closes the original owner and verifies reopening rejects the corrupted record with ErrCorrupt while preserving all on-disk evidence. Full ChunkFS race suite and vet pass.
+
+## 2026-11-20 — bounded journal integrity validation at volume reopen
+
+- Reused the exactly-sized, SHA-256-verified staging record reader when opening a persisted volume, so startup validation cannot load an arbitrarily enlarged stage file into memory. A real on-disk test reopens a volume after a 3-byte journal record is expanded to a 128-MiB sparse file; reopen fails with ErrCorrupt and preserves the original file for review. Full ChunkFS `go test -race -count=1` and `go vet` pass.
+
+## 2026-11-20 — fresh post-hardening stock/kernel acceptance
+
+- After bounded staging and reopen validation changes, repeated real Linux kernel FUSE + stock Transmission + production SDK HTTPS loopback full lifecycle under -race: PASS 20.39s; three ordinary final files, two jobs, four owned source objects, verified automatic soft-delete/purge and fresh cold read-only range. The completion staged preflight race check and FUSE module go vet also pass. This is local API emulation, NOT a new real-provider run. The previous live scope and ledger remain untouched.
