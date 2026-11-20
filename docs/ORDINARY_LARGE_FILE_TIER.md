@@ -433,6 +433,21 @@ requests. The root race suite and vet passed. The focused FUSE race suite
 passed in 59.176s, including the multipart SIGKILL and stock staging
 progress scenarios. FUSE vet and the CLI build passed.
 
+### Stock kernel checkpoint with a 64 MiB staging budget
+
+A separate stock Transmission and kernel FUSE run on `3b2c797` used
+64 MiB of staging and 2 MiB blocks. The staging budget was changed only
+in the test fixture. The offline test passed in 481.07s. It published all
+268435419 bytes and verified the complete SHA-256, 247 owned source
+objects, three cold read-only ranges and `EROFS`. The owner admitted
+2636185564 application bytes. Sampled local namespace allocation peaked
+at 67977216 bytes. The rclone race suite and vet also passed.
+
+The same helper and owner binaries were used for a separate real-provider
+attempt with verified TLS, a fresh disposable root and the existing 6 GB
+cumulative ceiling. The read-only credential preflight succeeded and the
+mounted owner started stock Transmission. The full real result remains open.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline
