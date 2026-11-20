@@ -213,6 +213,16 @@ func TestGCReopensInterruptedFinalWithinCumulativeBudget(t *testing.T) {
 	}
 }
 
+func TestFinalVerificationStopsAfterOneExcessByte(t *testing.T) {
+	data := bytes.Repeat([]byte("oversized response"), 1<<16)
+	const size = 4096
+	body := bytes.NewReader(data)
+	err := verifyFinalStream(FinalRecord{Size: size, SHA256: digest(data[:size])}, io.NopCloser(body))
+	if !errors.Is(err, ErrCorrupt) || body.Len() != len(data)-size-1 {
+		t.Fatalf("oversized final verification consumed %d bytes, err=%v", len(data)-body.Len(), err)
+	}
+}
+
 func TestFinalizedSyncPreservesPoisonCloseAndCancellation(t *testing.T) {
 	v, _, expected, _ := finalFixture(t)
 	defer v.Close()

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-20 — limit final stream verification to the expected size
+
+- Verification reads the declared bytes and checks for EOF with one byte.
+  An oversized response returns corruption after that first excess byte.
+
 ## 2026-11-20 — retry one interrupted final read before source pruning
 
 - Cleanup can reopen an interrupted final stream once through the same

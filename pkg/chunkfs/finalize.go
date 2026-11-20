@@ -86,7 +86,16 @@ func (v *Volume) verifyFinal(ctx context.Context, rec FinalRecord) error {
 
 func verifyFinalStream(rec FinalRecord, reader io.ReadCloser) error {
 	h := sha256.New()
-	count, err := io.CopyBuffer(h, reader, make([]byte, 256<<10))
+	count, err := io.CopyBuffer(h, io.LimitReader(reader, rec.Size), make([]byte, 256<<10))
+	var oversized bool
+	if err == nil && count == rec.Size {
+		var excess [1]byte
+		n, endErr := io.ReadFull(reader, excess[:])
+		oversized = n != 0
+		if endErr != io.EOF {
+			err = endErr
+		}
+	}
 	closeErr := reader.Close()
 	if err != nil {
 		if closeErr == nil && finalReadEOF(err) {
@@ -96,7 +105,7 @@ func verifyFinalStream(rec FinalRecord, reader io.ReadCloser) error {
 		}
 		return fmt.Errorf("%w: final read failed: %w", ErrPending, err)
 	}
-	if count != rec.Size || hex.EncodeToString(h.Sum(nil)) != rec.SHA256 {
+	if oversized || count != rec.Size || hex.EncodeToString(h.Sum(nil)) != rec.SHA256 {
 		return ErrCorrupt
 	}
 	return closeErr

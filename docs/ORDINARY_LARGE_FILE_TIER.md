@@ -1167,6 +1167,15 @@ manifest and source set intact. The tests use a physical local namespace
 and a truncated stream. ChunkFS race passed in 40.118s. Focused FUSE GC
 and purge race passed in 156.132s, and both vet checks and CLI build passed.
 
+### Bounded final proof
+
+Full-stream final verification reads the declared byte count and a
+one-byte EOF check. The oversized-response regression supplies the
+correct SHA-256 prefix and more than 1 MiB of extra response data.
+The verifier returns corruption after the first excess byte. ChunkFS
+race passed in 40.183s. The focused kernel stock, crash and GC race
+suite passed in 193.169s. Both vet checks and the CLI build passed.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
