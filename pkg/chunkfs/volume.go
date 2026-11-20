@@ -74,7 +74,8 @@ type manifest struct {
 	Records        []Record
 	Pending        *Intent
 	Final          *FinalRecord
-	PublicationKey string `json:",omitempty"` // manifest2 only; immutable ordinary route
+	PublicationKey string                  `json:",omitempty"` // immutable ordinary route
+	Superseded     []SupersededBlockIntent `json:",omitempty"` // manifest3; unresolved uploads excluded from use and cleanup
 }
 
 // Volume serializes calls within one process. A kernel lock also prevents
@@ -98,6 +99,16 @@ type Volume struct {
 }
 
 func Open(o Options) (*Volume, error) {
+	return openVolume(o, true)
+}
+
+// OpenExisting acquires the normal exclusive owner lock without creating a
+// volume or removing unreferenced staging files. It is for local maintenance.
+func OpenExisting(o Options) (*Volume, error) {
+	return openVolume(o, false)
+}
+
+func openVolume(o Options, create bool) (*Volume, error) {
 	if o.Dir == "" || o.Store == nil || o.MaxSizeBytes < 0 {
 		return nil, ErrInvalid
 	}
@@ -112,13 +123,14 @@ func Open(o Options) (*Volume, error) {
 		o.MaxStageBytes < o.BlockBytes || o.MaxStageBytes > 8<<30 {
 		return nil, ErrInvalid
 	}
-	if err := os.MkdirAll(o.Dir, 0700); err != nil {
-		return nil, err
+	flags := os.O_RDWR
+	if create {
+		if err := os.MkdirAll(filepath.Join(o.Dir, "stage"), 0700); err != nil {
+			return nil, err
+		}
+		flags |= os.O_CREATE
 	}
-	if err := os.MkdirAll(filepath.Join(o.Dir, "stage"), 0700); err != nil {
-		return nil, err
-	}
-	lock, err := os.OpenFile(filepath.Join(o.Dir, ".volume-lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := os.OpenFile(filepath.Join(o.Dir, ".volume-lock"), flags, 0600)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +154,7 @@ func Open(o Options) (*Volume, error) {
 	}
 	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, maxSize: o.MaxSizeBytes, spoolBudget: spoolBudget, finalRAMBudget: ramBudget, store: o.Store, finalStore: finalStore, lock: lock}
 	raw, err := os.ReadFile(filepath.Join(o.Dir, "manifest.json"))
-	if errors.Is(err, os.ErrNotExist) {
+	if create && errors.Is(err, os.ErrNotExist) {
 		var idBytes [16]byte
 		if _, err = rand.Read(idBytes[:]); err == nil {
 			v.m = manifest{VolumeID: hex.EncodeToString(idBytes[:]), Version: 1, BlockBytes: o.BlockBytes, Blocks: map[string]BlockRef{}, Records: []Record{}}
@@ -160,7 +172,7 @@ func Open(o Options) (*Volume, error) {
 	if err == nil && v.maxSize > 0 && v.m.Size > v.maxSize {
 		err = ErrBudget
 	}
-	if err == nil {
+	if err == nil && create {
 		err = v.cleanUnreferencedTemp()
 	}
 	if err != nil {
@@ -222,13 +234,14 @@ func syncDir(dir string) error {
 	return fd.Sync()
 }
 func (v *Volume) validate() error {
-	versionOK := v.m.Version == 1 && v.m.PublicationKey == "" || v.m.Version == 2 && validPublicationKey(v.m.PublicationKey)
+	versionOK := len(v.m.Superseded) == 0 && (v.m.Version == 1 && v.m.PublicationKey == "" || v.m.Version == 2 && validPublicationKey(v.m.PublicationKey)) ||
+		v.m.Version == manifestWithSupersededBlocks && len(v.m.Superseded) > 0 && (v.m.PublicationKey == "" || validPublicationKey(v.m.PublicationKey))
 	if !versionOK || len(v.m.VolumeID) != 32 || !isLowerHex(v.m.VolumeID) ||
 		v.m.BlockBytes < 4096 || v.m.Size < 0 ||
 		v.m.Blocks == nil || v.m.Seq == ^uint64(0) {
 		return ErrInvalid
 	}
-	if v.m.Version == 2 {
+	if v.m.PublicationKey != "" {
 		store, ok := v.finalStore.(PublicationStore)
 		if !ok {
 			return ErrInvalid
@@ -271,6 +284,9 @@ func (v *Volume) validate() error {
 	if v.m.Pending != nil && (v.m.Pending.Block < 0 || !strings.HasPrefix(v.m.Pending.Key, prefix) ||
 		!validDigest(v.m.Pending.SHA256)) {
 		return ErrInvalid
+	}
+	if err := v.validateSupersededBlocks(); err != nil {
+		return err
 	}
 	if v.m.Final != nil {
 		f := v.m.Final

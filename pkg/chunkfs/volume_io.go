@@ -204,7 +204,7 @@ func (v *Volume) flushOne(ctx context.Context) error {
 		return err
 	}
 	expected := digest(block)
-	key := fmt.Sprintf("chunkfs/%s/block-%012d-gen-%020d", v.m.VolumeID, index, v.m.Seq+1)
+	key := immutableBlockKey(v.m.VolumeID, index, v.m.Seq+1)
 	m := v.m
 	m.Pending = &Intent{Block: index, Key: key, SHA256: expected}
 	if err = v.save(m); err != nil {

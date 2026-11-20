@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-20 — rotate an unresolved immutable block to a new key locally
+
+- The unmounted SberDisk namespace can prepare and apply a SHA-256-bound
+  local plan for one pending block reconstructed from acknowledged staging.
+  Manifest version 3 retains the old intent and marker fingerprint. The
+  SDK marker remains in place and cleanup stays fenced. A later normal
+  flush uses a new immutable key.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-rotation-of-an-unresolved-block-generation).
+
 ## 2026-11-20 — expose staged bytes after an absent pending upload
 
 - A read-only SberDisk FUSE mount can expose acknowledged staging after

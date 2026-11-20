@@ -32,6 +32,10 @@ const MaxCleanupReviewReferences = 4096
 func (v *Volume) PersistedManifestSHA256() (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	return v.persistedManifestSHA256()
+}
+
+func (v *Volume) persistedManifestSHA256() (string, error) {
 	if v.closed {
 		return "", io.ErrClosedPipe
 	}
@@ -88,7 +92,7 @@ func (v *Volume) InspectReferences() (ReferenceReview, error) {
 	if v.closed {
 		return out, io.ErrClosedPipe
 	}
-	if v.poisoned {
+	if v.poisoned || len(v.m.Superseded) != 0 {
 		return out, ErrPending
 	}
 	if len(v.m.Blocks) > MaxCleanupReviewReferences || len(v.m.Retired) > MaxCleanupReviewReferences-len(v.m.Blocks) {

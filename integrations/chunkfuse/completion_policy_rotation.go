@@ -688,6 +688,10 @@ func writeLifecycleRotationPlan(file string, p lifecycleRotationPlan) (string, e
 	if e != nil || len(raw) > 4<<20 {
 		return "", chunkfs.ErrBudget
 	}
+	return writePrivateRotationPlan(file, raw)
+}
+
+func writePrivateRotationPlan(file string, raw []byte) (string, error) {
 	f, e := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
 		return "", e
@@ -703,7 +707,8 @@ func writeLifecycleRotationPlan(file string, p lifecycleRotationPlan) (string, e
 	if e = syncCompletionDir(filepath.Dir(file)); e != nil {
 		return "", e
 	}
-	return rotationPlanSHA(p)
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:]), nil
 }
 
 func runLifecycleRotationCLI(ctx context.Context, action, state, queue, journal, gcFile, gcSHA, pgFile, pgSHA string, maximum int64, output, file, sha string, approveLimits, approveTransfer bool) error {

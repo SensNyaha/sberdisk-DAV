@@ -785,6 +785,41 @@ The mount was absent, the same owner and runtime exited, peak memory
 was 167911424 bytes, no OOM occurred, and the temporary credential was
 discarded. The original unknown POST and failed stock run stay preserved.
 
+### Local rotation of an unresolved block generation
+
+`plan-pending-block-rotation` and `apply-pending-block-rotation` are
+unmounted CLI actions for one known local file. They take `-backend=sberdisk`,
+`-multi`, the original `-state`, `-completion-queue`, `-sdk-journal-dir`,
+`-file`, and the original block and staging limits. A private external
+file supplied as `-pending-block-plan` receives the plan. Apply requires
+that same file and its exact `-pending-block-plan-sha256`.
+
+Planning checks the namespace, queue, cumulative ledger, manifest and
+SDK marker under the original owner locks. The SDK must hold a complete
+source digest and the acknowledged local records must reconstruct the
+pending block. The local action requires a block without a committed
+predecessor. Apply atomically records the old unresolved intent and
+marker fingerprint in manifest version 3, then advances the sequence.
+The SDK marker remains in place. A separate flush can use a different
+immutable key. Version-3 manifests fence old readers and keep cleanup
+blocked while they hold an unresolved old generation.
+
+The unit test retained an old object whose successful write response
+was lost, rejected a stale plan, applied the exact local transition,
+reopened, and verified one new upload under a different key. Ordinary
+final publication succeeded and cleanup refused the unresolved old key.
+The full root race suite and vet passed. The focused FUSE race suite
+passed in 111.010s with lifecycle rotation, cleanup fences and read-only
+recovery. CLI build and FUSE vet passed.
+
+The actual CLI used a separate copy of the retained 256 MiB state for
+plan and apply. Docker had no network and no credentials. A wrong SHA-256
+was refused. The correct plan changed only the expected manifest fields
+in 12.86s. The 1304 staging records, old marker and receipts, queue and
+ledger at 29360128/6 GB in 14 operations were byte-identical. The source
+volume was mounted read-only and retained. The local action did not
+publish the file.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

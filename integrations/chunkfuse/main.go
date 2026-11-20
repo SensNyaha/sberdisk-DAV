@@ -160,7 +160,7 @@ func main() {
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/execute/recover/resume-completion-gc, plan/execute/recover/resume-completion-purge")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/apply-pending-block-rotation, plan/execute/recover/resume-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var gcPlanFile, gcPlanApproval string
@@ -207,7 +207,29 @@ func main() {
 	flag.StringVar(&rotationApproval, "lifecycle-rotation-sha256", "", "exact local rotation plan SHA256")
 	flag.BoolVar(&approveRotation, "approve-lifecycle-expansion", false, "explicitly authorize the reviewed cumulative policy ceilings without spend reset")
 	flag.BoolVar(&approveTransferIncrease, "approve-transfer-limit-increase", false, "separately authorize the exact reviewed transfer ceiling increase; spent bytes/ops preserved")
+	var blockPlanPath, blockPlanSHA string
+	flag.StringVar(&blockPlanPath, "pending-block-plan", "", "private local plan path for one reviewed pending block generation")
+	flag.StringVar(&blockPlanSHA, "pending-block-plan-sha256", "", "exact approved plan SHA256 for a local pending block rotation")
 	flag.Parse()
+	blockRotationAction := action == planPendingBlockRotation || action == applyPendingBlockRotation
+	if blockRotationAction || blockPlanPath != "" || blockPlanSHA != "" {
+		allowed := blockRotationAction && backend == "sberdisk" && multi && flag.NArg() == 0
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "action", "backend", "multi", "state", "completion-queue", "sdk-journal-dir", "file", "pending-block-plan", "pending-block-plan-sha256", "block-bytes", "stage-max-bytes", "max-live-file-bytes":
+			default:
+				allowed = false
+			}
+		})
+		if !allowed {
+			log.Fatal("local pending block rotation forbids credentials, cloud operations and unrelated flags")
+		}
+		if err := runPendingBlockRotationCLI(context.Background(), action, state, completionQueueDir, sdkJournal, logicalFile, blockPlanPath, blockPlanSHA, blockBytes, stageBytes, liveMaxBytes); err != nil {
+			logCleanupFailure(&cleanupStageError{"guard", err})
+			log.Fatal("local pending block rotation refused; evidence retained")
+		}
+		return
+	}
 	rotationAction := action == "plan-lifecycle-rotation" || action == "apply-lifecycle-rotation" || action == "recover-lifecycle-rotation"
 	if rotationAction || rotationOutput != "" || rotationFile != "" || rotationApproval != "" || approveRotation || approveTransferIncrease {
 		if !rotationAction || backend != "sberdisk" || !multi || readOnly || tokenFile != "" || mountpoint != "" || sandboxRoot != "" || approveLiveWrites || approveLiveCleanup || approveDelete || approveTrashPurge || offlineCloud != "" || cleanupResumeRecovered || ownerPurgeResume || completionTorrentFile != "" || completionInfoHash != "" || gcPlanFile != "" || gcPlanOutput != "" || gcPlanApproval != "" || purgePlanFile != "" || purgePlanOutput != "" || purgePlanApproval != "" || finalBatchFile != "" || confirmComplete || expectedHash != "" || expectedSize != -1 || logicalFile != "" {

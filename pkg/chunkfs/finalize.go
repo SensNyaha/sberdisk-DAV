@@ -131,7 +131,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	if v.m.Final != nil {
 		f := v.m.Final
 		if f.Key == key && f.Size == size && f.SHA256 == expectedSHA && f.Verified {
-			if v.m.Version == 2 {
+			if v.m.PublicationKey != "" {
 				return v.finalStore.(PublicationStore).PreflightPublication(ctx, v.publication(*f), true)
 			}
 			return nil
@@ -142,7 +142,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		!validDigest(expectedSHA) || len(v.m.Records) != 0 {
 		return ErrInvalid
 	}
-	if v.m.Version == 2 {
+	if v.m.PublicationKey != "" {
 		if err := v.finalStore.(PublicationStore).PreflightPublication(ctx, Publication{VolumeID: v.m.VolumeID, Key: key, Size: size, SHA256: expectedSHA}, false); err != nil {
 			return err
 		}
@@ -275,13 +275,13 @@ func (v *Volume) RecoverFinal(ctx context.Context) error {
 		return ErrInvalid
 	}
 	if v.m.Final.Verified {
-		if v.m.Version == 2 {
+		if v.m.PublicationKey != "" {
 			return v.finalStore.(PublicationStore).PreflightPublication(ctx, v.publication(*v.m.Final), true)
 		}
 		return nil
 	}
 	intent := *v.m.Final
-	if recovery, ok := v.finalStore.(publicationRecoveryStore); v.m.Version == 2 && ok {
+	if recovery, ok := v.finalStore.(publicationRecoveryStore); v.m.PublicationKey != "" && ok {
 		r, settle, err := recovery.OpenPublishedRecovery(ctx, v.publication(intent))
 		if err != nil {
 			return fmt.Errorf("%w: final recovery read unavailable: %w", ErrPending, err)
@@ -385,7 +385,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
 	if v.streamReaders != 0 {
 		return ErrBusy
 	}
-	if v.poisoned || v.m.Pending != nil || v.m.Final == nil || !v.m.Final.Verified {
+	if v.poisoned || v.m.Pending != nil || len(v.m.Superseded) != 0 || v.m.Final == nil || !v.m.Final.Verified {
 		return ErrPending
 	}
 	if gc == nil || v.finalStore == nil {

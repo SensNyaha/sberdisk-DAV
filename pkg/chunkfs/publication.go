@@ -95,16 +95,19 @@ func (v *Volume) BindPublication(ctx context.Context, key string) error {
 		return err
 	}
 	if v.m.PublicationKey != "" {
-		if v.m.PublicationKey == key && v.m.Version == 2 {
+		if v.m.PublicationKey == key {
 			return nil
 		}
 		return ErrInvalid
 	}
-	if v.m.Version != 1 || v.m.Final != nil {
+	if (v.m.Version != 1 && v.m.Version != manifestWithSupersededBlocks) || v.m.Final != nil {
 		return ErrPending
 	}
 	m := v.m
-	m.Version, m.PublicationKey = 2, key
+	if m.Version == 1 {
+		m.Version = 2
+	}
+	m.PublicationKey = key
 	return v.save(m)
 }
 
@@ -116,10 +119,10 @@ func (v *Volume) PublicationKey() string {
 }
 
 func (v *Volume) acceptsFinalKey(key string) bool {
-	if v.m.Version == 2 {
+	if v.m.PublicationKey != "" {
 		return validPublicationKey(v.m.PublicationKey) && key == v.m.PublicationKey
 	}
-	return v.m.Version == 1 && v.m.PublicationKey == "" && validFinalKey(key, v.m.VolumeID)
+	return (v.m.Version == 1 || v.m.Version == manifestWithSupersededBlocks) && validFinalKey(key, v.m.VolumeID)
 }
 
 func (v *Volume) publication(rec FinalRecord) Publication {
@@ -127,7 +130,7 @@ func (v *Volume) publication(rec FinalRecord) Publication {
 }
 
 func (v *Volume) openFinal(ctx context.Context, rec FinalRecord) (io.ReadCloser, error) {
-	if v.m.Version == 2 {
+	if v.m.PublicationKey != "" {
 		store, ok := v.finalStore.(PublicationStore)
 		if !ok || !v.acceptsFinalKey(rec.Key) {
 			return nil, ErrInvalid
@@ -138,7 +141,7 @@ func (v *Volume) openFinal(ctx context.Context, rec FinalRecord) (io.ReadCloser,
 }
 
 func (v *Volume) readFinalAt(ctx context.Context, rec FinalRecord, p []byte, off int64) (int, error) {
-	if v.m.Version == 2 {
+	if v.m.PublicationKey != "" {
 		store, ok := v.finalStore.(PublicationStore)
 		if !ok || !v.acceptsFinalKey(rec.Key) {
 			return 0, ErrInvalid
@@ -149,7 +152,7 @@ func (v *Volume) readFinalAt(ctx context.Context, rec FinalRecord, p []byte, off
 }
 
 func (v *Volume) putFinal(ctx context.Context, rec FinalRecord, source io.Reader) error {
-	if v.m.Version == 2 {
+	if v.m.PublicationKey != "" {
 		store, ok := v.finalStore.(PublicationStore)
 		if !ok || !v.acceptsFinalKey(rec.Key) {
 			return ErrInvalid
