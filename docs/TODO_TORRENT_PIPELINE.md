@@ -583,6 +583,9 @@ Transmission, затем отдельная совместимость qBittorre
   с общим staging 6 МиБ на отдельном ext4-образе 16 МиБ. Подтверждены
   прогресс обоих клиентов до callback, два полных SHA, 234 источника и
   cold RO. [Отчёт](ORDINARY_LARGE_FILE_TIER.md#two-stock-clients-on-shared-ext4-staging).
+  Расширение до 280 МиБ прошло под race на ext4-образе 64 МиБ с общим
+  staging 24 МиБ. Подтверждены 461 исходный объект, оба полных SHA,
+  cold RO и отсутствие OOM при 2 ГиБ. Пик ext4 составил 25 731 072 байта.
   Отказ network admission или transfer ledger до вызова Store.PutOnce
   позволяет снять локальное намерение immutable PUT. Для этого требуется
   долговечная запись manifest. При отказе обновления manifest или ошибке

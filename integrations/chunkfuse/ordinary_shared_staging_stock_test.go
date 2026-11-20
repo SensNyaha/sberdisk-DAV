@@ -22,7 +22,33 @@ import (
 )
 
 func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
-	root := privateStagingExt4Root(t)
+	testOrdinaryStockSharedStagingOnExt4(t, sharedStagingStockTier{
+		sizes:      [2]int64{(40 << 20) + 17, (48 << 20) - 29},
+		imageBytes: 16 << 20, stageBytes: 6 << 20, maxSampled: 8 << 20,
+		blockBytes: 1 << 20, minOverlapBlocks: 1,
+	})
+}
+
+func TestOrdinaryStockLargeSharedStagingOnExt4(t *testing.T) {
+	testOrdinaryStockSharedStagingOnExt4(t, sharedStagingStockTier{
+		sizes:      [2]int64{(144 << 20) + 17, (136 << 20) - 29},
+		imageBytes: 64 << 20, stageBytes: 24 << 20, maxSampled: 32 << 20,
+		blockBytes: 2 << 20, minOverlapBlocks: 8,
+	})
+}
+
+type sharedStagingStockTier struct {
+	sizes            [2]int64
+	imageBytes       uint64
+	stageBytes       uint64
+	maxSampled       uint64
+	blockBytes       int64
+	minOverlapBlocks int
+}
+
+func testOrdinaryStockSharedStagingOnExt4(t *testing.T, tier sharedStagingStockTier) {
+	t.Helper()
+	root := privateStagingExt4Root(t, tier.imageBytes)
 	for _, name := range []string{"transmission-cli", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(name); err != nil {
 			t.Fatal("required kernel or stock client tool", name, err)
@@ -41,11 +67,9 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 		}
 		return fs.Bavail * uint64(fs.Bsize)
 	}
-	const block = 1 << 20
-	const stage = 6 << 20
-	const maxSampled = 8 << 20
+	block, stage := tier.blockBytes, tier.stageBytes
 	initialFree := freeBytes()
-	if initialFree < maxSampled || initialFree > 16<<20 {
+	if initialFree < tier.maxSampled || initialFree > tier.imageBytes {
 		t.Fatal("unexpected staging capacity", initialFree)
 	}
 	var peak uint64
@@ -54,8 +78,8 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 		if free := freeBytes(); free < initialFree {
 			peak = max(peak, initialFree-free)
 		}
-		if peak > maxSampled {
-			t.Fatal("sampled staging disk consumption exceeded the hard test bound", peak)
+		if peak > tier.maxSampled {
+			t.Fatal("sampled staging disk consumption exceeded the test bound", peak)
 		}
 	}
 	for _, dir := range []string{base, state, queue, mnt, cloud} {
@@ -82,8 +106,8 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 		callback, sealed bool
 	}
 	jobs := []*torrent{
-		{name: "alpha.bin", seed: largeStockSeed{size: (40 << 20) + 17}},
-		{name: "beta.bin", seed: largeStockSeed{size: (48 << 20) - 29, salt: 7919}},
+		{name: "alpha.bin", seed: largeStockSeed{size: tier.sizes[0]}},
+		{name: "beta.bin", seed: largeStockSeed{size: tier.sizes[1], salt: 7919}},
 	}
 	barrier := make(chan struct{})
 	var arrivals atomic.Int64
@@ -166,7 +190,7 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 					}
 				}
 			}
-			if blocks[0] > 0 && blocks[1] > 0 {
+			if min(blocks[0], blocks[1]) >= tier.minOverlapBlocks {
 				overlappingBlocks = blocks
 			}
 		}

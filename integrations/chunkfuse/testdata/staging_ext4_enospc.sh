@@ -3,9 +3,10 @@
 # CAP_SYS_ADMIN and the cgroup rule b 7:7 rwm. Uses only an unused loop7 slot.
 set -eu
 case "${1:-enospc}" in
-    enospc) selected=TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4; timeout=3m ;;
-    shared-stock) selected=TestOrdinaryStockSharedStagingOnExt4; timeout=17m ;;
-    *) echo 'usage: staging_ext4_enospc.sh [enospc|shared-stock]' >&2; exit 2 ;;
+    enospc) selected=TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4; timeout=3m; image_size=16M ;;
+    shared-stock) selected=TestOrdinaryStockSharedStagingOnExt4; timeout=17m; image_size=16M ;;
+    shared-stock-large) selected=TestOrdinaryStockLargeSharedStagingOnExt4; timeout=17m; image_size=64M ;;
+    *) echo 'usage: staging_ext4_enospc.sh [enospc|shared-stock|shared-stock-large]' >&2; exit 2 ;;
 esac
 test -e /.dockerenv
 test -c /dev/fuse
@@ -56,7 +57,7 @@ backing_fs=$(stat -f -c %T "$work")
 test "$backing_fs" != tmpfs
 printf 'staging_image_backing=%s\n' "$backing_fs"
 mkdir "$mountpoint"
-truncate -s 16M "$image"
+truncate -s "$image_size" "$image"
 mke2fs -q -t ext4 -F -m 0 -b 4096 "$image"
 mknod "$device" b 7 7
 created=1

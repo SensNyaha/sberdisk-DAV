@@ -588,6 +588,17 @@ after the test helper reuse, with 69 source objects and a cold remount.
 Sustained SSD testing and real-provider acceptance of this workload remain
 open.
 
+The runner's `shared-stock-large` mode passed under race in 730.56s with
+two stock torrents of 293601268 bytes in total, one 64 MiB ext4 image,
+and a shared 25165824-byte staging cap. Each client had confirmed blocks
+before either completion callback. The overlapping sample showed eight
+and fourteen blocks. Peak sampled ext4 usage was 25731072 bytes out of
+57311232 initially free. Independent plans verified both full final
+digests and 461 source objects. Six cold ranges and `EROFS` passed. The
+2 GiB container measured a peak of 1549017088 bytes including page cache
+and build processes, with zero OOM events. The image released its mount
+and loop device. FUSE vet passed.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline

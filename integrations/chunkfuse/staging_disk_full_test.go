@@ -95,7 +95,7 @@ func TestKernelStagingENOSPCPreservesAcknowledgedWrites(t *testing.T) {
 }
 
 func TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4(t *testing.T) {
-	root := privateStagingExt4Root(t)
+	root := privateStagingExt4Root(t, 16<<20)
 	testKernelStagingENOSPC(t, 4096, func(t *testing.T, _ string) string {
 		t.Helper()
 		disk, err := os.MkdirTemp(root, "staging-")
@@ -111,7 +111,7 @@ func TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4(t *testing.T) {
 	})
 }
 
-func privateStagingExt4Root(t *testing.T) string {
+func privateStagingExt4Root(t *testing.T, maxBytes uint64) string {
 	t.Helper()
 	root := os.Getenv("SBERDISK_STAGING_ENOSPC_EXT4_ROOT")
 	if root == "" {
@@ -122,7 +122,7 @@ func privateStagingExt4Root(t *testing.T) string {
 		t.Fatal("expected the exact staging mount directory", err)
 	}
 	var stats, parent syscall.Statfs_t
-	if err := syscall.Statfs(root, &stats); err != nil || stats.Type != unix.EXT4_SUPER_MAGIC || stats.Bsize != 4096 || stats.Blocks == 0 || stats.Blocks > (16<<20)/4096 {
+	if err := syscall.Statfs(root, &stats); err != nil || stats.Type != unix.EXT4_SUPER_MAGIC || stats.Bsize != 4096 || stats.Blocks == 0 || stats.Blocks > maxBytes/4096 {
 		t.Fatal("expected a bounded ext4 staging image", err)
 	}
 	if err := syscall.Statfs(filepath.Dir(root), &parent); err != nil || stats.Fsid == parent.Fsid {
