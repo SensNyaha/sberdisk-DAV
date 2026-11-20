@@ -5,6 +5,9 @@
 - The SDK upload transport can retry a typed dial failure once before it
   obtains a connection, within the same deadline. FUSE reports a safe dial
   category. The single HTTP dispatch and existing upload journal rules apply.
+- The 256 MiB resumed torrent reached the completion callback and stopped
+  before publication on an HTTP 502. Cold read-only FUSE verified 694
+  retained pieces and the blocked state.
   [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#connection-failure-during-the-stock-resume).
 
 ## 2026-11-20 — rotate an unresolved immutable block to a new key locally

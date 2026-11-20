@@ -905,6 +905,49 @@ This exercises the connection retry. The original actor's underlying
 connection error was not classified as a typed dial failure. Full stock
 resume and fresh uninterrupted 256 MiB and 512 MiB runs remain open.
 
+### Stock completion hook followed by HTTP 502
+
+The updated actual CLI planned and applied a local rotation of the next
+pending block in 12.69s on a separate no-network copy. The wrong plan
+hash was refused. The exact apply changed only the manifest, kept all
+three prior markers and preserved 83886080/6 GB in 40 operations.
+
+On a different real-provider copy, stock Transmission reported 100% and
+ran its original completion callback. The loopback seed sent 42467291
+bytes within the reviewed cap. The owner stopped in 568.80s after HTTP 502
+at upload-session creation, before publication. The queue is blocked and
+the manifest holds no final. It has 28 confirmed sources and 1305 staged
+records totaling 134099088 bytes. The new pending block's 13 retained
+records contain 1310720 bytes. Reconstructing the sparse block with its
+zero-filled gaps matched the complete 2097152-byte intent SHA-256. The
+old receipts, all three earlier markers and original stock files matched
+their starting hashes. The actor stopped at 144703488/6 GB in 69 operations
+with peak memory 252874752 bytes. The mount was absent, the helpers were
+terminal and Docker discarded the temporary JWT.
+
+A separate verified-TLS GET audit passed in 24.66s. It observed that
+the exact pending object and final path were absent, with no payload GET
+and every local file and ledger entry byte-identical. The blocked job and
+all four marker files are retained. The new TCP retry is limited to
+connection establishment and does not replay the received 502 response.
+
+On a separate copy, the actual CLI cold-mounted read-only and verified
+694 of 1024 pieces against the original torrent metainfo, totaling
+181927936 bytes. The set includes all 544 pieces from the prior cold
+checkpoint. This mount exposed the acknowledged staging, returned EROFS
+for a write open and retained the blocked job, manifests and all four
+markers. The run passed in 254.58s, with 28 committed-object payload GETs
+and one metered unsuccessful pending lookup. The cumulative ledger reached
+205520896/6 GB in 98 operations. All non-budget files matched byte-for-byte.
+The mount was absent, all helpers exited and Docker discarded the temporary
+JWT. The full final remains absent. The pieces that still need verification
+or download account for 86507483 bytes of the torrent length.
+
+The sealed `80e25f1` source and CLI passed the full offline FUSE race suite
+in 960.226s with 378 named passes and 74 gated skips. FUSE vet and the rclone
+race suite and vet passed in the same no-network Docker run. Total host
+time was 982.03s.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
