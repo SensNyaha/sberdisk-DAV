@@ -57,6 +57,38 @@ func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue
 }
 func noGCQuarantine(ctx context.Context) error { return ctx.Err() }
 
+func TestGCExecutionInitialReviewCancelsConcurrentSourceProofBeforeMutation(t *testing.T) {
+	n, q, plan, digest, _ := makeGCExecutionPlan(t, false)
+	store := &pairedGCReviewStore{
+		OfflineStore: chunkfs.OfflineStore{Root: n.scope},
+		ready:        make(chan struct{}),
+		corrupt:      true,
+	}
+	budget, err := chunkfs.NewNetworkBudget(2, chunkfs.DefaultNetworkBytesPerSecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := chunkfs.NewNetworkStore(store, budget, n.blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	err = executeCompletionGC(ctx, n, q, plan, digest, "", proof, noGCQuarantine, false, false)
+	if !errors.Is(err, chunkfs.ErrCorrupt) || ctx.Err() != nil || store.peak.Load() != 2 || store.active.Load() != 0 {
+		t.Fatalf("execution preflight did not cancel and join both source proofs: peak=%d active=%d err=%v", store.peak.Load(), store.active.Load(), err)
+	}
+	if _, err := q.readGCTx(digest); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("failed source proof left an execution transaction", err)
+	}
+	for _, file := range plan.Files {
+		review, err := n.volume(file.ID).InspectReferences()
+		if err != nil || review.ManifestSHA256 != plan.Manifests[file.ID] {
+			t.Fatal("failed source proof changed the source manifest", err)
+		}
+	}
+}
+
 func TestGCExecutionFreshPlanRetiresSourcesAndColdReadsFinals(t *testing.T) {
 	n, q, p, sha, store := makeGCExecutionPlan(t, true)
 	if err := executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, false); err != nil {

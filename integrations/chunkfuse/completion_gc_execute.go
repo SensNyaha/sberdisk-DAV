@@ -585,7 +585,7 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 // reconciled by recovery; resume sends first POSTs for untouched keys only.
 func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool) error {
 	return executeCompletionGCWithReview(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, func(ctx context.Context) (completionGCPlan, error) {
-		return planCompletionGC(ctx, n, q, approved.InfoHash, proof, check)
+		return planCompletionGCReview(ctx, n, q, approved.InfoHash, proof, check, q.gcFence, n.gcReviewWorkers())
 	}, nil)
 }
 

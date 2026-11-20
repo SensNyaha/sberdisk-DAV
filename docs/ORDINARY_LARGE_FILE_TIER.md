@@ -1091,12 +1091,31 @@ callback. The existing proof checks that the final manifest is version
 bytes and cold ranges match. The report includes both stage ceilings.
 The 112 MiB fixture passed under race in 96.98s with 821 staged records,
 10 verified sources and 101171200 sampled namespace bytes.
+The 256 MiB fixture passed under race in 265.37s with 1313 staged records,
+74 verified sources and a version-4 manifest. Independent review matched
+all 268435419 final bytes and the three cold ranges. The write open
+returned `EROFS`. Sampled namespace allocation was 135680000 bytes
+and owner admission totaled 1312882652 application bytes.
 The 512 MiB fixture passed under race in 612.98s with 1898 staged records
 at the callback and a version-4 final manifest. Independent proof checked
 536870875 final bytes, 187 sources, three cold ranges and `EROFS`.
 Sampled namespace allocation peaked at 203878400 bytes. The owner admitted
 3019964380 application bytes. This run used an offline provider under
 2 CPU and 2 GiB. FUSE vet passed. Live acceptance at this tier is still open.
+
+### Manual GC initial source review
+
+The first independent review of a manual GC execution now uses the
+existing planner's bounded source workers. The network gate, four-worker
+ceiling and 8 MiB block window apply to this phase. The execution still
+compares the full approved plan before creating the transaction and runs
+its separate pre-delete proof.
+
+The regression holds two source GETs and corrupts the first. The old
+serial path reached the test deadline with one request active during the
+proof. The new path cancels and joins the peers, creates no transaction
+and preserves the original manifest. The focused GC, purge and owner
+cleanup race suite passed in 176.234s. Vet and the CLI build passed.
 
 ## 512 MiB SDK streaming checkpoint
 

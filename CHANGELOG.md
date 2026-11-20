@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — bound parallel source checks in manual GC preflight
+
+- Initial review for manual GC uses the same network gate and 8 MiB source
+  window as the dry-run planner. A corrupt source cancels its peers and
+  prevents admission. The separate pre-delete proof and address-bound
+  operation journal still guard execution.
+
 ## 2026-11-20 — reproduce large stock publication with durable staging
 
 - The existing stock fixtures have an opt-in staging profile for 112,

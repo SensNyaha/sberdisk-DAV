@@ -117,6 +117,12 @@ func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQ
 	return planCompletionGCReview(ctx, n, q, hash, proofStore, checkJournal, checkFence, 1)
 }
 
+// Exclusive CLI reviews share the network gate and an 8 MiB block window.
+// A larger source block is reviewed alone.
+func (n *namespace) gcReviewWorkers() int {
+	return min(4, max(1, int((8<<20)/n.blocks)), n.networkBudget.Stats().Limit)
+}
+
 func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error, sourceWorkers int) (completionGCPlan, error) {
 	var out completionGCPlan
 	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil {
@@ -672,11 +678,7 @@ func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journa
 	if err != nil {
 		return err
 	}
-	// An exclusive read-only CLI review uses up to four source payloads.
-	// The network gate and an 8 MiB block window bound concurrency. A
-	// larger block is reviewed alone.
-	workers := min(4, max(1, int((8<<20)/block)), n.networkBudget.Stats().Limit)
-	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, workers)
+	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, n.gcReviewWorkers())
 	if err != nil {
 		return err
 	}
