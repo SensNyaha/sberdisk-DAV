@@ -45,8 +45,9 @@ type TransferBudgetStats struct {
 }
 
 const (
-	MaxLiveTransferBudget int64  = 12_000_000_000
-	MaxLiveTransferOps    uint64 = 50000
+	MaxLiveTransferBudget      int64  = 12_000_000_000
+	MaxLiveTransferOps         uint64 = 50000
+	maxTransferBudgetJSONBytes int64  = 4096
 )
 
 func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, maxFinal int64) (*TransferBudget, error) {
@@ -76,7 +77,7 @@ func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, max
 		return nil, err
 	}
 	b := &TransferBudget{underlying: store, dir: dir, lock: f, blockBytes: blockBytes, maxFinal: maxFinal}
-	content, err := os.ReadFile(filepath.Join(dir, "transfer-budget.json"))
+	content, err := readBoundedDurableJSON(filepath.Join(dir, "transfer-budget.json"), maxTransferBudgetJSONBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		// A previously used live namespace MUST NOT silently reset
 		// historical spend if its budget journal was lost or deleted.
@@ -114,6 +115,10 @@ func (b *TransferBudget) persist(state transferBudgetDisk) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
+	}
+	// Do not persist a ledger that a subsequent boot will refuse to read.
+	if int64(len(data)) > maxTransferBudgetJSONBytes {
+		return ErrBudget
 	}
 	f, err := os.CreateTemp(b.dir, ".transfer-budget-next-*")
 	if err != nil {
@@ -194,7 +199,7 @@ func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, 
 	if err != nil {
 		return err
 	}
-	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 4096 {
+	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > maxTransferBudgetJSONBytes {
 		return ErrInvalid
 	}
 	f, err := os.Open(b.journalPath())
@@ -206,9 +211,9 @@ func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, 
 		f.Close()
 		return ErrInvalid
 	}
-	data, err := io.ReadAll(io.LimitReader(f, 4097))
+	data, err := io.ReadAll(io.LimitReader(f, maxTransferBudgetJSONBytes+1))
 	closed := f.Close()
-	if err != nil || closed != nil || len(data) > 4096 {
+	if err != nil || closed != nil || int64(len(data)) > maxTransferBudgetJSONBytes {
 		return errors.Join(ErrInvalid, err, closed)
 	}
 	h := sha256.Sum256(data)

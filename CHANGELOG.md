@@ -2819,3 +2819,8 @@
 
 - Volume open and recovery now reject manifest files larger than 64 MiB before loading their bodies. A common bounded durable JSON helper also rejects non-regular or concurrently changed files rather than accepting torn state. Manifest persistence uses the same size bound, so successful writes remain reopenable; a pre-rename manifest-budget refusal preserves the healthy old manifest rather than poisoning the owner.
 - Real local disk proof: an existing volume with acknowledged staged bytes refuses a 64-MiB-plus-one sparse manifest without losing its files or resetting state; restoring the original manifest reopens and reads exact bytes. Tests also prove writer-side serialization respects the reader's bound. Full ChunkFS race suite and `go vet` pass; staged completion FUSE regression and integration `go vet` pass. No actual provider POST or deletion was executed.
+
+## 2026-11-20 — bounded transfer admission ledger on restart
+
+- The 4096-byte limit already used by explicit transfer-budget increases now applies to initial ledger reopening and to atomic journal persistence. A damaged or non-regular transfer-budget.json fails closed without allocating its entire on-disk content or silently resetting prior cloud payload reservations. A too-long scope cannot create a ledger that later cannot be reopened.
+- Real disk tests preserve a checkpoint with 4096 reserved bytes and one durable attempt, reject an enlarged 128-MiB sparse journal, then explicitly restore the saved JSON and verify exact unchanged budget/attempts. Full ChunkFS `-race` and vet, staged completion integration `-race` and integration vet passed. No provider POST or deletion was made.
