@@ -976,6 +976,27 @@ markers. No new pending block or final exists. The queue is pending and
 the ledger is 276824064/6 GB in 132 operations. The helpers exited, the
 mount was absent and Docker discarded the credential tmpfs.
 
+### Fully verify existing files in a fresh Transmission profile
+
+On a local Linux disk, Transmission 4.0.5 opened a sparse 268435419-byte
+file containing the exact first 256 KiB torrent piece and zeros elsewhere.
+With a fresh profile in `fast` mode it reported seeding and invoked the
+completion callback. With `full` it verified the file, reported incomplete
+download progress and left the callback untouched. Both commands included
+`-v`. The first piece SHA-1 matched the original torrent; the test ran
+without a network.
+
+Set `"torrent-added-verify-mode": "full"` in the stopped client's fresh
+profile before starting a recovery against existing mounted files. Keep
+the original resume files for review. Transmission 4.0.5's fast-mode seed
+check combines expected file size, modification time and the first piece.
+The CLI starts the torrent before its subsequent explicit recheck, so
+the profile setting also guards that startup decision. The mounted
+completion worker still verifies the full metainfo before publishing.
+[Transmission settings](https://raw.githubusercontent.com/transmission/transmission/4.0.5/docs/Editing-Configuration-Files.md) ·
+[Torrent startup](https://github.com/transmission/transmission/blob/4.0.5/libtransmission/torrent.cc#L886-L959) ·
+[CLI startup](https://github.com/transmission/transmission/blob/4.0.5/cli/cli.cc#L268-L287).
+
 ### Publish directly from verified staging
 
 Ordinary large files above 32 MiB with block sizes up to 2 MiB can retain
@@ -1007,6 +1028,15 @@ An initial stock/kernel offline 256 MiB run passed in 496.13s with an
 independent full SHA-256, 258 original sources and three cold ranges.
 Peak sampled state was 34091008 bytes.
 
+The sealed headroom build passed the same offline 256 MiB check in
+505.04s. The independent read checked all 268435419 final bytes, 263
+sources, the three cold ranges and `EROFS`. Peak sampled namespace
+allocation was 34045952 bytes. The 112 MiB fixture with a 96 MiB stage
+passed on the same build in 78.47s. It retained 815 records at the
+callback, 10 cloud sources and a version-4 final manifest. The full
+117440549-byte SHA-256, cold ranges and `EROFS` matched. Peak sampled
+state was 101122048 bytes and owner admission totaled 310509606 bytes.
+
 The current CLI on a separate real copy of the false callback stopped at
 source integrity verification in 60.06s. All manifests, the four SDK
 markers, 44 receipts and stock files matched byte-for-byte. Only the job
@@ -1015,6 +1045,13 @@ final. Three 2 MiB GET reservations advanced the ledger to
 283115520/6 GB in 135 operations. The same helpers exited, the mount was
 absent and Docker discarded the credentials. Full live publication with
 the direct staged path remains a separate acceptance gate.
+
+### Cold kernel lookup reports the persisted size
+
+The cold lookup regression returned zero bytes for a persisted 9493-byte
+sparse file on the previous build. The corrected kernel lookup and
+`stat` agree on 9493 bytes. The focused kernel check passed in 1.063s.
+Namespace race passed in 1.535s, and FUSE vet and CLI build passed.
 
 ## 512 MiB SDK streaming checkpoint
 

@@ -122,6 +122,15 @@ func (n *treeDir) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (
 		return nil, syscall.ENOENT
 	}
 	attrsFor(it, &out.Attr)
+	if it.Kind == "file" {
+		v := n.ns.volume(it.ID)
+		if v == nil {
+			return nil, syscall.ENOENT
+		}
+		// LOOKUP can populate the kernel's attribute cache before GETATTR.
+		// Existing files must expose their durable logical size in both.
+		out.Attr.Size = uint64(v.Size())
+	}
 	return n.instantiate(ctx, it), 0
 }
 func (n *treeDir) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno) {

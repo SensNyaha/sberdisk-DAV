@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-20 — return the durable file size on the first FUSE lookup
+
+- The first lookup in a cold namespace now exposes the same logical file size
+  as a later attribute request. The kernel regression covers a persisted
+  sparse file before any cached attributes exist.
+
 ## 2026-11-20 — publish large ordinary finals from verified staging
 
 - Large ordinary completions can stream the sealed local journal alongside
