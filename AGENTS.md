@@ -29,7 +29,14 @@ Maintainer workflow:
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
-Implemented (updated 2026-11-19; historical notes below are not the current API inventory):
+Implemented (updated 2026-11-20; historical notes below are not the current API inventory):
+- Real two-stock staging fairness on c27cb19: write/fsync/read of the second
+  file with20 staged records on the first, three automatic finals. Initial
+  second planner refusal retained (771.42s). Independent nil-writer review
+  PASS195.81s: nine sources, three final IDs/full507249B/cold RO/EROFS,
+  original evidence except ledger exact, ledger3930046/20M/77. Both runtimes
+  exited/mount absent/OOMfalse/JWT discarded. Full baseline race373/69skip
+  PASS953.595s/vet/build. See docs/ORDINARY_LARGE_FILE_TIER.md.
 - Split-pass real256MiB owner confirmed20 more sources, then session timeout
   FAIL1653.38s. Job blocked/attempts3/no final, 288 receipts, 166 staged
   records/17825755 bytes/25 blocks, Volume and SDK pending1. GET-only audit

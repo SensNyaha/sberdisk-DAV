@@ -459,6 +459,28 @@ boundary. The loopback run also verified nine source objects, the three
 ordinary finals, cold reads and `EROFS`. It passed under race in 53.46s.
 The focused group passed in 79.411s. Vet and the live helper build passed.
 
+The full production-code baseline on `c27cb19` passed under race in
+953.595s with 373 named passes and 69 gated skips. Vet and the CLI build
+passed. The two-client harness was validated separately in `9fa2c23`.
+
+The fresh real SberDisk run used the same two stock clients and the actual
+CLI. The second descriptor completed its write, `fsync` and readback while
+the first torrent had two confirmed blocks and 20 staged records. Both
+jobs then published automatically. One GET-only plan verified the first
+final and seven sources. The second planner returned a generic refusal,
+so the initial run retains its failed review result after 771.42s. Three
+finals and nine sources were retained, with twelve SDK receipts and no
+pending markers. Its ledger reached 3095130/20 MB and 56 operations.
+
+A separate nil-writer run verified the second job's two final IDs, two
+source IDs, sizes and SHA-256 values. Cold kernel FUSE read all three
+finals totaling 507249 bytes and returned `EROFS` for write-open. The first
+plan and all other non-budget evidence were byte-identical. The review
+passed in 195.81s and the same ledger reached 3930046/20 MB and 77
+operations. Both runtimes exited without OOM or a mount and discarded
+their temporary credentials. Peak memory was 88166400 and 23699456 bytes
+respectively. The fresh scope retained every confirmed object.
+
 After flushing staging, completion can use the existing ordered read-ahead
 for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies
 each immutable block and emits it in logical order for SHA-1 piece checks

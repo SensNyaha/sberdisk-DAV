@@ -535,6 +535,11 @@ Transmission, затем отдельная совместимость qBittorre
   блока. Офлайн-регрессия подтвердила запись и `fsync` другого файла при
   оставшемся staging первого задания. Focused race 46,644 с, vet и сборка
   прошли. [Отчёт](ORDINARY_LARGE_FILE_TIER.md#bounded-reads-for-torrent-piece-verification).
+  В отдельном live-сценарии два stock Transmission работали через один
+  текущий FUSE mount. Второй файл прошёл запись, `fsync` и readback при
+  20 оставшихся staged-записях первого. После автоматической публикации
+  независимые GET и cold RO подтвердили три финала и девять источников.
+  Исходный отказ второго планировщика сохранён, отдельная проверка прошла.
   [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go)
   offline, не доказательство fairness/гигабайтного live.
   При фрагментации staging `WriteAt` сбрасывает старые блоки до освобождения
