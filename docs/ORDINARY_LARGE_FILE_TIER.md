@@ -418,6 +418,15 @@ was 67952640 bytes. This run used the loopback provider.
 The full default ChunkFUSE suite on `e9bd3e8` passed under race in 923.811s
 with 373 named passes and 69 gated skips. Vet and the CLI build passed.
 
+Mounted staging now checks the worker's 500 ms scheduling interval between
+verified blocks. The current block retains its IO context and recovery
+contract. At the next safe boundary the worker releases namespace admission
+and rechecks the job on another turn. The paced regression proved another
+file could commit a write and `fsync` while the first job was still staged.
+The earlier split-pass build drained both remaining blocks under the same
+lock. The new regression passed in 5.17s. Focused stock, FUSE, completion
+and crash cases passed under race in 46.644s, and vet and the CLI build passed.
+
 After flushing staging, completion can use the existing ordered read-ahead
 for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies
 each immutable block and emits it in logical order for SHA-1 piece checks

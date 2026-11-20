@@ -208,7 +208,7 @@ func TestCompletionWorkerContinuesAfterDurableStagingDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := bytes.Repeat([]byte{0x29}, 2*block)
+	payload := bytes.Repeat([]byte{0x29}, 3*block)
 	if written, err := n.WriteAt(ctx, file.ID, payload, 0); err != nil || written != len(payload) {
 		t.Fatalf("stage bytes: %d %v", written, err)
 	}
@@ -237,7 +237,7 @@ func TestCompletionWorkerContinuesAfterDurableStagingDeadline(t *testing.T) {
 	}
 	v := n.volume(file.ID)
 	committed := v.RemoteBlocks()
-	if v.HasPending() || len(committed) != 1 || v.StageBytes() != block {
+	if v.HasPending() || len(committed) != 1 || v.StageBytes() != 2*block {
 		t.Fatal("one durable block should survive the pass deadline")
 	}
 	checkPendingJob := func() {
@@ -248,6 +248,20 @@ func TestCompletionWorkerContinuesAfterDurableStagingDeadline(t *testing.T) {
 		}
 	}
 	checkPendingJob()
+	if err = q.processTracked(ctx, n, meta.InfoHash, &complete, true); err != nil || complete || v.StageBytes() != block {
+		t.Fatal("paced staging did not yield with another block remaining", err)
+	}
+	checkPendingJob()
+	other, err := n.create(nsRoot, "other.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if written, err := n.WriteAt(ctx, other.ID, payload[:block], 0); err != nil || written != block {
+		t.Fatalf("disjoint write while completion is still staged: %d %v", written, err)
+	}
+	if err := n.Sync(ctx, other.ID); err != nil || len(n.volume(other.ID).RemoteBlocks()) != 1 || v.StageBytes() != block {
+		t.Fatal("disjoint fsync did not commit between staging turns", err)
+	}
 	n.close()
 	n = open(defaultNetworkPolicy())
 	v = n.volume(file.ID)

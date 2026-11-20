@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — let other writers advance between completion blocks
+
+- A mounted staging pass checks the worker's 500 ms scheduling interval
+  between verified blocks and releases namespace admission at that boundary.
+  Existing block upload and recovery windows continue to govern in-flight IO.
+  [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#bounded-reads-for-torrent-piece-verification).
+
 ## 2026-11-19 — bounded staging passes for mounted completion
 
 - The mounted completion worker can advance a staged job across multiple

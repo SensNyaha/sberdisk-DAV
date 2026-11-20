@@ -530,6 +530,11 @@ Transmission, затем отдельная совместимость qBittorre
   shared admission, ≤2 batch jobs. `IMPLEMENTED/OFFLINE_TESTED` — частично;
   `LIVE_TESTED` — [v114](RW_V114_REAL_LARGE_PARALLEL_FINAL.md),
   [v121](RW_V121_BATCH_PUBLICATION.md) под cgroup; `PRODUCTION_ACCEPTED` — нет.
+  Mounted worker проверяет интервал планирования 500 мс между
+  подтверждёнными блоками staging и уступает общий допуск после текущего
+  блока. Офлайн-регрессия подтвердила запись и `fsync` другого файла при
+  оставшемся staging первого задания. Focused race 46,644 с, vet и сборка
+  прошли. [Отчёт](ORDINARY_LARGE_FILE_TIER.md#bounded-reads-for-torrent-piece-verification).
   [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go)
   offline, не доказательство fairness/гигабайтного live.
   При фрагментации staging `WriteAt` сбрасывает старые блоки до освобождения

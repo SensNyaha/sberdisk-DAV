@@ -18,6 +18,8 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
+const completionPollInterval = 500 * time.Millisecond
+
 var errCompletionStagingProgress = errors.New("completion staging advanced")
 
 func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, error) {
@@ -57,18 +59,31 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 		entries[i] = completionEntry{File: f.File, Size: f.Size, ID: id}
 	}
 	// Only flush existing acknowledged bytes after the whole layout preflight.
+	yieldAt := time.Now().Add(completionPollInterval)
 	stagingAdvanced := false
 	for _, v := range vols {
-		before := v.StageBytes()
-		err := v.Sync(ctx)
-		stagingAdvanced = stagingAdvanced || v.StageBytes() < before
-		if err != nil {
-			// A pass may expire between blocks already committed to the Volume.
-			// Yield only at this definite boundary with durable progress.
-			if separatePhases && stagingAdvanced && err == context.DeadlineExceeded && ctx.Err() == context.DeadlineExceeded && !v.HasPending() {
+		for before := v.StageBytes(); ; {
+			keep := int64(0)
+			if separatePhases && before > 0 {
+				// One block can outlast a scheduling turn. Let its durable
+				// write finish, then release namespace admission before more.
+				keep = before - 1
+			}
+			if err := v.FlushStaged(ctx, keep); err != nil {
+				if separatePhases && stagingAdvanced && err == context.DeadlineExceeded && ctx.Err() == context.DeadlineExceeded && !v.HasPending() {
+					return nil, errCompletionStagingProgress
+				}
+				return nil, err
+			}
+			after := v.StageBytes()
+			stagingAdvanced = stagingAdvanced || after < before
+			if separatePhases && stagingAdvanced && (!time.Now().Before(yieldAt) || ctx.Err() == context.DeadlineExceeded) {
 				return nil, errCompletionStagingProgress
 			}
-			return nil, err
+			if after == 0 {
+				break
+			}
+			before = after
 		}
 	}
 	if separatePhases && stagingAdvanced {
@@ -332,7 +347,7 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 		log.Print("CHUNKFS_COMPLETION_CLEANUP_EVENTS_RETAINED_FOR_REVIEW")
 		return
 	}
-	tick := time.NewTicker(500 * time.Millisecond)
+	tick := time.NewTicker(completionPollInterval)
 	defer tick.Stop()
 	historyFull := false
 	for {
