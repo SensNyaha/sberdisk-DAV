@@ -2784,3 +2784,7 @@
 
 - A large (>32 MiB) four-worker staged-snapshot race test exposed a missing range guard: a malformed journal descriptor crossing the immutable block boundary panicked during overlay. The shared overlay now returns ErrCorrupt before reading/writing bytes on negative, zero or out-of-bounds ranges. Validated on real local disk with 34 ordered 1-MiB blocks, overlapping local stage writes, tamper detection and repeated corruption refusal, without exposing unverified bytes.
 - The retained failed real-provider staging scope was inspected read-only: one pending and one registered job, 131072/20000000 bytes reserved for two attempts, 34 staged records, one remote block reference and no final. No provider mutation/replay/cleanup. Full local race and FUSE integration checks recorded separately.
+
+## 2026-11-20 — limit damaged staging file reads to declared length
+
+- Shared overlay reads at most the acknowledged record length plus one byte, instead of loading arbitrary on-disk file sizes into memory before validation. Exact SHA-256 and size checks remain mandatory. A real disk test grows a three-byte acknowledged record into a 128-MiB sparse file and verifies ErrCorrupt without exposing its bytes; the complete ChunkFS race suite and vet pass.

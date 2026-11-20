@@ -2,6 +2,7 @@ package chunkfs
 
 import (
 	"context"
+	"io"
 	"os"
 	"strconv"
 )
@@ -46,7 +47,14 @@ func overlayRecord(stage string, block []byte, record Record) error {
 	if record.Offset < 0 || record.Length <= 0 || record.Offset > int64(len(block)) || record.Length > int64(len(block))-record.Offset {
 		return ErrCorrupt
 	}
-	data, err := os.ReadFile(stageRecordPath(stage, record.Seq))
+	file, err := os.Open(stageRecordPath(stage, record.Seq))
+	if err != nil {
+		return ErrCorrupt
+	}
+	defer file.Close()
+	// The metadata may be valid while the file on disk is unexpectedly huge.
+	// Never let a damaged staging path allocate beyond one block plus a byte.
+	data, err := io.ReadAll(io.LimitReader(file, record.Length+1))
 	if err != nil || int64(len(data)) != record.Length || digest(data) != record.SHA256 {
 		return ErrCorrupt
 	}

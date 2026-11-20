@@ -87,3 +87,29 @@ func TestBlockSnapshotRejectsOutOfBoundsStageWithoutPanic(t *testing.T) {
 		}
 	}
 }
+
+func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.T) {
+	stage := t.TempDir()
+	path := stageRecordPath(stage, 1)
+	if err := os.WriteFile(path, []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	record := Record{Seq: 1, Block: 0, Offset: 19, Length: 3, SHA256: digest([]byte("abc"))}
+	block := make([]byte, 4096)
+	if err := overlayRecord(stage, block, record); err != nil {
+		t.Fatal(err)
+	}
+	if string(block[19:22]) != "abc" {
+		t.Fatal("valid record not applied")
+	}
+	if err := os.Truncate(path, 128<<20); err != nil {
+		t.Fatal(err)
+	}
+	block = make([]byte, 4096)
+	if err := overlayRecord(stage, block, record); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("oversized staging accepted: %v", err)
+	}
+	if !bytes.Equal(block, make([]byte, len(block))) {
+		t.Fatal("oversized staging exposed unchecked bytes")
+	}
+}
