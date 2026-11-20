@@ -827,6 +827,16 @@ with 371 named passes and 69 gated skips. Vet and the CLI build passed.
 The separately reported 512 MiB fixture uses an explicit offline gate.
 Provider publication and continuous stock acceptance at 512 MiB are open.
 
+### 512 MiB with a 128 MiB staging allowance
+
+The stock and kernel FUSE test on `c6d8afc` reused the existing signed GET
+retry code. The test fixture used 128 MiB of staging and the same 2 MiB
+blocks. It passed under race in 911.33s. Independent review verified all
+536870875 final bytes, 426 source objects, and three cold ranges with
+`EROFS`. The owner admitted 4976607196 application bytes. Peak sampled
+namespace allocation was 136282112 bytes. This run used an offline
+provider. Continuous real acceptance stays open.
+
 ## First 512 MiB provider run
 
 The stock client reached 20.4% in 398.71s. The first FUSE write failure
