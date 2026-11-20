@@ -19,6 +19,11 @@ import (
 	"syscall"
 )
 
+// Limit persisted manifest memory independently of the logical file size.
+// 64 MiB accommodates hundreds of thousands of small block references;
+// a larger manifest requires a format/scheduler review before acceptance.
+const maxManifestBytes int64 = 64 << 20
+
 var (
 	ErrBusy    = errors.New("chunkfs: another writer holds the volume")
 	ErrPending = errors.New("chunkfs: uncertain remote put; reconcile before writing")
@@ -153,7 +158,7 @@ func openVolume(o Options, create bool) (*Volume, error) {
 		ramBudget = defaultFinalRAMBudget()
 	}
 	v := &Volume{dir: o.Dir, stage: filepath.Join(o.Dir, "stage"), maxStage: o.MaxStageBytes, maxSize: o.MaxSizeBytes, spoolBudget: spoolBudget, finalRAMBudget: ramBudget, store: o.Store, finalStore: finalStore, lock: lock}
-	raw, err := os.ReadFile(filepath.Join(o.Dir, "manifest.json"))
+	raw, err := readBoundedDurableJSON(filepath.Join(o.Dir, "manifest.json"), maxManifestBytes)
 	if create && errors.Is(err, os.ErrNotExist) {
 		var idBytes [16]byte
 		if _, err = rand.Read(idBytes[:]); err == nil {
@@ -307,10 +312,23 @@ func (v *Volume) validate() error {
 	return nil
 }
 
+// marshalManifestBounded applies the same limit to writer and reader.
+// A successfully persisted manifest must always be reopenable by this build.
+func marshalManifestBounded(m manifest, maxBytes int64) ([]byte, error) {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > maxBytes {
+		return nil, ErrBudget
+	}
+	return raw, nil
+}
+
 // persist reports whether the manifest rename was attempted. A failure
 // before that point leaves the current manifest untouched.
 func (v *Volume) persist(m manifest) (bool, error) {
-	raw, err := json.Marshal(m)
+	raw, err := marshalManifestBounded(m, maxManifestBytes)
 	if err != nil {
 		return false, err
 	}
@@ -343,9 +361,9 @@ func (v *Volume) persist(m manifest) (bool, error) {
 func (v *Volume) save(m manifest) error {
 	renameAttempted, err := v.persist(m)
 	if err != nil {
-		// ENOSPC before rename leaves the old manifest authoritative.
-		// Keep the existing quarantine if replacing it was attempted.
-		if renameAttempted || !errors.Is(err, syscall.ENOSPC) {
+		// ENOSPC or the manifest-size budget before rename leaves the old
+		// manifest authoritative. A failed replacement still quarantines.
+		if renameAttempted || !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, ErrBudget) {
 			v.poisoned = true
 		}
 		return err
