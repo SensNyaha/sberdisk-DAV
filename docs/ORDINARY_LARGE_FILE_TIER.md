@@ -775,6 +775,16 @@ multipart count remained one. The focused FUSE race suite passed in
 89.206s. It covered the previous confirmed-block recovery, stock staging
 and the multipart-response SIGKILL cut. FUSE vet and the CLI build passed.
 
+The real-provider CLI on `d61d427` passed a separate read-only test on a
+copy of the 128 MiB staging scope in 38.45s. After the exact target was
+absent, the kernel returned the full 2 MiB block with the retained SHA-256
+and refused a write with `EROFS`. One startup verification reservation
+advanced the ledger to 29360128/6 GB in 14 operations. The manifest, SDK
+marker, all 1304 staged records, queue and stock state stayed byte-identical.
+The mount was absent, the same owner and runtime exited, peak memory
+was 167911424 bytes, no OOM occurred, and the temporary credential was
+discarded. The original unknown POST and failed stock run stay preserved.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
