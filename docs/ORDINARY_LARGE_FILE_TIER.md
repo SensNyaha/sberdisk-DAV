@@ -470,6 +470,11 @@ race run passed in 63.104s and the ChunkFS race run in 33.820s. The CLI
 build and both vet checks passed. The existing live 256 MiB attempt uses
 its earlier sealed build.
 
+On `5617396`, the full root race suite passed with 656 named passes and
+10 skips. The full FUSE race suite used the CLI built from that commit
+and passed in 924.192s with 377 named passes and 70 gated skips. Vet
+passed for both modules. The ext4 test below was validated separately.
+
 ### ENOSPC on a disk-backed ext4 image
 
 The [ext4 test runner](../integrations/chunkfuse/testdata/staging_ext4_enospc.sh)
