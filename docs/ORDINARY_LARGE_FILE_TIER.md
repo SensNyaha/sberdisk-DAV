@@ -1308,6 +1308,13 @@ Stock 256 and 512 MiB with the current build passed the offline kernel
 profiles in 265.53s and 616.07s. They verified the full expected bytes,
 73 and 185 source objects respectively, three cold ranges and EROFS.
 
+The sealed `f5fcb80` full regression passed in 1018.55s. It reported
+393 named ChunkFUSE passes, 74 gated skips and successful root and
+rclone race and vet checks. A separate verified-TLS loopback then
+changed the revision between two ranges of the same ID. The verifier
+refused the next body request and failed the final pin. The regression
+passed in 1.105s and ChunkFS race in 42.397s, followed by vet.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

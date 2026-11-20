@@ -43,6 +43,8 @@ type localLoopbackCloud struct {
 	uploads     int
 	deletes     int
 	signedReads bool
+	changedAt   string
+	signedGets  int
 }
 
 func newLocalLoopbackCloud() *localLoopbackCloud {
@@ -68,6 +70,9 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	signedRead := s.signedReads && r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/")
+	if signedRead {
+		s.signedGets++
+	}
 	if !signedRead && (r.Header.Get("Origin") != "https://files.sberdisk.ru" || r.Header.Get("Language") != "ru") {
 		http.Error(w, "wrong required browser headers", 422)
 		return
@@ -91,6 +96,7 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if path.Dir(p) == parent {
 				entry := sdk.Entry{
 					ID: s.ids[p], Name: path.Base(p), FilePath: parent, Bytes: int64(len(b)), IsFolder: false,
+					ChangedAt: s.changedAt,
 				}
 				if s.signedReads {
 					entry.DownloadURL = "https://download.sberdisk.ru/signed/" + strconv.FormatInt(entry.ID, 10)
@@ -217,6 +223,88 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"operationId":"local-delete","payload":{"message":"ok"}}`))
 	default:
 		http.Error(w, "unmodeled method/path", 404)
+	}
+}
+
+func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_rangepinloopback"
+	mock := newLocalLoopbackCloud()
+	mock.signedReads = true
+	mock.changedAt = "initial-revision"
+	server := httptest.NewTLSServer(mock)
+	defer server.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
+	transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(endpoint)
+		if err != nil || port != "443" || (host != "apigw.sberdisk.ru" && host != "upload.sberdisk.ru" && host != "download.sberdisk.ru") {
+			return nil, errors.New("test denies external network destination")
+		}
+		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	http.DefaultTransport = transport
+	client, err := sdk.New(noNetworkSource{})
+	http.DefaultTransport = original
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := filepath.Join(t.TempDir(), "journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := bytes.Repeat([]byte("fixture"), 1024)
+	size := int64(len(data))
+	p := Publication{strings.Repeat("b", 32), "files/a.bin", size, digest(data)}
+	author, err := NewSberDiskPublicationAdapter(client, writer, root, journal, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	if err = author.PutPublishedOnce(ctx, p, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewSberDiskPublicationAdapter(client, nil, root, journal, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := observer.preparePublishedRangeRecovery(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := proof.openAt(4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, readErr := io.ReadAll(r)
+	if err := errors.Join(readErr, r.Close()); err != nil || !bytes.Equal(got, data[4096:]) {
+		t.Fatal("pinned signed tail read failed", err)
+	}
+	mock.mu.Lock()
+	reads := mock.signedGets
+	mock.changedAt = "different-revision"
+	mock.mu.Unlock()
+	if r, err = proof.openAt(0); !errors.Is(err, ErrCorrupt) || r != nil {
+		if r != nil {
+			_ = r.Close()
+		}
+		t.Fatal("new range accepted a changed revision", err)
+	}
+	if err = proof.close(); !errors.Is(err, ErrCorrupt) {
+		t.Fatal("final pin accepted a changed revision", err)
+	}
+	mock.mu.Lock()
+	defer mock.mu.Unlock()
+	if mock.signedGets != reads || mock.uploads != 1 || mock.deletes != 0 {
+		t.Fatal("changed revision reached the storage transport")
 	}
 }
 
