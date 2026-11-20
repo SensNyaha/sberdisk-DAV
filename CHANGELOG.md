@@ -4,8 +4,9 @@
 
 - Whole-file verification and recovery above 128 MiB now use signed
   ranges of up to 8 MiB. Each request carries a durable reservation
-  and checks the original object identity. Publication still requires
-  the exact length, final EOF and SHA-256.
+  and checks the original object identity. HTTP requests specify both
+  ends of each range, and verification requires the exact 206 range,
+  EOF at each boundary and whole-file SHA-256.
 
 ## 2026-11-21 — size the ordinary publication deadline to the sealed payload
 

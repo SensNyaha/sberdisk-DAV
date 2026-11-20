@@ -49,6 +49,11 @@ Cold kernel reads and EROFS passed. The original continuous test
 remains failed and a fresh continuous scope is running.
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.
+Large-final verification now requests closed byte intervals and checks
+each HTTP 206 response and EOF. Three exact signed ranges on the
+retained 112 MiB final passed on SberDisk with original seed bytes
+and unchanged identity.
+[Range evidence](docs/ORDINARY_LARGE_FILE_TIER.md#exact-http-range-boundaries).
 The 112 MiB exact-plan GC and purge confirmed all ten test chunks.
 Available quota increased by exactly 20971520 bytes. Cold kernel
 reads and EROFS passed on the final-only state.

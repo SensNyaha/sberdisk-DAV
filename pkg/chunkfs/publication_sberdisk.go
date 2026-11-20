@@ -183,12 +183,21 @@ func (s *SberDiskAdapter) preparePublishedRangeRecovery(ctx context.Context, p P
 		return entry, err
 	}
 	return publishedRangeRecovery{
-		openAt: func(off int64) (io.ReadCloser, error) {
+		openAt: func(off, length int64) (io.ReadCloser, error) {
 			entry, err := freshEntry()
 			if err != nil {
 				return nil, err
 			}
-			return s.openPublishedEntry(ctx, p, entry, off)
+			var resp sdk.DownloadResponse
+			if entry.DownloadURL != "" {
+				resp, err = s.client.DownloadURLRange(ctx, entry.DownloadURL, off, length, p.Size)
+			} else {
+				resp, err = s.client.DownloadRange(ctx, entry.ID, off, length, p.Size)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return s.pinPublishedEntry(ctx, p, entry, resp.Body), nil
 		},
 		close:  func() error { _, err := freshEntry(); return err },
 		settle: settle,
@@ -218,6 +227,10 @@ func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication,
 	if err != nil {
 		return nil, err
 	}
+	return s.pinPublishedEntry(ctx, p, entry, body), nil
+}
+
+func (s *SberDiskAdapter) pinPublishedEntry(ctx context.Context, p Publication, entry sdk.Entry, body io.ReadCloser) io.ReadCloser {
 	return &publishedReadCloser{ReadCloser: body, verify: func() error {
 		fresh, err := s.publishedObject(ctx, p)
 		if err != nil {
@@ -227,7 +240,7 @@ func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication,
 			return ErrCorrupt
 		}
 		return nil
-	}}, nil
+	}}
 }
 
 func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {

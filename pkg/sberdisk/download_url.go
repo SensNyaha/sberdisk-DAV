@@ -46,34 +46,13 @@ func (c *Client) DownloadURL(ctx context.Context, raw string, offset int64) (Dow
 	if offset < 0 {
 		return DownloadResponse{}, errors.New("invalid file offset")
 	}
-	u, err := parseDownloadURL(raw)
+	var rangeHeader string
+	if offset > 0 {
+		rangeHeader = "bytes=" + strconv.FormatInt(offset, 10) + "-"
+	}
+	res, err := c.requestDownloadURL(ctx, raw, rangeHeader)
 	if err != nil {
 		return DownloadResponse{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return DownloadResponse{}, ErrUnsafeDownloadURL
-	}
-	credentials, err := c.source.Credentials(ctx)
-	if err != nil {
-		return DownloadResponse{}, errors.New("cannot read SberDisk download credentials")
-	}
-	if strings.TrimSpace(credentials.Authorization) == "" {
-		return DownloadResponse{}, errors.New("SberDisk download credentials missing")
-	}
-	req.AddCookie(&http.Cookie{Name: "Authorization", Value: credentials.Authorization})
-	req.Header.Set("Accept", "application/octet-stream")
-	if offset > 0 {
-		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
-	}
-	res, err := c.httpClient.Do(req)
-	if err != nil {
-		// Never include the raw URL or its query parameters in errors.
-		return DownloadResponse{}, fmt.Errorf("SberDisk signed download transport: %w", redactDownloadError(err))
-	}
-	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
-		res.Body.Close()
-		return DownloadResponse{}, &APIError{Operation: signedDownloadOperation, StatusCode: res.StatusCode}
 	}
 	if offset > 0 {
 		expectedPrefix := "bytes " + strconv.FormatInt(offset, 10) + "-"
@@ -82,7 +61,54 @@ func (c *Client) DownloadURL(ctx context.Context, raw string, offset int64) (Dow
 			return DownloadResponse{}, ErrRangeUnsupported
 		}
 	}
-	return DownloadResponse{Body: res.Body, Size: res.ContentLength, Partial: res.StatusCode == http.StatusPartialContent, ContentRange: res.Header.Get("Content-Range")}, nil
+	return downloadResponse(res), nil
+}
+
+// DownloadURLRange requests only the given byte interval of a signed file URL.
+// It requires the server to confirm the exact interval and total object size.
+func (c *Client) DownloadURLRange(ctx context.Context, raw string, offset, length, total int64) (DownloadResponse, error) {
+	request, expected, err := exactDownloadRange(offset, length, total)
+	if err != nil {
+		return DownloadResponse{}, err
+	}
+	res, err := c.requestDownloadURL(ctx, raw, request)
+	if err != nil {
+		return DownloadResponse{}, err
+	}
+	return exactDownloadResponse(res, expected, length)
+}
+
+func (c *Client) requestDownloadURL(ctx context.Context, raw, rangeHeader string) (*http.Response, error) {
+	u, err := parseDownloadURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, ErrUnsafeDownloadURL
+	}
+	credentials, err := c.source.Credentials(ctx)
+	if err != nil {
+		return nil, errors.New("cannot read SberDisk download credentials")
+	}
+	if strings.TrimSpace(credentials.Authorization) == "" {
+		return nil, errors.New("SberDisk download credentials missing")
+	}
+	req.AddCookie(&http.Cookie{Name: "Authorization", Value: credentials.Authorization})
+	req.Header.Set("Accept", "application/octet-stream")
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
+	res, err := c.httpClient.Do(req)
+	if err != nil {
+		// Never include the raw URL or its query parameters in errors.
+		return nil, fmt.Errorf("SberDisk signed download transport: %w", redactDownloadError(err))
+	}
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
+		res.Body.Close()
+		return nil, &APIError{Operation: signedDownloadOperation, StatusCode: res.StatusCode}
+	}
+	return res, nil
 }
 
 // Prevent net/url.Error from echoing a signed URL in its Error() string.

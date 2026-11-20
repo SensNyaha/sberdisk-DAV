@@ -219,7 +219,45 @@ func (c *Client) Download(ctx context.Context, id int64, offset int64) (Download
 		res.Body.Close()
 		return DownloadResponse{}, ErrRangeUnsupported
 	}
-	return DownloadResponse{Body: res.Body, Size: res.ContentLength, Partial: res.StatusCode == http.StatusPartialContent, ContentRange: res.Header.Get("Content-Range")}, nil
+	return downloadResponse(res), nil
+}
+
+// DownloadRange requests an exact byte interval by file ID and verifies the
+// provider's Content-Range against the caller's known total object size.
+func (c *Client) DownloadRange(ctx context.Context, id, offset, length, total int64) (DownloadResponse, error) {
+	if id <= 0 {
+		return DownloadResponse{}, errors.New("invalid file id")
+	}
+	request, expected, err := exactDownloadRange(offset, length, total)
+	if err != nil {
+		return DownloadResponse{}, err
+	}
+	res, err := c.request(ctx, http.MethodGet, "/download/file/"+strconv.FormatInt(id, 10), nil, request)
+	if err != nil {
+		return DownloadResponse{}, err
+	}
+	return exactDownloadResponse(res, expected, length)
+}
+
+func exactDownloadRange(offset, length, total int64) (request, expected string, err error) {
+	if offset < 0 || length <= 0 || total <= offset || length > total-offset {
+		return "", "", errors.New("invalid file byte range")
+	}
+	interval := fmt.Sprintf("%d-%d", offset, offset+length-1)
+	return "bytes=" + interval, "bytes " + interval + "/" + strconv.FormatInt(total, 10), nil
+}
+
+func exactDownloadResponse(res *http.Response, expected string, length int64) (DownloadResponse, error) {
+	if res.StatusCode != http.StatusPartialContent || res.Header.Get("Content-Range") != expected ||
+		(res.ContentLength >= 0 && res.ContentLength != length) {
+		res.Body.Close()
+		return DownloadResponse{}, ErrRangeUnsupported
+	}
+	return downloadResponse(res), nil
+}
+
+func downloadResponse(res *http.Response) DownloadResponse {
+	return DownloadResponse{Body: res.Body, Size: res.ContentLength, Partial: res.StatusCode == http.StatusPartialContent, ContentRange: res.Header.Get("Content-Range")}
 }
 
 // ReadOnlyOperationError is returned instead of guessing undocumented mutation schemas.

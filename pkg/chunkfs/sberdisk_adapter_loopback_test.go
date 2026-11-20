@@ -151,18 +151,7 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
-		if rng := r.Header.Get("Range"); rng != "" {
-			var offset int64
-			if _, err := fmt.Sscanf(rng, "bytes=%d-", &offset); err != nil || offset < 0 || offset >= int64(len(data)) {
-				w.WriteHeader(416)
-				return
-			}
-			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, len(data)-1, len(data)))
-			w.WriteHeader(206)
-			_, _ = w.Write(data[offset:])
-			return
-		}
-		_, _ = w.Write(data)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 	case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
 		var body struct {
 			Files []sdk.UploadFileSpec `json:"files"`
@@ -280,19 +269,19 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := proof.openAt(4096)
+	r, err := proof.openAt(4096, 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, readErr := io.ReadAll(r)
-	if err := errors.Join(readErr, r.Close()); err != nil || !bytes.Equal(got, data[4096:]) {
-		t.Fatal("pinned signed tail read failed", err)
+	if err := errors.Join(readErr, r.Close()); err != nil || !bytes.Equal(got, data[4096:5120]) {
+		t.Fatal("pinned signed range read failed", err)
 	}
 	mock.mu.Lock()
 	reads := mock.signedGets
 	mock.changedAt = "different-revision"
 	mock.mu.Unlock()
-	if r, err = proof.openAt(0); !errors.Is(err, ErrCorrupt) || r != nil {
+	if r, err = proof.openAt(0, 1024); !errors.Is(err, ErrCorrupt) || r != nil {
 		if r != nil {
 			_ = r.Close()
 		}

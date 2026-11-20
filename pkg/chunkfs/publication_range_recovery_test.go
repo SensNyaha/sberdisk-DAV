@@ -20,22 +20,21 @@ func (recoveryZeroReader) ReadAt(out []byte, _ int64) (int, error) {
 
 type rangeRecoveryFixture struct {
 	OfflineStore
-	opened            []int64
+	opened            [][2]int64
 	truncated         bool
-	oversized         bool
+	oversizedAt       int64
 	revisionChanged   bool
 	verified, settled int
 }
 
-func (s *rangeRecoveryFixture) preparePublishedRangeRecovery(_ context.Context, p Publication) (publishedRangeRecovery, error) {
+func (s *rangeRecoveryFixture) preparePublishedRangeRecovery(context.Context, Publication) (publishedRangeRecovery, error) {
 	return publishedRangeRecovery{
-		openAt: func(offset int64) (io.ReadCloser, error) {
-			s.opened = append(s.opened, offset)
-			length := p.Size - offset
+		openAt: func(offset, length int64) (io.ReadCloser, error) {
+			s.opened = append(s.opened, [2]int64{offset, length})
 			if s.truncated && offset == publishedRecoveryRangeBytes {
-				length = publishedRecoveryRangeBytes - 1
+				length--
 			}
-			if s.oversized {
+			if s.oversizedAt == offset {
 				length++
 			}
 			return io.NopCloser(io.NewSectionReader(recoveryZeroReader{}, offset, length)), nil
@@ -60,11 +59,18 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 	digest := hex.EncodeToString(h.Sum(nil))
 	p := Publication{strings.Repeat("a", 32), "files/ordinary.bin", size, digest}
 	expected := FinalRecord{Key: p.Key, Size: p.Size, SHA256: p.SHA256}
-	for _, mode := range []string{"verified", "publication", "truncated", "extra-tail", "revision-changed", "budget-denied"} {
+	for _, mode := range []string{"verified", "publication", "truncated", "extra-first-range", "extra-tail", "revision-changed", "budget-denied"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
+			oversizedAt := int64(-1)
+			switch mode {
+			case "extra-first-range":
+				oversizedAt = 0
+			case "extra-tail":
+				oversizedAt = size - 37
+			}
 			store := &rangeRecoveryFixture{OfflineStore: OfflineStore{Root: t.TempDir()}, truncated: mode == "truncated",
-				oversized: mode == "extra-tail", revisionChanged: mode == "revision-changed"}
+				oversizedAt: oversizedAt, revisionChanged: mode == "revision-changed"}
 			limit := size
 			if mode == "budget-denied" {
 				limit--
@@ -97,23 +103,24 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 			switch mode {
 			case "truncated":
 				want = io.ErrUnexpectedEOF
-			case "extra-tail", "revision-changed":
+			case "extra-first-range", "extra-tail", "revision-changed":
 				want = ErrCorrupt
 			}
 			if !errors.Is(err, want) || store.settled != 0 || store.verified != 1 {
 				t.Fatalf("range proof err=%v close=%d settlement=%d", err, store.verified, store.settled)
 			}
-			var offsets []int64
+			var ranges [][2]int64
 			var bytes int64
 			for offset := int64(0); offset < size; offset += publishedRecoveryRangeBytes {
-				offsets = append(offsets, offset)
-				bytes += min(publishedRecoveryRangeBytes, size-offset)
-				if mode == "truncated" && len(offsets) == 2 {
+				length := min(publishedRecoveryRangeBytes, size-offset)
+				ranges = append(ranges, [2]int64{offset, length})
+				bytes += length
+				if offset == oversizedAt || (mode == "truncated" && len(ranges) == 2) {
 					break
 				}
 			}
 			stats := budget.Stats()
-			if !reflect.DeepEqual(store.opened, offsets) || stats.ReservedBytes != bytes || stats.AttemptedOps != uint64(len(offsets)+2) {
+			if !reflect.DeepEqual(store.opened, ranges) || stats.ReservedBytes != bytes || stats.AttemptedOps != uint64(len(ranges)+2) {
 				t.Fatalf("range accounting differs: ranges=%v stats=%+v", store.opened, stats)
 			}
 			if err == nil && mode != "publication" {

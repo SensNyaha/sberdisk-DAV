@@ -166,19 +166,7 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
-		if rng := r.Header.Get("Range"); rng != "" {
-			var start int64
-			if _, err := fmt.Sscanf(rng, "bytes=%d-", &start); err != nil ||
-				start < 0 || start >= int64(len(body)) {
-				w.WriteHeader(416)
-				return
-			}
-			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(body)-1, len(body)))
-			w.WriteHeader(206)
-			_, _ = w.Write(body[start:])
-			return
-		}
-		_, _ = w.Write(body)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 	case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
 		var b struct {
 			Files []sdk.UploadFileSpec `json:"files"`

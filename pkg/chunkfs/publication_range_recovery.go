@@ -12,7 +12,7 @@ const (
 )
 
 type publishedRangeRecovery struct {
-	openAt func(int64) (io.ReadCloser, error)
+	openAt func(offset, length int64) (io.ReadCloser, error)
 	close  func() error
 	settle func() error
 }
@@ -63,7 +63,7 @@ func (r *publishedRangeReader) Read(out []byte) (int, error) {
 		if err := r.budget.reserve(r.ctx, r.remaining); err != nil {
 			return 0, err
 		}
-		body, err := r.proof.openAt(r.offset)
+		body, err := r.proof.openAt(r.offset, r.remaining)
 		if err != nil {
 			return 0, err
 		}
@@ -83,7 +83,7 @@ func (r *publishedRangeReader) Read(out []byte) (int, error) {
 	}
 	if err == io.EOF {
 		err = nil
-	} else if r.offset == r.size {
+	} else {
 		var extra [1]byte
 		read, endErr := io.ReadFull(r.body, extra[:])
 		if read != 0 {

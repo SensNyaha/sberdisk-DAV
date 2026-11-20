@@ -1315,6 +1315,31 @@ changed the revision between two ranges of the same ID. The verifier
 refused the next body request and failed the final pin. The regression
 passed in 1.105s and ChunkFS race in 42.397s, followed by vet.
 
+### Exact HTTP range boundaries
+
+Each large-final verification request now sets both ends of the
+interval, including the range starting at byte zero. The SDK requires
+HTTP 206, the requested start and end, the original total length and
+the expected Content-Length when present. The verifier checks EOF at
+each boundary. Truncation or excess data in any range stops verification
+before the manifest is marked verified. The existing reservation and
+provider identity checks still apply to each range.
+
+Against the retained 117440549-byte provider final, a separate
+verified-TLS probe used three bounded 4096-byte requests at the start,
+middle and end. All three returned the exact 206 interval and original
+seed bytes, with the same ID, size and revision before and after. The
+probe took 18.59s, used an independent 12288-byte reservation and had
+no access to the original volume. The container exited without OOM
+and discarded the temporary credential.
+
+Linux SDK and ChunkFS race suites passed in 18.740s and 43.407s.
+The SDK regressions reject a full response, changed interval or total,
+and a mismatched Content-Length for both download paths. ChunkFS tests
+also reject extra data in the first interval and in the final interval
+without settling the publication. Two ChunkFUSE SDK and kernel loopback
+regressions passed under race in 10.808s. Vet and both Linux builds passed.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
