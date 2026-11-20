@@ -25,10 +25,22 @@ import (
 )
 
 func TestOrdinaryStockSDKKernelAutomaticLifecycle(t *testing.T) {
-	ordinaryStockLifecycle(t, false, true)
+	ordinaryStockLifecycle(t, false, true, false)
 }
 func TestOrdinaryStockSDKKernelRetainedPreparation(t *testing.T) {
-	ordinaryStockLifecycle(t, false, false)
+	ordinaryStockLifecycle(t, false, false, false)
+}
+func TestOrdinaryStockKernelProgressBetweenStagingTurns(t *testing.T) {
+	ordinaryStockLifecycle(t, false, false, true)
+}
+func TestOrdinaryStockRealProgressBetweenStagingTurns(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_ORDINARY_STAGING_PROGRESS") != "1" {
+		t.Skip("fresh real ordinary staging progress scope")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_CLEANUP") != "" || os.Getenv("SBERDISK_APPROVE_OWNED_PURGE") != "" {
+		t.Fatal("staging progress requires writes and forbids deletion or purge approvals")
+	}
+	ordinaryStockLifecycle(t, true, false, true)
 }
 func TestOrdinaryStockRealRetainedPreparation(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STOCK_PREPARE") != "1" {
@@ -37,7 +49,7 @@ func TestOrdinaryStockRealRetainedPreparation(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_CLEANUP") != "" || os.Getenv("SBERDISK_APPROVE_OWNED_PURGE") != "" {
 		t.Fatal("preparation requires writes and forbids deletion/purge approvals")
 	}
-	ordinaryStockLifecycle(t, true, false)
+	ordinaryStockLifecycle(t, true, false, false)
 }
 func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STOCK") != "1" {
@@ -48,10 +60,10 @@ func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 			t.Fatal("owned disposable lifecycle authority required")
 		}
 	}
-	ordinaryStockLifecycle(t, true, true)
+	ordinaryStockLifecycle(t, true, true, false)
 }
 
-func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
+func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	t.Helper()
 	for _, bin := range []string{"transmission-cli", "transmission-create", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -68,7 +80,11 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 	root := "/_go_sberdisk_rwtest_v96mockonly"
 	if live {
 		root = os.Getenv("SBERDISK_ORDINARY_STOCK_ROOT")
-		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v135ordinary_[a-f0-9]{16}$`).MatchString(root) {
+		scope := `^/_go_sberdisk_rwtest_v135ordinary_[a-f0-9]{16}$`
+		if stagingProgress {
+			scope = `^/_go_sberdisk_rwtest_v146stagefair_[a-f0-9]{16}$`
+		}
+		if !regexp.MustCompile(scope).MatchString(root) {
 			t.Fatal("fresh exact disposable root required")
 		}
 		base = "/data/ordinary-stock"
@@ -120,6 +136,16 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 	const block int64 = 65536
 	const maximum int64 = 20_000_000
 	const maxFile int64 = 1 << 20
+	stageMax, stageTotal := int64(131072), int64(262144)
+	policy := completionCrashPolicy()
+	soloBytes := 70001
+	if stagingProgress {
+		stageMax, stageTotal = 8*block, 12*block
+		soloBytes = int(6*block + 13)
+		if !live {
+			policy.BytesPerSecond = block
+		}
+	}
 	quotaReader, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, block, maxFile)
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +201,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 		out := make(chan error, 1)
 		done = out
 		if live {
-			args := []string{"-multi", "-backend=sberdisk", "-state=" + state, "-mountpoint=" + mnt, "-completion-queue=" + queue, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=/run/sberdisk/token.json", "-block-bytes=65536", "-stage-max-bytes=131072", "-total-stage-max-bytes=262144", "-max-live-file-bytes=1048576", "-max-live-transfer-bytes=20000000", "-network-max-requests=4", "-network-rate-mibps=4"}
+			args := []string{"-multi", "-backend=sberdisk", "-state=" + state, "-mountpoint=" + mnt, "-completion-queue=" + queue, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=/run/sberdisk/token.json", "-block-bytes=65536", fmt.Sprintf("-stage-max-bytes=%d", stageMax), fmt.Sprintf("-total-stage-max-bytes=%d", stageTotal), "-max-live-file-bytes=1048576", "-max-live-transfer-bytes=20000000", "-network-max-requests=4", "-network-rate-mibps=4"}
 			if ro {
 				args = append(args, "-read-only")
 			} else {
@@ -216,7 +242,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 				cleanup, purging = nil, nil
 			}
 			go func() {
-				err := runMultiMountLifecycleLayout(mnt, state, b, block, 131072, 262144, maxFile, ro, queue, cleanup, purging, queue, completionCrashPolicy())
+				err := runMultiMountLifecycleLayout(mnt, state, b, block, stageMax, stageTotal, maxFile, ro, queue, cleanup, purging, queue, policy)
 				out <- errors.Join(err, b.Close())
 			}()
 		}
@@ -283,19 +309,17 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 	if err = b.Close(); err != nil {
 		t.Fatal(err)
 	}
-	expected := map[string][]byte{"solo.bin": deterministicStockPayload(70001), "Release/alpha/same.bin": deterministicStockPayload(49003), "Release/beta/same.bin": deterministicStockPayload(65017)}
+	expected := map[string][]byte{"solo.bin": deterministicStockPayload(soloBytes), "Release/alpha/same.bin": deterministicStockPayload(49003), "Release/beta/same.bin": deterministicStockPayload(65017)}
 	for name, data := range expected {
 		ordinaryExclusiveBytes(t, filepath.Join(seed, filepath.FromSlash(name)), data)
 	}
 	mount(false)
 	var hashes []string
-	for index, source := range []string{"solo.bin", "Release"} {
-		stock, entered, release, meta := ordinaryStartStock(t, ctx, base, seed, source, mnt, q, cli, index)
-		hashes = append(hashes, meta.InfoHash)
-		defer stock.stop(t)
+	waitHook := func(stock *fairnessClient, entered string) {
+		t.Helper()
 		for {
 			if _, err = os.Stat(entered); err == nil {
-				break
+				return
 			}
 			select {
 			case <-stock.done:
@@ -305,11 +329,31 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 			case <-time.After(100 * time.Millisecond):
 			}
 		}
+	}
+	var nextStock *fairnessClient
+	var nextEntered, nextRelease string
+	var nextMeta completionTorrent
+	for index, source := range []string{"solo.bin", "Release"} {
+		stock, entered, release, meta := nextStock, nextEntered, nextRelease, nextMeta
+		if stock == nil {
+			stock, entered, release, meta = ordinaryStartStock(t, ctx, base, seed, source, mnt, q, cli, index)
+			defer stock.stop(t)
+		}
+		hashes = append(hashes, meta.InfoHash)
+		waitHook(stock, entered)
 		held, err = os.OpenFile(filepath.Join(mnt, meta.Files[0].File), os.O_RDWR, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ordinaryExclusiveBytes(t, release, []byte("release"))
+		if stagingProgress && index == 0 {
+			nextStock, nextEntered, nextRelease, nextMeta = ordinaryStartStock(t, ctx, base, seed, "Release", mnt, q, cli, 1)
+			defer nextStock.stop(t)
+			waitHook(nextStock, nextEntered)
+			file := nextMeta.Files[0].File
+			ordinaryProveDisjointStaging(t, ctx, base, release, file, expected[file])
+		} else {
+			ordinaryExclusiveBytes(t, release, []byte("release"))
+		}
 		for {
 			var job completionJob
 			err = q.locked(ctx, func() error { var e error; job, e = q.readJob(meta.InfoHash); return e })
@@ -534,6 +578,79 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup bool) {
 		t.Fatal("SDK effect scope counts")
 	}
 	t.Logf("ORDINARY_STOCK_AUTOMATIC_FINAL_GC_PURGE_COLD_PASS files=3 jobs=2 source_objects=%d same_basename=true actual_cli=%t", objects, live)
+}
+
+func ordinaryProveDisjointStaging(t *testing.T, ctx context.Context, base, release, sibling string, want []byte) {
+	t.Helper()
+	var tree nsDisk
+	if err := completionRead(base+"/state/tree.json", &tree); err != nil {
+		t.Fatal("staging namespace", err)
+	}
+	var id string
+	for _, item := range tree.Items {
+		if item.Parent == nsRoot && item.Name == "solo.bin" {
+			id = item.ID
+		}
+	}
+	if id == "" {
+		t.Fatal("first stock volume unavailable")
+	}
+	type progress struct {
+		Blocks  map[string]chunkfs.BlockRef
+		Records []chunkfs.Record
+		Pending *chunkfs.Intent
+		Final   *chunkfs.FinalRecord
+	}
+	observe := func() progress {
+		t.Helper()
+		var state progress
+		p, err := os.ReadFile(filepath.Join(base, "state", "volumes", id, "manifest.json"))
+		if err != nil || json.Unmarshal(p, &state) != nil {
+			t.Fatal("first stock manifest unavailable", err)
+		}
+		return state
+	}
+	before := observe()
+	if before.Pending != nil || before.Final != nil || len(before.Records) < 3 {
+		t.Fatal("first torrent needs multiple staged writes before its callback")
+	}
+	fd, err := os.OpenFile(filepath.Join(base, "mnt", filepath.FromSlash(sibling)), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal("second stock descriptor", err)
+	}
+	defer fd.Close()
+	ordinaryExclusiveBytes(t, release, []byte("release"))
+	for {
+		if current := observe(); current.Pending != nil && len(current.Blocks) == len(before.Blocks) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("first staging upload intent was not observed", ctx.Err())
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	if written, err := fd.WriteAt(want[:1], 0); err != nil || written != 1 {
+		t.Fatal("second file write did not pass through the mounted namespace", err)
+	}
+	if err = fd.Sync(); err != nil {
+		t.Fatal("second file fsync did not commit", err)
+	}
+	after := observe()
+	if after.Final != nil || len(after.Blocks) <= len(before.Blocks) || len(after.Records) == 0 {
+		t.Fatal("second file did not commit before the first torrent finished staging")
+	}
+	got := make([]byte, len(want))
+	if nr, err := fd.ReadAt(got, 0); err != nil || nr != len(want) || !bytes.Equal(got, want) {
+		t.Fatal("second file bytes after fsync", err)
+	}
+	if err = completionCrashWrite(base+"/staging-progress.json", map[string]any{
+		"first_confirmed_blocks_before": len(before.Blocks), "first_confirmed_blocks_after": len(after.Blocks),
+		"first_staged_records_remaining": len(after.Records), "second_kernel_write_fsync_and_read": true,
+	}); err != nil {
+		t.Fatal("durable staging progress evidence", err)
+	}
+	t.Logf("ORDINARY_STOCK_KERNEL_STAGING_PROGRESS_PASS first_staged_records_remaining=%d", len(after.Records))
 }
 
 // Preparation never supplies a cleanup policy or destructive flag. Plans and

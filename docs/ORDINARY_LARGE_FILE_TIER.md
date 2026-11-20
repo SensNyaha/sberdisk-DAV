@@ -427,6 +427,15 @@ The earlier split-pass build drained both remaining blocks under the same
 lock. The new regression passed in 5.17s. Focused stock, FUSE, completion
 and crash cases passed under race in 46.644s, and vet and the CLI build passed.
 
+The two-client kernel test stages a 393229-byte single-file torrent and a
+114020-byte multi-file torrent through stock Transmission. While the first
+job is flushing, a descriptor for the second torrent commits a write and
+`fsync`. The old worker drained the first stage before the second write
+could commit. The new worker left 16 staged records at the observed
+boundary. The loopback run also verified nine source objects, the three
+ordinary finals, cold reads and `EROFS`. It passed under race in 53.46s.
+The focused group passed in 79.411s. Vet and the live helper build passed.
+
 After flushing staging, completion can use the existing ordered read-ahead
 for clean files above 32 MiB with blocks up to 2 MiB. The stream verifies
 each immutable block and emits it in logical order for SHA-1 piece checks
