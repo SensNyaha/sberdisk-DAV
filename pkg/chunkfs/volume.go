@@ -280,9 +280,8 @@ func (v *Volume) validate() error {
 		if staged > v.maxStage {
 			return ErrBudget
 		}
-		bytes, err := os.ReadFile(v.recPath(rec.Seq))
-		if err != nil || int64(len(bytes)) != rec.Length || digest(bytes) != rec.SHA256 {
-			return ErrCorrupt
+		if _, err := readStagedRecord(v.recPath(rec.Seq), rec); err != nil {
+			return err
 		}
 	}
 	if v.m.Pending != nil && (v.m.Pending.Block < 0 || !strings.HasPrefix(v.m.Pending.Key, prefix) ||

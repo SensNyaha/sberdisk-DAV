@@ -2792,3 +2792,7 @@
 ## 2026-11-20 — staged snapshots fail closed after journal flush
 
 - Regression test proves an open staged-verification snapshot refuses stale local records with ErrCorrupt after a concurrent Sync makes a new verified immutable block and prunes its acknowledged staging payload. The caller-visible revision changes, the stale stream yields zero unchecked bytes, and a newly opened clean stream verifies exact original bytes. Full ChunkFS -race and vet pass. No provider mutation needed for this real-disk proof.
+
+## 2026-11-20 — bounded staging validation on volume reopen
+
+- The same size-limited SHA-256-checked staged record reader now serves both snapshot overlays and volume manifest validation at startup. A real-disk test truncates the acknowledged four-byte record to a 128-MiB sparse file, closes the original owner and verifies reopening rejects the corrupted record with ErrCorrupt while preserving all on-disk evidence. Full ChunkFS race suite and vet pass.

@@ -43,20 +43,31 @@ func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int
 	return data, nil
 }
 
+// readStagedRecord verifies a journal payload with at most its declared
+// length plus one byte resident, even when the backing file is oversized.
+func readStagedRecord(path string, record Record) ([]byte, error) {
+	if record.Length <= 0 || record.Length > 16<<20 {
+		return nil, ErrCorrupt
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, ErrCorrupt
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, record.Length+1))
+	if err != nil || int64(len(data)) != record.Length || digest(data) != record.SHA256 {
+		return nil, ErrCorrupt
+	}
+	return data, nil
+}
+
 func overlayRecord(stage string, block []byte, record Record) error {
 	if record.Offset < 0 || record.Length <= 0 || record.Offset > int64(len(block)) || record.Length > int64(len(block))-record.Offset {
 		return ErrCorrupt
 	}
-	file, err := os.Open(stageRecordPath(stage, record.Seq))
+	data, err := readStagedRecord(stageRecordPath(stage, record.Seq), record)
 	if err != nil {
-		return ErrCorrupt
-	}
-	defer file.Close()
-	// The metadata may be valid while the file on disk is unexpectedly huge.
-	// Never let a damaged staging path allocate beyond one block plus a byte.
-	data, err := io.ReadAll(io.LimitReader(file, record.Length+1))
-	if err != nil || int64(len(data)) != record.Length || digest(data) != record.SHA256 {
-		return ErrCorrupt
+		return err
 	}
 	copy(block[record.Offset:record.Offset+record.Length], data)
 	return nil

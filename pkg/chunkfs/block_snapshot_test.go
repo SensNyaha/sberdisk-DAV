@@ -157,3 +157,32 @@ func TestStagedSnapshotFailsClosedAfterJournalFlush(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReopenRejectsOversizedStageWithoutReadingWholeFile(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(root, "cloud")}
+	dir := filepath.Join(root, "volume")
+	v := createVolume(t, dir, store, 4096, 4096)
+	if _, err := v.WriteAt(ctx, []byte("good"), 25); err != nil {
+		t.Fatal(err)
+	}
+	path := v.recPath(v.m.Records[0].Seq)
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 128<<20); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Open(Options{Dir: dir, Store: store, BlockBytes: 4096, MaxStageBytes: 4096})
+	if next != nil {
+		next.Close()
+		t.Fatal("reopen accepted oversized acknowledged stage")
+	}
+	if !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("reopen returned %v instead of ErrCorrupt", err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() != 128<<20 {
+		t.Fatal("failed reopen destroyed original evidence", err)
+	}
+}
