@@ -21,6 +21,31 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
+func TestMountedCompletionPassLimit(t *testing.T) {
+	for _, tc := range []struct {
+		ordinary bool
+		state    string
+		sizes    []int64
+		minutes  time.Duration
+	}{
+		{true, "pending", nil, 30},
+		{false, "verified", []int64{512 << 20}, 30},
+		{true, "verified", []int64{128 << 20}, 30},
+		{true, "verified", []int64{128 << 20, 1}, 60},
+		{true, "verified", []int64{256<<20 - 37}, 60},
+		{true, "verified", []int64{512<<20 - 37}, 120},
+		{true, "verified", []int64{1<<63 - 1, 1<<63 - 1}, 120},
+	} {
+		job := completionJob{State: tc.state}
+		for _, size := range tc.sizes {
+			job.Entries = append(job.Entries, completionEntry{Size: size})
+		}
+		if got := completionPassLimit(tc.ordinary, job); got != tc.minutes*time.Minute {
+			t.Fatalf("ordinary=%v state=%s sizes=%v: got %v, want %v minutes", tc.ordinary, tc.state, tc.sizes, got, tc.minutes)
+		}
+	}
+}
+
 // Metadata-only retention fixture: it never asserts source/final acceptance.
 func historyJob(t *testing.T, q *completionQueue, name string, files int) completionJob {
 	t.Helper()

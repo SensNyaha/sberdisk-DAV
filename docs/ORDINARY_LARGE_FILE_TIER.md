@@ -1213,6 +1213,25 @@ The complete default race suite on `940063b` passed with 392 named
 ChunkFUSE passes and 74 gated skips. Root and rclone race and all three
 vet runs passed. Total host runtime was 1009.86s.
 
+The mounted worker now sizes the ordinary publication pass from the
+sealed queue entries. Each started 128 MiB grants 30 minutes, with a
+minimum of 30 minutes and a maximum of 120. Queue admission and torrent
+piece verification retain their 30-minute limits. The regression checks
+both sides of the first threshold, aggregate sizes, the 256 and 512 MiB
+fixtures and the cap. The fixture timeouts now cover the working phases
+and verification at 180 and 330 minutes respectively. The focused
+completion, stock and cleanup race suite passed in 489.223s, followed
+by FUSE vet and CLI build. The new limits still require a fresh real
+stock run for continuous acceptance.
+
+The first independent full GET of the retained verified 256 MiB final
+stopped in 696.55s. Its diagnostic groups a differing length, SHA, read
+error, or close-time identity proof, so it does not establish which
+check failed. The new copy carried forward the GET reservation
+1753218961/6 GB in 457 operations and kept every other file byte-exact.
+The helpers exited, the mount was absent, and Docker discarded the
+credential.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

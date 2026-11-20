@@ -19,7 +19,10 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
-const completionPollInterval = 500 * time.Millisecond
+const (
+	completionPollInterval = 500 * time.Millisecond
+	completionPassTimeout  = 30 * time.Minute
+)
 
 var errCompletionStagingProgress = errors.New("completion staging advanced")
 var errCompletionSourceChanged = errors.New("completion source changed during verification")
@@ -311,6 +314,22 @@ func (q *completionQueue) process(ctx context.Context, n *namespace, hash string
 	return q.processTracked(ctx, n, hash, nil, false)
 }
 
+func completionPassLimit(ordinary bool, job completionJob) time.Duration {
+	if !ordinary || job.State != "verified" {
+		return completionPassTimeout
+	}
+	// Allow a fresh publication pass for each 128 MiB of sealed data,
+	// bounded by four intervals even across a multifile torrent.
+	const intervalBytes int64 = 128 << 20
+	const ceiling = 4 * intervalBytes
+	var total int64
+	for _, entry := range job.Entries {
+		total += min(entry.Size, ceiling-total)
+	}
+	intervals := max(1, (total+intervalBytes-1)/intervalBytes)
+	return time.Duration(intervals) * completionPassTimeout
+}
+
 // The worker reuses this result rather than rereading a potentially 2-MiB
 // metainfo merely to discover whether idle/registered work needs archiving.
 func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash string, complete *bool, separatePhases bool) error {
@@ -334,8 +353,22 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		return errNSCompletionRequired
 	}
 	var j completionJob
-	if err := q.locked(ctx, func() error { var err error; j, err = q.readJob(hash); return err }); err != nil {
+	queueCtx := ctx
+	var cancelAdmission context.CancelFunc
+	if separatePhases {
+		queueCtx, cancelAdmission = context.WithTimeout(ctx, completionPassTimeout)
+	}
+	err := q.locked(queueCtx, func() error { var err error; j, err = q.readJob(hash); return err })
+	if cancelAdmission != nil {
+		cancelAdmission()
+	}
+	if err != nil {
 		return err
+	}
+	if separatePhases {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, completionPassLimit(n.publicationPrefix != "", j))
+		defer cancel()
 	}
 	if complete != nil {
 		*complete = j.State == "complete"
@@ -466,10 +499,8 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 			if ctx.Err() != nil {
 				return
 			}
-			attempt, cancel := context.WithTimeout(ctx, 30*time.Minute)
 			complete := false
-			err := q.processTracked(attempt, n, hash, &complete, true)
-			cancel()
+			err := q.processTracked(ctx, n, hash, &complete, true)
 			if err != nil {
 				if errors.Is(err, errCompletionCleanupFull) {
 					log.Print("CHUNKFS_COMPLETION_CLEANUP_EVENTS_FULL")

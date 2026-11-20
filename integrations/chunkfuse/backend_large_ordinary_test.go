@@ -61,7 +61,7 @@ var largeStock256MiB = largeStockTier{
 	stage:        32 << 20,
 	directStage:  128 << 20,
 	ledger:       6_000_000_000,
-	timeout:      105 * time.Minute,
+	timeout:      180 * time.Minute,
 }
 
 var largeStock512MiB = largeStockTier{
@@ -72,7 +72,7 @@ var largeStock512MiB = largeStockTier{
 	stage:        64 << 20,
 	directStage:  192 << 20,
 	ledger:       12_000_000_000,
-	timeout:      210 * time.Minute,
+	timeout:      330 * time.Minute,
 }
 
 // The webseed and metainfo generator share a deterministic byte source. It

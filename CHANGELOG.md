@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-21 — size the ordinary publication deadline to the sealed payload
+
+- Mounted ordinary publication gets 30 minutes per 128 MiB of sealed
+  payload, capped at two hours. The torrent verification phase has its
+  own 30-minute allowance. The large stock fixtures have room for these
+  phases and the final readback.
+
 ## 2026-11-20 — limit final stream verification to the expected size
 
 - Verification reads the declared bytes and checks for EOF with one byte.
