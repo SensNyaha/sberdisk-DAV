@@ -319,9 +319,9 @@ func completionPassLimit(ordinary bool, job completionJob) time.Duration {
 		return completionPassTimeout
 	}
 	// Allow a fresh publication pass for each 128 MiB of sealed data,
-	// bounded by four intervals even across a multifile torrent.
+	// bounded by the ordinary file ceiling even across a multifile torrent.
 	const intervalBytes int64 = 128 << 20
-	const ceiling = 4 * intervalBytes
+	const ceiling = chunkfs.MaxLivePublicationBytes
 	var total int64
 	for _, entry := range job.Entries {
 		total += min(entry.Size, ceiling-total)

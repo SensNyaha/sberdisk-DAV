@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-21 — add an explicit ordinary 1 GiB test tier
+
+- Ordinary publication accepts an explicit 1 GiB file ceiling and a
+  cumulative transfer plan up to 24 GB. The defaults remain 100 MB
+  per file and 500 MB per ledger. Verified publication allows 30
+  minutes per 128 MiB, up to four hours. The 1 GiB stock profile
+  has an opt-in disk-backed offline test.
+
 ## 2026-11-21 — retry one direct upload TLS connection before HTTP
 
 - A timed-out direct TLS handshake can open a second connection before

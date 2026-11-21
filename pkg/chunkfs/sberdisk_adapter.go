@@ -30,7 +30,7 @@ type SberDiskAdapter struct {
 
 const (
 	DefaultLiveObjectMax    int64 = 100_000_000
-	MaxLivePublicationBytes int64 = 512 << 20
+	MaxLivePublicationBytes int64 = 1 << 30
 )
 
 // SandboxRoot is solely the strict dedicated SDK test sandbox, never an

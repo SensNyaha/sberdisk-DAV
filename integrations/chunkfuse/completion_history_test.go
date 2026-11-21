@@ -34,7 +34,9 @@ func TestMountedCompletionPassLimit(t *testing.T) {
 		{true, "verified", []int64{128 << 20, 1}, 60},
 		{true, "verified", []int64{256<<20 - 37}, 60},
 		{true, "verified", []int64{512<<20 - 37}, 120},
-		{true, "verified", []int64{1<<63 - 1, 1<<63 - 1}, 120},
+		{true, "verified", []int64{512<<20 + 1}, 150},
+		{true, "verified", []int64{1<<30 - 37}, 240},
+		{true, "verified", []int64{1<<63 - 1, 1<<63 - 1}, 240},
 	} {
 		job := completionJob{State: tc.state}
 		for _, size := range tc.sizes {

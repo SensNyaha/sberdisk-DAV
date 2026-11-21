@@ -1509,6 +1509,30 @@ larger transfer ceiling than the 12 GB ledger used for 512 MiB.
 The prototype ran without network access. The mounted live CLI
 ceiling at this checkpoint is 512 MiB.
 
+### Explicit 1 GiB limits
+
+The ordinary CLI accepts an explicit file ceiling up to 1 GiB and
+a cumulative payload ceiling up to 24 GB. The latter covers the
+13.482 GB prototype estimate with headroom for real-provider variance.
+The default file and ledger ceilings are 100 MB and 500 MB. Each
+existing ledger retains its own limit, reservations and attempt count.
+The legacy layout has a 100 MB file ceiling. Verified publication
+uses 30-minute intervals per started 128 MiB, with a four-hour
+maximum across the whole job. Queue admission and piece verification
+each keep a 30-minute window.
+
+Run the disk-backed 1 GiB stock fixture with
+`SBERDISK_OFFLINE_1_GIB_STOCK=1` and `SBERDISK_LARGE_STOCK_STAGED=1`.
+Real 1 GiB publication and cold reads remain separate acceptance items.
+The integrated fixture passed under race in 2141.48s with all
+1073741787 bytes, 870 retained source objects, three cold ranges
+and EROFS. Peak sampled namespace state was 206753792 bytes,
+the owner admitted 10812915640 bytes and the planning estimate
+was 13717471123 bytes. The isolated 2 GiB cgroup reported zero
+OOM events and kills. The CLI boundary and publication deadline
+regressions passed. ChunkFS and SDK race passed in 61.727s and
+37.626s. Vet and both builds passed.
+
 ## 512 MiB stock kernel checkpoint
 
 The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB
