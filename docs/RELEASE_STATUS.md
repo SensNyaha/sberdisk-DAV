@@ -39,7 +39,9 @@ The recovered stock profile reported 100% with gaps in the source.
 ChunkFUSE's piece verification refused publication before a final intent.
 A fresh Transmission profile with full local verification repaired the
 same torrent on a separate copy. ChunkFUSE published the first 512 MiB
-final and verified its SHA-256 on SberDisk.
+final and verified its SHA-256 on SberDisk. The independent review
+matched the provider ID, receipt and full SHA-256. A separate cold
+kernel mount verified three ranges and EROFS.
 [512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#full-transmission-recheck-publishes-the-retained-512-mib-final).
 
 Stock Transmission and kernel FUSE passed offline at both sizes,

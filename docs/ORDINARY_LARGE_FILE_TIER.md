@@ -1924,6 +1924,22 @@ Docker exited without OOM and its temporary credential was discarded.
 This scope provides a recovered final. Continuous 512 MiB provider
 acceptance from an empty scope remains open.
 
+The independent nil-writer review matched the original provider ID,
+receipt and full SHA-256 in 64 exact signed ranges. Its accounting
+assertion expected 64 attempts and stopped the controller after those
+checks. The range reader also reserves two zero-byte operations to
+check identity at open and close. The retained review records exactly
+536870875 additional bytes and 66 operations, and carries forward
+5802819473 bytes of 12 GB at 2140 operations. The controller's failed
+result is retained.
+
+A separate cold-only run used that cumulative ledger. It read three
+32768-byte ranges through the actual nil-writer kernel mount, matched
+the original bytes and received EROFS on a write open. All other local
+files matched byte-for-byte. The ledger advanced to 5802917777 bytes
+of 12 GB in 2143 operations. The cold run passed in 37.62s, with the
+mount absent, helpers terminal, no OOM and temporary credential discard.
+
 ### Connection reuse in upload diagnostics
 
 The SDK and mounted owner now report whether the last connection assigned
