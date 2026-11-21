@@ -1635,6 +1635,27 @@ OOM events and kills. The CLI boundary and publication deadline
 regressions passed. ChunkFS and SDK race passed in 61.727s and
 37.626s. Vet and both builds passed.
 
+### Scoped provider test for the 1 GiB tier
+
+The same stock and kernel fixture now has a provider entry point gated
+by `SBERDISK_LIVE_1_GIB_STOCK=1` and the live-write approval flag. The
+reviewed profile uses a fresh disposable root, 2 MiB blocks, 256 MiB
+per-file staging, 258 MiB aggregate staging, a 24 GB cumulative ledger
+and an eight-hour test window. It produces one ordinary final at the
+original torrent path and keeps its source objects for independent proof.
+
+The updated fixture passed on a network-isolated Docker disk in 2041.04s.
+It verified all 1073741787 final bytes, 865 retained source objects, three
+cold ranges and EROFS. Peak sampled namespace allocation was 207110144
+bytes. The owner admitted 10924064696 bytes and the planning estimate was
+13818134419 bytes. The 2 GiB cgroup reached its memory limit while
+including the offline cloud store page cache, with no OOM events or kills.
+The provider entry point skipped in isolation. Tier and publication
+deadline checks, both core race suites, vet and Linux builds passed.
+Provider acceptance at 1 GiB remains open.
+
+### Regression coverage for disk-backed profiles
+
 The sealed `902e344` build independently passed 256 and 512 MiB
 stock disk profiles under race in 280.89s and 611.10s. Whole final
 SHA-256, 74 and 187 retained sources, cold ranges and EROFS passed.
