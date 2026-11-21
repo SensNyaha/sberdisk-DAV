@@ -1,5 +1,30 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-21 — pre-v1 release status
+
+The main rclone backend serves read-only traffic. The Transmission write
+path uses the experimental ChunkFUSE owner. Bounded single-file and
+multi-file cases have passed on real SberDisk. At the 112 MiB tier, stock
+Transmission and the mounted owner published the ordinary file. A
+separate reviewed cleanup purged all ten owned sources, returned
+20971520 bytes of quota, and preserved the independently verified final
+and cold read-only access. [Publication and cleanup evidence](ORDINARY_LARGE_FILE_TIER.md#112-mib-final-after-exact-source-purge).
+
+Real 256 MiB final verification and cold reads have passed after
+recovery. A subsequent continuous run stopped at 99.1% on an upload
+TLS handshake timeout. The preserved scope passed a GET-only audit.
+The longer handshake window passed a real 4 KiB canary with an
+11-second delay. SberDisk also passed an exact 8 MiB signed GET.
+Continuous 256 and 512 MiB acceptance on SberDisk remains open.
+Both sizes passed independently on stock Transmission and kernel
+FUSE with an offline cloud store. [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).
+
+Production v1 still requires sustained multi-torrent traffic, wider
+interruption recovery coverage, authorization renewal and a
+reproducible release on the target host. [Release gates](../TODO.md#независимые-release-gates).
+
+## 2026-11-19 — large-file and recovery checkpoints
+
 2026-11-19. The real 256 MiB stock attempt reached verified input and
 blocked before the final intent. A separate continuation published the
 sealed 268435419-byte entry. Independent GET verified the complete final

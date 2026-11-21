@@ -1333,6 +1333,12 @@ probe took 18.59s, used an independent 12288-byte reservation and had
 no access to the original volume. The container exited without OOM
 and discarded the temporary credential.
 
+A second bounded read on the same retained final verified the entire
+8388608-byte interval starting at offset 8388608. SberDisk returned the
+exact HTTP 206 headers, original seed bytes and EOF with unchanged
+metadata identity. The GET-only probe passed in 36.08s with normal TLS
+and its own 8 MiB reservation.
+
 Linux SDK and ChunkFS race suites passed in 18.740s and 43.407s.
 The SDK regressions reject a full response, changed interval or total,
 and a mismatched Content-Length for both download paths. ChunkFS tests
