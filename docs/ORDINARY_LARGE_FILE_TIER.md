@@ -1687,6 +1687,35 @@ EROFS. Two earlier smoke controller starts failed on bind path and
 argument quoting before the test ran. Provider acceptance for the
 384 MiB multifile case remains open.
 
+### First two-file provider run at 384 MiB
+
+Stock Transmission reached 35.5%. The SDK logged an unexpected EOF
+while awaiting upload-session response headers, and FUSE returned EIO.
+The stock test stopped in 114.11s. The host controller finished in 124.17s
+with no mount, terminal helpers, 239001600 bytes peak cgroup memory,
+no OOM and temporary credential discard.
+
+The first file retained two committed blocks and 981 staged records.
+The second retained 66 staged records. The 1047 records accounted for
+107429889 bytes. The queue stayed registered with zero attempts and
+no finals. Both pending markers and the original receipts were retained.
+The ledger ended at 10485760 bytes of 12 GB over five operations.
+
+An independent copy passed a nil-writer audit in 36.81s. All staged
+records matched their stored digests, and 1046 matched the corresponding
+seed bytes. The remaining record was the initial, exact one-byte zero
+at the end of the second file, consistent with preallocation. The first
+strict seed review stopped locally on that record before starting a
+container or sending requests. Fifteen staged records reconstructed the
+pending block's exact digest.
+
+One real GET confirmed a committed source's original ID, size and full
+SHA-256. The pending name was absent from its parent listing and both
+ordinary final routes were absent. The only local change was cumulative
+ledger accounting to 12582912 bytes of 12 GB over 11 operations. The
+audit sent zero POSTs, retained both markers and exited without OOM
+after discarding its temporary credential.
+
 ## 512 MiB stock kernel checkpoint
 
 The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB
