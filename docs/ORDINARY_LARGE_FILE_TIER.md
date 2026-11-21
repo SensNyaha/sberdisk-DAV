@@ -1501,6 +1501,12 @@ exited cleanly, Docker reported no OOM and discarded the temporary
 credential. The original uninterrupted actor remains failed. A separate
 read-only final, source and cold mount review follows this checkpoint.
 
+The first two review harnesses stopped before file reads. The first
+passed a mount-only flag to the planner. The second chose a plan output
+parent that failed the CLI's private-directory check. Both copies kept
+the same cumulative ledger and all saved file bytes. A fresh review
+uses a mode-0700 plan directory and the mount flag only at cold start.
+
 The registered stock fixture now aborts its waiting callback on teardown.
 The callback writes an exit marker and the fixture waits for it when
 the callback had entered. The barrier regression exited without a
@@ -1593,6 +1599,9 @@ worker can replace that record between the reader's Lstat and Open.
 The fixture now uses the locked CLI status path. Both shutdown
 outcomes passed in 20 consecutive race iterations in 108.09s,
 and ChunkFUSE vet passed.
+The full sealed `6f246dc` repetition passed root, rclone and ChunkFUSE
+race and vet in 1237.23s. ChunkFUSE reported 395 named passes and
+75 gated skips. The owner binary hash matched the earlier disk profile.
 
 ## 512 MiB stock kernel checkpoint
 
