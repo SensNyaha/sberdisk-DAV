@@ -33,7 +33,9 @@ The fresh 512 MiB test reached 67.1% and stopped after a session response
 header EOF. Its independent read-only audit verified the acknowledged
 staging and a committed source and observed the pending name and final
 route absent. The original request remains unresolved.
-[512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#512-mib-session-response-header-interruption).
+A separately reviewed replacement generation committed one source block
+under a fresh key. An independent GET confirmed its exact ID and SHA-256.
+[512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#verified-replacement-generation-for-one-512-mib-source-block).
 
 Stock Transmission and kernel FUSE passed offline at both sizes,
 at 1 GiB for one file and at 384 MiB for two files in one torrent.

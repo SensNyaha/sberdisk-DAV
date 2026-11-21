@@ -1821,6 +1821,31 @@ bytes of 12 GB across 166 operations. The audit passed in 53.83s with
 terminal helpers, Docker exit without OOM and temporary credential
 discard. Preserve the failed stock actor and the original unknown request.
 
+### Verified replacement generation for one 512 MiB source block
+
+The exact local CLI plan passed on a network-free copy in 37.69s. The
+wrong plan hash was refused. Applying the reviewed hash changed only the
+manifest, from a pending block to an archived generation and a distinct
+next immutable key. All records, receipts, the SDK marker, the queue
+and the 339738624-byte ledger at 166 operations were preserved.
+
+A separate guarded provider actor sent one session POST and one
+multipart POST for the new 2 MiB key. The volume committed the block
+after its full GET. Exactly 13 staged records for that block were
+pruned and one receipt added. The other inputs and archived marker
+were unchanged. The test helper then used the logical block number as
+an index into a 77-element key list and panicked before its independent
+readback. The original actor retains its failed exit after 66.12s,
+with the committed manifest and 343932928 bytes across 168 operations.
+The helper now checks membership in the key list.
+
+A distinct nil-writer run confirmed the new block's exact provider ID,
+size and SHA-256 in 49.59s. No upload was repeated. The old marker and
+all other non-ledger bytes were unchanged. The cumulative ledger reached
+346030080 bytes of 12 GB across 171 operations. Both provider runners
+exited without OOM and discarded their credentials. The 512 MiB
+torrent remains incomplete.
+
 ### Connection reuse in upload diagnostics
 
 The SDK and mounted owner now report whether the last connection assigned
