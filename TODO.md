@@ -496,10 +496,12 @@ Bounded history реализована и прошла offline/live GET-only
 GC при SDK quarantine, см. [отчёт](docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md).
 Диагностика blocked job и recovery runbook добавлены. Проверка
 metainfo, queue и обработчик уже реализованы и прошли новый small live
-single/multifile сценарий. P0-01 зависит от неё. Недеструктивные small
-live-тесты разрешены в уникальных sandbox. Новое задание отдельно требует
-согласовать реальные удаления и расширение live-лимитов; эти gates не
-считаются разрешёнными прежним общим RW-согласием.
+single/multifile сценарий. P0-01 зависит от неё. По действующему разрешению
+live-тесты используют отдельные одноразовые sandbox, включая нужные объёмы
+трафика и очистку принадлежащих тесту объектов. Перед запуском фиксируются
+лимит, точный набор объектов для очистки и доказательства их принадлежности.
+Накопленные расходы сохраняются. Запросы с неопределённым исходом сохраняются
+для сверки без повтора.
 
 ## Сводная таблица
 
@@ -508,7 +510,7 @@ live-тесты разрешены в уникальных sandbox. Новое �
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | dynamic scoped GC/purge, rotation, kernel/SIGKILL | fresh1048559-byte actualCLI stock/17sources/final/GC/purge/quota/cold13 | broader multifile/size/fault/endurance; original failures retained | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | 512 МиБ, stock/CLI/FUSE | 112 МиБ непрерывно, финал 256 МиБ после восстановления | непрерывные 256/512 МиБ, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | 1 ГиБ и два файла суммарно 384 МиБ, stock/CLI/FUSE | 112 МиБ непрерывно, финал 256 МиБ после восстановления | непрерывные 256/512 МиБ, реальные GiB и multifile, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits и ENOSPC через kernel FUSE | bounded fixtures | длительная нагрузка, масштабирование и fairness | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | TODO | partial | CLI + healthy FUSE | no explicit recovery yet | [детали](docs/TODO_RELEASE.md#p1-02) |

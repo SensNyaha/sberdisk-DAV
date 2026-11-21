@@ -196,7 +196,8 @@ Transmission, затем отдельная совместимость qBittorre
   только finals видны пользователю; manifests/receipts/ledger сохранены.
 - Тесты: unit path mapping/idempotence; kernel FUSE + stock Transmission;
   fault между каждым durable stage; live single и multi, затем cold remount
-  и GET-only inventory. Новый destructive gate отдельно согласовать.
+  и GET-only inventory. Для очистки в одноразовом sandbox зафиксировать
+  точные ID, размеры, хеши, принадлежность и сохранённые ссылки.
 - Зависимости: P0-02/03/04/05, P1-01; P1-04 для production endurance.
 - Риски: публикация нескольких файлов не атомарна; callback/100% клиента
   сами по себе не доказывают содержимое; разрыв журнала нельзя скрывать.
@@ -532,7 +533,8 @@ Transmission, затем отдельная совместимость qBittorre
 - Действия: разнести policy и provider capability; рассчитать upload+source
   prepass+readback+resume worst-case traffic; int64/overflow/metadata count
   audit; configurable opt-in tiers без изменения старого ledger/cap; сперва
-  offline большие streams и failures, затем отдельное разрешение каждого tier.
+  offline большие streams и failures, затем live с рассчитанным бюджетом
+  и отдельным одноразовым scope для каждого tier.
 - DoD: каждый tier имеет exact bytes/hash, RSS/cgroup/SSD/traffic/quota,
   interruption/restart evidence; multi-file не требует локального места
   полного торрента; неподтверждённый provider session resume не выдуман.
@@ -715,6 +717,7 @@ Transmission, затем отдельная совместимость qBittorre
 - Тесты: unit scheduling/cancel; mixed integration with paused/slow provider;
   fault auth/network/GC interruption; live несколько торрентов; qBittorrent
   отдельный compatibility run без обещания по одному Transmission PASS.
-- Зависимости: P0-01..05, P1-01, P1-03; отдельное согласование больших
-  трафика/удалений. Никакого бесконтрольного недельного цикла.
+- Зависимости: P0-01..05, P1-01, P1-03. Для длительного live-прогона
+  предусмотреть бюджет трафика и длительности, а для очистки перечислить
+  точные принадлежащие тесту объекты.
 - Риски: tiny repeated files не заменяют large-file sustained workload.
