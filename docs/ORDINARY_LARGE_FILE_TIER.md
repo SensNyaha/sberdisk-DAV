@@ -1463,6 +1463,19 @@ for the larger case. SDK vet passed. This checks the SDK stream against a
 local HTTP peer. The production CLI, stock kernel path and provider limits
 have their own acceptance gates for this tier.
 
+### GiB multipart streaming
+
+An opt-in SDK loopback fixture sent 1073741824 and 4294967333 bytes.
+Each run used one create-only session and one multipart request. The
+peer checked Content-Length including the multipart framing and hashed
+the entire body. The second test crosses the unsigned 32-bit length
+boundary and includes a partial source buffer at the end.
+The Linux race cases passed in 6.60s and 27.00s, with SDK vet passing.
+The network-isolated 2 vCPU and 2 GiB container reported
+164245504 bytes of peak memory, including compilation and both cases.
+The mounted publication ceiling is 512 MiB. GiB-sized FUSE and
+provider publication acceptance remains open.
+
 ## 512 MiB stock kernel checkpoint
 
 The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB

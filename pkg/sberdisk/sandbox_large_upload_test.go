@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 )
@@ -37,6 +38,18 @@ func TestSandboxLarge512MiBStreamsWithoutDiskOrFullRAMBuffer(t *testing.T) {
 		t.Skip("512 MiB local-only streaming acceptance")
 	}
 	testSandboxLargeStreamingUpload(t, 512<<20)
+}
+
+func TestSandboxGiBMultipartStreaming(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_GIB_MULTIPART") != "1" {
+		t.Skip("explicit GiB local-only streaming acceptance")
+	}
+	t.Run("one GiB", func(t *testing.T) {
+		testSandboxLargeStreamingUpload(t, 1<<30)
+	})
+	t.Run("above 32-bit length", func(t *testing.T) {
+		testSandboxLargeStreamingUpload(t, (4<<30)+37)
+	})
 }
 
 func testSandboxLargeStreamingUpload(t *testing.T, size int64) {
@@ -143,7 +156,7 @@ func testSandboxLargeStreamingUpload(t *testing.T, size int64) {
 		block[i] = 0x5a
 	}
 	for remaining := size; remaining > 0; remaining -= int64(len(block)) {
-		_, _ = expected.Write(block)
+		_, _ = expected.Write(block[:min(remaining, int64(len(block)))])
 	}
 	var expectedSum [32]byte
 	copy(expectedSum[:], expected.Sum(nil))
