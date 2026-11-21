@@ -22,6 +22,7 @@ type UploadTransportError struct {
 	Stage        string
 	Kind         string
 	requestPhase uint32
+	connection   uint32
 }
 
 const (
@@ -30,6 +31,11 @@ const (
 	uploadWritingRequest
 	uploadAwaitingHeaders
 	uploadResponseStarted
+)
+
+const (
+	uploadNewConnection uint32 = iota + 1
+	uploadReusedConnection
 )
 
 func retryUploadDial(dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
@@ -135,6 +141,18 @@ func (e *UploadTransportError) RequestPhase() string {
 	}
 }
 
+// ConnectionReuse reports whether the last acquired connection was reused.
+func (e *UploadTransportError) ConnectionReuse() string {
+	switch e.connection {
+	case uploadNewConnection:
+		return "new"
+	case uploadReusedConnection:
+		return "reused"
+	default:
+		return ""
+	}
+}
+
 // UploadProtocolError identifies a failed response/source invariant without
 // retaining response values. An acknowledged session remains quarantined.
 type UploadProtocolError struct{ Stage, Kind string }
@@ -144,10 +162,14 @@ func (e *UploadProtocolError) Error() string {
 }
 
 func (e *UploadTransportError) Error() string {
+	suffix := ""
 	if phase := e.RequestPhase(); phase != "" {
-		return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s phase=%s", e.Stage, e.Kind, phase)
+		suffix = " phase=" + phase
 	}
-	return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s", e.Stage, e.Kind)
+	if connection := e.ConnectionReuse(); connection != "" {
+		suffix += " connection=" + connection
+	}
+	return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s%s", e.Stage, e.Kind, suffix)
 }
 
 func safeUploadTransportError(stage string, err error) *UploadTransportError {
@@ -155,7 +177,7 @@ func safeUploadTransportError(stage string, err error) *UploadTransportError {
 }
 
 func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentType string, body io.Reader, knownLength ...int64) (*http.Response, error) {
-	var observed atomic.Uint32
+	var observed, connection atomic.Uint32
 	note := func(next uint32) {
 		for previous := observed.Load(); next > previous; previous = observed.Load() {
 			if observed.CompareAndSwap(previous, next) {
@@ -166,7 +188,14 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GetConn:           func(string) { note(uploadGettingConnection) },
 		TLSHandshakeStart: func() { note(uploadTLSHandshake) },
-		GotConn:           func(httptrace.GotConnInfo) { note(uploadWritingRequest) },
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				connection.Store(uploadReusedConnection)
+			} else {
+				connection.Store(uploadNewConnection)
+			}
+			note(uploadWritingRequest)
+		},
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
 			if info.Err == nil {
 				note(uploadAwaitingHeaders)
@@ -180,6 +209,7 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 	}
 	failure := safeUploadTransportError(stage, err)
 	failure.requestPhase = observed.Load()
+	failure.connection = connection.Load()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, errors.Join(failure, ctxErr)
 	}

@@ -79,6 +79,9 @@ func logProviderFailure(err error) {
 		if phase := transport.RequestPhase(); phase != "" {
 			suffix = " phase=" + phase
 		}
+		if connection := transport.ConnectionReuse(); connection != "" {
+			suffix += " connection=" + connection
+		}
 	}
 	log.Printf("CHUNKFS_PROVIDER_FAILURE http=%d uncertain=%t stage=%s cause=%s%s", status, uncertain, stage, kind, suffix)
 }

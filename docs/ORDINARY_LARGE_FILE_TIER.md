@@ -1791,3 +1791,18 @@ including both pending records. The cumulative ledger reached 339738624
 bytes of 12 GB across 166 operations. The audit passed in 53.83s with
 terminal helpers, Docker exit without OOM and temporary credential
 discard. Preserve the failed stock actor and the original unknown request.
+
+### Connection reuse in upload diagnostics
+
+The SDK and mounted owner now report whether the last connection assigned
+to a failed upload request was new or reused. The label is omitted if
+the transport never assigned a connection. It carries no address,
+request target or session details.
+
+A verified-TLS regression warmed the upload connection, consumed one
+session POST and closed the connection before response headers. The SDK
+reported the EOF phase and connection reuse, preserved the reservation,
+and a fresh writer refused to repeat the pending upload. The fresh
+connection and handshake timeout cases passed in the same test. Twelve
+race repetitions passed in 10.420s, followed by the SDK and ChunkFS race
+suites, ChunkFUSE tier and deadline checks, vet and the Linux owner build.

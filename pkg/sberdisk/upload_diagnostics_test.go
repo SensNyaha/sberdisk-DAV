@@ -270,8 +270,15 @@ func TestV112SessionTransportFailureKeepsQuarantineAndSafeStage(t *testing.T) {
 }
 
 func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.T) {
-	for _, phase := range []string{"tls_handshake", "response_headers"} {
-		t.Run(phase, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, phase, connection string
+		warm                    bool
+	}{
+		{name: "tls_handshake", phase: "tls_handshake"},
+		{name: "response_headers", phase: "response_headers", connection: "new"},
+		{name: "reused_response_eof", phase: "response_headers", connection: "reused", warm: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			var gets, posts, uploadDials atomic.Int32
 			release := make(chan struct{})
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -279,11 +286,22 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 				case r.Method == http.MethodGet && r.URL.Path == "/files":
 					gets.Add(1)
 					emptyRemoteList(w)
+				case r.Method == http.MethodGet && r.URL.Path == "/upload/multisessions" && tc.warm:
+					w.WriteHeader(http.StatusMethodNotAllowed)
 				case r.Method == http.MethodPost && r.URL.Path == "/upload/multisessions":
 					if _, err := io.Copy(io.Discard, r.Body); err != nil {
 						t.Error("request write did not finish", err)
 					}
 					posts.Add(1)
+					if tc.warm {
+						conn, _, err := w.(http.Hijacker).Hijack()
+						if err != nil {
+							t.Error("interrupt reused connection before headers", err)
+							return
+						}
+						_ = conn.Close()
+						return
+					}
 					select {
 					case <-release:
 					case <-r.Context().Done():
@@ -309,7 +327,7 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 			dial := transport.DialContext
 			upload.DialContext = func(ctx context.Context, network, target string) (net.Conn, error) {
 				uploadDials.Add(1)
-				if phase == "response_headers" {
+				if tc.phase == "response_headers" {
 					return dial(ctx, network, target)
 				}
 				client, peer := net.Pipe()
@@ -325,6 +343,12 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 			}
 			c.httpClient.Transport = transport
 			c.uploadHTTPClient.Transport = upload
+			if tc.warm {
+				probe, err := c.ProbeUpload(t.Context())
+				if err != nil || probe.StatusCode != http.StatusMethodNotAllowed || !probe.TLSVerified {
+					t.Fatal("verified connection warmup failed", err)
+				}
+			}
 			dir := t.TempDir()
 			if err := os.Chmod(dir, 0700); err != nil {
 				t.Fatal(err)
@@ -335,8 +359,16 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 			}
 			const file = safeConcurrentTestRoot + "/private-timeout-file.bin"
 			_, err = writer.UploadOwned(t.Context(), file, "application/octet-stream", 4, forbiddenInputReader{})
-			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !strings.Contains(err.Error(), "stage=session") || !strings.Contains(err.Error(), "phase="+phase) {
-				t.Fatalf("missing safe %s diagnostic: %v", phase, err)
+			var failure *UploadTransportError
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &failure) ||
+				failure.Stage != "session" || failure.RequestPhase() != tc.phase || failure.ConnectionReuse() != tc.connection {
+				t.Fatalf("missing safe %s diagnostic: %v", tc.name, err)
+			}
+			if tc.connection != "" && !strings.Contains(err.Error(), "connection="+tc.connection) {
+				t.Fatal("formatted diagnosis lacks connection reuse", err)
+			}
+			if tc.warm && failure.Kind != "unexpected_eof" {
+				t.Fatal("missing response EOF classification", err)
 			}
 			var raw *url.Error
 			if strings.Contains(err.Error(), "private") || errors.As(err, &raw) {
@@ -354,7 +386,7 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 				t.Fatal("fresh writer ignored the pending reservation", err)
 			}
 			var wantPosts int32
-			if phase == "response_headers" {
+			if tc.phase == "response_headers" {
 				wantPosts = 1
 			}
 			if gets.Load() != 1 || posts.Load() != wantPosts || uploadDials.Load() != 1 {
