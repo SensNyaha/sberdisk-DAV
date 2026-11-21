@@ -1762,3 +1762,32 @@ GET charged 2097152 bytes, bringing the cumulative ledger to 46137344 of
 memory of 18923520 bytes. The mount was absent, the runtime exited without
 OOM, and the temporary credential was discarded. The original session's
 outcome remains unknown.
+
+### 512 MiB session response header interruption
+
+A fresh stock and kernel run used the verified-TLS redial and immutable
+GET retry build. Transmission reached 67.1% and stopped on EIO after the
+SDK reported `stage=session cause=unexpected_eof phase=response_headers`.
+The first failure occurred while waiting for response headers after
+request write. The remote session outcome remains unknown. The run
+failed in 2397.08s, or 2411.78s including the host controller. The mount
+was absent, owned helpers exited, peak cgroup memory was 371351552 bytes,
+the runtime reported no OOM and the temporary credential was discarded.
+
+The stopped volume retained a registered job with zero attempts,
+76 committed source blocks and their 76 matching receipts, and no final
+intent. Its 2048 acknowledged staged records covered 195802224 bytes
+across 161 logical blocks. The Volume pending intent and its SDK v2
+reservation were both present. The cumulative ledger ended at
+337641472 bytes of 12 GB across 161 operations.
+
+A separate nil-writer audit verified every staged record against its
+stored SHA-256 and the deterministic seed. Thirteen records reconstructed
+the pending block and matched its Volume SHA-256. An independent real
+GET verified the control block's original provider ID, size and full SHA.
+The pending name was absent in its parent listing and the final route was
+absent. The audit issued no POST. All non-ledger bytes matched the original,
+including both pending records. The cumulative ledger reached 339738624
+bytes of 12 GB across 166 operations. The audit passed in 53.83s with
+terminal helpers, Docker exit without OOM and temporary credential
+discard. Preserve the failed stock actor and the original unknown request.

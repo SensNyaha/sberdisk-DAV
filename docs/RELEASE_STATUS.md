@@ -29,6 +29,12 @@ with exact signed intervals and completed its queue.
 An independent review matched the full final and all 77 source objects,
 and a separate cold kernel mount passed three ranges and EROFS.
 Continuous 256 and 512 MiB acceptance on SberDisk remains open.
+The fresh 512 MiB test reached 67.1% and stopped after a session response
+header EOF. Its independent read-only audit verified the acknowledged
+staging and a committed source and observed the pending name and final
+route absent. The original request remains unresolved.
+[512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#512-mib-session-response-header-interruption).
+
 Stock Transmission and kernel FUSE passed offline at both sizes,
 at 1 GiB for one file and at 384 MiB for two files in one torrent.
 The multi-file case verified both original paths and whole-file
