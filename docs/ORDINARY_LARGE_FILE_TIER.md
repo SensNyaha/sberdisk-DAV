@@ -1867,6 +1867,15 @@ all other non-ledger bytes were unchanged. The cumulative ledger reached
 exited without OOM and discarded their credentials. The 512 MiB
 torrent remains incomplete.
 
+The next isolated copy opened in the actual nil-writer kernel mount.
+It verified 1240 of 2048 torrent pieces, covering 325058560 bytes, and
+reported 211812315 bytes still missing. The write open returned EROFS.
+The run used 77 application block GETs and preserved every non-ledger
+file byte-for-byte. The ledger reached 507510784 bytes of 12 GB over
+248 operations. The check passed in 310.84s. The owner stopped cleanly,
+the mount was absent, the runtime reported no OOM and its temporary
+credential was discarded.
+
 ### Connection reuse in upload diagnostics
 
 The SDK and mounted owner now report whether the last connection assigned
