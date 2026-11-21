@@ -1489,6 +1489,26 @@ The network-isolated 2 vCPU and 2 GiB container reported
 The mounted publication ceiling is 512 MiB. GiB-sized FUSE and
 provider publication acceptance remains open.
 
+### First 1 GiB stock and kernel prototype
+
+A sealed `0549004` snapshot with an isolated 1 GiB ceiling and stock
+fixture passed on a separate Docker disk volume under race in 1939.54s.
+The profile used a 1073741787-byte virtual seed, 2 MiB blocks, a
+256 MiB per-file staging allowance and a 258 MiB aggregate allowance.
+Stock Transmission reached its callback and the mounted owner published
+the final automatically. The independent planner checked its full
+SHA-256 and 853 current and retired source objects. A separate cold
+mount passed three ranges and EROFS. The maximum sampled namespace
+allocation was 207306752 bytes. Cgroup peak was 2147524608 bytes,
+including the offline store page cache under the 2 GiB limit.
+
+The owner admitted 10613686200 bytes. Adding the independent final,
+all retained sources and three 2 MiB cold allowances gives a planning
+estimate of 13482590099 bytes. The next explicit test tier needs a
+larger transfer ceiling than the 12 GB ledger used for 512 MiB.
+The prototype ran without network access. The mounted live CLI
+ceiling at this checkpoint is 512 MiB.
+
 ## 512 MiB stock kernel checkpoint
 
 The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB
