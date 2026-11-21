@@ -596,7 +596,9 @@ func completionShutdownColdRecovery(t *testing.T, ctx context.Context, q *comple
 			t.Fatal("explicit read-only recovery enqueue failed")
 		}
 		for {
-			job, err := q.readJob(hash)
+			// The mounted worker can replace the record while recovery runs.
+			// Observe it through the same locked status path as the CLI.
+			job, err := q.jobStatus(ctx, hash)
 			if err != nil {
 				t.Fatal("local recovery state unavailable")
 			}

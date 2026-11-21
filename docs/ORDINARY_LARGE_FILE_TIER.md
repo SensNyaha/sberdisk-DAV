@@ -1565,6 +1565,16 @@ OOM events and kills. The CLI boundary and publication deadline
 regressions passed. ChunkFS and SDK race passed in 61.727s and
 37.626s. Vet and both builds passed.
 
+The sealed `902e344` build independently passed 256 and 512 MiB
+stock disk profiles under race in 280.89s and 611.10s. Whole final
+SHA-256, 74 and 187 retained sources, cold ranges and EROFS passed.
+Its full ChunkFUSE suite stopped on a cold shutdown test that read
+the active queue record without taking the queue lock. The mounted
+worker can replace that record between the reader's Lstat and Open.
+The fixture now uses the locked CLI status path. Both shutdown
+outcomes passed in 20 consecutive race iterations in 108.09s,
+and ChunkFUSE vet passed.
+
 ## 512 MiB stock kernel checkpoint
 
 The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB
