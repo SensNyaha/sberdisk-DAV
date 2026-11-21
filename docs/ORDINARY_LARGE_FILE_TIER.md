@@ -1525,6 +1525,33 @@ ChunkFS and SDK race suites passed in 45.306s and 30.520s. The focused
 GC review, cancellation and kernel SDK cases passed under race in
 4.294s. Vet and both Linux builds passed.
 
+The next reviewed copy started from the spent ledger and passed the
+independent whole final and all 77 source proofs, with each provider
+ID, size and SHA-256 matching the durable receipts. Its first cold
+reader used the default 512-byte `dd` buffer and timed out after
+three small reads. The combined harness recorded the cold failure
+in 1026.03s. Its ledger reached 2336228716/6 GB in 874 operations.
+All non-budget bytes matched. The container exited without OOM
+and discarded the temporary credential. Pre-exit unmount was
+unconfirmed in this attempt.
+
+A distinct cold-only copy pinned the successful GET plan and used
+three aligned 32768-byte direct reads with a timeout around each
+in-container reader. All ranges and EROFS passed in 77.56s. The
+ledger advanced by exactly 98304 bytes and three operations to
+2336327020/6 GB in 877 operations. All non-budget bytes remained
+identical. The same owner exited, the mount was absent and Docker
+exited without OOM and discarded the temporary credential. The
+separate stages establish the retained final and cold readback.
+Continuous stock acceptance at 256 MiB remains open.
+
+The sealed `e721910` Linux regression passed root, rclone and
+ChunkFUSE race and vet in 1069.45s, with 396 named ChunkFUSE passes
+and 75 gated skips. Its disk-backed stock 256 and 512 MiB cases
+passed in 261.30s and 586.94s with 72 and 185 sources respectively,
+full final SHA and cold EROFS. These two stock profiles used the
+offline cloud store.
+
 The registered stock fixture now aborts its waiting callback on teardown.
 The callback writes an exit marker and the fixture waits for it when
 the callback had entered. The barrier regression exited without a

@@ -73,6 +73,9 @@ the original 77 receipts and one new final receipt.
 The independent review read the complete final and stopped on source
 GET EOF. The block reader now repeats that GET at most once with a new
 ledger reservation. The subsequent review retains the spent payload.
+It matched the final and all 77 sources against original provider IDs
+and full hashes. A separate cold-only mount passed three 32 KiB ranges
+and EROFS with the same final and cumulative ledger.
 [Verification stop evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-verification-stop-after-callback).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.
