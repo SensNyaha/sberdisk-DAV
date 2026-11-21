@@ -155,6 +155,96 @@ func TestUploadMultipartAllowsSlowVerifiedHandshake(t *testing.T) {
 	}
 }
 
+func TestUploadTLSConnectionRetryDispatchesAtMostOnePOST(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		stalled, wantDials int32
+		trust              bool
+		wantKind           string
+	}{
+		{"first handshake times out", 1, 2, true, ""},
+		{"both handshakes time out", 2, 2, true, "deadline"},
+		{"certificate fails verification", 0, 1, false, "tls_unknown_authority"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var dials, posts atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				posts.Add(1)
+				body, err := io.ReadAll(r.Body)
+				if err != nil || string(body) != "data" || r.Method != http.MethodPost || r.URL.Path != "/upload/file/fixture-session" {
+					t.Error("unexpected dispatched upload request", err)
+				}
+				w.WriteHeader(http.StatusBadGateway)
+			}))
+			server.EnableHTTP2 = true
+			server.StartTLS()
+			defer server.Close()
+
+			client, err := New(fakeSource{c: Credentials{Authorization: "fixture-no-secret"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport := client.uploadHTTPClient.Transport.(*http.Transport)
+			defer transport.CloseIdleConnections()
+			transport.Proxy = nil
+			transport.TLSHandshakeTimeout = 400 * time.Millisecond
+			roots := x509.NewCertPool()
+			if tc.trust {
+				roots.AddCert(server.Certificate())
+			}
+			transport.TLSClientConfig = &tls.Config{RootCAs: roots, ServerName: "example.com"}
+			transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+				if address != "upload.sberdisk.ru:443" {
+					return nil, errors.New("test refuses all other destinations")
+				}
+				if dials.Add(1) > tc.stalled {
+					return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+				}
+				client, peer := net.Pipe()
+				go func() {
+					defer peer.Close()
+					_, _ = io.Copy(io.Discard, peer)
+				}()
+				return client, nil
+			}
+			enableUploadTLSRetry(transport)
+			writer := &SandboxWriter{c: client}
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			resp, err := writer.sendUpload(ctx, "multipart", "/upload/file/fixture-session", "application/octet-stream", strings.NewReader("data"), 4)
+			if tc.wantKind == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = resp.Body.Close()
+				if resp.StatusCode != http.StatusBadGateway || resp.ProtoMajor != 2 || resp.TLS == nil ||
+					len(resp.TLS.VerifiedChains) == 0 || posts.Load() != 1 {
+					t.Fatalf("expected one verified HTTP/2 POST and its original 502, POSTs=%d", posts.Load())
+				}
+			} else {
+				var failure *UploadTransportError
+				if !errors.As(err, &failure) || failure.Kind != tc.wantKind || failure.RequestPhase() != "tls_handshake" || posts.Load() != 0 {
+					t.Fatalf("expected pre-HTTP %s failure, POSTs=%d err=%v", tc.wantKind, posts.Load(), err)
+				}
+			}
+			if dials.Load() != tc.wantDials {
+				t.Fatalf("expected %d TCP dials, observed %d", tc.wantDials, dials.Load())
+			}
+		})
+	}
+}
+
+func TestUploadTLSConnectionRetryLeavesProxyHandshakeToHTTPTransport(t *testing.T) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = func(*http.Request) (*url.URL, error) {
+		return &url.URL{Scheme: "https", Host: "fixture.proxy.invalid"}, nil
+	}
+	enableUploadTLSRetry(transport)
+	if transport.DialTLSContext != nil {
+		t.Fatal("custom dialer must not intercept an HTTPS proxy")
+	}
+}
+
 func TestV112SessionTransportFailureKeepsQuarantineAndSafeStage(t *testing.T) {
 	var gets, posts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { gets.Add(1); emptyRemoteList(w) }))

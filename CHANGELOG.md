@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-21 — retry one direct upload TLS connection before HTTP
+
+- A timed-out direct TLS handshake can open a second connection before
+  the upload request is dispatched. Both attempts share a 75-second
+  dial and handshake budget. A certificate failure, cancellation or
+  an uncertain POST keeps its existing failure behavior.
+
 ## 2026-11-21 — allow more time for verified upload TLS handshakes
 
 - The upload transport allows 30 seconds for TLS setup before handing

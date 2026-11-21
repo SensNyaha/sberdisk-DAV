@@ -1423,6 +1423,28 @@ advanced to 249561088/6 GB in 123 operations. The audit helper and
 container exited and the temporary credential was discarded. The
 outcome of the original attempt remains quarantined.
 
+The SDK now allows one fresh direct connection after a TLS handshake
+deadline, within the same 75-second connection budget. Connection setup
+completes before net/http receives the connection or accesses the request
+body. An expired caller context or a certificate verification failure
+ends the operation. Proxy connections use the standard transport.
+The HTTP/2 regression delivered exactly one POST and returned its original
+502 after a controlled first handshake timeout. Two handshake timeouts or
+a certificate failure delivered zero POSTs.
+
+A fresh real 4096-byte canary held the first upload TLS handshake until
+its 30-second deadline. The recorded delay was 31000 ms. The second
+connection passed certificate verification and the upload completed
+with a durable owner receipt and zero pending markers. An independent
+SDK matched the original full SHA-256 and ID using two exact signed
+ranges. The run took 74.88s. Its helper and container exited and the
+temporary credential was discarded. This is a controlled connection
+failure check at the canary size.
+
+Linux SDK and ChunkFS race suites passed in 29.662s and 42.953s.
+The two focused SDK/kernel scenarios passed under race in 10.886s.
+SDK, ChunkFS and ChunkFUSE vet and the CLI and helper builds passed.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

@@ -58,6 +58,9 @@ The fresh 30-second build reported 100% in Transmission and then
 stopped on an upload-session TLS timeout, with the callback still at
 its local barrier and no final. The separate real GET-only audit
 preserved the original intent and matched all local evidence.
+The direct upload transport can redial once before HTTP after a TLS
+handshake timeout. A 4 KiB real canary with a forced first-handshake
+timeout passed with a verified second connection and exact readback.
 [Session timeout evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-upload-session-tls-timeout).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.

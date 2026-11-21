@@ -81,6 +81,7 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 	if uploadTransport.DialContext != nil {
 		uploadTransport.DialContext = retryUploadDial(uploadTransport.DialContext)
 	}
+	enableUploadTLSRetry(uploadTransport)
 	return &Client{
 		endpoint:       APIEndpoint,
 		uploadEndpoint: UploadAPIEndpoint,

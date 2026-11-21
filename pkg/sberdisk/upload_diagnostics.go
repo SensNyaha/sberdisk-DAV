@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/url"
 	"sync/atomic"
 	"time"
 )
@@ -51,6 +52,68 @@ func retryUploadDial(dial func(context.Context, string, string) (net.Conn, error
 		}
 		return dial(ctx, network, address)
 	}
+}
+
+func enableUploadTLSRetry(transport *http.Transport) {
+	if transport.DialTLSContext != nil || transport.DialTLS != nil || transport.DialContext == nil ||
+		transport.TLSHandshakeTimeout <= 0 {
+		return
+	}
+	if transport.Proxy != nil {
+		target, _ := url.Parse(UploadAPIEndpoint)
+		proxy, err := transport.Proxy(&http.Request{URL: target})
+		if err != nil || proxy != nil {
+			return // HTTP CONNECT and HTTPS proxies keep the standard dial path.
+		}
+	}
+	transport.DialTLSContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		// Both attempts share a deadline, and HTTP only sees a connection
+		// after TLS succeeds. The dialer never has access to a POST body.
+		ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+		defer cancel()
+		conn, timedOut, err := dialUploadTLS(ctx, transport, network, address)
+		if timedOut && ctx.Err() == nil {
+			conn, _, err = dialUploadTLS(ctx, transport, network, address)
+		}
+		return conn, err
+	}
+}
+
+func dialUploadTLS(ctx context.Context, transport *http.Transport, network, address string) (net.Conn, bool, error) {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, false, err
+	}
+	raw, err := transport.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, false, err
+	}
+	config := &tls.Config{}
+	if transport.TLSClientConfig != nil {
+		// net/http initializes ALPN before calling the dial hook.
+		config = transport.TLSClientConfig.Clone()
+	}
+	if config.ServerName == "" {
+		config.ServerName = host
+	}
+	conn := tls.Client(raw, config)
+	handshake, cancel := context.WithTimeout(ctx, transport.TLSHandshakeTimeout)
+	defer cancel()
+	trace := httptrace.ContextClientTrace(ctx)
+	if trace != nil && trace.TLSHandshakeStart != nil {
+		trace.TLSHandshakeStart()
+	}
+	err = conn.HandshakeContext(handshake)
+	if err != nil {
+		raw.Close()
+		if trace != nil && trace.TLSHandshakeDone != nil {
+			trace.TLSHandshakeDone(tls.ConnectionState{}, err)
+		}
+		return nil, errors.Is(err, context.DeadlineExceeded) && handshake.Err() == context.DeadlineExceeded, err
+	}
+	// net/http reports handshake completion after taking the verified
+	// connection, including the negotiated protocol and verified chain.
+	return conn, false, nil
 }
 
 // RequestPhase reports the furthest observed transport milestone. It is
