@@ -14,7 +14,10 @@ Real 256 MiB final verification and cold reads have passed after
 recovery. A subsequent continuous run stopped at 99.1% on an upload
 TLS handshake timeout. The preserved scope passed a GET-only audit.
 The longer handshake window passed a real 4 KiB canary with an
-11-second delay. SberDisk also passed an exact 8 MiB signed GET.
+11-second delay. The next stock test reported 100%, then stopped on
+another TLS timeout before the job could be enqueued. Its preserved
+scope also passed a GET-only audit. SberDisk passed an exact 8 MiB
+signed GET.
 Continuous 256 and 512 MiB acceptance on SberDisk remains open.
 Both sizes passed independently on stock Transmission and kernel
 FUSE with an offline cloud store. [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).

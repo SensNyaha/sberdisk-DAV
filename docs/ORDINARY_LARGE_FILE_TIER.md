@@ -1398,6 +1398,31 @@ Linux SDK and ChunkFS race suites passed in 29.106s and 44.657s.
 The focused stock 112 MiB and two SDK/kernel scenarios passed in
 180.544s under race, with vet and both builds passing.
 
+### Fresh 256 MiB upload-session TLS timeout
+
+A fresh 256 MiB stock run with the 30-second handshake window reported
+100% in Transmission. The owner logged a TLS handshake timeout while
+opening a new upload session. The saved callback had entered its local
+barrier, and the controller stopped before releasing it to enqueue the
+job. The run failed in 2258.49s and the exact scope was retained. The
+job remains registered with zero attempts and no final. The manifest
+keeps 58 committed blocks, one pending block and 1273 staged records
+with 134151792 bytes. The SDK has 58 matching receipts and one
+size-bound pending marker. The ledger was 247463936/6 GB in 118
+operations. The mount was absent before Docker exit. Helper exit was
+unconfirmed at the pre-stop check. Docker exited without OOM and
+discarded the temporary credential. Peak memory was 305438720 bytes.
+
+A separate GET-only copy passed in 30.72s. The audit matched all staged
+records against the seed, reconstructed the pending digest, matched all
+58 receipts and downloaded one committed 2 MiB control with the original
+ID, size and SHA-256. The exact pending object was absent from its
+parent listing and the ordinary final route was absent. Both pending
+markers and all non-budget bytes were preserved. The cumulative ledger
+advanced to 249561088/6 GB in 123 operations. The audit helper and
+container exited and the temporary credential was discarded. The
+outcome of the original attempt remains quarantined.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
