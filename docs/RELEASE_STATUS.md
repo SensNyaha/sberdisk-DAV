@@ -35,6 +35,8 @@ staging and a committed source and observed the pending name and final
 route absent. The original request remains unresolved.
 A separately reviewed replacement generation committed one source block
 under a fresh key. An independent GET confirmed its exact ID and SHA-256.
+The recovered stock profile reported 100% with gaps in the source.
+ChunkFUSE's piece verification refused publication before a final intent.
 [512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#verified-replacement-generation-for-one-512-mib-source-block).
 
 Stock Transmission and kernel FUSE passed offline at both sizes,

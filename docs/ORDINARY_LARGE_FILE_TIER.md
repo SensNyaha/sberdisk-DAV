@@ -1876,6 +1876,29 @@ file byte-for-byte. The ledger reached 507510784 bytes of 12 GB over
 the mount was absent, the runtime reported no OOM and its temporary
 credential was discarded.
 
+### Retained 512 MiB stock completion refused incomplete input
+
+The next stock run used a copy of the saved client profile and the
+original torrent. Transmission advanced from 67.2% to 100% and invoked
+its completion callback. The owner refused the source on a piece
+integrity failure before a final intent. The stop retained the job
+pending with one attempt, 165 receipts, 2028 staged records and the
+archived unresolved upload. There was no new SDK or Volume pending
+intent. All original receipts, pending evidence and stock files were
+byte-identical. The cumulative ledger reached 914358272 bytes of 12 GB
+over 442 operations.
+
+The local audit matched all 2028 staged digests and seed contents,
+totaling 200572891 bytes. Each source reference matched its exact
+receipt. Committed block ranges and staged records still left 25460736
+bytes uncovered, with the first hole in torrent piece 1128. Stock
+reported no full verification phase and requested 175636443 seed bytes
+without hitting its allowance. This is consistent with the old resume
+profile treating incomplete pieces as satisfied. The original actor
+remains failed. Its three helpers exited normally, the mount was absent,
+peak memory was 345890816 bytes and there was no OOM. The one-use
+controller took 722.88s and discarded the temporary credential.
+
 ### Connection reuse in upload diagnostics
 
 The SDK and mounted owner now report whether the last connection assigned
@@ -1890,3 +1913,6 @@ and a fresh writer refused to repeat the pending upload. The fresh
 connection and handshake timeout cases passed in the same test. Twelve
 race repetitions passed in 10.420s, followed by the SDK and ChunkFS race
 suites, ChunkFUSE tier and deadline checks, vet and the Linux owner build.
+The sealed `0987bb4` full regression passed ChunkFUSE, rclone and root
+race and vet in 1077.16s. ChunkFUSE reported 396 named passes and 78
+gated skips. The sealed owner hash matched the focused candidate.
