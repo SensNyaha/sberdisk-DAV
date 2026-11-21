@@ -1458,6 +1458,14 @@ and two-client staging progress scenarios passed race in 97.817s.
 ChunkFUSE vet and both builds passed. The earlier actor's pre-stop
 helper result remains unconfirmed.
 
+The sealed `0549004` build passed full root, rclone and ChunkFUSE
+race and vet in 1033.58s, with 394 named ChunkFUSE passes and 74
+gated skips. Independent disk-backed stock profiles under race passed
+256 and 512 MiB in 286.37s and 617.77s. They proved the complete
+final SHA-256, 73 and 182 retained source objects, three cold ranges,
+and EROFS. Peak sampled namespace state was 135720960 and
+204152832 bytes. Those profiles used the offline cloud store.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with
