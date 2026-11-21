@@ -1445,6 +1445,14 @@ Linux SDK and ChunkFS race suites passed in 29.662s and 42.953s.
 The two focused SDK/kernel scenarios passed under race in 10.886s.
 SDK, ChunkFS and ChunkFUSE vet and the CLI and helper builds passed.
 
+The registered stock fixture now aborts its waiting callback on teardown.
+The callback writes an exit marker and the fixture waits for it when
+the callback had entered. The barrier regression exited without a
+release or an enqueue. It and the ordinary stock automatic lifecycle
+and two-client staging progress scenarios passed race in 97.817s.
+ChunkFUSE vet and both builds passed. The earlier actor's pre-stop
+helper result remains unconfirmed.
+
 ## 512 MiB SDK streaming checkpoint
 
 The SDK loopback peer received one 536870912-byte multipart file with

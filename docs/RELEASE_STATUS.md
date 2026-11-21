@@ -18,6 +18,8 @@ The longer handshake window passed a real 4 KiB canary with an
 another TLS timeout before the job could be enqueued. Its preserved
 scope also passed a GET-only audit. SberDisk passed an exact 8 MiB
 signed GET.
+One direct pre-HTTP TLS redial passed both a controlled first-handshake
+timeout on real SberDisk and the HTTP/2 no-replay regression.
 Continuous 256 and 512 MiB acceptance on SberDisk remains open.
 Both sizes passed independently on stock Transmission and kernel
 FUSE with an offline cloud store. [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).

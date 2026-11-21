@@ -859,13 +859,7 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 	}
 	settings := fmt.Sprintf(`{"dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":%d}`, cacheMiB)
 	ordinaryExclusiveBytes(t, filepath.Join(clientDir, "settings.json"), []byte(settings))
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-	hook, entered, release := filepath.Join(work, "hook.sh"), filepath.Join(work, "hook.entered"), filepath.Join(work, "hook.release")
-	script := "#!/bin/sh\nset -eu\n: > " + quote(entered) + "\nwhile [ ! -f " + quote(release) + " ]; do sleep 0.05; done\nexec " + quote(cli) + " -action enqueue-completion -completion-queue " + quote(q.dir) + "\n"
-	ordinaryExclusiveBytes(t, hook, []byte(script))
-	if err := os.Chmod(hook, 0700); err != nil {
-		t.Fatal(err)
-	}
+	hook, entered, release, abortHook := prepareRegisteredStockHook(t, work, cli, q.dir)
 	log, err := os.OpenFile(filepath.Join(work, "stock.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)
@@ -879,5 +873,86 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 	}
 	stock := &fairnessClient{proc: cmd, done: make(chan struct{}), log: log}
 	go func() { _ = cmd.Wait(); close(stock.done) }()
+	t.Cleanup(func() {
+		stock.stop(t)
+		abortHook()
+	})
 	return stock, entered, release, meta
+}
+
+func prepareRegisteredStockHook(t *testing.T, work, cli, queue string) (hook, entered, release string, abort func()) {
+	t.Helper()
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+	hook = filepath.Join(work, "hook.sh")
+	entered = filepath.Join(work, "hook.entered")
+	release = filepath.Join(work, "hook.release")
+	abortPath := filepath.Join(work, "hook.abort")
+	stopped := filepath.Join(work, "hook.stopped")
+	script := strings.Join([]string{
+		"#!/bin/sh",
+		"set -eu",
+		"stopped=" + quote(stopped),
+		`trap ': > "$stopped"' EXIT`,
+		": > " + quote(entered),
+		"while [ ! -f " + quote(release) + " ]; do",
+		"  [ ! -f " + quote(abortPath) + " ] || exit 0",
+		"  sleep 0.05",
+		"done",
+		"[ ! -f " + quote(abortPath) + " ] || exit 0",
+		quote(cli) + " -action enqueue-completion -completion-queue " + quote(queue),
+		"",
+	}, "\n")
+	ordinaryExclusiveBytes(t, hook, []byte(script))
+	if err := os.Chmod(hook, 0700); err != nil {
+		t.Fatal(err)
+	}
+	abort = func() {
+		t.Helper()
+		if err := os.WriteFile(abortPath, nil, 0600); err != nil {
+			t.Error("stop the owned stock callback", err)
+			return
+		}
+		if _, err := os.Stat(entered); errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); time.Sleep(25 * time.Millisecond) {
+			if _, err := os.Stat(stopped); err == nil {
+				return
+			}
+		}
+		t.Error("owned stock callback exit unconfirmed")
+	}
+	return hook, entered, release, abort
+}
+
+func TestRegisteredStockCallbackAbortsBeforeEnqueue(t *testing.T) {
+	work := t.TempDir()
+	hook, entered, release, abort := prepareRegisteredStockHook(t, work, filepath.Join(work, "must-not-enqueue"), work)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, hook)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	for {
+		if _, err := os.Stat(entered); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("owned callback did not reach its barrier")
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	abort()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal("callback did not exit at the barrier", err)
+	}
+	if _, err := os.Stat(release); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("stop exposed an enqueue release", err)
+	}
 }
