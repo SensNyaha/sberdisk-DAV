@@ -1899,6 +1899,31 @@ remains failed. Its three helpers exited normally, the mount was absent,
 peak memory was 345890816 bytes and there was no OOM. The one-use
 controller took 722.88s and discarded the temporary credential.
 
+### Full Transmission recheck publishes the retained 512 MiB final
+
+An independent writer copy opened the same reviewed torrent on a fresh
+Transmission profile with `torrent-added-verify-mode=full` and a 4 MiB
+cache. Stock reported local verification before the controller started
+the virtual seed. The older pending job exhausted its verification
+attempts on the incomplete source. The fresh matching callback allowed
+one local retry after checking that the blocked job had no seals or
+final intent. The seed served 204472320 bytes.
+
+The owner verified the original torrent pieces and published the first
+536870875-byte ordinary file. The owner read back the full file and
+verified its SHA-256. The job completed with a verified version-4
+manifest and zero staged records. It retained 246 current and 66
+historical source objects, their 312 receipts, the new final receipt
+and the original unresolved marker. The original SDK and stock evidence
+remained byte-identical. The cumulative ledger reached 5265948598 bytes
+of 12 GB over 2074 operations.
+
+The recovery passed in 3561.11s with peak memory of 312934400 bytes.
+The stock client, seed and owner exited normally, the mount was absent,
+Docker exited without OOM and its temporary credential was discarded.
+This scope provides a recovered final. Continuous 512 MiB provider
+acceptance from an empty scope remains open.
+
 ### Connection reuse in upload diagnostics
 
 The SDK and mounted owner now report whether the last connection assigned

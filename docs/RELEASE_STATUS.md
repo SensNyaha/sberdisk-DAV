@@ -37,7 +37,10 @@ A separately reviewed replacement generation committed one source block
 under a fresh key. An independent GET confirmed its exact ID and SHA-256.
 The recovered stock profile reported 100% with gaps in the source.
 ChunkFUSE's piece verification refused publication before a final intent.
-[512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#verified-replacement-generation-for-one-512-mib-source-block).
+A fresh Transmission profile with full local verification repaired the
+same torrent on a separate copy. ChunkFUSE published the first 512 MiB
+final and verified its SHA-256 on SberDisk.
+[512 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#full-transmission-recheck-publishes-the-retained-512-mib-final).
 
 Stock Transmission and kernel FUSE passed offline at both sizes,
 at 1 GiB for one file and at 384 MiB for two files in one torrent.
