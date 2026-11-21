@@ -1353,6 +1353,11 @@ three cold ranges, and EROFS. Peak sampled namespace allocation was
 135798784 and 204066816 bytes. The cloud side of those two profiles ran
 against the offline store.
 
+The full sealed `f331eff` regression passed in 1043.92s with root,
+rclone and ChunkFUSE race and vet. ChunkFUSE reported 393 named passes
+and 74 gated skips. This checkpoint includes exact range requests and
+the 30-second TLS timeout.
+
 ### Fresh 256 MiB multipart TLS timeout
 
 The next fresh stock test on the metered recovery build reached 99.1%.

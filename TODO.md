@@ -1,6 +1,6 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-04 checkpoint (2026-11-20). Two unresolved immutable generations can
+P0-04 checkpoint (2026-11-21). Two unresolved immutable generations can
 be retained while the next key is planned from acknowledged staging. A
 real-scope copy passed the local CLI rotation with a size-bound SDK marker
 from before the body hash. The earlier provider proof stopped at the test
