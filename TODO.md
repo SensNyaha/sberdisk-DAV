@@ -62,6 +62,11 @@ The direct upload transport can redial once before HTTP after a TLS
 handshake timeout. A 4 KiB real canary with a forced first-handshake
 timeout passed with a verified second connection and exact readback.
 [Session timeout evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-upload-session-tls-timeout).
+The next real 256 MiB run reached stock seeding and enqueued the job.
+The worker blocked after three unsuccessful verification attempts
+before any final intent. The host matched all staged data and receipts.
+The separate GET audit and continuous publication acceptance are open.
+[Verification stop evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-verification-stop-after-callback).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.
 Large-final verification now requests closed byte intervals and checks

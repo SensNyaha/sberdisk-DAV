@@ -1450,6 +1450,28 @@ Linux SDK and ChunkFS race suites passed in 29.662s and 42.953s.
 The two focused SDK/kernel scenarios passed under race in 10.886s.
 SDK, ChunkFS and ChunkFUSE vet and the CLI and helper builds passed.
 
+### Fresh 256 MiB verification stop after callback
+
+The pre-HTTP TLS retry build reached stock seeding and released the
+actual callback to enqueue the job. The owner made three verification
+attempts and retained the job as blocked. The test failed in 3365.60s
+and host teardown ended in 3380.25s. The owner log lacks an error
+category for these verification failures. The scope has 77 committed
+blocks and matched receipts, zero pending markers and no final intent.
+Its 1307 staged records contain 132186075 bytes. The ledger stopped at
+446693376/6 GB in 213 operations. Helpers were terminal, the mount was
+absent and Docker exited without OOM and discarded the temporary
+credential. Peak memory was 314269696 bytes.
+
+A no-network host check matched every staged record to its recorded
+SHA-256 and original virtual seed. It also matched all 77 receipts,
+the queue metainfo and the Transmission files. The exact audit plan
+pins 1405 saved files and allows up to 154 block GET reservations,
+322961408 bytes and zero POSTs. The real GET-only audit remains pending.
+The new verification diagnostic reports a fixed error category before
+persisting an unsuccessful attempt. A focused logger test and vet
+passed on the host. The original verification cause remains unresolved.
+
 The registered stock fixture now aborts its waiting callback on teardown.
 The callback writes an exit marker and the fixture waits for it when
 the callback had entered. The barrier regression exited without a

@@ -392,6 +392,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 			return nil
 		}
 		if err != nil {
+			logCompletionVerificationFailure(err)
 			j.Attempts++
 			if j.Attempts >= 3 || errors.Is(err, chunkfs.ErrPending) {
 				j.State = "blocked"
