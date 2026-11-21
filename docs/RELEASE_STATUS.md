@@ -24,6 +24,8 @@ The next continuous stock run reached seeding and enqueued its job.
 Verification blocked after three attempts before the final intent.
 The saved staged bytes and receipts matched the fixture. A real
 GET-only copy verified all 1024 pieces and their full file SHA-256.
+The reviewed continuation published and verified that 256 MiB final
+with exact signed intervals and completed its queue.
 Continuous 256 and 512 MiB acceptance on SberDisk remains open.
 Both sizes passed independently on stock Transmission and kernel
 FUSE with an offline cloud store. [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).

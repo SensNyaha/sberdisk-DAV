@@ -67,6 +67,9 @@ The worker blocked after three unsuccessful verification attempts
 before any final intent. The host matched all staged data and receipts.
 A separate real GET audit confirmed all 1024 pieces and the full SHA-256
 along the original verification path. Continuous publication acceptance is open.
+The reviewed continuation published its first final, verified all
+268435419 bytes with exact signed ranges, and completed the queue with
+the original 77 receipts and one new final receipt.
 [Verification stop evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-verification-stop-after-callback).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.

@@ -1482,6 +1482,25 @@ in 290 operations, with zero POSTs. Both helpers exited and Docker
 discarded the temporary credential. The original blocked job and its
 three attempts remain recorded.
 
+#### First publication from that verified input
+
+The mounted CLI requeued the reviewed job on a new copy of the
+GET-audited volume. It repeated normal piece verification and published
+the first ordinary final. The owner verified all 268435419 bytes
+with 32 exact signed ranges and completed the queue. The final manifest
+released acknowledged staging. The 77 source references and receipts
+and the original Transmission files matched the prior copy. Exactly one
+version-2 receipt bound the original size, SHA-256, owner and provider ID.
+There were zero pending uploads and no source upload, delete or purge.
+
+The run passed in 1433.75s. The cumulative ledger advanced from
+608174080/6 GB in 290 operations to 1629487030/6 GB in 558 operations.
+The exact payload delta covers three traversals of the 77 blocks and
+one upload and one full read of the final. The mount and helpers
+exited cleanly, Docker reported no OOM and discarded the temporary
+credential. The original uninterrupted actor remains failed. A separate
+read-only final, source and cold mount review follows this checkpoint.
+
 The registered stock fixture now aborts its waiting callback on teardown.
 The callback writes an exit marker and the fixture waits for it when
 the callback had entered. The barrier regression exited without a
