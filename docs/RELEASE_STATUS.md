@@ -29,8 +29,11 @@ with exact signed intervals and completed its queue.
 An independent review matched the full final and all 77 source objects,
 and a separate cold kernel mount passed three ranges and EROFS.
 Continuous 256 and 512 MiB acceptance on SberDisk remains open.
-Both sizes passed independently on stock Transmission and kernel
-FUSE with an offline cloud store. [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).
+Stock Transmission and kernel FUSE passed offline at both sizes,
+at 1 GiB for one file and at 384 MiB for two files in one torrent.
+The multi-file case verified both original paths and whole-file
+SHA-256 digests, 113 retained sources and cold reads with EROFS.
+[Disk-backed profiles](ORDINARY_LARGE_FILE_TIER.md#disk-backed-384-mib-multifile-stock-profile).
 
 Production v1 still requires sustained multi-torrent traffic, wider
 interruption recovery coverage, authorization renewal and a

@@ -17,10 +17,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 type largeStockMember struct {
@@ -75,6 +79,21 @@ func TestLargeOrdinaryMultifileStockKernelOffline(t *testing.T) {
 	if os.Getenv("SBERDISK_OFFLINE_LARGE_MULTIFILE_STOCK") != "1" {
 		t.Skip("explicit stock multifile disk profile")
 	}
+	runLargeOrdinaryMultifileStock(t, false)
+}
+
+func TestLargeOrdinaryMultifileStockRealProvider(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_LARGE_MULTIFILE_STOCK") != "1" {
+		t.Skip("explicit fresh large multifile provider profile")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
+		t.Fatal("real scoped writes require authorization")
+	}
+	runLargeOrdinaryMultifileStock(t, true)
+}
+
+func runLargeOrdinaryMultifileStock(t *testing.T, live bool) {
+	t.Helper()
 	for _, binary := range []string{"transmission-cli", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(binary); err != nil {
 			t.Fatal("requested stock profile dependency", binary, err)
@@ -83,7 +102,13 @@ func TestLargeOrdinaryMultifileStockKernelOffline(t *testing.T) {
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Fatal("requested stock profile needs kernel FUSE", err)
 	}
-	const name = "large-bundle"
+	const (
+		name    = "large-bundle"
+		maxFile = 256 << 20
+		block   = 2 << 20
+		stage   = 96 << 20
+		ledger  = 12_000_000_000
+	)
 	members := []largeStockMember{
 		{[]string{"alpha.bin"}, largeStockSeed{size: (160 << 20) - 37}},
 		{[]string{"nested", "beta.bin"}, largeStockSeed{size: (224 << 20) + 53, salt: 29}},
@@ -116,26 +141,76 @@ func TestLargeOrdinaryMultifileStockKernelOffline(t *testing.T) {
 		http.ServeContent(w, r, filepath.Base(r.URL.Path), time.Time{}, io.NewSectionReader(seed, 0, seed.size))
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Minute)
+	timeout := 50 * time.Minute
+	var base, root string
+	if live {
+		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v148multifile_[a-f0-9]{16}$`).MatchString(root) {
+			t.Fatal("fresh disposable multifile scope required")
+		}
+		timeout = 4 * time.Hour
+		base = "/data/large-multifile"
+	} else {
+		base = filepath.Join(t.TempDir(), "large-multifile")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
-	cli := currentCompletionCLI(t, false)
-	base := filepath.Join(t.TempDir(), "large-multifile")
+	cli := currentCompletionCLI(t, live)
 	state, queue, mount, work := base+"/state", base+"/queue", base+"/mnt", base+"/stock"
-	for _, dir := range []string{base, state, queue, mount, work} {
+	journal := base + "/journal"
+	for _, dir := range []string{base, state, queue, mount, work, journal} {
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal("private profile directory", err)
 		}
 	}
 	flags := []string{
-		"-backend=offline", "-offline-cloud=" + base + "/cloud",
 		"-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mount,
-		"-block-bytes=2097152", "-stage-max-bytes=100663296", "-total-stage-max-bytes=201326592",
+		fmt.Sprintf("-block-bytes=%d", block), fmt.Sprintf("-stage-max-bytes=%d", stage),
+		fmt.Sprintf("-total-stage-max-bytes=%d", stage*len(members)),
 		"-network-max-requests=4", "-network-rate-mibps=8",
+	}
+	var adapter *chunkfs.SberDiskAdapter
+	var beforeQuota chunkfs.QuotaSnapshot
+	if live {
+		if err := validateCloudDNS(ctx); err != nil {
+			t.Fatal("validate public cloud DNS", err)
+		}
+		const token = "/run/sberdisk/token.json"
+		client, err := sdk.New(privateJSONCredentials{path: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = client.ProfileReachable(ctx); err != nil {
+			t.Fatal("verified TLS profile", err)
+		}
+		adapter, err = chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, block, maxFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		beforeQuota, err = adapter.ReadQuota(ctx)
+		if err != nil || beforeQuota.AvailableBytes < 4*(members[0].seed.size+members[1].seed.size) {
+			t.Fatal("read-only quota preflight")
+		}
+		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("one-use multifile root setup failed; retain state", err)
+		}
+		flags = append(flags, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+root, "-token-file="+token,
+			fmt.Sprintf("-max-live-file-bytes=%d", maxFile), fmt.Sprintf("-max-live-transfer-bytes=%d", int64(ledger)))
+	} else {
+		flags = append(flags, "-backend=offline", "-offline-cloud="+base+"/cloud")
 	}
 	raw, sums := largeStockMultifileMetainfo(t, server.URL, name, members)
 	torrent := work + "/source.torrent"
 	ordinaryExclusiveBytes(t, torrent, raw)
-	ownerDone, stop := startLargeStockOwner(t, ctx, cli, mount, base+"/owner.log", flags)
+	ownerFlags := append([]string{}, flags...)
+	if live {
+		ownerFlags = append(ownerFlags, "-approve-live-writes")
+	}
+	ownerDone, stop := startLargeStockOwner(t, ctx, cli, mount, base+"/owner.log", ownerFlags)
 	defer stop()
 	q, err := openCompletionQueue(queue)
 	if err != nil {
@@ -195,18 +270,32 @@ func TestLargeOrdinaryMultifileStockKernelOffline(t *testing.T) {
 	t.Log("LARGE_MULTIFILE_STOCK_AUTOMATIC_FINALS")
 	planPath := base + "/review.json"
 	planFlags := append(append([]string{}, flags...), "-action=plan-completion-gc", "-completion-infohash="+meta.InfoHash, "-gc-plan-output="+planPath)
-	if out, err := exec.CommandContext(ctx, cli, planFlags...).CombinedOutput(); err != nil {
-		t.Fatal("independent whole final and source read", err, string(out))
+	log, err := exec.CommandContext(ctx, cli, planFlags...).CombinedOutput()
+	ordinaryExclusiveBytes(t, base+"/review.log", log)
+	if err != nil {
+		t.Fatal("independent whole final and source read", err)
 	}
 	var plan completionGCPlan
 	if err := completionRead(planPath, &plan); err != nil || !validPublicationPlan(plan) || len(plan.Files) != len(members) ||
 		plan.MutationAuthorized || plan.SourceObjects == 0 {
 		t.Fatal("independent proof differs", err)
 	}
+	providerIDs := make(map[int64]struct{}, len(members))
 	for i, file := range plan.Files {
 		if file.File != paths[i] || file.Final.Key != "files/"+paths[i] || file.Final.SHA256 != sums[i] ||
 			file.Final.Identity.Size != members[i].seed.size || len(file.Sources) == 0 {
 			t.Fatal("independent original file proof differs", i)
+		}
+		if live {
+			if _, duplicate := providerIDs[file.Final.Identity.ID]; duplicate || file.Final.Identity.ID <= 0 {
+				t.Fatal("distinct final provider identity required", i)
+			}
+			providerIDs[file.Final.Identity.ID] = struct{}{}
+		}
+	}
+	if live {
+		if pending, err := sdk.ListSandboxPendingUploads(root, journal); err != nil || len(pending) != 0 {
+			t.Fatal("SDK pending evidence", err)
 		}
 	}
 	_, coldStop := startLargeStockOwner(t, ctx, cli, mount, base+"/cold.log", append(flags, "-read-only"))
@@ -238,6 +327,13 @@ func TestLargeOrdinaryMultifileStockKernelOffline(t *testing.T) {
 		}
 	}
 	coldStop()
+	if live {
+		quota, err := adapter.ReadQuota(ctx)
+		if err != nil {
+			t.Fatal("read-only quota observation", err)
+		}
+		t.Logf("LARGE_MULTIFILE_STOCK_QUOTA_USED_DELTA bytes=%d", quota.UsedBytes-beforeQuota.UsedBytes)
+	}
 	t.Logf("LARGE_MULTIFILE_STOCK_FULL_SHA_AND_COLD_PASS bytes=%d sources=%d peak_sampled_state=%d",
 		plan.FinalBytes, plan.SourceObjects, peak)
 }

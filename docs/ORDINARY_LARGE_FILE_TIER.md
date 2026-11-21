@@ -1668,7 +1668,24 @@ The first fixture stopped on the tracker's scrape request. The next
 fixture published both finals and stopped before source proof because the
 plan directory was insufficiently private. The final run handled the
 tracker request and wrote its plan in the mode-0700 profile directory.
-Provider acceptance for this multifile size remains open.
+
+The shared test now has a provider mode gated by
+`SBERDISK_LIVE_LARGE_MULTIFILE_STOCK=1` and the live-write approval flag.
+It requires a fresh disposable root, 2 MiB blocks, a 256 MiB per-file
+limit, the same 192 MiB aggregate staging allowance and a 12 GB
+cumulative ledger. The two original final routes require distinct
+provider IDs and whole-file SHA-256 before the cold mount. The dry-run
+review and nil-writer cold mount keep the source objects.
+
+The updated disk profile passed race in 439.32s with 111 retained
+sources, peak namespace allocation of 203194368 bytes, cgroup peak
+970244096 bytes and zero OOM events. The unselected provider mode
+skipped in the network-isolated container. Vet and Linux builds passed.
+A separate 112 MiB stock profile after the disk sampler extraction
+passed in 174.05s, with 70 source objects, full final SHA-256 and cold
+EROFS. Two earlier smoke controller starts failed on bind path and
+argument quoting before the test ran. Provider acceptance for the
+384 MiB multifile case remains open.
 
 ## 512 MiB stock kernel checkpoint
 
