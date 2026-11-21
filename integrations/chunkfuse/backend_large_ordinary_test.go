@@ -298,30 +298,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	var peakLocal int64
 	sampleDisk := func() {
-		var allocated int64
-		err := filepath.WalkDir(state, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
-					return nil
-				}
-				return err
-			}
-			info, err := entry.Info()
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if st, ok := info.Sys().(*syscall.Stat_t); ok {
-				allocated += st.Blocks * 512
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal("sample allocated state bytes", err)
-		}
-		peakLocal = max(peakLocal, allocated)
+		peakLocal = max(peakLocal, largeStockAllocatedState(t, state))
 		if peakLocal > 2*tier.stage {
 			t.Fatalf("namespace state allocated %d bytes, exceeds %d", peakLocal, 2*tier.stage)
 		}
@@ -492,6 +469,34 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		t.Fatal(err)
 	}
 	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d staged_at_hook=%d manifest_version=%d peak_sampled_state=%d real=%t", seed.size, plan.SourceObjects, stagedAtHook, version, peakLocal, live)
+}
+
+func largeStockAllocatedState(t *testing.T, root string) int64 {
+	t.Helper()
+	var allocated int64
+	err := filepath.WalkDir(root, func(_ string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			allocated += st.Blocks * 512
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal("sample allocated state bytes", err)
+	}
+	return allocated
 }
 
 func startLargeStockOwner(t *testing.T, ctx context.Context, cli, mnt, logPath string, args []string) (<-chan struct{}, func()) {

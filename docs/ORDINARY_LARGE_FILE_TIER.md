@@ -1648,6 +1648,28 @@ The full sealed `6f246dc` repetition passed root, rclone and ChunkFUSE
 race and vet in 1237.23s. ChunkFUSE reported 395 named passes and
 75 gated skips. The owner binary hash matched the earlier disk profile.
 
+### Disk-backed 384 MiB multifile stock profile
+
+The opt-in `SBERDISK_OFFLINE_LARGE_MULTIFILE_STOCK=1` test uses one
+torrent with two virtual files totaling 402653200 bytes. Two different
+seed streams share the piece that crosses the file boundary. Stock
+Transmission completed both files on the same FUSE mount, and the owner
+published both original ordinary routes. The independent dry-run verified
+the full SHA-256 of both finals and 113 retained sources. A separate
+cold mount passed three ranges and EROFS per file.
+
+The network-isolated 2 vCPU and 2 GiB container passed race in 469.74s.
+Peak sampled namespace allocation was 203403264 bytes with a 192 MiB
+aggregate staging allowance. The cgroup reported 979365888 bytes at
+peak, including the offline cloud store page cache, and zero OOM events.
+ChunkFUSE vet and both Linux builds passed.
+
+The first fixture stopped on the tracker's scrape request. The next
+fixture published both finals and stopped before source proof because the
+plan directory was insufficiently private. The final run handled the
+tracker request and wrote its plan in the mode-0700 profile directory.
+Provider acceptance for this multifile size remains open.
+
 ## 512 MiB stock kernel checkpoint
 
 The explicit offline fixture uses a 536870875-byte virtual seed, 2 MiB
