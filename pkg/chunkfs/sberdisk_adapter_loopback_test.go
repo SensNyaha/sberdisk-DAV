@@ -402,6 +402,93 @@ func TestBlockVerificationRetriesIsolatedSignedDownloadTimeout(t *testing.T) {
 	}
 }
 
+func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_chunkreadretry"
+	const block = 4096
+	const key = "chunkfs/0123456789abcdef0123456789abcdef/block-000000000000-gen-00000000000000000001"
+	payload := bytes.Repeat([]byte{0x7e}, block)
+	for _, tc := range []struct {
+		name                  string
+		interruptions         int32
+		interruptMetadata     bool
+		limit                 int64
+		wantReads, wantBodies int32
+		wantOK                bool
+	}{
+		{"one interrupted download", 1, false, 2 * block, 2, 2, true},
+		{"interrupted metadata document", 0, true, 2 * block, 2, 1, true},
+		{"both downloads interrupted", 2, false, 2 * block, 2, 2, false},
+		{"retry admission denied", 1, false, block, 1, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := newLocalLoopbackCloud()
+			mock.signedReads = true
+			mock.data[root+"/"+key] = payload
+			mock.ids[root+"/"+key] = 101
+			mock.dirs[path.Dir(root+"/"+key)] = 100
+			var signedReads, metadataReads atomic.Int32
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/files" && metadataReads.Add(1) == 1 && tc.interruptMetadata {
+					_, _ = io.WriteString(w, `{"data":[`)
+					return
+				}
+				if r.Method == http.MethodGet && r.URL.Path == "/signed/101" && signedReads.Add(1) <= tc.interruptions {
+					w.Header().Set("Content-Length", strconv.Itoa(block))
+					_, _ = w.Write(payload[:block/2])
+					return
+				}
+				mock.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			roots := x509.NewCertPool()
+			roots.AddCert(server.Certificate())
+			original := http.DefaultTransport
+			transport := original.(*http.Transport).Clone()
+			transport.Proxy = nil
+			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
+			transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
+				if endpoint != "apigw.sberdisk.ru:443" && endpoint != "download.sberdisk.ru:443" {
+					return nil, errors.New("test denies external network destination")
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+			}
+			http.DefaultTransport = transport
+			client, err := sdk.New(noNetworkSource{})
+			http.DefaultTransport = original
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := NewSberDiskAdapter(client, nil, root, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ledger, err := NewTransferBudget(store, t.TempDir(), root, tc.limit, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			got, err := ReadImmutableBlock(t.Context(), ledger, key)
+			if tc.wantOK {
+				if err != nil || !bytes.Equal(got, payload) {
+					t.Fatal("retry did not deliver the complete block", err)
+				}
+			} else {
+				if got != nil || !errors.Is(err, ErrBlockReadInterrupted) || !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatal("interrupted read accepted or lost the original cause", err)
+				}
+				if tc.wantReads == 1 && !errors.Is(err, ErrBudget) {
+					t.Fatal("retry lost the budget refusal", err)
+				}
+			}
+			stats := ledger.Stats()
+			if signedReads.Load() != tc.wantBodies || metadataReads.Load() != tc.wantReads || stats.AttemptedOps != uint64(tc.wantReads) ||
+				stats.ReservedBytes != int64(tc.wantReads)*block {
+				t.Fatal("signed reads and durable reservations differ", stats)
+			}
+		})
+	}
+}
+
 func TestV94PinnedSDKLoopbackChunkFinalGC(t *testing.T) {
 	const root = "/_go_sberdisk_rwtest_v94loopback123456"
 	mock := newLocalLoopbackCloud()

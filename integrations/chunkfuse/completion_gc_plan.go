@@ -425,7 +425,7 @@ func proveCompletionGCSources(ctx context.Context, plan *completionGCPlan, sourc
 			}
 			obj := sources[i]
 			actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-				data, err := proofStore.Get(ctx, obj.Key)
+				data, err := chunkfs.ReadImmutableBlock(ctx, proofStore, obj.Key)
 				h := sha256.Sum256(data)
 				return int64(len(data)), hex.EncodeToString(h[:]), err
 			})

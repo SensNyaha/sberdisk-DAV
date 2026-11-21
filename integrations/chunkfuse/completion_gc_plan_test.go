@@ -316,11 +316,12 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 
 type pairedGCReviewStore struct {
 	chunkfs.OfflineStore
-	ready   chan struct{}
-	started atomic.Int32
-	active  atomic.Int32
-	peak    atomic.Int32
-	corrupt bool
+	ready     chan struct{}
+	started   atomic.Int32
+	active    atomic.Int32
+	peak      atomic.Int32
+	corrupt   bool
+	interrupt bool
 }
 
 func (s *pairedGCReviewStore) Get(ctx context.Context, key string) ([]byte, error) {
@@ -345,6 +346,9 @@ func (s *pairedGCReviewStore) Get(ctx context.Context, key string) ([]byte, erro
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
+	if s.interrupt && read == 1 {
+		return nil, errors.Join(chunkfs.ErrBlockReadInterrupted, io.ErrUnexpectedEOF)
+	}
 	data, err := s.OfflineStore.Get(ctx, key)
 	if err == nil && s.corrupt && read == 1 {
 		data[0] ^= 1
@@ -353,13 +357,14 @@ func (s *pairedGCReviewStore) Get(ctx context.Context, key string) ([]byte, erro
 }
 
 func TestCompletionGCPlanReviewsSourcesConcurrently(t *testing.T) {
-	for _, mode := range []string{"complete", "corrupt"} {
+	for _, mode := range []string{"complete", "corrupt", "interrupted once"} {
 		t.Run(mode, func(t *testing.T) {
 			n, q, m, _ := completedGCFixture(t, false)
 			store := &pairedGCReviewStore{
 				OfflineStore: chunkfs.OfflineStore{Root: n.scope},
 				ready:        make(chan struct{}),
 				corrupt:      mode == "corrupt",
+				interrupt:    mode == "interrupted once",
 			}
 			budget, err := chunkfs.NewNetworkBudget(2, chunkfs.DefaultNetworkBytesPerSecond)
 			if err != nil {
@@ -384,7 +389,11 @@ func TestCompletionGCPlanReviewsSourcesConcurrently(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || store.started.Load() != 5 {
+			wantReads := int32(5)
+			if store.interrupt {
+				wantReads++
+			}
+			if err != nil || store.started.Load() != wantReads {
 				t.Fatal("concurrent review missed full source proof", err)
 			}
 			if plan.SourceObjects != 5 || !plan.DryRun || plan.MutationAuthorized {

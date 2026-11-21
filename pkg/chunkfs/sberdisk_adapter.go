@@ -176,19 +176,19 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 	}
 	e, err := s.object(ctx, key)
 	if err != nil {
-		return nil, err
+		return nil, providerBlockReadError(ctx, false, err)
 	}
 	if e.Bytes < 0 || e.Bytes > s.maxChunk {
 		return nil, ErrBudget
 	}
 	reader, err := s.download(ctx, e, 0)
 	if err != nil {
-		return nil, signedBlockReadError(ctx, e.DownloadURL != "", err)
+		return nil, providerBlockReadError(ctx, e.DownloadURL != "", err)
 	}
 	defer reader.Close()
 	p, err := io.ReadAll(io.LimitReader(reader, e.Bytes+1))
 	if err != nil {
-		return nil, signedBlockReadError(ctx, e.DownloadURL != "", err)
+		return nil, providerBlockReadError(ctx, e.DownloadURL != "", err)
 	}
 	if int64(len(p)) != e.Bytes {
 		return nil, ErrCorrupt
@@ -200,12 +200,20 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 // while the caller's operation context was still live.
 var ErrSignedBlockReadTimeout = errors.New("signed block download timed out")
 
-func signedBlockReadError(ctx context.Context, signed bool, err error) error {
-	if signed && ctx.Err() == nil {
-		kind := sdk.TransportFailureKind(err)
-		if kind == "timeout" || kind == "deadline" {
-			return errors.Join(ErrSignedBlockReadTimeout, err)
-		}
+// ErrBlockReadInterrupted marks provider EOF before the immutable block
+// lookup or download completed while the caller's context was still live.
+var ErrBlockReadInterrupted = errors.New("provider block read ended unexpectedly")
+
+func providerBlockReadError(ctx context.Context, signed bool, err error) error {
+	if ctx.Err() != nil {
+		return err
+	}
+	kind := sdk.TransportFailureKind(err)
+	if kind == "unexpected_eof" {
+		return errors.Join(ErrBlockReadInterrupted, err)
+	}
+	if signed && (kind == "timeout" || kind == "deadline") {
+		return errors.Join(ErrSignedBlockReadTimeout, err)
 	}
 	return err
 }

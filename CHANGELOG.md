@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-21 — retry one interrupted immutable block read
+
+- An interrupted provider lookup or download can repeat one GET of the
+  same immutable block through the shared admission and ledger. The
+  ordinary read path and independent source review use this rule.
+
 ## 2026-11-21 — add an explicit ordinary 1 GiB test tier
 
 - Ordinary publication accepts an explicit 1 GiB file ceiling and a

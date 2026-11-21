@@ -188,7 +188,7 @@ func TestBlockVerificationTimeoutRetryRequiresSignedGETAndLiveContext(t *testing
 		{"expired signed GET", expired, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := signedBlockReadError(tc.ctx, tc.signed, context.DeadlineExceeded)
+			err := providerBlockReadError(tc.ctx, tc.signed, context.DeadlineExceeded)
 			if errors.Is(err, ErrSignedBlockReadTimeout) {
 				t.Fatal("ineligible timeout was marked retryable")
 			}
@@ -198,7 +198,7 @@ func TestBlockVerificationTimeoutRetryRequiresSignedGETAndLiveContext(t *testing
 			}
 		})
 	}
-	timeout := signedBlockReadError(ctx, true, context.DeadlineExceeded)
+	timeout := providerBlockReadError(ctx, true, context.DeadlineExceeded)
 	for _, tc := range []struct {
 		ctx          context.Context
 		verification bool

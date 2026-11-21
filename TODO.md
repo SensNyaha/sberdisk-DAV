@@ -70,6 +70,9 @@ along the original verification path. Continuous publication acceptance is open.
 The reviewed continuation published its first final, verified all
 268435419 bytes with exact signed ranges, and completed the queue with
 the original 77 receipts and one new final receipt.
+The independent review read the complete final and stopped on source
+GET EOF. The block reader now repeats that GET at most once with a new
+ledger reservation. The subsequent review retains the spent payload.
 [Verification stop evidence](docs/ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-verification-stop-after-callback).
 The normal owner subsequently completed the original saved job through
 two metadata admissions, with zero payload and the same SDK receipts.

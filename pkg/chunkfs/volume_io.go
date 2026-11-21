@@ -223,15 +223,20 @@ func (v *Volume) flushOne(ctx context.Context) error {
 	}
 	return v.verifyAndCommit(commitCtx)
 }
-func readImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
+
+// ReadImmutableBlock reads one exact immutable key with a bounded retry for
+// a provider EOF or signed HTTP 502. Callers still verify the returned bytes.
+func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
 	return readImmutableBlockWithRetry(ctx, store, key, false)
 }
 
 func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, verification bool) ([]byte, error) {
 	data, err := store.Get(ctx, key)
-	// A signed read timeout uses the same one-retry allowance as a 502,
-	// and only while settling an existing immutable intent.
-	if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) && !(verification && errors.Is(err, ErrSignedBlockReadTimeout)) {
+	// A signed read timeout shares this allowance only while settling an
+	// existing immutable intent.
+	retryable := errors.Is(err, ErrBlockReadInterrupted) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) ||
+		verification && errors.Is(err, ErrSignedBlockReadTimeout)
+	if !retryable {
 		return data, err
 	}
 	// Re-enter the Store so the second GET gets its own durable payload

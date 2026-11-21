@@ -33,7 +33,7 @@ func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int
 	if ref.Key == "" {
 		return make([]byte, int(blockBytes)), nil
 	}
-	data, err := readImmutableBlock(ctx, store, ref.Key)
+	data, err := ReadImmutableBlock(ctx, store, ref.Key)
 	if err != nil {
 		return nil, err
 	}

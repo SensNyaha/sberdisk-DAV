@@ -1507,6 +1507,24 @@ parent that failed the CLI's private-directory check. Both copies kept
 the same cumulative ledger and all saved file bytes. A fresh review
 uses a mode-0700 plan directory and the mount flag only at cold start.
 
+That review read the whole final and advanced to the independent source
+proofs. It stopped on unexpected EOF in a source GET at 676.64s.
+The cumulative ledger advanced to 1906311057/6 GB in 604 operations,
+including the full final and four source payload reservations. The
+final, queue, receipts and all saved non-budget bytes matched the
+prior copy. No mount was opened. Both helpers exited and Docker
+discarded the temporary credential.
+
+An immutable SberDisk block read that ends in EOF can now retry once
+under the same network gate and a new durable reservation. The shared
+reader covers both lookup and download interruptions and also applies
+during independent cleanup source proofs. The usual ID, length and SHA
+checks still apply. Verified TLS loopback regressed a truncated body,
+truncated metadata, repeated interruption and budget refusal. The
+ChunkFS and SDK race suites passed in 45.306s and 30.520s. The focused
+GC review, cancellation and kernel SDK cases passed under race in
+4.294s. Vet and both Linux builds passed.
+
 The registered stock fixture now aborts its waiting callback on teardown.
 The callback writes an exit marker and the fixture waits for it when
 the callback had entered. The barrier regression exited without a
