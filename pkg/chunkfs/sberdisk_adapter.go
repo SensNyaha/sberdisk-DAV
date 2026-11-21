@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"path"
 	"strings"
 	"sync"
@@ -200,8 +201,8 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 // while the caller's operation context was still live.
 var ErrSignedBlockReadTimeout = errors.New("signed block download timed out")
 
-// ErrBlockReadInterrupted marks provider EOF before the immutable block
-// lookup or download completed while the caller's context was still live.
+// ErrBlockReadInterrupted marks provider EOF or transient DNS failure
+// during an immutable block lookup or download with a live context.
 var ErrBlockReadInterrupted = errors.New("provider block read ended unexpectedly")
 
 func providerBlockReadError(ctx context.Context, signed bool, err error) error {
@@ -209,7 +210,9 @@ func providerBlockReadError(ctx context.Context, signed bool, err error) error {
 		return err
 	}
 	kind := sdk.TransportFailureKind(err)
-	if kind == "unexpected_eof" {
+	var dns *net.DNSError
+	if kind == "unexpected_eof" ||
+		(errors.As(err, &dns) && !dns.IsNotFound && (dns.IsTemporary || dns.IsTimeout)) {
 		return errors.Join(ErrBlockReadInterrupted, err)
 	}
 	if signed && (kind == "timeout" || kind == "deadline") {

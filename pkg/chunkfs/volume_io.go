@@ -225,7 +225,8 @@ func (v *Volume) flushOne(ctx context.Context) error {
 }
 
 // ReadImmutableBlock reads one exact immutable key with a bounded retry for
-// a provider EOF or signed HTTP 502. Callers still verify the returned bytes.
+// provider EOF, transient DNS failure or signed HTTP 502. Callers still
+// verify the returned bytes.
 func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
 	return readImmutableBlockWithRetry(ctx, store, key, false)
 }

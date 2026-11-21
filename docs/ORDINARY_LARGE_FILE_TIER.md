@@ -1654,6 +1654,32 @@ The provider entry point skipped in isolation. Tier and publication
 deadline checks, both core race suites, vet and Linux builds passed.
 Provider acceptance at 1 GiB remains open.
 
+The first live 1 GiB run reached 20.2% and stopped after DNS failed
+during verification of the first cloud block. The SDK had written one
+matching upload receipt and held no pending upload. ChunkFS retained
+its pending intent, no committed block reference, 2048 staged records
+totaling 183612657 bytes, and the registered job with no final. The
+existing ledger had charged one upload and one verification reservation,
+for 4194304 bytes of 24 GB in two operations. The original run stopped
+in 125.14s including the host controller. Peak memory was 319578112
+bytes, the mount was absent, helpers and Docker exited without OOM
+and the temporary credential was discarded.
+
+The immutable block GET now shares the existing one-retry allowance
+with transient DNS errors. The classification uses the typed resolver
+flags for temporary failure or timeout, and an authoritative missing
+name returns the original error. Each repeated read takes a fresh
+reservation for the same key. The live log identifies DNS without
+identifying the resolver's subtype.
+
+A verified-TLS loopback reproduced the earlier failure after one
+confirmed upload session and multipart POST. The updated code passed
+isolated and repeated DNS failures, rejected a retry beyond the ledger,
+and preserved the original receipt and pending intent on failure.
+The earlier signed-timeout and interrupted-read cases passed too.
+Five focused race repetitions passed in 20.785s. SDK and ChunkFS race,
+vet and the mounted Linux owner build passed.
+
 ### Regression coverage for disk-backed profiles
 
 The sealed `902e344` build independently passed 256 and 512 MiB

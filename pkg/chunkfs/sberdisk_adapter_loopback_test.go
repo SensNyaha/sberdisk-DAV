@@ -297,7 +297,7 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	}
 }
 
-func TestBlockVerificationRetriesIsolatedSignedDownloadTimeout(t *testing.T) {
+func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {
 	const block = 4096
 	const root = "/_go_sberdisk_rwtest_v94loopback123456"
 	for _, tc := range []struct {
@@ -306,10 +306,15 @@ func TestBlockVerificationRetriesIsolatedSignedDownloadTimeout(t *testing.T) {
 		limit      int64
 		wantGETs   int64
 		wantCommit bool
+		dns        *net.DNSError
 	}{
-		{"single timeout", 1, 3 * block, 2, true},
-		{"repeated timeout", 2, 3 * block, 2, false},
-		{"retry denied by budget", 1, 2 * block, 1, false},
+		{"single timeout", 1, 3 * block, 2, true, nil},
+		{"repeated timeout", 2, 3 * block, 2, false, nil},
+		{"timeout retry denied by budget", 1, 2 * block, 1, false, nil},
+		{"temporary DNS failure", 1, 3 * block, 2, true, &net.DNSError{IsTemporary: true}},
+		{"repeated DNS timeout", 2, 3 * block, 2, false, &net.DNSError{IsTimeout: true}},
+		{"DNS retry denied by budget", 1, 2 * block, 1, false, &net.DNSError{IsTemporary: true}},
+		{"missing DNS name", 1, 3 * block, 1, false, &net.DNSError{IsNotFound: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newLocalLoopbackCloud()
@@ -330,6 +335,9 @@ func TestBlockVerificationRetriesIsolatedSignedDownloadTimeout(t *testing.T) {
 					return nil, errors.New("test denies external network destination")
 				}
 				if host == "download.sberdisk.ru" && downloadDials.Add(1) <= tc.failDials {
+					if tc.dns != nil {
+						return nil, tc.dns
+					}
 					client, stalledPeer := net.Pipe()
 					go func() { defer stalledPeer.Close(); _, _ = io.Copy(io.Discard, stalledPeer) }()
 					return client, nil
@@ -372,12 +380,16 @@ func TestBlockVerificationRetriesIsolatedSignedDownloadTimeout(t *testing.T) {
 			var key string
 			if tc.wantCommit {
 				if err != nil || v.HasPending() || v.StageBytes() != 0 || v.m.Blocks["0"].SHA256 != digest(payload) {
-					t.Fatalf("signed GET timeout prevented verification: %v", err)
+					t.Fatalf("signed GET failure prevented verification: %v", err)
 				}
 				key = v.m.Blocks["0"].Key
 			} else {
-				if !errors.Is(err, ErrPending) || !v.HasPending() || v.StageBytes() != block || sdk.TransportFailureKind(err) != "timeout" {
-					t.Fatalf("failed GET lost pending intent or timeout: %v", err)
+				wantCause := "timeout"
+				if tc.dns != nil {
+					wantCause = "dns"
+				}
+				if !errors.Is(err, ErrPending) || !v.HasPending() || v.StageBytes() != block || sdk.TransportFailureKind(err) != wantCause {
+					t.Fatalf("failed GET lost pending intent or transport cause: %v", err)
 				}
 				if tc.limit == 2*block && !errors.Is(err, ErrBudget) {
 					t.Fatalf("failed retry lost transfer budget refusal: %v", err)

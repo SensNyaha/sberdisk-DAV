@@ -49,6 +49,10 @@ at 1 GiB for one file and at 384 MiB for two files in one torrent.
 The multi-file case verified both original paths and whole-file
 SHA-256 digests, 113 retained sources and cold reads with EROFS.
 [Disk-backed profiles](ORDINARY_LARGE_FILE_TIER.md#disk-backed-384-mib-multifile-stock-profile).
+The first live 1 GiB test stopped on a DNS failure while verifying
+the first uploaded source block. Its receipt and pending intent stay
+available for a separate recovery.
+[1 GiB evidence](ORDINARY_LARGE_FILE_TIER.md#scoped-provider-test-for-the-1-gib-tier).
 
 Production v1 still requires sustained multi-torrent traffic, wider
 interruption recovery coverage, authorization renewal and a
