@@ -22,7 +22,8 @@ One direct pre-HTTP TLS redial passed both a controlled first-handshake
 timeout on real SberDisk and the HTTP/2 no-replay regression.
 The next continuous stock run reached seeding and enqueued its job.
 Verification blocked after three attempts before the final intent.
-The saved local staged bytes and receipts match the original fixture.
+The saved staged bytes and receipts matched the fixture. A real
+GET-only copy verified all 1024 pieces and their full file SHA-256.
 Continuous 256 and 512 MiB acceptance on SberDisk remains open.
 Both sizes passed independently on stock Transmission and kernel
 FUSE with an offline cloud store. [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#fresh-256-mib-multipart-tls-timeout).

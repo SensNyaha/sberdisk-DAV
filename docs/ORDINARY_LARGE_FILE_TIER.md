@@ -1467,10 +1467,20 @@ A no-network host check matched every staged record to its recorded
 SHA-256 and original virtual seed. It also matched all 77 receipts,
 the queue metainfo and the Transmission files. The exact audit plan
 pins 1405 saved files and allows up to 154 block GET reservations,
-322961408 bytes and zero POSTs. The real GET-only audit remains pending.
+322961408 bytes and zero POSTs.
 The new verification diagnostic reports a fixed error category before
 persisting an unsuccessful attempt. A focused logger test and vet
 passed on the host. The original verification cause remains unresolved.
+
+The separate real GET audit ran the original piece verifier against
+the copied volume with a nil writer. All 1024 pieces and the full
+268435419-byte SHA-256 matched after 77 block reads. It passed in
+222.13s and finished host teardown in 245.98s. All 1405 non-budget
+and ledger snapshot paths remained present. Every file other than
+the ledger matched byte-for-byte. The ledger reached 608174080/6 GB
+in 290 operations, with zero POSTs. Both helpers exited and Docker
+discarded the temporary credential. The original blocked job and its
+three attempts remain recorded.
 
 The registered stock fixture now aborts its waiting callback on teardown.
 The callback writes an exit marker and the fixture waits for it when
