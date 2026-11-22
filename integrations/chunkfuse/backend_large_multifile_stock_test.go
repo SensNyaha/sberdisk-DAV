@@ -151,7 +151,7 @@ func runLargeOrdinaryMultifileStock(t *testing.T, live bool) {
 		timeout = 4 * time.Hour
 		base = "/data/large-multifile"
 	} else {
-		base = filepath.Join(t.TempDir(), "large-multifile")
+		base = largeStockBase(t, "large-multifile")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()

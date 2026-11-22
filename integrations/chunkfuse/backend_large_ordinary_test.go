@@ -213,13 +213,15 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), tier.timeout)
 	defer cancel()
 	cli := currentCompletionCLI(t, live)
-	base, root := filepath.Join(t.TempDir(), "large-ordinary"), ""
+	base, root := "", ""
 	if live {
 		base = "/data/large-ordinary"
 		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
 		if !regexp.MustCompile(tier.scopePattern).MatchString(root) {
 			t.Fatal("fresh disposable scope required")
 		}
+	} else {
+		base = largeStockBase(t, "large-ordinary")
 	}
 	if err := os.Mkdir(base, 0700); err != nil {
 		t.Fatal("one-use scope already exists; inspect and never repeat", err)

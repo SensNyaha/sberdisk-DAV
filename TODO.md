@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 test-harness safeguard (2026-11-22): Linux offline stock profiles now
+support opt-in private failure artifact retention via
+`SBERDISK_LARGE_STOCK_ARTIFACT_PARENT`, including multi-file cases. It prevents
+future failed multi-hour tests from erasing `state/`, `queue/`, `journal/`
+and owner diagnostics when the parent is hosted on durable storage.
+This does not resolve the earlier 3 GiB review failure or close P0-04;
+see `docs/ORDINARY_LARGE_FILE_TIER.md` for use and limitations.
+
 P0-04 checkpoint (2026-11-21). Two unresolved immutable generations can
 be retained while the next key is planned from acknowledged staging. A
 real-scope copy passed the local CLI rotation with a size-bound SDK marker

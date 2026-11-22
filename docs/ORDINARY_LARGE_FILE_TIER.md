@@ -1,5 +1,18 @@
 # Ordinary large-file tiers
 
+## Preserving diagnostics from failed offline stock runs
+
+The Linux single-file and multifile stock test harnesses normally use `t.TempDir()`.
+For a large offline run where failed test state must survive, set
+`SBERDISK_LARGE_STOCK_ARTIFACT_PARENT` to an **existing absolute private directory**
+with adequate space, preferably on a bind-mounted host volume. Each run creates
+its own `0700` child. A successful run removes only its generated child;
+a failed run retains the child with `state/`, `queue/`, `journal/`, `stock/`,
+and owner logs and prints the location to the test output. Do not use an ephemeral
+container-only path if the container will be removed. This opt-in does not
+change live-provider scope handling, authorization or destructive policy.
+Inspect retained evidence and clean it manually only after diagnosis.
+
 Ordinary namespaces allow an explicit `-max-live-file-bytes` up to
 536870912 bytes (512 MiB). The CLI default and legacy layout ceiling are
 100000000 bytes. The ordinary adapter and transfer ledger validate the same
