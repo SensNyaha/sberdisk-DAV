@@ -48,7 +48,9 @@ type parallelFinalSource struct {
 }
 
 func newParallelFinalSource(ctx context.Context, store Store, refs map[string]BlockRef, size, blockBytes int64) (*parallelFinalSource, error) {
-	return newParallelBlockStream(ctx, store, snapshotBlocks(refs, nil, ""), size, blockBytes)
+	snapshot := snapshotBlocks(refs, nil, "")
+	snapshot.retrySignedTimeout = true
+	return newParallelBlockStream(ctx, store, snapshot, size, blockBytes)
 }
 
 func newParallelBlockStream(ctx context.Context, store Store, snapshot blockSnapshot, size, blockBytes int64) (*parallelFinalSource, error) {

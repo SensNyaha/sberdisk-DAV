@@ -151,11 +151,15 @@ func validFinalKey(key, id string) bool {
 func (v *Volume) finalSourceLocked(ctx context.Context, store Store, parallel bool) (io.ReadCloser, error) {
 	if parallel {
 		if len(v.m.Records) != 0 {
-			return newParallelBlockStream(ctx, store, snapshotBlocks(v.m.Blocks, v.m.Records, v.stage), v.m.Size, v.m.BlockBytes)
+			snapshot := snapshotBlocks(v.m.Blocks, v.m.Records, v.stage)
+			snapshot.retrySignedTimeout = true
+			return newParallelBlockStream(ctx, store, snapshot, v.m.Size, v.m.BlockBytes)
 		}
 		return newParallelFinalSource(ctx, store, v.m.Blocks, v.m.Size, v.m.BlockBytes)
 	}
-	source := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
+	snapshot := snapshotBlocks(v.m.Blocks, nil, "")
+	snapshot.retrySignedTimeout = true
+	source := v.snapshotStreamLocked(ctx, snapshot)
 	source.store = store
 	return source, nil
 }
@@ -233,8 +237,10 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 			return e
 		}
 		defer release()
-		spoolSource := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
-		spoolSource.store = limitedStore
+		spoolSource, e := v.finalSourceLocked(ctx, limitedStore, false)
+		if e != nil {
+			return e
+		}
 		spool, cleanup, e := SpoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA)
 		if e != nil {
 			return e

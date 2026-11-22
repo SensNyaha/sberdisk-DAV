@@ -326,6 +326,59 @@ func TestImmutableStreamsRetrySigned502(t *testing.T) {
 	}
 }
 
+func TestFinalizationSourceRetriesOneSignedTimeout(t *testing.T) {
+	const block = 4096
+	for _, tc := range []struct {
+		name    string
+		fail    int
+		budget  int64
+		gets    int
+		ops     uint64
+		wantErr error
+	}{
+		{"transient", 1, 7 * block, 4, 7, nil},
+		{"persistent", 2, 7 * block, 3, 4, ErrSignedBlockReadTimeout},
+		{"budget refuses retry", 1, 3 * block, 2, 3, ErrBudget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			base := t.TempDir()
+			store := &immutableVerificationFault{OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")}}
+			ledger, err := NewTransferBudget(store, filepath.Join(base, "budget"), "finalize-source", tc.budget, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			v := createVolume(t, filepath.Join(base, "volume"), ledger, block, block)
+			defer v.Close()
+			payload := bytes.Repeat([]byte{0x71}, block)
+			if n, err := v.WriteAt(ctx, payload, 0); n != block || err != nil {
+				t.Fatalf("stage source: %d %v", n, err)
+			}
+			if err := v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			store.response = providerBlockReadError(ctx, true, context.DeadlineExceeded)
+			store.failGETs = store.gets + tc.fail
+			finals := &failedFinalStore{FinalStore: ledger}
+			v.finalStore = finals
+			err = v.Finalize(ctx, "final/"+v.VolumeID()+"/timeout.bin", block, digest(payload))
+			final, ok := v.FinalState()
+			if tc.wantErr == nil {
+				if err != nil || !ok || !final.Verified || finals.puts != 1 {
+					t.Fatal("did not verify the original bytes with a single upload", err)
+				}
+			} else if !errors.Is(err, tc.wantErr) || ok || finals.puts != 0 {
+				t.Fatal("source timeout admitted an upload or lost its cause", err)
+			}
+			stats := ledger.Stats()
+			if store.puts != 1 || store.gets != tc.gets || stats.AttemptedOps != tc.ops || stats.ReservedBytes != int64(tc.ops)*block {
+				t.Fatalf("source puts=%d gets=%d ledger=%+v", store.puts, store.gets, stats)
+			}
+		})
+	}
+}
+
 type failedFinalStore struct {
 	FinalStore
 	putError  error

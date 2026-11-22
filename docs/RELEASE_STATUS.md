@@ -54,8 +54,18 @@ the first uploaded source block. A real GET-only review matched the
 original receipt and block SHA-256. A separately owned read-only mount
 reconciled that block, and a fresh mount verified its end-of-file bytes
 and EROFS. A bounded retry for a transient DNS error passed a controlled
-real signed-GET canary. Continuous 1 GiB acceptance remains open.
-[1 GiB evidence](ORDINARY_LARGE_FILE_TIER.md#scoped-provider-test-for-the-1-gib-tier).
+real signed-GET canary. The second live 1 GiB run reached its stock
+callback and verified the source, then stopped on a signed GET timeout
+before publication. The completed input and all source receipts remain.
+Continuous 1 GiB acceptance remains open.
+[1 GiB evidence](ORDINARY_LARGE_FILE_TIER.md#sealed-live-1-gib-source-and-signed-get-timeout).
+
+An isolated 3 GiB disk-backed prototype passed whole-final and source
+SHA-256, cold FUSE reads and EROFS. The existing dry-run review ceiling
+refused its 5225 source references. An experimental read-only build
+reviewed all sources at the larger cap. Multi-GiB provider acceptance
+and production cleanup at that scale remain open.
+[3 GiB evidence](ORDINARY_LARGE_FILE_TIER.md#first-3-gib-disk-backed-stock-prototype).
 
 Production v1 still requires sustained multi-torrent traffic, wider
 interruption recovery coverage, authorization renewal and a

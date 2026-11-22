@@ -108,7 +108,7 @@ func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
 			records = append(records, rec)
 		}
 	}
-	return assembleBlock(ctx, v.store, ref, v.m.BlockBytes, v.stage, records)
+	return assembleBlock(ctx, v.store, ref, v.m.BlockBytes, v.stage, records, false)
 }
 
 // ReadAt includes dirty journal data and clean remote chunks and correctly
@@ -250,12 +250,12 @@ func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, e
 	return readImmutableBlockWithRetry(ctx, store, key, false)
 }
 
-func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, verification bool) ([]byte, error) {
+func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, retrySignedTimeout bool) ([]byte, error) {
 	data, err := store.Get(ctx, key)
-	// A signed read timeout shares this allowance only while settling an
-	// existing immutable intent.
+	// A signed timeout shares this allowance while settling an immutable
+	// intent or reading a source for final publication.
 	retryable := errors.Is(err, ErrBlockReadInterrupted) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) ||
-		verification && errors.Is(err, ErrSignedBlockReadTimeout)
+		retrySignedTimeout && errors.Is(err, ErrSignedBlockReadTimeout)
 	if !retryable {
 		return data, err
 	}

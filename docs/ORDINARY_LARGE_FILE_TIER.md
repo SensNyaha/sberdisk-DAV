@@ -1737,6 +1737,28 @@ The sealed `61039d3` root, rclone and ChunkFUSE race and vet passed in
 1054.17s with 396 named ChunkFUSE passes and 78 gated skips. The owner
 binary matched the focused DNS build.
 
+### Sealed live 1 GiB source and signed GET timeout
+
+The second fresh real run reached 100% in stock Transmission, ran its
+completion callback and sealed one 1073741787-byte entry. Publication
+stopped on a signed source download timeout after 16366.09s. The queue
+held the verified entry in `blocked`. The version 4 Volume kept all 2048
+staged records and 862 source receipts, including 411 historical
+generations. There was no final intent or pending upload in either
+journal. The ledger ended at 7528775680 of 24000000000 bytes across
+3592 operations. The mount disappeared and the runtime exited without
+OOM after discarding its temporary credential.
+
+Finalization source reads now share the existing one-retry allowance
+with a timeout inside a signed immutable block GET while the caller
+context remains valid. The repeated exact-key read re-enters aggregate
+network and transfer admission. Ordinary filesystem reads retain their
+previous policy. Persistent timeout or exhausted admission before the
+first final upload preserves the source and creates no final intent.
+ChunkFS race passed in 43.349s, focused ChunkFUSE race passed in 31.591s,
+and vet and the Linux owner build passed. The original real actor stays
+failed. Separate read-only review precedes any resumed publication.
+
 ### Regression coverage for disk-backed profiles
 
 The sealed `902e344` build independently passed 256 and 512 MiB
@@ -1763,6 +1785,18 @@ The controller reported failure after 7837.14s including setup. Its
 temporary directory cleanup removed the planner log and final state.
 The exact planner failure remains unresolved. The test used 2 vCPU
 and 2 GiB with a native Docker disk and no network.
+
+A second isolated stock run retained its original manifest, queue and
+planner output. It published 3221225435 bytes and then failed the dry-run
+review after 7800.53s. The owner admitted 52755955640 application bytes.
+A separate read-only disk audit matched the whole final against the
+virtual seed and independently hashed 1471 current and 3754 historical
+source objects in 53.28s. The diagnostic CLI reproduced the 4096-reference
+refusal on that exact state. An experimental 8192-reference build reviewed
+all 5225 objects and the final in 266.94s, with three fresh FUSE ranges
+and EROFS. The retained source objects totaled 10957619200 bytes.
+The experiment used no network, mutations, or OOM kills. Production
+cleanup scope limits and multi-GiB provider acceptance remain open.
 
 Cleanup review now reports the observed reference count and the 4096
 reference ceiling when a volume or namespace exceeds it. The count is

@@ -12,9 +12,10 @@ import (
 // blockSnapshot retains the immutable block references and, when requested,
 // the acknowledged staging descriptors in their original write order.
 type blockSnapshot struct {
-	refs    map[string]BlockRef
-	records map[int64][]Record
-	stage   string
+	refs               map[string]BlockRef
+	records            map[int64][]Record
+	stage              string
+	retrySignedTimeout bool
 }
 
 func snapshotBlocks(refs map[string]BlockRef, records []Record, stage string) blockSnapshot {
@@ -31,11 +32,11 @@ func snapshotBlocks(refs map[string]BlockRef, records []Record, stage string) bl
 	return snapshot
 }
 
-func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int64) ([]byte, error) {
+func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int64, retrySignedTimeout bool) ([]byte, error) {
 	if ref.Key == "" {
 		return make([]byte, int(blockBytes)), nil
 	}
-	data, err := ReadImmutableBlock(ctx, store, ref.Key)
+	data, err := readImmutableBlockWithRetry(ctx, store, ref.Key, retrySignedTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -77,14 +78,14 @@ func overlayRecord(stage string, block []byte, record Record) error {
 
 func (s blockSnapshot) read(ctx context.Context, store Store, index, blockBytes int64) ([]byte, error) {
 	ref := s.refs[strconv.FormatInt(index, 10)]
-	return assembleBlock(ctx, store, ref, blockBytes, s.stage, s.records[index])
+	return assembleBlock(ctx, store, ref, blockBytes, s.stage, s.records[index], s.retrySignedTimeout)
 }
 
-func assembleBlock(ctx context.Context, store Store, ref BlockRef, blockBytes int64, stage string, records []Record) ([]byte, error) {
+func assembleBlock(ctx context.Context, store Store, ref BlockRef, blockBytes int64, stage string, records []Record, retrySignedTimeout bool) ([]byte, error) {
 	if ref.Key != "" && stagedCoversBlock(records, blockBytes) {
 		ref = BlockRef{}
 	}
-	data, err := readBlockRef(ctx, store, ref, blockBytes)
+	data, err := readBlockRef(ctx, store, ref, blockBytes, retrySignedTimeout)
 	if err != nil {
 		return nil, err
 	}
