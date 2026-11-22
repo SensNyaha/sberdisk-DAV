@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-22 — enforce formatting for ChunkFUSE testdata probes
+
+- Formatted the three previously non-gofmt Go testdata probes without
+  changing their operations. The ChunkFUSE CI formatting gate now checks
+  both module sources and Go testdata helpers. Linux probe builds remain
+  the separate local validation; no kernel FUSE or provider run implied.
+
 ## 2026-11-22 — add offline ChunkFUSE CI and pin Go toolchain
 
 - GitHub Actions now includes a Linux ChunkFUSE job for formatting, race

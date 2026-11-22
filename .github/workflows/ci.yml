@@ -46,7 +46,7 @@ jobs:
       - name: Check ChunkFUSE formatting and vet
         working-directory: integrations/chunkfuse
         run: |
-          test -z "$(gofmt -l *.go)"
+          test -z "$(gofmt -l *.go testdata/*.go)"
           go vet ./...
       - name: Run offline ChunkFUSE race tests
         working-directory: integrations/chunkfuse

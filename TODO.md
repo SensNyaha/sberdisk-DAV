@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 formatting checkpoint (2026-11-22): the three previously
+non-gofmt ChunkFUSE `testdata/*.go` helpers are formatted and the CI
+formatting gate covers them alongside the module root. This does not
+close P1-05 or imply a GitHub-hosted CI pass.
+
 P1-05 CI checkpoint (2026-11-22): separate ChunkFUSE offline CI job
 now covers formatting, race tests, vet, Linux owner build, and required
 non-skipped diagnostic tests. All jobs pin Go 1.26.10 and use Node24
