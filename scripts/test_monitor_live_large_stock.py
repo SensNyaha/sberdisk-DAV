@@ -63,6 +63,15 @@ class MonitorLargeStockTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     monitor.validate_action(dict(ACTION, **changes))
 
+    def test_256_mib_requires_its_original_scope_and_budget(self):
+        small = dict(ACTION, container="go-sberdisk-fresh256-" + NONCE,
+                     scope="/_go_sberdisk_rwtest_v142large_" + NONCE,
+                     expected_bytes=(256 << 20) - 37, cumulative_payload_limit_bytes=6_000_000_000)
+        self.assertEqual(monitor.validate_action(small), (small["container"], small["scope"]))
+        for field in ("scope", "expected_bytes", "cumulative_payload_limit_bytes"):
+            with self.assertRaises(ValueError):
+                monitor.validate_action(dict(small, **{field: ACTION[field]}))
+
     def test_running_status_reads_only_fixed_metadata(self):
         with TemporaryDirectory() as tmp:
             action = Path(tmp) / "action.json"

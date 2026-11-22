@@ -118,6 +118,14 @@ new retry window, one dispatched session POST, and no replay after a
 502. Five focused SDK race repetitions passed in 12.481s. Full SDK and
 ChunkFS race passed in 30.671s and 48.425s, with vet.
 
+The `b551737` real-provider canary forced the initial TCP dial to time
+out at 15014 ms. A second dial opened a verified TLS connection, with
+one session POST and one multipart POST for the 4096-byte fixture.
+Independent reads matched its ID and SHA-256. No pending marker remained.
+The canary passed in 51.31s and its runtime exited without OOM. A new
+disposable 256 MiB stock/FUSE run then started on the same sealed build
+with a 128 MiB staging cap and 6 GB cumulative limit.
+
 The sealed `0c42f3f` source passed the complete offline root, rclone and
 ChunkFUSE race and vet commands plus a fresh CLI build in 1223.82s.
 ChunkFUSE reported 411 named passes and 80 gated skips in 1122.351s.

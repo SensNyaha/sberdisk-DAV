@@ -54,13 +54,14 @@ def parse_events(raw: bytes):
 def validate_action(action):
     name = action.get("container")
     scope = action.get("scope")
-    if not isinstance(name, str) or not re.fullmatch(r"go-sberdisk-fresh1024-[a-f0-9]{16}", name):
+    container = re.fullmatch(r"go-sberdisk-fresh(256|1024)-([a-f0-9]{16})", name) if isinstance(name, str) else None
+    if container is None:
         raise ValueError("unexpected test container")
-    if not isinstance(scope, str) or not re.fullmatch(r"/_go_sberdisk_rwtest_v147large_[a-f0-9]{16}", scope):
-        raise ValueError("unexpected test scope")
-    if name.rsplit("-", 1)[-1] != scope.rsplit("_", 1)[-1]:
+    size, nonce = container.groups()
+    version, maximum = {"256": (142, 6_000_000_000), "1024": (147, 24_000_000_000)}[size]
+    if scope != f"/_go_sberdisk_rwtest_v{version}large_{nonce}":
         raise ValueError("scope/container nonce mismatch")
-    if action.get("expected_bytes") != (1<<30)-37 or action.get("cumulative_payload_limit_bytes") != 24_000_000_000:
+    if action.get("expected_bytes") != (int(size) << 20) - 37 or action.get("cumulative_payload_limit_bytes") != maximum:
         raise ValueError("unexpected test limits")
     if action.get("cloud_mutations") != "test-sandbox uploads only; no GC or permanent purge":
         raise ValueError("unexpected mutation policy")
@@ -157,7 +158,7 @@ def monitor(action_path: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--action", required=True, type=Path,
-                        help="Exact one-use dist/fresh1gib-live-*/action.json")
+                        help="Exact action.json for a one-use 256 MiB or 1 GiB trial")
     args = parser.parse_args()
     try:
         print(json.dumps(monitor(args.action), indent=2, sort_keys=True))
