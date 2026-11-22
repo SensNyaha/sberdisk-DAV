@@ -171,9 +171,11 @@ func main() {
 	flag.StringVar(&gcPlanApproval, "gc-plan-sha256", "", "exact reviewed plan SHA256; execution also requires explicit deletion approvals")
 	flag.IntVar(&gcMaxSourceDeletes, "gc-max-source-deletes", 0, "bound each manual source cleanup pass to 1..64 deletes; bound persists across resumes")
 	var purgePlanOutput, purgePlanFile, purgePlanApproval string
+	var purgeMaxSourceDeletes int
 	flag.StringVar(&purgePlanOutput, "purge-plan-output", "", "new private observation-only whole-list purge plan")
 	flag.StringVar(&purgePlanFile, "purge-plan-file", "", "existing exact reviewed private purge plan")
 	flag.StringVar(&purgePlanApproval, "purge-plan-sha256", "", "exact reviewed purge plan SHA256; never permission by itself")
+	flag.IntVar(&purgeMaxSourceDeletes, "purge-max-source-deletes", 0, "bound each manual permanent purge pass to 1..64 deletes; bound persists across resumes")
 	var finalBatchFile string
 	var completionQueueDir, completionTorrentFile, completionInfoHash string
 	flag.StringVar(&completionQueueDir, "completion-queue", "", "private durable queue binding on multi mount; read-only restores seals without a worker")
@@ -218,8 +220,11 @@ func main() {
 	if extendedGCReview && action != "plan-completion-gc" {
 		log.Fatal("-gc-extended-review requires -action plan-completion-gc")
 	}
-	if gcMaxSourceDeletes < 0 || gcMaxSourceDeletes > maxGCPassSources || gcMaxSourceDeletes > 0 && action != "execute-completion-gc" && action != "resume-completion-gc" {
+	if gcMaxSourceDeletes < 0 || gcMaxSourceDeletes > maxCleanupPassSources || gcMaxSourceDeletes > 0 && action != "execute-completion-gc" && action != "resume-completion-gc" {
 		log.Fatal("-gc-max-source-deletes requires execute-completion-gc or resume-completion-gc and a bound of 1..64")
+	}
+	if purgeMaxSourceDeletes < 0 || purgeMaxSourceDeletes > maxCleanupPassSources || purgeMaxSourceDeletes > 0 && action != "execute-completion-purge" && action != "resume-completion-purge" {
+		log.Fatal("-purge-max-source-deletes requires execute-completion-purge or resume-completion-purge and a bound of 1..64")
 	}
 	blockRotationAction := action == planPendingBlockRotation || action == applyPendingBlockRotation
 	if blockRotationAction || blockPlanPath != "" || blockPlanSHA != "" {
@@ -420,7 +425,7 @@ func main() {
 		}
 		defer metered.Close()
 		if purgeAction {
-			if err := runPurgeAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, purgePlanOutput, purgePlanFile, purgePlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+			if err := runPurgeAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, purgePlanOutput, purgePlanFile, purgePlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network, purgeMaxSourceDeletes); err != nil {
 				logProviderFailure(err)
 				log.Fatal("purge stopped; retain private plan/receipts/fence; never resend uncertain POST")
 			}

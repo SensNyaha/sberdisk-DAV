@@ -21,6 +21,7 @@ type completionPurgeTx struct {
 	QuotaBefore, QuotaAfter                 chunkfs.QuotaSnapshot
 	QuotaObserved                           bool
 	Scoped                                  *ownerPurgeScope `json:",omitempty"`
+	MaxSourcesPerPass                       int              `json:",omitempty"`
 }
 
 func purgeTxName(sha string) string { return "purge-tx-" + sha + ".json" }
@@ -30,8 +31,15 @@ func (tx *completionPurgeTx) valid() bool {
 	if err != nil || !tx.Plan.valid() || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil {
 		return false
 	}
+	if tx.MaxSourcesPerPass < 0 || tx.MaxSourcesPerPass > maxCleanupPassSources || tx.MaxSourcesPerPass > 0 && tx.Scoped != nil {
+		return false
+	}
 	switch tx.Phase {
 	case "prepared", "executing", "blocked", "recovered", "complete":
+	case "paused":
+		if tx.MaxSourcesPerPass == 0 || len(tx.Attempts) == 0 || len(tx.Attempts) >= tx.Plan.SourceObjects {
+			return false
+		}
 	default:
 		return false
 	}
@@ -40,7 +48,7 @@ func (tx *completionPurgeTx) valid() bool {
 		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" {
 			return false
 		}
-		if tx.Phase == "complete" && state != "confirmed" {
+		if (tx.Phase == "complete" || tx.Phase == "paused") && state != "confirmed" {
 			return false
 		}
 	}
@@ -127,11 +135,11 @@ func (q *completionQueue) sourceGCFence(ctx context.Context) error {
 	return q.locked(ctx, q.checkSourceGCFenceLocked)
 }
 func (q *completionQueue) beginPurgeTx(ctx context.Context, p completionPurgePlan, sha string, before chunkfs.QuotaSnapshot) (completionPurgeTx, error) {
-	return q.beginPurgeTxMode(ctx, p, sha, before, nil)
+	return q.beginPurgeTxMode(ctx, p, sha, before, nil, 0)
 }
 
-func (q *completionQueue) beginPurgeTxMode(ctx context.Context, p completionPurgePlan, sha string, before chunkfs.QuotaSnapshot, scope *ownerPurgeScope) (completionPurgeTx, error) {
-	tx := completionPurgeTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}, QuotaBefore: before}
+func (q *completionQueue) beginPurgeTxMode(ctx context.Context, p completionPurgePlan, sha string, before chunkfs.QuotaSnapshot, scope *ownerPurgeScope, maxSources int) (completionPurgeTx, error) {
+	tx := completionPurgeTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}, QuotaBefore: before, MaxSourcesPerPass: maxSources}
 	if scope != nil {
 		tx.Version = 2
 		copy := *scope

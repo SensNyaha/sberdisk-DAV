@@ -83,7 +83,7 @@ func finishPurgeTx(ctx context.Context, n *namespace, q *completionQueue, tx *co
 // The namespace remains unmounted and exclusively owned. Existing intents
 // require separate GET-only recovery; resume dispatches untouched IDs only.
 func executeCompletionPurge(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool) (err error) {
-	return executeCompletionPurgeMode(ctx, n, q, p, sha, journal, proof, resume, recoverOnly, nil)
+	return executeCompletionPurgeMode(ctx, n, q, p, sha, journal, proof, resume, recoverOnly, nil, 0)
 }
 
 type ownerPurgeHooks struct {
@@ -93,8 +93,11 @@ type ownerPurgeHooks struct {
 	Admitted      func() error
 }
 
-func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool, hooks *ownerPurgeHooks) (err error) {
+func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool, hooks *ownerPurgeHooks, maxSources int) (err error) {
 	if !p.valid() {
+		return errNSInvalid
+	}
+	if maxSources < 0 || maxSources > maxCleanupPassSources || maxSources > 0 && (recoverOnly || hooks != nil) {
 		return errNSInvalid
 	}
 	if s, e := purgePlanSHA(p); e != nil || s != sha {
@@ -127,7 +130,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		if hooks != nil {
 			scope = hooks.Scope
 		}
-		tx, err = q.beginPurgeTxMode(ctx, p, sha, fresh.Quota, scope)
+		tx, err = q.beginPurgeTxMode(ctx, p, sha, fresh.Quota, scope, maxSources)
 		if err != nil {
 			return err
 		}
@@ -136,6 +139,16 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		return err
 	} else if tx.Phase != "complete" && !resume && !recoverOnly {
 		return chunkfs.ErrPending
+	}
+	if tx.Scoped != nil && maxSources > 0 || hooks != nil && tx.MaxSourcesPerPass > 0 {
+		return errNSInvalid
+	}
+	maxSources, err = effectiveCleanupPassLimit(tx.MaxSourcesPerPass, maxSources)
+	if err != nil {
+		return err
+	}
+	if tx.MaxSourcesPerPass == 0 {
+		tx.MaxSourcesPerPass = maxSources
 	}
 	if err = q.ownPurgeFence(ctx, sha); err != nil {
 		return err
@@ -211,6 +224,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 	if err = q.savePurgeTx(ctx, &tx); err != nil {
 		return err
 	}
+	initialAttempts := len(tx.Attempts)
 	for _, source := range p.Sources {
 		if err = ctx.Err(); err != nil {
 			return err
@@ -232,6 +246,9 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 				return chunkfs.ErrPending
 			}
 		} else {
+			if maxSources > 0 && len(tx.Attempts)-initialAttempts == maxSources {
+				break
+			}
 			if err = checkPurgeJournal(ctx, p.Scope, journal, nil); err != nil {
 				return err
 			}
@@ -271,11 +288,14 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		}
 		return finishPurgeTx(ctx, n, q, &tx, proof, store)
 	}
-	tx.Phase = "recovered"
+	tx.Phase = "paused"
+	if recoverOnly {
+		tx.Phase = "recovered"
+	}
 	return q.savePurgeTx(ctx, &tx)
 }
 
-func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, output, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy) error {
+func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, output, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy, maxSources int) error {
 	if action == "plan-completion-purge" && (containedPath(output, state) || containedPath(output, queue) || containedPath(output, mount) || containedPath(output, journal)) {
 		return errNSInvalid
 	}
@@ -318,7 +338,7 @@ func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, o
 		fmt.Printf("CHUNKFS_PURGE_PLAN_READONLY_PASS source_objects=%d source_bytes=%d final_bytes=%d plan_sha256=%s mutation_authorized=false\n", p.SourceObjects, p.SourceBytes, p.FinalBytes, sha)
 		return nil
 	}
-	if err = executeCompletionPurge(ctx, n, q, approved, sha, journal, proof, action == "resume-completion-purge", action == "recover-completion-purge"); err != nil {
+	if err = executeCompletionPurgeMode(ctx, n, q, approved, sha, journal, proof, action == "resume-completion-purge", action == "recover-completion-purge", nil, maxSources); err != nil {
 		return err
 	}
 	tx, err := q.readPurgeTx(sha)

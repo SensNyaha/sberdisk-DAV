@@ -314,6 +314,58 @@ func TestCompletionPurgeLostResponseRecoveryNeverReposts(t *testing.T) {
 	}
 }
 
+func TestCompletionPurgeBoundedPassPersistsThroughRecovery(t *testing.T) {
+	f := newPurgeFixture(t)
+	ctx := t.Context()
+	p, sha := f.plan(t)
+	if err := executeCompletionPurgeMode(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false, nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	check := func(phase string, count int) completionPurgeTx {
+		t.Helper()
+		tx, err := f.q.readPurgeTx(sha)
+		if err != nil || tx.Phase != phase || tx.MaxSourcesPerPass != 2 || len(tx.Attempts) != count || f.posts.Load() != int64(count) {
+			t.Fatalf("unexpected purge pass: phase=%q attempts=%d posts=%d err=%v", tx.Phase, len(tx.Attempts), f.posts.Load(), err)
+		}
+		return tx
+	}
+	check("paused", 2)
+	if err := f.q.gcFence(ctx); !errors.Is(err, chunkfs.ErrBusy) {
+		t.Fatal("partitioned purge released its fence", err)
+	}
+	f.reopen(t, true, true)
+	if err := executeCompletionPurgeMode(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false, nil, 3); !errors.Is(err, errNSInvalid) {
+		t.Fatal("resume accepted a larger purge limit", err)
+	}
+	check("paused", 2)
+	f.failAt, f.apply = 3, true
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false); !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("unknown purge outcome did not block", err)
+	}
+	check("blocked", 3)
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false); err == nil {
+		t.Fatal("resume bypassed independent GET-only recovery")
+	}
+	check("blocked", 3)
+	f.reopen(t, false, true)
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); err != nil {
+		t.Fatal(err)
+	}
+	check("recovered", 3)
+	f.reopen(t, true, true)
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false); err != nil {
+		t.Fatal(err)
+	}
+	tx := check("complete", 5)
+	if !tx.QuotaObserved || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != p.SourceBytes {
+		t.Fatal("whole-cycle quota proof differs")
+	}
+	f.verifyFinals(t)
+	if err := f.q.gcFence(ctx); err != nil {
+		t.Fatal("completed purge fence retained", err)
+	}
+}
+
 func TestCompletionPurgeRecoveryPreservesUnrelatedSDKQuarantine(t *testing.T) {
 	f := newPurgeFixture(t)
 	ctx := context.Background()
@@ -413,9 +465,13 @@ func TestCompletionPurgeRolesAndCLIConsentBeforeSDK(t *testing.T) {
 		t.Fatal("recovery has writer")
 	}
 	cli := currentCompletionCLI(t, false)
-	out, err := exec.Command(cli, "-backend", "sberdisk", "-action", "execute-completion-purge", "-multi", "-state", "/missing", "-completion-queue", "/queue", "-mountpoint", "/mnt", "-purge-plan-file", "/private/plan.json", "-purge-plan-sha256", strings.Repeat("a", 64)).CombinedOutput()
+	out, err := exec.Command(cli, "-backend", "sberdisk", "-action", "execute-completion-purge", "-multi", "-state", "/missing", "-completion-queue", "/queue", "-mountpoint", "/mnt", "-purge-plan-file", "/private/plan.json", "-purge-plan-sha256", strings.Repeat("a", 64), "-purge-max-source-deletes=1").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "irreversible purge requires separate") {
 		t.Fatal("actual CLI reached SDK without distinct consent")
+	}
+	out, err = exec.Command(cli, "-action=recover-completion-purge", "-purge-max-source-deletes=1").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "-purge-max-source-deletes requires") {
+		t.Fatal("actual CLI accepted a mutation limit for GET-only recovery")
 	}
 }
 

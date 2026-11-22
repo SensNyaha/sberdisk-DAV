@@ -20,7 +20,19 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
-const maxGCPassSources = 64
+const maxCleanupPassSources = 64
+
+func effectiveCleanupPassLimit(stored, requested int) (int, error) {
+	if stored > 0 {
+		if requested > stored {
+			return 0, errNSInvalid
+		}
+		if requested == 0 {
+			return stored, nil
+		}
+	}
+	return requested, nil
+}
 
 type completionGCTx struct {
 	Version                                 int
@@ -90,7 +102,7 @@ func (tx *completionGCTx) valid() bool {
 	if err != nil || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !validPublicationPlan(tx.Plan) || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
 		return false
 	}
-	if tx.MaxSourcesPerPass < 0 || tx.MaxSourcesPerPass > maxGCPassSources || tx.MaxSourcesPerPass > 0 && tx.Scoped != nil {
+	if tx.MaxSourcesPerPass < 0 || tx.MaxSourcesPerPass > maxCleanupPassSources || tx.MaxSourcesPerPass > 0 && tx.Scoped != nil {
 		return false
 	}
 	switch tx.Phase {
@@ -615,7 +627,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	if check == nil || ctx == nil || n == nil || q == nil || approved.Version != 1 || !namespaceMatchesPublicationPlan(n, approved) {
 		return errNSInvalid
 	}
-	if maxSources < 0 || maxSources > maxGCPassSources || maxSources > 0 && (recoverOnly || scoped) {
+	if maxSources < 0 || maxSources > maxCleanupPassSources || maxSources > 0 && (recoverOnly || scoped) {
 		return errNSInvalid
 	}
 	if err := check(ctx); err != nil {
@@ -674,14 +686,11 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	if tx.Scoped != nil && maxSources > 0 || admitted != nil && tx.MaxSourcesPerPass > 0 {
 		return errNSInvalid
 	}
-	if tx.MaxSourcesPerPass > 0 {
-		if maxSources > tx.MaxSourcesPerPass {
-			return errNSInvalid
-		}
-		if maxSources == 0 {
-			maxSources = tx.MaxSourcesPerPass
-		}
-	} else {
+	maxSources, err = effectiveCleanupPassLimit(tx.MaxSourcesPerPass, maxSources)
+	if err != nil {
+		return err
+	}
+	if tx.MaxSourcesPerPass == 0 {
 		tx.MaxSourcesPerPass = maxSources
 	}
 	if err = q.ownGCFence(ctx, sha); err != nil {

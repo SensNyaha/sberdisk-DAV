@@ -606,7 +606,7 @@ func (w *completionOwnerPurgeWorker) process(ctx context.Context, n *namespace, 
 	hooks := &ownerPurgeHooks{Scope: &ownerPurgeScope{1, gc.PlanSHA256, w.cfg.SHA256}, AdmissionHeld: func() bool { return locked }, Review: func(c context.Context) (completionPurgePlan, error) {
 		return p, validateCompletionGCObservationAdmitted(c, n, q, p.Contexts[0], check, q.gcFence)
 	}, Admitted: func() error { n.ioMu.Unlock(); locked = false; return nil }}
-	e = executeCompletionPurgeMode(ctx, n, q, p, sha, w.cfg.Journal, w.proof, resume, false, hooks)
+	e = executeCompletionPurgeMode(ctx, n, q, p, sha, w.cfg.Journal, w.proof, resume, false, hooks, 0)
 	if e != nil && errors.Is(e, chunkfs.ErrBusy) {
 		if _, te := q.readPurgeTx(sha); errors.Is(te, os.ErrNotExist) {
 			return errCleanupReviewChanged
