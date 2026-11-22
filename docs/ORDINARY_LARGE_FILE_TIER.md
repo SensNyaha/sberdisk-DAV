@@ -93,6 +93,16 @@ full SDK and ChunkFS race, and vet passed in 11.331s, 31.089s and
 51.149s for the three test commands. Fresh uninterrupted stock, complete
 final verification and large-source reclamation remain open.
 
+A separate real-provider canary for `0c42f3f` passed in 37.03s. An
+isolated socket supplied one truncated TLS record before HTTP dispatch.
+The next connection verified normal provider TLS and completed one
+session POST and one multipart POST. An independent nil-writer SDK
+matched the original ID and all 4096 bytes over two signed ranges.
+The owner receipt retained its full SHA-256 and no pending marker
+remained. The runtime exited without OOM and discarded its credential.
+A new one-use 1 GiB stock/FUSE run started from this sealed build with
+the 24 GB cumulative limit. Its final and teardown checks are pending.
+
 ## 2026-11-22 — 3 GiB stock Transmission / ChunkFUSE offline full acceptance
 
 The isolated offline prototype, `TestLargeOrdinaryStock3GiBKernelOffline`,
