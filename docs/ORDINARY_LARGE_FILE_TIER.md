@@ -1,5 +1,35 @@
 # Ordinary large-file tiers
 
+## 2026-11-23 — reviewed offline rotation PLAN; fresh-TLS live 512 MiB
+
+A no-credential, no-network plan-only CLI on a separate clone of the
+failed v145 namespace produced a valid review for quarantined block
+126: original generation `5416`, next distinct generation `5417`.
+The first custom checker incorrectly compared the raw byte SHA-256
+of `manifest.json` to the canonical Go typed-manifest hash,
+resulting in its own retained FAIL despite CLI success.
+The independent corrected verifier PASS checked the correct
+distinct contracts, exact original tree/marker/budget/queue
+identities, old pending SHA, new-generation name and unchanged
+source+clone manifests. It neither applied the plan nor attempted
+a cloud PUT. Evidence:
+`dist/fresh512-offline-pending-rotation-plan-20261122-c5dfb859c2794f53/`
+(`plan.json`, `result.json` and `independent-review.json`).
+
+A *new*, independently bounded 512 MiB-minus-37-byte live stock
+Transmission test was started after full Linux SDK/ChunkFS race
+acceptance of the fresh-TLS mitigation, using the newly pinned
+`98020dae73e85f1a38e20684ea49e35643aeb2b0` owner and
+Go test helper, isolated scope
+`/_go_sberdisk_rwtest_v145large_d6f4337d3a12499b`, a
+new Docker volume, 12 GB cumulative transfer limit and 2 GiB
+memory. The original failed v145 actor is untouched and its
+old non-replayable POST is **not** repeated. Initial monitor at
+00:03:59 (+04:00) recorded 25.7% torrent progress, no OOM,
+no SDK pending, zero receipts; final provider acceptance remains
+**OPEN**. Evidence:
+`dist/fresh512-fresh-tls-live-20261123-d6f4337d3a12499b/`.
+
 ## 2026-11-22 — retained real 512 MiB v145 interrupted multipart at 100%
 
 A fresh isolated stock Transmission 512 MiB-minus-37-byte run

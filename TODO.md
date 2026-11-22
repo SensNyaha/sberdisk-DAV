@@ -1,5 +1,26 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 / 2026-11-23: new 512 MiB stock Transmission -> real
+SberDisk test STARTED in isolated
+`go-sberdisk-fresh512-d6f4337d3a12499b`, separate cloud scope
+and volume, pinned source `98020da` with fresh-TLS upload POSTs,
+12 GB budget / 2 GiB RAM. Original failed v145 actor retained.
+Initial monitoring: 25.7%, 0 pending, 0 receipts, no OOM.
+Accept only with automatic publication, full independent SHA,
+3 cold RO ranges, EROFS and terminal evidence — progress alone
+is insufficient.
+
+P0-04 offline recovery plan check PASS: exact block126 pending
+generation5416 -> distinct generation5417 planned on an
+isolated, networkless and credentialless clone. No plan APPLY.
+The first local external verifier incorrectly compared the
+raw manifest-file SHA with the canonical typed Go manifest SHA
+and produced FAIL; a separate independent verifier proved both
+contracts, the exact tree/budget/marker/queue identities and
+unchanged cloned/original manifest. Original marker and 166
+owned cloud blocks remain untouched. Plan digest:
+`ccebb2a09ee84b61a484512a03bb60f6ec21b2f6fb4103c4d276b152b2e1c9df`.
+
 P0-04 ACTUAL 512 MiB LIVE RESULT (2026-11-22) — **FAIL retained**.
 `go-sberdisk-fresh512-3dcfc9c2f6e843c5` reached 100% in
 stock Transmission but `unexpected_eof phase=response_headers

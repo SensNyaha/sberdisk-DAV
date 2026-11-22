@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-11-23 — isolated offline generation plan, new 512 MiB fresh-TLS trial
+
+- A NO-NETWORK, NO-CREDENTIALS plan-only CLI on a cloned copy of
+  the failed v145 volume successfully generated a reviewed local
+  rotation for the exact uncertain block 126: old generation 5416,
+  next generation 5417. The original old marker remains fenced;
+  no plan was applied, no upload or delete issued. The first external
+  review mistakenly compared raw bytes SHA with typed Go canonical
+  manifest SHA and failed; a separate independent validator correctly
+  checked the two distinct SHA contracts and PASSed, retaining the
+  original failed review log. Confirmed tree, budget, marker, queue
+  identity and unchanged cloned/original manifest.
+- Rebuilt the exact committed fresh-upload-TLS source `98020da`
+  in network-isolated Docker: separate pinned ChunkFUSE owner and
+  stock Transmission test helper. Fresh scope
+  `/_go_sberdisk_rwtest_v145large_d6f4337d3a12499b`
+  started a new 512 MiB-minus-37-byte stock torrent test with a
+  12 GB cumulative admission cap and 2 GiB memory.
+- This is a new sandbox, not a retry of the older uncertain POST.
+  The old failed actor and its quarantine are retained. Initial
+  monitor: 25.7% Transmission progress, no cloud upload receipt yet,
+  0 pending SDK markers, no OOM. **No 512 MiB final PASS yet.**
+
 ## 2026-11-22 — retain 512 MiB failure, audit quarantined block, fresh TLS for POST
 
 - The uninterrupted live v145 stock Transmission trial displayed 100%,
