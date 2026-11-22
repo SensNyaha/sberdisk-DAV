@@ -1763,6 +1763,12 @@ Four focused kernel checks passed in 93.92s including setup. They
 covered corrupt staging, ENOSPC, staging progress and two concurrent
 stock clients.
 
+The full regression from `b9cafb0` passed on a native Docker disk with
+2 vCPU and 2 GiB in 1019.89s, including setup. The root, rclone and
+ChunkFUSE modules passed race and vet. ChunkFUSE recorded 396 named
+passes and 78 opt-in skips. Both the Linux owner and test helper built
+from that same source snapshot.
+
 ### Disk-backed 384 MiB multifile stock profile
 
 The opt-in `SBERDISK_OFFLINE_LARGE_MULTIFILE_STOCK=1` test uses one

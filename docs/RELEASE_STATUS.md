@@ -50,8 +50,11 @@ The multi-file case verified both original paths and whole-file
 SHA-256 digests, 113 retained sources and cold reads with EROFS.
 [Disk-backed profiles](ORDINARY_LARGE_FILE_TIER.md#disk-backed-384-mib-multifile-stock-profile).
 The first live 1 GiB test stopped on a DNS failure while verifying
-the first uploaded source block. Its receipt and pending intent stay
-available for a separate recovery.
+the first uploaded source block. A real GET-only review matched the
+original receipt and block SHA-256. A separately owned read-only mount
+reconciled that block, and a fresh mount verified its end-of-file bytes
+and EROFS. A bounded retry for a transient DNS error passed a controlled
+real signed-GET canary. Continuous 1 GiB acceptance remains open.
 [1 GiB evidence](ORDINARY_LARGE_FILE_TIER.md#scoped-provider-test-for-the-1-gib-tier).
 
 Production v1 still requires sustained multi-torrent traffic, wider
