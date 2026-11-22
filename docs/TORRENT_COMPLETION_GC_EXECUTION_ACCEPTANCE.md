@@ -168,3 +168,23 @@ Code: [executor](../integrations/chunkfuse/completion_gc_execute.go),
 [SDK recovery tests](../integrations/chunkfuse/completion_gc_execute_sdk_test.go),
 [owned SIGKILL](../integrations/chunkfuse/completion_gc_execute_crash_test.go),
 [preparation/audit](../integrations/chunkfuse/completion_gc_execute_live_test.go).
+## Real provider cleanup across limited passes
+
+The `370211c` stock Transmission and kernel FUSE preparation retained
+four 64 KiB sources and three verified ordinary finals in a new scope.
+Preparation and cold read-only checks passed in 248.95s including
+setup. The producer and owner terminated before execution.
+
+The exact two-source plan for the multi-file job ran on a new copy of
+its original state. `execute-completion-gc` with a pass limit of one
+confirmed one source and saved `phase=paused`. `resume-completion-gc`
+inherited the limit from the transaction, confirmed the other source,
+and released the fence. A separate GET-only trash review matched the
+two selected IDs. Fresh proof matched all three final IDs and SHA-256
+digests and both sources of the other job. The seven original upload
+receipts were byte-identical.
+
+The cumulative ledger advanced from 1784660 of 20000000 bytes in 48
+operations to 2883513 bytes in 105 operations. Execution and independent
+review passed in 169.42s, with normal TLS and no permanent purge. The
+runtime exited without OOM and discarded its temporary credential.

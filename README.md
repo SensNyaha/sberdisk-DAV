@@ -130,6 +130,7 @@ delete approvals; recovery их запрещает. Offline race/SDK/kernel/SIGK
 GET-only восстановления перед продолжением. Каждый проход повторно
 проверяет финалы и оставшиеся источники, поэтому лимит удалений следует
 учитывать отдельно от бюджета чтения.
+[Проверка двух проходов на реальном API](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#real-provider-cleanup-across-limited-passes).
 
 Открытые source snapshots теперь удерживают старые поколения блоков и
 блокируют GC до закрытия потока, включая закрытие владельца тома. Offline
