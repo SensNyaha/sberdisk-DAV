@@ -26,7 +26,63 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def verify_purge_chain(gc_dir: Path, purge_dir: Path):
+def deterministic_range_sha256(off: int, length: int) -> str:
+    """Public stock webseed's reproducible bytes, not a downloaded copy."""
+    mask = (1 << 64) - 1
+    data = bytearray(length)
+    for i in range(length):
+        pos = off + i
+        word = ((pos // 8 + 1) * 0x9e3779b97f4a7c15) & mask
+        word ^= word >> 29
+        word = (word * 0xbf58476d1ce4e5b9) & mask
+        data[i] = (word >> (8 * (pos % 8))) & 255
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify_cold_followup(cold_dir: Path, purge_dir: Path, action: dict,
+                         digest: str, protected: dict, size: int) -> None:
+    proof = read(cold_dir / "action.json")
+    final = read(cold_dir / "result.json")
+    require(proof["original_volume_readonly"] == action["volume"] and
+            proof["scope"] == action["scope"] and
+            proof["purge_plan_sha256"] == digest and
+            proof["protected_final"] == protected and
+            proof["pinned_owner_sha256"] == action["immutable_cli_sha256"],
+            "separate cold proof uses other volume, owner, plan or final")
+    require(proof["read_only"] is True and
+            proof["provider_mutations_allowed"] == 0 and
+            proof["cloud_session_uploads_allowed"] == 0,
+            "separate cold proof permits cloud writes")
+    offsets = [0, size // 2, size - 32768]
+    require(proof["expected_size"] == size == 268435419 and
+            proof["read_offsets"] == offsets and
+            proof["per_range_timeout_seconds"] == 180,
+            "unexpected separate cold size/range/timeout")
+    require(final["passed"] is True and final["phase"] == "read-only-check" and
+            final["read_only"] is True and
+            final["purge_was_not_replayed"] is True and
+            final["erofs"] is True and final["mount_absent"] is True and
+            final["original_manifest_exact"] is True and
+            final["runtime"] == "exited" and final["oom"] is False and
+            final["jwt_discarded"] is True and final["snapshot_copied"] is True and
+            "error_type" not in final,
+            "separate cold terminal safety gates failed")
+    ranges = final["range_proofs"]
+    require(type(ranges) is list and len(ranges) == 3,
+            "incomplete separate cold ranges")
+    for row, off in zip(ranges, offsets):
+        elapsed = row["elapsed_seconds"]
+        require(row["offset"] == off and row["bytes"] == 32768 and
+                row["sha256"] == deterministic_range_sha256(off, 32768) and
+                type(elapsed) in (float, int) and 0 < elapsed < 180,
+                "separate cold range identity, data or timing mismatch")
+    require((cold_dir / "snapshot").is_dir() and
+            (purge_dir / "snapshot").is_dir(),
+            "durable post-purge evidence snapshots missing")
+
+
+def verify_purge_chain(gc_dir: Path, purge_dir: Path,
+                       cold_dir: Path | None = None):
     gc_result = read(gc_dir / "result.json")
     gc_action = read(gc_dir / "action.json")
     plan_bytes = (gc_dir / "purge-plan.json").read_bytes()
@@ -118,25 +174,48 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path):
             action["expected_quota_delta_bytes"],
             "measured released quota does not match exact source bytes")
     final_result_file = purge_dir / "result.json"
-    if final_result_file.exists():
+    if cold_dir is None:
+        if final_result_file.exists():
+            run = read(final_result_file)
+            require(run["passed"] is True and
+                    run["available_delta"] == plan["SourceBytes"] and
+                    run["cold_ranges"] == 3 and run["erofs"] is True and
+                    run["mount_absent"] is True and run["runtime"] == "exited" and
+                    run["oom"] is False and run["jwt_discarded"] is True and
+                    run["original_local_evidence_exact"] is True and
+                    run["same_terminal_receipt"] is True and
+                    run["snapshot_copied"] is True and
+                    run["helpers_terminal"] is True,
+                    "terminal controller/cold FUSE not accepted")
+        cold_accepted = final_result_file.exists()
+    else:
+        require(final_result_file.is_file(), "original purge result is absent")
         run = read(final_result_file)
-        require(run["passed"] is True and
+        # Retain the exact historical FAIL rather than rewriting test evidence.
+        require(run["passed"] is False and
+                run["phase"] == "cold-kernel-final" and
+                run["error_type"] == "TimeoutExpired" and
                 run["available_delta"] == plan["SourceBytes"] and
-                run["cold_ranges"] == 3 and run["erofs"] is True and
-                run["mount_absent"] is True and run["runtime"] == "exited" and
-                run["oom"] is False and run["jwt_discarded"] is True and
-                run["original_local_evidence_exact"] is True and
                 run["same_terminal_receipt"] is True and
-                run["snapshot_copied"] is True and
-                run["helpers_terminal"] is True,
-                "terminal controller/cold FUSE not accepted")
+                run["runtime"] == "exited" and run["oom"] is False and
+                run["jwt_discarded"] is True and run["snapshot_copied"] is True and
+                [run[f"pass_{i}"]["confirmed_total"] for i in (1, 2, 3)] == pass_counts and
+                run["pass_3"]["phase"] == "complete",
+                "original failed controller has unexpected outcome")
+        verify_cold_followup(cold_dir, purge_dir, action,
+                             digest, protected, plan["FinalBytes"])
+        cold_accepted = True
     return {
         "purge_receipt_chain_consistent": True,
         "count": len(keys),
         "pass_confirmations": pass_counts,
         "released_quota_bytes": after-before,
         "plan_sha256": digest,
-        "terminal_cold_fuse_verified": final_result_file.exists(),
+        "terminal_cold_fuse_verified": cold_accepted,
+        "separate_cold_followup_verified": cold_dir is not None and cold_accepted,
+        "historical_purge_controller_passed": None if not final_result_file.exists()
+                                             else read(final_result_file)["passed"],
+        "combined_acceptance_passed": bool(final_result_file.exists() and cold_accepted),
         "no_provider_calls_by_this_auditor": True,
     }
 
@@ -145,9 +224,11 @@ def main():
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--gc", type=Path, required=True)
     a.add_argument("--purge", type=Path, required=True)
+    a.add_argument("--cold", type=Path, default=None,
+                   help="optional separate successful cold-FUSE proof after original controller timeout")
     args = a.parse_args()
     try:
-        data = verify_purge_chain(args.gc, args.purge)
+        data = verify_purge_chain(args.gc, args.purge, args.cold)
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
         print("PURGE_CHAIN_AUDIT_STOP: " + type(exc).__name__, file=sys.stderr)
         return 1

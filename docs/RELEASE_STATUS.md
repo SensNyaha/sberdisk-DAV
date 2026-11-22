@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — 256 MiB real permanent source purge accepted using split proofs
+
+Real provider permanent purge for the accepted 256 MiB-minus-37-byte
+Transmission final is **complete**: 69 exact owned source IDs removed
+in 24+24+21 bounded passes, with 144,703,488 bytes of SberDisk quota
+returned. Read-only recovery confirmed the terminal receipt.
+
+The original controller still reports `passed=false` due to a cold
+FUSE read timeout caused by GNU `dd`'s 512-byte default requests,
+which amplify signed GETs under direct I/O. Independent direct SDK
+ranges passed, and a second read-only FUSE mount with 32 KiB dd
+block size subsequently passed three SHA-checked ranges, `EROFS`,
+unmount, no OOM and manifest preservation. The new strict audit
+combines the independently retained proofs without editing the
+original failed report: `combined_acceptance_passed=true`.
+This accepts **the 256 MiB source cleanup**; it does not close the
+small-read performance issue, uninterrupted 512 MiB/1 GiB provider
+tiers, or other pre-v1.0 release gates.
+
 ## 2026-11-22 — 256 MiB real GC soft-delete and trash review accepted
 
 A previously accepted 256 MiB-minus-37-byte stock Transmission final
@@ -9,9 +28,9 @@ provider trash inspection confirms all 69 sources and an immutable
 dry-run purge plan for 144,703,488 bytes. The old volume remains
 untouched; the transaction and controller both completed without OOM.
 A local read-only GC receipt auditor and 44 Python tests passed.
-Permanent purge, measured quota recovery and the subsequent final
-cold-FUSE regression remain open; this is **not** full cleanup
-acceptance.
+At that earlier checkpoint, permanent purge and quota/cold-FUSE
+recovery remained open. They are now accepted through the independent
+composite proof documented at the top of this report.
 
 ## 2026-11-22 — continuous 256 MiB provider acceptance
 

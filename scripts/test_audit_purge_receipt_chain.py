@@ -6,7 +6,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_purge_receipt_chain import PurgeEvidenceMismatch, verify_purge_chain
+from audit_purge_receipt_chain import (PurgeEvidenceMismatch,
+                                       deterministic_range_sha256,
+                                       verify_purge_chain)
 
 
 def save(path, value):
@@ -141,6 +143,118 @@ class PurgeAuditTests(unittest.TestCase):
             save(file, tx)
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "final-only"):
             verify_purge_chain(self.gc, self.purge)
+
+    def build_split_cold_evidence(self):
+        size = (256 << 20) - 37
+        self.final["Identity"]["Size"] = size
+        self.plan["FinalBytes"] = size
+        raw = json.dumps(self.plan).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        (self.gc / "purge-plan.json").write_bytes(raw)
+        gcr = json.loads((self.gc / "result.json").read_bytes())
+        gcr["purge_plan_sha256"] = digest
+        save(self.gc / "result.json", gcr)
+        action = json.loads((self.purge / "action.json").read_bytes())
+        action.update(purge_plan_sha256=digest, protected_final=self.final,
+                      immutable_cli_sha256="d" * 64,
+                      volume="purge-source-volume")
+        save(self.purge / "action.json", action)
+        gc_action = json.loads((self.gc / "action.json").read_bytes())
+        gc_action["protected_final"] = self.final
+        save(self.gc / "action.json", gc_action)
+        for n in (1, 2, 3):
+            tx, path = self.transaction(n)
+            tx["PlanSHA256"] = digest
+            tx["Plan"] = self.plan
+            save(path, tx)
+        save(self.purge / "result.json", {
+            "passed": False, "phase": "cold-kernel-final",
+            "error_type": "TimeoutExpired",
+            "pass_1": {"phase": "paused", "confirmed_total": 24},
+            "pass_2": {"phase": "paused", "confirmed_total": 48},
+            "pass_3": {"phase": "complete", "confirmed_total": 69},
+            "available_delta": 69 * 2048,
+            "same_terminal_receipt": True, "snapshot_copied": True,
+            "runtime": "exited", "oom": False, "jwt_discarded": True,
+        })
+        cold = self.purge.parent / "cold"
+        offsets = [0, size // 2, size - 32768]
+        save(cold / "action.json", {
+            "original_volume_readonly": action["volume"],
+            "scope": action["scope"],
+            "purge_plan_sha256": digest,
+            "protected_final": self.final,
+            "pinned_owner_sha256": "d" * 64,
+            "read_only": True,
+            "provider_mutations_allowed": 0,
+            "cloud_session_uploads_allowed": 0,
+            "expected_size": size, "read_offsets": offsets,
+            "per_range_timeout_seconds": 180,
+        })
+        save(cold / "result.json", {
+            "passed": True, "phase": "read-only-check", "read_only": True,
+            "purge_was_not_replayed": True,
+            "erofs": True, "mount_absent": True,
+            "original_manifest_exact": True,
+            "runtime": "exited", "oom": False, "jwt_discarded": True,
+            "snapshot_copied": True,
+            "range_proofs": [
+                {"offset": off, "bytes": 32768,
+                 "sha256": deterministic_range_sha256(off, 32768),
+                 "elapsed_seconds": 1.25} for off in offsets
+            ],
+        })
+        (cold / "snapshot").mkdir()
+        (self.purge / "snapshot").mkdir()
+        return cold
+
+    def test_split_cold_proof_accepts_original_controller_failure(self):
+        cold = self.build_split_cold_evidence()
+        report = verify_purge_chain(self.gc, self.purge, cold)
+        self.assertTrue(report["combined_acceptance_passed"])
+        self.assertTrue(report["separate_cold_followup_verified"])
+        self.assertIs(report["historical_purge_controller_passed"], False)
+
+    def test_split_cold_rejects_other_source_volume(self):
+        cold = self.build_split_cold_evidence()
+        file = cold / "action.json"
+        action = json.loads(file.read_bytes())
+        action["original_volume_readonly"] = "other-volume"
+        save(file, action)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "other volume"):
+            verify_purge_chain(self.gc, self.purge, cold)
+
+    def test_split_cold_rejects_wrong_range_digest(self):
+        cold = self.build_split_cold_evidence()
+        file = cold / "result.json"
+        result = json.loads(file.read_bytes())
+        result["range_proofs"][1]["sha256"] = "0" * 64
+        save(file, result)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "range identity"):
+            verify_purge_chain(self.gc, self.purge, cold)
+
+    def test_split_cold_rejects_bad_original_purge_receipt(self):
+        cold = self.build_split_cold_evidence()
+        file = self.purge / "result.json"
+        result = json.loads(file.read_bytes())
+        result["same_terminal_receipt"] = False
+        save(file, result)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "original failed"):
+            verify_purge_chain(self.gc, self.purge, cold)
+
+    def test_split_cold_rejects_pretend_success_without_cold_proof(self):
+        self.build_split_cold_evidence()
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "terminal controller"):
+            verify_purge_chain(self.gc, self.purge)
+
+    def test_split_cold_rejects_modified_final_identity(self):
+        cold = self.build_split_cold_evidence()
+        file = cold / "action.json"
+        action = json.loads(file.read_bytes())
+        action["protected_final"]["Identity"]["ID"] += 1
+        save(file, action)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "other volume"):
+            verify_purge_chain(self.gc, self.purge, cold)
 
     def test_changed_final_refused(self):
         file = self.purge / "action.json"

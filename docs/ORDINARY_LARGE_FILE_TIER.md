@@ -1,5 +1,51 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — composite acceptance of 69-source real purge and cold read-only final
+
+The 256 MiB-minus-37-byte stock Transmission file (268,435,419 bytes)
+remained published after exactly 69 owned 2 MiB source objects were
+soft-deleted and permanently purged in bounded passes of 24, 24 and
+21. The preserved terminal purge transaction has 69 `confirmed`
+receipts, no `intent`, `QuotaObserved=true`, and an independently
+verified SberDisk available-quota increase of **144,703,488 bytes**.
+The purge plan is pinned to SHA-256
+`7a058405c8dc8428ea195056a06412bd756d8e7d4e2e48eafa94b9f5206d0d52`.
+Repeat GET-only recovery did not alter the completed transaction.
+The purge controller's original `result.json` is correctly retained
+as **`passed=false`**: its final three cold 32 KiB reads used GNU
+`dd`'s implicit `bs=512`, and the first timed out after 60 seconds.
+
+A separate isolated FUSE probe with the same pinned binary and
+read-only clone of that exact post-purge volume reproduced the first
+32 KiB timeout at 180 s with implicit 512 B reads. A captured
+*disposable owner-only* Go SIGQUIT stack shows FUSE
+`Volume.ReadAt` handling individual **512 B** reads, each entering
+`ReadPublishedAt` and signed HTTPS GET. This exposed a meaningful
+small-read amplification/performance issue, **not lost final data**.
+Independent direct SDK GETs of offset 0, midpoint and end all passed.
+
+A **fresh read-only kernel FUSE** probe using explicit `dd bs=32768`
+on another isolated clone passed in **37.75 s**:
+three deterministic 32 KiB range hashes matched at offsets
+0 (7.86 s), 134,217,709 (1.27 s), and 268,402,651 (1.56 s).
+It also proved `EROFS`, clean unmount, the original manifest's
+byte identity, no replayed purge, no OOM and destroyed credentials.
+Evidence is in
+`dist/fresh256-postpurge-cold-bs32k-20261122-115e066cb7634cfa/result.json`.
+
+The read-only local audit command now supports
+`scripts/audit_purge_receipt_chain.py --gc <GC_DIR> --purge <PURGE_DIR> --cold <COLD_DIR>`.
+It validates all three permanent-delete receipts, exact quota
+recovery, the historical controller failure, exact original volume,
+owner binary SHA, protected final identity and SHA-256 of each
+independent deterministic cold range. Its real-evidence result
+is **`combined_acceptance_passed=true`** while preserving
+`historical_purge_controller_passed=false`. A bare original
+purge result must still fail the standalone terminal gate.
+The small 512 B FUSE read amplification remains an open performance
+issue, and uninterrupted 512 MiB/1 GiB live Transmission tiers
+remain separate release gates.
+
 ## 2026-11-22 — complete real 256 MiB soft-delete GC and exact trash review
 
 The previously accepted uninterrupted real-provider 268,435,419-byte

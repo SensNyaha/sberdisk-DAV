@@ -1,13 +1,25 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 FULL REAL 256 MiB SOURCE CLEANUP accepted (split evidence,
+2026-11-22): all 69 IDs permanently purged in 24+24+21 passes,
+provider quota returned 144,703,488 bytes, GET-only terminal recovery
+PASS. The original purge controller returned FAIL because its cold
+FUSE test used default 512-byte dd requests. Another isolated clone
+using `dd bs=32768` passed 3 range SHA proofs, EROFS, unmount and
+preserved final SHA/manifest. Read-only composite audit
+`combined_acceptance_passed=true`, while original `passed=false`
+is retained. Next release gates: uninterrupted real 512 MiB and
+1 GiB Transmission, plus optimize 512-byte FUSE read amplification.
+
 P0-03 independent 69-source PURGE verifier (2026-11-22):
 `scripts/audit_purge_receipt_chain.py` validates the exact dry-run
 and protected final, all 3 bounded purge receipts, no replay or
 unapproved cloud operations, quota-before/after delta and cold FUSE
 terminal proof. Eight synthetic tests and 52 Python tests PASS;
 targeted Go purge race tests PASS. The separate real permanent purge
-is running, **not yet accepted**. The verifier itself makes NO
-provider calls and cannot substitute for SDK quota evidence.
+was running at that checkpoint; the full acceptance is recorded
+above. The verifier makes NO provider calls and cannot substitute
+for SDK quota evidence.
 
 P0-03 / 2026-11-22: real 256 MiB accepted Transmission final
 retained after 69 exact source blocks were soft-deleted in
@@ -15,10 +27,10 @@ three bounded passes (24+24+21); independent provider GET-only
 trash review PASS. Canonical purge dry-run
 `7a058405c8dc8428ea195056a06412bd756d8e7d4e2e48eafa94b9f5206d0d52`
 was retained and was not executed in that soft-delete test.
-The separate permanent-purge test has now started (status above).
+The separate purge has since completed (composite PASS above).
 Local read-only GC receipt auditor PASS; Python 44 PASS
-at this checkpoint. Remaining gate: independently verified
-permanent purge, full exact quota recovery and cold final SHA/ranges.
+at this earlier checkpoint. That cleanup gate is now accepted
+using the separate exact quota and cold FUSE evidence above.
 
 P0-04 fresh real 256 MiB, 2026-11-22. `b551737` stock Transmission and
 kernel FUSE finished in 1746.09s. Automatic 268435419-byte final, original

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-22 — accept composite real 256 MiB purge/quota/cold-FUSE proof
+
+- Confirmed 69/69 exact permanent source deletes and 144,703,488
+  bytes of released provider quota, preserving the final object.
+- Root-caused the original controller's cold read timeout: default
+  512-byte `dd` requests plus FUSE direct I/O amplify signed
+  downloads. A separate, non-mutating 32 KiB FUSE test passed all
+  three deterministic ranges, EROFS, unmount and no OOM.
+- Extended local purge auditor with an optional separately retained
+  cold-FUSE proof, strict identity and SHA checks and negative
+  fixtures. Original controller's `passed=false` remains intact.
+- 512 MiB live Transmission remains a distinct subsequent gate;
+  small-read amplification is a performance follow-up.
+
 ## 2026-11-22 — require complete terminal proof before accepting live purge
 
 - The local, non-mutating purge receipt auditor now accepts *only*
