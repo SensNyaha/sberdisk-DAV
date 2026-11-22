@@ -47,13 +47,16 @@ path, but does **not** prove the server-side reservation is cleared.
 No retry, cleanup, or cloud mutation was authorized by the review.
 
 The SDK mitigation committed as `ba2ca21` evicts idle upload
-connections **before** each new session POST. SDK/ChunkFS race checks
-and offline TLS socket-regression tests passed. A fresh separate
-1 GiB live sandbox built from that commit is running and had reached
-31.4% with 98 confirmed uploads and no OOM at the most recent
-diagnostic. This is **IN PROGRESS**: no automatic final, full SHA,
-cold FUSE or source GC claim is made. See
-`docs/ORDINARY_LARGE_FILE_TIER.md` for incident details.
+connections before each new session POST. A fresh 1 GiB run using
+that build stopped at 50.8% on EOF during a session TLS handshake.
+It preserved 269 confirmed source receipts, one pending SDK marker,
+the staging data and the ledger. The mount was absent and the runtime
+exited without OOM. The direct upload dialer now redials once on this
+handshake failure within its existing deadline, before any HTTP request
+is sent. Verified TLS and the no-replay quarantine remain in force.
+SDK and ChunkFS race tests and vet passed. A healthy uninterrupted
+real 1 GiB run remains open.
+[Incident details](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--fresh-1-gib-live-interruption-and-non-replayed-upload-session-mitigation).
 
 ## 2026-11-22 — experimental 3 GiB offline stock FUSE pass
 

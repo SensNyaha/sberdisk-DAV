@@ -77,8 +77,8 @@ func enableUploadTLSRetry(transport *http.Transport) {
 		// after TLS succeeds. The dialer never has access to a POST body.
 		ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
 		defer cancel()
-		conn, timedOut, err := dialUploadTLS(ctx, transport, network, address)
-		if timedOut && ctx.Err() == nil {
+		conn, retry, err := dialUploadTLS(ctx, transport, network, address)
+		if retry && ctx.Err() == nil {
 			conn, _, err = dialUploadTLS(ctx, transport, network, address)
 		}
 		return conn, err
@@ -115,7 +115,9 @@ func dialUploadTLS(ctx context.Context, transport *http.Transport, network, addr
 		if trace != nil && trace.TLSHandshakeDone != nil {
 			trace.TLSHandshakeDone(tls.ConnectionState{}, err)
 		}
-		return nil, errors.Is(err, context.DeadlineExceeded) && handshake.Err() == context.DeadlineExceeded, err
+		retry := errors.Is(err, context.DeadlineExceeded) && handshake.Err() == context.DeadlineExceeded ||
+			errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+		return nil, retry, err
 	}
 	// net/http reports handshake completion after taking the verified
 	// connection, including the negotiated protocol and verified chain.

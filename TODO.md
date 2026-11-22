@@ -6,8 +6,11 @@ returned `not_visible` for exact pending block (v2 journal,
 2,097,152 expected bytes, source digest absent). Pending/journal
 and source cloud objects are preserved; **not** safe to replay
 session POST, clear quarantine, or purge any old sources.
-A separate `ba2ca21` fresh run has passed 31.4% with 98
-receipts at last diagnostic and is still IN PROGRESS.
+A separate `ba2ca21` fresh run stopped at 50.8% during a session TLS
+handshake EOF, with 269 receipts, one pending SDK marker and no final.
+A bounded direct TLS redial now covers EOF before HTTP dispatch. SDK
+and ChunkFS race tests and vet pass. Fresh end-to-end live acceptance
+remains open. The failed scope is retained with its original ledger.
 Retained incident review: `dist/uncertain-session-review-v147/result.json`.
 Do not count this read-only observation as completed recovery.
 

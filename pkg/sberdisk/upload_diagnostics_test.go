@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -157,21 +158,24 @@ func TestUploadMultipartAllowsSlowVerifiedHandshake(t *testing.T) {
 
 func TestUploadTLSConnectionRetryDispatchesAtMostOnePOST(t *testing.T) {
 	for _, tc := range []struct {
-		name               string
-		stalled, wantDials int32
-		trust              bool
-		wantKind           string
+		name, stage, route  string
+		failures, wantDials int32
+		interruptHandshake  bool
+		trust               bool
+		wantKind            string
 	}{
-		{"first handshake times out", 1, 2, true, ""},
-		{"both handshakes time out", 2, 2, true, "deadline"},
-		{"certificate fails verification", 0, 1, false, "tls_unknown_authority"},
+		{"first timeout", "multipart", "/upload/file/fixture-session", 1, 2, false, true, ""},
+		{"both time out", "multipart", "/upload/file/fixture-session", 2, 2, false, true, "deadline"},
+		{"first truncated handshake", "session", "/upload/multisessions", 1, 2, true, true, ""},
+		{"both handshakes truncated", "session", "/upload/multisessions", 2, 2, true, true, "unexpected_eof"},
+		{"certificate fails verification", "session", "/upload/multisessions", 0, 1, false, false, "tls_unknown_authority"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var dials, posts atomic.Int32
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				posts.Add(1)
 				body, err := io.ReadAll(r.Body)
-				if err != nil || string(body) != "data" || r.Method != http.MethodPost || r.URL.Path != "/upload/file/fixture-session" {
+				if err != nil || string(body) != "data" || r.Method != http.MethodPost || r.URL.Path != tc.route {
 					t.Error("unexpected dispatched upload request", err)
 				}
 				w.WriteHeader(http.StatusBadGateway)
@@ -197,12 +201,23 @@ func TestUploadTLSConnectionRetryDispatchesAtMostOnePOST(t *testing.T) {
 				if address != "upload.sberdisk.ru:443" {
 					return nil, errors.New("test refuses all other destinations")
 				}
-				if dials.Add(1) > tc.stalled {
+				if dials.Add(1) > tc.failures {
 					return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 				}
 				client, peer := net.Pipe()
 				go func() {
 					defer peer.Close()
+					if tc.interruptHandshake {
+						var header [5]byte
+						if _, err := io.ReadFull(peer, header[:]); err != nil {
+							return
+						}
+						if _, err := io.CopyN(io.Discard, peer, int64(binary.BigEndian.Uint16(header[3:]))); err != nil {
+							return
+						}
+						_, _ = peer.Write([]byte{22}) // TLS handshake record with a truncated header.
+						return
+					}
 					_, _ = io.Copy(io.Discard, peer)
 				}()
 				return client, nil
@@ -211,7 +226,7 @@ func TestUploadTLSConnectionRetryDispatchesAtMostOnePOST(t *testing.T) {
 			writer := &SandboxWriter{c: client}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			resp, err := writer.sendUpload(ctx, "multipart", "/upload/file/fixture-session", "application/octet-stream", strings.NewReader("data"), 4)
+			resp, err := writer.sendUpload(ctx, tc.stage, tc.route, "application/octet-stream", strings.NewReader("data"), 4)
 			if tc.wantKind == "" {
 				if err != nil {
 					t.Fatal(err)

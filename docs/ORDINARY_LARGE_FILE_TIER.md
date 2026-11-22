@@ -27,7 +27,7 @@ token was discarded with the temporary container.
 The repository also has a general operator read-only inspection tool
 at `integrations/rclone/cmd/sberdisk-rwinspect`. This observation is
 an **incident review**, not recovery acceptance, and is independent
-of the now-running mitigated fresh 1 GiB test.
+of the separate mitigated fresh 1 GiB test below.
 
 ## 2026-11-22 — fresh 1 GiB live interruption and non-replayed upload-session mitigation
 
@@ -70,10 +70,28 @@ behavior is covered by a new offline TLS regression test; the
 existing lost-response/quarantine tests were updated to require a
 new connection after a warm probe. Full SDK `go test -race` passed.
 
-A future one-use live run built with this mitigation, followed by
-independent full-final SHA, cold FUSE, and scoped GC/purge/quota
-reclamation, is still necessary for v1.0 acceptance. No success is
-ascribed to the failed original run.
+The separate `ba2ca21` attempt stopped at 50.8% after 4148.38s.
+The first failure was `stage=session cause=unexpected_eof
+phase=tls_handshake`. Transmission stopped after FUSE EIO. The retained
+namespace has 261 current and eight retired sources, 269 confirmed
+receipts, 2048 staged records, pending block 249, one SDK pending marker,
+and a registered job with no final. The cumulative ledger was 1652555776
+of 24000000000 bytes over 788 operations. The same helpers terminated,
+the mount was absent, the runtime exited without OOM and discarded its
+credential. Peak memory was 337166336 bytes. The original process and
+pending artifacts stay quarantined.
+
+The direct upload TLS dialer already redialed once on its own handshake
+timeout. It now also redials once after EOF during the handshake, within
+the same 75-second connection deadline. Only a verified connection is
+handed to HTTP. Certificate failures and existing uncertain POSTs retain
+their original handling. An offline regression reproduced both EOF
+failures before the fix. With the fix it saw exactly one session POST
+after one truncated handshake, zero after two truncated handshakes, and
+no redial for a certificate failure. Five focused race repetitions,
+full SDK and ChunkFS race, and vet passed in 11.331s, 31.089s and
+51.149s for the three test commands. Fresh uninterrupted stock, complete
+final verification and large-source reclamation remain open.
 
 ## 2026-11-22 — 3 GiB stock Transmission / ChunkFUSE offline full acceptance
 
