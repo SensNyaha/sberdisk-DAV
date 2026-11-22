@@ -19,6 +19,18 @@ binding and cleanup regressions ran alongside the new test.
 The focused Linux race run passed in 48.846s, with `go vet` and the CLI
 build. This test used an offline provider and a real local filesystem.
 
+The sealed `0c42f3f` CLI passed a real-provider recovery in 36.81s.
+The original volume was mounted read-only as the source of a separate
+copy. Only the selected 70001-byte final's `Verified` flag was cleared
+in that copy to exercise the unverified-intent branch. The CLI used the
+original queue seal and SDK owner receipt, verified the full SberDisk
+file, and restored the selected manifest byte for byte. All other state,
+queue and journal files matched the starting snapshot. The copied ledger
+advanced from 3785758 bytes in 157 operations to 3855759 bytes in 158
+operations within the original 20 MB limit. The original ledger matched
+its snapshot. The runtime exited without OOM and discarded its temporary
+credential. The injected fault was local to the copy.
+
 The completion crash harness now exercises the legacy layout and the default
 ordinary layout with the same six durable boundaries. The ordinary fixture
 uses a distinct original filename for each case. It writes via kernel FUSE
