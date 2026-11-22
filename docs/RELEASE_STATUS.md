@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — recovered 1 GiB final independently verified (not uninterrupted acceptance)
+
+The retained 1 GiB Transmission source was published by a separately
+reviewed continuation; its final is verified, queue complete and the
+862 original source receipts are unchanged, with one final receipt added.
+The historical publication controller still reports FAIL on a mountpoint
+observation, while separate unmount evidence and the local posthoc audit
+passed. A new nil-writer real-provider process read all 1,073,741,787 bytes
+with exact signed ranges, pinned identity and full matching SHA-256.
+A separate cold read-only kernel mount passed three 32 KiB ranges, EROFS,
+owner exit and unmount. No cleanup of those large sources occurred.
+
+This is accepted **recovered-final full GET plus cold FUSE** evidence, not
+a fresh uninterrupted 1 GiB torrent from an empty scope. P0-04 and all
+production release gates remain open.
+[Detailed evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--independently-verified-recovered-1-gib-ordinary-final-on-real-sberdisk).
+
 ## 2026-11-21 — pre-v1 release status
 
 The main rclone backend serves read-only traffic. The Transmission write

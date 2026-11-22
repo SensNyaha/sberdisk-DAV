@@ -1,5 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 recovered large-final acceptance checkpoint (2026-11-22):
+the 1,073,741,787-byte real-provider final passed independent complete
+signed-range GET and original SHA-256 from a nil writer (566.88s),
+then separate cold read-only kernel FUSE with three exact 32 KiB seed
+ranges, EROFS, clean unmount and no OOM (36.72s). The historical
+publication-controller FAIL is retained, its 862 original receipts remain,
+one final receipt was added, and no large-source GC/purge was attempted.
+Neither fresh uninterrupted 1 GiB stock nor all production gates are
+accepted. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
+
 P0-04 retained 1 GiB publication posthoc check (2026-11-22):
 `scripts/verify_large_publication_evidence.py` read-only validation of
 old source manifests/seal, completed final manifest/queue, 862 exact

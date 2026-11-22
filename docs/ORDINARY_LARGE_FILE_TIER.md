@@ -1,5 +1,49 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — independently verified recovered 1 GiB ordinary final on real SberDisk
+
+The retained stock Transmission source for 1,073,741,787 bytes had an
+independent 4096-piece, whole-SHA review and 862 original SDK source upload
+receipts. An isolated, separately reviewed continuation published exactly one
+ordinary final. Its queue moved from the original blocked job to `complete`,
+the final manifest became `Verified=true`, staging and SDK pending markers
+became zero and all 862 original receipt contents remained unchanged. One final
+upload receipt was added. The publication owner's output showed
+`CHUNKFS_COMPLETION_VERIFIED_FINALS files=1` and terminated without OOM.
+
+**The historical controller report remains `passed=false`** because its
+post-owner mountpoint check recorded `mount_absent=false`; a separate observer
+had confirmed unmount with util-linux exit status 32 before exit. The result
+was not rewritten. The reusable read-only audit
+`scripts/verify_large_publication_evidence.py` checked manifests, seal,
+completed queue history, 862 exact receipt hashes, the one final receipt and
+monotone ledger against the retained snapshots; PASS. The Python regression
+suite passed 27 tests, including seven new fail-closed audit fixtures.
+
+A **separate GET-only real-provider process**, using a nil SDK writer, verified
+TLS, a pinned upload receipt/provider identity, exact signed range reads and
+a fresh copy of the cumulative transfer ledger, downloaded **all
+1,073,741,787 bytes**. Full SHA-256 matched the original seal:
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+Independent audit PASS in 566.88 seconds. The copied ledger ended at
+13,595,674,161 reserved application-payload bytes of 24,000,000,000 and 5664
+attempted operations. The original final receipt remained byte-identical.
+The audit container exited, OOM was false and tmpfs credentials were discarded.
+No provider mutation or source deletion was attempted.
+
+A **separate cold kernel FUSE mount**, also on a new copied volume and with
+read-only SDK access, compared three 32 KiB ranges against the deterministic
+original seed (offsets 0, 536866797 and 1073709019). The write-open guard
+returned EROFS, owner exit was zero, unmount status was 32, OOM was false and
+tmpfs credentials were discarded. This cold check PASS in 36.72 seconds with
+98,304 additional reserved payload bytes.
+
+Evidence is retained under private `dist/large1gib-sealed-publication-evidence`,
+`dist/sealed1gib-independent-final-get-evidence-r2` and
+`dist/sealed1gib-independent-cold-fuse-evidence`. The **uninterrupted
+from-empty 1 GiB Transmission run** is NOT accepted, and large-size
+GC/purge/quota reclamation, endurance and VPS authorization gates remain open.
+
 ## Source manifest observation at the completion callback
 
 The single-file stock test controller now tolerates up to three seconds of

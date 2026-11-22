@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-22 — independently read and cold-mounted recovered 1 GiB real final
+
+- A separate nil-writer, verified-TLS SberDisk audit read the whole
+  1,073,741,787-byte recovered final in exact signed ranges; original
+  SHA-256 matched, receipt unchanged, bounded transfer ledger and
+  container cleanup PASS (566.88s). A separate newly mounted read-only
+  kernel FUSE instance passed three original-seed ranges, EROFS, clean
+  owner exit and unmount (36.72s).
+- Both audits used fresh copies of the source volume and tmpfs-only
+  credentials; no cloud writes/deletions or permanent purge were sent.
+  The historical one-use publication-controller FAIL was preserved.
+  Fresh uninterrupted 1 GiB torrent, large-object GC and production
+  gates remain open. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
+
 ## 2026-11-22 — independent local audit of recovered 1 GiB publication evidence
 
 - Added a read-only evidence verifier for original and published manifests,
