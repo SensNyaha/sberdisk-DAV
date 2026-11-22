@@ -1,9 +1,11 @@
 package chunkfs
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 )
 
@@ -75,18 +77,49 @@ func overlayRecord(stage string, block []byte, record Record) error {
 
 func (s blockSnapshot) read(ctx context.Context, store Store, index, blockBytes int64) ([]byte, error) {
 	ref := s.refs[strconv.FormatInt(index, 10)]
+	return assembleBlock(ctx, store, ref, blockBytes, s.stage, s.records[index])
+}
+
+func assembleBlock(ctx context.Context, store Store, ref BlockRef, blockBytes int64, stage string, records []Record) ([]byte, error) {
+	if ref.Key != "" && stagedCoversBlock(records, blockBytes) {
+		ref = BlockRef{}
+	}
 	data, err := readBlockRef(ctx, store, ref, blockBytes)
 	if err != nil {
 		return nil, err
 	}
-	records := s.records[index]
 	if len(records) != 0 && ref.Key != "" {
 		data = append([]byte(nil), data...)
 	}
 	for _, record := range records {
-		if err := overlayRecord(s.stage, data, record); err != nil {
+		if err := overlayRecord(stage, data, record); err != nil {
 			return nil, err
 		}
 	}
 	return data, nil
+}
+
+// Overlapping journal writes do not count twice toward coverage. Check a copy
+// ordered by offset so assembleBlock still applies records in write order.
+func stagedCoversBlock(records []Record, blockBytes int64) bool {
+	var staged int64
+	for _, record := range records {
+		if record.Offset == 0 && record.Length == blockBytes {
+			return true
+		}
+		staged += record.Length
+	}
+	if staged < blockBytes {
+		return false
+	}
+	ordered := slices.Clone(records)
+	slices.SortFunc(ordered, func(a, b Record) int { return cmp.Compare(a.Offset, b.Offset) })
+	var covered int64
+	for _, record := range ordered {
+		if record.Offset > covered {
+			return false
+		}
+		covered = max(covered, record.Offset+record.Length)
+	}
+	return covered == blockBytes
 }

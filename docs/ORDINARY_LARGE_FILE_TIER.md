@@ -1786,6 +1786,24 @@ intact. The cumulative ledger rose from 131072 bytes in 2 operations to
 in 41.55s including setup. The SDK had one receipt and no pending marker.
 The runtime exited without OOM and its temporary credential was discarded.
 
+Volume reads, staging flushes and completion snapshots can now assemble
+a fully covered block from verified journal records. Overlaps alone do
+not fill a gap. The original generation remains on record when the new
+block commits. The regression reproduced an unnecessary failed GET on
+`5262261`, then passed after reopen, staged verification and flush.
+ChunkFS race passed in 45.642s. The focused kernel and stock tests, vet
+and Linux owner build passed in 277.95s including setup, with 15 named
+passes and one opt-in skip.
+
+A separate real SberDisk canary passed in 48.34s on a native Docker disk.
+A gap required one metered GET. Full staging coverage required zero
+GETs for the reopened Volume read and staged verification stream. The
+new generation then required one PUT and one verification GET. A fresh
+nil-writer adapter independently matched both provider IDs, sizes,
+SHA-256 digests and receipts. The ledger ended at 458752 of 5000000 bytes
+in 11 operations. Both generations remain available, with no pending
+SDK marker. The runtime exited and discarded its temporary credential.
+
 ### Disk-backed 384 MiB multifile stock profile
 
 The opt-in `SBERDISK_OFFLINE_LARGE_MULTIFILE_STOCK=1` test uses one

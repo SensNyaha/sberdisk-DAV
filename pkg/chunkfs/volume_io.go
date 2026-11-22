@@ -102,22 +102,13 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 // immutable remote block, in journal sequence order. Unwritten holes are 0.
 func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
 	ref := v.m.Blocks[strconv.FormatInt(index, 10)]
-	buf, err := readBlockRef(ctx, v.store, ref, v.m.BlockBytes)
-	if err != nil {
-		return nil, err
-	}
-	if ref.Key != "" {
-		buf = append([]byte(nil), buf...)
-	}
+	var records []Record
 	for _, rec := range v.m.Records {
-		if rec.Block != index {
-			continue
-		}
-		if err := overlayRecord(v.stage, buf, rec); err != nil {
-			return nil, err
+		if rec.Block == index {
+			records = append(records, rec)
 		}
 	}
-	return buf, nil
+	return assembleBlock(ctx, v.store, ref, v.m.BlockBytes, v.stage, records)
 }
 
 // ReadAt includes dirty journal data and clean remote chunks and correctly

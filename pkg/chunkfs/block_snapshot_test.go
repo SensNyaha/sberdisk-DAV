@@ -10,6 +10,78 @@ import (
 	"testing"
 )
 
+type unavailableBaseStore struct {
+	OfflineStore
+	forgottenKey string
+	baseReads    int
+}
+
+func (s *unavailableBaseStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if key == s.forgottenKey {
+		s.baseReads++
+		return nil, os.ErrNotExist
+	}
+	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestStagedWholeBlockUsesJournalWithoutReadingOldGeneration(t *testing.T) {
+	const block = 4096
+	ctx := t.Context()
+	root := t.TempDir()
+	store := &unavailableBaseStore{OfflineStore: OfflineStore{Root: filepath.Join(root, "cloud")}}
+	dir := filepath.Join(root, "state")
+	v := createVolume(t, dir, store, block, 3*block)
+	defer v.Close()
+	write := func(start, end int, value byte) {
+		t.Helper()
+		data := bytes.Repeat([]byte{value}, end-start)
+		if n, err := v.WriteAt(ctx, data, int64(start)); err != nil || n != len(data) {
+			t.Fatalf("stage %d bytes at %d: %d %v", len(data), start, n, err)
+		}
+	}
+	write(0, block, 0xa5)
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	old := v.m.Blocks["0"]
+	store.forgottenKey = old.Key
+
+	write(2304, block, 0x31)
+	write(0, 2048, 0x42)
+	write(512, 1024, 0x53)
+	got := make([]byte, block)
+	if n, err := v.ReadAt(ctx, got, 0); n != 0 || !errors.Is(err, os.ErrNotExist) || store.baseReads != 1 {
+		t.Fatalf("overlap hid a gap that requires the old generation: %d %v", n, err)
+	}
+	write(2048, 2560, 0x64)
+	want := bytes.Repeat([]byte{0x31}, block)
+	copy(want, bytes.Repeat([]byte{0x42}, 2048))
+	copy(want[512:], bytes.Repeat([]byte{0x53}, 512))
+	copy(want[2048:], bytes.Repeat([]byte{0x64}, 512))
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v = createVolume(t, dir, store, block, 3*block)
+	defer v.Close()
+	if n, err := v.ReadAt(ctx, got, 0); n != len(got) || err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("reopened read of fully staged block: %d %v", n, err)
+	}
+	r, err := v.OpenStagedVerificationStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, readErr := io.ReadAll(r)
+	if err := errors.Join(readErr, r.Close()); err != nil || !bytes.Equal(data, want) {
+		t.Fatalf("staged verification stream: %v", err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if store.baseReads != 1 || v.m.Blocks["0"].SHA256 != digest(want) || len(v.m.Retired) != 1 || v.m.Retired[0] != old {
+		t.Fatal("covered full block must preserve old provenance and avoid old GETs")
+	}
+}
+
 func TestStagedVerificationStreamRealDiskOverlayAndRevision(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
