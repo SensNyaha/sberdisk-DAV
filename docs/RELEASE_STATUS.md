@@ -70,6 +70,13 @@ approval of the unmodified production implementation or real SberDisk
 3 GiB writes.
 [Detailed offline result](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--3-gib-stock-transmission--chunkfuse-offline-full-acceptance).
 
+A separate experimental direct SberDisk upload published 3221225435
+bytes. After a shorter verifier stopped, an independent full signed-range
+GET matched the original owner receipt and SHA-256 over 384 intervals in
+1868.95s. One interrupted interval was retried and charged. The full
+stock Transmission to FUSE to SberDisk path at this size remains open.
+[Direct stream evidence](ORDINARY_LARGE_FILE_TIER.md#experimental-3-gib-provider-stream-and-exact-signed-ranges).
+
 ## 2026-11-22 — recovered 1 GiB final independently verified (not uninterrupted acceptance)
 
 The retained 1 GiB Transmission source was published by a separately

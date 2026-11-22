@@ -2026,8 +2026,15 @@ An independent GET-only diagnostic checked the original ID, receipt and
 exact signed intervals at the start, near the first stop, and at the end.
 All three matched the original byte generator in 49.97s. The original
 receipt stayed byte-identical, with the ledger at 4387241910 bytes in
-147 operations. A new complete diagnostic later observed an intermittent
-`unexpected_eof` on the exact interval starting at 33554432 bytes.
+147 operations. A separate full GET-only diagnostic then matched all
+3221225435 bytes and the original SHA-256 in 1868.95s. It verified
+384 signed intervals, with one separately metered retry of the interval
+starting at 33554432 bytes after `unexpected_eof`. It kept the exact
+original owner receipt and ended at 7616855953 of 8000000000 bytes in
+534 operations. The runtime exited without OOM and discarded its temporary
+credential. This independently verifies the direct adapter and uses a
+test-only whole-interval retry. The 3 GiB stock FUSE path through SberDisk
+remains open.
 
 The production range reader now allows a single metered retry within an
 existing signed interval after a transient transport failure. If a body
