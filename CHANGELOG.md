@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-22 — bound source-manifest observation in large-stock tests
+
+- The large single-file stock acceptance harness waits at most three seconds
+  for one readable manifest after the completion hook and at final review.
+  Only transient absence is retried; ambiguous manifests, malformed JSON,
+  and expired deadlines still fail without changing the owner or cloud state.
+  Focused Windows/Linux tests check delayed appearance, ambiguous sources,
+  and bounded missing-manifest failure. Production behavior is unchanged.
+
 ## 2026-11-22 — retain failed large-stock offline diagnostics
 
 - Single-file and multifile stock integration tests can opt into an existing

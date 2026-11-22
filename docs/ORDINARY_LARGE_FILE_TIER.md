@@ -1,5 +1,16 @@
 # Ordinary large-file tiers
 
+## Source manifest observation at the completion callback
+
+The single-file stock test controller now tolerates up to three seconds of
+transiently missing `manifest.json` during concurrent state updates, while
+requiring exactly one readable source manifest. Duplicate manifests, malformed
+JSON, permission errors and timeout remain hard failures. The controller does
+not retry uploads or change writer state. Focused tests cover delayed creation,
+multiple candidates and a missing-manifest deadline. This guards a possible
+observation race; it does not establish the cause of the older 2026-11-20
+provider failure and does not satisfy the uninterrupted 1 GiB release gate.
+
 ## Preserving diagnostics from failed offline stock runs
 
 The Linux single-file and multifile stock test harnesses normally use `t.TempDir()`.

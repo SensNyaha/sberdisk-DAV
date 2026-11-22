@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 harness observation (2026-11-22): single-file stock acceptance now
+uses bounded (3-second) retry only for a temporarily missing source manifest
+at the completion callback and final review. Ambiguous/corrupt manifests
+still fail closed, with no owner or provider behavior change. Focused offline
+tests cover delayed publication, ambiguity and timeout. This does **not**
+resolve the earlier failed provider actor or the full P0-04 release gate.
+
 P0-04 test-harness safeguard (2026-11-22): Linux offline stock profiles now
 support opt-in private failure artifact retention via
 `SBERDISK_LARGE_STOCK_ARTIFACT_PARENT`, including multi-file cases. It prevents

@@ -334,10 +334,6 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	sampleDisk()
 	t.Log("LARGE_ORDINARY_STOCK_CALLBACK_ENTERED")
-	manifests, err := filepath.Glob(filepath.Join(state, "volumes", "*", "manifest.json"))
-	if err != nil || len(manifests) != 1 {
-		t.Fatal("expected one source manifest at the completion hook", err)
-	}
 	readManifest := func() (int, int, map[string]string) {
 		var snapshot struct {
 			Version int
@@ -345,7 +341,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 			Blocks  map[string]chunkfs.BlockRef
 			Retired []chunkfs.BlockRef
 		}
-		raw, err := os.ReadFile(manifests[0])
+		raw, err := largeStockManifestBytes(ctx, state)
 		if err != nil {
 			t.Fatal("read source manifest", err)
 		}
