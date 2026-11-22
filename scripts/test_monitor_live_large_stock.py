@@ -101,6 +101,43 @@ class MonitorLargeStockTests(unittest.TestCase):
                 report = monitor.monitor(action)
             self.assertNotIn("finished_controller_pass", report)
 
+    def test_finished_reads_local_snapshot_without_exec(self):
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            action = work / "action.json"
+            action.write_text(json.dumps(ACTION), encoding="utf-8")
+            (work / "result.json").write_text(json.dumps({
+                "passed": False, "exit": 1, "snapshot_copied": True,
+                "runtime": "exited", "oom": False,
+                "mount_absent": True, "peak_memory_bytes": 337_166_336,
+            }), encoding="utf-8")
+            snapshot = work / "state"
+            for child in ("stock", "state", "journal"):
+                (snapshot / child).mkdir(parents=True)
+            (snapshot / "stock/stock.log").write_bytes(b"Progress: 49.9%\rProgress: 50.8%")
+            ledger = snapshot / "state/transfer-budget.json"
+            row = {"Scope": SCOPE, "MaximumBytes": 24_000_000_000,
+                   "ReservedBytes": 1_652_555_776, "AttemptedOps": 788}
+            ledger.write_text(json.dumps(row), encoding="utf-8")
+            for name in ("abc.upload-owned", "def.upload-owned", "def.pending", "binding.json"):
+                (snapshot / "journal" / name).touch()
+            with patch.object(monitor, "docker", return_value=b'{"Status":"exited","OOMKilled":false}') as docker:
+                report = monitor.monitor(action)
+                docker.assert_called_once_with("inspect", "--format", "{{json .State}}", NAME)
+            with patch.object(monitor, "docker", side_effect=RuntimeError):
+                retained = monitor.monitor(action)
+                self.assertEqual(retained, dict(report, runtime_source="retained_controller"))
+                ledger.write_text(json.dumps(dict(row, Scope=SCOPE + "foreign")), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    monitor.monitor(action)
+            self.assertFalse(report["finished_controller_pass"])
+            self.assertEqual(report["test_exit"], 1)
+            self.assertEqual(report["transmission_progress_pct"], 50.8)
+            self.assertEqual(report["ledger"]["attempted_ops"], 788)
+            self.assertEqual(report["source_or_final_upload_receipts"], 2)
+            self.assertEqual(report["sdk_pending_markers"], 1)
+            self.assertTrue(report["mount_absent"])
+
 
 if __name__ == "__main__":
     unittest.main()

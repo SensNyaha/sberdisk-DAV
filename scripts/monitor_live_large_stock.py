@@ -76,14 +76,48 @@ def docker(*args):
     return result.stdout
 
 
+def add_finished_snapshot(report, directory, result, scope, maximum):
+    report["finished_controller_pass"] = result.get("passed")
+    report["test_exit"] = result.get("exit")
+    for key in ("helpers_terminal", "mount_absent", "peak_memory_bytes", "jwt_discarded"):
+        if key in result:
+            report[key] = result[key]
+    if result.get("snapshot_copied") is not True:
+        return
+    snapshot = directory / "state"
+    progress_log = snapshot / "stock/stock.log"
+    if progress_log.is_file():
+        report["transmission_progress_pct"] = parse_progress(last_bytes(progress_log))
+    ledger_path = snapshot / "state/transfer-budget.json"
+    if ledger_path.is_file():
+        report["ledger"] = parse_ledger(ledger_path.read_bytes(), scope, maximum)
+    journal = snapshot / "journal"
+    if journal.is_dir():
+        report["source_or_final_upload_receipts"] = sum(p.is_file() for p in journal.glob("*.upload-owned"))
+        report["sdk_pending_markers"] = sum(p.is_file() for p in journal.glob("*.pending"))
+
+
 def monitor(action_path: Path):
     action = json.loads(action_path.read_bytes())
     name, scope = validate_action(action)
-    state = json.loads(docker("inspect", "--format", "{{json .State}}", name))
+    directory = action_path.parent
+    result_file = directory / "result.json"
+    source = "docker"
+    try:
+        state = json.loads(docker("inspect", "--format", "{{json .State}}", name))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        if not result_file.is_file():
+            raise
+        result = json.loads(result_file.read_bytes())
+        if result.get("runtime") != "exited" or type(result.get("oom")) is not bool:
+            raise
+        state = {"Status": "exited", "OOMKilled": result["oom"]}
+        source = "retained_controller"
     report = {"container": name, "status": state.get("Status"),
+              "runtime_source": source,
               "oom_killed": bool(state.get("OOMKilled")),
               "expected_bytes": action["expected_bytes"]}
-    log = action_path.parent / "stock.log"
+    log = directory / "stock.log"
     if log.is_file():
         report["transmission_progress_pct"] = parse_progress(last_bytes(log))
     if state.get("Status") == "running":
@@ -113,12 +147,10 @@ def monitor(action_path: Path):
             raise RuntimeError("unexpected journal counts")
         report["source_or_final_upload_receipts"] = int(counts[0])
         report["sdk_pending_markers"] = int(counts[1])
-    else:
-        result_file = action_path.parent / "result.json"
-        if result_file.is_file():
-            result = json.loads(result_file.read_bytes())
-            report["finished_controller_pass"] = result.get("passed")
-            report["test_exit"] = result.get("exit")
+    elif state.get("Status") == "exited" and result_file.is_file():
+        result = json.loads(result_file.read_bytes())
+        add_finished_snapshot(report, directory, result, scope,
+                              action["cumulative_payload_limit_bytes"])
     return report
 
 
