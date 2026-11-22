@@ -441,7 +441,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			locked = false
 		}
 		return nil
-	})
+	}, 0)
 	if err != nil {
 		return err
 	}

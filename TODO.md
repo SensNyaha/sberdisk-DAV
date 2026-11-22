@@ -17,6 +17,13 @@ source-GC execution and recovery across successive passes while retaining
 exact final ownership, active references and per-object attempts.
 [Disk evidence](docs/ORDINARY_LARGE_FILE_TIER.md#first-3-gib-disk-backed-stock-prototype).
 
+The manual source-GC CLI now persists a bound of 1 to 64 delete attempts
+per pass. Clean pauses retain the namespace fence. Race checks proved
+that resume keeps the original bound, refuses an increase and keeps an
+uncertain delete behind GET-only recovery. The actual offline CLI removed
+five sources in passes of two, two and one. The larger live cleanup,
+per-pass proof costs, and equivalent bounded purge remain open.
+
 P1-05 formatting checkpoint (2026-11-22): the three previously
 non-gofmt ChunkFUSE `testdata/*.go` helpers are formatted and the CI
 formatting gate covers them alongside the module root. This does not

@@ -166,8 +166,10 @@ func main() {
 	var extendedGCReview bool
 	flag.BoolVar(&extendedGCReview, "gc-extended-review", false, "observation-only GC report for up to 8192 references; cannot authorize cleanup")
 	var gcPlanFile, gcPlanApproval string
+	var gcMaxSourceDeletes int
 	flag.StringVar(&gcPlanFile, "gc-plan-file", "", "existing private completed-torrent GC plan")
 	flag.StringVar(&gcPlanApproval, "gc-plan-sha256", "", "exact reviewed plan SHA256; execution also requires explicit deletion approvals")
+	flag.IntVar(&gcMaxSourceDeletes, "gc-max-source-deletes", 0, "bound each manual source cleanup pass to 1..64 deletes; bound persists across resumes")
 	var purgePlanOutput, purgePlanFile, purgePlanApproval string
 	flag.StringVar(&purgePlanOutput, "purge-plan-output", "", "new private observation-only whole-list purge plan")
 	flag.StringVar(&purgePlanFile, "purge-plan-file", "", "existing exact reviewed private purge plan")
@@ -215,6 +217,9 @@ func main() {
 	flag.Parse()
 	if extendedGCReview && action != "plan-completion-gc" {
 		log.Fatal("-gc-extended-review requires -action plan-completion-gc")
+	}
+	if gcMaxSourceDeletes < 0 || gcMaxSourceDeletes > maxGCPassSources || gcMaxSourceDeletes > 0 && action != "execute-completion-gc" && action != "resume-completion-gc" {
+		log.Fatal("-gc-max-source-deletes requires execute-completion-gc or resume-completion-gc and a bound of 1..64")
 	}
 	blockRotationAction := action == planPendingBlockRotation || action == applyPendingBlockRotation
 	if blockRotationAction || blockPlanPath != "" || blockPlanSHA != "" {
@@ -422,7 +427,7 @@ func main() {
 			return
 		}
 		if gcExecution {
-			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network, gcMaxSourceDeletes); err != nil {
 				logProviderFailure(err)
 				log.Fatal("GC execution/recovery stopped; retain plan, receipts and fence; never replay uncertain POST")
 			}
@@ -474,7 +479,7 @@ func main() {
 			log.Fatal("offline finalization actions require -multi")
 		}
 		if gcExecution {
-			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network, gcMaxSourceDeletes); err != nil {
 				log.Fatal("offline GC execution/recovery stopped; receipts retained")
 			}
 			return

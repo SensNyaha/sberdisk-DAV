@@ -203,6 +203,75 @@ func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
 	}
 }
 
+func TestGCExecutionBoundedPassPersistsAcrossReopenAndUnknownRecovery(t *testing.T) {
+	ctx := t.Context()
+	n, q, p, sha, store := makeGCExecutionPlan(t, true)
+	if p.SourceObjects != 12 {
+		t.Fatalf("unexpected fixture size: %d", p.SourceObjects)
+	}
+	if err := executeCompletionGCBounded(ctx, n, q, p, sha, "", store, noGCQuarantine, false, false, 5); err != nil {
+		t.Fatal(err)
+	}
+	check := func(phase string, count int) {
+		t.Helper()
+		tx, err := q.readGCTx(sha)
+		if err != nil || tx.Phase != phase || tx.MaxSourcesPerPass != 5 || len(tx.Attempts) != count || len(store.deletes) != count {
+			t.Fatalf("unexpected transaction phase or attempts: phase=%q attempts=%d deletes=%d err=%v", tx.Phase, len(tx.Attempts), len(store.deletes), err)
+		}
+	}
+	check("paused", 5)
+	for _, file := range p.Files {
+		f, _ := n.volume(file.ID).FinalState()
+		if !f.Verified || f.GCKey != "" {
+			t.Fatal("paused pass left an unresolved deletion")
+		}
+	}
+	if err := q.gcFence(ctx); !errors.Is(err, chunkfs.ErrBusy) {
+		t.Fatal("paused pass released its ownership fence", err)
+	}
+	state, scope := n.dir, n.scope
+	n.close()
+	n, err := openNamespaceForReview(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	if err := q.prepare(ctx, n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeCompletionGCBounded(ctx, n, q, p, sha, "", store, noGCQuarantine, true, false, 6); !errors.Is(err, errNSInvalid) {
+		t.Fatal("resume enlarged the earlier pass bound", err)
+	}
+	check("paused", 5)
+	store.failAt, store.apply = 7, true
+	if err := executeCompletionGC(ctx, n, q, p, sha, "", store, noGCQuarantine, true, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("temporary loss of a delete response did not block", err)
+	}
+	check("blocked", 7)
+	if err := executeCompletionGC(ctx, n, q, p, sha, "", store, noGCQuarantine, true, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("resume bypassed GET-only reconciliation", err)
+	}
+	check("blocked", 7)
+	if err := executeCompletionGC(ctx, n, q, p, sha, "", store, noGCQuarantine, false, true); err != nil {
+		t.Fatal(err)
+	}
+	check("recovered", 7)
+	if err := executeCompletionGC(ctx, n, q, p, sha, "", store, noGCQuarantine, true, false); err != nil {
+		t.Fatal(err)
+	}
+	check("complete", 12)
+	seen := make(map[string]bool, len(store.deletes))
+	for _, key := range store.deletes {
+		if seen[key] {
+			t.Fatal("the same source deletion was sent twice")
+		}
+		seen[key] = true
+	}
+	if err := q.gcFence(ctx); err != nil {
+		t.Fatal("completed final pass retained an active fence", err)
+	}
+}
+
 func TestGCExecutionRejectsStalePlanWithoutPruning(t *testing.T) {
 	n, q, p, sha, store := makeGCExecutionPlan(t, false)
 	if _, err := n.create(nsRoot, "new.bin", "file"); err != nil {
@@ -231,7 +300,7 @@ func TestGCExecutionCLIUsesExactApprovedFileHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.close()
-	if err = runGCExecutionAction(context.Background(), "execute-completion-gc", state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), "", output, sha, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy()); err != nil {
+	if err = runGCExecutionAction(context.Background(), "execute-completion-gc", state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), "", output, sha, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy(), 0); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(output)
@@ -311,9 +380,18 @@ func TestGCExecutionLiveRoleConsentAndActualOfflineCLI(t *testing.T) {
 	if completionRead(filepath.Join(q.dir, "binding.json"), &binding) != nil || binding.GCProtocol != 0 {
 		t.Fatal("refused CLI changed protocol")
 	}
-	result, err := exec.CommandContext(ctx, cli, append(args, "-approve-chunk-delete")...).CombinedOutput()
+	result, err := exec.CommandContext(ctx, cli, append(args, "-approve-chunk-delete", "-gc-max-source-deletes=2")...).CombinedOutput()
+	if err != nil || !strings.Contains(string(result), "phase=paused") || !strings.Contains(string(result), "confirmed_objects=2") {
+		t.Fatal("actual offline CLI did not pause after the approved first pass", err)
+	}
+	args[1] = "resume-completion-gc"
+	result, err = exec.CommandContext(ctx, cli, append(args, "-approve-chunk-delete")...).CombinedOutput()
+	if err != nil || !strings.Contains(string(result), "phase=paused") || !strings.Contains(string(result), "confirmed_objects=4") {
+		t.Fatal("actual offline CLI resumed without the persisted pass limit", err)
+	}
+	result, err = exec.CommandContext(ctx, cli, append(args, "-approve-chunk-delete")...).CombinedOutput()
 	if err != nil || !strings.Contains(string(result), "complete=true") {
-		t.Fatal("actual offline CLI execution failed", err)
+		t.Fatal("actual offline CLI did not complete the final pass", err)
 	}
 	for _, f := range p.Files {
 		for _, source := range f.Sources {

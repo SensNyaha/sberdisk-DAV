@@ -428,13 +428,27 @@ func (v *Volume) GarbageCollect(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	gc, _ := v.store.(GCStore)
-	return v.garbageCollectLocked(ctx, gc)
+	return v.garbageCollectLocked(ctx, gc, 0)
 }
 
 // GarbageCollectReviewed binds the first local pruning transition to the
 // exact freshly reviewed manifest. Its caller supplies an exact-ID GCStore;
 // uncertain intents still require separate GET-only RecoverGCWithStore.
 func (v *Volume) GarbageCollectReviewed(ctx context.Context, manifestSHA string, gc GCStore) error {
+	return v.garbageCollectReviewed(ctx, manifestSHA, gc, 0)
+}
+
+// GarbageCollectReviewedStep removes up to maxSources reviewed sources. A
+// successful partial step ends between objects with no unresolved GCKey.
+// InspectReferences reports the remaining references and the new manifest SHA.
+func (v *Volume) GarbageCollectReviewedStep(ctx context.Context, manifestSHA string, gc GCStore, maxSources int) error {
+	if maxSources <= 0 {
+		return ErrInvalid
+	}
+	return v.garbageCollectReviewed(ctx, manifestSHA, gc, maxSources)
+}
+
+func (v *Volume) garbageCollectReviewed(ctx context.Context, manifestSHA string, gc GCStore, maxSources int) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if !validDigest(manifestSHA) {
@@ -447,10 +461,10 @@ func (v *Volume) GarbageCollectReviewed(ctx context.Context, manifestSHA string,
 	if current != manifestSHA {
 		return ErrPending
 	}
-	return v.garbageCollectLocked(ctx, gc)
+	return v.garbageCollectLocked(ctx, gc, maxSources)
 }
 
-func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
+func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSources int) error {
 	if v.closed {
 		return io.ErrClosedPipe
 	}
@@ -484,7 +498,12 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
 			return err
 		}
 	}
-	for _, key := range v.gcCandidates() {
+	keys := v.gcCandidates()
+	count := len(keys)
+	if maxSources > 0 {
+		count = min(count, maxSources)
+	}
+	for _, key := range keys[:count] {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -508,6 +527,9 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore) error {
 		if err := v.commitDeleted(key); err != nil {
 			return err
 		}
+	}
+	if count < len(keys) {
+		return nil
 	}
 	current := *v.m.Final
 	current.GCDone = true

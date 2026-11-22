@@ -20,6 +20,8 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
+const maxGCPassSources = 64
+
 type completionGCTx struct {
 	Version                                 int
 	PlanSHA256, ExecutionQueueSHA256, Phase string
@@ -27,6 +29,7 @@ type completionGCTx struct {
 	Attempts                                map[string]string  // intent before backend call; confirmed before Volume commit
 	Scoped                                  *completionGCScope `json:",omitempty"`
 	OwnedPolicySHA256                       string             `json:",omitempty"`
+	MaxSourcesPerPass                       int                `json:",omitempty"`
 }
 type completionGCFence struct {
 	Version    int
@@ -87,8 +90,15 @@ func (tx *completionGCTx) valid() bool {
 	if err != nil || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil || tx.Plan.Version != 1 || !validPublicationPlan(tx.Plan) || !tx.Plan.DryRun || tx.Plan.MutationAuthorized || !tx.Plan.RequiresFreshReview {
 		return false
 	}
+	if tx.MaxSourcesPerPass < 0 || tx.MaxSourcesPerPass > maxGCPassSources || tx.MaxSourcesPerPass > 0 && tx.Scoped != nil {
+		return false
+	}
 	switch tx.Phase {
 	case "prepared", "executing", "blocked", "recovered", "complete":
+	case "paused":
+		if tx.MaxSourcesPerPass == 0 || len(tx.Attempts) == 0 {
+			return false
+		}
 	default:
 		return false
 	}
@@ -100,7 +110,7 @@ func (tx *completionGCTx) valid() bool {
 		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" {
 			return false
 		}
-		if tx.Phase == "complete" && state != "confirmed" {
+		if (tx.Phase == "complete" || tx.Phase == "paused") && state != "confirmed" {
 			return false
 		}
 	}
@@ -228,11 +238,11 @@ func (q *completionQueue) ownGCFence(ctx context.Context, sha string) error {
 	})
 }
 func (q *completionQueue) beginGCTx(ctx context.Context, p completionGCPlan, sha string) (completionGCTx, error) {
-	return q.beginGCTxMode(ctx, p, sha, false)
+	return q.beginGCTxMode(ctx, p, sha, false, 0)
 }
 
-func (q *completionQueue) beginGCTxMode(ctx context.Context, p completionGCPlan, sha string, scoped bool) (completionGCTx, error) {
-	tx := completionGCTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}}
+func (q *completionQueue) beginGCTxMode(ctx context.Context, p completionGCPlan, sha string, scoped bool, maxSources int) (completionGCTx, error) {
+	tx := completionGCTx{Version: 1, Plan: p, PlanSHA256: sha, Phase: "prepared", Attempts: map[string]string{}, MaxSourcesPerPass: maxSources}
 	err := q.locked(ctx, func() error {
 		if err := q.checkGCFenceLocked(); err != nil {
 			return err
@@ -584,21 +594,28 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 // The caller owns an unmounted namespace. Existing attempts can only be
 // reconciled by recovery; resume sends first POSTs for untouched keys only.
 func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool) error {
-	return executeCompletionGCWithReview(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, func(ctx context.Context) (completionGCPlan, error) {
+	return executeCompletionGCBounded(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, 0)
+}
+
+func executeCompletionGCBounded(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, maxSources int) error {
+	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, func(ctx context.Context) (completionGCPlan, error) {
 		return planCompletionGCReview(ctx, n, q, approved.InfoHash, proof, check, q.gcFence, n.gcReviewWorkers(), false)
-	}, nil)
+	}, nil, false, nil, maxSources)
 }
 
 func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error) error {
-	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, review, beforeEffects, false, nil)
+	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, review, beforeEffects, false, nil, 0)
 }
 
 // Scoped admission is selected only by the owner policy for a new tx. A
 // persisted tx chooses its own recovery validation; CLI recovery never converts
 // a v1 snapshot or upgrades an unknown attempt. admitted runs after local proof
 // while ioMu is still held, before any independent network proof/source POST.
-func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error) error {
+func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error, maxSources int) error {
 	if check == nil || ctx == nil || n == nil || q == nil || approved.Version != 1 || !namespaceMatchesPublicationPlan(n, approved) {
+		return errNSInvalid
+	}
+	if maxSources < 0 || maxSources > maxGCPassSources || maxSources > 0 && (recoverOnly || scoped) {
 		return errNSInvalid
 	}
 	if err := check(ctx); err != nil {
@@ -625,7 +642,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		if !reflect.DeepEqual(a, b) {
 			return chunkfs.ErrBusy
 		}
-		tx, err = q.beginGCTxMode(ctx, approved, sha, scoped)
+		tx, err = q.beginGCTxMode(ctx, approved, sha, scoped, maxSources)
 		if err != nil {
 			return err
 		}
@@ -653,6 +670,19 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		return q.finishGCTx(ctx, &tx)
 	} else if !resume && !recoverOnly {
 		return chunkfs.ErrPending
+	}
+	if tx.Scoped != nil && maxSources > 0 || admitted != nil && tx.MaxSourcesPerPass > 0 {
+		return errNSInvalid
+	}
+	if tx.MaxSourcesPerPass > 0 {
+		if maxSources > tx.MaxSourcesPerPass {
+			return errNSInvalid
+		}
+		if maxSources == 0 {
+			maxSources = tx.MaxSourcesPerPass
+		}
+	} else {
+		tx.MaxSourcesPerPass = maxSources
 	}
 	if err = q.ownGCFence(ctx, sha); err != nil {
 		return err
@@ -690,6 +720,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	if err = q.saveGCTx(ctx, &tx); err != nil {
 		return err
 	}
+	initialAttempts := len(tx.Attempts)
 	for _, f := range tx.Plan.Files {
 		v := n.volume(f.ID)
 		r := views[f.ID]
@@ -706,8 +737,14 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			if len(r.References) == 0 && r.Final.Pruning && !r.Final.GCDone {
 				err = v.FinishRecoveredGC(ctx)
 			}
-		} else {
+		} else if maxSources == 0 {
 			err = v.GarbageCollectReviewed(ctx, r.ManifestSHA256, gc)
+		} else {
+			remaining := maxSources - (len(tx.Attempts) - initialAttempts)
+			if remaining == 0 {
+				break
+			}
+			err = v.GarbageCollectReviewedStep(ctx, r.ManifestSHA256, gc, remaining)
 		}
 		if err != nil {
 			break
@@ -733,11 +770,14 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	if complete {
 		return q.finishGCTx(ctx, &tx)
 	}
-	tx.Phase = "recovered"
+	tx.Phase = "paused"
+	if recoverOnly {
+		tx.Phase = "recovered"
+	}
 	return q.saveGCTx(ctx, &tx)
 }
 
-func runGCExecutionAction(ctx context.Context, action, state, queue, mount, journal, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy) error {
+func runGCExecutionAction(ctx context.Context, action, state, queue, mount, journal, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy, maxSources int) error {
 	plan, err := readApprovedGCPlan(planFile, sha)
 	if err != nil {
 		return err
@@ -770,7 +810,7 @@ func runGCExecutionAction(ctx context.Context, action, state, queue, mount, jour
 	if err != nil {
 		return err
 	}
-	if err = executeCompletionGC(ctx, n, q, plan, sha, journal, proof, check, action == "resume-completion-gc", action == "recover-completion-gc"); err != nil {
+	if err = executeCompletionGCBounded(ctx, n, q, plan, sha, journal, proof, check, action == "resume-completion-gc", action == "recover-completion-gc", maxSources); err != nil {
 		return err
 	}
 	tx, err := q.readGCTx(sha)
