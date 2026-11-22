@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-22 — require complete terminal proof before accepting live purge
+
+- The local, non-mutating purge receipt auditor now accepts *only*
+  JSON `null` and an empty array for a final-only Go source slice;
+  it rejects empty maps, malformed types and nonempty source lists.
+- Terminal acceptance also requires the same retained receipt after
+  GET-only recovery, a successful snapshot copy and no live helper
+  processes remaining. Missing or false gates block the next
+  512 MiB live scenario.
+- Added negative fixtures for malformed source representation and
+  mismatched terminal receipt; full Python suite: 56 PASS.
+  No provider mutation or active purge state was changed.
+
 ## 2026-11-22 — honor Go's nil source-list JSON in read-only purge audit
 
 - The independent local purge receipt auditor accepts both JSON

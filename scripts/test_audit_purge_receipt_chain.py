@@ -122,6 +122,26 @@ class PurgeAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "final-only"):
             verify_purge_chain(self.gc, self.purge)
 
+    def test_empty_map_sources_rejected(self):
+        # Falsy objects other than Go nil or a real empty slice are invalid.
+        self.plan["Contexts"][0]["Files"][0]["Sources"] = {}
+        raw = json.dumps(self.plan).encode()
+        new_sha = hashlib.sha256(raw).hexdigest()
+        (self.gc / "purge-plan.json").write_bytes(raw)
+        gc_result = json.loads((self.gc / "result.json").read_bytes())
+        gc_result["purge_plan_sha256"] = new_sha
+        save(self.gc / "result.json", gc_result)
+        action = json.loads((self.purge / "action.json").read_bytes())
+        action["purge_plan_sha256"] = new_sha
+        save(self.purge / "action.json", action)
+        for number in (1, 2, 3):
+            tx, file = self.transaction(number)
+            tx["PlanSHA256"] = new_sha
+            tx["Plan"]["Contexts"][0]["Files"][0]["Sources"] = {}
+            save(file, tx)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "final-only"):
+            verify_purge_chain(self.gc, self.purge)
+
     def test_changed_final_refused(self):
         file = self.purge / "action.json"
         action = json.loads(file.read_bytes())
@@ -164,7 +184,9 @@ class PurgeAuditTests(unittest.TestCase):
         save(self.purge / "result.json", {"passed": True, "available_delta": 69 * 2048,
              "cold_ranges": 2, "erofs": True, "mount_absent": True,
              "runtime": "exited", "oom": False, "jwt_discarded": True,
-             "original_local_evidence_exact": True})
+             "original_local_evidence_exact": True,
+             "same_terminal_receipt": True, "snapshot_copied": True,
+             "helpers_terminal": True})
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "terminal controller"):
             verify_purge_chain(self.gc, self.purge)
 
@@ -172,8 +194,20 @@ class PurgeAuditTests(unittest.TestCase):
         save(self.purge / "result.json", {"passed": True, "available_delta": 69 * 2048,
              "cold_ranges": 3, "erofs": True, "mount_absent": True,
              "runtime": "exited", "oom": False, "jwt_discarded": True,
-             "original_local_evidence_exact": True})
+             "original_local_evidence_exact": True,
+             "same_terminal_receipt": True, "snapshot_copied": True,
+             "helpers_terminal": True})
         self.assertTrue(verify_purge_chain(self.gc, self.purge)["terminal_cold_fuse_verified"])
+
+    def test_no_terminal_receipt_identity_refused(self):
+        save(self.purge / "result.json", {"passed": True, "available_delta": 69 * 2048,
+             "cold_ranges": 3, "erofs": True, "mount_absent": True,
+             "runtime": "exited", "oom": False, "jwt_discarded": True,
+             "original_local_evidence_exact": True,
+             "same_terminal_receipt": False, "snapshot_copied": True,
+             "helpers_terminal": True})
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "terminal controller"):
+            verify_purge_chain(self.gc, self.purge)
 
 
 if __name__ == "__main__":

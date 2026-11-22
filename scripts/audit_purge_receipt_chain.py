@@ -64,8 +64,11 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path):
     context, = plan["Contexts"]
     final_file, = context["Files"]
     # Go emits a nil []Sources slice as JSON null, while some
-    # offline fixtures use []. Both mean no retained live sources.
-    require(context["SourceObjects"] == 0 and not final_file["Sources"] and
+    # offline fixtures use []. Reject empty strings/maps and other types.
+    retained_sources = final_file["Sources"]
+    empty_sources = retained_sources is None or (
+        type(retained_sources) is list and len(retained_sources) == 0)
+    require(context["SourceObjects"] == 0 and empty_sources and
             final_file["Final"] == protected and
             plan["FinalBytes"] == protected["Identity"]["Size"],
             "final-only provider review not retained")
@@ -122,7 +125,10 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path):
                 run["cold_ranges"] == 3 and run["erofs"] is True and
                 run["mount_absent"] is True and run["runtime"] == "exited" and
                 run["oom"] is False and run["jwt_discarded"] is True and
-                run["original_local_evidence_exact"] is True,
+                run["original_local_evidence_exact"] is True and
+                run["same_terminal_receipt"] is True and
+                run["snapshot_copied"] is True and
+                run["helpers_terminal"] is True,
                 "terminal controller/cold FUSE not accepted")
     return {
         "purge_receipt_chain_consistent": True,
