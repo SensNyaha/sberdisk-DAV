@@ -1,5 +1,51 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — fresh 1 GiB live interruption and non-replayed upload-session mitigation
+
+A new one-use v147 real-provider run was launched from the exact
+`fb68e46` source archive, with stock Transmission 4.0.5, kernel
+FUSE, a verified-TLS API preflight, 2 GiB cgroup and 24 GB
+cumulative application-payload budget. It ran in a fresh
+`/_go_sberdisk_rwtest_v147large_<nonce>` scope and failed after
+**550.97 seconds** (controller 565.20 seconds) with
+`same stock client stopped during stock download`. Its internal
+Transmission progress reached **27.0%**, but the torrent was
+not completed, and there was no automatic final file.
+
+The first owner failure at 2026-11-22 13:09:59 UTC was
+`CHUNKFS_PROVIDER_FAILURE http=0 uncertain=true stage=session
+cause=unexpected_eof phase=response_headers connection=reused`.
+The remote session POST's result was ambiguous. The owner reported
+FUSE EIO for subsequent writes and Transmission stopped. The
+durable manifest retained `Pending` with block 24, no final, and
+the queue remained `registered`. There were 61 confirmed source
+upload receipts, one v2 SDK pending marker without a source checksum
+(consistent with failure at session creation), and 2048 staged
+records. Transfer admission was 272,629,760 of 24,000,000,000 bytes
+over 130 attempted operations. The cgroup peak was 324,669,440 bytes,
+`oom_kill=0`, and the container exited after controller cleanup
+with credentials discarded. The retained sandbox and Docker volume
+must not be reused blindly or purged without a separate identity review.
+Evidence: `dist/fresh1gib-live-20261122-*/`.
+
+The SDK now proactively calls `uploadHTTPClient.CloseIdleConnections()`
+**before** dispatching a new non-idempotent `stage=session` POST.
+This prevents a sequential new session from using a previously idle
+keep-alive upload connection, the immediate condition observed in the
+failed run. The transport remains verified-TLS; multipart keeps
+ordinary connection reuse. This is a connection-admission mitigation,
+**not** a retry of the POST and not a proof that fresh connections
+cannot fail. After an ambiguous outcome the durable pending marker
+and manual-review quarantine are still mandatory. The socket
+behavior is covered by a new offline TLS regression test; the
+existing lost-response/quarantine tests were updated to require a
+new connection after a warm probe. Full SDK `go test -race` passed.
+
+A future one-use live run built with this mitigation, followed by
+independent full-final SHA, cold FUSE, and scoped GC/purge/quota
+reclamation, is still necessary for v1.0 acceptance. No success is
+ascribed to the failed original run.
+
 ## 2026-11-22 — 3 GiB stock Transmission / ChunkFUSE offline full acceptance
 
 The isolated offline prototype, `TestLargeOrdinaryStock3GiBKernelOffline`,

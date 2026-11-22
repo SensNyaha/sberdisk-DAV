@@ -185,6 +185,14 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 			}
 		}
 	}
+	// The upload-session POST is not idempotent. Evict idle upload
+	// connections *before* dispatching it: an older keep-alive connection
+	// can be closed by the provider while response headers are awaited.
+	// Never retry a session POST after any uncertain response; the
+	// durable quarantine marker remains the only safe fallback.
+	if stage == "session" && w.c != nil && w.c.uploadHTTPClient != nil {
+		w.c.uploadHTTPClient.CloseIdleConnections()
+	}
 	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GetConn:           func(string) { note(uploadGettingConnection) },
 		TLSHandshakeStart: func() { note(uploadTLSHandshake) },

@@ -276,7 +276,7 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 	}{
 		{name: "tls_handshake", phase: "tls_handshake"},
 		{name: "response_headers", phase: "response_headers", connection: "new"},
-		{name: "reused_response_eof", phase: "response_headers", connection: "reused", warm: true},
+		{name: "fresh_response_eof_after_probe", phase: "response_headers", connection: "new", warm: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var gets, posts, uploadDials atomic.Int32
@@ -389,8 +389,14 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 			if tc.phase == "response_headers" {
 				wantPosts = 1
 			}
-			if gets.Load() != 1 || posts.Load() != wantPosts || uploadDials.Load() != 1 {
-				t.Fatalf("session attempt repeated: GET=%d POST=%d dials=%d", gets.Load(), posts.Load(), uploadDials.Load())
+			wantDials := int32(1)
+			if tc.warm {
+				// The read-only probe used one verified connection. The
+				// following non-idempotent session POST must create another.
+				wantDials = 2
+			}
+			if gets.Load() != 1 || posts.Load() != wantPosts || uploadDials.Load() != wantDials {
+				t.Fatalf("session attempt repeated or used a stale connection: GET=%d POST=%d dials=%d", gets.Load(), posts.Load(), uploadDials.Load())
 			}
 		})
 	}

@@ -1,12 +1,25 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 fresh live 1 GiB incident / 2026-11-22: an isolated stock
+Transmission run ended FAIL at 27.0% after a reused upload
+connection lost the session POST response headers (unexpected EOF).
+Retained manifest: Pending block 24; 61 confirmed source receipts,
+one v2 pending journal, no final, 272,629,760 metered bytes and
+no OOM. This is an uncertain provider mutation: never replay
+the session POST or remove the scoped source without review.
+SDK idle upload connections are now evicted before each new
+non-idempotent session POST. The offline TLS regression and
+SDK race test PASS; a **new** live run, full SHA/cold FUSE and
+large-source GC are not yet accepted. See
+`docs/ORDINARY_LARGE_FILE_TIER.md`.
+
 P0-04 fresh live 1 GiB (2026-11-22): a new one-use v147 real-provider
 stock Transmission -> kernel FUSE run was started from the sealed
 `fb68e46` source archive after a verified-TLS profile preflight.
-At the last diagnostic, fresh Transmission was transferring bytes,
-the ledger was under 24 GB and OOM counters were zero.
-**IN PROGRESS; no final SHA, automatic finalization, cold FUSE or
-GC/purge acceptance is claimed.** Evidence and exact action are
+That run is now **FAILED at 27.0%** due to an uncertain upload
+session response EOF; 24 GB budget and OOM gates were respected.
+No final SHA, automatic finalization, cold FUSE or GC/purge
+acceptance is claimed. Evidence and exact action are
 retained privately under `dist/fresh1gib-live-20261122-*/`.
 For safe read-only monitoring:
 `python scripts/monitor_live_large_stock.py --action dist/fresh1gib-live-20261122-<nonce>/action.json`.

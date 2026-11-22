@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-22 — mitigate ambiguous session-header EOF on reused upload sockets
+
+- The fresh 1 GiB stock Transmission live run stopped at 27.0% after
+  a real `stage=session` upload POST returned
+  `unexpected_eof phase=response_headers connection=reused`.
+  The owner retained the exact pending/quarantine state, did not
+  blindly replay a remote mutation, and had no OOM.
+- Before each new session POST the SDK now evicts idle upload
+  keep-alive connections. Two sequential TLS session POSTs are
+  verified to use different sockets; the multipart path retains
+  normal pooling. Existing fail-closed upload tests still require
+  no automatic replay after uncertain server outcomes.
+- Offline TLS regression and full SDK race tests PASS.
+  A fresh real-provider acceptance using this changed SDK has
+  **not** been executed or accepted. No existing cloud files
+  were deleted, moved or adopted.
+
 ## 2026-11-22 — begin fresh sealed 1 GiB live stock run and add read-only monitor
 
 - A fresh one-use 1 GiB-minus-37-byte Transmission -> ChunkFUSE ->
@@ -7,7 +24,8 @@
   binaries built offline from the pinned `fb68e46` Git archive.
   Verified-TLS profile preflight passed. Production-size 1 GiB and
   24 GB cumulative admission, 2 GiB cgroup, no source GC/purge.
-  This test is **IN PROGRESS**, not a PASS.
+  This test subsequently **FAILED at 27.0%**, as documented above;
+  it was never accepted.
 - Added `scripts/monitor_live_large_stock.py`, a fail-closed read-only
   Docker diagnostic for this fresh 1 GiB test. It validates the exact
   action scope and budget, reads Transmission progress, durable
