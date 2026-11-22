@@ -5,9 +5,11 @@
 - Single-file and multifile stock integration tests can opt into an existing
   private artifact parent via `SBERDISK_LARGE_STOCK_ARTIFACT_PARENT`.
   Failed runs retain their one-use state, queue, journal and logs; successful
-  runs remove only their generated child. Three focused tests passed on
-  Go 1.26.10/Linux and Go 1.27.4/Windows; full FUSE and live acceptance
-  were not rerun. Live-provider scope and permissions are unchanged. This
+  runs remove only their generated child. Four focused tests passed on
+  Go 1.26.10/Linux and Go 1.27.4/Windows, including a deliberately
+  failing child process whose retained log is checked by the parent.
+  Full FUSE and live acceptance were not rerun. Live-provider scope and
+  permissions are unchanged. This
   is a diagnostic safeguard, not large-file acceptance.
 
 ## 2026-11-21 — retry one interrupted immutable block read

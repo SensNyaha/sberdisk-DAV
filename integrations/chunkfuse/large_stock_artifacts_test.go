@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -83,6 +84,43 @@ func TestLargeStockArtifactsRetainOnFailure(t *testing.T) {
 	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("successful cleanup left workspace behind: %v", err)
 	}
+}
+
+// A real failing test triggers the testing framework's cleanup callback.
+// Run it in a subprocess so its intended FAIL cannot fail the parent suite.
+func TestLargeStockBaseRetainsActualFailure(t *testing.T) {
+	parent := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestLargeStockBaseDeliberateFailure$", "-test.v")
+	cmd.Env = append(os.Environ(),
+		"SBERDISK_LARGE_STOCK_FAIL_CHILD=1",
+		"SBERDISK_LARGE_STOCK_ARTIFACT_PARENT="+parent)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("deliberately failing stock test unexpectedly passed: %s", out)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("failed run did not retain exactly one private workspace: entries=%v err=%v; child output: %s", entries, err, out)
+	}
+	logPath := filepath.Join(parent, entries[0].Name(), "large-ordinary", "owner.log")
+	got, err := os.ReadFile(logPath)
+	if err != nil || string(got) != "crash evidence" {
+		t.Fatalf("failed run discarded its journal fixture: bytes=%q err=%v; child output: %s", got, err, out)
+	}
+}
+
+func TestLargeStockBaseDeliberateFailure(t *testing.T) {
+	if os.Getenv("SBERDISK_LARGE_STOCK_FAIL_CHILD") != "1" {
+		t.Skip("only exercised by the subprocess failure acceptance")
+	}
+	base := largeStockBase(t, "large-ordinary")
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "owner.log"), []byte("crash evidence"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Fatal("deliberate test failure; leave the generated directory for inspection")
 }
 
 func TestLargeStockBaseSuccessfulRunCleansOnlyOwnDirectory(t *testing.T) {
