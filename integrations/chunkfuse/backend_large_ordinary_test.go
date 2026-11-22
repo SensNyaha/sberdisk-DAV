@@ -385,11 +385,14 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	planPath := base + "/retained-plan.json"
 	args := append(append([]string{}, common...), "-action=plan-completion-gc", "-completion-infohash="+meta.InfoHash, "-gc-plan-output="+planPath)
-	log, err := exec.CommandContext(ctx, cli, args...).CombinedOutput()
-	ordinaryExclusiveBytes(t, base+"/retained-plan.log", log)
+	t.Log("LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN")
+	_, err = runLargeStockReviewWithLog(ctx, cli, args, base+"/retained-plan.log", func(elapsed time.Duration) {
+		t.Logf("LARGE_ORDINARY_INDEPENDENT_REVIEW_RUNNING elapsed=%s", elapsed.Round(time.Second))
+	})
 	if err != nil {
-		t.Fatal("independent GET-only final/source review failed", err)
+		t.Fatal("independent GET-only final/source review failed; inspect retained-plan.log", err)
 	}
+	t.Log("LARGE_ORDINARY_INDEPENDENT_REVIEW_COMPLETE")
 	var plan completionGCPlan
 	if err = completionRead(planPath, &plan); err != nil || len(plan.Files) != 1 || plan.FinalBytes != seed.size || plan.Files[0].Final.SHA256 != wantSHA || plan.Files[0].Final.Key != "files/"+largeStockName || plan.PublicationProtocol != 1 ||
 		plan.SourceBytes != int64(plan.SourceObjects)*tier.block || !validPublicationPlan(plan) || plan.MutationAuthorized {
