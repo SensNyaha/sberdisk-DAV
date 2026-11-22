@@ -1,5 +1,18 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — 256 MiB real GC soft-delete and trash review accepted
+
+A previously accepted 256 MiB-minus-37-byte stock Transmission final
+now has all 69 exact source blocks soft-deleted in three bounded
+passes (24, 24, 21). The verified final is retained. Independent
+provider trash inspection confirms all 69 sources and an immutable
+dry-run purge plan for 144,703,488 bytes. The old volume remains
+untouched; the transaction and controller both completed without OOM.
+A local read-only GC receipt auditor and 44 Python tests passed.
+Permanent purge, measured quota recovery and the subsequent final
+cold-FUSE regression remain open; this is **not** full cleanup
+acceptance.
+
 ## 2026-11-22 — continuous 256 MiB provider acceptance
 
 The sealed `b551737` build passed a fresh uninterrupted 256 MiB stock

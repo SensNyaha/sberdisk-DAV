@@ -1,5 +1,41 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — complete real 256 MiB soft-delete GC and exact trash review
+
+The previously accepted uninterrupted real-provider 268,435,419-byte
+stock Transmission final was subjected to an exact, fixed 69-source
+soft-delete transaction. Its signed dry-run SHA-256 was
+`5ec4d0df6bd947bd54f2abb2bc5ffa42aa313905a5b7203394ee1beb57f53828`.
+Three bounded execution passes each allowed **at most 24** deletes and
+confirmed 24 / 48 / **69** cumulative source IDs. The terminal
+transaction had `Phase=complete` and all 69 attempts were
+`confirmed`; no unknown source or unconfirmed response was accepted.
+An independent read-only final and trash review returned
+`CHUNKFS_PURGE_PLAN_READONLY_PASS` with all **69 IDs** and
+144,703,488 bytes staged for a later permanent purge. The final
+268,435,419-byte object was preserved.
+
+The review's immutable permanent-purge dry-run has SHA-256
+`7a058405c8dc8428ea195056a06412bd756d8e7d4e2e48eafa94b9f5206d0d52`
+and `MutationAuthorized=false`. The original source-volume snapshot
+and local upload-owned receipts remained byte-identical. The retained
+controller `dist/fresh256-69-source-gc-resume-checked/result.json`
+reports `passed=true`, `trash_proofs=69`,
+`final_only_verified=true`, `snapshot_copied=true`,
+`jwt_discarded=true`, `oom=false` (1956.33 s). Cumulative
+transfer-budget usage reached 4,556,124,514 bytes / 6,000,000,000,
+with 1787 attempts.
+
+A new reusable **read-only local** verifier
+`scripts/audit_gc_receipt_chain.py` independently checks plan
+digest, exact source/final identities, action fences, bounded
+per-pass confirmations and retained log/checkpoint consistency,
+without network calls. Eight fail-closed fixtures passed; the full
+Python suite passed 44 tests. It must **not** be treated as
+independent provider trash verification or authorization for purge.
+The provider trash proof came from the separate real SDK CLI review.
+**Permanent purge and quota reclamation are still pending.**
+
 ## 2026-11-22 — uninterrupted 256 MiB stock Transmission on real SberDisk
 
 A fresh disposable scope passed the actual stock Transmission, kernel

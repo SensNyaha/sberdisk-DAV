@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-22 — accept 69-source real soft-delete GC and retain audits
+
+- Accepted the uninterrupted real 256 MiB-minus-37-byte final's
+  69-source soft-delete transaction in bounded batches (24+24+21),
+  followed by independent real-provider trash review. All 69
+  source objects matched; the final remained verified. Permanent
+  deletion was not yet attempted.
+- Added read-only `scripts/audit_gc_receipt_chain.py` and eight
+  fail-closed synthetic tests for immutable dry-run identity,
+  strict pass caps, rollback detection and no purge consent.
+  Full Python suite: 44 PASS.
+
 ## 2026-11-22 — verify rclone backend and dynamic Go plugin against SDK change
 
 - `backend`, `backendrw`, `mockrw`: offline race and vet PASS.
