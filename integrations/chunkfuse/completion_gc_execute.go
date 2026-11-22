@@ -463,7 +463,7 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 				}
 			}
 			if total > chunkfs.MaxCleanupReviewReferences {
-				return nil, &chunkfs.ReferenceReviewLimitError{Observed: total}
+				return nil, &chunkfs.ReferenceReviewLimitError{Observed: total, Limit: chunkfs.MaxCleanupReviewReferences}
 			}
 			for _, ref := range r.References {
 				if !reviewSourceKey(ref.Key, r.VolumeID) {
@@ -585,7 +585,7 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 // reconciled by recovery; resume sends first POSTs for untouched keys only.
 func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool) error {
 	return executeCompletionGCWithReview(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, func(ctx context.Context) (completionGCPlan, error) {
-		return planCompletionGCReview(ctx, n, q, approved.InfoHash, proof, check, q.gcFence, n.gcReviewWorkers())
+		return planCompletionGCReview(ctx, n, q, approved.InfoHash, proof, check, q.gcFence, n.gcReviewWorkers(), false)
 	}, nil)
 }
 
@@ -598,7 +598,7 @@ func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *complet
 // a v1 snapshot or upgrades an unknown attempt. admitted runs after local proof
 // while ioMu is still held, before any independent network proof/source POST.
 func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error) error {
-	if check == nil || ctx == nil || n == nil || q == nil || !namespaceMatchesPublicationPlan(n, approved) {
+	if check == nil || ctx == nil || n == nil || q == nil || approved.Version != 1 || !namespaceMatchesPublicationPlan(n, approved) {
 		return errNSInvalid
 	}
 	if err := check(ctx); err != nil {

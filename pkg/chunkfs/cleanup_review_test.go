@@ -41,8 +41,14 @@ func TestReferenceReviewDetachedBoundedAndPreservesEvidence(t *testing.T) {
 	v.mu.Unlock()
 	var limit *ReferenceReviewLimitError
 	if rejected, err := v.InspectReferences(); !errors.Is(err, ErrBudget) || !errors.As(err, &limit) ||
-		limit.Observed != count || len(rejected.References) != 0 {
+		limit.Observed != count || limit.Limit != MaxCleanupReviewReferences || len(rejected.References) != 0 {
 		t.Fatal("unbounded snapshot", err)
+	}
+	if observed, err := v.InspectReferencesWithLimit(MaxReadOnlyReviewReferences); err != nil || len(observed.References) != count {
+		t.Fatal("bounded detached observation must include all references", err)
+	}
+	if _, err := v.InspectReferencesWithLimit(MaxReadOnlyReviewReferences + 1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("review accepted an unbounded cap", err)
 	}
 	v.mu.Lock()
 	v.m.Retired = old

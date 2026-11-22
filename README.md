@@ -109,6 +109,11 @@ API второй stock Transmission скачал и сохранил свой ф
 реальный GET-only production CLI прошёл на отдельной audit-копии, без SDK
 writer и сброса ledger. [Проверка и ограничения](docs/TORRENT_COMPLETION_GC_PLAN_ACCEPTANCE.md).
 
+Для аудита крупных заданий `-action plan-completion-gc -gc-extended-review`
+создаёт отчёт версии 2 и проверяет до 8 192 активных и исторических ссылок
+в исходном namespace. Исполнение GC принимает только планы версии 1
+с прежним пределом 4 096 ссылок. Бюджет трафика учитывается в обоих режимах.
+
 Добавлены явные unmounted `execute-completion-gc`, `recover-completion-gc`
 и `resume-completion-gc`: точный SHA плана, повторный review, ID/size,
 durable intent и GET-only recovery без writer. Исполнение требует отдельных

@@ -24,12 +24,16 @@ type ReferenceReview struct {
 	PublicationKey               string `json:",omitempty"`
 }
 
-const MaxCleanupReviewReferences = 4096
+const (
+	MaxCleanupReviewReferences  = 4096
+	MaxReadOnlyReviewReferences = 8192
+)
 
 // ReferenceReviewLimitError counts references in a volume or namespace at the
 // point where cleanup review stopped. It contains no object identities.
 type ReferenceReviewLimitError struct {
 	Observed int
+	Limit    int
 }
 
 func (*ReferenceReviewLimitError) Error() string { return "cleanup reference review limit reached" }
@@ -95,6 +99,15 @@ func (v *Volume) persistedManifestSHA256() (string, error) {
 // InspectReferences does not reconcile, flush, prune or change the manifest.
 // Include retired and pending dependencies even for non-selected volumes.
 func (v *Volume) InspectReferences() (ReferenceReview, error) {
+	return v.InspectReferencesWithLimit(MaxCleanupReviewReferences)
+}
+
+// InspectReferencesWithLimit permits larger detached observations without
+// changing the source or mutation limits of the cleanup executor.
+func (v *Volume) InspectReferencesWithLimit(limit int) (ReferenceReview, error) {
+	if limit <= 0 || limit > MaxReadOnlyReviewReferences {
+		return ReferenceReview{}, ErrInvalid
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	var out ReferenceReview
@@ -104,8 +117,8 @@ func (v *Volume) InspectReferences() (ReferenceReview, error) {
 	if v.poisoned || len(v.m.Superseded) != 0 {
 		return out, ErrPending
 	}
-	if count := len(v.m.Blocks) + len(v.m.Retired); count > MaxCleanupReviewReferences {
-		return out, &ReferenceReviewLimitError{Observed: count}
+	if count := len(v.m.Blocks) + len(v.m.Retired); count > limit {
+		return out, &ReferenceReviewLimitError{Observed: count, Limit: limit}
 	}
 	manifestSHA, err := v.manifestStateSHA()
 	if err != nil {

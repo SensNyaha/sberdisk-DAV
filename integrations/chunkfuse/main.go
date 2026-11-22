@@ -163,6 +163,8 @@ func main() {
 	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/apply-pending-block-rotation, plan/execute/recover/resume-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
+	var extendedGCReview bool
+	flag.BoolVar(&extendedGCReview, "gc-extended-review", false, "observation-only GC report for up to 8192 references; cannot authorize cleanup")
 	var gcPlanFile, gcPlanApproval string
 	flag.StringVar(&gcPlanFile, "gc-plan-file", "", "existing private completed-torrent GC plan")
 	flag.StringVar(&gcPlanApproval, "gc-plan-sha256", "", "exact reviewed plan SHA256; execution also requires explicit deletion approvals")
@@ -211,6 +213,9 @@ func main() {
 	flag.StringVar(&blockPlanPath, "pending-block-plan", "", "private local plan path for one reviewed pending block generation")
 	flag.StringVar(&blockPlanSHA, "pending-block-plan-sha256", "", "exact approved plan SHA256 for a local pending block rotation")
 	flag.Parse()
+	if extendedGCReview && action != "plan-completion-gc" {
+		log.Fatal("-gc-extended-review requires -action plan-completion-gc")
+	}
 	blockRotationAction := action == planPendingBlockRotation || action == applyPendingBlockRotation
 	if blockRotationAction || blockPlanPath != "" || blockPlanSHA != "" {
 		allowed := blockRotationAction && backend == "sberdisk" && multi && flag.NArg() == 0
@@ -424,7 +429,7 @@ func main() {
 			return
 		}
 		if action == "plan-completion-gc" {
-			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, sdkJournal, gcPlanOutput, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, sdkJournal, gcPlanOutput, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network, extendedGCReview); err != nil {
 				logProviderFailure(err)
 				logCleanupFailure(&cleanupStageError{"review", err})
 				log.Fatal("GC plan refused; no cloud mutation; private evidence retained")
@@ -475,7 +480,7 @@ func main() {
 			return
 		}
 		if action == "plan-completion-gc" {
-			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, "", gcPlanOutput, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+			if err := runGCPlanAction(batchCtx, state, completionQueueDir, mountpoint, completionInfoHash, "", gcPlanOutput, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network, extendedGCReview); err != nil {
 				logCleanupFailure(&cleanupStageError{"review", err})
 				log.Fatal("offline GC plan refused; evidence retained")
 			}

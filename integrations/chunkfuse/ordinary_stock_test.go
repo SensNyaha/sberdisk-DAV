@@ -682,7 +682,7 @@ func ordinaryRetainedReview(t *testing.T, ctx context.Context, live bool, cli, b
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = runGCPlanAction(ctx, state, queue, mnt, hash, journal, output, b, block, 131072, 262144, 1<<20, completionCrashPolicy())
+			err = runGCPlanAction(ctx, state, queue, mnt, hash, journal, output, b, block, 131072, 262144, 1<<20, completionCrashPolicy(), false)
 			err = errors.Join(err, b.Close())
 			if err != nil {
 				t.Fatal(err)

@@ -1805,6 +1805,17 @@ retention and admission checks apply. Focused ChunkFS and ChunkFUSE
 race checks, vet and a Linux owner build passed in 149.86s including
 setup. The FUSE checks recorded 58 named passes and 9 opt-in skips.
 
+The production CLI now offers `-gc-extended-review` with the existing
+GET-only plan action. It caps observations at 8192 references per
+namespace and writes a version 2 report. Cleanup execution, recovery
+and mounted policies accept only the existing version 1 plans. The
+Linux CLI verified the exact 5225-source retained scope in 274.53s on
+disk, including three cold FUSE ranges and EROFS. Execution refused the
+version 2 report despite its exact SHA-256 and the offline approval flag.
+State and queue hashes matched before and after refusal. No network
+or deletion was used. ChunkFS and focused ChunkFUSE race suites passed
+in 62.956s and 259.033s, with vet and the CLI build.
+
 ### Staging write pressure and source generations
 
 When a file reaches its staging byte or record limit, ChunkFS compares

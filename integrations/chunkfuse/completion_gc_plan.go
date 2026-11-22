@@ -24,6 +24,7 @@ import (
 
 const cleanupPlanMaxVolumes = 1024
 const cleanupReviewMaxMetadataBytes int64 = 16 << 20
+const extendedGCReviewVersion = 2 // observation only; GC execution accepts version 1
 
 // Private observation only. Execution also requires explicit deletion consent,
 // this exact plan's SHA and a fresh review under exclusive namespace ownership.
@@ -49,6 +50,13 @@ type completionGCFile struct {
 	Final                  completionGCObject
 	Sources                []completionGCObject
 	PublicationOwnerSHA256 string `json:",omitempty"`
+}
+
+func (p completionGCPlan) referenceLimit() int {
+	if p.Version == extendedGCReviewVersion {
+		return chunkfs.MaxReadOnlyReviewReferences
+	}
+	return chunkfs.MaxCleanupReviewReferences
 }
 
 func reviewDigest(v any) (string, error) {
@@ -114,7 +122,7 @@ func planCompletionGC(ctx context.Context, n *namespace, q *completionQueue, has
 }
 
 func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
-	return planCompletionGCReview(ctx, n, q, hash, proofStore, checkJournal, checkFence, 1)
+	return planCompletionGCReview(ctx, n, q, hash, proofStore, checkJournal, checkFence, 1, false)
 }
 
 // Exclusive CLI reviews share the network gate and an 8 MiB block window.
@@ -123,14 +131,14 @@ func (n *namespace) gcReviewWorkers() int {
 	return min(4, max(1, int((8<<20)/n.blocks)), n.networkBudget.Stats().Limit)
 }
 
-func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error, sourceWorkers int) (completionGCPlan, error) {
+func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error, sourceWorkers int, extendedReview bool) (completionGCPlan, error) {
 	var out completionGCPlan
 	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil {
 		return out, errNSInvalid
 	}
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
-	out, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, checkFence)
+	out, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, checkFence, extendedReview)
 	if err != nil {
 		return completionGCPlan{}, err
 	}
@@ -155,7 +163,7 @@ func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *com
 		return completionGCPlan{}, errNSInvalid
 	}
 	n.ioMu.Lock()
-	p, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, q.gcFence)
+	p, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, q.gcFence, false)
 	n.ioMu.Unlock()
 	if err != nil {
 		return completionGCPlan{}, err
@@ -178,7 +186,7 @@ func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *com
 }
 
 // Local capture only. The caller holds ioMu; no provider request is made here.
-func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQueue, hash string, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
+func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completionQueue, hash string, checkJournal, checkFence func(context.Context) error, extendedReview bool) (completionGCPlan, error) {
 	var out completionGCPlan
 	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || checkJournal == nil || checkFence == nil {
 		return out, errNSInvalid
@@ -213,6 +221,9 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 		return out, chunkfs.ErrPending
 	}
 	out = completionGCPlan{Version: 1, DryRun: true, RequiresFreshReview: true, CreatedAt: time.Now().UTC(), Backend: n.backend, Scope: n.scope, State: n.dir, Queue: q.dir, QueueID: queueID, InfoHash: hash, QueueSHA256: queueDigest, Manifests: map[string]string{}}
+	if extendedReview {
+		out.Version = extendedGCReviewVersion
+	}
 	if n.publicationPrefix != "" {
 		out.PublicationProtocol, out.PublicationPrefix = 1, n.publicationPrefix
 	}
@@ -252,8 +263,9 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 	owners := map[string]string{}
 	refs := map[string]map[string]bool{}
 	var total int
+	referenceLimit := out.referenceLimit()
 	for id, v := range n.volumes {
-		r, e := v.InspectReferences()
+		r, e := v.InspectReferencesWithLimit(referenceLimit)
 		if e != nil {
 			return completionGCPlan{}, e
 		}
@@ -267,8 +279,8 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 		reviews[id] = r
 		out.Manifests[id] = r.ManifestSHA256
 		total += len(r.References)
-		if total > chunkfs.MaxCleanupReviewReferences {
-			return completionGCPlan{}, &chunkfs.ReferenceReviewLimitError{Observed: total}
+		if total > referenceLimit {
+			return completionGCPlan{}, &chunkfs.ReferenceReviewLimitError{Observed: total, Limit: referenceLimit}
 		}
 		for _, ref := range r.References {
 			if !reviewSourceKey(ref.Key, r.VolumeID) {
@@ -481,7 +493,7 @@ func validateCompletionGCObservationAdmitted(ctx context.Context, n *namespace, 
 		return errCleanupReviewChanged
 	}
 	for id, v := range n.volumes {
-		r, e := v.InspectReferences()
+		r, e := v.InspectReferencesWithLimit(out.referenceLimit())
 		if e != nil {
 			return e
 		}
@@ -588,7 +600,8 @@ func checkGCReviewJournal(ctx context.Context, root, dir string) error {
 }
 
 func writeGCPlan(output string, plan completionGCPlan) (string, error) {
-	if plan.Version != 1 || !validPublicationPlan(plan) || !plan.DryRun || plan.MutationAuthorized || !plan.RequiresFreshReview || !validCompletionHash(plan.InfoHash) || len(plan.Files) == 0 || len(plan.Files) > 128 {
+	validVersion := plan.Version == 1 || plan.Version == extendedGCReviewVersion
+	if !validVersion || !validPublicationPlan(plan) || !plan.DryRun || plan.MutationAuthorized || !plan.RequiresFreshReview || !validCompletionHash(plan.InfoHash) || len(plan.Files) == 0 || len(plan.Files) > 128 || plan.SourceObjects > plan.referenceLimit() {
 		return "", errNSInvalid
 	}
 	if !filepath.IsAbs(output) || privateDir(filepath.Dir(output)) != nil {
@@ -627,7 +640,7 @@ func writeGCPlan(output string, plan completionGCPlan) (string, error) {
 	return hex.EncodeToString(h[:]), nil
 }
 
-func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journal, output string, store chunkfs.Store, block, budget, total, maxLogical int64, policy networkPolicy) error {
+func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journal, output string, store chunkfs.Store, block, budget, total, maxLogical int64, policy networkPolicy, extendedReview bool) error {
 	if !validCompletionHash(hash) || queue == "" || mountpoint == "" || output == "" {
 		return errNSInvalid
 	}
@@ -678,7 +691,7 @@ func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journa
 	if err != nil {
 		return err
 	}
-	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, n.gcReviewWorkers())
+	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, n.gcReviewWorkers(), extendedReview)
 	if err != nil {
 		return err
 	}

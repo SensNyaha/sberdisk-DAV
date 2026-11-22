@@ -447,7 +447,7 @@ func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.
 	}
 	output.Reset()
 	count := chunkfs.MaxCleanupReviewReferences + 7
-	err = &cleanupStageError{"review", fmt.Errorf("secret-volume-key: %w", &chunkfs.ReferenceReviewLimitError{Observed: count})}
+	err = &cleanupStageError{"review", fmt.Errorf("secret-volume-key: %w", &chunkfs.ReferenceReviewLimitError{Observed: count, Limit: chunkfs.MaxCleanupReviewReferences})}
 	logCleanupFailure(err)
 	want := fmt.Sprintf("stage=review cause=budget object=other step=other observed_source_references=%d max_source_references=%d", count, chunkfs.MaxCleanupReviewReferences)
 	if !errors.Is(err, chunkfs.ErrBudget) || !strings.Contains(output.String(), want) || strings.Contains(output.String(), "secret") {

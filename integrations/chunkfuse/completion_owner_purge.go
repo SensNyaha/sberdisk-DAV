@@ -439,7 +439,7 @@ func (w *completionOwnerPurgeWorker) prepare(ctx context.Context, n *namespace, 
 func (w *completionOwnerPurgeWorker) plan(ctx context.Context, n *namespace, q *completionQueue, gc completionGCTx) (completionPurgePlan, error) {
 	check := func(c context.Context) error { return checkGCReviewJournal(c, n.scope, w.cfg.Journal) }
 	n.ioMu.Lock()
-	c, e := captureCompletionGCAdmitted(ctx, n, q, gc.Plan.InfoHash, check, q.gcFence)
+	c, e := captureCompletionGCAdmitted(ctx, n, q, gc.Plan.InfoHash, check, q.gcFence, false)
 	n.ioMu.Unlock()
 	if e != nil {
 		return completionPurgePlan{}, e

@@ -292,7 +292,7 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 	state, scope := n.dir, n.scope
 	n.close()
 	output := privateGCOutput(t)
-	if err := runGCPlanAction(context.Background(), state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), m.InfoHash, "", output, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy()); err != nil {
+	if err := runGCPlanAction(context.Background(), state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), m.InfoHash, "", output, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy(), false); err != nil {
 		t.Fatal(err)
 	}
 	var p completionGCPlan
@@ -302,7 +302,7 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 	if store.mutations != 0 {
 		t.Fatal("mutation")
 	}
-	if err := runGCPlanAction(context.Background(), state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), m.InfoHash, "", output, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy()); err == nil {
+	if err := runGCPlanAction(context.Background(), state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), m.InfoHash, "", output, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, defaultNetworkPolicy(), false); err == nil {
 		t.Fatal("existing output accepted")
 	}
 	var binding completionBinding
@@ -311,6 +311,28 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 	}
 	if binding.Version != completionBindingVersion {
 		t.Fatal("binding changed")
+	}
+}
+
+func TestCompletionGCExtendedReportCannotAuthorizeExecution(t *testing.T) {
+	n, q, m, store := completedGCFixture(t, false)
+	ctx := t.Context()
+	report, err := planCompletionGCReview(ctx, n, q, m.InfoHash, store, noGCQuarantine, q.gcFence, 1, true)
+	if err != nil || report.Version != extendedGCReviewVersion || !report.DryRun || report.MutationAuthorized || report.SourceObjects != 5 {
+		t.Fatal("extended report must independently prove the complete source set", err)
+	}
+	file := privateGCOutput(t)
+	sum, err := writeGCPlan(file, report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readApprovedGCPlan(file, sum); !errors.Is(err, errNSInvalid) {
+		t.Fatal("matching SHA must not make an extended report executable", err)
+	}
+	reads := store.reads
+	if err := executeCompletionGC(ctx, n, q, report, sum, "", store, noGCQuarantine, false, false); !errors.Is(err, errNSInvalid) ||
+		store.reads != reads || store.mutations != 0 {
+		t.Fatal("extended report admitted provider operations in execution", err)
 	}
 }
 
@@ -376,7 +398,7 @@ func TestCompletionGCPlanReviewsSourcesConcurrently(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			plan, err := planCompletionGCReview(ctx, n, q, m.InfoHash, proof, noGCQuarantine, q.gcFence, 2)
+			plan, err := planCompletionGCReview(ctx, n, q, m.InfoHash, proof, noGCQuarantine, q.gcFence, 2, false)
 			if store.peak.Load() != 2 || store.active.Load() != 0 {
 				t.Fatal("review did not use and release its two GET permits", err)
 			}

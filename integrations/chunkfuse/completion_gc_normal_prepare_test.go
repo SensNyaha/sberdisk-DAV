@@ -71,7 +71,7 @@ func prepareNormalCompletionGCPlans(t *testing.T, ctx context.Context, base, roo
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = runGCPlanAction(ctx, state, queue, mnt, hash, journal, output, budget, block, 131072, 262144, maxFile, policy)
+			err = runGCPlanAction(ctx, state, queue, mnt, hash, journal, output, budget, block, 131072, 262144, maxFile, policy, false)
 			closed := budget.Close()
 			if err != nil || closed != nil {
 				t.Fatal("production GET-only plan action failed", err, closed)
