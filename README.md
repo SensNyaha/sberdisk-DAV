@@ -8,7 +8,8 @@
 
 Текущие задачи и критерии v1.0: [общий backlog](TODO.md),
 [Torrent Storage](docs/TODO_TORRENT_PIPELINE.md),
-[авторизация и выпуск](docs/TODO_RELEASE.md).
+[авторизация и выпуск](docs/TODO_RELEASE.md). Проверенные сценарии и открытые
+условия выпуска собраны в [статусе релиза](docs/RELEASE_STATUS.md).
 
 New CLI `-multi` namespaces publish completed torrents under `files/` with
 their original paths and require a separate private `-completion-queue`.
