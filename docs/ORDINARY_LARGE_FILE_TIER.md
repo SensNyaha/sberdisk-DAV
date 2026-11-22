@@ -1048,6 +1048,17 @@ a distinct committed key, and all acknowledged bytes. The focused and
 full Linux ChunkFS race suites passed in 1.394s and 61.454s. ChunkFS and
 FUSE vet and the CLI build passed.
 
+The sealed `a449c93` CLI then planned and applied that rotation on a
+new copy of the original 1 GiB Docker volume with networking disabled.
+The previous CLI refused the same checkpoint. The review preserved the
+original volume, all 2048 staged records, the uncertain SDK marker, the
+queue and the ledger at 1652555776 of 24000000000 bytes in 788 operations.
+The selected manifest alone advanced its sequence and recorded the
+superseded intent. The first controller stopped after planning because
+it compared the raw manifest hash to the CLI's canonical hash with a
+newline. The corrected separate copy passed in 15.69s, with the runtime
+exited and no OOM. The original 50.8% stock actor remains failed.
+
 The unit test retained an old object whose successful write response
 was lost, rejected a stale plan, applied the exact local transition,
 reopened, and verified one new upload under a different key. Ordinary
