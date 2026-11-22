@@ -1104,6 +1104,14 @@ matched the scope, limit and counters, at 1658847232/24000000000 bytes and
 791 operations. Both controller failures remain in the record. The
 runtimes exited without OOM and discarded their temporary credentials.
 
+A cold read-only FUSE mount of the same retained checkpoint then passed
+in 53.78s. Three 256 KiB torrent pieces came from the verified new block
+and one from untouched local staging. All matched the original torrent
+hashes. EROFS, clean unmount and byte-identical non-ledger evidence passed.
+One additional 2 MiB GET advanced the carried ledger to 1660944384 bytes
+and 792 operations. The runtime exited without OOM and discarded its
+temporary credential. The full partial torrent bitmap remains unverified.
+
 The unit test retained an old object whose successful write response
 was lost, rejected a stale plan, applied the exact local transition,
 reopened, and verified one new upload under a different key. Ordinary
