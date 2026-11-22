@@ -1,5 +1,29 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — uninterrupted 256 MiB stock Transmission on real SberDisk
+
+A fresh disposable scope passed the actual stock Transmission, kernel
+FUSE and SberDisk chain using the sealed `b551737` build and verified TLS.
+The original callback delivered a stage-backed `268435419`-byte torrent.
+Automatic publication used manifest version 4, with 1299 staged records
+at the callback and zero at completion. The separate nil-writer planner
+matched the final ID and complete SHA-256, and all 69 owned source IDs,
+sizes and digests. Three independent cold FUSE ranges and EROFS passed.
+The same owner and helper processes terminated and the mount was absent.
+
+The controller passed in 1746.09s, including setup and shutdown. The
+ledger ended at 1680479744 of 6000000000 bytes in 629 operations. Peak
+cgroup memory and sampled namespace allocation were 297992192 and
+135802880 bytes. The provider used-quota delta was 413138907 bytes, equal
+to the final plus the 144703488 source bytes retained for a separate
+cleanup review. The local seed was generated without using disk space.
+The runtime exited without OOM and discarded its temporary credential.
+
+The same sealed root, rclone and ChunkFUSE sources passed `go test -race`,
+`go vet` and CLI build in 1027.18s. ChunkFUSE reported 411 named passes
+and 80 opt-in skips in 925.285s. Larger uninterrupted tiers and source
+reclamation for this result remain open.
+
 ## 2026-11-22 — read-only review of quarantined failed 1 GiB upload session
 
 The earlier fresh 1 GiB failure (27.0%, reused-connection session POST

@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — continuous 256 MiB provider acceptance
+
+The sealed `b551737` build passed a fresh uninterrupted 256 MiB stock
+Transmission run through kernel FUSE and real SberDisk in 1746.09s.
+Automatic publication, independent full final SHA-256 and 69 source
+proofs, cold read-only FUSE and clean teardown all passed. The prior
+failed scopes remain retained. The project remains pre-v1. Continuous
+512 MiB and 1 GiB, larger concurrent live workloads and the release
+gates remain open.
+[Detailed 256 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--uninterrupted-256-mib-stock-transmission-on-real-sberdisk).
+
 ## 2026-11-22 — real source purge in two limited passes
 
 After the verified soft-delete exercise, two owned 64 KiB trash objects
