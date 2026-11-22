@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-22 — start guarded 512 MiB live stock tier and monitor its receipts
+
+- A new one-use real-provider stock Transmission -> kernel FUSE
+  512 MiB-minus-37-byte run was started only after the strict
+  256 MiB source-purge, exact quota recovery and separate cold-FUSE
+  acceptance had all passed. The new dedicated v145 sandbox has a
+  12 GB cumulative payload budget, 2 GiB RAM and no GC/purge.
+- Extended `scripts/monitor_live_large_stock.py` to accept exactly
+  the v145 512 MiB scope, file-size and 12 GB transfer budget,
+  in addition to existing 256 MiB and 1 GiB profiles.
+  Wrong scope/nonce, limit or mutation policy is refused.
+- Read-only monitoring confirmed stock Transmission had reached
+  45.2% with 11 confirmed uploads and no OOM at checkpoint.
+  The test remains IN PROGRESS: no automatic final or SHA pass
+  has been established.
+- Full Python regression suite: 63 PASS. No changes to running
+  live binary or pending cloud operations were made.
+
 ## 2026-11-22 — accept composite real 256 MiB purge/quota/cold-FUSE proof
 
 - Confirmed 69/69 exact permanent source deletes and 144,703,488

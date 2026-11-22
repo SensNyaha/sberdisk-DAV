@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 new continuous 512 MiB live stock run (2026-11-22):
+`go-sberdisk-fresh512-3dcfc9c2f6e843c5` uses a new one-use
+v145 sandbox, separate Docker volume, pinned owner/test binary,
+12 GB admission budget and 2 GiB cgroup. Started only after
+the 256 MiB GC/purge/quota/cold-FUSE split-proof acceptance.
+At first read-only monitor checkpoint: Transmission 45.2%,
+11 confirmed cloud receipts, one current pending operation,
+no OOM. **IN PROGRESS**, not a provider-final PASS.
+The read-only monitor now validates all three strict size
+profiles (256, 512, 1024 MiB); Python 63 PASS.
+
 P0-03 FULL REAL 256 MiB SOURCE CLEANUP accepted (split evidence,
 2026-11-22): all 69 IDs permanently purged in 24+24+21 passes,
 provider quota returned 144,703,488 bytes, GET-only terminal recovery

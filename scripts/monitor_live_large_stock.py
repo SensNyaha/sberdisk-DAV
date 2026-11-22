@@ -54,11 +54,11 @@ def parse_events(raw: bytes):
 def validate_action(action):
     name = action.get("container")
     scope = action.get("scope")
-    container = re.fullmatch(r"go-sberdisk-fresh(256|1024)-([a-f0-9]{16})", name) if isinstance(name, str) else None
+    container = re.fullmatch(r"go-sberdisk-fresh(256|512|1024)-([a-f0-9]{16})", name) if isinstance(name, str) else None
     if container is None:
         raise ValueError("unexpected test container")
     size, nonce = container.groups()
-    version, maximum = {"256": (142, 6_000_000_000), "1024": (147, 24_000_000_000)}[size]
+    version, maximum = {"256": (142, 6_000_000_000), "512": (145, 12_000_000_000), "1024": (147, 24_000_000_000)}[size]
     if scope != f"/_go_sberdisk_rwtest_v{version}large_{nonce}":
         raise ValueError("scope/container nonce mismatch")
     if action.get("expected_bytes") != (int(size) << 20) - 37 or action.get("cumulative_payload_limit_bytes") != maximum:
@@ -158,7 +158,7 @@ def monitor(action_path: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--action", required=True, type=Path,
-                        help="Exact action.json for a one-use 256 MiB or 1 GiB trial")
+                        help="Exact action.json for a one-use 256 MiB, 512 MiB or 1 GiB trial")
     args = parser.parse_args()
     try:
         print(json.dumps(monitor(args.action), indent=2, sort_keys=True))
