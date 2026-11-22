@@ -60,7 +60,9 @@ func TestCompletionTransientSourceGETIsNotCorrupt(t *testing.T) {
 	for _, staged := range []bool{false, true} {
 		t.Run(map[bool]string{false: "clean", true: "staged"}[staged], func(t *testing.T) {
 			if staged {
-				if n, e := v.WriteAt(context.Background(), payload, 0); n != len(payload) || e != nil {
+				// Leave one byte dependent on the remote generation.
+				partial := payload[:len(payload)-1]
+				if n, e := v.WriteAt(context.Background(), partial, 0); n != len(partial) || e != nil {
 					t.Fatalf("stage overlay: %d %v", n, e)
 				}
 			}
@@ -73,7 +75,7 @@ func TestCompletionTransientSourceGETIsNotCorrupt(t *testing.T) {
 	if gets := failing.gets.Load(); gets != 2 {
 		t.Fatalf("source GET count = %d, want 2", gets)
 	}
-	if stage := v.StageBytes(); stage != 4096 {
+	if stage := v.StageBytes(); stage != int64(len(payload)-1) {
 		t.Fatalf("failed verification pruned %d stage bytes", stage)
 	}
 	if _, ok := v.FinalState(); ok {

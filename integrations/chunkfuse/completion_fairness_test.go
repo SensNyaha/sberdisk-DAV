@@ -437,9 +437,22 @@ func completionFairness(t *testing.T, live bool) {
 	if err != nil || jobA.State != "verified" || len(tree.CompletionSeals) != 1 {
 		t.Fatal("first final was not still sealed and in flight")
 	}
-	jobB, err := q.readJob(metas[1].InfoHash)
-	if err != nil || jobB.State != "pending" {
-		t.Fatal("second stock completion hook was not queued behind the held first final")
+	// The hook's marker is created before it execs the enqueue CLI.
+	for {
+		jobB, err := q.readJob(metas[1].InfoHash)
+		if err != nil || jobB.State != "registered" && jobB.State != "pending" {
+			t.Fatal("second stock job entered an unexpected state while the first final was held", err)
+		}
+		if jobB.State == "pending" {
+			break
+		}
+		select {
+		case <-clientB.done:
+			t.Fatal("second stock client stopped before durable enqueue")
+		case <-ctx.Done():
+			t.Fatal("second stock enqueue did not commit behind the held first final")
+		case <-time.After(25 * time.Millisecond):
+		}
 	}
 	select {
 	case <-resume:
