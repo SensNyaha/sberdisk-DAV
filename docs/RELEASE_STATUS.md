@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — first 1 GiB live failure diagnosis and second run status
+
+The new uninterrupted-from-empty real-provider 1 GiB stock run built
+from `fb68e46` failed at 27.0% when a reused upload HTTP connection
+lost the non-idempotent session POST response headers. The original
+source-block journal and one uncertain pending marker were retained.
+Read-only review found no currently visible file at that pending
+path, but does **not** prove the server-side reservation is cleared.
+No retry, cleanup, or cloud mutation was authorized by the review.
+
+The SDK mitigation committed as `ba2ca21` evicts idle upload
+connections **before** each new session POST. SDK/ChunkFS race checks
+and offline TLS socket-regression tests passed. A fresh separate
+1 GiB live sandbox built from that commit is running and had reached
+31.4% with 98 confirmed uploads and no OOM at the most recent
+diagnostic. This is **IN PROGRESS**: no automatic final, full SHA,
+cold FUSE or source GC claim is made. See
+`docs/ORDINARY_LARGE_FILE_TIER.md` for incident details.
+
 ## 2026-11-22 — experimental 3 GiB offline stock FUSE pass
 
 A sealed, network-isolated 3 GiB-minus-37-byte stock Transmission

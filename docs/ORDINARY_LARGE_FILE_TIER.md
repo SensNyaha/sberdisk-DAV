@@ -1,5 +1,34 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — read-only review of quarantined failed 1 GiB upload session
+
+The earlier fresh 1 GiB failure (27.0%, reused-connection session POST
+response EOF) was reviewed in a **separate** temporary container with
+the original Docker volume mounted **read-only**. Its executable was
+built offline from a pinned `ba2ca21` SDK source archive and had no
+SandboxWriter or cloud mutation code path. Verified-TLS `/profile`
+and bounded metadata `Find` GETs were its only provider operations.
+The opaque pending block key and exact journal path digest agreed:
+one v2 SDK pending marker, expected size 2,097,152 bytes, and
+**no recorded source checksum**.
+
+The provider's current metadata listing returned
+`provider_status=not_visible` for this scoped pending block. This
+does **not** establish whether a hidden upload session has reserved its
+name or expired. The result cannot authorize retry, unlink, permanent
+purge, adoption, or clearing the quarantine. Original controller
+`passed=false` remains unchanged; the old Docker volume and all
+source receipts remain available. One-use evidence is in private
+`dist/uncertain-session-review-v147/result.json` with
+`read_only_review_pass=true`, `manual_review_required=true`,
+`no_cloud_mutations=true`, `no_upload_retry=true`. The ephemeral
+token was discarded with the temporary container.
+
+The repository also has a general operator read-only inspection tool
+at `integrations/rclone/cmd/sberdisk-rwinspect`. This observation is
+an **incident review**, not recovery acceptance, and is independent
+of the now-running mitigated fresh 1 GiB test.
+
 ## 2026-11-22 — fresh 1 GiB live interruption and non-replayed upload-session mitigation
 
 A new one-use v147 real-provider run was launched from the exact

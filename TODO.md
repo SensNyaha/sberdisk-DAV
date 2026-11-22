@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 incident review 2026-11-22: independent verified-TLS,
+GET-only metadata inspection of old 27.0%-failed 1 GiB sandbox
+returned `not_visible` for exact pending block (v2 journal,
+2,097,152 expected bytes, source digest absent). Pending/journal
+and source cloud objects are preserved; **not** safe to replay
+session POST, clear quarantine, or purge any old sources.
+A separate `ba2ca21` fresh run has passed 31.4% with 98
+receipts at last diagnostic and is still IN PROGRESS.
+Retained incident review: `dist/uncertain-session-review-v147/result.json`.
+Do not count this read-only observation as completed recovery.
+
 P0-04 fresh live 1 GiB incident / 2026-11-22: an isolated stock
 Transmission run ended FAIL at 27.0% after a reused upload
 connection lost the session POST response headers (unexpected EOF).
