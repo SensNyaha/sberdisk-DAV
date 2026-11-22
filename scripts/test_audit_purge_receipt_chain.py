@@ -82,6 +82,46 @@ class PurgeAuditTests(unittest.TestCase):
         self.assertEqual(report["released_quota_bytes"], 69 * 2048)
         self.assertFalse(report["terminal_cold_fuse_verified"])
 
+    def test_nil_sources_in_go_json_accepted(self):
+        for number in (1, 2, 3):
+            tx, file = self.transaction(number)
+            tx["Plan"]["Contexts"][0]["Files"][0]["Sources"] = None
+            save(file, tx)
+        self.plan["Contexts"][0]["Files"][0]["Sources"] = None
+        raw = json.dumps(self.plan).encode()
+        new_sha = hashlib.sha256(raw).hexdigest()
+        (self.gc / "purge-plan.json").write_bytes(raw)
+        gc_result = json.loads((self.gc / "result.json").read_bytes())
+        gc_result["purge_plan_sha256"] = new_sha
+        save(self.gc / "result.json", gc_result)
+        action = json.loads((self.purge / "action.json").read_bytes())
+        action["purge_plan_sha256"] = new_sha
+        save(self.purge / "action.json", action)
+        for number in (1, 2, 3):
+            tx, file = self.transaction(number)
+            tx["PlanSHA256"] = new_sha
+            save(file, tx)
+        self.assertTrue(verify_purge_chain(self.gc, self.purge)["purge_receipt_chain_consistent"])
+
+    def test_nonempty_sources_in_final_only_context_rejected(self):
+        self.plan["Contexts"][0]["Files"][0]["Sources"] = [self.sources[0]]
+        raw = json.dumps(self.plan).encode()
+        new_sha = hashlib.sha256(raw).hexdigest()
+        (self.gc / "purge-plan.json").write_bytes(raw)
+        gc_result = json.loads((self.gc / "result.json").read_bytes())
+        gc_result["purge_plan_sha256"] = new_sha
+        save(self.gc / "result.json", gc_result)
+        action = json.loads((self.purge / "action.json").read_bytes())
+        action["purge_plan_sha256"] = new_sha
+        save(self.purge / "action.json", action)
+        for number in (1, 2, 3):
+            tx, file = self.transaction(number)
+            tx["PlanSHA256"] = new_sha
+            tx["Plan"]["Contexts"][0]["Files"][0]["Sources"] = [self.sources[0]]
+            save(file, tx)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "final-only"):
+            verify_purge_chain(self.gc, self.purge)
+
     def test_changed_final_refused(self):
         file = self.purge / "action.json"
         action = json.loads(file.read_bytes())

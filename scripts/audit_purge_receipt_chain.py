@@ -63,7 +63,9 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path):
             "final overlaps purge candidates")
     context, = plan["Contexts"]
     final_file, = context["Files"]
-    require(context["SourceObjects"] == 0 and final_file["Sources"] == [] and
+    # Go emits a nil []Sources slice as JSON null, while some
+    # offline fixtures use []. Both mean no retained live sources.
+    require(context["SourceObjects"] == 0 and not final_file["Sources"] and
             final_file["Final"] == protected and
             plan["FinalBytes"] == protected["Identity"]["Size"],
             "final-only provider review not retained")

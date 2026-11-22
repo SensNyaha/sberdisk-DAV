@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-22 — honor Go's nil source-list JSON in read-only purge audit
+
+- The independent local purge receipt auditor accepts both JSON
+  `null` (nil Go slice) and `[]` for an empty final-only
+  `Sources` list. It still rejects any non-empty list, wrong
+  final identity and unapproved mutation or replay.
+- Added positive Go-nil and negative non-empty regression cases.
+  Ten focused checks and the full 54-test Python suite PASS.
+- This adjusts audit parsing only; it does not modify live purge,
+  provider calls, deletion permissions or existing proofs.
+
 ## 2026-11-22 — audit exact bounded permanent-purge receipt chains
 
 - Added `scripts/audit_purge_receipt_chain.py`, a read-only
