@@ -58,6 +58,11 @@ SDK and ChunkFS race tests and vet passed. A healthy uninterrupted
 real 1 GiB run remains open.
 [Incident details](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--fresh-1-gib-live-interruption-and-non-replayed-upload-session-mitigation).
 
+An isolated 4 KiB live canary verified the TLS redial. The subsequent
+fresh 1 GiB stock run stopped at 29.1% on a connection deadline with its
+pending receipts retained. The sealed build passed root, rclone and
+ChunkFUSE race and vet, with 411 FUSE passes and 80 gated skips.
+
 ## 2026-11-22 — experimental 3 GiB offline stock FUSE pass
 
 A sealed, network-isolated 3 GiB-minus-37-byte stock Transmission

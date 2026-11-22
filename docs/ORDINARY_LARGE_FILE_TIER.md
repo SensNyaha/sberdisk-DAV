@@ -101,7 +101,17 @@ matched the original ID and all 4096 bytes over two signed ranges.
 The owner receipt retained its full SHA-256 and no pending marker
 remained. The runtime exited without OOM and discarded its credential.
 A new one-use 1 GiB stock/FUSE run started from this sealed build with
-the 24 GB cumulative limit. Its final and teardown checks are pending.
+the 24 GB cumulative limit. That run stopped at 29.1% in 1357.70s on
+`stage=session cause=deadline phase=connection`. The manifest retained
+77 current sources, 2048 staged records, one Volume pending and one SDK
+pending, with no final. The ledger reached 387973120 bytes in 185
+operations. Helpers terminated, the mount was absent and the runtime
+exited without OOM and discarded its temporary credential. The original
+actor and artifacts are retained.
+
+The sealed `0c42f3f` source passed the complete offline root, rclone and
+ChunkFUSE race and vet commands plus a fresh CLI build in 1223.82s.
+ChunkFUSE reported 411 named passes and 80 gated skips in 1122.351s.
 
 ## 2026-11-22 — 3 GiB stock Transmission / ChunkFUSE offline full acceptance
 
@@ -1058,6 +1068,24 @@ superseded intent. The first controller stopped after planning because
 it compared the raw manifest hash to the CLI's canonical hash with a
 newline. The corrected separate copy passed in 15.69s, with the runtime
 exited and no OOM. The original 50.8% stock actor remains failed.
+
+A one-use provider helper on a new copy issued one session POST and one
+multipart POST for the exact next generation. The local manifest committed
+the 2 MiB block at index 249, pruned its twelve staged records, kept the
+old marker, and retained 270 confirmed receipts. The writer controller
+failed in 37.88s after the commit because its check treated an index into
+the sorted key list as a logical block number. The consumed writer was
+left stopped. No repeat POST was made.
+
+An independent nil-writer GET matched the committed provider ID, size and
+every byte against the original SHA-256 and confirmed that the earlier
+unresolved key was absent from the listing. This had 14 verified TLS
+responses, zero POSTs and byte-identical non-ledger evidence. The helper
+passed within the 27.80s review. Its controller failed comparing the
+persisted ledger schema to in-memory statistics. Separate local readback
+matched the scope, limit and counters, at 1658847232/24000000000 bytes and
+791 operations. Both controller failures remain in the record. The
+runtimes exited without OOM and discarded their temporary credentials.
 
 The unit test retained an old object whose successful write response
 was lost, rejected a stale plan, applied the exact local transition,
