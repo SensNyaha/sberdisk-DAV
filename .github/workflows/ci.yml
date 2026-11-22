@@ -3,14 +3,18 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   sdk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
         with:
-          go-version: '1.26.x'
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
       - name: Go formatting
         run: test -z "$(gofmt -l cmd pkg internal)"
       - run: go test -race ./...
@@ -27,13 +31,47 @@ jobs:
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o /tmp/sberdisk-chunkmerge-tests.exe ./pkg/chunkmerge
       - name: Build Linux browser auth helper
         run: CGO_ENABLED=0 go build -o /tmp/sberdisk-auth ./cmd/sberdisk
+  chunkfuse-core:
+    # Linux package tests deliberately skip kernel FUSE and live-provider
+    # suites unless explicit opt-in and /dev/fuse are present. Those remain
+    # independent release gates, not implied by this job.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
+      - name: Check ChunkFUSE formatting and vet
+        working-directory: integrations/chunkfuse
+        run: |
+          test -z "$(gofmt -l *.go)"
+          go vet ./...
+      - name: Run offline ChunkFUSE race tests
+        working-directory: integrations/chunkfuse
+        run: go test -race -count=1 ./...
+      - name: Verify mandatory failure-artifact and manifest guards
+        working-directory: integrations/chunkfuse
+        run: |
+          output=$(go test -race -count=1 -run '^TestLargeStock(BaseRetainsActualFailure|ManifestBytesWaitsForManifest|ManifestBytesRefusesAmbiguousSources|ManifestBytesMissingFailsBounded)$' -v .)
+          printf '%s\n' "$output"
+          for test_name in TestLargeStockBaseRetainsActualFailure TestLargeStockManifestBytesWaitsForManifest TestLargeStockManifestBytesRefusesAmbiguousSources TestLargeStockManifestBytesMissingFailsBounded; do
+            printf '%s\n' "$output" | grep -q -- "--- PASS: $test_name "
+          done
+      - name: Build Linux ChunkFUSE owner
+        working-directory: integrations/chunkfuse
+        run: go build -o /tmp/sberdisk-chunkfuse .
+
   rclone-plugin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
         with:
-          go-version: '1.26.x'
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
       - name: Test backend
         working-directory: integrations/rclone
         run: |

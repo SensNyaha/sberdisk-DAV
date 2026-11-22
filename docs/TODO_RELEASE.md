@@ -75,9 +75,16 @@
   [systemd](../deploy/systemd), [SECURITY](../SECURITY.md).
 - Уже `IMPLEMENTED/OFFLINE_TESTED` — build/test/race/vet и ABI pairing
   в отчётах; `LIVE_TESTED` — отдельные binaries, без deployment;
-  `PRODUCTION_ACCEPTED` нет. CI использует floating 1.26.x, а требуемый
-  paired toolchain — 1.26.10: сделать версию воспроизводимой, не менять
-  dependency без отдельной совместимости. Chunkfuse CI job требует аудита.
+  `PRODUCTION_ACCEPTED` нет. Исторически CI использовал floating 1.26.x,
+  без отдельного ChunkFUSE job; это исправлено в YAML 22.11.2026.
+  Подтверждения запуска на hosted runner пока нет.
+- 22.11.2026: добавлен отдельный offline ChunkFUSE CI job (gofmt, race,
+  vet, Linux owner build и явная проверка обязательных новых тестов);
+  все три CI jobs закреплены на Go 1.26.10 вместо floating 1.26.x.
+  GitHub Actions checkout/setup-go обновлены до Node24-совместимых v6,
+  checkout не сохраняет credentials, workflow-token ограничен `contents: read`.
+  Локальная проверка ChunkFUSE race/vet прошла, но GitHub Actions run и
+  kernel FUSE/live в CI ещё не подтверждены. P1-05 остаётся TODO.
 - Действия: module-path impact analysis (example.com пока placeholder);
   выбрать реальный URL после известного ownership, не массовый rename
   на выдуманный домен; exact toolchain/build flags/dependencies/ABI manifests;

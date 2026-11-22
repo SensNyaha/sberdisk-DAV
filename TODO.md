@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 CI checkpoint (2026-11-22): separate ChunkFUSE offline CI job
+now covers formatting, race tests, vet, Linux owner build, and required
+non-skipped diagnostic tests. All jobs pin Go 1.26.10 and use Node24
+compatible checkout/setup-go v6, read-only workflow permissions and no
+persisted checkout credentials. Local Linux ChunkFUSE focused race/vet
+PASS; hosted CI, FUSE device, real provider, packaging and install/rollback
+gates remain unaccepted.
+
 P0-04 harness observation (2026-11-22): single-file stock acceptance now
 uses bounded (3-second) retry only for a temporarily missing source manifest
 at the completion callback and final review. Ambiguous/corrupt manifests

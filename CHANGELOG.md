@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-22 — add offline ChunkFUSE CI and pin Go toolchain
+
+- GitHub Actions now includes a Linux ChunkFUSE job for formatting, race
+  regression, vet and owner build. It explicitly verifies the new
+  failure-artifact and source-manifest guards ran rather than silently
+  skipping them. SDK, rclone and ChunkFUSE CI use Go 1.26.10.
+  Checkout/setup-go use Node24-compatible v6; checkout credentials are
+  not persisted and the workflow token is restricted to read-only content.
+- The job is offline by default; /dev/fuse kernel, actual Transmission and
+  real-provider acceptance remain independent release gates. No hosted GitHub
+  Actions run has been observed yet.
+
 ## 2026-11-22 — bound source-manifest observation in large-stock tests
 
 - The large single-file stock acceptance harness waits at most three seconds
