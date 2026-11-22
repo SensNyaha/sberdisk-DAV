@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — real source purge in two limited passes
+
+After the verified soft-delete exercise, two owned 64 KiB trash objects
+were purged in separate passes. The persisted first pass paused after one
+confirmed attempt and the second pass completed with 131072 bytes of
+available quota returned. GET-only recovery preserved the terminal
+transaction. The two active sources were retained, and a cold FUSE read
+matched all three final digests and enforced EROFS. The test passed in
+183.30s, including a clean unmount and runtime exit. Large-source cleanup
+and target-host endurance are open.
+[Detailed result](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#real-permanent-purge-across-limited-passes).
+
 ## 2026-11-22 — rclone backend compatibility and Go plugin ABI after SDK fix
 
 After `ba2ca21` changed upload session connection reuse, an isolated

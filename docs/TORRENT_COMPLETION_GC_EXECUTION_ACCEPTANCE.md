@@ -188,3 +188,22 @@ The cumulative ledger advanced from 1784660 of 20000000 bytes in 48
 operations to 2883513 bytes in 105 operations. Execution and independent
 review passed in 169.42s, with normal TLS and no permanent purge. The
 runtime exited without OOM and discarded its temporary credential.
+
+## Real permanent purge across limited passes
+
+The sealed `4b5f7f3` build passed the full Linux race suite, vet and build
+in 1002.81s with 407 named FUSE passes and 79 opt-in skips. A separate
+real-provider run took the exact two 64 KiB source IDs from the previous
+trash review. `execute-completion-purge` with a limit of one committed
+one confirmed attempt and paused. `resume-completion-purge` inherited the
+limit, confirmed the second attempt and completed the transaction. The
+quota snapshot showed 131072 bytes newly available. The independent
+GET-only recovery left the terminal receipt byte-identical.
+
+The original other job retained both of its source proofs. A cold kernel
+mount verified all three ordinary finals against their SHA-256 digests
+and refused writes with EROFS. The persistent ledger advanced from
+2883513 bytes in 105 operations to 3785758 of 20000000 bytes in 157
+operations. The purge and independent checks passed in 183.30s. The
+mount was absent before the runtime exited without OOM and discarded its
+temporary credential. The exact action and snapshots remain private.
