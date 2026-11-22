@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 retained 1 GiB publication posthoc check (2026-11-22):
+`scripts/verify_large_publication_evidence.py` read-only validation of
+old source manifests/seal, completed final manifest/queue, 862 exact
+old source receipts, one new receipt, no pending/staging, budget and
+independent unmount evidence PASS. All 27 Python tests PASS including
+7 new fail-closed fixtures. The historical controller `passed=false`
+remains unchanged. This is **NOT** an independent full provider GET
+or continuous-from-empty 1 GiB acceptance.
+
 P0-04 controller observation (2026-11-22): mountpoint exit 32 means an
 existing unmounted directory; exit 1 for a removed path requires an
 independent successful absence probe. A reusable guarded classifier and

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-22 — independent local audit of recovered 1 GiB publication evidence
+
+- Added a read-only evidence verifier for original and published manifests,
+  the original torrent seal and completed queue history, exact old receipt
+  hashes, one new final receipt, monotone cumulative transfer budgets and
+  the retained independent unmount probe.
+- The retained 1,073,741,787-byte publication evidence passed this verifier:
+  862 old receipts unchanged, one added, verified final and completed queue,
+  no staged records or SDK pending intents. The original controller FAIL is
+  preserved and explicitly reported, not retroactively changed.
+- Seven synthetic fail-closed tests plus the repository's full Python
+  unit suite (27 PASS) passed. This is LOCAL EVIDENCE consistency only:
+  independent real-provider final GET/cold mount and uninterrupted-from-empty
+  Transmission acceptance are still open.
+
 ## 2026-11-22 — harden large-file unmount acceptance evidence
 
 - Added a guarded Linux mountpoint-status classifier for acceptance
