@@ -1680,6 +1680,39 @@ The earlier signed-timeout and interrupted-read cases passed too.
 Five focused race repetitions passed in 20.785s. SDK and ChunkFS race,
 vet and the mounted Linux owner build passed.
 
+A separate nil-writer audit verified the original block ID, size and
+full SHA-256 in 58.81s. All 2048 local records matched their durable
+digests. The first record was a one-byte zero at the end of the file,
+consistent with preallocation. The other 2047 matched the virtual seed.
+The tail record reconstructed the exact pending block SHA-256. The
+final route was absent. The audit preserved all non-ledger bytes and
+advanced the ledger to 6291456 bytes of 24 GB in six operations.
+
+The actual nil-writer FUSE startup recovered that block and pruned
+its one staged record. It preserved the other proof and returned EROFS
+on opening for write. The controller expected two block GETs and
+reported failure after a single startup fetch served the following
+kernel read from the verified cache. The startup observed one miss and
+16 hits, with the exact manifest and artifact changes. Its ledger ended
+at 8388608 bytes over seven operations in 63.14s.
+
+A separate cold FUSE mount of the recovered manifest passed in 61.41s.
+One GET verified the logical tail and EROFS. All bytes except the
+ledger matched the recovered scope. The ledger reached 10485760 bytes
+over eight operations. Both owners and runtimes exited, the mounts were
+absent, and the temporary credentials were discarded without OOM.
+
+A distinct GET-only canary injected one temporary DNS failure before
+the first signed dial. The retry fetched the same provider ID, size and
+SHA-256 over verified TLS. Both 2 MiB reservations were charged, and
+two metadata checks brought the ledger to 14680064 bytes over 12
+operations. All non-ledger files matched. It passed in 75.55s and the
+runtime exited without OOM after discarding its temporary credential.
+
+The sealed `61039d3` root, rclone and ChunkFUSE race and vet passed in
+1054.17s with 396 named ChunkFUSE passes and 78 gated skips. The owner
+binary matched the focused DNS build.
+
 ### Regression coverage for disk-backed profiles
 
 The sealed `902e344` build independently passed 256 and 512 MiB
@@ -1694,6 +1727,18 @@ and ChunkFUSE vet passed.
 The full sealed `6f246dc` repetition passed root, rclone and ChunkFUSE
 race and vet in 1237.23s. ChunkFUSE reported 395 named passes and
 75 gated skips. The owner binary hash matched the earlier disk profile.
+
+### First 3 GiB disk-backed stock prototype
+
+An isolated test build of `0987bb4` raised the ordinary file ceiling
+to 3 GiB for the offline provider. Stock Transmission on kernel FUSE
+reached the callback and the owner reported a verified final of
+3221225435 bytes. The owner admitted 52971962296 application bytes.
+The separate final and source review stopped immediately with exit 1.
+The controller reported failure after 7837.14s including setup. Its
+temporary directory cleanup removed the planner log and final state.
+The exact planner failure remains unresolved. The test used 2 vCPU
+and 2 GiB with a native Docker disk and no network.
 
 ### Disk-backed 384 MiB multifile stock profile
 
