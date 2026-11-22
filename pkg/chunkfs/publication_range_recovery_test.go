@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 type recoveryZeroReader struct{}
@@ -127,6 +130,93 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 				if err = settle(); err != nil || store.settled != 1 {
 					t.Fatal("local settlement after verified proof failed", err)
 				}
+			}
+		})
+	}
+}
+
+type interruptedPublicationRange struct {
+	prefix   []byte
+	closeErr error
+}
+
+func (r interruptedPublicationRange) Read(p []byte) (int, error) {
+	return copy(p, r.prefix), io.ErrUnexpectedEOF
+}
+
+func (r interruptedPublicationRange) Close() error { return r.closeErr }
+
+func TestPublishedRangeRetriesExactRemainderOnce(t *testing.T) {
+	payload := strings.Repeat("original signed bytes\n", 256)
+	size := int64(len(payload))
+	const prefix = 3
+	for _, mode := range []string{"open 502", "partial response", "persistent", "retry budget exhausted", "identity changes"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			limit := 2 * size
+			if mode == "retry budget exhausted" {
+				limit = size
+			}
+			store := OfflineStore{Root: t.TempDir()}
+			b, err := NewTransferBudget(store, t.TempDir(), "range-remainder", limit, 4096, DefaultLiveObjectMax)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Close()
+			var opened [][2]int64
+			var proofClosed int
+			proof := publishedRangeRecovery{
+				openAt: func(off, length int64) (io.ReadCloser, error) {
+					opened = append(opened, [2]int64{off, length})
+					if mode == "persistent" || mode == "open 502" && len(opened) == 1 {
+						return nil, &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway}
+					}
+					if len(opened) == 1 {
+						var closeErr error
+						if mode == "identity changes" {
+							closeErr = ErrCorrupt
+						}
+						return interruptedPublicationRange{prefix: []byte(payload[:prefix]), closeErr: closeErr}, nil
+					}
+					return io.NopCloser(strings.NewReader(payload[off : off+length])), nil
+				},
+				close: func() error { proofClosed++; return nil },
+			}
+			r := &publishedRangeReader{ctx: ctx, budget: b, proof: proof, size: size}
+			got, err := io.ReadAll(r)
+			want := [][2]int64{{0, size}}
+			var wantErr error
+			switch mode {
+			case "open 502", "persistent":
+				want = append(want, [2]int64{0, size})
+			case "partial response":
+				want = append(want, [2]int64{prefix, size - prefix})
+			case "retry budget exhausted":
+				wantErr = ErrBudget
+			case "identity changes":
+				wantErr = ErrCorrupt
+			}
+			if mode == "persistent" {
+				if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) {
+					t.Fatal("persistent failure lost signed status", err)
+				}
+			} else if !errors.Is(err, wantErr) || wantErr == nil && string(got) != payload {
+				t.Fatal("range result differs", err)
+			}
+			if err != nil {
+				if n, repeated := r.Read(make([]byte, 1)); n != 0 || repeated == nil {
+					t.Fatal("terminal range error did not stop further reads")
+				}
+			}
+			if closeErr := r.Close(); closeErr != nil || proofClosed != 1 || !reflect.DeepEqual(opened, want) {
+				t.Fatalf("identity pin or exact ranges differ: %v %v", opened, closeErr)
+			}
+			var reserved int64
+			for _, window := range want {
+				reserved += window[1]
+			}
+			if stats := b.Stats(); stats.ReservedBytes != reserved || stats.AttemptedOps != uint64(len(want)+1) {
+				t.Fatalf("retry was not separately metered: %+v", stats)
 			}
 		})
 	}

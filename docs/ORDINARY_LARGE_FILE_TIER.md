@@ -1768,6 +1768,14 @@ then passed root, rclone and ChunkFUSE race and vet in 1269.01s, with
 404 named FUSE passes and 79 opt-in skips. The Linux owner and helper
 built from the same snapshot.
 
+A separately owned nil-writer reader verified all 4096 torrent pieces,
+the sealed SHA-256 of all 1073741787 bytes and 451 exact current source
+IDs and receipts in 1711.91s. The intended ordinary path was absent before
+and after the review. The reader kept every non-budget file byte-identical
+and advanced the ledger to 8474591232 of 24000000000 bytes across 4496
+operations. The first review controller stopped during a local file-list
+comparison before credentials or network access. Its evidence is retained.
+
 ### Regression coverage for disk-backed profiles
 
 The sealed `902e344` build independently passed 256 and 512 MiB
@@ -1824,6 +1832,32 @@ version 2 report despite its exact SHA-256 and the offline approval flag.
 State and queue hashes matched before and after refusal. No network
 or deletion was used. ChunkFS and focused ChunkFUSE race suites passed
 in 62.956s and 259.033s, with vet and the CLI build.
+
+### Experimental 3 GiB provider stream and exact signed ranges
+
+An isolated publication adapter with a 3 GiB ceiling uploaded a virtual
+3221225435-byte ordinary file on real SberDisk in 646.28s. The owner-bound
+receipt matched the complete source digest. The initial read-only verifier
+stopped after 681.58s with 136 admitted signed intervals and a generic
+read or integrity error. The exact cause of that stop is unresolved.
+Its cumulative ledger kept 4362076123 of 8000000000 bytes in 142
+operations. The runtime exited without OOM and discarded its credential.
+
+An independent GET-only diagnostic checked the original ID, receipt and
+exact signed intervals at the start, near the first stop, and at the end.
+All three matched the original byte generator in 49.97s. The original
+receipt stayed byte-identical, with the ledger at 4387241910 bytes in
+147 operations. A new complete diagnostic later observed an intermittent
+`unexpected_eof` on the exact interval starting at 33554432 bytes.
+
+The production range reader now allows a single metered retry within an
+existing signed interval after a transient transport failure. If a body
+already yielded bytes, it closes and rechecks that identity and asks for
+the exact suffix still unread. A failed identity proof, exhausted budget
+or repeated interruption stops reading. The previous build reproduced
+both one-time 502 and partial-body EOF failures. ChunkFS race passed in
+44.336s, SDK race in 30.455s and focused FUSE race in 18.333s, with vet and
+the Linux owner build.
 
 ### Staging write pressure and source generations
 

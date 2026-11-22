@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 const (
@@ -45,7 +48,8 @@ type publishedRangeReader struct {
 	body                    io.ReadCloser
 	size, offset, remaining int64
 	closed                  bool
-	closeErr                error
+	closeErr, readErr       error
+	rangeRetryCause         error
 }
 
 func (r *publishedRangeReader) Read(out []byte) (int, error) {
@@ -55,31 +59,81 @@ func (r *publishedRangeReader) Read(out []byte) (int, error) {
 	if len(out) == 0 {
 		return 0, nil
 	}
-	if r.body == nil {
-		if r.offset == r.size {
-			return 0, io.EOF
-		}
-		r.remaining = min(publishedRecoveryRangeBytes, r.size-r.offset)
-		if err := r.budget.reserve(r.ctx, r.remaining); err != nil {
-			return 0, err
-		}
-		body, err := r.proof.openAt(r.offset, r.remaining)
-		if err != nil {
-			return 0, err
-		}
-		if body == nil {
-			return 0, ErrCorrupt
-		}
-		r.body = body
+	if r.readErr != nil {
+		return 0, r.readErr
 	}
-	n, err := r.body.Read(out[:min(int64(len(out)), r.remaining)])
-	r.offset += int64(n)
-	r.remaining -= int64(n)
+	for {
+		if r.body == nil {
+			if r.offset == r.size {
+				return 0, io.EOF
+			}
+			if r.remaining == 0 {
+				r.remaining = min(publishedRecoveryRangeBytes, r.size-r.offset)
+				r.rangeRetryCause = nil
+			}
+			if err := r.openRemaining(); err != nil {
+				if r.canRetry(err) {
+					r.rangeRetryCause = err
+					continue
+				}
+				r.readErr = errors.Join(r.rangeRetryCause, err)
+				return 0, r.readErr
+			}
+		}
+		n, err := r.body.Read(out[:min(int64(len(out)), r.remaining)])
+		r.offset += int64(n)
+		r.remaining -= int64(n)
+		if r.remaining > 0 && err != io.EOF && r.canRetry(err) {
+			// A retry must establish fresh ownership for the exact remainder.
+			// Preserve a failed close, including any changed identity proof.
+			if closeErr := r.closeBody(); closeErr != nil {
+				r.readErr = errors.Join(err, closeErr)
+				return n, r.readErr
+			}
+			r.rangeRetryCause = err
+			if n == 0 {
+				continue
+			}
+			return n, nil
+		}
+		err = r.finishRangeRead(err)
+		if err != nil {
+			r.readErr = errors.Join(r.rangeRetryCause, err)
+			return n, r.readErr
+		}
+		return n, nil
+	}
+}
+
+func (r *publishedRangeReader) openRemaining() error {
+	if err := r.budget.reserve(r.ctx, r.remaining); err != nil {
+		return err
+	}
+	body, err := r.proof.openAt(r.offset, r.remaining)
+	if err != nil {
+		return err
+	}
+	if body == nil {
+		return ErrCorrupt
+	}
+	r.body = body
+	return nil
+}
+
+func (r *publishedRangeReader) canRetry(err error) bool {
+	if err == nil || r.rangeRetryCause != nil || r.ctx.Err() != nil || errors.Is(err, ErrCorrupt) {
+		return false
+	}
+	kind := sdk.TransportFailureKind(err)
+	return kind == "unexpected_eof" || kind == "timeout" || kind == "deadline" || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway)
+}
+
+func (r *publishedRangeReader) finishRangeRead(err error) error {
 	if err == io.EOF && r.remaining != 0 {
-		return n, io.ErrUnexpectedEOF
+		return io.ErrUnexpectedEOF
 	}
 	if err != nil && err != io.EOF || r.remaining != 0 {
-		return n, err
+		return err
 	}
 	if err == io.EOF {
 		err = nil
@@ -92,7 +146,7 @@ func (r *publishedRangeReader) Read(out []byte) (int, error) {
 			err = endErr
 		}
 	}
-	return n, errors.Join(err, r.closeBody())
+	return errors.Join(err, r.closeBody())
 }
 
 func (r *publishedRangeReader) closeBody() error {
