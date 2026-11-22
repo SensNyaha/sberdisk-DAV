@@ -588,7 +588,7 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 				continue
 			}
 			actual, err := reviewGCObject(ctx, inspect, n.scope, n.backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-				p, err := proof.Get(ctx, obj.Key)
+				p, err := chunkfs.ReadImmutableBlock(ctx, proof, obj.Key)
 				h := sha256.Sum256(p)
 				return int64(len(p)), hex.EncodeToString(h[:]), err
 			})

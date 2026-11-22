@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,6 +87,50 @@ func TestGCExecutionInitialReviewCancelsConcurrentSourceProofBeforeMutation(t *t
 		if err != nil || review.ManifestSHA256 != plan.Manifests[file.ID] {
 			t.Fatal("failed source proof changed the source manifest", err)
 		}
+	}
+}
+
+type gcExecutionInterruptedReadStore struct {
+	*gcExecutionStore
+	key         string
+	reads       atomic.Int32
+	interrupted int32
+}
+
+func (s *gcExecutionInterruptedReadStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if key == s.key {
+		// The first read belongs to the initial plan. Later reads prove the
+		// same source again before any delete can be dispatched.
+		if read := s.reads.Add(1); read > 1 && read <= 1+s.interrupted {
+			return nil, chunkfs.ErrBlockReadInterrupted
+		}
+	}
+	return s.gcExecutionStore.Get(ctx, key)
+}
+
+func TestGCExecutionRetriesOneInterruptedSourceProofBeforeDeleting(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		interrupted int32
+	}{{"single interruption", 1}, {"repeated interruption", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, q, plan, sha, source := makeGCExecutionPlan(t, false)
+			proof := &gcExecutionInterruptedReadStore{gcExecutionStore: source, key: plan.Files[0].Sources[0].Key, interrupted: tc.interrupted}
+			err := executeCompletionGC(t.Context(), n, q, plan, sha, "", proof, noGCQuarantine, false, false)
+			tx, txErr := q.readGCTx(sha)
+			if proof.reads.Load() != 3 || txErr != nil {
+				t.Fatalf("source proof or durable transaction differs: reads=%d transaction=%v execution=%v", proof.reads.Load(), txErr, err)
+			}
+			if tc.interrupted == 1 {
+				if err != nil || tx.Phase != "complete" || len(source.deletes) != plan.SourceObjects {
+					t.Fatal("one interrupted source proof stopped cleanup", err)
+				}
+				return
+			}
+			if !errors.Is(err, chunkfs.ErrBlockReadInterrupted) || tx.Phase != "prepared" || len(tx.Attempts) != 0 || len(source.deletes) != 0 {
+				t.Fatal("repeated read failure reached a source mutation", err)
+			}
+		})
 	}
 }
 

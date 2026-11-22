@@ -189,6 +189,27 @@ operations to 2883513 bytes in 105 operations. Execution and independent
 review passed in 169.42s, with normal TLS and no permanent purge. The
 runtime exited without OOM and discarded its temporary credential.
 
+## Recheck the exact large-file sources before the first soft-delete
+
+The accepted 256 MiB stock run left 69 exact source IDs. A three-pass
+real GC action with a limit of 24 sources per pass stopped in 642.98s
+on `block_read unexpected_eof` during the second source proof. The
+transaction stayed prepared with zero deletion attempts and no active
+source delete intent. All 69 references, the verified final and the
+owner receipts were retained. The ledger reached 2382476453 of
+6000000000 bytes in 926 operations. The runtime exited without OOM and
+discarded its temporary credential.
+
+The execution recheck now uses the immutable block read policy, as the
+initial plan already did. One transient interruption allows another GET
+of the exact key under the existing transfer ledger. Identity checks and
+the complete SHA-256 still gate the first POST. The old build reproduced
+the stop after one interrupted read. The new regression survives a
+single interruption and keeps repeated failures in the prepared phase
+with zero mutations. Five focused race repetitions passed in 6.190s. The
+GC/purge and stock regression passed under race in 83.657s, with vet and
+the Linux CLI build.
+
 ## Real permanent purge across limited passes
 
 The sealed `4b5f7f3` build passed the full Linux race suite, vet and build
