@@ -881,6 +881,21 @@ digests and 461 source objects. Six cold ranges and `EROFS` passed. The
 and build processes, with zero OOM events. The image released its mount
 and loop device. FUSE vet passed.
 
+The opt-in `shared-stock-endurance` profile processed two unmodified
+stock clients with 637534196 total bytes under the race detector in
+1877.58s. A separate 96 MiB ext4 image provided the staging filesystem.
+The shared payload cap was 33554432 bytes and sampled ext4 usage peaked
+at 34508800 bytes. Both clients made overlapping progress with 17 and 16
+confirmed blocks before either callback. Both automatic finals passed
+independent full SHA-256 and the plans verified all 1220 retained source
+objects. Six cold ranges and EROFS passed. The runner released the exact
+mount and loop device, and vet passed.
+
+The 2 CPU and 2 GiB cgroup reported a peak of 2147737600 bytes across
+103 samples, including page cache. It reported zero OOM events and kills.
+The provider was a local store. Live multi-torrent endurance and the full
+target-host resource gate remain open.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline

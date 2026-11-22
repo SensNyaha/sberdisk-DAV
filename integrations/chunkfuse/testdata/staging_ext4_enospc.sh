@@ -6,7 +6,8 @@ case "${1:-enospc}" in
     enospc) selected=TestKernelStagingENOSPCPreservesAcknowledgedWritesOnExt4; timeout=3m; image_size=16M ;;
     shared-stock) selected=TestOrdinaryStockSharedStagingOnExt4; timeout=17m; image_size=16M ;;
     shared-stock-large) selected=TestOrdinaryStockLargeSharedStagingOnExt4; timeout=17m; image_size=64M ;;
-    *) echo 'usage: staging_ext4_enospc.sh [enospc|shared-stock|shared-stock-large]' >&2; exit 2 ;;
+    shared-stock-endurance) selected=TestOrdinaryStockEnduranceSharedStagingOnExt4; timeout=42m; image_size=96M; export SBERDISK_SHARED_STAGING_ENDURANCE=1 ;;
+    *) echo 'usage: staging_ext4_enospc.sh [enospc|shared-stock|shared-stock-large|shared-stock-endurance]' >&2; exit 2 ;;
 esac
 test -e /.dockerenv
 test -c /dev/fuse

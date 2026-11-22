@@ -25,7 +25,7 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 	testOrdinaryStockSharedStagingOnExt4(t, sharedStagingStockTier{
 		sizes:      [2]int64{(40 << 20) + 17, (48 << 20) - 29},
 		imageBytes: 16 << 20, stageBytes: 6 << 20, maxSampled: 8 << 20,
-		blockBytes: 1 << 20, minOverlapBlocks: 1,
+		blockBytes: 1 << 20, minOverlapBlocks: 1, timeout: 15 * time.Minute,
 	})
 }
 
@@ -33,7 +33,18 @@ func TestOrdinaryStockLargeSharedStagingOnExt4(t *testing.T) {
 	testOrdinaryStockSharedStagingOnExt4(t, sharedStagingStockTier{
 		sizes:      [2]int64{(144 << 20) + 17, (136 << 20) - 29},
 		imageBytes: 64 << 20, stageBytes: 24 << 20, maxSampled: 32 << 20,
-		blockBytes: 2 << 20, minOverlapBlocks: 8,
+		blockBytes: 2 << 20, minOverlapBlocks: 8, timeout: 15 * time.Minute,
+	})
+}
+
+func TestOrdinaryStockEnduranceSharedStagingOnExt4(t *testing.T) {
+	if os.Getenv("SBERDISK_SHARED_STAGING_ENDURANCE") != "1" {
+		t.Skip("explicit shared staging endurance profile")
+	}
+	testOrdinaryStockSharedStagingOnExt4(t, sharedStagingStockTier{
+		sizes:      [2]int64{(320 << 20) + 17, (288 << 20) - 29},
+		imageBytes: 96 << 20, stageBytes: 32 << 20, maxSampled: 48 << 20,
+		blockBytes: 2 << 20, minOverlapBlocks: 16, timeout: 40 * time.Minute,
 	})
 }
 
@@ -44,6 +55,7 @@ type sharedStagingStockTier struct {
 	maxSampled       uint64
 	blockBytes       int64
 	minOverlapBlocks int
+	timeout          time.Duration
 }
 
 func testOrdinaryStockSharedStagingOnExt4(t *testing.T, tier sharedStagingStockTier) {
@@ -55,7 +67,7 @@ func testOrdinaryStockSharedStagingOnExt4(t *testing.T, tier sharedStagingStockT
 		}
 	}
 	cli := currentCompletionCLI(t, false)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), tier.timeout)
 	defer cancel()
 	base := filepath.Join(t.TempDir(), "shared-stock")
 	state, queue, mnt, cloud := root+"/state", base+"/queue", base+"/mnt", base+"/cloud"
