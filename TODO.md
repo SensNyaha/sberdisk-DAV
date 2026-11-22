@@ -1,14 +1,24 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 independent 69-source PURGE verifier (2026-11-22):
+`scripts/audit_purge_receipt_chain.py` validates the exact dry-run
+and protected final, all 3 bounded purge receipts, no replay or
+unapproved cloud operations, quota-before/after delta and cold FUSE
+terminal proof. Eight synthetic tests and 52 Python tests PASS;
+targeted Go purge race tests PASS. The separate real permanent purge
+is running, **not yet accepted**. The verifier itself makes NO
+provider calls and cannot substitute for SDK quota evidence.
+
 P0-03 / 2026-11-22: real 256 MiB accepted Transmission final
 retained after 69 exact source blocks were soft-deleted in
 three bounded passes (24+24+21); independent provider GET-only
 trash review PASS. Canonical purge dry-run
 `7a058405c8dc8428ea195056a06412bd756d8e7d4e2e48eafa94b9f5206d0d52`
-was retained and **not executed yet**. Local read-only
-receipt-chain auditor PASS; Python 44 PASS. Next gate:
-permanent purge in bounded independently verified passes,
-full exact quota recovery and cold read-only final SHA/ranges.
+was retained and was not executed in that soft-delete test.
+The separate permanent-purge test has now started (status above).
+Local read-only GC receipt auditor PASS; Python 44 PASS
+at this checkpoint. Remaining gate: independently verified
+permanent purge, full exact quota recovery and cold final SHA/ranges.
 
 P0-04 fresh real 256 MiB, 2026-11-22. `b551737` stock Transmission and
 kernel FUSE finished in 1746.09s. Automatic 268435419-byte final, original

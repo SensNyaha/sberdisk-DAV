@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-22 — audit exact bounded permanent-purge receipt chains
+
+- Added `scripts/audit_purge_receipt_chain.py`, a read-only
+  validator of the accepted 69-source GC result, signed purge plan,
+  bounded 24+24+21 transaction receipts, identity/queue stability,
+  provider-recorded quota delta and terminal cold-FUSE evidence.
+  It never connects to the provider or authorizes cloud deletion.
+- Eight new fail-closed synthetic tests passed; the complete Python
+  suite now passes 52 tests. Targeted purge recovery and lost-POST
+  checks passed with `go test -race`.
+- A separate real permanent-purge trial was STARTED under explicit
+  one-use approval. No success is claimed until all receipts, quota
+  and cold FUSE are verified.
+
 ## 2026-11-22 — accept 69-source real soft-delete GC and retain audits
 
 - Accepted the uninterrupted real 256 MiB-minus-37-byte final's
