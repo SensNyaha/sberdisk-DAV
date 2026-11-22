@@ -67,9 +67,18 @@ func TestUploadDialRetriesBeforeSessionAndNeverReplaysAmbiguousPOST(t *testing.T
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	defer transport.CloseIdleConnections()
 	defaultDial := transport.DialContext
+	var firstDeadline time.Time
 	transport.DialContext = retryUploadDial(func(ctx context.Context, network, address string) (net.Conn, error) {
+		deadline, bounded := ctx.Deadline()
+		if !bounded {
+			t.Error("upload dial lacked a deadline")
+		}
 		if dials.Add(1) == 1 {
-			return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("unavailable connection")}
+			firstDeadline = deadline
+			return nil, &net.OpError{Op: "dial", Net: network, Err: context.DeadlineExceeded}
+		}
+		if gap := deadline.Sub(firstDeadline); gap < 10*time.Second || gap > 20*time.Second {
+			t.Errorf("first dial consumed the retry window, deadline gap = %v", gap)
 		}
 		return defaultDial(ctx, network, address)
 	})

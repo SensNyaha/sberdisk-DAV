@@ -40,11 +40,14 @@ const (
 
 func retryUploadDial(dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		// Share the default dialer's 30-second budget across both attempts.
-		// The transport receives this connection only after the hook returns.
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		// Reserve part of the connection deadline for the retry. The
+		// transport receives a socket only after this hook returns.
+		const budget = 30 * time.Second
+		ctx, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
-		conn, err := dial(ctx, network, address)
+		first, cancelFirst := context.WithTimeout(ctx, budget/2)
+		conn, err := dial(first, network, address)
+		cancelFirst()
 		var failure *net.OpError
 		var dns *net.DNSError
 		if conn != nil || !errors.As(err, &failure) || failure.Op != "dial" ||

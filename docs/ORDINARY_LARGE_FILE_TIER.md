@@ -109,6 +109,15 @@ operations. Helpers terminated, the mount was absent and the runtime
 exited without OOM and discarded its temporary credential. The original
 actor and artifacts are retained.
 
+The first TCP attempt could consume the full shared 30-second dial
+deadline, leaving no time for the existing retry. The initial attempt
+now receives at most 15 seconds and the retry uses the remaining time.
+This limits connection establishment before HTTP dispatch. The
+regression reproduced equal deadlines on the old build and checked the
+new retry window, one dispatched session POST, and no replay after a
+502. Five focused SDK race repetitions passed in 12.481s. Full SDK and
+ChunkFS race passed in 30.671s and 48.425s, with vet.
+
 The sealed `0c42f3f` source passed the complete offline root, rclone and
 ChunkFUSE race and vet commands plus a fresh CLI build in 1223.82s.
 ChunkFUSE reported 411 named passes and 80 gated skips in 1122.351s.
