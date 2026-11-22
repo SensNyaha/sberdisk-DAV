@@ -1,5 +1,22 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 3 GiB OFFLINE prototype (2026-11-22): sealed full stock
+Transmission+kernel-FUSE acceptance PASS in 6004.08s (3,221,225,435
+bytes), automatic final, independent full final/source SHA, three
+cold FUSE ranges, 2253 source objects, no staged/pending state,
+no OOM kill. The experiment explicitly overrode 3 GiB and 6144
+record ceilings, allowed 768 MiB staging, and reached the 2 GiB
+memory limit. Does NOT close the unmodified-code/live-provider
+3 GiB production gate. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
+
+P0-04 long review observability (2026-11-22): future single-file
+large-stock runs stream exact `plan-completion-gc` subprocess output
+into private `retained-plan.log` from the beginning, log start/end
+and 30s heartbeats, and preserve the failure/cancellation evidence
+with the existing opt-in persistent workspace. Focused -race tests
+PASS. The already active sealed 3 GiB offline run does NOT use the
+new code. This does not satisfy final offline acceptance.
+
 P0-04 recovered large-final acceptance checkpoint (2026-11-22):
 the 1,073,741,787-byte real-provider final passed independent complete
 signed-range GET and original SHA-256 from a nil writer (566.88s),

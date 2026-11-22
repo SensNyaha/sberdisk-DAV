@@ -1,5 +1,20 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — experimental 3 GiB offline stock FUSE pass
+
+A sealed, network-isolated 3 GiB-minus-37-byte stock Transmission
+prototype completed with test status PASS, automatic finalization,
+whole-final SHA and independent source review, and cold kernel FUSE
+reads. Its final manifest was verified with no staging or pending
+operation. The 2253 retained source objects remained untouched.
+The recorded Docker cgroup peak reached approximately the 2 GiB limit
+without an OOM kill, and the test used explicit experimental overrides
+(3 GiB publication ceiling, 6144 staging records, 768 MiB staging).
+Consequently this is a **large offline prototype acceptance**, not
+approval of the unmodified production implementation or real SberDisk
+3 GiB writes.
+[Detailed offline result](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--3-gib-stock-transmission--chunkfuse-offline-full-acceptance).
+
 ## 2026-11-22 — recovered 1 GiB final independently verified (not uninterrupted acceptance)
 
 The retained 1 GiB Transmission source was published by a separately

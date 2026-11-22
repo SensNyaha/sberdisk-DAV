@@ -1,5 +1,65 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — 3 GiB stock Transmission / ChunkFUSE offline full acceptance
+
+The isolated offline prototype, `TestLargeOrdinaryStock3GiBKernelOffline`,
+finished with **PASS** and exit status 0 after 6004.08 seconds; the Go
+test reported 5982.47 seconds. It used stock Transmission, a real
+Linux kernel FUSE mount, the offline cloud store and a one-use retained
+Docker volume. No SberDisk API access was involved (`--network none`).
+
+The final was 3,221,225,435 bytes (3 GiB minus 37). A completion callback
+occurred with 6144 staged records. Automatic publication completed,
+followed by an independent read-only final and source-set review, whole
+final SHA-256 comparison and a cold read-only FUSE mount with three exact
+range checks and EROFS. The retained `manifest.json` has
+`Final.Verified=true`, no `Pending`, and zero staged records. The
+completed queue history, final manifest, and read-only GC plan share
+SHA-256 `68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+The plan records **2253 immutable source objects**, 4,724,883,456
+source bytes (including overwrite history), and
+`MutationAuthorized=false`; no GC or purge was executed.
+
+The isolated prototype explicitly overrode the sealed
+`ba4c66a` sources: `MaxLivePublicationBytes` was raised from 1 GiB
+to 3 GiB, and the manifest staged-record limit was raised from 2048
+to 6144. The per-file stage cap was 805,306,368 bytes (768 MiB);
+the total stage cap was 807,403,520 bytes, with 2 CPUs, a 2 GiB
+cgroup limit, and no network. Recorded peak allocated namespace state
+was **588,300,288 bytes**; seed disk bytes were zero. The container
+cgroup memory peak was 2,147,749,888 bytes, with
+`memory.events.max=170379` and `oom_kill=0`. Therefore this pass is
+**not** evidence of comfortable memory headroom on a real 2 GiB VPS,
+where other services also consume RAM. The retained offline proof
+occupied about 7.5 GiB, including its local simulated cloud; this
+must not be confused with the stage cap of a real network-backed mount.
+
+Evidence: `dist/ordinary3gib-stock-stage768-result.json`,
+`dist/ordinary3gib-stock-stage768.txt`,
+`dist/ordinary3gib-stock-stage768-action.json`, and the preserved
+Docker volume `go-sberdisk-ordinary3gib-stage768-4088b4044c85477d-data`.
+Its result and outer log SHA-256 were separately inspected. The
+finalized offline prototype is **not** standard v1 production
+acceptance: 3 GiB is outside the current unmodified adapter and record
+caps, and a fresh uninterrupted 3 GiB live-provider test is still
+required before claiming cloud support.
+
+## 2026-11-22 — streamed diagnostics for long independent review (future runs)
+
+The ordinary large-stock offline acceptance harness now marks the
+`LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN` and `...COMPLETE` boundaries,
+and emits a `...RUNNING` elapsed-time heartbeat every 30 seconds while
+`plan-completion-gc` reviews final/source objects. Its stdout and stderr
+are streamed to the one-use private `retained-plan.log` as the subprocess
+runs instead of being held in `CombinedOutput` until exit. The log is
+never overwritten; it survives a failing or cancelled subprocess whenever
+the existing durable test artifact parent is configured. Four focused
+Linux race tests cover child skipping, completed log, failed log,
+cancelled log (plus exclusive creation). This only improves test
+observability and diagnostics; no SberDisk requests or provider rules change.
+The currently running 3 GiB experiment uses an earlier sealed binary and
+does not inherit this improvement until a new one-use run.
+
 ## 2026-11-22 — independently verified recovered 1 GiB ordinary final on real SberDisk
 
 The retained stock Transmission source for 1,073,741,787 bytes had an

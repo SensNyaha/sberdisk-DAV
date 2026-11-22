@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-22 — record 3 GiB offline Transmission acceptance
+
+- A sealed offline 3 GiB-minus-37-byte stock Transmission plus FUSE
+  prototype completed: automatic finalization, full final/source
+  review, three cold FUSE ranges and no OOM kill. The retained manifest
+  and queue history matched the review and there were no staged records.
+- This experiment used 3 GiB/6144-record overrides, 768 MiB stage
+  and roughly 2 GiB peak cgroup memory, and did not contact SberDisk.
+  It does not lift normal production limits or satisfy live acceptance.
+
+## 2026-11-22 — persist long offline review logs during execution
+
+- The ordinary large-stock acceptance harness now streams
+  `plan-completion-gc` output to a private exclusive log as it runs,
+  with start/completion markers and a 30-second elapsed heartbeat.
+  Failure and cancellation leave log evidence for opt-in durable
+  workspaces, rather than losing diagnostics while `CombinedOutput`
+  blocks. Focused race tests passed. This affects future tests only,
+  not the already-running sealed 3 GiB experiment or any cloud behavior.
+
 ## 2026-11-22 — independently read and cold-mounted recovered 1 GiB real final
 
 - A separate nil-writer, verified-TLS SberDisk audit read the whole
