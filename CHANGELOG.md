@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-22 — begin fresh sealed 1 GiB live stock run and add read-only monitor
+
+- A fresh one-use 1 GiB-minus-37-byte Transmission -> ChunkFUSE ->
+  real-SberDisk acceptance was started in a new v147 sandbox using
+  binaries built offline from the pinned `fb68e46` Git archive.
+  Verified-TLS profile preflight passed. Production-size 1 GiB and
+  24 GB cumulative admission, 2 GiB cgroup, no source GC/purge.
+  This test is **IN PROGRESS**, not a PASS.
+- Added `scripts/monitor_live_large_stock.py`, a fail-closed read-only
+  Docker diagnostic for this fresh 1 GiB test. It validates the exact
+  action scope and budget, reads Transmission progress, durable
+  transfer ledger, upload receipt/pending counts and memory/OOM events.
+  No token, provider API call or cloud mutation is performed by the
+  monitor. Seven new focused Python tests PASS; all 34 Python
+  regression tests PASS. Original Codex GET-only recovery changes
+  were left untouched.
+
 ## 2026-11-22 — record 3 GiB offline Transmission acceptance
 
 - A sealed offline 3 GiB-minus-37-byte stock Transmission plus FUSE

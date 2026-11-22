@@ -1,5 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 fresh live 1 GiB (2026-11-22): a new one-use v147 real-provider
+stock Transmission -> kernel FUSE run was started from the sealed
+`fb68e46` source archive after a verified-TLS profile preflight.
+At the last diagnostic, fresh Transmission was transferring bytes,
+the ledger was under 24 GB and OOM counters were zero.
+**IN PROGRESS; no final SHA, automatic finalization, cold FUSE or
+GC/purge acceptance is claimed.** Evidence and exact action are
+retained privately under `dist/fresh1gib-live-20261122-*/`.
+For safe read-only monitoring:
+`python scripts/monitor_live_large_stock.py --action dist/fresh1gib-live-20261122-<nonce>/action.json`.
+No token is read by this monitor; sources and existing finals are not
+deleted. Do not repeat the test in the same namespace on an uncertain
+cloud failure.
+
 P0-04 3 GiB OFFLINE prototype (2026-11-22): sealed full stock
 Transmission+kernel-FUSE acceptance PASS in 6004.08s (3,221,225,435
 bytes), automatic final, independent full final/source SHA, three
