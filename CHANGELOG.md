@@ -14,9 +14,10 @@
   publication receipt, original ID/revision pinning and post-GET recheck.
 - Local TLS loopback tests assert exact headers including offset 0 and
   final tail; full-body downgrade refusal and fallback by ID.
-  Full Linux ChunkFS and SDK packages PASS, focused Linux -race PASS,
-  and `go vet` PASS. Windows full-package tests are not accepted
-  because of Windows-only permissions/locking differences.
+  Full Linux ChunkFS and SDK packages PASS, full Linux -race PASS
+  for both packages (48.075s / 30.139s), and `go vet` PASS.
+  Windows full-package tests are not accepted because of
+  Windows-only permissions/locking differences.
 - This reduces transfer amplification per FUSE read. It **does not**
   eliminate the high **count** of HTTPS requests from 512-byte reads
   under `FOPEN_DIRECT_IO`; that performance issue remains open.

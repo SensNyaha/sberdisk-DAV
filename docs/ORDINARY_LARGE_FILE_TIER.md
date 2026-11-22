@@ -26,7 +26,8 @@ ID/revision pin are retained. Local TLS tests also cover the
 signed-URL and ID-based variants, offset zero, the final tail
 and an explicit 200 downgrade. Full Linux
 `go test -count=1 ./pkg/chunkfs ./pkg/sberdisk`,
-focused Linux `go test -race` and `go vet` PASS.
+full Linux `go test -race -count=1 ./pkg/chunkfs ./pkg/sberdisk`
+and `go vet` PASS.
 
 **Scope:** this is bounded network **byte** transfer, not
 request coalescing. Each 512-byte direct-I/O read still incurs

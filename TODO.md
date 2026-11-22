@@ -7,7 +7,7 @@ the rest of a potentially 512 MiB or 1 GiB file for every
 tiny direct-I/O read. Verified on real SberDisk by a separate
 no-mutation 256 MiB 3-range 32 KiB exact GET probe, with
 immutable published ID/size recheck. Local TLS loopback,
-full Linux ChunkFS+SDK, focused Linux -race and vet PASS.
+full Linux ChunkFS+SDK, full Linux -race and vet PASS.
 Still OPEN: eliminate **request-count amplification** of
 512-byte `FOPEN_DIRECT_IO` reads without violating
 publication origin/revision checking, read durability or
