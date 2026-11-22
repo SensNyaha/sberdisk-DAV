@@ -27,7 +27,10 @@ signed-URL and ID-based variants, offset zero, the final tail
 and an explicit 200 downgrade. Full Linux
 `go test -count=1 ./pkg/chunkfs ./pkg/sberdisk`,
 full Linux `go test -race -count=1 ./pkg/chunkfs ./pkg/sberdisk`
-and `go vet` PASS.
+and `go vet` PASS. Additional Linux integration tests
+`TestV110RealSDKHTTPSNamespaceMixedNetworkAdmissionAndFinalGC`
+(loopback SDK) and `TestCompletionBindingKernelReadOnlyRestoresWithoutWorker`
+(kernel FUSE) both PASS inside isolated, network-disabled Docker.
 
 **Scope:** this is bounded network **byte** transfer, not
 request coalescing. Each 512-byte direct-I/O read still incurs

@@ -16,6 +16,8 @@
   final tail; full-body downgrade refusal and fallback by ID.
   Full Linux ChunkFS and SDK packages PASS, full Linux -race PASS
   for both packages (48.075s / 30.139s), and `go vet` PASS.
+  Additional Linux integrated SDK/network+GC and kernel FUSE
+  read-only binding tests PASS (isolated, no provider requests).
   Windows full-package tests are not accepted because of
   Windows-only permissions/locking differences.
 - This reduces transfer amplification per FUSE read. It **does not**
