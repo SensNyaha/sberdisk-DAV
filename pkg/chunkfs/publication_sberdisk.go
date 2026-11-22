@@ -257,10 +257,23 @@ func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, ou
 	if int64(len(out)) > p.Size-off {
 		out = out[:p.Size-off]
 	}
-	reader, err := s.openPublishedEntry(ctx, p, entry, off)
+	if len(out) == 0 {
+		return 0, nil
+	}
+	// A range read must not ask the provider to stream the entire remaining
+	// published object (potentially gigabytes for a 512-byte FUSE read).
+	// The SDK rejects 200/full-body downgrades and mismatched Content-Range;
+	// retain the exact publication receipt/ID/revision pin on Close.
+	var resp sdk.DownloadResponse
+	if entry.DownloadURL != "" {
+		resp, err = s.client.DownloadURLRange(ctx, entry.DownloadURL, off, int64(len(out)), p.Size)
+	} else {
+		resp, err = s.client.DownloadRange(ctx, entry.ID, off, int64(len(out)), p.Size)
+	}
 	if err != nil {
 		return 0, err
 	}
+	reader := s.pinPublishedEntry(ctx, p, entry, resp.Body)
 	n, err := io.ReadFull(reader, out)
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		err = ErrCorrupt

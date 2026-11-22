@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-11-22 — strict exact-byte published reads, no unbounded remainder GET
+
+- Real verified-TLS GET-only probe of the already published and preserved
+  256 MiB final proved `DownloadURLRange` accepts 32 KiB exact ranges at
+  offsets 0, midpoint and tail, returns the deterministic expected bytes,
+  and does not alter the object identity.
+- `SberDiskAdapter.ReadPublishedAt` now requests exactly the truncated
+  caller buffer through `DownloadURLRange` (signed URL) or
+  `DownloadRange` (ID fallback) instead of opening an unbounded
+  offset-to-EOF download. The SDK fails closed for 200/full-body,
+  incompatible Content-Range/size and redirect responses. Preserve
+  publication receipt, original ID/revision pinning and post-GET recheck.
+- Local TLS loopback tests assert exact headers including offset 0 and
+  final tail; full-body downgrade refusal and fallback by ID.
+  Full Linux ChunkFS and SDK packages PASS, focused Linux -race PASS,
+  and `go vet` PASS. Windows full-package tests are not accepted
+  because of Windows-only permissions/locking differences.
+- This reduces transfer amplification per FUSE read. It **does not**
+  eliminate the high **count** of HTTPS requests from 512-byte reads
+  under `FOPEN_DIRECT_IO`; that performance issue remains open.
+- The ongoing 512 MiB real stock Transmission container remains pinned
+  to its previous build; no hot swap or competing cloud writes.
+
 ## 2026-11-22 — start guarded 512 MiB live stock tier and monitor its receipts
 
 - A new one-use real-provider stock Transmission -> kernel FUSE

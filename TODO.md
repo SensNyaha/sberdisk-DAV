@@ -1,5 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0 performance follow-up (2026-11-22): bounded final-file
+`ReadPublishedAt` GET implemented using strict signed/ID Range
+(offset through offset+read length-1), rather than streaming
+the rest of a potentially 512 MiB or 1 GiB file for every
+tiny direct-I/O read. Verified on real SberDisk by a separate
+no-mutation 256 MiB 3-range 32 KiB exact GET probe, with
+immutable published ID/size recheck. Local TLS loopback,
+full Linux ChunkFS+SDK, focused Linux -race and vet PASS.
+Still OPEN: eliminate **request-count amplification** of
+512-byte `FOPEN_DIRECT_IO` reads without violating
+publication origin/revision checking, read durability or
+multi-file shared memory budgets. The ongoing 512 MiB
+live test uses an older pinned build, not this change.
+
 P0-04 new continuous 512 MiB live stock run (2026-11-22):
 `go-sberdisk-fresh512-3dcfc9c2f6e843c5` uses a new one-use
 v145 sandbox, separate Docker volume, pinned owner/test binary,

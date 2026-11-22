@@ -19,6 +19,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -220,7 +221,24 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	mock := newLocalLoopbackCloud()
 	mock.signedReads = true
 	mock.changedAt = "initial-revision"
-	server := httptest.NewTLSServer(mock)
+	var requestsMu sync.Mutex
+	var ranges []string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/signed/") || strings.HasPrefix(r.URL.Path, "/download/file/") {
+			requestsMu.Lock()
+			ranges = append(ranges, r.Header.Get("Range"))
+			requestsMu.Unlock()
+		}
+		// A provider that ignores an exact range and returns 200 must never
+		// be permitted to satisfy ReadPublishedAt from a full-body response.
+		if strings.HasPrefix(r.URL.Path, "/signed/") && r.Header.Get("Range") == "bytes=31-62" {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(bytes.Repeat([]byte("fixture"), 1024))
+			return
+		}
+		mock.ServeHTTP(w, r)
+	}))
 	defer server.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
@@ -277,6 +295,41 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	if err := errors.Join(readErr, r.Close()); err != nil || !bytes.Equal(got, data[4096:5120]) {
 		t.Fatal("pinned signed range read failed", err)
 	}
+	// Every ordinary FUSE range, including offset zero and the final tail,
+	// must request exactly the bytes read, never the rest of the large file.
+	for _, offset := range []int64{0, 17, size - 32} {
+		out := make([]byte, 32)
+		if n, err := observer.ReadPublishedAt(ctx, p, out, offset); err != nil ||
+			n != len(out) || !bytes.Equal(out, data[offset:offset+32]) {
+			t.Fatalf("strict signed published range %d: n=%d err=%v", offset, n, err)
+		}
+	}
+	// 200 success on an exact range is an unsafe downgrade, even if the
+	// returned first bytes happen to match the expected content.
+	if n, err := observer.ReadPublishedAt(ctx, p, make([]byte, 32), 31); n != 0 || !errors.Is(err, sdk.ErrRangeUnsupported) {
+		t.Fatalf("signed full-body response was accepted for a range: n=%d err=%v", n, err)
+	}
+	// Older SberDisk metadata may omit downloadUrl; keep strict ID-based
+	// 206 behavior and the original publisher/receipt checks in this path.
+	mock.mu.Lock()
+	mock.signedReads = false
+	mock.mu.Unlock()
+	idOut := make([]byte, 32)
+	if n, err := observer.ReadPublishedAt(ctx, p, idOut, 41); n != len(idOut) || err != nil ||
+		!bytes.Equal(idOut, data[41:73]) {
+		t.Fatalf("exact ID-based published range: n=%d err=%v", n, err)
+	}
+	mock.mu.Lock()
+	mock.signedReads = true
+	mock.mu.Unlock()
+	requestsMu.Lock()
+	wantRanges := []string{"bytes=4096-5119", "bytes=0-31", "bytes=17-48",
+		fmt.Sprintf("bytes=%d-%d", size-32, size-1), "bytes=31-62", "bytes=41-72"}
+	if !reflect.DeepEqual(ranges, wantRanges) {
+		requestsMu.Unlock()
+		t.Fatalf("published reads did not request strictly bounded ranges: got=%v", ranges)
+	}
+	requestsMu.Unlock()
 	mock.mu.Lock()
 	reads := mock.signedGets
 	mock.changedAt = "different-revision"

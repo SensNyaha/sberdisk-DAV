@@ -1,5 +1,41 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — exact published byte-range GET optimization, verified on provider
+
+A cold 256 MiB final had previously been independently verified
+with direct SDK GET and kernel FUSE. The failed 512-byte default
+GNU `dd` smoke read had exposed a disproportionate number of
+`ReadPublishedAt` calls. Before this change, each such call asked
+the provider for the entire remaining object tail (HTTP Range
+`bytes=offset-` or no Range when offset=0) and read only the
+first requested bytes. A verified-TLS, one-use GET-only diagnostic
+using the SDK's **exact** `DownloadURLRange` instead passed three
+32 KiB reads: offset 0, midpoint and file tail, with deterministic
+byte comparison and before/after object ID/size checks.
+No cloud mutation, credentials remained private and were destroyed
+with the diagnostic container. Evidence:
+`dist/postpurge-direct-get-review-exact-v3-20261122/result.json`.
+
+`SberDiskAdapter.ReadPublishedAt` now calls bounded exact
+`DownloadURLRange` or `DownloadRange` for precisely `len(out)`
+bytes after clipping to the known publication size. The original
+SDK requires HTTP 206 and an exact `Content-Range` and rejects
+200/full-body downgrades, missing or inconsistent range metadata.
+The publication's original owned-receipt check and post-read
+ID/revision pin are retained. Local TLS tests also cover the
+signed-URL and ID-based variants, offset zero, the final tail
+and an explicit 200 downgrade. Full Linux
+`go test -count=1 ./pkg/chunkfs ./pkg/sberdisk`,
+focused Linux `go test -race` and `go vet` PASS.
+
+**Scope:** this is bounded network **byte** transfer, not
+request coalescing. Each 512-byte direct-I/O read still incurs
+its own metadata/GET/pin sequence. The concurrency/ownership
+semantics were deliberately not weakened by unchecked caching.
+The active 512 MiB stock torrent is pinned to its prior binary;
+any verification of this new build on real kernel FUSE must be
+separate and non-mutating until the stock acceptance concludes.
+
 ## 2026-11-22 — composite acceptance of 69-source real purge and cold read-only final
 
 The 256 MiB-minus-37-byte stock Transmission file (268,435,419 bytes)
