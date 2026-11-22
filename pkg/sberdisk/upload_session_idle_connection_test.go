@@ -14,11 +14,11 @@ import (
 	"time"
 )
 
-// Regression for a real v147 1 GiB failure:
-// stage=session cause=unexpected_eof phase=response_headers connection=reused.
-// Creating a new upload session must not attach to an older idle keep-alive
-// upload connection. Multipart can still reuse its just-established socket.
-func TestUploadSessionEvictsIdleConnectionBeforeNonIdempotentPOST(t *testing.T) {
+// Regression for real v147 session and v145 multipart unexpected EOF:
+// both were awaiting response headers on reused upload TLS connections.
+// Neither non-idempotent POST may share an idle socket, including the
+// multipart immediately following its new upload session.
+func TestUploadSessionAndMultipartNeverReuseIdleConnection(t *testing.T) {
 	var connections, sessions, multiparts atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -92,8 +92,8 @@ func TestUploadSessionEvictsIdleConnectionBeforeNonIdempotentPOST(t *testing.T) 
 			connections.Load(), sessions.Load())
 	}
 	run("multipart", "/upload/file/fixture-session")
-	if multiparts.Load() != 1 || connections.Load() != 2 {
-		t.Fatalf("multipart did not use normal keep-alive pool: connections=%d multiparts=%d",
+	if multiparts.Load() != 1 || connections.Load() != 3 {
+		t.Fatalf("non-idempotent multipart reused prior session socket: connections=%d multiparts=%d",
 			connections.Load(), multiparts.Load())
 	}
 }

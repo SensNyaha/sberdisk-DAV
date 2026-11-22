@@ -1,5 +1,27 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 ACTUAL 512 MiB LIVE RESULT (2026-11-22) — **FAIL retained**.
+`go-sberdisk-fresh512-3dcfc9c2f6e843c5` reached 100% in
+stock Transmission but `unexpected_eof phase=response_headers
+connection=reused` during multipart POST forced FUSE EIO.
+No final was published; original `result.json` remains
+`passed=false`. Memory peak 345,501,696/2 GiB, OOM false,
+runtime exited, mount absent, credentials destroyed, snapshot
+copied. 166 owned blocks, 1,997 local staged records totaling
+201,211,904 bytes, one pending SHA-verified block 126 and SDK
+marker, job registered/0 attempts, 765,460,480 bytes reserved
+over 365 attempts in unchanged 12 GB budget. Independent
+offline integrity check PASS. Separate one-use GET-only
+provider review PASS (pending target `not_visible` four times;
+existing control readback SHA twice); no POST or quarantine
+release. The original failed run must remain preserved.
+Mitigation on future binary: upload POSTs use fresh verified
+TLS connections; do NOT replay the uncertain multipart.
+Next gate: safely review/rotate the quarantined generation
+on a disposable copy, preserve original actor, then a new
+one-use full 512 MiB provider run. Even 100% displayed
+torrent progress is not final provider SHA acceptance.
+
 P0 performance follow-up (2026-11-22): bounded final-file
 `ReadPublishedAt` GET implemented using strict signed/ID Range
 (offset through offset+read length-1), rather than streaming

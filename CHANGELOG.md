@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-22 — retain 512 MiB failure, audit quarantined block, fresh TLS for POST
+
+- The uninterrupted live v145 stock Transmission trial displayed 100%,
+  then its last cloud write failed with `unexpected_eof` on a reused
+  TLS connection while awaiting multipart response headers. Kernel
+  FUSE returned EIO, Transmission paused; original controller FAIL.
+  No 512 MiB provider final or complete SHA may be claimed.
+- Preserved the complete actor's Docker volume and host snapshot.
+  A standalone OFFLINE verifier PASS checked 1,997 staged records /
+  201,211,904 local bytes against durable hashes and deterministic
+  source, 166 matching owned-block receipts, and pending block 126's
+  reconstructed full SHA. Original manifest and journal untouched.
+- A sealed one-use GET-only real SberDisk audit PASS: four independent
+  probes returned `not_visible` for the exact pending target; the
+  original matching control block was downloaded and SHA-verified
+  twice. No cloud POST, quarantine release, object deletion or repeat
+  was performed. The observation does not authorize replay.
+- For **future builds only**, SDK upload transport now disables
+  keep-alive on non-replayable session and multipart POSTs, forcing a
+  fresh verified TLS connection and avoiding stale idle upload
+  sockets. POST uncertainty still quarantines; no retry was added.
+  Focused Linux -race tests cover TLS freshness, slow handshakes,
+  verification and lost multipart responses.
+- The previously running 512 MiB test used an older pinned binary;
+  this mitigation cannot retrospectively make that test pass.
+
 ## 2026-11-22 — strict exact-byte published reads, no unbounded remainder GET
 
 - Real verified-TLS GET-only probe of the already published and preserved

@@ -73,6 +73,13 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 	// Keep normal API requests at a short response-header timeout while
 	// allowing multipart upload responses up to ten minutes.
 	uploadTransport := transport.Clone()
+	// Multipart and session POSTs are not replayable once dispatched.
+	// A real prolonged transfer lost a response on a REUSED idle TLS
+	// socket. Force a fresh, fully verified TLS connection for every
+	// upload POST rather than risking a stale keep-alive before dispatch.
+	// The SDK still treats any POST response loss as uncertain: this is
+	// preventive only, never permission to retry a dispatched request.
+	uploadTransport.DisableKeepAlives = true
 	uploadTransport.ResponseHeaderTimeout = 10 * time.Minute
 	// Multipart can need a new TLS connection after the upload session
 	// has already been issued. Allow that handshake to finish before

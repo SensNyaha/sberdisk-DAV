@@ -1,5 +1,59 @@
 # Ordinary large-file tiers
 
+## 2026-11-22 — retained real 512 MiB v145 interrupted multipart at 100%
+
+A fresh isolated stock Transmission 512 MiB-minus-37-byte run
+(`/_go_sberdisk_rwtest_v145large_3dcfc9c2f6e843c5`)
+reached 100% displayed by Transmission but failed at final
+write: `unexpected_eof` while awaiting a reused HTTPS
+multipart POST's response headers; FUSE returned EIO,
+Transmission reported `Couldn't save`, paused and exited.
+No provider final existed in the saved manifest, so this
+is explicitly **not** full stock or final SHA acceptance.
+The original controller `passed=false` was preserved.
+
+The retained source snapshot contains exactly 166 current
+immutable blocks with 166 matching SHA/ID/size-owned upload
+receipts, 1,997 staged records (201,211,904 bytes), one
+quarantined `Pending` for block 126 with a matching full
+2 MiB reconstructed SHA and SDK v2 marker. The source
+manifest's final is nil. Completion job is registered with
+zero attempts. Cumulative admission ledger still records
+765,460,480 bytes / 12,000,000,000 and 365 attempts.
+The failed controller exited without OOM, was unmounted,
+discarded its temporary JWT and preserved a full snapshot.
+`dist/audit_fresh512_failed_local_20261122.py`
+independently verified *all* acknowledged local records,
+their staged digests and deterministic test seed, and the
+pending generation's full SHA. It only reads saved evidence.
+
+A separate pinned SDK binary on a disposable container,
+`dist/fresh512-uncertain-getonly-20261122`, passed a
+sealed GET-only observation. The exact pending path was
+`not_visible` in **four** independent parent GET listings,
+while an existing source object was independently downloaded
+and SHA-verified twice. The original pending marker and
+quarantined object name remain untouched. This negative
+visibility observation does **not** prove that an uncertain
+POST can safely be replayed. No POST/DELETE, quarantine
+release or original-volume mount occurred in this audit.
+
+Root-cause mitigation (future binary only): the SDK's
+dedicated upload HTTP transport now sets
+`DisableKeepAlives=true` for both upload-session and multipart
+POSTs. Every non-replayable POST starts from a fresh verified
+TLS connection instead of a potentially stale reused idle
+socket; response loss after dispatch is **still uncertain**
+and no POST retry is introduced. A TLS loopback test proves
+two actual fresh connections, normal read-only metadata
+keep-alive and verified certificate chains. The pinned
+failed stock binary was never changed during its run.
+
+Next: full Linux regression/race, independent review and
+bounded rotation **on a disposable clone** if needed;
+new one-use live 512 MiB stock is a separate acceptance
+gate. Never alter/erase the original failed actor.
+
 ## 2026-11-22 — exact published byte-range GET optimization, verified on provider
 
 A cold 256 MiB final had previously been independently verified

@@ -94,6 +94,69 @@ func TestUploadDialRetriesBeforeSessionAndNeverReplaysAmbiguousPOST(t *testing.T
 	}
 }
 
+func TestUploadPOSTUsesFreshVerifiedTLSConnection(t *testing.T) {
+	var dials, posts atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Error("unexpected method")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != "data" {
+			t.Error("unexpected upload body", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		posts.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	client, err := New(fakeSource{c: Credentials{Authorization: "fixture-no-secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := client.uploadHTTPClient.Transport.(*http.Transport)
+	defer transport.CloseIdleConnections()
+	if !transport.DisableKeepAlives {
+		t.Fatal("nonrepeatable upload POST must never reuse an idle TLS connection")
+	}
+	if client.httpClient.Transport.(*http.Transport).DisableKeepAlives {
+		t.Fatal("read-only metadata GET keepalive was unnecessarily disabled")
+	}
+	transport.Proxy = nil
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots, ServerName: "example.com"}
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if address != "upload.sberdisk.ru:443" {
+			return nil, errors.New("test refuses external destination")
+		}
+		dials.Add(1)
+		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	writer := &SandboxWriter{c: client}
+	for _, route := range []struct{ stage, path string }{
+		{"session", "/upload/multisessions"},
+		{"multipart", "/upload/file/fixture-session"},
+	} {
+		response, err := writer.sendUpload(t.Context(), route.stage, route.path, "application/octet-stream", strings.NewReader("data"), 4)
+		if err != nil {
+			t.Fatal("new verified TLS upload connection failed", err)
+		}
+		if response.StatusCode != http.StatusOK || response.TLS == nil || len(response.TLS.VerifiedChains) == 0 {
+			response.Body.Close()
+			t.Fatal("upload response lacks verified HTTPS chain")
+		}
+		if err = response.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := dials.Load(); got != 2 || posts.Load() != 2 {
+		t.Fatalf("upload POST transport reused an idle connection: dial=%d POST=%d", got, posts.Load())
+	}
+}
+
 func TestUploadMultipartAllowsSlowVerifiedHandshake(t *testing.T) {
 	var handshakes, sessions, uploads atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
