@@ -111,6 +111,46 @@ func TestWriteAtDrainsSeveralDirtyBlocksForOneWrite(t *testing.T) {
 	}
 }
 
+func TestWritePressurePrefersDenserOldBlock(t *testing.T) {
+	const block = 4096
+	ctx := t.Context()
+	root := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(root, "cloud")}
+	dir := filepath.Join(root, "volume")
+	v := createVolume(t, dir, store, block, 2*block)
+	defer v.Close()
+	want := make([]byte, 3*block)
+	write := func(offset int64, data []byte) {
+		t.Helper()
+		if n, err := v.WriteAt(ctx, data, offset); err != nil || n != len(data) {
+			t.Fatalf("stage write at %d: %d %v", offset, n, err)
+		}
+		copy(want[offset:], data)
+	}
+	write(3*block-1, []byte{0x11})
+	write(0, bytes.Repeat([]byte{0x22}, block))
+	write(block, bytes.Repeat([]byte{0x33}, block/2))
+	write(block+block/2, bytes.Repeat([]byte{0x44}, block/2))
+	if len(v.m.Blocks) != 1 || v.m.Blocks["0"].SHA256 != digest(want[:block]) || v.StageBytes() != block+1 {
+		t.Fatal("write pressure did not commit the denser block")
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := createVolume(t, dir, store, block, 2*block)
+	defer reopened.Close()
+	if !bytes.Equal(readAll(t, reopened, len(want)), want) {
+		t.Fatal("pressure flush lost acknowledged data across reopen")
+	}
+	if err := reopened.FlushStaged(ctx, block); err != nil {
+		t.Fatal(err)
+	}
+	if len(reopened.m.Blocks) != 2 || reopened.m.Blocks["2"].SHA256 != digest(want[2*block:]) ||
+		reopened.StageBytes() != block {
+		t.Fatal("explicit flush did not preserve journal order")
+	}
+}
+
 func TestSparseHolesReadAsZero(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

@@ -1740,6 +1740,29 @@ temporary directory cleanup removed the planner log and final state.
 The exact planner failure remains unresolved. The test used 2 vCPU
 and 2 GiB with a native Docker disk and no network.
 
+### Staging write pressure and source generations
+
+When a file reaches its staging byte or record limit, ChunkFS compares
+the staged bytes of its first eight distinct dirty blocks. It commits
+the candidate that releases the most staging and uses journal order to
+break ties. Explicit flush and truncation use journal order. The
+regression writes a sparse tail followed by denser blocks, reopens
+the volume, checks every acknowledged byte and verifies the order of
+an explicit flush.
+
+In a paired, network-isolated 256 MiB stock Transmission and kernel
+FUSE run, the old pressure path produced 73 source objects and
+1308622776 admitted owner bytes in 280.73s. The new path produced 70
+sources and 1270874040 bytes in 266.12s. Both passed whole SHA-256,
+all source proofs, cold reads and EROFS. Both measured 135770112 bytes
+of peak namespace allocation. This pair measures the 256 MiB fixture.
+Larger workload acceptance remains open.
+
+ChunkFS race passed in 46.812s and the Linux owner and vet passed.
+Four focused kernel checks passed in 93.92s including setup. They
+covered corrupt staging, ENOSPC, staging progress and two concurrent
+stock clients.
+
 ### Disk-backed 384 MiB multifile stock profile
 
 The opt-in `SBERDISK_OFFLINE_LARGE_MULTIFILE_STOCK=1` test uses one

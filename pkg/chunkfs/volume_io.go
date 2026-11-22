@@ -59,7 +59,7 @@ func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
 
 // WriteAt accepts arbitrary aligned or unaligned partial writes. It
 // acknowledges only data already recorded in the durable local journal.
-// When staging fills, it flushes old dirty blocks until the next span fits.
+// When staging fills, it flushes dirty blocks until the next span fits.
 func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -82,7 +82,7 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 			count = len(p) - n
 		}
 		for v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= 2048 {
-			if err := v.flushOne(ctx); err != nil {
+			if err := v.flushOne(ctx, true); err != nil {
 				return n, err
 			}
 		}
@@ -181,9 +181,34 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 	return n, nil
 }
 
+// Prefer a block that releases more staging among the oldest candidates.
+// Equal sizes keep journal order.
+func (v *Volume) writePressureBlock() int64 {
+	const candidateLimit = 8
+	order := make([]int64, 0, candidateLimit)
+	staged := make(map[int64]int64, candidateLimit)
+	for _, record := range v.m.Records {
+		total, seen := staged[record.Block]
+		if !seen {
+			if len(order) == candidateLimit {
+				continue
+			}
+			order = append(order, record.Block)
+		}
+		staged[record.Block] = total + record.Length
+	}
+	best := order[0]
+	for _, block := range order[1:] {
+		if staged[block] > staged[best] {
+			best = block
+		}
+	}
+	return best
+}
+
 // flushOne follows write-ahead intent -> create-only upload -> independent
 // GET/hash verification -> atomic manifest commit -> local log pruning.
-func (v *Volume) flushOne(ctx context.Context) error {
+func (v *Volume) flushOne(ctx context.Context, writePressure bool) error {
 	if err := v.check(); err != nil {
 		return err
 	}
@@ -194,6 +219,9 @@ func (v *Volume) flushOne(ctx context.Context) error {
 		return nil
 	}
 	index := v.m.Records[0].Block
+	if writePressure {
+		index = v.writePressureBlock()
+	}
 	block, err := v.blockBytes(ctx, index)
 	if err != nil {
 		return err
@@ -348,7 +376,7 @@ func (v *Volume) FlushStaged(ctx context.Context, keepBytes int64) error {
 
 func (v *Volume) flushStaged(ctx context.Context, keepBytes int64) error {
 	for v.stagedBytes() > keepBytes {
-		if err := v.flushOne(ctx); err != nil {
+		if err := v.flushOne(ctx, false); err != nil {
 			return err
 		}
 	}
