@@ -1759,6 +1759,15 @@ ChunkFS race passed in 43.349s, focused ChunkFUSE race passed in 31.591s,
 and vet and the Linux owner build passed. The original real actor stays
 failed. Separate read-only review precedes any resumed publication.
 
+The previous full run stopped on two tests. One required a remote GET
+even with a wholly covered staged block. The other observed a stock
+hook marker before the enqueue process committed its job. The fixtures
+now retain a real remote dependency and wait for durable enqueue. Both
+passed five race repetitions in 42.185s. The sealed `cc17add` regression
+then passed root, rclone and ChunkFUSE race and vet in 1269.01s, with
+404 named FUSE passes and 79 opt-in skips. The Linux owner and helper
+built from the same snapshot.
+
 ### Regression coverage for disk-backed profiles
 
 The sealed `902e344` build independently passed 256 and 512 MiB

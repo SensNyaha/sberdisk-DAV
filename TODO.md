@@ -1,5 +1,22 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 checkpoint (2026-11-22). Stock Transmission on the real provider
+completed and sealed the 1 GiB source. A signed source GET timed out
+before the first final upload, preserving 862 receipts, 2048 staged
+records and the cumulative ledger. Source reads during finalization can
+now retry one signed timeout through the same admission policy. The
+sealed `cc17add` root, rclone and ChunkFUSE race and vet passed in
+1269.01s, including 404 named FUSE passes and 79 opt-in skips. Fresh
+uninterrupted provider acceptance and the full lifecycle remain open.
+
+P0-03 checkpoint (2026-11-22). The private version 2 observation report
+verified all 5225 source objects and the 3 GiB final on a retained
+offline disk. A separate exact-SHA execution attempt refused the report
+with state and queue hashes preserved. The next cleanup gate is bounded
+source-GC execution and recovery across successive passes while retaining
+exact final ownership, active references and per-object attempts.
+[Disk evidence](docs/ORDINARY_LARGE_FILE_TIER.md#first-3-gib-disk-backed-stock-prototype).
+
 P1-05 formatting checkpoint (2026-11-22): the three previously
 non-gofmt ChunkFUSE `testdata/*.go` helpers are formatted and the CI
 formatting gate covers them alongside the module root. This does not
