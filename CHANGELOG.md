@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-22 — harden large-file unmount acceptance evidence
+
+- Added a guarded Linux mountpoint-status classifier for acceptance
+  controllers. An unmounted existing directory returns 32; a removed
+  directory can return 1, which is accepted only when a second still-running
+  container probe confirms the exact path is absent. Unknown failures and
+  mounted directories remain refusal cases.
+- Six Python tests and an isolated Linux/Docker command-level probe passed.
+  The local ignored 1 GiB controller now records both raw probe exit codes
+  for future runs; historical 'passed=false' evidence was not modified.
+  No provider write/delete, old-scope replay or new 1 GiB acceptance claimed.
+
 ## 2026-11-22 — enforce formatting for ChunkFUSE testdata probes
 
 - Formatted the three previously non-gofmt Go testdata probes without

@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 controller observation (2026-11-22): mountpoint exit 32 means an
+existing unmounted directory; exit 1 for a removed path requires an
+independent successful absence probe. A reusable guarded classifier and
+six offline unit tests were added, and the local ignored 1 GiB test driver
+now records both raw codes. The previously failed report is unchanged and
+continuous provider acceptance is NOT implied.
+
 P0-04 checkpoint (2026-11-22). Stock Transmission on the real provider
 completed and sealed the 1 GiB source. A signed source GET timed out
 before the first final upload, preserving 862 receipts, 2048 staged
