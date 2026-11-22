@@ -1740,6 +1740,13 @@ temporary directory cleanup removed the planner log and final state.
 The exact planner failure remains unresolved. The test used 2 vCPU
 and 2 GiB with a native Docker disk and no network.
 
+Cleanup review now reports the observed reference count and the 4096
+reference ceiling when a volume or namespace exceeds it. The count is
+the one observed at refusal. Existing budget classification, evidence
+retention and admission checks apply. Focused ChunkFS and ChunkFUSE
+race checks, vet and a Linux owner build passed in 149.86s including
+setup. The FUSE checks recorded 58 named passes and 9 opt-in skips.
+
 ### Staging write pressure and source generations
 
 When a file reaches its staging byte or record limit, ChunkFS compares

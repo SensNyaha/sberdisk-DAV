@@ -463,7 +463,7 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 				}
 			}
 			if total > chunkfs.MaxCleanupReviewReferences {
-				return nil, chunkfs.ErrBudget
+				return nil, &chunkfs.ReferenceReviewLimitError{Observed: total}
 			}
 			for _, ref := range r.References {
 				if !reviewSourceKey(ref.Key, r.VolumeID) {

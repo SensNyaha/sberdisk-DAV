@@ -26,6 +26,15 @@ type ReferenceReview struct {
 
 const MaxCleanupReviewReferences = 4096
 
+// ReferenceReviewLimitError counts references in a volume or namespace at the
+// point where cleanup review stopped. It contains no object identities.
+type ReferenceReviewLimitError struct {
+	Observed int
+}
+
+func (*ReferenceReviewLimitError) Error() string { return "cleanup reference review limit reached" }
+func (*ReferenceReviewLimitError) Unwrap() error { return ErrBudget }
+
 // PersistedManifestSHA256 rereads bounded metadata without reconciliation or
 // recreation. Irreversible cleanup can detect an on-disk edit after Open,
 // rather than trusting only its in-memory manifest under cooperative locks.
@@ -95,8 +104,8 @@ func (v *Volume) InspectReferences() (ReferenceReview, error) {
 	if v.poisoned || len(v.m.Superseded) != 0 {
 		return out, ErrPending
 	}
-	if len(v.m.Blocks) > MaxCleanupReviewReferences || len(v.m.Retired) > MaxCleanupReviewReferences-len(v.m.Blocks) {
-		return out, ErrBudget
+	if count := len(v.m.Blocks) + len(v.m.Retired); count > MaxCleanupReviewReferences {
+		return out, &ReferenceReviewLimitError{Observed: count}
 	}
 	manifestSHA, err := v.manifestStateSHA()
 	if err != nil {

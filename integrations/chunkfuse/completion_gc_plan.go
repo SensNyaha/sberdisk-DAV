@@ -268,7 +268,7 @@ func captureCompletionGCAdmitted(ctx context.Context, n *namespace, q *completio
 		out.Manifests[id] = r.ManifestSHA256
 		total += len(r.References)
 		if total > chunkfs.MaxCleanupReviewReferences {
-			return completionGCPlan{}, chunkfs.ErrBudget
+			return completionGCPlan{}, &chunkfs.ReferenceReviewLimitError{Observed: total}
 		}
 		for _, ref := range r.References {
 			if !reviewSourceKey(ref.Key, r.VolumeID) {

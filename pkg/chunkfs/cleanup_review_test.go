@@ -37,8 +37,11 @@ func TestReferenceReviewDetachedBoundedAndPreservesEvidence(t *testing.T) {
 	v.mu.Lock()
 	old := v.m.Retired
 	v.m.Retired = make([]BlockRef, MaxCleanupReviewReferences+1)
+	count := len(v.m.Blocks) + len(v.m.Retired)
 	v.mu.Unlock()
-	if _, err = v.InspectReferences(); !errors.Is(err, ErrBudget) {
+	var limit *ReferenceReviewLimitError
+	if rejected, err := v.InspectReferences(); !errors.Is(err, ErrBudget) || !errors.As(err, &limit) ||
+		limit.Observed != count || len(rejected.References) != 0 {
 		t.Fatal("unbounded snapshot", err)
 	}
 	v.mu.Lock()

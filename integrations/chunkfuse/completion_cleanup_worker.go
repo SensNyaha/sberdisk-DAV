@@ -180,6 +180,11 @@ func logCleanupFailure(err error) {
 			step = review.step
 		}
 	}
+	var refs *chunkfs.ReferenceReviewLimitError
+	if errors.As(err, &refs) {
+		log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s observed_source_references=%d max_source_references=%d", stage, cause, object, step, refs.Observed, chunkfs.MaxCleanupReviewReferences)
+		return
+	}
 	log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s", stage, cause, object, step)
 }
 
