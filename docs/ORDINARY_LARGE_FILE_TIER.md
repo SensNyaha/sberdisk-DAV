@@ -1776,6 +1776,16 @@ ChunkFUSE modules passed race and vet. ChunkFUSE recorded 396 named
 passes and 78 opt-in skips. Both the Linux owner and test helper built
 from that same source snapshot.
 
+A fresh SberDisk canary exercised `Volume.WriteAt` on a native Docker
+disk with 64 KiB blocks and 128 KiB of staging. One verified TLS upload
+committed the dense block. A nil-writer adapter matched its provider ID,
+size, complete bytes and owned receipt. It reopened all 196608 logical
+bytes with 65537 bytes still staged and the original volume manifest
+intact. The cumulative ledger rose from 131072 bytes in 2 operations to
+262144 bytes in 6 operations against a 5 MB ceiling. The canary passed
+in 41.55s including setup. The SDK had one receipt and no pending marker.
+The runtime exited without OOM and its temporary credential was discarded.
+
 ### Disk-backed 384 MiB multifile stock profile
 
 The opt-in `SBERDISK_OFFLINE_LARGE_MULTIFILE_STOCK=1` test uses one
