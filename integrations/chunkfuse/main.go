@@ -341,7 +341,11 @@ func main() {
 			log.Fatal("GC plan output must be outside offline cloud data")
 		}
 	}
-	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution && !purgeAction) {
+	sealedFinalRecovery := action == "recover-final" && completionQueueDir != ""
+	if sealedFinalRecovery && (!multi || !filepath.IsAbs(completionQueueDir) || !filepath.IsAbs(mountpoint) || logicalFile == "" || approveLiveWrites || approveLiveCleanup || approveDelete || confirmComplete || expectedHash != "" || expectedSize != -1) {
+		log.Fatal("sealed final recovery requires the original multi namespace, queue, mountpoint and logical file; mutation approvals are forbidden")
+	}
+	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution && !purgeAction && !sealedFinalRecovery) {
 		log.Fatal("completion queue requires an explicit multi-file mount")
 	}
 	if completionTorrentFile != "" || completionInfoHash != "" && action != "plan-completion-gc" {
@@ -362,7 +366,7 @@ func main() {
 		}
 	}
 	batchCtx := context.Background()
-	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution || purgeAction {
+	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution || purgeAction || sealedFinalRecovery {
 		var stopBatch context.CancelFunc
 		batchCtx, stopBatch = signal.NotifyContext(batchCtx, os.Interrupt, syscall.SIGTERM)
 		defer stopBatch()
@@ -454,6 +458,13 @@ func main() {
 			log.Printf("V101_CANARY_ADMITTED_PAYLOAD_BYTES %d / %d attempted_ops=%d", st.ReservedBytes, st.MaximumBytes, st.AttemptedOps)
 			return
 		}
+		if sealedFinalRecovery {
+			if err := recoverSealedCompletionFinal(batchCtx, state, completionQueueDir, mountpoint, logicalFile, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+				logProviderFailure(err)
+				log.Fatal("sealed final GET-only recovery stopped; evidence retained")
+			}
+			return
+		}
 		if action != "mount" {
 			if action == "finalize-batch" {
 				if err := runBatchAction(batchCtx, state, metered, finalBatch, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
@@ -478,6 +489,12 @@ func main() {
 	}
 	if offlineCloud == "" {
 		log.Fatal("-offline-cloud is required for offline backend")
+	}
+	if sealedFinalRecovery {
+		if err := recoverSealedCompletionFinal(batchCtx, state, completionQueueDir, mountpoint, logicalFile, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+			log.Fatal("offline sealed final GET-only recovery stopped; evidence retained")
+		}
+		return
 	}
 	if action != "mount" {
 		if !multi {

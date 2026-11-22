@@ -96,6 +96,80 @@ func ordinaryCompletionFixture(t *testing.T) (*namespace, *completionQueue, comp
 	return n, q, meta, data, store
 }
 
+func TestOrdinarySealedFinalRecoveryThroughCLI(t *testing.T) {
+	n, q, meta, data, store := ordinaryCompletionFixture(t)
+	ctx := t.Context()
+	if err := q.process(ctx, n, meta.InfoHash); err != nil {
+		t.Fatal(err)
+	}
+	job, err := q.readJob(meta.InfoHash)
+	if err != nil || job.State != "complete" || len(job.Entries) < 2 {
+		t.Fatal("ordinary queue did not retain its original seal", err)
+	}
+	job.State = "blocked"
+	if err := q.locked(ctx, func() error { return q.save(job.InfoHash+".job", job, false) }); err != nil {
+		t.Fatal(err)
+	}
+	file := job.Entries[0]
+	manifestPath := filepath.Join(n.dir, "volumes", file.ID, "manifest.json")
+	beforeManifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]json.RawMessage
+	var final chunkfs.FinalRecord
+	if err := json.Unmarshal(beforeManifest, &manifest); err != nil || json.Unmarshal(manifest["Final"], &final) != nil || !final.Verified {
+		t.Fatal("original verified final is unavailable")
+	}
+	n.close()
+	jobPath := filepath.Join(q.dir, job.InfoHash+".job")
+	beforeJob, err := os.ReadFile(jobPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeIntent := func(sum string) {
+		t.Helper()
+		final.Verified = false
+		final.SHA256 = sum
+		manifest["Final"], err = json.Marshal(final)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(manifest)
+		if err != nil || os.WriteFile(manifestPath, raw, 0600) != nil {
+			t.Fatal("write exact offline retained-intent fixture", err)
+		}
+	}
+	cli := currentCompletionCLI(t, false)
+	args := []string{"-action=recover-final", "-multi", "-backend=offline", "-state=" + n.dir, "-completion-queue=" + q.dir,
+		"-mountpoint=" + filepath.Join(filepath.Dir(n.dir), "mnt"), "-offline-cloud=" + store.Root, "-file=" + file.File,
+		"-block-bytes=4096", "-stage-max-bytes=8192", "-total-stage-max-bytes=32768"}
+	writeIntent(strings.Repeat("a", 64))
+	if err := exec.CommandContext(ctx, cli, args...).Run(); err == nil {
+		t.Fatal("the recovery command accepted an intent outside the queue seal")
+	}
+	writeIntent(file.SHA256)
+	if err := exec.CommandContext(ctx, cli, append(args, "-approve-live-writes")...).Run(); err == nil {
+		t.Fatal("the writer-free role accepted mutation approvals")
+	}
+	out, err := exec.CommandContext(ctx, cli, args...).CombinedOutput()
+	if err != nil || !bytes.Contains(out, []byte("CHUNKFS_SEALED_FINAL_GET_ONLY_RECOVERY_PASS")) {
+		t.Fatalf("sealed GET-only recovery failed: %v %s", err, out)
+	}
+	afterManifest, err := os.ReadFile(manifestPath)
+	if err != nil || !bytes.Equal(beforeManifest, afterManifest) {
+		t.Fatal("recovery did not restore the original verified final manifest", err)
+	}
+	afterJob, err := os.ReadFile(jobPath)
+	if err != nil || !bytes.Equal(beforeJob, afterJob) {
+		t.Fatal("GET-only recovery rewrote the blocked job", err)
+	}
+	published, err := os.ReadFile(filepath.Join(store.Root, "files", filepath.FromSlash(file.File)))
+	if err != nil || !bytes.Equal(published, data[0]) {
+		t.Fatal("GET-only recovery changed the published bytes", err)
+	}
+}
+
 func TestOrdinaryNamespaceCompletionGCKeepsOriginalPathsCold(t *testing.T) {
 	n, q, meta, data, store := ordinaryCompletionFixture(t)
 	ctx := context.Background()

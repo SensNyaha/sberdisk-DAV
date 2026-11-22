@@ -1,5 +1,24 @@
 # Ordinary publication recovery and source cleanup
 
+## Recover one sealed final with an unmounted CLI
+
+Run `-action=recover-final -multi` with the original `-state`,
+`-completion-queue`, and `-mountpoint` paths and the exact logical `-file`.
+For SberDisk, supply the original sandbox, SDK journal, and transfer ledger
+configuration. The command checks the queue binding, cleanup fence, and
+original route, size, and SHA-256 seal. For an unverified final with a
+confirmed original upload, it verifies every byte and reconciles the local
+final record. An already verified final receives an identity preflight.
+The command leaves the torrent job in its existing state and uses a nil
+cloud writer. An ambiguous upload remains blocked.
+
+The disk-backed CLI test restored the original manifest byte for byte,
+preserved the blocked job and final bytes, and refused a changed seal or
+write approval. The ordinary and legacy kernel crash cases, namespace
+binding and cleanup regressions ran alongside the new test.
+The focused Linux race run passed in 48.846s, with `go vet` and the CLI
+build. This test used an offline provider and a real local filesystem.
+
 The completion crash harness now exercises the legacy layout and the default
 ordinary layout with the same six durable boundaries. The ordinary fixture
 uses a distinct original filename for each case. It writes via kernel FUSE

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
@@ -17,6 +18,44 @@ import (
 func runOfflineAction(action, state, cloud, logicalFile, expectedHash string, expectedSize, block, budget, totalBudget int64, confirmComplete, approveDelete bool, network ...networkPolicy) error {
 	return runStoreAction(action, state, chunkfs.OfflineStore{Root: cloud}, logicalFile, expectedHash, expectedSize, block, budget, totalBudget, 0, confirmComplete, approveDelete, network...)
 }
+
+// The completion queue supplies the original publication seal. Recovery only
+// reconciles the selected final; it does not requeue the torrent or make a PUT.
+func recoverSealedCompletionFinal(ctx context.Context, state, queue, mountpoint, file string, store chunkfs.Store, block, budget, totalBudget, maxLogical int64, network networkPolicy) error {
+	n, err := openNamespaceForReview(state, store, block, budget, totalBudget, maxLogical, true, network)
+	if err != nil {
+		return err
+	}
+	defer n.close()
+	if n.publicationPrefix == "" || n.completionQueue != filepath.Clean(queue) {
+		return errNSCompletionRequired
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		return err
+	}
+	if err := q.prepare(ctx, n, mountpoint); err != nil {
+		return err
+	}
+	if err := q.gcFence(ctx); err != nil {
+		return err
+	}
+	v, id, err := n.completionVolume(file)
+	if err != nil {
+		return err
+	}
+	seal, sealed := n.completionSeals[id]
+	final, exists := v.FinalState()
+	if !sealed || !exists || final.Key != n.publicationPrefix+"/"+file || final.Size != seal.Size || final.SHA256 != seal.SHA256 {
+		return chunkfs.ErrPending
+	}
+	if err := v.RecoverFinal(ctx); err != nil {
+		return err
+	}
+	fmt.Println("CHUNKFS_SEALED_FINAL_GET_ONLY_RECOVERY_PASS")
+	return nil
+}
+
 func runStoreAction(action, state string, store chunkfs.Store, logicalFile, expectedHash string, expectedSize, block, budget, totalBudget, maxLogical int64, confirmComplete, approveDelete bool, network ...networkPolicy) error {
 	if logicalFile == "" || strings.HasPrefix(logicalFile, "/") || strings.Contains(logicalFile, "\\") {
 		return errors.New("invalid logical filename")
