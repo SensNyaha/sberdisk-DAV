@@ -1038,6 +1038,16 @@ The SDK marker remains in place. A separate flush can use a different
 immutable key. Version-3 manifests fence old readers and keep cleanup
 blocked while they hold an unresolved old generation.
 
+The stopped `ba2ca21` 1 GiB fixture held a pressure-selected pending
+block behind the first staging record. Twelve durable records independently
+reconstructed the exact 2 MiB intent with no committed predecessor.
+Rotation review now finds the acknowledged records for that block
+anywhere in the journal. The regression reproduced the old refusal,
+then verified local rotation without Store I/O, the original flush order,
+a distinct committed key, and all acknowledged bytes. The focused and
+full Linux ChunkFS race suites passed in 1.394s and 61.454s. ChunkFS and
+FUSE vet and the CLI build passed.
+
 The unit test retained an old object whose successful write response
 was lost, rejected a stale plan, applied the exact local transition,
 reopened, and verified one new upload under a different key. Ordinary

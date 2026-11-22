@@ -113,6 +113,56 @@ func TestPendingBlockRotationPreservesAnAppliedButUnknownGeneration(t *testing.T
 	}
 }
 
+func TestPendingBlockRotationReviewsPressureSelectedBlock(t *testing.T) {
+	const block = 4096
+	ctx := t.Context()
+	root := t.TempDir()
+	store := &ambiguousRotationStore{OfflineStore: OfflineStore{Root: filepath.Join(root, "cloud")}}
+	opts := Options{Dir: filepath.Join(root, "volume"), Store: store, BlockBytes: block, MaxStageBytes: 2 * block}
+	v, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { v.Close() }()
+	want := make([]byte, 3*block)
+	want[len(want)-1] = 0x11
+	copy(want, bytes.Repeat([]byte{0x6a}, block))
+	if n, err := v.WriteAt(ctx, want[len(want)-1:], int64(len(want)-1)); err != nil || n != 1 {
+		t.Fatal("stage sparse tail", n, err)
+	}
+	if n, err := v.WriteAt(ctx, want[:block], 0); err != nil || n != block {
+		t.Fatal("stage dense block", n, err)
+	}
+	if n, err := v.WriteAt(ctx, want[:block], block); n != 0 || !errors.Is(err, ErrPending) ||
+		v.m.Pending == nil || v.m.Pending.Block != 0 || v.m.Records[0].Block != 2 {
+		t.Fatal("expected uncertain pressure flush behind the first record", n, err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err = OpenExisting(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := v.ReviewPendingBlockRotation()
+	if err != nil || plan.Intent.Block != 0 || plan.Intent.Key != store.keys[0] || plan.Intent.SHA256 != digest(want[:block]) {
+		t.Fatal("pressure-selected block did not match local evidence", err)
+	}
+	if err := v.ApplyPendingBlockRotation(ctx, plan, digest([]byte("retained marker"))); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.keys) != 1 || store.gets != 0 || v.StageBytes() != block+1 {
+		t.Fatal("rotation reached the Store or disturbed acknowledged staging")
+	}
+	if err := v.Sync(ctx); err != nil || len(store.keys) != 3 || store.keys[2] != plan.NextKey ||
+		v.m.Blocks["2"].Key != store.keys[1] || v.m.Blocks["0"].Key != plan.NextKey {
+		t.Fatal("flush did not retain journal order and distinct generations", err)
+	}
+	if !bytes.Equal(readAll(t, v, len(want)), want) {
+		t.Fatal("acknowledged blocks changed across rotation and commit")
+	}
+}
+
 func TestOpenExistingPreservesUnreferencedStaging(t *testing.T) {
 	dir := t.TempDir()
 	opts := Options{Dir: dir, Store: OfflineStore{Root: filepath.Join(t.TempDir(), "objects")}}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -81,7 +82,9 @@ func (v *Volume) reviewPendingBlockRotation() (PendingBlockRotation, error) {
 		return plan, io.ErrClosedPipe
 	}
 	p := v.m.Pending
-	if v.poisoned || p == nil || v.m.Final != nil || len(v.m.Records) == 0 || v.m.Records[0].Block != p.Block {
+	// Write pressure can select a denser block behind the first record.
+	// Prove the pending block from its own durable records.
+	if v.poisoned || p == nil || v.m.Final != nil || !slices.ContainsFunc(v.m.Records, func(rec Record) bool { return rec.Block == p.Block }) {
 		return plan, ErrPending
 	}
 	if v.streamReaders != 0 {
