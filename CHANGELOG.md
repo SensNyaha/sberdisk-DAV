@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-22 — verify rclone backend and dynamic Go plugin against SDK change
+
+- `backend`, `backendrw`, `mockrw`: offline race and vet PASS.
+- Matched Go 1.26.10 host/plugin build PASS. Strict loading
+  confirms `sberdisk` appears only with the `.so` present;
+  non-fatal rclone overview-metadata diagnostic remains.
+- All checks used no network and no SberDisk credentials.
+  This is ABI/backend evidence, not live torrent acceptance.
+
 ## 2026-11-22 — mitigate ambiguous session-header EOF on reused upload sockets
 
 - The fresh 1 GiB stock Transmission live run stopped at 27.0% after

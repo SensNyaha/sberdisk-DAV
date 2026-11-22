@@ -1,5 +1,29 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-22 — rclone backend compatibility and Go plugin ABI after SDK fix
+
+After `ba2ca21` changed upload session connection reuse, an isolated
+`go1.26.10 linux/amd64` environment passed
+`go test -race -count=1 ./backend ./backendrw ./mockrw` and
+`go vet ./backend ./backendrw ./mockrw` in
+`integrations/rclone`, with `GOPROXY=off` and no provider access.
+A new rclone host and loadable read-only SberDisk `.so` were then
+built with the **same Go 1.26.10 toolchain**. With
+`RCLONE_PLUGIN_PATH` pointing to the built plugin, `rclone config
+providers` completed with exit 0 and reported `"Name": "sberdisk"`.
+With an empty plugin directory, the same host did **not** report
+`sberdisk`. Strict plugin isolation/ABI check PASS.
+
+rclone emits a non-fatal diagnostic
+`no overview data found for "sberdisk"` while still producing
+the provider listing and returning exit 0. The first local smoke
+script failed due to incorrectly escaped `grep` arguments; a
+second strict script checked positive and negative provider listing
+and exited 0. These results do not replace live provider reads
+or verify the complete Torrent Storage release. Evidence retained
+privately under `dist/rclone-sdk-ba2ca21-plugin-abi/` and
+`dist/rclone-sdk-ba2ca21-race-20261122.txt`.
+
 ## 2026-11-22 — first 1 GiB live failure diagnosis and second run status
 
 The new uninterrupted-from-empty real-provider 1 GiB stock run built
