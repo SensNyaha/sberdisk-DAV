@@ -1154,6 +1154,34 @@ original and corrected results are retained separately under
 exited with no OOM and discarded their temporary credentials. The
 provider's final received zero mutation requests.
 
+### Resuming bounded source cleanup on larger finals
+
+The exclusive GC executor now reuses the existing bounded proof pool
+for unattempted sources before each pass. The pool shares the network
+gate and its 8 MiB source window. Each reader verifies the complete
+source digest, size and provider ID and execution compares against the
+approved proof. The final still receives a full independent proof.
+Cleanup waits for all readers, including cancellation and join after
+a proof failure, before it records another mutation intent.
+
+The new offline regression first confirms one deletion, then resumes
+with two concurrent readers and one corrupt digest. The old serial
+code timed out with one active reader. The new code canceled its peer,
+left the paused transaction byte-identical and preserved all remaining
+objects. Linux race tests for execution passed in 9.546s on the final
+diff, with vet and the actual CLI build. The broader cleanup, purge and
+planner race suite passed in 262.818s before the final scope/backend
+guard was made explicit.
+
+An offline candidate review matched 172 retained sources, 360710144
+bytes and 173 original SDK receipts for the accepted 512 MiB final.
+It proposed eight passes of at most 24 soft-deletes and a separate
+purge proof later. In its first run the verifier compared the
+namespace file ID to the source path. The corrected review verifies
+the manifest VolumeID and the exact source key, provider ID, size and
+digest for each receipt. The candidate review performed zero provider
+calls. Actual cleanup at this scale remains open.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified

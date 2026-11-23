@@ -560,44 +560,28 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 	if !ok {
 		return chunkfs.ErrInvalid
 	}
-	if !namespaceMatchesPublicationPlan(n, tx.Plan) {
+	if tx.Plan.Scope != n.scope || tx.Plan.Backend != n.backend || !namespaceMatchesPublicationPlan(n, tx.Plan) {
 		return errNSInvalid
 	}
 	for _, file := range tx.Plan.Files {
-		obj := file.Final
-		actual, err := reviewGCObject(ctx, inspect, n.scope, n.backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-			r, err := openGCFinal(ctx, proof, tx.Plan, file)
-			if err != nil {
-				return 0, "", err
-			}
-			h := sha256.New()
-			count, err := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), make([]byte, 256<<10))
-			return count, hex.EncodeToString(h.Sum(nil)), errors.Join(err, r.Close())
-		})
+		actual, err := proveCompletionGCFinal(ctx, tx.Plan, file, inspect, proof)
 		if err != nil {
 			return err
 		}
-		if actual != obj {
+		if actual != file.Final {
 			return chunkfs.ErrCorrupt
 		}
 		if !remaining {
 			continue
 		}
+		unattempted := make([]completionGCObject, 0, len(file.Sources))
 		for _, obj := range file.Sources {
-			if tx.Attempts[obj.Key] != "" {
-				continue
+			if tx.Attempts[obj.Key] == "" {
+				unattempted = append(unattempted, obj)
 			}
-			actual, err := reviewGCObject(ctx, inspect, n.scope, n.backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-				p, err := chunkfs.ReadImmutableBlock(ctx, proof, obj.Key)
-				h := sha256.Sum256(p)
-				return int64(len(p)), hex.EncodeToString(h[:]), err
-			})
-			if err != nil {
-				return err
-			}
-			if actual != obj {
-				return chunkfs.ErrCorrupt
-			}
+		}
+		if err := proveCompletionGCSources(ctx, tx.Plan, unattempted, inspect, proof, n.gcReviewWorkers(), true); err != nil {
+			return err
 		}
 	}
 	return nil

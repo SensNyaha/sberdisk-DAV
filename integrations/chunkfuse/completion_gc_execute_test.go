@@ -90,6 +90,51 @@ func TestGCExecutionInitialReviewCancelsConcurrentSourceProofBeforeMutation(t *t
 	}
 }
 
+func TestGCExecutionResumeCancelsConcurrentProofWithoutNewDeletes(t *testing.T) {
+	n, q, plan, digest, first := makeGCExecutionPlan(t, false)
+	if err := executeCompletionGCBounded(t.Context(), n, q, plan, digest, "", first, noGCQuarantine, false, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := q.readGCTx(digest)
+	if err != nil || tx.Phase != "paused" || len(tx.Attempts) != 1 || len(first.deletes) != 1 {
+		t.Fatal("first bounded pass did not confirm exactly one source", err)
+	}
+	txPath := filepath.Join(q.dir, gcTxName(digest))
+	before, err := os.ReadFile(txPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &pairedGCReviewStore{
+		OfflineStore: first.OfflineStore,
+		ready:        make(chan struct{}),
+		corrupt:      true,
+	}
+	budget, err := chunkfs.NewNetworkBudget(2, chunkfs.DefaultNetworkBytesPerSecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := chunkfs.NewNetworkStore(store, budget, n.blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	err = executeCompletionGC(ctx, n, q, plan, digest, "", proof, noGCQuarantine, true, false)
+	if !errors.Is(err, chunkfs.ErrCorrupt) || ctx.Err() != nil || store.peak.Load() != 2 || store.active.Load() != 0 {
+		t.Fatalf("resume proof did not cancel and join both readers: peak=%d active=%d err=%v", store.peak.Load(), store.active.Load(), err)
+	}
+	after, err := os.ReadFile(txPath)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("failed resume proof changed the paused transaction", err)
+	}
+	for _, obj := range plan.Files[0].Sources {
+		exists, err := first.ChunkExists(t.Context(), obj.Key)
+		if err != nil || exists != (tx.Attempts[obj.Key] == "") {
+			t.Fatal("failed resume proof changed cloud state", err)
+		}
+	}
+}
+
 type gcExecutionInterruptedReadStore struct {
 	*gcExecutionStore
 	key         string

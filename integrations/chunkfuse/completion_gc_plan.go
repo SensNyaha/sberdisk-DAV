@@ -396,21 +396,12 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 	}
 	for i := range out.Files {
 		file := &out.Files[i]
-		obj := file.Final
-		actual, err := reviewGCObject(ctx, inspect, out.Scope, out.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-			r, e := openGCFinal(ctx, proofStore, *out, *file)
-			if e != nil {
-				return 0, "", e
-			}
-			h := sha256.New()
-			count, e := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), make([]byte, 256<<10))
-			return count, hex.EncodeToString(h.Sum(nil)), errors.Join(e, r.Close())
-		})
+		actual, err := proveCompletionGCFinal(ctx, *out, *file, inspect, proofStore)
 		if err != nil {
 			return err
 		}
 		file.Final = actual
-		if err = proveCompletionGCSources(ctx, out, file.Sources, inspect, proofStore, sourceWorkers); err != nil {
+		if err = proveCompletionGCSources(ctx, *out, file.Sources, inspect, proofStore, sourceWorkers, false); err != nil {
 			return err
 		}
 	}
@@ -429,7 +420,20 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 	return nil
 }
 
-func proveCompletionGCSources(ctx context.Context, plan *completionGCPlan, sources []completionGCObject, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store, workers int) error {
+func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file completionGCFile, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store) (completionGCObject, error) {
+	obj := file.Final
+	return reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+		r, err := openGCFinal(ctx, proofStore, plan, file)
+		if err != nil {
+			return 0, "", err
+		}
+		h := sha256.New()
+		count, err := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), make([]byte, 256<<10))
+		return count, hex.EncodeToString(h.Sum(nil)), errors.Join(err, r.Close())
+	})
+}
+
+func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, sources []completionGCObject, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store, workers int, verifyApproved bool) error {
 	prove := func(ctx context.Context, start, step int) error {
 		for i := start; i < len(sources); i += step {
 			if err := ctx.Err(); err != nil {
@@ -444,7 +448,13 @@ func proveCompletionGCSources(ctx context.Context, plan *completionGCPlan, sourc
 			if err != nil {
 				return err
 			}
-			sources[i] = actual
+			if verifyApproved {
+				if actual != obj {
+					return chunkfs.ErrCorrupt
+				}
+			} else {
+				sources[i] = actual
+			}
 		}
 		return nil
 	}
