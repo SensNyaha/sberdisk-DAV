@@ -54,6 +54,11 @@ func TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine(t *testing.T
 	if treeErr(errors.Join(chunkfs.ErrPending, chunkfs.ErrBudget)) != syscall.EIO {
 		t.Fatal("quarantine softened into disk-full retry")
 	}
+	buf.Reset()
+	if treeErr(errors.Join(chunkfs.ErrPending, &sdk.UploadProtocolError{Stage: "ownership_receipt", Kind: "local_io"}, errors.New("private-filename"))) != syscall.EIO ||
+		!strings.Contains(buf.String(), "uncertain=true stage=ownership_receipt cause=local_io") || strings.Contains(buf.String(), "private") {
+		t.Fatal("receipt failure lost its safe stage or quarantine")
+	}
 }
 
 func TestUncertainPreUploadGETDiagnosticsRetainSafeCause(t *testing.T) {

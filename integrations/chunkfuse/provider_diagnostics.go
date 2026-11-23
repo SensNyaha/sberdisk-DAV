@@ -18,9 +18,9 @@ import (
 // cloud path, session ID or caller-supplied diagnostic text.
 func safeProviderLabel(s string) string {
 	switch s {
-	case "session", "multipart", "probe", "session_response", "multipart_source", "multipart_response", "visibility",
+	case "session", "multipart", "probe", "session_response", "multipart_source", "multipart_response", "visibility", "ownership_receipt",
 		"transport", "cancelled", "deadline", "dns", "dial", "timeout", "tls_unknown_authority", "tls_hostname", "tls_certificate", "tls_verification", "unexpected_eof",
-		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "confirmation", "metadata":
+		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "confirmation", "metadata", "identity", "local_io":
 		return s
 	case "trash_purge":
 		return s

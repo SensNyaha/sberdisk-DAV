@@ -637,7 +637,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	}
 	obj, err := w.awaitObject(ctx, full, true)
 	if err != nil {
-		return Entry{}, err
+		return Entry{}, errors.Join(&UploadProtocolError{Stage: "visibility", Kind: "metadata"}, err)
 	}
 	if obj.IsFolder || obj.Bytes != size {
 		return Entry{}, &UploadProtocolError{Stage: "visibility", Kind: "metadata"}
@@ -647,7 +647,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 			return Entry{}, &UploadProtocolError{Stage: "visibility", Kind: "identity"}
 		}
 		if err := w.journal.recordOwnedUpload(full, obj.ID, size); err != nil {
-			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+			return Entry{}, errors.Join(ErrSandboxUploadOutcomeUncertain, &UploadProtocolError{Stage: "ownership_receipt", Kind: "local_io"}, err)
 		}
 	}
 	journalRelease = true // confirmed receipt and expected cloud metadata

@@ -158,8 +158,8 @@ func (e *UploadTransportError) ConnectionReuse() string {
 	}
 }
 
-// UploadProtocolError identifies a failed response/source invariant without
-// retaining response values. An acknowledged session remains quarantined.
+// UploadProtocolError identifies a failed response, source or receipt check
+// without retaining response values. An acknowledged session remains quarantined.
 type UploadProtocolError struct{ Stage, Kind string }
 
 func (e *UploadProtocolError) Error() string {

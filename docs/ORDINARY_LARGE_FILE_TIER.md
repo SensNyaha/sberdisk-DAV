@@ -1168,6 +1168,18 @@ ledger to 1344274432/24000000000 bytes over 641 operations. The original
 runtime stayed failed, its full snapshot matched, and the cold runtime
 unmounted and exited with no OOM and discarded credentials.
 
+The SDK now identifies failures after successful multipart response
+validation separately at the metadata visibility and durable ownership
+receipt checks. In loopback the original code returned an HTTP 403 and
+quarantine without a visibility-stage diagnostic. The updated check
+preserved the original status, the pending source hash and exactly two
+initial POSTs, with no confirmed receipt. The separate local-receipt
+failure preserved the same quarantine and exposed a fixed diagnostic.
+The full SDK race suite passed in 26.712s, the focused kernel/FUSE
+diagnostics passed in 1.057s, and vet and the CLI build passed. The
+historical 1 GiB transport error remains classified only by its retained
+evidence.
+
 The separate fresh 384 MiB, two-file real stock/FUSE trial started from
 the checked `41f1e6f` artifacts. Before admission the first controller
 stopped because it decoded the offline PowerShell log as UTF-8. The

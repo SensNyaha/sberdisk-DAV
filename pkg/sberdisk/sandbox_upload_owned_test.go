@@ -208,7 +208,9 @@ func TestOwnedReceiptNeverReleasesPendingQuarantine(t *testing.T) {
 func TestOwnedUploadReceiptFailureRetainsUnknownOutcomeNoReplay(t *testing.T) {
 	w, full, data, posts := ownedUploadFixture(t, true)
 	_, err := w.UploadOwned(context.Background(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
-	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+	var failure *UploadProtocolError
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 ||
+		!errors.As(err, &failure) || failure.Stage != "ownership_receipt" || failure.Kind != "local_io" {
 		t.Fatal("receipt failure lost uncertainty", err)
 	}
 	pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
@@ -221,6 +223,34 @@ func TestOwnedUploadReceiptFailureRetainsUnknownOutcomeNoReplay(t *testing.T) {
 	}
 	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); err == nil {
 		t.Fatal("receipt directory accepted")
+	}
+}
+
+func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
+	w, full, data, posts := ownedUploadFixture(t, false)
+	transport := w.c.httpClient.Transport
+	w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/files" && posts.Load() == 2 {
+			return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+		}
+		return transport.RoundTrip(req)
+	})
+	_, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
+	var failure *UploadProtocolError
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusForbidden) ||
+		!errors.As(err, &failure) || failure.Stage != "visibility" || failure.Kind != "metadata" || posts.Load() != 2 {
+		t.Fatal("post-multipart metadata failure lost stage or quarantine", err)
+	}
+	h := sha256.Sum256(data)
+	pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+	if err != nil || pending.SourceSHA256 != hex.EncodeToString(h[:]) {
+		t.Fatal("readback failure changed the pending source proof", err)
+	}
+	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("readback failure produced a confirmed receipt", err)
+	}
+	if _, err = w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+		t.Fatal("visibility failure admitted a second mutation", err)
 	}
 }
 
