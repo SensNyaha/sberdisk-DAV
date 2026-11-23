@@ -143,6 +143,26 @@ The active 512 MiB stock torrent is pinned to its prior binary;
 any verification of this new build on real kernel FUSE must be
 separate and non-mutating until the stock acceptance concludes.
 
+### Shared 32 KiB windows for small reads of an ordinary final
+
+Small reads within one published window now share a 32 KiB range in the
+namespace LRU. The cache counts both stored data and in-flight window
+buffers against its existing capacity. Each hit checks the original
+owned receipt and fresh provider ID and revision before returning bytes.
+Window fills compare the revision around the bounded GET. A missing
+revision or an insufficient transfer budget falls back to the caller's
+exact range. An observed revision change invalidates the window and
+fails the read. Metadata lookups remain per read and enter the existing
+network and transfer gates.
+
+The verified-TLS loopback regression requested one 32 KiB provider
+range for sixty-four 512-byte reads and admitted exactly 32768 bytes.
+It also checked shared eviction, revision refusal and a 512-byte fallback
+under a 4 KiB transfer budget.
+Five final focused race runs passed in 4.633s. Full ChunkFS and SDK race
+passed in 46.443s and 28.562s. The focused Linux FUSE/stock regression
+passed in 168.323s, with vet and the CLI build.
+
 ## 2026-11-22 — composite acceptance of 69-source real purge and cold read-only final
 
 The 256 MiB-minus-37-byte stock Transmission file (268,435,419 bytes)

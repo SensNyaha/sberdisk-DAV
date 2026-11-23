@@ -8,7 +8,8 @@ import (
 )
 
 // ReadCache is a bounded, process-local LRU cache for verified-by-caller
-// immutable cloud chunks, shared by all file volumes in a FUSE namespace.
+// immutable cloud chunks and revision-checked published ranges, shared by
+// all file volumes in a FUSE namespace.
 // Every cached result is copied before it is returned, so callers cannot
 // modify another reader's bytes. No disk-based copies or credentials.
 type ReadCache struct {
@@ -18,14 +19,16 @@ type ReadCache struct {
 	lru        *list.List
 	objects    map[string]*list.Element
 	used       int64
+	reserved   int64 // buffers for published ranges being read
 	epoch      uint64
 	hits       uint64
 	misses     uint64
 	evictions  uint64
 }
 type cacheItem struct {
-	key  string
-	data []byte
+	key      string
+	data     []byte
+	revision publicationRevision
 }
 type ReadCacheStats struct {
 	Entries       int
@@ -62,6 +65,28 @@ func (c *ReadCache) invalidate(key string) {
 	c.dropLocked(key)
 	c.mu.Unlock()
 }
+func (c *ReadCache) makeRoomLocked(size int64) {
+	for c.used+c.reserved+size > c.maxBytes {
+		last := c.lru.Back()
+		c.dropLocked(last.Value.(cacheItem).key)
+		c.evictions++
+	}
+}
+
+func (c *ReadCache) insertLocked(item cacheItem) {
+	if existing := c.objects[item.key]; existing != nil {
+		c.lru.MoveToFront(existing)
+		return
+	}
+	size := int64(len(item.data))
+	if size+c.reserved > c.maxBytes {
+		return
+	}
+	c.makeRoomLocked(size)
+	c.objects[item.key] = c.lru.PushFront(item)
+	c.used += size
+}
+
 func (c *ReadCache) PutOnce(ctx context.Context, key string, p []byte) error {
 	c.invalidate(key)
 	return c.underlying.PutOnce(ctx, key, p)
@@ -96,21 +121,10 @@ func (c *ReadCache) Get(ctx context.Context, key string) ([]byte, error) {
 	c.mu.Lock()
 	// A concurrent Put/Delete makes this GET snapshot potentially obsolete.
 	if c.epoch == epoch {
-		if e, ok := c.objects[key]; ok {
-			c.lru.MoveToFront(e)
-		} else {
-			value := append([]byte(nil), remote...)
-			e := c.lru.PushFront(cacheItem{key: key, data: value})
-			c.objects[key] = e
-			c.used += int64(len(value))
-			for c.used > c.maxBytes {
-				last := c.lru.Back()
-				if last == nil {
-					break
-				}
-				c.dropLocked(last.Value.(cacheItem).key)
-				c.evictions++
-			}
+		if existing := c.objects[key]; existing != nil {
+			c.lru.MoveToFront(existing)
+		} else if int64(len(remote))+c.reserved <= c.maxBytes {
+			c.insertLocked(cacheItem{key: key, data: append([]byte(nil), remote...)})
 		}
 	}
 	c.mu.Unlock()

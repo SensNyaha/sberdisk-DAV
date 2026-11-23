@@ -222,6 +222,14 @@ func samePublishedEntry(original, fresh sdk.Entry) bool {
 		(original.CreatedAt == "" || fresh.CreatedAt == original.CreatedAt)
 }
 
+func (s *SberDiskAdapter) observePublicationRevision(ctx context.Context, p Publication) (publicationRevision, error) {
+	entry, err := s.publishedObject(ctx, p)
+	if err != nil {
+		return publicationRevision{}, err
+	}
+	return publicationRevision{entry.ID, entry.CreatedAt, entry.ChangedAt}, nil
+}
+
 func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication, entry sdk.Entry, off int64) (io.ReadCloser, error) {
 	body, err := s.download(ctx, entry, off)
 	if err != nil {

@@ -267,7 +267,7 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := bytes.Repeat([]byte("fixture"), 1024)
+	data := bytes.Repeat([]byte("fixture"), 16*1024)
 	size := int64(len(data))
 	p := Publication{strings.Repeat("b", 32), "files/a.bin", size, digest(data)}
 	author, err := NewSberDiskPublicationAdapter(client, writer, root, journal, 4096, size)
@@ -330,10 +330,74 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 		t.Fatalf("published reads did not request strictly bounded ranges: got=%v", ranges)
 	}
 	requestsMu.Unlock()
+
+	budget, err := NewTransferBudget(observer, t.TempDir(), root, 4*publicationReadWindow, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	network, err := NewNetworkBudget(2, 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metered, err := NewNetworkStore(budget, network, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := NewReadCache(metered, publicationReadWindow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sector = 512
+	for offset := 0; offset < publicationReadWindow; offset += sector {
+		out := make([]byte, sector)
+		if n, err := cache.ReadPublishedAt(ctx, p, out, int64(offset)); err != nil || n != len(out) ||
+			!bytes.Equal(out, data[offset:offset+sector]) {
+			t.Fatalf("cached sector %d: n=%d err=%v", offset, n, err)
+		}
+	}
+	if stats := budget.Stats(); stats.ReservedBytes != publicationReadWindow || stats.AttemptedOps != publicationReadWindow/sector+2 {
+		t.Fatal("sector reads did not share one metered payload", stats)
+	}
+	if stats := cache.Stats(); stats.Hits != publicationReadWindow/sector-1 || stats.Bytes != publicationReadWindow {
+		t.Fatal("unexpected range cache use", stats)
+	}
+	if n, err := cache.ReadPublishedAt(ctx, p, make([]byte, sector), publicationReadWindow); err != nil || n != sector {
+		t.Fatal("read across cached windows", err)
+	}
+	if stats := cache.Stats(); stats.Entries != 1 || stats.Evictions != 1 || stats.Bytes != publicationReadWindow {
+		t.Fatal("range cache exceeded the shared LRU budget", stats)
+	}
+	limited, err := NewTransferBudget(observer, t.TempDir(), root, 4096, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limited.Close()
+	limitedCache, err := NewReadCache(limited, publicationReadWindow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]byte, sector)
+	if n, err := limitedCache.ReadPublishedAt(ctx, p, out, sector); n != sector || err != nil || !bytes.Equal(out, data[sector:2*sector]) {
+		t.Fatalf("bounded ledger refused the original small read: n=%d err=%v", n, err)
+	}
+	if stats := limited.Stats(); stats.ReservedBytes != sector || stats.AttemptedOps != 2 || limitedCache.Stats().Entries != 0 {
+		t.Fatal("unadmitted window consumed payload or entered the cache", stats)
+	}
+	requestsMu.Lock()
+	wantRanges = append(wantRanges, "bytes=0-32767", "bytes=32768-65535", "bytes=512-1023")
+	if !reflect.DeepEqual(ranges, wantRanges) {
+		requestsMu.Unlock()
+		t.Fatalf("small reads amplified provider payload requests: got=%v", ranges)
+	}
+	requestsMu.Unlock()
 	mock.mu.Lock()
 	reads := mock.signedGets
 	mock.changedAt = "different-revision"
 	mock.mu.Unlock()
+	if n, err := cache.ReadPublishedAt(ctx, p, make([]byte, sector), publicationReadWindow); n != 0 || !errors.Is(err, ErrCorrupt) {
+		t.Fatal("cached data survived a changed provider revision", err)
+	}
 	if r, err = proof.openAt(0, 1024); !errors.Is(err, ErrCorrupt) || r != nil {
 		if r != nil {
 			_ = r.Close()

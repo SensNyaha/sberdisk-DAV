@@ -62,7 +62,7 @@ func (c *ReadCache) ReadPublishedAt(ctx context.Context, p Publication, out []by
 	if err != nil {
 		return 0, err
 	}
-	return s.ReadPublishedAt(ctx, p, out, off)
+	return c.readPublishedCached(ctx, s, p, out, off)
 }
 
 func (b *TransferBudget) CheckPublicationRoute(key string) error {
@@ -137,6 +137,20 @@ func (b *TransferBudget) ReadPublishedAt(ctx context.Context, p Publication, out
 		return 0, err
 	}
 	return s.ReadPublishedAt(ctx, p, out, off)
+}
+
+func (b *TransferBudget) observePublicationRevision(ctx context.Context, p Publication) (publicationRevision, error) {
+	s, ok := b.underlying.(publicationRevisionObserver)
+	if !ok {
+		return publicationRevision{}, nil
+	}
+	if !p.valid() || p.Size > b.maxFinal {
+		return publicationRevision{}, ErrInvalid
+	}
+	if err := b.reserve(ctx, 0); err != nil {
+		return publicationRevision{}, err
+	}
+	return s.observePublicationRevision(ctx, p)
 }
 
 func (s *NetworkStore) CheckPublicationRoute(key string) error {
@@ -226,6 +240,19 @@ func (s *NetworkStore) ReadPublishedAt(ctx context.Context, p Publication, out [
 		return 0, err
 	}
 	return f.ReadPublishedAt(ctx, p, out, off)
+}
+
+func (s *NetworkStore) observePublicationRevision(ctx context.Context, p Publication) (publicationRevision, error) {
+	f, ok := s.underlying.(publicationRevisionObserver)
+	if !ok {
+		return publicationRevision{}, nil
+	}
+	release, err := s.budget.acquire(ctx)
+	if err != nil {
+		return publicationRevision{}, err
+	}
+	defer release()
+	return f.observePublicationRevision(ctx, p)
 }
 
 var _ PublicationStore = (*ReadCache)(nil)
