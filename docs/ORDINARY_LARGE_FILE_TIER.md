@@ -1343,6 +1343,17 @@ byte-for-byte. The clone advanced from 4595323 bytes over 211 attempts
 to 4779344 bytes over 224 attempts under its existing 20 MB ceiling.
 The runtime exited after 72.05s with no OOM and discarded credentials.
 
+Purge confirmation now distinguishes an exact lookup miss from an
+HTTP 404 returned by the listing endpoint. A Trash scan confirms
+absence only after every expected page returns consistent metadata,
+unique IDs and the reported total. A failed read after a purge POST
+retains the pending intent and requires a fresh GET-only review.
+The baseline falsely recorded completion in all six failure cases.
+The new SDK regression kept the intent in every case and found the
+exact ID on page two of a 106-entry Trash fixture. The full SDK race
+suite passed in 27.614s. The focused Linux GC and purge race suite
+passed in 164.342s with vet and a CLI build.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified

@@ -136,6 +136,87 @@ func TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends(t *testing.T) {
 	}
 }
 
+func TestOwnedPurgeListFailureCannotConfirmAbsence(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		trash  bool
+		status int
+		body   string
+	}{
+		{"active endpoint 404", false, http.StatusNotFound, `{}`},
+		{"trash endpoint 404", true, http.StatusNotFound, `{}`},
+		{"missing pagination", true, http.StatusOK, `{"data":[]}`},
+		{"wrong page", true, http.StatusOK, `{"data":[],"meta":{"current_page":2,"last_page":1}}`},
+		{"missing entries", true, http.StatusOK, `{"meta":{"current_page":1,"last_page":1}}`},
+		{"incomplete page", true, http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":1}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newOwnedPurgeFixture(t)
+			transport := f.c.httpClient.Transport
+			f.c.httpClient.Transport = trashTestRoundTrip(func(r *http.Request) (*http.Response, error) {
+				trash := r.URL.Query().Get("filesGroups[]") == "Trash"
+				if f.posts == 1 && r.Method == http.MethodGet && r.URL.Path == "/files" && trash == tc.trash {
+					return trashReply(tc.status, tc.body)
+				}
+				return transport.RoundTrip(r)
+			})
+			ctx := t.Context()
+			if err := f.w.PurgeTrashedOwned(ctx, f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+				t.Fatalf("failed list falsely confirmed purge, posts=%d err=%v", f.posts, err)
+			}
+			intent := f.w.journal.marker(ownedPurgeIntent(f.full, 701))
+			before, err := os.ReadFile(intent)
+			if err != nil {
+				t.Fatal("uncertain purge lost durable intent", err)
+			}
+			obs, err := f.c.RecoverOwnedTrashPurge(ctx, f.root, f.dir, f.full, 701, 4096)
+			if err == nil || obs.ExpectedAbsent || obs.CompletionRecorded {
+				t.Fatal("recovery accepted a failed lookup as absence", err)
+			}
+			after, err := os.ReadFile(intent)
+			if err != nil || string(after) != string(before) {
+				t.Fatal("failed recovery changed durable intent", err)
+			}
+			if err := f.w.PurgeTrashedOwned(ctx, f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+				t.Fatal("failed lookup authorized another purge POST", err)
+			}
+		})
+	}
+}
+
+func TestTrashLookupFindsExactIDOnSecondPage(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	calls := 0
+	f.c.httpClient.Transport = trashTestRoundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		query := r.URL.Query()
+		if r.Method != http.MethodGet || r.URL.Path != "/files" || query.Get("filesGroups[]") != "Trash" ||
+			query.Get("cnt") != "100" || query.Get("page") != strconv.Itoa(calls) || calls > 2 {
+			t.Fatal("unexpected Trash lookup request")
+		}
+		count := 100
+		if calls == 2 {
+			count = 6
+		}
+		entries := make([]Entry, 0, count)
+		for i := range count {
+			entries = append(entries, Entry{ID: int64((calls-1)*100 + i + 1), Name: f.trash.Name})
+		}
+		if calls == 2 {
+			entries[count-1] = *f.trash
+		}
+		body, err := json.Marshal(ListResponse{Data: entries, Meta: ListMeta{CurrentPage: calls, LastPage: 2, Total: 106, PerPage: 100}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return trashReply(http.StatusOK, string(body))
+	})
+	entry, err := f.c.FindTrashedObjectByID(t.Context(), 701)
+	if err != nil || calls != 2 || entry.ID != 701 || entry.Bytes != 4096 {
+		t.Fatal("exact ID missing from second page", err)
+	}
+}
+
 func TestOwnedPurgeAbsenceNeedsIntentAndKeepsForeignQuarantine(t *testing.T) {
 	f := newOwnedPurgeFixture(t)
 	f.trash = nil

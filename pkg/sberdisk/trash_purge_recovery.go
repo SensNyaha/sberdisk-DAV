@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -187,11 +186,11 @@ func (c *Client) InspectOwnedTrashPurge(ctx context.Context, root, dir, full str
 			return out, nil
 		}
 		out.PathReused = true
-	} else if !IsStatus(err, http.StatusNotFound) {
+	} else if !isLookupNotFound(err, "find") {
 		return out, err
 	}
 	trash, err := c.FindTrashedObjectByID(ctx, id)
-	if IsStatus(err, http.StatusNotFound) {
+	if isLookupNotFound(err, "trash-find") {
 		out.ExpectedAbsent = true
 		return out, nil
 	}

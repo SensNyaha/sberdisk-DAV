@@ -30,6 +30,12 @@ func IsStatus(err error, code int) bool {
 	return errors.As(err, &e) && e.StatusCode == code
 }
 
+// A listing endpoint's HTTP 404 cannot establish an exact lookup's absence.
+func isLookupNotFound(err error, operation string) bool {
+	var api *APIError
+	return errors.As(err, &api) && api.StatusCode == http.StatusNotFound && api.Operation == operation
+}
+
 var ErrRangeUnsupported = errors.New("server ignored HTTP Range; refusing incomplete resume")
 
 // Retrying operations here are GET only. Never replay unverified write operations.

@@ -19,17 +19,34 @@ func (c *Client) FindTrashedObjectByID(ctx context.Context, id int64) (Entry, er
 	if id <= 0 {
 		return Entry{}, errors.New("invalid cloud trash ID")
 	}
+	var first ListMeta
+	seen := make(map[int64]struct{})
 	for page := 1; page <= 100; page++ {
 		data, err := c.ProbeTrashGroup(ctx, page, 100, "bracket")
 		if err != nil {
 			return Entry{}, err
 		}
+		if data.Data == nil || data.Meta.CurrentPage != page || data.Meta.LastPage < page || data.Meta.Total < 0 {
+			return Entry{}, errors.New("inconsistent trash pagination")
+		}
+		if page == 1 {
+			first = data.Meta
+		} else if data.Meta.LastPage != first.LastPage || data.Meta.Total != first.Total {
+			return Entry{}, errors.New("trash pagination changed during lookup")
+		}
 		for _, e := range data.Data {
 			if e.ID == id {
 				return e, nil
 			}
+			if _, duplicate := seen[e.ID]; duplicate || e.ID <= 0 {
+				return Entry{}, errors.New("inconsistent trash object IDs")
+			}
+			seen[e.ID] = struct{}{}
 		}
-		if data.Meta.LastPage <= page {
+		if data.Meta.LastPage == page {
+			if len(seen) != first.Total {
+				return Entry{}, errors.New("incomplete trash listing")
+			}
 			return Entry{}, &APIError{Operation: "trash-find", StatusCode: http.StatusNotFound}
 		}
 		if len(data.Data) == 0 {
@@ -134,7 +151,7 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	var missing bool
 	for attempt := 0; attempt < 12; attempt++ {
 		_, err = w.c.FindTrashedObjectByID(ctx, id)
-		if IsStatus(err, http.StatusNotFound) {
+		if isLookupNotFound(err, "trash-find") {
 			missing = true
 			break
 		}
@@ -151,5 +168,8 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 		return fmt.Errorf("%w: deleted trash object still visible", ErrSandboxUploadOutcomeUncertain)
 	}
 	_, err = w.c.RecoverOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
-	return err
+	if err != nil {
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
+	return nil
 }
