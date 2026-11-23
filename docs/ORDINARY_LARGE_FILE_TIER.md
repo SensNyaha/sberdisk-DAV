@@ -1210,6 +1210,11 @@ diff, with vet and the actual CLI build. The broader cleanup, purge and
 planner race suite passed in 262.818s before the final scope/backend
 guard was made explicit.
 
+The exact `14d13cd` archive then passed the complete network-disabled
+Linux root, rclone and ChunkFUSE race and vet suites in 1080.69s. It
+built both the actual CLI and the race-enabled helper, and recorded 415
+named ChunkFUSE passes and 83 gated skips.
+
 An offline candidate review matched 172 retained sources, 360710144
 bytes and 173 original SDK receipts for the accepted 512 MiB final.
 It proposed eight passes of at most 24 soft-deletes and a separate
