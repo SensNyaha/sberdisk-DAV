@@ -1334,6 +1334,15 @@ timed out after starting one check. The new case passed in 3.31s.
 The focused Linux race suite with kernel FUSE passed in 185.240s,
 with vet and a CLI build.
 
+The verified `f7ba922` CLI rechecked two completed purge transactions
+against real SberDisk using normal TLS and a separate native Docker
+clone. Both transactions stayed complete, proving four exact source
+IDs and the three protected finals with zero cloud POSTs. All source
+files and all clone evidence except its transfer ledger matched
+byte-for-byte. The clone advanced from 4595323 bytes over 211 attempts
+to 4779344 bytes over 224 attempts under its existing 20 MB ceiling.
+The runtime exited after 72.05s with no OOM and discarded credentials.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified
