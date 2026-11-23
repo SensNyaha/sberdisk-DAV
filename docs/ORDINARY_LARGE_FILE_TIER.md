@@ -1182,6 +1182,16 @@ the manifest VolumeID and the exact source key, provider ID, size and
 digest for each receipt. The candidate review performed zero provider
 calls. Actual cleanup at this scale remains open.
 
+The next local preparation copied the accepted volume to a new
+network-disabled Docker volume and changed only its transfer ceiling
+from 12000000000 to 18000000000 bytes using the exact old ledger hash.
+The reopened clone preserved 3818617047 reserved bytes and 1732
+attempts. All non-ledger bytes and the complete source volume matched.
+The 18 GB ceiling covers the estimated 6668943027 bytes of GC readback
+and 5368708750 bytes of later purge readback after the existing spend,
+with room for bounded read retries. The helper made zero provider
+calls. The original and rotated ledger are retained separately.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified
