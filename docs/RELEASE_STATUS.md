@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — HTTP 502 metadata GC-resume regression PASS
+
+A new Linux race test injects an HTTP 502 during the GET-only
+metadata preflight of a bounded GC continuation. Before the fault,
+two passes had confirmed ten sources. The failed continuation
+preserved identical durable receipts and a held GC fence, issued
+no new source delete, and retained the protected finals. Once the
+mock outage was removed, the last two sources completed without
+replaying any earlier deletion. This is offline test evidence only,
+not authorization to resume the blocked real 106-source provider GC.
+
 ## 2026-11-23 — real 106-source soft-delete interrupted safely after 48
 
 The separate scoped 384 MiB provider garbage collection confirmed

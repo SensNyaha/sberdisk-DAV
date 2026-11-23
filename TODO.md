@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 follow-up 2026-11-23: a new Linux race regression
+`TestGCExecutionResumeHTTP502MetadataCannotReplayConfirmedDeletes`
+proves that a metadata HTTP 502 during read-only GC resume preflight
+does not change receipts, dispatch new source deletes, or release
+the GC fence. After the mock provider recovers, only unattempted
+keys are removed. This does NOT constitute live-provider recovery;
+the real 106-source transaction remains blocked at 48 confirmed.
+
 P0-03 real multifile 106-source GC (2026-11-23): the cloud
 soft-delete run committed 24+24=48 source confirmations, then
 failed closed on HTTP 502 during third-pass metadata GET.

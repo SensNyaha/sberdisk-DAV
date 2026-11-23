@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-23 — HTTP 502 metadata GC-resume replay prevention race test
+
+- Added Linux `TestGCExecutionResumeHTTP502MetadataCannotReplayConfirmedDeletes`
+  with an injected `HTTP 502` during read-only final identity preflight
+  after two completed bounded cleanup passes (10 confirmed sources).
+- A failed resume retains byte-identical durable transaction receipts,
+  issues zero new source deletes, and holds the producer GC fence.
+  With the artificial metadata outage removed, a controlled resume
+  finishes only the remaining two sources; no duplicate delete occurs.
+- The isolated `-race` test passed, with networking disabled. This tests
+  local fail-closed behavior, not remote HTTP recovery, Trash status,
+  provider quota recovery, or permission to resume the real 106-source GC.
+
 ## 2026-11-23 — interrupted real two-file 106-source GC ledger audit
 
 - Added fail-closed, cloud-read-only `scripts/audit_interrupted_multifile_gc.py`.
