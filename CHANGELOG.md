@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-23 — offline 106-source GC parity with two protected finals
+
+- Added `TestGCExecution106SourcesTwoFinalsFiveBoundedOfflinePasses` to mirror
+  the real 384 MiB stock Transmission tier's **34 + 72** source split across
+  two separate ordinary finals. The synthetic files use 4 KiB blocks and
+  an isolated `OfflineStore`; this is not a provider cleanup or quota claim.
+- Completed both finals before planning GC, verified 106 unique source
+  objects and two independent final digests, and executed five durable
+  24+24+24+24+10 bounded passes with cold namespace reopen between passes.
+- Checked both finals after each partial deletion; checked the durable
+  fence, per-pass receipt counts, no duplicate deletes, all source objects
+  removed, idempotent replay, and SHA-256 of both cold final readbacks.
+- Both 106-object scenarios passed Linux `go test -race -count=1`
+  without network access; the new two-file case took 7.12s.
+- All 88 Python script unit tests passed. The real provider's 106 source
+  objects and both protected finals remain unchanged.
+
 ## 2026-11-23 — 106-source bounded GC transaction offline regression
 
 - Added `TestGCExecution106SourcesFiveBoundedOfflinePasses`

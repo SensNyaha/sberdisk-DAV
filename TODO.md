@@ -1,5 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 follow-up 2026-11-23: offline GC regression now also matches
+**the two-file 34+72 source distribution** of the accepted 384 MiB
+real-provider stock Transmission run. New Linux race test
+`TestGCExecution106SourcesTwoFinalsFiveBoundedOfflinePasses` PASS:
+5 durable passes (24+24+24+24+10), cold owner reopen, GC fence,
+all 106 source deletions once, both protected final SHA-256 values
+unchanged during cleanup and after cold reopen. Existing one-final
+106-source race test also PASS. Python script suite 88 PASS.
+**Neither scenario mutates the provider nor authorizes real GC.**
+
 P0-03 follow-up 2026-11-23: a new race-tested local
 `TestGCExecution106SourcesFiveBoundedOfflinePasses` verified
 106 distinct source objects through five pass counts

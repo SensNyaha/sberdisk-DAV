@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — two-final 106-source GC offline parity PASS
+
+The new `TestGCExecution106SourcesTwoFinalsFiveBoundedOfflinePasses`
+regression matches the accepted real 384 MiB provider tier's
+**two final files and 34+72 original source-object distribution**.
+It uses an isolated, non-networked `OfflineStore` and 4 KiB source
+blocks rather than mutating the original remote provider objects.
+Both finals were independently SHA-verified during five bounded
+24+24+24+24+10 cleanup passes, across owner restarts, and after a
+cold reopen. Each source was deleted exactly once; the GC fence,
+durable receipts and completed idempotence held. Both the original
+single-final 106-object test and this two-final case passed under
+the Go race detector (new case 7.12s). Python script suite 88 PASS.
+**This proves offline behavior only**: the original protected provider
+finals and 106 remote sources have not been deleted or purged.
+
 ## 2026-11-23 — exact 106-object offline GC scaling and kernel fence PASS
 
 A new Linux race-test exercises the same **106 source objects** as
