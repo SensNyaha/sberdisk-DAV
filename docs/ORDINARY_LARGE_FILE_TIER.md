@@ -1158,6 +1158,16 @@ byte-for-byte. The observer exited with no OOM and discarded its temporary
 credentials. Both pending markers remain and the original test still
 records failure. No upload, cleanup or reclassification was performed.
 
+A separate nil-writer CLI recovered just that Volume intent on a new
+native Docker clone in 48.08s. Kernel FUSE confirmed a 32 KiB seeded
+range, a 32 KiB zero-filled range and EROFS. The exact block became
+the 215th manifest reference and its 12 staging records were removed
+from the clone. The SDK pending marker and all queue and journal bytes
+matched the original. One metered 2 MiB GET advanced only the clone's
+ledger to 1344274432/24000000000 bytes over 641 operations. The original
+runtime stayed failed, its full snapshot matched, and the cold runtime
+unmounted and exited with no OOM and discarded credentials.
+
 The separate fresh 384 MiB, two-file real stock/FUSE trial started from
 the checked `41f1e6f` artifacts. Before admission the first controller
 stopped because it decoded the offline PowerShell log as UTF-8. The
