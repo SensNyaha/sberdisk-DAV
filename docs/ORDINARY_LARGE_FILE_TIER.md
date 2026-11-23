@@ -189,6 +189,19 @@ files. The mount was absent, the runtime exited without OOM and its
 temporary credential was discarded. The result covers one read pattern
 and the software continues to check provider metadata on hits.
 
+The sealed `6b38490` archive passed full root, rclone and ChunkFUSE race,
+vet and Linux build in 1070.41s, with 414 named FUSE passes and 81 opt-in
+skips. The subsequent timestamp compatibility change has its own focused
+race and real cold readback above.
+
+The sealed `41f1e6f` binaries also passed the separate 384 MiB two-file
+stock/FUSE offline trial in 408.35s. Independent plans proved all
+402653200 bytes of both finals and 106 source objects, and six cold
+ranges and EROFS passed. Peak sampled namespace allocation was
+203583488 bytes and the runtime exited without OOM. The first controller
+invocation stopped at flag parsing before the test. The corrected
+invocation used a separate test volume.
+
 ## 2026-11-22 — composite acceptance of 69-source real purge and cold read-only final
 
 The 256 MiB-minus-37-byte stock Transmission file (268,435,419 bytes)
