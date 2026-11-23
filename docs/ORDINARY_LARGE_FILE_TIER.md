@@ -1333,6 +1333,9 @@ published finals and the unrelated Trash item. The serial baseline
 timed out after starting one check. The new case passed in 3.31s.
 The focused Linux race suite with kernel FUSE passed in 185.240s,
 with vet and a CLI build.
+The sealed Linux race and vet run for `f7ba922` passed in 1080.56s
+and built the owner CLI and test helper. ChunkFUSE had 418 named
+passes and 83 explicitly gated skips.
 
 The verified `f7ba922` CLI rechecked two completed purge transactions
 against real SberDisk using normal TLS and a separate native Docker
@@ -1362,6 +1365,17 @@ finals. The run used normal TLS, took 62.89s and made zero cloud POSTs.
 The original ledger and every non-ledger byte matched. The copy's
 ledger reached 4779344/20000000 bytes over 224 attempts. Both larger
 GC controllers verified their local inputs with this artifact.
+
+The removal proofs also scan the original active parent by exact
+provider ID, even when that ID now has a different basename. The
+active listing and Trash share the same consistent-page validation.
+The two new regressions showed false completion on the baseline
+when the active listing was incomplete and when the original ID
+was visible under another basename. Both cases now preserve the
+pending intent. The restored-ID case also verifies path reuse and
+blocks a second POST. The full SDK race suite passed in 27.186s.
+The focused Linux GC and purge race suite passed in 168.733s,
+with vet and a CLI build.
 
 ### Two stock clients on shared ext4 staging
 

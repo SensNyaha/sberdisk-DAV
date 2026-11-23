@@ -3,7 +3,6 @@ package sberdisk
 import (
 	"context"
 	"errors"
-	"net/http"
 	"path"
 	"strings"
 )
@@ -14,6 +13,69 @@ type RemovalObservation struct {
 	ExpectedStillActive bool
 	ExpectedInTrash     bool
 	PathReused          bool
+}
+
+// A match establishes presence. Absence requires a consistent, exhausted
+// listing. Destructive recovery never uses the ordinary listing fallback.
+func findInRemovalListing(maxPages int, load func(int) (ListResponse, error), match func(Entry) bool) (Entry, bool, error) {
+	var first ListMeta
+	seen := make(map[int64]struct{})
+	for page := 1; page <= maxPages; page++ {
+		data, err := load(page)
+		if err != nil {
+			return Entry{}, false, err
+		}
+		if data.Data == nil || data.Meta.CurrentPage != page || data.Meta.LastPage < page || data.Meta.Total < 0 {
+			return Entry{}, false, errors.New("inconsistent removal listing pagination")
+		}
+		if page == 1 {
+			first = data.Meta
+		} else if data.Meta.LastPage != first.LastPage || data.Meta.Total != first.Total {
+			return Entry{}, false, errors.New("removal listing pagination changed during lookup")
+		}
+		for _, entry := range data.Data {
+			if match(entry) {
+				return entry, true, nil
+			}
+			if _, duplicate := seen[entry.ID]; duplicate || entry.ID <= 0 {
+				return Entry{}, false, errors.New("inconsistent removal listing IDs")
+			}
+			seen[entry.ID] = struct{}{}
+		}
+		if data.Meta.LastPage == page {
+			if len(seen) != first.Total {
+				return Entry{}, false, errors.New("incomplete removal listing")
+			}
+			return Entry{}, false, nil
+		}
+		if len(data.Data) == 0 {
+			return Entry{}, false, errors.New("empty intermediate removal listing page")
+		}
+	}
+	return Entry{}, false, errors.New("removal listing pagination safety limit exceeded")
+}
+
+// Inspect the original parent for the provider ID even if its basename changed.
+// Track reuse of the original path separately from the expected ID's presence.
+func (c *Client) inspectActiveRemoval(ctx context.Context, full string, id, size int64) (RemovalObservation, error) {
+	var out RemovalObservation
+	parent, name := path.Dir(full), path.Base(full)
+	active, found, err := findInRemovalListing(maxFileListPages, func(page int) (ListResponse, error) {
+		return c.List(ctx, parent, page, 100)
+	}, func(entry Entry) bool {
+		if entry.Name == name && entry.ID != id {
+			out.PathReused = true
+		}
+		return entry.ID == id
+	})
+	if err != nil {
+		return out, err
+	}
+	if found && (active.IsFolder || active.Bytes != size) {
+		return out, ErrSandboxObjectChanged
+	}
+	out.ExpectedStillActive = found
+	return out, nil
 }
 
 // InspectOwnedSoftDelete is GET-only and works without a SandboxWriter.
@@ -35,17 +97,8 @@ func (c *Client) InspectOwnedSoftDelete(ctx context.Context, root, journalDir, f
 	if err != nil || receipt.FileID != id || receipt.FileBytes != size {
 		return out, ErrSandboxUploadOutcomeUncertain
 	}
-	active, err := c.Find(ctx, full)
-	if err == nil {
-		if active.ID == id {
-			if active.IsFolder || active.Bytes != size {
-				return out, ErrSandboxObjectChanged
-			}
-			out.ExpectedStillActive = true
-			return out, nil
-		}
-		out.PathReused = true
-	} else if !IsStatus(err, http.StatusNotFound) {
+	out, err = c.inspectActiveRemoval(ctx, full, id, size)
+	if err != nil || out.ExpectedStillActive {
 		return out, err
 	}
 	trashed, err := c.FindTrashedObjectByID(ctx, id)

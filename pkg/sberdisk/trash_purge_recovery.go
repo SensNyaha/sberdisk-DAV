@@ -176,21 +176,13 @@ func (c *Client) InspectOwnedTrashPurge(ctx context.Context, root, dir, full str
 	if err != nil {
 		return out, err
 	}
-	active, err := c.Find(ctx, full)
-	if err == nil {
-		if active.ID == id {
-			if active.IsFolder || active.Bytes != size {
-				return out, ErrSandboxObjectChanged
-			}
-			out.ExpectedStillActive = true
-			return out, nil
-		}
-		out.PathReused = true
-	} else if !isLookupNotFound(err, "find") {
+	active, err := c.inspectActiveRemoval(ctx, full, id, size)
+	out.ExpectedStillActive, out.PathReused = active.ExpectedStillActive, active.PathReused
+	if err != nil || out.ExpectedStillActive {
 		return out, err
 	}
 	trash, err := c.FindTrashedObjectByID(ctx, id)
-	if isLookupNotFound(err, "trash-find") {
+	if trashLookupMiss(err) {
 		out.ExpectedAbsent = true
 		return out, nil
 	}

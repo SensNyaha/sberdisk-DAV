@@ -30,12 +30,6 @@ func IsStatus(err error, code int) bool {
 	return errors.As(err, &e) && e.StatusCode == code
 }
 
-// A listing endpoint's HTTP 404 cannot establish an exact lookup's absence.
-func isLookupNotFound(err error, operation string) bool {
-	var api *APIError
-	return errors.As(err, &api) && api.StatusCode == http.StatusNotFound && api.Operation == operation
-}
-
 var ErrRangeUnsupported = errors.New("server ignored HTTP Range; refusing incomplete resume")
 
 // Retrying operations here are GET only. Never replay unverified write operations.
@@ -158,11 +152,12 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	return nil, errors.New("retry exhausted")
 }
 
+const maxFileListPages = 10000
+
 // ListAll exhausts pagination, protects against broken metadata and loops.
 func (c *Client) ListAll(ctx context.Context, parent string) ([]Entry, error) {
 	var entries []Entry
-	const maxPages = 10000
-	for page := 1; page <= maxPages; page++ {
+	for page := 1; page <= maxFileListPages; page++ {
 		resp, err := c.List(ctx, parent, page, 100)
 		if err != nil {
 			return nil, err

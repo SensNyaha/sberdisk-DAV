@@ -19,41 +19,19 @@ func (c *Client) FindTrashedObjectByID(ctx context.Context, id int64) (Entry, er
 	if id <= 0 {
 		return Entry{}, errors.New("invalid cloud trash ID")
 	}
-	var first ListMeta
-	seen := make(map[int64]struct{})
-	for page := 1; page <= 100; page++ {
-		data, err := c.ProbeTrashGroup(ctx, page, 100, "bracket")
-		if err != nil {
-			return Entry{}, err
-		}
-		if data.Data == nil || data.Meta.CurrentPage != page || data.Meta.LastPage < page || data.Meta.Total < 0 {
-			return Entry{}, errors.New("inconsistent trash pagination")
-		}
-		if page == 1 {
-			first = data.Meta
-		} else if data.Meta.LastPage != first.LastPage || data.Meta.Total != first.Total {
-			return Entry{}, errors.New("trash pagination changed during lookup")
-		}
-		for _, e := range data.Data {
-			if e.ID == id {
-				return e, nil
-			}
-			if _, duplicate := seen[e.ID]; duplicate || e.ID <= 0 {
-				return Entry{}, errors.New("inconsistent trash object IDs")
-			}
-			seen[e.ID] = struct{}{}
-		}
-		if data.Meta.LastPage == page {
-			if len(seen) != first.Total {
-				return Entry{}, errors.New("incomplete trash listing")
-			}
-			return Entry{}, &APIError{Operation: "trash-find", StatusCode: http.StatusNotFound}
-		}
-		if len(data.Data) == 0 {
-			return Entry{}, errors.New("empty intermediate trash page")
-		}
+	entry, found, err := findInRemovalListing(100, func(page int) (ListResponse, error) {
+		return c.ProbeTrashGroup(ctx, page, 100, "bracket")
+	}, func(entry Entry) bool { return entry.ID == id })
+	if err == nil && !found {
+		err = &APIError{Operation: "trash-find", StatusCode: http.StatusNotFound}
 	}
-	return Entry{}, errors.New("trash pagination safety limit exceeded")
+	return entry, err
+}
+
+// An endpoint's HTTP 404 does not establish an exact Trash lookup's absence.
+func trashLookupMiss(err error) bool {
+	var api *APIError
+	return errors.As(err, &api) && api.StatusCode == http.StatusNotFound && api.Operation == "trash-find"
 }
 
 // HasOwnedTrashReceipt verifies the immutable original cloud ID that was
@@ -151,7 +129,7 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	var missing bool
 	for attempt := 0; attempt < 12; attempt++ {
 		_, err = w.c.FindTrashedObjectByID(ctx, id)
-		if isLookupNotFound(err, "trash-find") {
+		if trashLookupMiss(err) {
 			missing = true
 			break
 		}

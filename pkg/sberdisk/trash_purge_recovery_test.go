@@ -144,6 +144,7 @@ func TestOwnedPurgeListFailureCannotConfirmAbsence(t *testing.T) {
 		body   string
 	}{
 		{"active endpoint 404", false, http.StatusNotFound, `{}`},
+		{"incomplete active listing", false, http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":1}}`},
 		{"trash endpoint 404", true, http.StatusNotFound, `{}`},
 		{"missing pagination", true, http.StatusOK, `{"data":[]}`},
 		{"wrong page", true, http.StatusOK, `{"data":[],"meta":{"current_page":2,"last_page":1}}`},
@@ -181,6 +182,50 @@ func TestOwnedPurgeListFailureCannotConfirmAbsence(t *testing.T) {
 				t.Fatal("failed lookup authorized another purge POST", err)
 			}
 		})
+	}
+}
+
+func TestRemovalRecoveryRefusesIDRestoredUnderNewBasename(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	f.status = http.StatusServiceUnavailable
+	ctx := t.Context()
+	if err := f.w.PurgeTrashedOwned(ctx, f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("missing lost-response fixture", err)
+	}
+	transport := f.c.httpClient.Transport
+	f.c.httpClient.Transport = trashTestRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet && r.URL.Path == "/files" && r.URL.Query().Get("parent") == path.Dir(f.full) {
+			entries := []Entry{
+				{ID: 902, Name: path.Base(f.full), Bytes: 8192},
+				{ID: 701, Name: "restored.bin", Bytes: 4096},
+			}
+			body, err := json.Marshal(ListResponse{Data: entries, Meta: ListMeta{CurrentPage: 1, LastPage: 1, Total: len(entries)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return trashReply(http.StatusOK, string(body))
+		}
+		return transport.RoundTrip(r)
+	})
+	intent := f.w.journal.marker(ownedPurgeIntent(f.full, 701))
+	before, err := os.ReadFile(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs, err := f.c.RecoverOwnedTrashPurge(ctx, f.root, f.dir, f.full, 701, 4096)
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || obs.ExpectedAbsent || obs.CompletionRecorded {
+		t.Fatal("restored ID falsely confirmed as purged", err)
+	}
+	soft, err := f.c.InspectOwnedSoftDelete(ctx, f.root, f.dir, f.full, 701, 4096)
+	if err != nil || !soft.ExpectedStillActive || !soft.PathReused || soft.ExpectedInTrash {
+		t.Fatal("soft-delete observation lost the restored ID or path replacement", err)
+	}
+	after, err := os.ReadFile(intent)
+	if err != nil || string(after) != string(before) {
+		t.Fatal("restored ID check modified durable intent", err)
+	}
+	if err := f.w.PurgeTrashedOwned(ctx, f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("restored ID authorized another purge POST", err)
 	}
 }
 
