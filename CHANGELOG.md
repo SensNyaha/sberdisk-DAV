@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-23 — current offline Linux GC race proof
+
+- Re-ran `go vet .` and two non-networked Linux race suites against
+  the current ChunkFUSE Go source: `go test -race -count=1
+  -timeout=5m -run TestGCExecution -v .` **PASS (12.874s)**,
+  and `-run TestCompletionGCPlan` **PASS (4.862s)**.
+- The focused suites cover HTTPS SDK local proof, lost-response
+  GET-only recovery and no replay, bounded resume, stale-plan
+  refusal, exact hash/consent, offline CLI, multi-file finals,
+  source pins, namespace/queue identity, concurrent source review,
+  and SIGKILL between deletion and receipt.
+- Live-provider tests explicitly gated behind environment approvals
+  were **SKIP**. This is an offline/loopback regression, not a
+  fresh real-provider GC or reclaimed-quota proof.
+- The reviewed real v148 106-source plan remains `dry_run=true`
+  and `cloud_mutations_authorized=false`; no cloud deletion was
+  executed while the real v147 1 GiB upload remains active.
+
 ## 2026-11-23 — pinned 1 GiB / 4 MiB live acceptance monitor
 
 - Add `scripts/monitor_live_1gib_4mib.py` with strict provenance

@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — current GC plan/execution Linux race regression PASS
+
+`go vet .` and two focused `go test -race -count=1` suites
+(`TestGCExecution` and `TestCompletionGCPlan`) PASS in isolated
+network-none Docker at 2 CPU / 1,350 MiB RAM. Durations were
+12.874s and 4.862s. Coverage includes crash after removal
+before receipt, exact owned-ID SDK HTTPS proof, lost-response
+GET-only recovery without replay, per-pass bounds across reopen,
+stale-plan and missing-consent refusal, multi-final safety and
+concurrent verification. Gated live-provider cases were SKIP,
+not passed. These tests support the existing GC implementation,
+but the real 384 MiB two-file tier's 106-source soft-delete
+and permanent purge have **not** been executed. The original
+dry-run plan is unchanged and cannot itself authorize mutation.
+The real 1 GiB upload remains a separate in-progress workload.
+
 ## 2026-11-23 — strict evidence monitor for in-flight real 1 GiB
 
 `scripts/monitor_live_1gib_4mib.py` is the independent read-only

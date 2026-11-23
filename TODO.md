@@ -1,5 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 / 2026-11-23: ChunkFUSE current Go GC implementation:
+`go vet .` and focused network-none Linux race tests
+`TestGCExecution` (12.874s) / `TestCompletionGCPlan` (4.862s)
+PASS. Crash/SIGKILL/lost-POST unknown outcomes, exact SDK
+receipt recovery, bounded pass, stale plan, concurrent
+dependency review and offline CLI approvals covered. All live
+provider tests gated by explicit consent were SKIP. This is
+**NOT** the live 106-source cleanup or quota-recovery gate.
+Next: after the active 1 GiB live write test completes,
+freshly revalidate protected two-file finals and all 106
+current provider IDs/SHA, and only then execute independently
+approved bounded soft-delete and purge transactions with
+exact receipts. The dry-run inventory cannot authorize them.
+
 P0-04 live 1 GiB real provider monitor hardened on 2026-11-23.
 Use `python scripts/monitor_live_1gib_4mib.py --action
 dist/fresh1gib-4mib-live-20261123-0aba11e510ad4e94/action.json`.
