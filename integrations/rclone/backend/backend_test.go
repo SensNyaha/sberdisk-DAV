@@ -15,6 +15,8 @@ type mockAPI struct {
 	lastParent string
 	lastOffset int64
 	lastURL    string
+	lastLength int64
+	lastTotal  int64
 }
 
 func (m *mockAPI) ListAll(_ context.Context, parent string) ([]sdk.Entry, error) {
@@ -40,6 +42,20 @@ func (m *mockAPI) DownloadURL(_ context.Context, rawURL string, offset int64) (s
 	m.lastOffset = offset
 	return sdk.DownloadResponse{Body: io.NopCloser(strings.NewReader("abcdef"[offset:]))}, nil
 }
+func (m *mockAPI) DownloadRange(_ context.Context, id, offset, length, total int64) (sdk.DownloadResponse, error) {
+	if id != 1 {
+		return sdk.DownloadResponse{}, errors.New("wrong file id")
+	}
+	return m.exactRange(offset, length, total)
+}
+func (m *mockAPI) DownloadURLRange(_ context.Context, rawURL string, offset, length, total int64) (sdk.DownloadResponse, error) {
+	m.lastURL = rawURL
+	return m.exactRange(offset, length, total)
+}
+func (m *mockAPI) exactRange(offset, length, total int64) (sdk.DownloadResponse, error) {
+	m.lastOffset, m.lastLength, m.lastTotal = offset, length, total
+	return sdk.DownloadResponse{Body: io.NopCloser(strings.NewReader("abcdef"[offset : offset+length]))}, nil
+}
 func TestFsListingObjectOpenAndReadOnly(t *testing.T) {
 	mock := &mockAPI{}
 	f := &Fs{name: "sber", root: "root", client: mock}
@@ -63,8 +79,8 @@ func TestFsListingObjectOpenAndReadOnly(t *testing.T) {
 	}
 	b, err := io.ReadAll(r)
 	r.Close()
-	if err != nil || string(b) != "cde" || mock.lastOffset != 2 {
-		t.Fatalf("read=%q offset=%d err=%v", b, mock.lastOffset, err)
+	if err != nil || string(b) != "cde" || mock.lastOffset != 2 || mock.lastLength != 3 || mock.lastTotal != 6 {
+		t.Fatalf("read=%q offset=%d length=%d total=%d err=%v", b, mock.lastOffset, mock.lastLength, mock.lastTotal, err)
 	}
 	if err := f.Mkdir(context.Background(), "no"); !errors.Is(err, ErrReadOnly) {
 		t.Fatal(err)

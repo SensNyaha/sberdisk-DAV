@@ -24,7 +24,9 @@ type apiClient interface {
 	ListAll(context.Context, string) ([]sdk.Entry, error)
 	Find(context.Context, string) (sdk.Entry, error)
 	Download(context.Context, int64, int64) (sdk.DownloadResponse, error)
+	DownloadRange(context.Context, int64, int64, int64, int64) (sdk.DownloadResponse, error)
 	DownloadURL(context.Context, string, int64) (sdk.DownloadResponse, error)
+	DownloadURLRange(context.Context, string, int64, int64, int64) (sdk.DownloadResponse, error)
 }
 type Fs struct {
 	name     string
@@ -162,23 +164,39 @@ func (o *Object) Update(context.Context, io.Reader, fs.ObjectInfo, ...fs.OpenOpt
 }
 func (o *Object) Remove(context.Context) error { return ErrReadOnly }
 func (o *Object) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadCloser, error) {
-	var start int64
-	limit := int64(-1)
+	start, end := int64(0), int64(-1)
+	bounded := false
 	for _, option := range options {
 		switch v := option.(type) {
 		case *fs.SeekOption:
-			start = v.Offset
+			start, bounded = v.Offset, false
 		case *fs.RangeOption:
-			start = v.Start
-			if v.End >= start && v.End >= 0 {
-				limit = v.End - start + 1
+			start, end, bounded = v.Start, v.End, v.End >= 0
+			if start < 0 {
+				start = 0
+				if bounded && o.Size() >= 0 {
+					start, end = max(0, o.Size()-end), o.Size()-1
+				}
 			}
 		}
 	}
 	if start < 0 {
 		return nil, errors.New("negative range offset")
 	}
-	response, err := o.download(ctx, start)
+	limit := int64(-1)
+	if bounded {
+		if o.Size() < 0 {
+			return nil, errors.New("cannot verify byte range without object size")
+		}
+		if start >= o.Size() {
+			return io.NopCloser(strings.NewReader("")), nil
+		}
+		if end < start {
+			return nil, errors.New("range end precedes its offset")
+		}
+		limit = min(end, o.Size()-1) - start + 1
+	}
+	response, err := o.download(ctx, start, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -208,23 +226,33 @@ var _ fs.Object = (*Object)(nil)
 var _ fs.MimeTyper = (*Object)(nil)
 var _ fs.IDer = (*Object)(nil)
 
-func (o *Object) download(ctx context.Context, start int64) (sdk.DownloadResponse, error) {
+func (o *Object) download(ctx context.Context, start, limit int64) (sdk.DownloadResponse, error) {
+	client := o.fs.client
 	if o.entry.DownloadURL == "" {
-		return o.fs.client.Download(ctx, o.entry.ID, start)
+		if limit >= 0 {
+			return client.DownloadRange(ctx, o.entry.ID, start, limit, o.Size())
+		}
+		return client.Download(ctx, o.entry.ID, start)
 	}
-	response, err := o.fs.client.DownloadURL(ctx, o.entry.DownloadURL, start)
+	downloadSigned := func(url string) (sdk.DownloadResponse, error) {
+		if limit >= 0 {
+			return client.DownloadURLRange(ctx, url, start, limit, o.Size())
+		}
+		return client.DownloadURL(ctx, url, start)
+	}
+	response, err := downloadSigned(o.entry.DownloadURL)
 	if !sdk.IsStatus(err, 401) && !sdk.IsStatus(err, 403) {
 		return response, err
 	}
 	// Download URLs can expire independently of the JWT. Refresh the
 	// listing for this exact object and retry only once. No mutation of
 	// o.entry: concurrent readers can safely perform their own refresh.
-	fresh, refreshErr := o.fs.client.Find(ctx, o.fs.full(o.remote))
+	fresh, refreshErr := client.Find(ctx, o.fs.full(o.remote))
 	if refreshErr != nil {
 		return sdk.DownloadResponse{}, refreshErr
 	}
-	if fresh.IsFolder || fresh.ID != o.entry.ID || fresh.DownloadURL == "" {
+	if fresh.IsFolder || fresh.ID != o.entry.ID || fresh.DownloadURL == "" || (limit >= 0 && fresh.Bytes != o.Size()) {
 		return sdk.DownloadResponse{}, fs.ErrorObjectNotFound
 	}
-	return o.fs.client.DownloadURL(ctx, fresh.DownloadURL, start)
+	return downloadSigned(fresh.DownloadURL)
 }

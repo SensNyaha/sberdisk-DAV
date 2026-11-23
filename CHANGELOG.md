@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-23 — bounded reads in the native read-only rclone backend
+
+- Finite rclone reads send exact SDK ranges for both signed file URLs and
+  downloads by ID. The SDK checks HTTP 206, the returned interval and the
+  total file size. An expired signed URL is refreshed once for the same
+  file ID and size. Whole-file and open-ended seek reads still stream.
+- The complete rclone module passed Linux race tests and vet with the
+  Go 1.26.10 host and dynamic plugin built together. Real acceptance of
+  the bounded rclone path follows separately.
+
 ## 2026-11-23 — isolated offline generation plan, new 512 MiB fresh-TLS trial
 
 - A NO-NETWORK, NO-CREDENTIALS plan-only CLI on a cloned copy of
