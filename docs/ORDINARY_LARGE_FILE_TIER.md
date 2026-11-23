@@ -149,10 +149,11 @@ Small reads within one published window now share a 32 KiB range in the
 namespace LRU. The cache counts both stored data and in-flight window
 buffers against its existing capacity. Each hit checks the original
 owned receipt and fresh provider ID and revision before returning bytes.
-Window fills compare the revision around the bounded GET. A missing
-revision or an insufficient transfer budget falls back to the caller's
-exact range. An observed revision change invalidates the window and
-fails the read. Metadata lookups remain per read and enter the existing
+Window fills compare both provider timestamps around the bounded GET.
+If both timestamps are absent or the window exceeds the remaining
+transfer budget, the store reads the caller's exact range. A change to
+either observed timestamp, including its first appearance, invalidates
+the window and fails the read. Metadata lookups remain per read and enter the existing
 network and transfer gates.
 
 The verified-TLS loopback regression requested one 32 KiB provider
@@ -162,6 +163,20 @@ under a 4 KiB transfer budget.
 Five final focused race runs passed in 4.633s. Full ChunkFS and SDK race
 passed in 46.443s and 28.562s. The focused Linux FUSE/stock regression
 passed in 168.323s, with vet and the CLI build.
+
+The first real cold 512-byte-read trial matched all 32768 requested bytes
+and EROFS, with clean unmount. The reads took 107.80s and bypassed the
+cache, so the controller kept `passed=false`. A separate metered GET
+observed a creation timestamp and no modification timestamp for this
+published object. It confirmed the original identity and consumed one
+metadata operation, ending at 3818584279/12000000000 bytes in 1665
+operations. The first attempt to start that probe stopped before API
+access because the Docker stdin flag came after the container name.
+The corrected probe passed in 13.56s. The cache accepts either available
+timestamp and compares both on every hit. Loopback exercises the real
+metadata shape and rejects a newly populated modification timestamp.
+Five focused race runs passed in 4.465s, the full ChunkFS race suite in
+44.705s, and focused FUSE race in 5.810s. Vet and the CLI build passed.
 
 ## 2026-11-22 — composite acceptance of 69-source real purge and cold read-only final
 

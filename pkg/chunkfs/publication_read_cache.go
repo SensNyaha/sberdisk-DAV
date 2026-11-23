@@ -52,7 +52,7 @@ func (c *ReadCache) readPublishedCached(ctx context.Context, store PublicationSt
 		c.mu.Unlock()
 		return n, nil
 	}
-	if revision.id <= 0 || revision.modified == "" || c.reserved+length > c.maxBytes {
+	if revision.id <= 0 || (revision.created == "" && revision.modified == "") || c.reserved+length > c.maxBytes {
 		c.mu.Unlock()
 		return store.ReadPublishedAt(ctx, p, out, off)
 	}

@@ -44,6 +44,7 @@ type localLoopbackCloud struct {
 	uploads     int
 	deletes     int
 	signedReads bool
+	createdAt   string
 	changedAt   string
 	signedGets  int
 }
@@ -97,7 +98,7 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if path.Dir(p) == parent {
 				entry := sdk.Entry{
 					ID: s.ids[p], Name: path.Base(p), FilePath: parent, Bytes: int64(len(b)), IsFolder: false,
-					ChangedAt: s.changedAt,
+					CreatedAt: s.createdAt, ChangedAt: s.changedAt,
 				}
 				if s.signedReads {
 					entry.DownloadURL = "https://download.sberdisk.ru/signed/" + strconv.FormatInt(entry.ID, 10)
@@ -331,6 +332,9 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	}
 	requestsMu.Unlock()
 
+	mock.mu.Lock()
+	mock.createdAt, mock.changedAt = "provider-creation-timestamp", ""
+	mock.mu.Unlock()
 	budget, err := NewTransferBudget(observer, t.TempDir(), root, 4*publicationReadWindow, 4096, size)
 	if err != nil {
 		t.Fatal(err)
