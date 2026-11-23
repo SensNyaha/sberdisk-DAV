@@ -1,5 +1,28 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — batched read-only exact-ID Trash inspection (offline)
+
+The new interrupted-GC reviewer now uses a strict 64-source batch
+to check all original SDK pre-delete ownership receipts and then
+verify exact original IDs, sizes and basenames in one complete
+consistently paginated provider Trash listing. Original active
+parent listings are checked before and after the Trash scan,
+rejecting an object restored during observation. Real-sized
+offline fixtures (48 sources / two parents / two Trash pages)
+require 6 read-only directory GETs. A provider 502, changed
+pagination, missing ownership or exact-ID mismatch fails closed.
+The older single-ID route is used only for providers that do
+not implement batch support; **no supported failing batch is
+silently downgraded**.
+
+Full SDK/ChunkFS `go test -race` packages, both package
+`go vet` checks, Go GC execution/plan/review race tests and
+117 Python script tests all PASS.
+
+No real-provider GC state or release acceptance is inferred
+from these SDK/API regressions. 48/106 real confirmations remain
+sealed, 58 live sources and two finals require fresh cloud proof.
+
 ## 2026-11-23 — independent interrupted GC provider review CLI (offline PASS)
 
 `review-interrupted-completion-gc` is a new, separate GET-only

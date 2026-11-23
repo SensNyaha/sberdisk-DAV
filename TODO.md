@@ -1,5 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 GET-only optimization 2026-11-23: exact-ID batch
+`InspectOwnedSoftDeletes` (max 64 original IDs) now validates
+each durable SDK pre-DELETE receipt **before provider calls**,
+reads the original parent directories, exhausts one consistent
+Trash snapshot, and rechecks the active parents for restoration.
+The 48/106 stopped GC case fits in one batch (two active
+parents/two Trash pages = six GETs in a deterministic mock).
+Tests cover wrong/absent receipt, restored ID before/after Trash,
+page drift, wrong Trash ID/size/name, HTTP 502, failed batch
+cannot fall back and no replayed DELETE. Next gate unchanged:
+independent verified-TLS **real** SberDisk GET-only review
+of 48 confirmed and 58 active objects and both protected finals;
+no resumed soft-delete or permanent purge before that proof.
+
 P0-03 next-stage 2026-11-23: implemented
 `review-interrupted-completion-gc`, an independent no-cloud-mutation
 verification gate for existing `paused`/`blocked` GC. It reads both

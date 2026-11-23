@@ -30,10 +30,15 @@ cross-check independently passed 117 Python tests at commit
    before and after the read.
 5. Every **unattempted** original source object, independently read in
    full with exact ID, size and SHA-256, with stable identity.
-6. Every **confirmed** source ID, through SDK
-   `InspectOwnedSoftDelete`: the original durable pre-DELETE ownership
-   receipt, consistent active-parent listing and exact provider ID in
-   the genuine Trash group. Path disappearance alone never counts.
+6. Every **confirmed** source ID, through the writer-free SDK
+   `InspectOwnedSoftDeletes` batch path: all original durable pre-DELETE
+   ownership receipts must first match exact ID/size/path, the original
+   active parent is checked before **and after** the complete provider
+   Trash pagination, and each source is matched by original ID, size
+   and name in the genuine Trash group. A maximum of 64 objects is
+   checked per batch; a failed batch never silently falls back to
+   single-ID inspection. Path disappearance alone never counts.
+   The offline emulator retains the separate single-ID fallback.
 7. Original GC transaction, active fence and selected manifest bytes
    are unchanged after all checks. On any failure, **no new delete
    attempt** is dispatched and the owner remains blocked.
@@ -87,6 +92,18 @@ chunkfuse \
   -network-rate-mibps=4
 ```
 
+For this real two-file fixture, the 58 active sources total
+121,634,816 bytes and both protected finals total 402,653,200 bytes.
+A full original-content proof therefore has a minimum planned
+payload of **524,288,016 bytes** (500 MiB + 16 bytes), excluding
+additional metadata and incidental verification requests.
+The 48 confirmed originals fit in one batch; for two active
+source parents and two Trash pages, a stable provider should
+need approximately **six parent/Trash-list GETs** (four parent
+reads around one two-page Trash scan), instead of many separate
+Trash-list searches. Actual request counts depend on pagination
+and remote state and have not yet been measured on the provider.
+
 The CLI obtains a **writer-free** SberDisk adapter with normal TLS
 verification. The read-only scan reserves its read payload on the
 existing cumulative transfer ledger and does not refresh the old
@@ -117,6 +134,13 @@ deletion and no permission to clear the GC fence.
   no-cloud-mutation result, and rejection of mutation approval flags;
 - Queue/binding drift induced during an otherwise valid provider GET,
   rejected by a mandatory second full dependency-graph validation;
+- A single multi-ID batch for confirmed sources; HTTP 502 rejects
+  the entire batch without falling back to single-ID checks, and a
+  shortened batch result is rejected;
+- SDK batch regression on 48 originals across two parents and two
+  Trash pages, with exact receipt validation, page drift, changed
+  provider ID/size/name, HTTP 502 and restored objects before
+  and after the Trash listing;
 - Live-role admission without an SDK writer.
 
 These fixtures are **offline** and contain no real SberDisk secrets.

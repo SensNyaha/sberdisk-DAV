@@ -1,5 +1,38 @@
 # Changelog
 
+## 2026-11-23 — batched GET-only exact-ID Trash proof for paused GC
+
+- Added `Client.InspectOwnedSoftDeletes` with strict 64-object
+  admission and **all durable .trash-owned receipts checked before
+  the first GET**. For each approved source it binds the original
+  scope/path, provider ID and exact size; missing or mismatched
+  receipts and duplicate/foreign targets fail closed.
+- Original active parents are grouped and checked **before and
+  after** the full Trash pagination; the flattened Trash is read
+  **once per batch** with invariant page/total and duplicate-ID
+  checks. Each of the original IDs must be found with exact
+  basename/size and without restoration to its active parent.
+  A changed listing, unexpected ID, HTTP 502 or race cannot
+  produce a valid review; no DELETE, purge or upload API exists
+  on this path.
+- Wired the optional `ExactGCBatchInspector` through SberDiskAdapter,
+  TransferBudget and NetworkStore into
+  `review-interrupted-completion-gc`. Offline stores continue
+  to use exact single-ID checks; **a failing supported batch must
+  never downgrade** to independent lookup. Batches over 64
+  confirmations are processed in bounded separate groups.
+- Real-sized synthetic case: **48** approved source IDs across
+  **two active parents** and **two Trash pages** now needs
+  4 parent-list GETs plus 2 Trash-page GETs, instead of
+  re-scanning the Trash for each of 48 sources. **Full**
+  `go test -race -count=1 ./pkg/sberdisk ./pkg/chunkfs`
+  PASS; `go vet` on both packages PASS. The three Go
+  integration race groups `TestInterruptedGCReview`,
+  `TestGCExecution` and `TestCompletionGCPlan` PASS,
+  and all 117 Python script tests PASS. Live provider
+  verification remains outstanding; existing real actor
+  receipts/fences are unchanged.
+
 ## 2026-11-23 — GET-only independent review of interrupted completion GC
 
 - Added a separate `review-interrupted-completion-gc` CLI action,

@@ -84,6 +84,7 @@ func reviewInterruptedCompletionGC(ctx context.Context, n *namespace, q *complet
 	if !ok {
 		return report, chunkfs.ErrInvalid
 	}
+	var confirmed []chunkfs.GCRemovalTarget
 	for _, file := range tx.Plan.Files {
 		report.Finals++
 		for _, source := range file.Sources {
@@ -92,8 +93,40 @@ func reviewInterruptedCompletionGC(ctx context.Context, n *namespace, q *complet
 				report.ActiveSourceBytes += source.Identity.Size
 				continue
 			}
-			// Exact original-ID Trash lookup, preceded by the SDK's durable
-			// pre-delete ownership receipt. Path absence is NEVER sufficient.
+			confirmed = append(confirmed, chunkfs.GCRemovalTarget{
+				Key: source.Key, Identity: source.Identity,
+			})
+		}
+	}
+	// A writer-free SberDisk adapter can verify up to 64 original IDs
+	// against ONE complete, consistently paginated Trash snapshot. It
+	// checks all pre-delete receipts before networking. Never downgrade a
+	// failing batch to individual lookups: that could hide a changed listing.
+	if capability, supported := proof.(interface{ SupportsGCRemovalBatch() bool }); supported && capability.SupportsGCRemovalBatch() {
+		batch, ok := proof.(chunkfs.ExactGCBatchInspector)
+		if !ok {
+			return interruptedGCReview{}, chunkfs.ErrInvalid
+		}
+		for start := 0; start < len(confirmed); start += 64 {
+			end := min(start+64, len(confirmed))
+			results, e := batch.InspectChunkRemovalBatch(ctx, confirmed[start:end], journal)
+			if e != nil {
+				return interruptedGCReview{}, e
+			}
+			if len(results) != end-start {
+				return interruptedGCReview{}, chunkfs.ErrCorrupt
+			}
+			for i, removed := range results {
+				if !removed {
+					return interruptedGCReview{}, chunkfs.ErrPending
+				}
+				report.TrashedSources++
+				report.TrashedSourceBytes += confirmed[start+i].Identity.Size
+			}
+		}
+	} else {
+		// Offline/emulated stores retain the legacy exact-ID GET-only path.
+		for _, source := range confirmed {
 			removed, e := exact.InspectChunkRemoval(ctx, source.Key, source.Identity, journal)
 			if e != nil {
 				return interruptedGCReview{}, e

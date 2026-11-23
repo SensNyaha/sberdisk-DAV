@@ -1,5 +1,23 @@
 # Ordinary large-file tiers
 
+## 2026-11-23 — bounded one-pass Trash audit for real 384 MiB fixture
+
+The two-file, 106-source real GC was interrupted at 48
+confirmed soft-deletes. The newly implemented GET-only
+inspection groups the 48 original cloud IDs into one strict
+64-object batch, validates each pre-delete receipt and tests
+the original active parents twice around **one** complete
+Trash listing. On a deterministic 48-object model with
+two parent directories and two Trash pages, this is six
+directory GETs total, not 48 independent Trash searches.
+The code refuses pagination drift, wrong IDs, changed sizes,
+missing ownership, restored objects and HTTP 502.
+See `docs/GC_INTERRUPTED_GET_ONLY_REVIEW.md`.
+
+This improves the planned live diagnostic's cost and
+consistency but does not grant authority to replay or purge:
+real-provider GET-only verification remains outstanding.
+
 ## 2026-11-23 — new read-only provider gate for blocked 48/106 GC
 
 The production CLI now supports

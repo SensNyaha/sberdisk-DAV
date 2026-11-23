@@ -386,3 +386,77 @@ func TestInterruptedGCReviewRejectsQueueDriftBetweenIndependentGETs(t *testing.T
 		t.Fatalf("queue drift changed GC transaction: %v", e)
 	}
 }
+
+type gcBatchReviewProof struct {
+	*gcExecutionStore
+	batches, individual    int
+	supported, fail, short bool
+}
+
+func (s *gcBatchReviewProof) SupportsGCRemovalBatch() bool { return s.supported }
+
+func (s *gcBatchReviewProof) InspectChunkRemoval(ctx context.Context, key string, expected chunkfs.ObjectIdentity, journal string) (bool, error) {
+	s.individual++
+	return s.gcExecutionStore.InspectChunkRemoval(ctx, key, expected, journal)
+}
+func (s *gcBatchReviewProof) InspectChunkRemovalBatch(ctx context.Context, targets []chunkfs.GCRemovalTarget, journal string) ([]bool, error) {
+	s.batches++
+	if s.fail {
+		return nil, &sdk.APIError{Operation: "batch-trash-list", StatusCode: http.StatusBadGateway}
+	}
+	if len(targets) > 64 {
+		return nil, chunkfs.ErrInvalid
+	}
+	results := make([]bool, 0, len(targets))
+	for _, target := range targets {
+		ok, e := s.gcExecutionStore.InspectChunkRemoval(ctx, target.Key, target.Identity, journal)
+		if e != nil {
+			return nil, e
+		}
+		results = append(results, ok)
+	}
+	if s.short {
+		results = results[:len(results)-1]
+	}
+	return results, nil
+}
+
+func TestInterruptedGCReviewUsesSingleExactBatchForFiveConfirmedSources(t *testing.T) {
+	n, q, _, sha, store := pausedGCReviewFixture(t)
+	batch := &gcBatchReviewProof{gcExecutionStore: store, supported: true}
+	deletes := len(store.deletes)
+	got, e := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", batch, noGCQuarantine)
+	if e != nil || got.TrashedSources != 5 || got.ActiveSources != 7 ||
+		batch.batches != 1 || batch.individual != 0 || len(store.deletes) != deletes {
+		t.Fatalf("provider batch/fallback unexpected: %+v %v batches=%d single=%d", got, e, batch.batches, batch.individual)
+	}
+}
+func TestInterruptedGCReviewBatchHTTP502CannotFallBackToIndividual(t *testing.T) {
+	n, q, _, sha, store := pausedGCReviewFixture(t)
+	batch := &gcBatchReviewProof{gcExecutionStore: store, supported: true, fail: true}
+	deletes := len(store.deletes)
+	_, e := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", batch, noGCQuarantine)
+	if !sdk.IsStatus(e, http.StatusBadGateway) || batch.batches != 1 ||
+		batch.individual != 0 || len(store.deletes) != deletes {
+		t.Fatalf("uncertain batch silently downgraded: %v batches=%d single=%d", e, batch.batches, batch.individual)
+	}
+	if e = q.gcFence(t.Context()); !errors.Is(e, chunkfs.ErrBusy) {
+		t.Fatalf("batch failure cleared GC fence: %v", e)
+	}
+}
+func TestInterruptedGCReviewBatchResultCountMismatchedFailsClosed(t *testing.T) {
+	n, q, _, sha, store := pausedGCReviewFixture(t)
+	batch := &gcBatchReviewProof{gcExecutionStore: store, supported: true, short: true}
+	_, e := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", batch, noGCQuarantine)
+	if !errors.Is(e, chunkfs.ErrCorrupt) || batch.individual != 0 || len(store.deletes) != 5 {
+		t.Fatalf("short batch accepted or replayed: %v", e)
+	}
+}
+func TestInterruptedGCReviewNoBatchSupportUsesExactSingleFallback(t *testing.T) {
+	n, q, _, sha, store := pausedGCReviewFixture(t)
+	batch := &gcBatchReviewProof{gcExecutionStore: store, supported: false}
+	got, e := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", batch, noGCQuarantine)
+	if e != nil || got.TrashedSources != 5 || batch.batches != 0 || batch.individual != 5 {
+		t.Fatalf("offline fallback broken: %+v %v batches=%d single=%d", got, e, batch.batches, batch.individual)
+	}
+}
