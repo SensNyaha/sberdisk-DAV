@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-23 — pinned 1 GiB / 4 MiB live acceptance monitor
+
+- Add `scripts/monitor_live_1gib_4mib.py` with strict provenance
+  for the one-use v147 live actor: exact c2516a2 source archive,
+  owner/helper/wrapper hashes, unique namespace/volume, 4 MiB blocks,
+  192 MiB staging, 196 MiB aggregate stage, 2 GiB RAM, 2 CPU
+  and a 24 GB cumulative transfer admission budget.
+- Enforce **IN_PROGRESS** until the original controller has exited
+  and saved a complete provider final: automatic publication,
+  independent whole-file SHA-256, three cold RO FUSE ranges,
+  manifest v4, source proof/receipts, no SDK pending, drained queue,
+  no OOM, clean helpers/unmount/JWT disposal, exact owner snapshot
+  and acceptable peak resource use.
+- Monitor performs only read-only Docker inspection and local
+  evidence parsing; it cannot upload, purge, release quarantine
+  or retry a POST. Five new tests cover wrong build/namespace,
+  memory and quarantine bounds, and false terminal evidence.
+- Live snapshot at ~11:47 (+04:00): 26.9% torrent progress,
+  34 acknowledged uploads, one SDK pending, 347,619,328 bytes
+  cgroup memory, no OOM. **Final 1 GiB acceptance remains open.**
+
 ## 2026-11-23 — offline, immutable 106-source multifile GC batching plan
 
 - Added `scripts/prepare_multifile_gc_dryrun.py`, accepting only

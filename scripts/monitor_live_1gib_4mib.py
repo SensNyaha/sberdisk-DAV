@@ -1,0 +1,190 @@
+"""Read-only fail-closed acceptance monitor for the exact pinned 1 GiB / 4 MiB live tier.
+
+A running test is always IN_PROGRESS, never an accepted provider final.
+A finished controller is accepted only with the retained whole-SHA,
+cold FUSE, immutable build, bounded resources, and clean SDK journal.
+No provider access, upload, deletion, or journal release.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+import monitor_live_large_stock as baseline
+
+SOURCE_SHA="b3814ed68c80d59213da884b668ad8fc4a273a61560f7f72322e7314b016f355"
+HELPER_SHA="33b129afdee759eba7a4776a69bfa90d3287a701dcd1227fc26635a53f49af46"
+OWNER_SHA="151a4903b4f8d8fe9ba3f54d9db83020a4f5a3babfb8dd406dd62ecb05342b39"
+WRAPPER_SHA="daafffc39cdbf6408b6a50312838a66083ab1e39bc3fd71f4b93aa84d45e582e"
+COMMIT="c2516a2dfd587053611ae4229689c7845de9567a"
+PARENT_384_SHA="91144f5644ffa58ebc61d12390aa990530001f51453b8a3a594703f3a55f7350"
+OFFLINE_GIB_SHA="4c3232b529a9a7b3346459eb695e232bdb874436c87a4d81baf8c5d2e544a4b4"
+SIZE=(1<<30)-37
+MEM=2<<30
+CAP=24_000_000_000
+STAGE=192<<20
+AGGREGATE=196<<20
+BLOCK=4<<20
+POLICY="test-sandbox uploads only; no GC or permanent purge"
+
+def require(ok,reason):
+    if not ok:
+        raise ValueError(reason)
+
+def validate_action(action,dir_name):
+    name=action.get("container")
+    m=re.fullmatch(r"go-sberdisk-fresh1024-([a-f0-9]{16})",name) if isinstance(name,str) else None
+    require(m is not None,"wrong or malformed live container")
+    nonce=m[1]
+    require(dir_name=="fresh1gib-4mib-live-20261123-"+nonce,"wrong evidence directory")
+    require(action.get("scope")=="/_go_sberdisk_rwtest_v147large_"+nonce
+            and action.get("volume")==name+"-data","foreign scope/volume")
+    expected={
+        "pinned_commit":COMMIT,
+        "source_archive_sha256":SOURCE_SHA,
+        "live_helper_sha256":HELPER_SHA,
+        "owner_sha256":OWNER_SHA,
+        "live_test_fixture_sha256":WRAPPER_SHA,
+        "parent_384_controller_sha256":PARENT_384_SHA,
+        "original_offline_1gib_fixture_sha256":OFFLINE_GIB_SHA,
+        "expected_bytes":SIZE,"block_bytes":BLOCK,
+        "per_file_staging_ceiling_bytes":STAGE,
+        "aggregate_stage_ceiling_bytes":AGGREGATE,
+        "cumulative_payload_limit_bytes":CAP,
+        "memory_limit_bytes":MEM,"cpus":2,
+        "cloud_mutations":POLICY,
+        "test_name":"TestLiveLargeStockOneGiBFourMiBReducedStage",
+        "live_provider":True,"stock_transmission":True,
+        "new_scope_no_prior_uploads":True,
+        "original_uncertain_post_not_replayed":True,
+        "full_pass_not_yet_established":True,
+    }
+    for key, want in expected.items():
+        got=action.get(key)
+        require(type(got) is type(want) and got==want,
+                "unreviewed action setting: "+key)
+    return baseline.validate_action(action)
+
+def accepted_final(result,report,snapshot):
+    require(result.get("passed") is True and result.get("exit")==0
+            and result.get("phase")=="stock-transmission-cloud-final"
+            and result.get("runtime")=="exited" and result.get("oom") is False
+            and result.get("helpers_terminal") is True
+            and result.get("mount_absent") is True
+            and result.get("jwt_discarded") is True
+            and result.get("snapshot_copied") is True
+            and report.get("oom_killed") is False,
+            "not a clean successful test controller")
+    proof=result.get("publication")
+    require(isinstance(proof,dict),"missing retained publication")
+    expected={
+        "real_provider":True,"stock":True,
+        "size":SIZE,"automatic_final":True,
+        "independent_full_final_sha":True,
+        "cold_ro_ranges":3,
+        "final_manifest_version":4,
+        "per_file_stage_ceiling_bytes":STAGE,
+        "total_stage_ceiling_bytes":AGGREGATE,
+    }
+    for key,want in expected.items():
+        require(type(proof.get(key)) is type(want) and proof[key]==want,
+                "failed publication verification: "+key)
+    require(type(proof.get("source_objects")) is int and proof["source_objects"]>0,
+            "source identity chain missing")
+    require(type(proof.get("staged_records_at_hook")) is int
+            and proof["staged_records_at_hook"]>0,
+            "no staged stock Transmission records")
+    mem=result.get("peak_memory_bytes")
+    require(type(mem) is int and 0 < mem <= MEM,"unverified memory safety")
+    events=result.get("memory_events")
+    require(isinstance(events,dict)
+            and all(events.get(k)==0 for k in ("oom","oom_kill")),
+            "OOM or missing cgroup event evidence")
+    ledger=report.get("ledger")
+    require(isinstance(ledger,dict) and ledger["maximum_bytes"]==CAP
+            and 0 < ledger["reserved_bytes"]<=CAP
+            and ledger["attempted_ops"]>0,"missing bounded final ledger")
+    require(report.get("sdk_pending_markers")==0,"pending SDK upload may not be replayed")
+    require(snapshot.is_dir() and (snapshot/"result.json").is_file()
+            and (snapshot/"state/transfer-budget.json").is_file()
+            and (snapshot/"journal").is_dir(),"retained exact snapshot missing")
+    persisted=json.loads((snapshot/"result.json").read_bytes())
+    require(persisted==proof,"controller publication differs from saved owner proof")
+    require(not list((snapshot/"journal").glob("*.pending")),
+            "quarantined SDK operation in snapshot")
+    require(not list((snapshot/"queue").glob("*.job")),
+            "completion queue not drained")
+    source=report.get("source_or_final_upload_receipts")
+    require(type(source) is int and source>=proof["source_objects"]+1,
+            "owned source/final upload receipts incomplete")
+    return {
+        "accepted":True,"final_size_bytes":SIZE,"full_sha256_verified":True,
+        "cold_read_only_ranges":3,"source_objects":proof["source_objects"],
+        "owned_upload_receipts":source,"cgroup_peak_bytes":mem,
+        "budget_reserved_bytes":ledger["reserved_bytes"],
+        "no_oom":True,"no_pending":True,"all_helpers_exited":True,
+    }
+
+def observe(action_path):
+    action=json.loads(action_path.read_bytes())
+    validate_action(action,action_path.parent.name)
+    profile=baseline.monitor(action_path)
+    status=profile["status"]
+    require(status in ("running","exited"),"unrecognized live state")
+    require(profile["expected_bytes"]==SIZE
+            and profile["container"]==action["container"],"monitor profile mismatch")
+    out={
+        "container":action["container"],"scope":action["scope"],
+        "runtime_status":status,"accepted":False,
+        "provider_1gib_gate":"IN_PROGRESS" if status=="running" else "NOT_ACCEPTED",
+        "expected_final_bytes":SIZE,"block_bytes":BLOCK,
+        "staging_budget_bytes":STAGE,
+        "cumulative_limit_bytes":CAP,
+        "torrent_progress_pct":profile.get("transmission_progress_pct"),
+        "sdk_pending_markers":profile.get("sdk_pending_markers"),
+        "owned_receipts":profile.get("source_or_final_upload_receipts"),
+        "cgroup_memory_current_bytes":profile.get("current_cgroup_memory_bytes"),
+        "oom_killed":profile.get("oom_killed"),
+    }
+    if status=="running":
+        require(profile.get("oom_killed") is False,"OOM during live tier")
+        mem=profile.get("current_cgroup_memory_bytes")
+        require(type(mem) is int and 0<=mem<=MEM,"memory safety limit")
+        events=profile.get("memory_events",{})
+        require(events.get("oom")==0 and events.get("oom_kill")==0,
+                "OOM memory event")
+        require(type(profile.get("sdk_pending_markers")) is int
+                and 0<=profile["sdk_pending_markers"]<=1,
+                "unexpected quarantine count")
+        ledger=profile.get("ledger",{})
+        require(ledger.get("maximum_bytes")==CAP
+                and type(ledger.get("reserved_bytes")) is int
+                and 0<=ledger["reserved_bytes"]<=CAP,"cumulative ledger invalid")
+        out["cumulative_reserved_bytes"]=ledger["reserved_bytes"]
+        return out
+    if action_path.parent.joinpath("result.json").is_file():
+        result=json.loads(action_path.parent.joinpath("result.json").read_bytes())
+        out["controller_passed"]=result.get("passed") is True
+        if out["controller_passed"]:
+            detail=accepted_final(result,profile,action_path.parent/"state")
+            out.update(detail)
+            out["provider_1gib_gate"]="ACCEPTED"
+        else:
+            out["provider_1gib_gate"]="FAILED"
+    return out
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--action",required=True,type=Path)
+    args=p.parse_args()
+    try:
+        print(json.dumps(observe(args.action),indent=2,sort_keys=True))
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError,json.JSONDecodeError) as e:
+        print("PINNED_1GIB_READONLY_MONITOR_REFUSED "+type(e).__name__,file=sys.stderr)
+        return 1
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())

@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — strict evidence monitor for in-flight real 1 GiB
+
+`scripts/monitor_live_1gib_4mib.py` is the independent read-only
+acceptance monitor for the actual
+`fresh1gib-4mib-live-20261123-0aba11e510ad4e94` workload.
+Unlike the generic progress observer, it binds the exact c2516a2
+archive and test binary checksums, 4 MiB blocks, 192 MiB staging,
+24 GB cumulative admission and 2 GiB cgroup ceilings. Even
+100% reported by Transmission is **not** an accepted final:
+the controller must exit successfully with automatic provider
+publication, complete SHA, three cold FUSE read ranges, manifest
+v4, verified source inventory, no pending SDK operations, empty
+completion queue and valid resource/teardown evidence.
+All checks are read-only, without live cloud requests.
+Last intermediate progress: 26.9%, 34 owned receipts and no OOM.
+This test is **IN_PROGRESS**; production P0-04 remains open.
+
 ## 2026-11-23 — sealed, non-actionable GC inventory for 384 MiB multifile
 
 After independent v148 real-provider acceptance, an offline

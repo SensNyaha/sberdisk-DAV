@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 live 1 GiB real provider monitor hardened on 2026-11-23.
+Use `python scripts/monitor_live_1gib_4mib.py --action
+dist/fresh1gib-4mib-live-20261123-0aba11e510ad4e94/action.json`.
+It validates the exact pinned owner/helper/wrapper/archived source,
+live scope, transfer, memory and staging bounds, full owner final
+evidence, cleaned SDK queue, independent SHA/cold FUSE and
+controller teardown. Status IN_PROGRESS is never promoted to
+PASS on Transmission progress alone. Live at 26.9%, 34 receipts,
+one SDK pending, no OOM. Separate from the retained earlier
+failed 1 GiB actor; no quarantined cloud POST is replayed.
+
 P0-03 multifile real source GC dry-run plan (2026-11-23):
 `scripts/prepare_multifile_gc_dryrun.py` selected exactly
 106 owned 2 MiB source objects from the accepted 384 MiB
