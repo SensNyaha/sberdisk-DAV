@@ -1319,6 +1319,15 @@ purge and the already reserved 2541944880 bytes. The preflight matched
 canonical plan and checked the executor's per-file order across all
 five passes. The provider's cleanup and quota return remain pending.
 
+A fresh real-provider GET-only plan reread both protected finals and
+all 106 sources on a native Docker copy in 595.58s. Every ID, size and
+SHA-256 matched the original plan. Its timestamp was the sole field
+difference. The original volume matched byte-for-byte. The copy kept
+all other evidence and advanced the cumulative ledger by 624951312 bytes
+to 3166896192/12000000000 in 1345 attempts. The planned GC now carries that
+ledger forward, leaving room for the existing bounded GC and purge
+estimates. The runtime exited with no OOM and discarded credentials.
+
 The exclusive purge CLI now checks the exact Trash IDs through the
 same bounded read pool used for GC proof. The network gate caps these
 reads at four. The pool joins every reader before execution can use
@@ -1355,7 +1364,9 @@ The baseline falsely recorded completion in all six failure cases.
 The new SDK regression kept the intent in every case and found the
 exact ID on page two of a 106-entry Trash fixture. The full SDK race
 suite passed in 27.614s. The focused Linux GC and purge race suite
-passed in 164.342s with vet and a CLI build.
+passed in 164.342s with vet and a CLI build. The sealed `02fed25`
+Linux race, vet and build completed in 1077.61s, including 418 named
+ChunkFUSE passes and 83 gated skips.
 
 The stricter `02fed25` CLI also rechecked the same two completed
 transactions on a fresh native Docker copy. The real active
