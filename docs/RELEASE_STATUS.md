@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — sealed, non-actionable GC inventory for 384 MiB multifile
+
+After independent v148 real-provider acceptance, an offline
+planner bound all 106 original source IDs to their SDK upload
+receipts and confirmed both final IDs remain protected.
+The resulting **five** dry-run groups contain 24+24+24+24+10
+exact 2 MiB source IDs, totaling 222,298,112 bytes, under
+a 24-item per-pass cap. The planner cannot mutate cloud state
+or authorize purge; the existing two finals and all 106
+sources are unchanged. The plan is stored under the original
+v148 test evidence with SHA-256
+`5df095d36c0200a543f585407257c6377939e2320dac26ac6611fb8ef42decc0`.
+Future GC execution must revalidate each live provider ID,
+size and SHA, preserve final objects and record bounded
+transactional cleanup/purge receipts and exact quota delta.
+Full Python script suite 83 PASS.
+
 ## 2026-11-23 — guarded new 1 GiB real provider trial started
 
 Following the accepted 384 MiB real multifile run and offline 1 GiB

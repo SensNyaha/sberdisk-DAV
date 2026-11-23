@@ -1,5 +1,18 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 multifile real source GC dry-run plan (2026-11-23):
+`scripts/prepare_multifile_gc_dryrun.py` selected exactly
+106 owned 2 MiB source objects from the accepted 384 MiB
+provider test, partitioned into five bounded groups:
+24+24+24+24+10 = 222,298,112 bytes. Protected final IDs/SHA
+excluded. A sealed one-use inventory, SHA-256
+`5df095d36c0200a543f585407257c6377939e2320dac26ac6611fb8ef42decc0`,
+is retained at `dist/fresh384-multifile-live-20261123-1d1a018923e34d00/gc-106-source-dryrun-plan.json`.
+**NO cloud deletion or quarantine release**. A fresh real-provider
+ID/size/SHA check, transactional receipts and safe bounded
+soft-delete + quota-verified purge are the next acceptance gates.
+Seven new negative unit tests, all 83 Python tests PASS.
+
 P0-04 real 1 GiB new 4 MiB-chunk trial started on 2026-11-23.
 Fresh `go-sberdisk-fresh1024-0aba11e510ad4e94` uses the
 byte-identical `c2516a2` source archive that passed offline,

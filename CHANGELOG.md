@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-23 — offline, immutable 106-source multifile GC batching plan
+
+- Added `scripts/prepare_multifile_gc_dryrun.py`, accepting only
+  the fully sealed real v148 two-file provider success. It verifies
+  106 scoped 2 MiB source keys, exact original SDK owned receipts
+  (SHA-256, ID, path digest, length), and two protected finals.
+- Generated a non-actionable **dry-run** inventory in five bounded
+  passes of **24+24+24+24+10** objects (222,298,112 source bytes).
+  The GC review's independent path-digest encoding is not confused
+  with the SDK upload journal's domain-separated path digest.
+- This planner has no cloud client, POST/DELETE/PURGE commands,
+  credentials or ability to apply a pass. Fresh provider verification,
+  transactional cleanup receipts and separate authorization are
+  mandatory before deletion.
+- Seven independent rejection tests PASS (duplicates, wrong source
+  path/length/SHA, incomplete inventory, altered per-pass cap).
+  All **83** Python script tests PASS.
+- Live 1 GiB four-MiB-chunk trial remains separate and in progress.
+
 ## 2026-11-23 — start fresh real 1 GiB provider acceptance with 4 MiB chunks
 
 - Built pinned test helper and native FUSE owner from the exact
