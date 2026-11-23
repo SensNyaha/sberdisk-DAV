@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-23 — 106-source bounded GC transaction offline regression
+
+- Added `TestGCExecution106SourcesFiveBoundedOfflinePasses`
+  to reproduce the **source-object count and five-pass allocation**
+  of the accepted 384 MiB multifile provider tier. It uses an
+  isolated local OfflineStore, one synthetic 434,159-byte final
+  backed by **106** distinct 4 KiB sources, and no network/token.
+- GC execution passed five strict **24+24+24+24+10** batches,
+  reopening the namespace after each partial pass. The durable
+  transaction retains its 24-source-per-pass limit and exact
+  attempt counts; the cooperative GC fence remains active until
+  all sources are confirmed.
+- No source-delete key was dispatched twice. A repeated execution
+  on the finished receipt was idempotent. Cold reopen proved
+  `Final.GCDone=true`, no remaining source references and a
+  byte-for-byte whole-final SHA-256 match.
+- Linux `go test -race -count=1 -run
+  TestGCExecution106SourcesFiveBoundedOfflinePasses` **PASS**
+  (7.01s test, 8.040s package). The additional actual-kernel
+  `TestGCExecutionPendingFenceAllowsOnlyROKernelMount` also
+  **PASS** with `/dev/fuse` (not SKIP).
+- This does **not** authorize real-provider deletion or claim
+  reclaimed SberDisk quota. The real v148 original two finals
+  remain protected.
+
 ## 2026-11-23 — current offline Linux GC race proof
 
 - Re-ran `go vet .` and two non-networked Linux race suites against

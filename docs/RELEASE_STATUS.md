@@ -1,5 +1,23 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — exact 106-object offline GC scaling and kernel fence PASS
+
+A new Linux race-test exercises the same **106 source objects** as
+the real v148 multifile cleanup inventory, in an independent
+synthetic **one-final** fixture. Five bounded cleanup passes
+confirmed [24,24,24,24,10] objects, with owner state closed and
+reopened between passes, a persistent 24-object-per-pass bound,
+a held GC fence until complete, no duplicate deletion dispatch,
+and completed idempotence. Cold final-only readback matched
+its original SHA-256 and retained no source references.
+`TestGCExecution106SourcesFiveBoundedOfflinePasses`: PASS
+(7.01s) under Linux Race Detector with disabled networking.
+Separately, the kernel `/dev/fuse` test
+`TestGCExecutionPendingFenceAllowsOnlyROKernelMount`: PASS
+(0.27s), proving incomplete cleanup denies RW but permits
+RO final access. Both are **offline**; original two real provider
+finals and all 106 remote source objects remain untouched.
+
 ## 2026-11-23 — current GC plan/execution Linux race regression PASS
 
 `go vet .` and two focused `go test -race -count=1` suites

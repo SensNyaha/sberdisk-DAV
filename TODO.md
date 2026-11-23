@@ -1,5 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 follow-up 2026-11-23: a new race-tested local
+`TestGCExecution106SourcesFiveBoundedOfflinePasses` verified
+106 distinct source objects through five pass counts
+24+24+24+24+10 with durable transaction and owner reopen
+at each pass, strict no replay, persistent cleanup fence,
+cold verified final and no source references. A separate
+actual kernel FUSE test for incomplete GC RW denial/RO
+final access now PASSes instead of being skipped. These
+results establish local GC scalability to the real 384 MiB
+source-count, not actual cloud deletion or quota reclamation.
+The 106-object real v148 dry-run remains non-actionable.
+
 P0-03 / 2026-11-23: ChunkFUSE current Go GC implementation:
 `go vet .` and focused network-none Linux race tests
 `TestGCExecution` (12.874s) / `TestCompletionGCPlan` (4.862s)
