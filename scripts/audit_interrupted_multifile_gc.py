@@ -66,6 +66,11 @@ def verify(run: Path, expected_sha256: str):
             len(action["exact_soft_delete_targets"]) == 106,
             "controller source identities changed")
     finals = {f["Final"]["Key"]: f["Final"] for f in files}
+    final_owners = {f["Final"]["Key"]: f["PublicationOwnerSHA256"] for f in files}
+    require(len(final_owners) == 2 and
+            all(isinstance(owner, str) and
+                re.fullmatch(r"[0-9a-f]{64}", owner) for owner in final_owners.values()),
+            "missing immutable publication owner for protected final")
     require(len(finals) == 2 and finals == action["protected_finals"] and
             set(finals).isdisjoint(src_by_key) and
             set(source_ids).isdisjoint({f["Identity"]["ID"] for f in finals.values()}),
@@ -113,6 +118,115 @@ def verify(run: Path, expected_sha256: str):
         previous = current
     require(tx["ExecutionQueueSHA256"] == queue_hash and
             tx["Attempts"] == previous, "blocked transaction has new or lost delete attempts")
+    # An SDK soft-delete receipt is written BEFORE the first mutation POST.
+    # Confirm that the 48 committed GC keys possess their own exact,
+    # domain-separated ownership evidence, and that no additional source
+    # has a hidden pre-delete marker. This is LOCAL evidence, not Trash proof.
+    journal = run / "snapshot" / "journal"
+    require(journal.is_dir() and not journal.is_symlink(),
+            "SDK ownership journal missing or redirected")
+    actual_uploads = set()
+    actual_trash = set()
+    for entry in journal.iterdir():
+        require(entry.is_file() and not entry.is_symlink(),
+                "unsafe SDK journal entry")
+        if entry.name.endswith(".pending"):
+            raise AuditError("SDK pending marker would block any cleanup")
+        if entry.name.endswith(".upload-owned"):
+            actual_uploads.add(entry.name)
+        elif entry.name.endswith(".trash-owned"):
+            actual_trash.add(entry.name)
+        else:
+            raise AuditError("unexpected SDK journal entry")
+    def exact_receipt(filename):
+        path = journal / filename
+        require(path.is_file() and not path.is_symlink() and
+                path.stat().st_size <= 2048, "missing or unsafe SDK receipt")
+        receipt = load(path)
+        require(type(receipt) is dict, "unexpected SDK receipt schema")
+        return receipt
+    all_objects = list(sources) + list(finals.values())
+    expected_uploads = set()
+    expected_trash = set()
+    for obj in all_objects:
+        full = action["scope"] + "/" + obj["Key"]
+        sdk_digest = hashlib.sha256(
+            ("sberdisk-sandbox-upload-v1" + chr(0) + action["scope"] +
+             chr(0) + full).encode("utf-8")).hexdigest()
+        identity = obj["Identity"]
+        upload_name = f'{sdk_digest}-{identity["ID"]}.upload-owned'
+        expected_uploads.add(upload_name)
+        receipt = exact_receipt(upload_name)
+        expect_final = obj["Key"] in finals
+        require(type(receipt.get("version")) is int and
+                receipt["version"] == (2 if expect_final else 1) and
+                ((expect_final and
+                  receipt.get("ownerSha256") == final_owners[obj["Key"]]) or
+                 (not expect_final and not receipt.get("ownerSha256"))) and
+                receipt.get("pathDigest") == sdk_digest and
+                type(receipt.get("fileId")) is int and
+                receipt["fileId"] == identity["ID"] and
+                type(receipt.get("fileBytes")) is int and
+                receipt["fileBytes"] == identity["Size"] and
+                receipt.get("sourceSha256") == obj["SHA256"],
+                "SDK upload receipt is not bound to the original object")
+        if obj["Key"] in previous:
+            trash_name = sdk_digest + ".trash-owned"
+            expected_trash.add(trash_name)
+            removed = exact_receipt(trash_name)
+            require(removed == {"version": 1, "pathDigest": sdk_digest,
+                                "fileId": identity["ID"],
+                                "fileBytes": identity["Size"]},
+                    "SDK soft-delete receipt does not match owned source")
+    require(actual_uploads == expected_uploads and len(expected_uploads) == 108,
+            "source/final upload ownership receipts are incomplete or unexpected")
+    require(actual_trash == expected_trash and len(expected_trash) == 48,
+            "unexpected, missing or unconfirmed soft-delete intent")
+    # A confirmed deletion must also be absent from the durable FUSE manifest.
+    # Conversely, each not-yet-deleted reference must still point to the
+    # original source key and SHA; an absent object is never implied purged.
+    remaining_manifest_keys = set()
+    for file in files:
+        mid = file["ID"]
+        require(re.fullmatch(r"[0-9a-f]{32}", mid) is not None,
+                "invalid namespace volume ID")
+        manifest_path = (run / "snapshot" / "state" / "volumes" /
+                         mid / "manifest.json")
+        require(manifest_path.is_file() and not manifest_path.is_symlink() and
+                manifest_path.stat().st_size <= 4 << 20,
+                "missing or unsafe retained volume manifest")
+        m = load(manifest_path)
+        require(m["Version"] == 4 and m["VolumeID"] == file["VolumeID"] and
+                m["BlockBytes"] == 2097152 and
+                m["Size"] == file["Final"]["Identity"]["Size"] and
+                m.get("Pending") is None and not m.get("Records") and
+                not m.get("Retired"), "volume state inconsistent with GC checkpoint")
+        f = m.get("Final")
+        require(type(f) is dict and f.get("Verified") is True and
+                f.get("Pruning") is True and f.get("GCKey", "") == "" and
+                f.get("Key") == file["Final"]["Key"] and
+                f.get("SHA256") == file["Final"]["SHA256"] and
+                f.get("Size") == file["Final"]["Identity"]["Size"],
+                "protected final changed during partial cleanup")
+        expected_keys = {s["Key"]: s["SHA256"] for s in file["Sources"]
+                         if s["Key"] not in previous}
+        blocks = m.get("Blocks")
+        require(type(blocks) is dict and
+                len(blocks) == len(expected_keys), "volume reference count drift")
+        actual_keys = {}
+        for idx, source in blocks.items():
+            require(re.fullmatch(r"[0-9]+", idx) and type(source) is dict and
+                    isinstance(source.get("Key"), str) and
+                    isinstance(source.get("SHA256"), str) and
+                    source["Key"] not in actual_keys,
+                    "invalid retained source reference")
+            actual_keys[source["Key"]] = source["SHA256"]
+        require(actual_keys == expected_keys and
+                f["GCDone"] is (len(expected_keys) == 0),
+                "confirmed source remains or unconfirmed source disappeared")
+        remaining_manifest_keys.update(actual_keys)
+    require(len(remaining_manifest_keys) == 58,
+            "unexpected aggregate remaining references")
     result = load(run / "result.json")
     require(result["passed"] is False and result["phase"] == "soft-delete-pass-3" and
             result["runtime"] == "exited" and result["oom"] is False and
@@ -131,6 +245,13 @@ def verify(run: Path, expected_sha256: str):
         "finals_protected_by_plan": 2,
         "total_source_objects": 106,
         "confirmed_receipt_objects": 48,
+        "sdk_upload_receipts_verified": len(expected_uploads),
+        "sdk_soft_delete_receipts_verified": len(expected_trash),
+        "sdk_pending_markers": 0,
+        "manifest_final_sha_bindings": 2,
+        "remaining_manifest_source_sha_bindings": len(remaining_manifest_keys),
+        "durably_completed_file_gc": 1,
+        "durably_partial_file_gc": 1,
         "unconfirmed_remaining": 58,
         "confirmed_passes": [24, 24],
         "third_pass_attempts_added": 0,

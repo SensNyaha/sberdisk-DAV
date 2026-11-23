@@ -32,7 +32,9 @@ def fixture(root: Path):
                  "SHA256": f"{40000+index:064x}",
                  "Identity": {"ID": 500000+index,
                               "Size": [167772123, 234881077][index]}}
-        files.append({"File": name, "ID": volume, "Sources": sources, "Final": final})
+        files.append({"File": name, "ID": volume, "VolumeID": volume,
+                      "Sources": sources, "Final": final,
+                      "PublicationOwnerSHA256": f"{60000+index:064x}"})
     plan = {
         "Version": 1, "Backend": "sberdisk", "Scope": scope,
         "DryRun": True, "MutationAuthorized": False,
@@ -45,6 +47,44 @@ def fixture(root: Path):
     digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
     sources = [s for f in files for s in f["Sources"]]
     keys = [s["Key"] for s in sources]
+    # Reproduce SDK domain-separated ownership and pre-delete receipts.
+    journal = root / "snapshot" / "journal"
+    for obj in [*sources, *(f["Final"] for f in files)]:
+        full = scope + "/" + obj["Key"]
+        sdk_digest = hashlib.sha256(("sberdisk-sandbox-upload-v1" +
+                                     chr(0) + scope + chr(0) + full).encode()).hexdigest()
+        identity = obj["Identity"]
+        upload = {
+            "version": 2 if obj["Key"].startswith("files/") else 1,
+            "pathDigest": sdk_digest, "fileId": identity["ID"],
+            "fileBytes": identity["Size"], "sourceSha256": obj["SHA256"],
+        }
+        if upload["version"] == 2:
+            upload["ownerSha256"] = next(
+                file["PublicationOwnerSHA256"] for file in files
+                if file["Final"]["Key"] == obj["Key"])
+        save(journal / f'{sdk_digest}-{identity["ID"]}.upload-owned', upload)
+        if obj["Key"] in keys[:48]:
+            save(journal / (sdk_digest + ".trash-owned"), {
+                "version": 1, "pathDigest": sdk_digest,
+                "fileId": identity["ID"], "fileBytes": identity["Size"],
+            })
+    for file in files:
+        remain = {str(index): {"Key": source["Key"], "SHA256": source["SHA256"]}
+                  for index, source in enumerate(file["Sources"])
+                  if source["Key"] not in keys[:48]}
+        expected = file["Final"]
+        save(root / "snapshot/state/volumes" / file["ID"] / "manifest.json", {
+            "Version": 4, "VolumeID": file["VolumeID"],
+            "BlockBytes": 2097152, "Size": expected["Identity"]["Size"],
+            "Blocks": remain, "Retired": None, "Records": None, "Pending": None,
+            "Final": {
+                "Key": expected["Key"], "SHA256": expected["SHA256"],
+                "Size": expected["Identity"]["Size"],
+                "Verified": True, "Pruning": True,
+                "GCDone": len(remain) == 0, "GCKey": "",
+            },
+        })
     groups = [keys[i:i+24] for i in range(0, 106, 24)]
     action = {
         "gc_plan_sha256": digest, "scope": scope,
@@ -170,6 +210,123 @@ class PausedGCAuditTest(unittest.TestCase):
 
     def test_refuse_edit_of_sealed_review(self):
         self.update("snapshot/review.json", lambda obj: obj.update({"SourceObjects": 105}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def first_receipt(self, glob):
+        return "snapshot/journal/" + next(
+            (self.root / "snapshot/journal").glob(glob)).name
+
+    def test_refuse_missing_confirmed_soft_delete_receipt(self):
+        (self.root / self.first_receipt("*.trash-owned")).unlink()
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_unknown_extra_soft_delete_receipt(self):
+        save(self.root / "snapshot/journal/extra.trash-owned", {
+            "version": 1, "pathDigest": "f" * 64,
+            "fileId": 987654, "fileBytes": 2097152,
+        })
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_changed_exact_soft_delete_id(self):
+        self.update(self.first_receipt("*.trash-owned"),
+                    lambda obj: obj.update({"fileId": obj["fileId"] + 1}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_changed_soft_delete_size(self):
+        self.update(self.first_receipt("*.trash-owned"),
+                    lambda obj: obj.update({"fileBytes": 0}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_missing_original_upload_receipt(self):
+        (self.root / self.first_receipt("*.upload-owned")).unlink()
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_changed_upload_source_sha(self):
+        self.update(self.first_receipt("*.upload-owned"),
+                    lambda obj: obj.update({"sourceSha256": "0" * 64}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_downgraded_final_ownership_receipt(self):
+        upload = next(p for p in (self.root / "snapshot/journal").glob("*.upload-owned")
+                      if json.loads(p.read_bytes())["version"] == 2)
+        self.update("snapshot/journal/" + upload.name,
+                    lambda obj: obj.update({"version": 1}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_changed_final_owner_receipt(self):
+        upload = next(p for p in (self.root / "snapshot/journal").glob("*.upload-owned")
+                      if json.loads(p.read_bytes())["version"] == 2)
+        self.update("snapshot/journal/" + upload.name,
+                    lambda obj: obj.update({"ownerSha256": "0" * 64}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_pending_sdk_marker(self):
+        (self.root / "snapshot/journal/unresolved.pending").write_text(
+            "unknown outcome", encoding="utf-8")
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_unexpected_sdk_journal_file(self):
+        (self.root / "snapshot/journal/unreviewed.receipt").write_text(
+            "unexpected", encoding="utf-8")
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def manifest_file(self, volume):
+        return "snapshot/state/volumes/" + volume * 32 + "/manifest.json"
+
+    def test_refuse_disappeared_unconfirmed_source_reference(self):
+        self.update(self.manifest_file("b"),
+                    lambda obj: obj["Blocks"].pop(next(iter(obj["Blocks"]))))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_reintroduced_confirmed_source_reference(self):
+        old = self.read("snapshot/review.json")["Files"][0]["Sources"][0]
+        self.update(self.manifest_file("a"),
+                    lambda obj: obj["Blocks"].update({
+                        "0": {"Key": old["Key"], "SHA256": old["SHA256"]}}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_early_complete_flag_for_partial_final(self):
+        self.update(self.manifest_file("b"),
+                    lambda obj: obj["Final"].update({"GCDone": True}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_cleared_gcdone_for_finished_first_file(self):
+        self.update(self.manifest_file("a"),
+                    lambda obj: obj["Final"].update({"GCDone": False}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_modified_retained_source_sha(self):
+        def corrupt(obj):
+            first = next(iter(obj["Blocks"].values()))
+            first["SHA256"] = "0" * 64
+        self.update(self.manifest_file("b"), corrupt)
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_new_pending_block_in_manifest(self):
+        self.update(self.manifest_file("b"),
+                    lambda obj: obj.update({"Pending": {"Key": "unknown"}}))
+        with self.assertRaises(AuditError):
+            verify(self.root, self.digest)
+
+    def test_refuse_modified_final_metadata(self):
+        self.update(self.manifest_file("a"),
+                    lambda obj: obj["Final"].update({"Verified": False}))
         with self.assertRaises(AuditError):
             verify(self.root, self.digest)
 

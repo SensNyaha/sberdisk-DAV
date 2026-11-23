@@ -1,5 +1,26 @@
 # Ordinary large-file tiers
 
+## 2026-11-23 — retained 48/106 GC: exact SDK and manifest parity
+
+Following the partial real-provider two-file cleanup and HTTP 502,
+an independent no-provider-call audit rechecked the preserved
+SDK journal: 106 v1 source upload receipts, two v2 final
+upload ownership receipts and 48 v1 soft-delete intents. Each
+receipt is matched to its SHA-256 domain-separated path, original
+provider object ID and exact bytes. No unresolved SDK operation,
+unexpected deletion marker or missing ownership claim was found.
+
+The retained version-4 FUSE manifests contain the same exact
+source state as the two committed GC passes: alpha has
+`Pruning=true, GCDone=true` and no source references; beta has
+`Pruning=true, GCDone=false` with all 58 unconfirmed original
+keys and SHA-256 digests, no other sources and no pending writes.
+The original protected final metadata remains unchanged.
+The independent auditor returns `BLOCKED_REVIEW_REQUIRED`,
+not `ACCEPTED`. Full script suite 117 PASS, including
+17 additional negative ownership/manifest cases. Live GET-only
+observation of active IDs and Trash is still the next gate.
+
 ## 2026-11-23 — two-file 384 MiB source-GC partial real run
 
 A separately approved scoped actor soft-deleted exactly 24+24=48 of

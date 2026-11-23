@@ -1,5 +1,20 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 2026-11-23: second-level interrupted GC audit now PASSes the
+actual preserved 384 MiB two-final snapshot with all **108 upload
+ownership receipts** (106 source v1 + two final v2), all **48 exact
+soft-delete markers**, zero SDK pending entries, both original final
+ID/SHA bindings and both version-4 source manifests. The completed
+alpha manifest has zero source refs / GCDone; the partial beta retains
+exactly 58 original key/SHA refs / Pruning. New negative tests reject
+extra/missing receipts, changed IDs/hashes/sizes, wrong ownership
+versions, pending markers, vanished/reappearing blocks, mismatched
+finals and premature completion. **117 Python tests PASS**.
+No new remote request, delete or purge was authorized by this audit.
+Next gate: independently recheck provider active/Trash IDs and two
+finals with verified TLS under an explicit read-only transfer budget.
+The original real transaction remains blocked at 48/106, not complete.
+
 P0-03 follow-up 2026-11-23: a new Linux race regression
 `TestGCExecutionResumeHTTP502MetadataCannotReplayConfirmedDeletes`
 proves that a metadata HTTP 502 during read-only GC resume preflight

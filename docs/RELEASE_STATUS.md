@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — interrupted 384 MiB GC: complete local SDK/manifest cross-check PASS
+
+The previously stopped 106-source, two-file provider cleanup has
+48 recorded soft-deletions and an active GC fence. A stronger,
+non-networked auditor checks all 108 original exact SDK uploads,
+including two owner-bound final receipts, and all 48 exact
+pre-delete ownership records. It also proves the two retained
+version-4 manifests agree with the durable GC receipt chain:
+first final fully pruned, second final still pruning with
+58 unchanged source key/SHA references. There are zero SDK
+pending uploads, no unexpected deletion receipts and no final
+metadata drift. Seventeen new corrupt-evidence regressions bring
+the complete Python unit suite to **117 PASS**.
+
+This is **not** an independent remote Trash observation,
+provider quota recovery or live 106-object completion. The
+real transaction remains blocked; no POST may be replayed
+from this audit.
+
 ## 2026-11-23 — HTTP 502 metadata GC-resume regression PASS
 
 A new Linux race test injects an HTTP 502 during the GET-only

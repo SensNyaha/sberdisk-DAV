@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-23 — 48/106 partial GC: SDK owned receipts and FUSE manifest parity
+
+- Strengthened `scripts/audit_interrupted_multifile_gc.py` to check the
+  exact SDK domain-separated SHA-256 path contract for every original
+  source and protected final, including all **108 upload receipts**
+  (106 source v1 and two final v2 owner-bound receipts).
+- Each of the 48 confirmed soft-deletes must have its exact v1
+  `.trash-owned` marker bound to the original provider ID/size/path
+  digest. Unexpected additional Trash claims, missing ownership receipts,
+  SDK pending markers, nonregular files and incorrect version/owner
+  metadata fail closed. The auditor makes **no provider calls**.
+- Both durable Volume v4 manifests are independently reconciled with
+  the source plan and transaction: one file has zero source references
+  and `GCDone=true`; the second has exactly **58** remaining original
+  key/SHA references, `Pruning=true` and `GCDone=false`. No pending
+  staged writes, retired references, source reappearances, premature
+  completion or protected final metadata drift are accepted.
+- All **117 Python script tests PASS**, including 17 newly introduced
+  receipt/manifest tampering cases. Real retained snapshot audit PASS.
+  This is a local integrity proof, not a current cloud Trash/quota
+  proof or consent to resume/purge.
+
 ## 2026-11-23 — HTTP 502 metadata GC-resume replay prevention race test
 
 - Added Linux `TestGCExecutionResumeHTTP502MetadataCannotReplayConfirmedDeletes`
