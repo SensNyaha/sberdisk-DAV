@@ -1,5 +1,28 @@
 # Ordinary large-file tiers
 
+## 2026-11-23 — two-file 384 MiB source-GC partial real run
+
+A separately approved scoped actor soft-deleted exactly 24+24=48 of
+106 source objects, with both protected finals excluded from deletion.
+The next pass stopped on `CHUNKFS_PROVIDER_FAILURE http=502 uncertain=true
+stage=metadata cause=http`. The durable transaction retained `Phase=blocked`,
+48 confirmed receipts, no third-pass source attempt, and `gc-active.json`.
+The controller's original `passed=false` result is preserved, with the
+third-pass failure at `soft-delete-pass-3`; no purge was executed.
+
+A new local, no-provider-call script checks this exact interrupted evidence:
+
+```text
+python scripts/audit_interrupted_multifile_gc.py --run dist/fresh384-106-source-gc-live --expected-plan-sha256 3633b22b2f1421bf3dd58a01fab670bf18761eed9f4fc2715f1fd3a8ca7b2018
+```
+
+The SHA-anchored audit passed: 106 protected source IDs, two final
+IDs/SHA, 48 locally confirmed, 58 remaining unconfirmed, no attempts
+added after pass 2, and a held GC fence. Twelve hermetic unit tests
+also passed. This does not prove Trash state, permanent purge, quota
+reclamation or permission to retry. Recovery requires a new exact
+GET-only provider state review before any new soft-delete request.
+
 ## 4 MiB-block live GiB visibility failure
 
 The sealed reduced-staging actor stopped at 67.9% with Transmission

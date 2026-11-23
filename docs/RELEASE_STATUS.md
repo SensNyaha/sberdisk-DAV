@@ -1,5 +1,25 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — real 106-source soft-delete interrupted safely after 48
+
+The separate scoped 384 MiB provider garbage collection confirmed
+24+24 of 106 exact original 2 MiB source deletions in two bounded
+transactions. A third pass received HTTP 502 from a metadata GET,
+and the actor stopped without a new locally recorded source attempt.
+The canonical transaction remains `blocked` with all 48 confirmed
+receipts and an active GC fence. It cannot be treated as complete.
+
+A new independent offline auditor anchored to SHA-256
+`3633b22b2f1421bf3dd58a01fab670bf18761eed9f4fc2715f1fd3a8ca7b2018`
+verified the exact two protected finals, both receipts, the 106
+source identity set, five 24/24/24/24/10 batch limits and failure log.
+Result **PASS / BLOCKED_REVIEW_REQUIRED** (58 unconfirmed, no new
+third-pass intent). Twelve hermetic positive/negative tests PASS.
+This is a *local receipt integrity* proof, not current provider Trash,
+permanent purge or released-quota confirmation. No retry was dispatched
+by the auditor. Fresh provider GET-only validation is required before
+any mutation can resume.
+
 ## 2026-11-23 — 4 MiB-block live GiB stopped during visibility confirmation
 
 The fresh real 1 GiB trial stopped at 67.9% after an uncertain visibility

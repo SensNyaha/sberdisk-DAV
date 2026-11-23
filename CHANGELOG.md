@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-23 — interrupted real two-file 106-source GC ledger audit
+
+- Added fail-closed, cloud-read-only `scripts/audit_interrupted_multifile_gc.py`.
+  It independently binds the exact SHA-256 of the retained plan to the
+  two protected finals, 106 uniquely owned 2 MiB sources, strict 24-object
+  pass ceiling, both immutable checkpoint receipts and active GC fence.
+- Original real-provider GC reached **24 then 48** confirmed soft-delete
+  receipts before a third-pass HTTP 502 metadata failure. The retained
+  transaction is `blocked`; no additional delete intent/confirmed entry
+  was recorded and the third pass did not locally commit.
+- The auditor reports `BLOCKED_REVIEW_REQUIRED`, **58 remaining**, and
+  explicitly refuses to claim cloud Trash visibility, permanent deletion,
+  provider quota reclamation or authorization to resume. No provider call
+  or mutation is performed by the auditor.
+- Twelve hermetic positive/negative tests prove fail-closed behavior for
+  changed plan digest, source/final identity, missing fence, extra attempt,
+  changed checkpoint, fabricated success, permission escalation and other
+  integrity failures. The preserved real snapshot passed the audit using
+  externally supplied canonical digest `3633b22b2f1421bf3dd58a01fab670bf18761eed9f4fc2715f1fd3a8ca7b2018`.
+
 ## 2026-11-23 — offline 106-source GC parity with two protected finals
 
 - Added `TestGCExecution106SourcesTwoFinalsFiveBoundedOfflinePasses` to mirror

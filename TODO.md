@@ -1,5 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 real multifile 106-source GC (2026-11-23): the cloud
+soft-delete run committed 24+24=48 source confirmations, then
+failed closed on HTTP 502 during third-pass metadata GET.
+The durable `gc-tx-3633b22b...json` is `blocked`, retaining
+all 48 `confirmed` attempts, 0 new intents and `gc-active.json`
+fence. `scripts/audit_interrupted_multifile_gc.py` independently
+validated preserved real evidence against the external canonical
+plan SHA-256 and both protected finals: **PASS / BLOCKED_REVIEW_REQUIRED**.
+58 source IDs remain unconfirmed, no cloud Trash/quota proof exists,
+and no replay/purge has been authorized. Twelve new unit tests PASS.
+Next: fresh exact GET-only active/Trash/final review and fail-closed
+recovery under a new controlled budget; do not replay unknown writes
+or infer purged quota from local receipts.
+
 P0-03 follow-up 2026-11-23: offline GC regression now also matches
 **the two-file 34+72 source distribution** of the accepted 384 MiB
 real-provider stock Transmission run. New Linux race test
