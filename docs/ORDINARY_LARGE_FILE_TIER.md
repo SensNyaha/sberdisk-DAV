@@ -1377,6 +1377,13 @@ blocks a second POST. The full SDK race suite passed in 27.186s.
 The focused Linux GC and purge race suite passed in 168.733s,
 with vet and a CLI build.
 
+The `1d9bacc` CLI passed both completed purge rechecks on real SberDisk
+in 64.81s. It used normal TLS, no SDK writer and zero POSTs, rechecked
+four source IDs and three protected finals, and verified the original
+volume byte-for-byte. The isolated clone kept every non-ledger byte;
+its transfer ledger reached 4779344/20000000 bytes over 224 attempts.
+The runtime exited with no OOM and discarded its temporary credential.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified
