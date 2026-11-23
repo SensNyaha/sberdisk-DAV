@@ -18,6 +18,19 @@ ACTION = {
     "cumulative_payload_limit_bytes": 24_000_000_000,
     "cloud_mutations": "test-sandbox uploads only; no GC or permanent purge",
 }
+SHARED = {
+    "container": "go-sberdisk-two-stock-live-" + NONCE,
+    "scope": "/_go_sberdisk_rwtest_v149shared_" + NONCE,
+    "exact_finals": {"files/alpha.bin": (112 << 20) + 17, "files/beta.bin": (120 << 20) - 29},
+    "payload_limit": 6_000_000_000, "only_new_scope_writes": True, "delete_or_purge": False,
+}
+MULTIFILE = {
+    "container": "go-sberdisk-fresh384-multifile-" + NONCE,
+    "scope": "/_go_sberdisk_rwtest_v148multifile_" + NONCE,
+    "exact_finals": {"files/large-bundle/alpha.bin": (160 << 20) - 37,
+                      "files/large-bundle/nested/beta.bin": (224 << 20) + 53},
+    "payload_limit": 12_000_000_000, "only_new_scope_writes": True, "delete_or_purge": False,
+}
 
 
 class MonitorLargeStockTests(unittest.TestCase):
@@ -52,7 +65,8 @@ class MonitorLargeStockTests(unittest.TestCase):
         self.assertEqual(events, {"max": 17, "oom": 0, "oom_kill": 0})
 
     def test_action_rejects_other_scope_and_mutation_policy(self):
-        self.assertEqual(monitor.validate_action(ACTION), (NAME, SCOPE))
+        profile = monitor.validate_action(ACTION)
+        self.assertEqual((profile.container, profile.scope), (NAME, SCOPE))
         for changes in (
             {"scope": "/_go_sberdisk_rwtest_v147large_1111111111111111"},
             {"cloud_mutations": "purge"},
@@ -67,7 +81,8 @@ class MonitorLargeStockTests(unittest.TestCase):
         small = dict(ACTION, container="go-sberdisk-fresh256-" + NONCE,
                      scope="/_go_sberdisk_rwtest_v142large_" + NONCE,
                      expected_bytes=(256 << 20) - 37, cumulative_payload_limit_bytes=6_000_000_000)
-        self.assertEqual(monitor.validate_action(small), (small["container"], small["scope"]))
+        profile = monitor.validate_action(small)
+        self.assertEqual((profile.container, profile.scope), (small["container"], small["scope"]))
         for field in ("scope", "expected_bytes", "cumulative_payload_limit_bytes"):
             with self.assertRaises(ValueError):
                 monitor.validate_action(dict(small, **{field: ACTION[field]}))
@@ -80,8 +95,8 @@ class MonitorLargeStockTests(unittest.TestCase):
             expected_bytes=(512 << 20) - 37,
             cumulative_payload_limit_bytes=12_000_000_000,
         )
-        self.assertEqual(monitor.validate_action(half),
-                         (half["container"], half["scope"]))
+        profile = monitor.validate_action(half)
+        self.assertEqual((profile.container, profile.scope), (half["container"], half["scope"]))
         for field in ("scope", "expected_bytes", "cumulative_payload_limit_bytes"):
             with self.subTest(field=field):
                 with self.assertRaises(ValueError):
@@ -94,6 +109,50 @@ class MonitorLargeStockTests(unittest.TestCase):
             with self.subTest(field=field):
                 with self.assertRaises(ValueError):
                     monitor.validate_action(dict(half, **{field: value}))
+
+    def test_multi_profiles_require_exact_scope_outputs_and_policy(self):
+        for action, other, expected_bytes in ((SHARED, MULTIFILE, 243269620), (MULTIFILE, SHARED, 402653200)):
+            profile = monitor.validate_action(action)
+            self.assertEqual(profile.provider_bytes, expected_bytes)
+            self.assertEqual(profile.snapshot_dir, "snapshot")
+            for field in ("scope", "payload_limit", "exact_finals"):
+                with self.subTest(container=action["container"], field=field):
+                    with self.assertRaises(ValueError):
+                        monitor.validate_action(dict(action, **{field: other[field]}))
+            for change in ({"delete_or_purge": True}, {"only_new_scope_writes": False}, {"delete_or_purge": 0}):
+                with self.subTest(container=action["container"], change=change):
+                    with self.assertRaises(ValueError):
+                        monitor.validate_action(dict(action, **change))
+
+    def test_shared_staging_reads_both_client_logs_and_fixed_journal(self):
+        root = "/data/shared-staging-stock"
+        name = SHARED["container"]
+        contents = {
+            ("inspect", "--format", "{{json .State}}", name): b'{"Status":"running","OOMKilled":false}',
+            ("exec", name, "tail", "-c", "4096", root + "/alpha.bin/stock.log"): b"Progress: 77.1%",
+            ("exec", name, "tail", "-c", "4096", root + "/beta.bin/stock.log"): b"Progress: 54.3%",
+            ("exec", name, "cat", root + "/state/transfer-budget.json"): json.dumps({
+                "Scope": SHARED["scope"], "MaximumBytes": SHARED["payload_limit"],
+                "ReservedBytes": 4194304, "AttemptedOps": 2,
+            }).encode(),
+            ("exec", name, "cat", "/sys/fs/cgroup/memory.events"): b"max 0\noom 0\noom_kill 0\n",
+            ("exec", name, "cat", "/sys/fs/cgroup/memory.current"): b"198000000\n",
+        }
+
+        def fake_docker(*args):
+            if args[:4] == ("exec", name, "sh", "-c"):
+                self.assertEqual(args[-2:], ("count-journal", root + "/journal"))
+                return b"2\n1\n"
+            return contents[args]
+
+        with TemporaryDirectory() as tmp:
+            action_path = Path(tmp) / "action.json"
+            action_path.write_text(json.dumps(SHARED), encoding="utf-8")
+            with patch.object(monitor, "docker", side_effect=fake_docker):
+                report = monitor.monitor(action_path)
+            self.assertEqual(report["transmission_progress_pct_by_client"], {"alpha.bin": 77.1, "beta.bin": 54.3})
+            self.assertEqual(report["source_or_final_upload_receipts"], 2)
+            self.assertEqual(report["sdk_pending_markers"], 1)
 
     def test_running_status_reads_only_fixed_metadata(self):
         with TemporaryDirectory() as tmp:
