@@ -1180,6 +1180,24 @@ The 2 CPU and 2 GiB cgroup reported a peak of 2147737600 bytes across
 The provider was a local store. Live multi-torrent endurance and the full
 target-host resource gate remain open.
 
+The opt-in two-stock native-disk profile covers two simultaneous real
+Transmission processes writing 243269620 bytes through one mount. Its
+network-disabled run passed in 303.16s. Both clients committed sources
+before either callback, with an overlapping sample of eight and 35
+blocks. The 64 MiB shared staging cap gave a sampled physical peak of
+68399104 bytes. Exact retained-reference review proved 113 source
+objects and both final digests. Six cold ranges and EROFS passed.
+
+The first native test completed both publications but its verifier
+expected a temporary source object for every logical block. Staged
+publication can write some final bytes directly from local staging.
+The verifier now compares each retained current and retired reference
+against the independent plan. The ext4 regression also passed in
+196.57s with 208 source proofs and released its loop device. The Docker
+runtime exited without OOM and vet passed. The real-provider version is
+guarded by the explicit test scope and write authorization. Its live
+result remains open.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline
