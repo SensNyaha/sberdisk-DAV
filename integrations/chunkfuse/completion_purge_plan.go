@@ -245,14 +245,23 @@ func checkPurgeJournal(ctx context.Context, root, dir string, allowed map[string
 	}
 	return nil
 }
-func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.OwnedPurgeStore, journal string) (map[string]sdk.PurgeObservation, error) {
-	out := map[string]sdk.PurgeObservation{}
-	for _, target := range p.Sources {
+func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.OwnedPurgeStore, journal string, workers int) (map[string]sdk.PurgeObservation, error) {
+	observations := make([]sdk.PurgeObservation, len(p.Sources))
+	err := runCleanupChecks(ctx, len(p.Sources), workers, func(ctx context.Context, i int) error {
+		target := p.Sources[i]
 		obs, err := s.InspectOwnedPurge(ctx, target.Key, target.Identity, journal)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out[target.Key] = obs
+		observations[i] = obs
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]sdk.PurgeObservation, len(observations))
+	for i, target := range p.Sources {
+		out[target.Key] = observations[i]
 	}
 	return out, nil
 }
@@ -457,7 +466,7 @@ func planCompletionPurge(ctx context.Context, n *namespace, q *completionQueue, 
 	if !ok {
 		return completionPurgePlan{}, chunkfs.ErrInvalid
 	}
-	states, err := collectPurgeStates(ctx, p, store, journal)
+	states, err := collectPurgeStates(ctx, p, store, journal, n.gcReviewWorkers())
 	if err != nil {
 		return completionPurgePlan{}, err
 	}

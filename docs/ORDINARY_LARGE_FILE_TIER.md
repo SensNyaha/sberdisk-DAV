@@ -1319,6 +1319,21 @@ purge and the already reserved 2541944880 bytes. The preflight matched
 canonical plan and checked the executor's per-file order across all
 five passes. The provider's cleanup and quota return remain pending.
 
+The exclusive purge CLI now checks the exact Trash IDs through the
+same bounded read pool used for GC proof. The network gate caps these
+reads at four. The pool joins every reader before execution can use
+the observations. The mounted owner retains serial checks and each
+permanent delete still verifies its individual receipt and ID before
+dispatch.
+
+In the HTTPS resume regression, one of two concurrent Trash checks
+returned HTTP 403. The other was canceled and no new POST was sent.
+Both confirmations from the preceding pass survived, as did the
+published finals and the unrelated Trash item. The serial baseline
+timed out after starting one check. The new case passed in 3.31s.
+The focused Linux race suite with kernel FUSE passed in 185.240s,
+with vet and a CLI build.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified

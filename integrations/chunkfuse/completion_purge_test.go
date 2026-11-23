@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -46,6 +47,7 @@ type purgeFixtureOptions struct {
 	retainSources                   bool
 	publication                     bool
 	interceptPurge, interceptDelete func(http.ResponseWriter, *http.Request, *v96Cloud) bool
+	interceptTrashList              func(http.ResponseWriter, *http.Request) bool
 }
 
 func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixture {
@@ -54,6 +56,10 @@ func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixtur
 	f.publication = opts.publication
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/files" && r.URL.Query().Get("filesGroups[]") == "Trash" &&
+			opts.interceptTrashList != nil && opts.interceptTrashList(w, r) {
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/files/delete" && opts.interceptDelete != nil && opts.interceptDelete(w, r, f.cloud) {
 			return
 		}
@@ -364,6 +370,57 @@ func TestCompletionPurgeBoundedPassPersistsThroughRecovery(t *testing.T) {
 	if err := f.q.gcFence(ctx); err != nil {
 		t.Fatal("completed purge fence retained", err)
 	}
+}
+
+func TestCompletionPurgeResumeCancelsConcurrentTrashChecksBeforePOST(t *testing.T) {
+	var armed atomic.Bool
+	var checks atomic.Int32
+	firstCanceled := make(chan struct{})
+	f := newPurgeFixtureOptions(t, purgeFixtureOptions{publication: true, interceptTrashList: func(w http.ResponseWriter, r *http.Request) bool {
+		if !armed.Load() {
+			return false
+		}
+		if checks.Add(1) == 1 {
+			<-r.Context().Done()
+			close(firstCanceled)
+			return true
+		}
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}})
+	p, sha := f.plan(t)
+	if err := executeCompletionPurgeMode(t.Context(), f.n, f.q, p, sha, f.journal, f.proof, false, false, nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.q.readPurgeTx(sha)
+	if err != nil || before.Phase != "paused" || len(before.Attempts) != 2 || f.posts.Load() != 2 {
+		t.Fatal("first pass did not pause after exactly two confirmed purges", err)
+	}
+	f.reopen(t, true, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	armed.Store(true)
+	err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false)
+	armed.Store(false)
+	if !sdk.IsStatus(err, http.StatusForbidden) || ctx.Err() != nil || checks.Load() < 2 {
+		t.Fatalf("expected overlapping trash checks before timeout, got %d: %v", checks.Load(), err)
+	}
+	select {
+	case <-firstCanceled:
+	case <-ctx.Done():
+		t.Fatal("another trash check survived a failed recheck")
+	}
+	after, err := f.q.readPurgeTx(sha)
+	if err != nil || after.Phase != "blocked" || after.MaxSourcesPerPass != before.MaxSourcesPerPass ||
+		len(after.Attempts) != len(before.Attempts) || f.posts.Load() != 2 {
+		t.Fatal("failed preflight changed the previous pass's attempts", err)
+	}
+	for key, state := range before.Attempts {
+		if state != "confirmed" || after.Attempts[key] != state {
+			t.Fatal("previous purge confirmation did not survive failure")
+		}
+	}
+	f.verifyFinals(t)
 }
 
 func TestCompletionPurgeRecoveryPreservesUnrelatedSDKQuarantine(t *testing.T) {

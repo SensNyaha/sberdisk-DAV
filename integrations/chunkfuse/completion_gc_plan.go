@@ -434,33 +434,44 @@ func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file com
 }
 
 func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, sources []completionGCObject, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store, workers int, verifyApproved bool) error {
-	prove := func(ctx context.Context, start, step int) error {
-		for i := start; i < len(sources); i += step {
+	return runCleanupChecks(ctx, len(sources), workers, func(ctx context.Context, i int) error {
+		obj := sources[i]
+		actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+			data, err := chunkfs.ReadImmutableBlock(ctx, proofStore, obj.Key)
+			h := sha256.Sum256(data)
+			return int64(len(data)), hex.EncodeToString(h[:]), err
+		})
+		if err != nil {
+			return err
+		}
+		if verifyApproved {
+			if actual != obj {
+				return chunkfs.ErrCorrupt
+			}
+		} else {
+			sources[i] = actual
+		}
+		return nil
+	})
+}
+
+// Run independent read checks within the caller's network permit limit.
+// Join all workers before the caller can use the proof or start mutations.
+func runCleanupChecks(ctx context.Context, count, workers int, check func(context.Context, int) error) error {
+	run := func(ctx context.Context, start, step int) error {
+		for i := start; i < count; i += step {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			obj := sources[i]
-			actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-				data, err := chunkfs.ReadImmutableBlock(ctx, proofStore, obj.Key)
-				h := sha256.Sum256(data)
-				return int64(len(data)), hex.EncodeToString(h[:]), err
-			})
-			if err != nil {
+			if err := check(ctx, i); err != nil {
 				return err
-			}
-			if verifyApproved {
-				if actual != obj {
-					return chunkfs.ErrCorrupt
-				}
-			} else {
-				sources[i] = actual
 			}
 		}
 		return nil
 	}
-	workers = min(workers, len(sources))
+	workers = min(workers, count)
 	if workers <= 1 {
-		return prove(ctx, 0, 1)
+		return run(ctx, 0, 1)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -469,7 +480,7 @@ func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, source
 	var firstError error
 	for i := range workers {
 		group.Go(func() {
-			if err := prove(ctx, i, workers); err != nil {
+			if err := run(ctx, i, workers); err != nil {
 				fail.Do(func() {
 					firstError = err
 					cancel()
