@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-23 — start fresh real 1 GiB provider acceptance with 4 MiB chunks
+
+- Built pinned test helper and native FUSE owner from the exact
+  `c2516a2` archive used by the accepted offline 1 GiB / 4 MiB
+  stock test (archive SHA-256 matched byte-for-byte).
+- In the live-only test wrapper, reduced per-file staging to
+  **192 MiB**, with total staging capped at **196 MiB**, to
+  mitigate the almost-exhausted 2 GiB memory limit seen offline.
+  Kept 4 MiB block size, ordinary final size 1,073,741,787 bytes,
+  cumulative payload cap 24 GB, 2 CPU and 2 GiB cgroup.
+- Started a fresh, unrelated real-provider stock Transmission trial:
+  `go-sberdisk-fresh1024-0aba11e510ad4e94`, sandbox
+  `/_go_sberdisk_rwtest_v147large_0aba11e510ad4e94`.
+  It does not replay the old 1 GiB request whose outcome
+  had previously been observed independently.
+- Initial read-only observer: Transmission 8.5%, no receipts/pending,
+  no OOM, 205,189,120 bytes cgroup memory.
+  **IN PROGRESS, NOT 1 GiB provider PASS.** Original live test
+  is pinned and never hot-swapped.
+
 ## 2026-11-23 — accept real multifile 384 MiB and offline 4 MiB-block 1 GiB
 
 - Real two-file stock Transmission → native kernel FUSE → SberDisk

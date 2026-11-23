@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — guarded new 1 GiB real provider trial started
+
+Following the accepted 384 MiB real multifile run and offline 1 GiB
+4 MiB-block run, a new pinned c2516a2 stock Transmission/FUSE
+actor was started with exact expected 1,073,741,787 final bytes.
+This actor differs from the offline fixture **only** in reducing
+per-file staging 256 → 192 MiB and aggregate staging to 196 MiB
+for better 2 GiB cgroup headroom. It uses a fresh v147 sandbox
+`/_go_sberdisk_rwtest_v147large_0aba11e510ad4e94`, new
+one-use Docker volume and bounded 24 GB admission budget.
+The previous uncertain 1 GiB cloud operation is not repeated.
+Initial read-only status: 8.5% Transmission, 0 receipts,
+0 pending SDK markers, no OOM; **no completed real 1 GiB proof**.
+The original source and current binary are immutable during
+the experiment. Once finished, accept only from full final SHA,
+source checks and cold FUSE/clean-teardown evidence.
+
 ## 2026-11-23 — real 384 MiB two-file provider PASS; offline 1 GiB with 4 MiB blocks PASS
 
 The uninterrupted stock Transmission → kernel FUSE → real SberDisk

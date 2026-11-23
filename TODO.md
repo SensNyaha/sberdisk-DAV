@@ -1,5 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 real 1 GiB new 4 MiB-chunk trial started on 2026-11-23.
+Fresh `go-sberdisk-fresh1024-0aba11e510ad4e94` uses the
+byte-identical `c2516a2` source archive that passed offline,
+custom one-use live wrapper with **4 MiB blocks, 192 MiB staging,
+196 MiB aggregate staging, 2 CPU/2 GiB RAM and a 24 GB
+cumulative transfer budget**. All scoped cloud uploads target
+`/_go_sberdisk_rwtest_v147large_0aba11e510ad4e94`.
+The old 1 GiB failed actor and verified uncertain block remain
+untouched; never replay a pending POST. Initial independent
+monitor: Transmission 8.5%, 0 receipts, 0 pending, no OOM.
+**IN PROGRESS**, not production-ready or provider-accepted.
+Live pass requires full SHA, automatic final, original source
+proofs, three cold FUSE read ranges, EROFS, no OOM and teardown.
+
 P0-04 completed 2026-11-23: uninterrupted real SberDisk
 multi-file 384 MiB (167,772,123 + 234,881,077 bytes) with
 stock Transmission and native FUSE **PASS** in 3872.5s.
