@@ -1225,6 +1225,12 @@ runtime exited without OOM and vet passed. The real-provider version is
 guarded by the explicit test scope and write authorization. Its live
 result remains open.
 
+The sealed `bdc16ae` archive passed the full network-disabled Linux
+race and vet suites for the root, rclone and ChunkFUSE modules and built
+the CLI and helper. The host run took 1084.03s. ChunkFUSE completed in
+989.756s with 414 named passes and 83 gated skips. The subsequent
+rclone range change has its own full rclone module and live read proof.
+
 ### Bounded reads for torrent piece verification
 
 The mounted queue now gives staging its own pass. When a staging deadline
