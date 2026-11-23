@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 / 2026-11-23: two-file real SberDisk stock tier
+(160 MiB minus 37 bytes + 224 MiB plus 53 bytes) remains under
+active observation. `scripts/monitor_live_multifile_stock.py`
+can now check the pinned v148 actor and refuses to promote
+callback/progress to acceptance without exact final, receipt,
+cold FUSE and cleanup evidence. Python monitor regression
+17 PASS; full Python suite 70 PASS. Do not run another
+concurrent real upload while this live actor is finalizing.
+
 P0-04 / 2026-11-23: uninterrupted real 512 MiB stock Transmission,
 kernel FUSE and automatic 536870875-byte final passed with sealed
 `98020da`. Full independent SHA-256, 172 source proofs, three cold

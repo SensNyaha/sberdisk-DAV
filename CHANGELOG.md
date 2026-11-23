@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-23 — fail-closed monitor for the live 384 MiB two-file tier
+
+- Add `scripts/monitor_live_multifile_stock.py`: strictly read-only
+  `docker inspect/exec` monitor for the original pinned v148
+  stock Transmission multi-file trial. It refuses unknown namespace,
+  nonce, Docker volume, build, target file sizes, RAM/staging/transfer
+  budgets, or cleanup permissions.
+- Reports durable owned-upload receipt count, SDK pending markers,
+  completion queue count, cumulative transfer ledger, cgroup memory
+  and callback observation. Torrent progress or callback alone
+  never claims successful provider publication.
+- Exited acceptance is rechecked against the retained controller,
+  exactly two finals, six cold ranges, exact receipt count,
+  zero pending markers, clean helpers/unmount/JWT teardown,
+  no OOM and the 2 GiB memory ceiling.
+- Live observation checked the still-running real v148 trial with
+  107 owned receipts, one SDK pending, one completion job, no OOM.
+  All 17 monitor regression tests and the complete 70-test Python
+  script suite PASS. Original live container and credentials untouched.
+
 ## 2026-11-23 — bounded reads in the native read-only rclone backend
 
 - Finite rclone reads send exact SDK ranges for both signed file URLs and

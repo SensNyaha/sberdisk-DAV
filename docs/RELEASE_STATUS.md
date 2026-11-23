@@ -1,5 +1,20 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — fail-closed monitoring for running 384 MiB multifile stock
+
+The pinned v148 two-file real SberDisk actor remains a separate
+pending acceptance gate. The new observation-only monitor is invoked
+as `python scripts/monitor_live_multifile_stock.py --action
+dist/fresh384-multifile-live-20261123-1d1a018923e34d00/action.json`.
+It checks original scope, binary commit, immutable two-file sizes
+(402653200 logical bytes), the original 12 GB cumulative provider
+budget, 2 GiB cgroup, durable receipts, SDK pending, completion queue
+and callback. On an exited actor it verifies exact accepted final
+metadata, six cold ranges, zero quarantine, receipt consistency,
+unmount and credential disposal; a live callback is NOT a final pass.
+Offline monitor regression suite 17 PASS, full Python script suite
+70 PASS. No cloud mutation is authorized by this monitoring.
+
 ## 2026-11-23 — latest uninterrupted 1 GiB attempt and multifile trial
 
 The fresh verified-TLS `98020da` 1 GiB stock/FUSE run stopped at 44.6%
