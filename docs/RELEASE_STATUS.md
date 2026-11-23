@@ -1,5 +1,27 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — independent interrupted GC provider review CLI (offline PASS)
+
+`review-interrupted-completion-gc` is a new, separate GET-only
+verification action that uses the original approved plan, durable
+source ownership and the active GC fence. It reads the full SHA of all
+finals and remaining sources, checks every confirmed exact original
+source ID in provider Trash and preserves all original transaction/
+manifest/fence bytes. It categorically rejects uncertain POST
+intents and never issues deletion or purge requests.
+
+An actual offline CLI invocation and forbidden-write-flag tests
+passed with the Go race detector. All 11 new Go focused tests,
+`TestGCExecution`, `TestCompletionGCPlan` and vet PASS.
+Full executable instructions and required safety budget are in
+`docs/GC_INTERRUPTED_GET_ONLY_REVIEW.md`.
+
+**This does not finish the 384 MiB real-provider GC.** No temporary
+authorized SberDisk credential was supplied to the actor in this
+session; no live review was attempted. The original evidence retains
+48 confirmations, 58 unconfirmed originals, the GC fence and
+`Phase=blocked`. There is no observed current Trash/quota proof.
+
 ## 2026-11-23 — interrupted 384 MiB GC: complete local SDK/manifest cross-check PASS
 
 The previously stopped 106-source, two-file provider cleanup has

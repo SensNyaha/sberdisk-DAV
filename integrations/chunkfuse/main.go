@@ -160,7 +160,7 @@ func main() {
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/apply-pending-block-rotation, plan/execute/recover/resume-completion-gc, plan/execute/recover/resume-completion-purge")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var extendedGCReview bool
@@ -311,12 +311,13 @@ func main() {
 		}
 	}
 	gcExecution := action == "execute-completion-gc" || action == "resume-completion-gc" || action == "recover-completion-gc"
-	if gcExecution || gcPlanFile != "" || gcPlanApproval != "" {
-		if !gcExecution || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || !filepath.IsAbs(gcPlanFile) || !validGCSHA(gcPlanApproval) || gcPlanOutput != "" || readOnly || approveLiveWrites || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" {
+	gcInterruptedReview := action == "review-interrupted-completion-gc"
+	if gcExecution || gcInterruptedReview || gcPlanFile != "" || gcPlanApproval != "" {
+		if (!gcExecution && !gcInterruptedReview) || !multi || completionQueueDir == "" || !filepath.IsAbs(mountpoint) || !filepath.IsAbs(gcPlanFile) || !validGCSHA(gcPlanApproval) || gcPlanOutput != "" || readOnly || approveLiveWrites || confirmComplete || logicalFile != "" || expectedHash != "" || expectedSize != -1 || finalBatchFile != "" || completionTorrentFile != "" || completionInfoHash != "" {
 			log.Fatal("GC execution/recovery requires original multi namespace/queue/mountpoint and exact private plan/hash; unrelated options forbidden")
 		}
-		if action == "recover-completion-gc" {
-			if approveDelete || approveLiveCleanup {
+		if action == "recover-completion-gc" || gcInterruptedReview {
+			if approveDelete || approveLiveCleanup || approveTrashPurge {
 				log.Fatal("GET-only GC recovery forbids mutation approvals")
 			}
 		} else if !approveDelete {
@@ -345,7 +346,7 @@ func main() {
 	if sealedFinalRecovery && (!multi || !filepath.IsAbs(completionQueueDir) || !filepath.IsAbs(mountpoint) || logicalFile == "" || approveLiveWrites || approveLiveCleanup || approveDelete || confirmComplete || expectedHash != "" || expectedSize != -1) {
 		log.Fatal("sealed final recovery requires the original multi namespace, queue, mountpoint and logical file; mutation approvals are forbidden")
 	}
-	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution && !purgeAction && !sealedFinalRecovery) {
+	if completionQueueDir != "" && (!multi || action != "mount" && action != "plan-completion-gc" && !gcExecution && !gcInterruptedReview && !purgeAction && !sealedFinalRecovery) {
 		log.Fatal("completion queue requires an explicit multi-file mount")
 	}
 	if completionTorrentFile != "" || completionInfoHash != "" && action != "plan-completion-gc" {
@@ -366,7 +367,7 @@ func main() {
 		}
 	}
 	batchCtx := context.Background()
-	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution || purgeAction || sealedFinalRecovery {
+	if action == "finalize-batch" || action == "plan-completion-gc" || gcExecution || gcInterruptedReview || purgeAction || sealedFinalRecovery {
 		var stopBatch context.CancelFunc
 		batchCtx, stopBatch = signal.NotifyContext(batchCtx, os.Interrupt, syscall.SIGTERM)
 		defer stopBatch()
@@ -435,6 +436,13 @@ func main() {
 			}
 			return
 		}
+		if gcInterruptedReview {
+			if err := runGCInterruptedReviewAction(batchCtx, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
+				logProviderFailure(err)
+				log.Fatal("GET-only interrupted GC review refused; preserve sources, receipts and fence")
+			}
+			return
+		}
 		if gcExecution {
 			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network, gcMaxSourceDeletes); err != nil {
 				logProviderFailure(err)
@@ -499,6 +507,12 @@ func main() {
 	if action != "mount" {
 		if !multi {
 			log.Fatal("offline finalization actions require -multi")
+		}
+		if gcInterruptedReview {
+			if err := runGCInterruptedReviewAction(batchCtx, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+				log.Fatal("offline GET-only interrupted GC review refused; local receipts retained")
+			}
+			return
 		}
 		if gcExecution {
 			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network, gcMaxSourceDeletes); err != nil {

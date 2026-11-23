@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-11-23 — GET-only independent review of interrupted completion GC
+
+- Added a separate `review-interrupted-completion-gc` CLI action,
+  `completion_gc_interrupted_review.go`, and a full read-only
+  provider-review test matrix. It accepts a SHA-bound original GC
+  dry-run and an existing `paused`/`blocked` bounded transaction
+  with **only confirmed** attempts and its matching active fence.
+- Before accepting, it proves all protected finals and every unattempted
+  chunk via original ID, full bytes/SHA and stable provider identity,
+  and checks every confirmed source against its SDK pre-delete
+  ownership receipt and exact original provider ID in Trash.
+  Missing sources, reappearing soft-deleted IDs, HTTP 502, unknown POST
+  attempts, changed transaction/fence/manifests or forged plan fail closed.
+- It has a separate live CLI role without an SDK writer. Write,
+  soft-delete and permanent-purge approval flags are refused by
+  both live configuration validation and the actual offline CLI.
+  The result explicitly says `cloud_mutations=0` and
+  `resume_authorized=false`. Existing cumulative transfer accounting
+  is preserved on an isolated native state copy; no credential is logged.
+- **11 new Go race tests PASS** (including an actual offline CLI
+  binary), `go vet .`, the `TestGCExecution` and
+  `TestCompletionGCPlan` race suites PASS. Usage and exact 384 MiB
+  fixture parameters are in `docs/GC_INTERRUPTED_GET_ONLY_REVIEW.md`.
+- **Real provider execution remains OPEN**: no prepared private
+  temporary authorization source was available to this run. The
+  retained 48/106 real GC transaction remains blocked; this command
+  never automatically resumes it.
+
 ## 2026-11-23 — 48/106 partial GC: SDK owned receipts and FUSE manifest parity
 
 - Strengthened `scripts/audit_interrupted_multifile_gc.py` to check the

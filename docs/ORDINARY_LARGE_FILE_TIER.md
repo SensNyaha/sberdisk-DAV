@@ -1,5 +1,24 @@
 # Ordinary large-file tiers
 
+## 2026-11-23 — new read-only provider gate for blocked 48/106 GC
+
+The production CLI now supports
+`-action=review-interrupted-completion-gc` using the original
+SHA-bound dry-run plan, private state/queue/journal and the retained
+cumulative transfer ledger. The action cannot obtain an SDK writer;
+all deletion/cleanup/purge/upload approvals are forbidden. It must
+prove both 384 MiB-tier finals in full, all 58 remaining sources by
+exact ID/size/SHA, and all 48 already confirmed originals in Trash
+via their own durable SDK pre-delete receipts. It checks transaction,
+fence and manifest bytes again afterward. All cloud operations are
+GET-only and the command never authorizes resume.
+
+The actual offline CLI, 11 focused race regressions, general
+GC-plan/execution race suites and vet all passed. See
+`docs/GC_INTERRUPTED_GET_ONLY_REVIEW.md` for exact one-use live
+review parameters. The cloud read-only review remains outstanding;
+no new provider request was sent by this feature build.
+
 ## 2026-11-23 — retained 48/106 GC: exact SDK and manifest parity
 
 Following the partial real-provider two-file cleanup and HTTP 502,

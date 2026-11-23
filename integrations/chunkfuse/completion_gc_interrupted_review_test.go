@@ -1,0 +1,388 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+func pausedGCReviewFixture(t *testing.T) (*namespace, *completionQueue, completionGCPlan, string, *gcExecutionStore) {
+	t.Helper()
+	n, q, plan, sha, store := makeGCExecutionPlan(t, true)
+	if plan.SourceObjects != 12 {
+		t.Fatal("unexpected source fixture")
+	}
+	if err := executeCompletionGCBounded(t.Context(), n, q, plan, sha, "", store, noGCQuarantine, false, false, 5); err != nil {
+		t.Fatal(err)
+	}
+	return n, q, plan, sha, store
+}
+
+func TestInterruptedGCReviewIndependentlyProvesFinalsActiveAndTrashWithoutDelete(t *testing.T) {
+	n, q, p, sha, store := pausedGCReviewFixture(t)
+	ctx := t.Context()
+	txPath := filepath.Join(q.dir, gcTxName(sha))
+	beforeTx, e := os.ReadFile(txPath)
+	if e != nil {
+		t.Fatal(e)
+	}
+	beforeFence, e := os.ReadFile(filepath.Join(q.dir, "gc-active.json"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	initialDeletes := len(store.deletes)
+	result, e := reviewInterruptedCompletionGC(ctx, n, q, sha, "", store, noGCQuarantine)
+	if e != nil || result.Phase != "paused" || result.Finals != len(p.Files) ||
+		result.TrashedSources != 5 || result.ActiveSources != 7 ||
+		result.TrashedSourceBytes != 5*4096 || result.ActiveSourceBytes != 7*4096 {
+		t.Fatalf("incorrect read-only proof: %+v %v", result, e)
+	}
+	afterTx, e := os.ReadFile(txPath)
+	if e != nil || !bytes.Equal(beforeTx, afterTx) {
+		t.Fatal("review modified tx")
+	}
+	afterFence, e := os.ReadFile(filepath.Join(q.dir, "gc-active.json"))
+	if e != nil || !bytes.Equal(beforeFence, afterFence) {
+		t.Fatal("review changed GC fence")
+	}
+	if len(store.deletes) != initialDeletes {
+		t.Fatal("GET-only review sent a delete")
+	}
+	if err := q.gcFence(ctx); !errors.Is(err, chunkfs.ErrBusy) {
+		t.Fatalf("review lost GC fence: %v", err)
+	}
+}
+
+func TestInterruptedGCReviewRefusesAbsentUnconfirmedSourceWithoutMutation(t *testing.T) {
+	n, q, p, sha, store := pausedGCReviewFixture(t)
+	tx, e := q.readGCTx(sha)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var remaining string
+	for _, file := range p.Files {
+		for _, obj := range file.Sources {
+			if tx.Attempts[obj.Key] == "" {
+				remaining = obj.Key
+				break
+			}
+		}
+		if remaining != "" {
+			break
+		}
+	}
+	if remaining == "" {
+		t.Fatal("no unattempted source")
+	}
+	if e := store.OfflineStore.DeleteChunk(t.Context(), remaining); e != nil {
+		t.Fatal(e)
+	}
+	initialDeletes := len(store.deletes)
+	_, e = reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", store, noGCQuarantine)
+	if e == nil || len(store.deletes) != initialDeletes {
+		t.Fatalf("vanished unattempted object was accepted or deleted: %v", e)
+	}
+}
+
+func TestInterruptedGCReviewRefusesOriginalTrashIDReappearingActive(t *testing.T) {
+	n, q, p, sha, store := pausedGCReviewFixture(t)
+	tx, e := q.readGCTx(sha)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var first completionGCObject
+	for _, file := range p.Files {
+		for _, obj := range file.Sources {
+			if tx.Attempts[obj.Key] == "confirmed" {
+				first = obj
+				break
+			}
+		}
+		if first.Key != "" {
+			break
+		}
+	}
+	if first.Key == "" {
+		t.Fatal("no confirmed original")
+	}
+	if e = store.OfflineStore.PutOnce(t.Context(), first.Key, make([]byte, first.Identity.Size)); e != nil {
+		t.Fatal(e)
+	}
+	initialDeletes := len(store.deletes)
+	_, e = reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", store, noGCQuarantine)
+	if e == nil || len(store.deletes) != initialDeletes {
+		t.Fatalf("reappearing confirmed source accepted or deleted: %v", e)
+	}
+}
+
+func TestInterruptedGCReviewFailClosedOnHTTP502WithoutNewDeletes(t *testing.T) {
+	n, q, p, sha, store := pausedGCReviewFixture(t)
+	proof := &gcMetadata502ProofStore{gcExecutionStore: store, failKey: p.Files[0].Final.Key}
+	proof.unavailable.Store(true)
+	initialDeletes := len(store.deletes)
+	_, e := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", proof, noGCQuarantine)
+	if !sdk.IsStatus(e, http.StatusBadGateway) || proof.rejected.Load() == 0 ||
+		len(store.deletes) != initialDeletes {
+		t.Fatalf("metadata 502 incorrectly accepted or retried deletes: %v", e)
+	}
+	tx, err := q.readGCTx(sha)
+	if err != nil || tx.Phase != "paused" || len(tx.Attempts) != 5 {
+		t.Fatalf("failing GET changed paused GC: %v", err)
+	}
+}
+
+func TestInterruptedGCReviewRefusesUncertainGCIntent(t *testing.T) {
+	n, q, p, sha, store := pausedGCReviewFixture(t)
+	tx, e := q.readGCTx(sha)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var next string
+	for _, f := range p.Files {
+		for _, obj := range f.Sources {
+			if tx.Attempts[obj.Key] == "" {
+				next = obj.Key
+				break
+			}
+		}
+		if next != "" {
+			break
+		}
+	}
+	tx.Phase = "blocked"
+	tx.Attempts[next] = "intent"
+	if e = q.saveGCTx(t.Context(), &tx); e != nil {
+		t.Fatal(e)
+	}
+	deletes := len(store.deletes)
+	_, e = reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", store, noGCQuarantine)
+	if !errors.Is(e, chunkfs.ErrPending) || len(store.deletes) != deletes {
+		t.Fatalf("unknown intent admitted as reviewed: %v", e)
+	}
+}
+
+func TestInterruptedGCReviewCLIExactApprovalAndNoDelete(t *testing.T) {
+	n, q, p, sha, store := pausedGCReviewFixture(t)
+	dir, scope := n.dir, n.scope
+	out := privateGCOutput(t)
+	if _, e := writeGCPlan(out, p); e != nil {
+		t.Fatal(e)
+	}
+	n.close()
+	if e := runGCInterruptedReviewAction(context.Background(), dir, q.dir,
+		filepath.Join(filepath.Dir(dir), "mnt"), "", out, sha,
+		chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0,
+		defaultNetworkPolicy()); e != nil {
+		t.Fatalf("read-only CLI core failed: %v", e)
+	}
+	if len(store.deletes) != 5 {
+		t.Fatal("review replayed deletions")
+	}
+	if e := runGCInterruptedReviewAction(context.Background(), dir, q.dir,
+		filepath.Join(filepath.Dir(dir), "mnt"), "", out, "0"+sha[1:],
+		chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0,
+		defaultNetworkPolicy()); e == nil {
+		t.Fatal("wrong approved plan SHA admitted")
+	}
+}
+
+func TestInterruptedGCReviewActualCLIRoleForbidsMutationApprovals(t *testing.T) {
+	cli := currentCompletionCLI(t, false)
+	n, q, plan, sha, store := pausedGCReviewFixture(t)
+	dir, scope := n.dir, n.scope
+	out := privateGCOutput(t)
+	if _, err := writeGCPlan(out, plan); err != nil {
+		t.Fatal(err)
+	}
+	n.close()
+	args := []string{
+		"-action=review-interrupted-completion-gc", "-multi",
+		"-state=" + dir, "-offline-cloud=" + scope,
+		"-completion-queue=" + q.dir,
+		"-mountpoint=" + filepath.Join(filepath.Dir(dir), "mnt"),
+		"-gc-plan-file=" + out, "-gc-plan-sha256=" + sha,
+		"-block-bytes=4096", "-stage-max-bytes=8192",
+		"-total-stage-max-bytes=16384",
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	result, e := exec.CommandContext(ctx, cli, args...).CombinedOutput()
+	if e != nil || !strings.Contains(string(result), "CHUNKFS_GC_INTERRUPTED_GET_ONLY_PASS") ||
+		!strings.Contains(string(result), "active_sources=7") ||
+		!strings.Contains(string(result), "trashed_sources=5") ||
+		!strings.Contains(string(result), "cloud_mutations=0") ||
+		!strings.Contains(string(result), "resume_authorized=false") {
+		t.Fatalf("actual GET-only CLI refused offline review or misstated result: %v %s", e, result)
+	}
+	if len(store.deletes) != 5 {
+		t.Fatal("GET-only CLI changed source delete count")
+	}
+	txBefore, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, forbidden := range []string{
+		"-approve-chunk-delete",
+		"-approve-live-cleanup",
+		"-approve-live-writes",
+		"-approve-trash-purge",
+		"-gc-max-source-deletes=1",
+	} {
+		output, err := exec.CommandContext(ctx, cli, append(append([]string{}, args...), forbidden)...).CombinedOutput()
+		if err == nil || strings.Contains(string(output), "CHUNKFS_GC_INTERRUPTED_GET_ONLY_PASS") {
+			t.Fatalf("read-only role accepted unsafe flag %s: %v", forbidden, err)
+		}
+		after, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
+		if e != nil || !bytes.Equal(txBefore, after) {
+			t.Fatal("unsafe rejected role modified retained transaction", e)
+		}
+	}
+}
+
+type interruptedGCTrash502Store struct {
+	*gcExecutionStore
+	failKey string
+}
+
+func (s *interruptedGCTrash502Store) InspectChunkRemoval(ctx context.Context, key string, id chunkfs.ObjectIdentity, journal string) (bool, error) {
+	if key == s.failKey {
+		return false, &sdk.APIError{Operation: "trash-lookup", StatusCode: http.StatusBadGateway}
+	}
+	return s.gcExecutionStore.InspectChunkRemoval(ctx, key, id, journal)
+}
+
+func TestInterruptedGCReviewAcceptsBlockedNoUnknownIntentWithoutResuming(t *testing.T) {
+	n, q, _, sha, store := pausedGCReviewFixture(t)
+	tx, e := q.readGCTx(sha)
+	if e != nil {
+		t.Fatal(e)
+	}
+	tx.Phase = "blocked"
+	if e = q.saveGCTx(t.Context(), &tx); e != nil {
+		t.Fatal(e)
+	}
+	deletes := len(store.deletes)
+	report, e := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", store, noGCQuarantine)
+	if e != nil || report.Phase != "blocked" || report.TrashedSources != 5 ||
+		len(store.deletes) != deletes {
+		t.Fatalf("read-only review changed blocked transaction: %+v %v", report, e)
+	}
+	after, e := q.readGCTx(sha)
+	if e != nil || after.Phase != "blocked" {
+		t.Fatalf("review automatically recovered or resumed blocked tx: %v", e)
+	}
+}
+
+func TestInterruptedGCReviewTrashMetadata502RetainsFenceAndReceipts(t *testing.T) {
+	n, q, plan, sha, store := pausedGCReviewFixture(t)
+	tx, e := q.readGCTx(sha)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var confirmed string
+	for _, file := range plan.Files {
+		for _, source := range file.Sources {
+			if tx.Attempts[source.Key] == "confirmed" {
+				confirmed = source.Key
+				break
+			}
+		}
+		if confirmed != "" {
+			break
+		}
+	}
+	if confirmed == "" {
+		t.Fatal("no confirmed source")
+	}
+	fail := &interruptedGCTrash502Store{gcExecutionStore: store, failKey: confirmed}
+	before, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", fail, noGCQuarantine)
+	if !sdk.IsStatus(e, http.StatusBadGateway) || len(store.deletes) != 5 {
+		t.Fatalf("trash lookup HTTP 502 accepted or mutated cleanup: %v", e)
+	}
+	after, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
+	if e != nil || !bytes.Equal(before, after) {
+		t.Fatal("trash GET failure changed tx")
+	}
+	if e = q.gcFence(t.Context()); !errors.Is(e, chunkfs.ErrBusy) {
+		t.Fatalf("trash GET failure dropped fence: %v", e)
+	}
+}
+
+func TestInterruptedGCReviewLiveConfigCannotAcquireWriter(t *testing.T) {
+	c := testLiveConfig(t)
+	c.Action = "review-interrupted-completion-gc"
+	c.ApproveWrites = false
+	c.ApproveDeletes = false
+	c.ApproveChunkDelete = false
+	c.ApprovePurge = false
+	if e := validateLiveConfig(c); e != nil || c.needsWriter() ||
+		c.uploads() || c.deletes() || c.purges() {
+		t.Fatalf("GET-only live reviewer acquired writer role: %v", e)
+	}
+	for _, modify := range []func(*liveConfig){
+		func(c *liveConfig) { c.ApproveWrites = true },
+		func(c *liveConfig) { c.ApproveDeletes = true },
+		func(c *liveConfig) { c.ApproveChunkDelete = true },
+		func(c *liveConfig) { c.ApprovePurge = true },
+		func(c *liveConfig) { c.ReadOnly = true },
+	} {
+		bad := c
+		modify(&bad)
+		if e := validateLiveConfig(bad); e == nil {
+			t.Fatal("live GC reviewer accepted non-review role")
+		}
+	}
+}
+
+type interruptedGCQueueDriftStore struct {
+	*gcExecutionStore
+	q    *completionQueue
+	once sync.Once
+	err  error
+}
+
+func (s *interruptedGCQueueDriftStore) InspectObject(ctx context.Context, key string) (chunkfs.ObjectIdentity, error) {
+	s.once.Do(func() {
+		var b completionBinding
+		if s.err = completionRead(filepath.Join(s.q.dir, "binding.json"), &b); s.err != nil {
+			return
+		}
+		b.GCProtocol++
+		s.err = s.q.save("binding.json", b, false)
+	})
+	if s.err != nil {
+		return chunkfs.ObjectIdentity{}, s.err
+	}
+	return s.gcExecutionStore.InspectObject(ctx, key)
+}
+
+func TestInterruptedGCReviewRejectsQueueDriftBetweenIndependentGETs(t *testing.T) {
+	n, q, _, sha, store := pausedGCReviewFixture(t)
+	drift := &interruptedGCQueueDriftStore{gcExecutionStore: store, q: q}
+	deletes := len(store.deletes)
+	_, err := reviewInterruptedCompletionGC(t.Context(), n, q, sha, "", drift, noGCQuarantine)
+	if err == nil || drift.err != nil || len(store.deletes) != deletes {
+		t.Fatalf("queue drift was accepted or caused cloud mutation: error=%v injection=%v", err, drift.err)
+	}
+	tx, e := q.readGCTx(sha)
+	if e != nil || tx.Phase != "paused" || len(tx.Attempts) != 5 {
+		t.Fatalf("queue drift changed GC transaction: %v", e)
+	}
+}

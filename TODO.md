@@ -1,5 +1,22 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 next-stage 2026-11-23: implemented
+`review-interrupted-completion-gc`, an independent no-cloud-mutation
+verification gate for existing `paused`/`blocked` GC. It reads both
+protected finals in full, proves every unattempted source ID/size/SHA,
+and verifies all confirmed exact original IDs in provider Trash with
+the SDK pre-delete receipt. Unknown intents, stale/faulted cloud GETs,
+changed seals and unexpected source state fail closed. The active fence
+and transaction are retained; no deletion, auto-recovery or purge is
+authorized. 11 new Go race tests, full `TestGCExecution`,
+`TestCompletionGCPlan` race tests and vet PASS. Offline real CLI
+permission checks PASS. See
+`docs/GC_INTERRUPTED_GET_ONLY_REVIEW.md`. **Outstanding:** run the
+command on a separate native copy with ephemeral private credential
+and existing 12 GB cumulative ledger; review 48 Trash IDs, 58 active
+source IDs and two full final SHA values on SberDisk. This live gate
+has not run and the provider GC is still BLOCKED at 48/106.
+
 P0-03 2026-11-23: second-level interrupted GC audit now PASSes the
 actual preserved 384 MiB two-final snapshot with all **108 upload
 ownership receipts** (106 source v1 + two final v2), all **48 exact
