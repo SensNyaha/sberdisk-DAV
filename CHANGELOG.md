@@ -7,8 +7,9 @@
   total file size. An expired signed URL is refreshed once for the same
   file ID and size. Whole-file and open-ended seek reads still stream.
 - The complete rclone module passed Linux race tests and vet with the
-  Go 1.26.10 host and dynamic plugin built together. Real acceptance of
-  the bounded rclone path follows separately.
+  Go 1.26.10 host and dynamic plugin built together. The real read-only
+  rclone check passed in 52.58s with three exact 32 KiB ranges from the
+  accepted 512 MiB final. The original evidence and ledger matched.
 
 ## 2026-11-23 — isolated offline generation plan, new 512 MiB fresh-TLS trial
 

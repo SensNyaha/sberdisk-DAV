@@ -16,6 +16,12 @@ the observed run, compared with 107.80s in the earlier fallback run.
 The local state, range SHA-256, EROFS and teardown checks passed.
 [Read proof](ORDINARY_LARGE_FILE_TIER.md#shared-32-kib-windows-for-small-reads-of-an-ordinary-final).
 
+Normal read-only rclone also verified the provider ID and size of this
+final using the dynamic SberDisk plugin from `9ba0faa`. It read 32 KiB
+at the beginning, middle and end of the file in 52.58s, including
+metadata and teardown. Exact HTTP 206 intervals and all three
+SHA-256 checks passed. [rclone proof](ORDINARY_LARGE_FILE_TIER.md#exact-rclone-ranges-on-the-512-mib-final).
+
 ## 2026-11-22 — 256 MiB real permanent source purge accepted using split proofs
 
 Real provider permanent purge for the accepted 256 MiB-minus-37-byte

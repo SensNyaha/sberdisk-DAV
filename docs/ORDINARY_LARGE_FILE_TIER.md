@@ -1127,6 +1127,33 @@ allocates the last blocks separately and measures exact free space before
 each cut. Sustained resource testing on a larger SSD-backed filesystem
 remains open.
 
+### Exact rclone ranges on the 512 MiB final
+
+The read-only SberDisk backend at `9ba0faa` sends a finite Range through
+the SDK for both signed download URLs and ID-based requests. The SDK
+checks HTTP 206, the full `Content-Range` and the returned length when
+provided. The rclone reader clips a finite range to EOF and keeps
+whole-file and open-ended streams. A signed URL refresh keeps the
+requested interval and requires the same file ID and size.
+
+The Go 1.26.10 host and plugin passed Linux race and vet for the rclone
+module. The first live controller stopped before any provider call
+because the compact test host lacked `lsjson`. A separate test-only host
+with the upstream `lsjson` and `cat` commands loaded the same plugin
+and completed the GET-only check in 52.58s. It verified the existing
+provider ID and 536870875-byte size, then compared all 98304 bytes from
+three 32 KiB intervals with the original deterministic seed and their
+SHA-256 digests. TLS verification was enabled.
+
+The external reader reserved 196608 payload bytes for this isolated
+check. The Volume ledger stayed at 3818617047/12000000000 bytes over
+1732 operations and all local evidence matched byte-for-byte. The
+original and corrected results are retained separately under
+`dist/rclone-bounded-ranges-20261123/` and
+`dist/rclone-bounded-ranges-checked-20261123/`. Both reader runtimes
+exited with no OOM and discarded their temporary credentials. The
+provider's final received zero mutation requests.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified
