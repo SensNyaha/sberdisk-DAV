@@ -1127,6 +1127,43 @@ allocates the last blocks separately and measures exact free space before
 each cut. Sustained resource testing on a larger SSD-backed filesystem
 remains open.
 
+### Latest 1 GiB uncertain write with confirmed readback
+
+Another fresh disposable 1 GiB trial used the sealed `98020da` SDK,
+the actual FUSE CLI and stock Transmission. At 44.6% the writer reported
+an uncertain provider transport error and Transmission stopped on write
+EIO. The first retained diagnostic did not identify a more specific
+HTTP or transport stage. At 5033.70s the controller retained 214 current
+source receipts, a registered job and one Volume plus one SDK pending
+marker for block 220. Neither a final nor a retired source existed. The
+ledger stood at 1342177280/24000000000 bytes over 640 operations and
+cgroup peak memory was 331689984 bytes. The mount was absent, the same
+helpers were terminal and the runtime exited with no OOM and discarded
+its temporary credentials.
+
+An offline audit checked the exact hashes of 2048 retained records
+covering 183234705 staged payload bytes and tied all 214 objects to their
+SDK receipts. The pending upload's 12 records cover exactly 1 MiB inside
+the reconstructed 2 MiB block. Every covered byte agrees with the
+original test seed and the other bytes are the upload's zero-filled
+regions. This explains why the initial check against a fully downloaded
+seed block failed. The reconstruction and both pending markers agree
+on the exact SHA-256 of the padded upload.
+
+An independent normal-TLS GET-only observer confirmed the same pending
+provider ID, size and full SHA-256 four times and verified a separate
+owned control twice. The run passed in 75.27s with a separate 12582912-byte
+payload reservation. The original evidence and cumulative ledger matched
+byte-for-byte. The observer exited with no OOM and discarded its temporary
+credentials. Both pending markers remain and the original test still
+records failure. No upload, cleanup or reclassification was performed.
+
+The separate fresh 384 MiB, two-file real stock/FUSE trial started from
+the checked `41f1e6f` artifacts. Before admission the first controller
+stopped because it decoded the offline PowerShell log as UTF-8. The
+corrected controller read the unchanged UTF-16 log and verified its hash
+before creating the dedicated scope. Final live acceptance is pending.
+
 ### Exact rclone ranges on the 512 MiB final
 
 The read-only SberDisk backend at `9ba0faa` sends a finite Range through

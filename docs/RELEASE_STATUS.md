@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — latest uninterrupted 1 GiB attempt and multifile trial
+
+The fresh verified-TLS `98020da` 1 GiB stock/FUSE run stopped at 44.6%
+on an uncertain provider write. The controller preserved 214 confirmed
+source receipts, both pending markers and the original ledger. A separate
+GET-only review verified that the exact pending 2 MiB object is present
+with the original digest. Uninterrupted 1 GiB publication remains open.
+A new independent 384 MiB two-file stock/FUSE provider trial is running.
+[Evidence](ORDINARY_LARGE_FILE_TIER.md#latest-1-gib-uncertain-write-with-confirmed-readback).
+
 ## 2026-11-23 — continuous 512 MiB provider acceptance
 
 The sealed `98020da` build passed uninterrupted stock Transmission,
