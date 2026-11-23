@@ -1,14 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-04 / 2026-11-23: new 512 MiB stock Transmission -> real
-SberDisk test STARTED in isolated
-`go-sberdisk-fresh512-d6f4337d3a12499b`, separate cloud scope
-and volume, pinned source `98020da` with fresh-TLS upload POSTs,
-12 GB budget / 2 GiB RAM. Original failed v145 actor retained.
-Initial monitoring: 25.7%, 0 pending, 0 receipts, no OOM.
-Accept only with automatic publication, full independent SHA,
-3 cold RO ranges, EROFS and terminal evidence — progress alone
-is insufficient.
+P0-04 / 2026-11-23: uninterrupted real 512 MiB stock Transmission,
+kernel FUSE and automatic 536870875-byte final passed with sealed
+`98020da`. Full independent SHA-256, 172 source proofs, three cold
+ranges, EROFS and clean teardown passed in 4192.95s. The original
+failed v145 actor is retained. The uninterrupted 1 GiB tier remains
+open. [Evidence](docs/ORDINARY_LARGE_FILE_TIER.md#2026-11-23--uninterrupted-512-mib-transmission-on-real-sberdisk).
 
 P0-04 offline recovery plan check PASS: exact block126 pending
 generation5416 -> distinct generation5417 planned on an
@@ -755,7 +752,7 @@ live-тесты используют отдельные одноразовые s
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | dynamic scoped GC/purge, rotation, kernel/SIGKILL | stock 17 sources; two-pass purge and 128 КиБ quota return | large-source cleanup, faults and endurance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ; эксперимент 3 ГиБ | 112 и 256 МиБ непрерывно, независимо проверенный финал 1 ГиБ после восстановления | непрерывные 512 МиБ и 1 ГиБ, live multifile, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ; эксперимент 3 ГиБ | 112, 256 и 512 МиБ непрерывно, независимо проверенный финал 1 ГиБ после восстановления | непрерывный 1 ГиБ, live multifile, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits и ENOSPC через kernel FUSE | bounded fixtures | длительная нагрузка, масштабирование и fairness | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | TODO | partial | CLI + healthy FUSE | no explicit recovery yet | [детали](docs/TODO_RELEASE.md#p1-02) |

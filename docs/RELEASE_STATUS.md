@@ -1,5 +1,15 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — continuous 512 MiB provider acceptance
+
+The sealed `98020da` build passed uninterrupted stock Transmission,
+kernel FUSE and real SberDisk for 536870875 bytes in 4192.95s. The
+automatic final and all 172 source IDs passed independent digest checks,
+followed by three cold read-only FUSE reads, EROFS and clean shutdown.
+The project remains pre-v1. The uninterrupted 1 GiB tier, concurrent
+live endurance and deployment gates remain open.
+[Detailed result](ORDINARY_LARGE_FILE_TIER.md#2026-11-23--uninterrupted-512-mib-transmission-on-real-sberdisk).
+
 ## 2026-11-22 — 256 MiB real permanent source purge accepted using split proofs
 
 Real provider permanent purge for the accepted 256 MiB-minus-37-byte
@@ -38,9 +48,7 @@ The sealed `b551737` build passed a fresh uninterrupted 256 MiB stock
 Transmission run through kernel FUSE and real SberDisk in 1746.09s.
 Automatic publication, independent full final SHA-256 and 69 source
 proofs, cold read-only FUSE and clean teardown all passed. The prior
-failed scopes remain retained. The project remains pre-v1. Continuous
-512 MiB and 1 GiB, larger concurrent live workloads and the release
-gates remain open.
+failed scopes remain retained. Continuous 512 MiB was accepted later.
 [Detailed 256 MiB evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-22--uninterrupted-256-mib-stock-transmission-on-real-sberdisk).
 
 ## 2026-11-22 — real source purge in two limited passes

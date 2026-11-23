@@ -1,6 +1,25 @@
 # Ordinary large-file tiers
 
-## 2026-11-23 — reviewed offline rotation PLAN; fresh-TLS live 512 MiB
+## 2026-11-23 — uninterrupted 512 MiB Transmission on real SberDisk
+
+The sealed `98020da` test passed from a fresh scope in 4192.95s including
+setup and shutdown. Stock Transmission sent its normal completion callback.
+The owner published all 536870875 bytes with manifest version 4 and 1977
+staged records at the callback. Independent GET verified the final ID and
+full SHA-256 and all 172 source IDs, sizes and digests. Three cold kernel
+FUSE ranges and EROFS passed. The helper processes terminated, the mount
+was absent, and the runtime exited without OOM and discarded its temporary
+credential.
+
+The cumulative ledger reached 3818550999 of 12000000000 bytes in 1534
+operations. Peak cgroup memory was 374329344 bytes and peak sampled
+namespace allocation was 203866112 bytes with a 192 MiB file staging cap.
+The provider used-quota increase was 897581019 bytes, matching the final
+and 360710144 bytes of retained sources. This run leaves those sources
+available for a separate cleanup review. The uninterrupted 1 GiB tier
+and sustained concurrent live workload remain open.
+
+## 2026-11-23 — offline rotation review of the earlier interrupted 512 MiB scope
 
 A no-credential, no-network plan-only CLI on a separate clone of the
 failed v145 namespace produced a valid review for quarantined block
@@ -26,8 +45,8 @@ new Docker volume, 12 GB cumulative transfer limit and 2 GiB
 memory. The original failed v145 actor is untouched and its
 old non-replayable POST is **not** repeated. Initial monitor at
 00:03:59 (+04:00) recorded 25.7% torrent progress, no OOM,
-no SDK pending, zero receipts; final provider acceptance remains
-**OPEN**. Evidence:
+no SDK pending and zero receipts. The run subsequently passed as recorded
+above. Evidence:
 `dist/fresh512-fresh-tls-live-20261123-d6f4337d3a12499b/`.
 
 ## 2026-11-22 — retained real 512 MiB v145 interrupted multipart at 100%
