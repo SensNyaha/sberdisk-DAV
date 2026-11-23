@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — 4 MiB-block live GiB stopped during visibility confirmation
+
+The fresh real 1 GiB trial stopped at 67.9% after an uncertain visibility
+check following multipart response validation. The first diagnostic
+reported `stage=visibility cause=metadata` with no HTTP response status.
+The trial retained 244 owned source receipts, both pending markers and
+the complete local state. A separate read-only observation was prepared
+for the exact predecessor and pending 4 MiB generation. Uninterrupted
+1 GiB acceptance remains open.
+
+The independent 384 MiB scope passed a fresh GET-only check of both
+finals and all 106 source IDs. Its five-pass soft-delete actor is running
+from a clone with the measured read spend carried forward. Permanent
+purge will require its own exact Trash and final proof.
+[Evidence](ORDINARY_LARGE_FILE_TIER.md#4-mib-block-live-gib-visibility-failure).
+
 ## 2026-11-23 — two-final 106-source GC offline parity PASS
 
 The new `TestGCExecution106SourcesTwoFinalsFiveBoundedOfflinePasses`

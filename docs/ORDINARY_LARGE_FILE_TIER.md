@@ -1,5 +1,24 @@
 # Ordinary large-file tiers
 
+## 4 MiB-block live GiB visibility failure
+
+The sealed reduced-staging actor stopped at 67.9% with Transmission
+write EIO. After successful multipart response validation the first
+owner error reported uncertain `stage=visibility cause=metadata`
+and no HTTP status. The stock test took 9317.63s. The controller
+exited after 9333.05s with helpers terminal, mount absent and the
+temporary credential discarded. Peak memory was 373854208 bytes,
+with no OOM events.
+
+The retained manifest has 175 current and 69 retired references,
+one pending block 61 and no final. The SDK and Volume pending hashes
+match for the exact 4194304-byte rewrite. An offline audit verified
+all 244 original SDK receipts and the SHA-256 of 2048 staging records
+totaling 184974481 bytes. Eighteen records belong to the pending block,
+which has a committed predecessor. The ledger remains at
+4940890112/24000000000 bytes over 1178 attempts. The original failed
+runtime and its evidence are retained for independent read-only review.
+
 ## 2026-11-23 — complete independent 384 MiB real multifile acceptance
 
 The sealed v148 real-provider `TestLargeOrdinaryMultifileStockRealProvider`
