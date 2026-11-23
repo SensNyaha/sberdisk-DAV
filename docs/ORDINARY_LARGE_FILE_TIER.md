@@ -19,6 +19,22 @@ which has a committed predecessor. The ledger remains at
 4940890112/24000000000 bytes over 1178 attempts. The original failed
 runtime and its evidence are retained for independent read-only review.
 
+An independent normal-TLS observer read the exact predecessor and
+applied all 18 staged records to reconstruct the intended 4 MiB SHA-256.
+Four provider observations matched the pending generation's ID, size
+and full digest. The observer passed in 106.88s with a separate 25165824
+byte reservation. The full original volume and ledger matched, and no
+POST was sent. Both pending markers were retained.
+
+A separate nil-writer CLI recovered the Volume intent on a native Docker
+clone in 50.31s. Both kernel 32 KiB ranges matched the acknowledged bytes
+and writes returned EROFS. The original predecessor moved to the retired
+set, leaving 175 current and 70 retired references. The clone released
+exactly 18 staging records and preserved the SDK pending marker. One
+4 MiB read advanced the clone's ledger to 4945084416/24000000000 bytes
+over 1179 attempts. The original stayed byte-identical. Both observers
+exited without OOM and discarded temporary credentials.
+
 ## 2026-11-23 — complete independent 384 MiB real multifile acceptance
 
 The sealed v148 real-provider `TestLargeOrdinaryMultifileStockRealProvider`

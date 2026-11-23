@@ -6,9 +6,10 @@ The fresh real 1 GiB trial stopped at 67.9% after an uncertain visibility
 check following multipart response validation. The first diagnostic
 reported `stage=visibility cause=metadata` with no HTTP response status.
 The trial retained 244 owned source receipts, both pending markers and
-the complete local state. A separate read-only observation was prepared
-for the exact predecessor and pending 4 MiB generation. Uninterrupted
-1 GiB acceptance remains open.
+the complete local state. A separate GET observation verified the exact
+predecessor and pending 4 MiB generation. Read-only kernel FUSE recovered
+that generation on a native Docker copy and checked two ranges and EROFS.
+Uninterrupted 1 GiB acceptance remains open.
 
 The independent 384 MiB scope passed a fresh GET-only check of both
 finals and all 106 source IDs. Its five-pass soft-delete actor is running
