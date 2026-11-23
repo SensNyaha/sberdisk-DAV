@@ -120,6 +120,12 @@ The total transfer budget remained at **2,541,944,880 / 12 GB**
 over 970 operations. Original 106 blocks were *not* deleted by
 this test; their GC review is strictly dry-run.
 
+A separate normal-TLS rclone reader verified the ordinary output tree,
+both provider IDs and sizes, and three 32 KiB ranges per file. All
+196608 bytes matched the independent virtual seeds and SHA-256 digests.
+The reader completed in 117.89s, kept the original evidence and ledger
+byte-identical, and exited with no OOM and discarded credentials.
+
 Separately, stock Transmission with **4 MiB** source blocks
 completed a **1,073,741,787-byte** *offline* Linux FUSE run.
 The independent full SHA, 587 recorded source blocks, three
