@@ -1354,6 +1354,15 @@ exact ID on page two of a 106-entry Trash fixture. The full SDK race
 suite passed in 27.614s. The focused Linux GC and purge race suite
 passed in 164.342s with vet and a CLI build.
 
+The stricter `02fed25` CLI also rechecked the same two completed
+transactions on a fresh native Docker copy. The real active
+and Trash listings satisfied the new proof. Both recover commands
+reported complete with four original source IDs and three protected
+finals. The run used normal TLS, took 62.89s and made zero cloud POSTs.
+The original ledger and every non-ledger byte matched. The copy's
+ledger reached 4779344/20000000 bytes over 224 attempts. Both larger
+GC controllers verified their local inputs with this artifact.
+
 ### Two stock clients on shared ext4 staging
 
 The private ext4 runner's `shared-stock` mode starts two unmodified
