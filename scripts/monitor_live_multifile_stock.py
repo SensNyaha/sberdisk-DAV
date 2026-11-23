@@ -100,7 +100,11 @@ def inspect(action_path):
             "find /data/large-multifile/queue -maxdepth 1 -type f -name '*.job' | wc -l",
         )
         report["owned_upload_receipts"], report["sdk_pending_markers"], report["queue_jobs"] = numbers(counts, 3)
-        if report["sdk_pending_markers"] > 2 or report["queue_jobs"] != 1:
+        # The queue's original job is removed after successful owner-side
+        # completion, while the parent stock test is still checking the
+        # published final. Zero is a valid drained queue, not acceptance.
+        report["queue_drained"] = report["queue_jobs"] == 0
+        if report["sdk_pending_markers"] > 2 or report["queue_jobs"] not in (0, 1):
             raise ValueError("unexpected queue or SDK pending markers")
     elif report["status"] == "exited" and result_path.is_file():
         finished = json.loads(result_path.read_bytes())

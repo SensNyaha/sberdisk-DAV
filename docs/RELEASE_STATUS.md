@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — owner verified both multifile finals, cold audit pending
+
+During the v148 384 MiB real-provider trial the original owner logged
+`CHUNKFS_COMPLETION_VERIFIED_FINALS files=2`. It removed the one
+completion job, with 108 owned-upload receipts and zero SDK pending
+markers. The stock harness remained running, so no independent final
+SHA/cold-FUSE full acceptance is claimed. The read-only monitor was
+corrected to recognize the drained queue as a valid **intermediate**
+state, never a final PASS. Regression and entire Python script suite
+71 PASS. Real provider quota remains bounded and original actor stays
+unchanged.
+
 ## 2026-11-23 — fail-closed monitoring for running 384 MiB multifile stock
 
 The pinned v148 two-file real SberDisk actor remains a separate

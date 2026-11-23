@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-23 — recognize the drained completion queue during cold review
+
+- The real 384 MiB owner logged `CHUNKFS_COMPLETION_VERIFIED_FINALS
+  files=2` and removed its one completion job while the stock
+  harness was still independently validating the final files.
+- The read-only observer now accepts queue count **0 or 1** while
+  running, exposes `queue_drained`, and still requires an exited
+  controller, exact SHA/cold-FUSE proof, zero pending and clean
+  teardown before it can claim PASS. Two or more jobs remain invalid.
+- Added a regression for this observed queued-to-drained transition.
+  All 71 Python script tests PASS and the real live monitor PASSes
+  without ever promoting the running test to final acceptance.
+- No changes to the owner, in-flight cloud writes, journal or
+  pinned real test binary.
+
 ## 2026-11-23 — fail-closed monitor for the live 384 MiB two-file tier
 
 - Add `scripts/monitor_live_multifile_stock.py`: strictly read-only

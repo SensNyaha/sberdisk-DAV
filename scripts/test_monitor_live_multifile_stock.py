@@ -96,12 +96,39 @@ class MonitorTest(unittest.TestCase):
         self.assertEqual(result["owned_upload_receipts"], 107)
         self.assertEqual(result["sdk_pending_markers"], 1)
         self.assertEqual(result["queue_jobs"], 1)
+        self.assertFalse(result["queue_drained"])
         self.assertTrue(result["torrent_callback_entered"])
         self.assertEqual(result["ledger"]["reserved_bytes"], 1675624427)
         for parts in invoked:
             self.assertEqual(parts[0], "inspect" if parts[0] == "inspect" else "exec")
             self.assertNotIn("rm", parts)
             self.assertNotIn("stop", parts)
+
+    def test_drained_queue_during_final_audit_does_not_imply_pass(self):
+        # Regression: the real owner publishes two finals and removes its
+        # queue job before the stock harness finishes cold SHA review.
+        for jobs, valid in ((0, True), (1, True), (2, False)):
+            with self.subTest(jobs=jobs):
+                def fake(*parts):
+                    if parts[0] == "inspect":
+                        return b'{"Status":"running","OOMKilled":false}'
+                    if parts[-1].endswith("/state/transfer-budget.json"):
+                        return ledger()
+                    if parts[-1] == "/sys/fs/cgroup/memory.events":
+                        return b"oom 0\n"
+                    if parts[-1] == "/sys/fs/cgroup/memory.current":
+                        return b"42323968\n"
+                    return f"108\n0\n{jobs}\n".encode()
+                with patch.object(monitor, "docker", side_effect=fake):
+                    if not valid:
+                        with self.assertRaises(ValueError):
+                            monitor.inspect(self.path)
+                    else:
+                        report = monitor.inspect(self.path)
+                        self.assertIsNone(report["controller_passed"])
+                        self.assertEqual(report["queue_jobs"], jobs)
+                        self.assertEqual(report["queue_drained"], jobs == 0)
+                        self.assertEqual(report["sdk_pending_markers"], 0)
 
     def test_corrupt_runtime_counts_fail_closed(self):
         def fake(*parts):
