@@ -1301,15 +1301,23 @@ the manifest VolumeID and the exact source key, provider ID, size and
 digest for each receipt. The candidate review performed zero provider
 calls. Actual cleanup at this scale remains open.
 
-The next local preparation copied the accepted volume to a new
-network-disabled Docker volume and changed only its transfer ceiling
-from 12000000000 to 18000000000 bytes using the exact old ledger hash.
-The reopened clone preserved 3818617047 reserved bytes and 1732
-attempts. All non-ledger bytes and the complete source volume matched.
-The 18 GB ceiling covers the estimated 6668943027 bytes of GC readback
-and 5368708750 bytes of later purge readback after the existing spend,
-with room for bounded read retries. The helper made zero provider
-calls. The original and rotated ledger are retained separately.
+The first local copy raised the transfer ceiling from 12 to 18 GB.
+Its estimate covered the executor's whole-list proof and omitted the
+Volume's second full final read before pruning in each of eight passes.
+The updated estimate is 10963910027 bytes for GC and 5368708750 bytes
+for a separate purge, or 20151235824 bytes including the existing spend.
+A second, network-disabled native Docker copy reopened with a 24 GB
+ceiling, 3818617047 previously reserved bytes and 1732 attempts.
+The helper checked the exact old ledger SHA and verified every other
+file byte-for-byte. Both the 12 GB original and the 18 GB copy stayed
+intact. These local checks made zero provider calls.
+
+The two-final 384 MiB scope fits within its existing 12 GB ceiling.
+The estimate includes 4521459946 bytes for GC, 2818572400 for later
+purge and the already reserved 2541944880 bytes. The preflight matched
+106 exact source proofs and two protected finals to the original
+canonical plan and checked the executor's per-file order across all
+five passes. The provider's cleanup and quota return remain pending.
 
 ### Two stock clients on shared ext4 staging
 
