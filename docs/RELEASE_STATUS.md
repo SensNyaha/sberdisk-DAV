@@ -1,5 +1,47 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-23 — real 384 MiB two-file provider PASS; offline 1 GiB with 4 MiB blocks PASS
+
+The uninterrupted stock Transmission → kernel FUSE → real SberDisk
+**two-file** trial passed after **3872.5s** including setup/teardown.
+Exact final objects were **167,772,123** and **234,881,077** bytes,
+a total of **402,653,200** bytes. Both were automatically published
+and independently full-SHA-checked by the sealed stock test.
+All **106** owned 2 MiB source objects passed the same reviewer,
+and six subsequent cold read-only FUSE ranges and EROFS passed.
+The retained controller `result.json` reports `passed=true`,
+`exit=0`, no OOM, no pending SDK markers, helper teardown, unmount,
+discarded credentials and preserved snapshot. Peak memory:
+**362,409,984 bytes** under the 2 GiB cap. The exact provider
+used-quota increase was **624,951,312 bytes**, equaling
+402,653,200 final bytes plus 222,298,112 source bytes.
+The total transfer budget remained at **2,541,944,880 / 12 GB**
+over 970 operations. Original 106 blocks were *not* deleted by
+this test; their GC review is strictly dry-run.
+
+Separately, stock Transmission with **4 MiB** source blocks
+completed a **1,073,741,787-byte** *offline* Linux FUSE run.
+The independent full SHA, 587 recorded source blocks, three
+cold read-only ranges and automatic final all passed in
+**2730.60s**. Docker exited 0 with `OOMKilled=false`.
+The fixture records peak memory **2,147,729,408 bytes**,
+**245,760 bytes above the nominal 2 GiB cgroup ceiling**;
+it must NOT be described as having comfortable memory headroom.
+Offline success does not close the uninterrupted *real provider*
+1 GiB release gate.
+
+Read-only acceptance tool:
+`scripts/audit_completed_large_tiers.py` matches each real
+final and source ID/SHA/size to the original scope and
+domain-separated SDK upload receipt, while separately respecting
+the GC plan's distinct path digest. It refuses a foreign scope,
+cloud deletion permissions, changed ID/SHA, missing receipts,
+modified final metadata, invalid quota or absent cold evidence.
+**76 Python script tests PASS**, including five new audit tests.
+Evidence:
+`dist/fresh384-multifile-live-20261123-1d1a018923e34d00`
+and `dist/ordinary-1gib-4mib-offline`.
+
 ## 2026-11-23 — owner verified both multifile finals, cold audit pending
 
 During the v148 384 MiB real-provider trial the original owner logged

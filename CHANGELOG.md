@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-23 — accept real multifile 384 MiB and offline 4 MiB-block 1 GiB
+
+- Real two-file stock Transmission → native kernel FUSE → SberDisk
+  PASS: 402,653,200 final bytes, two automatic published objects,
+  independent full SHA, 106 original 2 MiB sources, six cold RO
+  ranges, EROFS, no OOM; 624,951,312-byte exact used-quota delta.
+  The complete 108-object receipt journal and dry-run GC review are
+  preserved; no deletes were executed.
+- Independent offline 1 GiB-minus-37-byte stock test with 4 MiB
+  blocks PASS: whole SHA, 587 source objects, three cold reads,
+  Docker exit 0 without OOM. The reported peak was 245,760 bytes
+  above nominal 2 GiB, so production memory headroom remains open.
+- Added read-only `audit_completed_large_tiers.py` binding original
+  file ID, size, digest and scope to the SDK's own receipt format,
+  distinct from GC-plan digest semantics. Negative tests fail closed
+  for altered ID/SHA, missing provenance, incorrect resource budget
+  or false cold evidence. Full Python regression: **76 PASS**.
+- Uninterrupted 1 GiB on the **real provider** is still OPEN.
+
 ## 2026-11-23 — recognize the drained completion queue during cold review
 
 - The real 384 MiB owner logged `CHUNKFS_COMPLETION_VERIFIED_FINALS

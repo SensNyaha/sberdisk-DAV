@@ -1,5 +1,30 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 completed 2026-11-23: uninterrupted real SberDisk
+multi-file 384 MiB (167,772,123 + 234,881,077 bytes) with
+stock Transmission and native FUSE **PASS** in 3872.5s.
+106 exact 2 MiB source objects and both independent full SHA
+finals verified; six cold FUSE reads/EROFS, 108 owned receipts,
+clean queue/pending/teardown, no OOM. Peak 362,409,984 bytes.
+The 624,951,312-byte used-quota delta exactly matches final
+plus sources. 106 sources remain pending explicit scoped GC;
+dry-run review alone does not authorize deletion.
+
+P0-04 offline 1 GiB/4 MiB block tier **PASS**:
+1,073,741,787 final bytes, 587 source objects, full SHA,
+three cold read-only ranges, 2730.60s and no OOM. Reported
+peak memory exceeded the nominal 2 GiB cap by 245,760 bytes
+— investigate resource headroom. This is OFFLINE, not the
+missing uninterrupted 1 GiB real-provider acceptance.
+
+New `scripts/audit_completed_large_tiers.py` independently
+checks both retained successes, exact source/final ID/SHA/size,
+the SDK journal's domain-separated path digest and the
+GC review's different path-digest contract. 76 Python PASS.
+Next: live 1 GiB under controlled resource and network limits,
+then exact scoped garbage-collection and quota recovery for
+the preserved multi-file source objects.
+
 P0-04 / 2026-11-23: two-file real SberDisk stock tier
 (160 MiB minus 37 bytes + 224 MiB plus 53 bytes) remains under
 active observation. `scripts/monitor_live_multifile_stock.py`

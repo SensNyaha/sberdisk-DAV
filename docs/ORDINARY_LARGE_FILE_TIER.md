@@ -1,5 +1,60 @@
 # Ordinary large-file tiers
 
+## 2026-11-23 — complete independent 384 MiB real multifile acceptance
+
+The sealed v148 real-provider `TestLargeOrdinaryMultifileStockRealProvider`
+finished **PASS** (`exit=0`) in 3864.86s test time and 3872.5s
+controller time. Normal stock Transmission triggered the callback;
+the owner automatically published both original-file paths:
+`files/large-bundle/alpha.bin` (167,772,123 bytes) and
+`files/large-bundle/nested/beta.bin` (234,881,077 bytes).
+The sealed stock test verified each entire final SHA-256, reviewed
+106 exact 2 MiB source objects and read **six cold FUSE ranges**
+with EROFS. Independent quota accounting saw a provider-used
+increase of 624,951,312 bytes, exactly the two finals plus
+106 × 2,097,152 source bytes. The scoped ledger stayed within
+12,000,000,000 bytes (2,541,944,880 reserved / 970 ops).
+The retained controller verified no pending journal markers,
+108 owned receipts, clean unmount and helpers, OOM=false and
+temporary-credential disposal. Peak cgroup memory was
+362,409,984 bytes (2 GiB limit); sampled staging state was
+203,427,840 bytes. Original retained evidence:
+`dist/fresh384-multifile-live-20261123-1d1a018923e34d00`.
+
+A second read-only acceptance audit independently binds the
+106 reviewed sources and 2 final objects to their exact
+SDK `pathDigest-fileId.upload-owned` receipts, matching
+object SHA, ID, length and original scoped path. The SDK's
+domain-separated path digest is **not** the same encoding as
+the GC review's `PathDigest`: neither is substituted for the
+other. The reviewed `snapshot/review.json` is a **dry-run**
+(`MutationAuthorized=false`); it cannot authorize any
+source deletion. The auditor also checks terminal clean state
+and stock full-SHA/cold/quota pass markers. It makes no network
+calls or mutations.
+
+## 2026-11-23 — 1 GiB stock FUSE with 4 MiB blocks: OFFLINE PASS
+
+A separate offline Linux test used 4,194,304-byte blocks on an
+ordinary **1,073,741,787-byte** file. The stock Transmission
+callback, automatic final, independent whole-file SHA, 587 owned
+source objects and three cold FUSE reads all passed.
+Test time **2730.60s**, container exited 0 without OOM.
+The test reported 2,147,729,408 bytes peak memory against a
+2,147,483,648-byte cgroup ceiling (a nominal 245,760-byte
+overshoot). Resource headroom therefore remains an open
+production consideration even though the test did not OOM.
+The offline result did **not** touch SberDisk and cannot be used
+as a real 1 GiB provider acceptance. Retained evidence:
+`dist/ordinary-1gib-4mib-offline`.
+
+The offline/real combined evidence auditor rejects mutated
+IDs/hashes, incorrect quota, changed bounds and false cold
+PASS. All 76 Python script tests PASS.
+Run `python scripts/audit_completed_large_tiers.py
+--live dist/fresh384-multifile-live-20261123-1d1a018923e34d00
+--offline dist/ordinary-1gib-4mib-offline` locally.
+
 ## 2026-11-23 — uninterrupted 512 MiB Transmission on real SberDisk
 
 The sealed `98020da` test passed from a fresh scope in 4192.95s including
