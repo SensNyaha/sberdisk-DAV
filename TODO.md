@@ -48,11 +48,11 @@ tiny direct-I/O read. Verified on real SberDisk by a separate
 no-mutation 256 MiB 3-range 32 KiB exact GET probe, with
 immutable published ID/size recheck. Local TLS loopback,
 full Linux ChunkFS+SDK, full Linux -race and vet PASS.
-Still OPEN: eliminate **request-count amplification** of
-512-byte `FOPEN_DIRECT_IO` reads without violating
-publication origin/revision checking, read durability or
-multi-file shared memory budgets. The ongoing 512 MiB
-live test uses an older pinned build, not this change.
+The revision-checked namespace LRU shares 32 KiB windows for small
+published reads. One real cold 512-byte-request test passed in 34.03s
+for 32 KiB, with one payload window and 64 hits across two descriptors.
+The original files and receipt were retained. Per-read provider metadata
+is still checked. Sustained concurrent live workloads remain open.
 
 P0-04 new continuous 512 MiB live stock run (2026-11-22):
 `go-sberdisk-fresh512-3dcfc9c2f6e843c5` uses a new one-use

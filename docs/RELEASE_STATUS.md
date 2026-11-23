@@ -10,6 +10,12 @@ The project remains pre-v1. The uninterrupted 1 GiB tier, concurrent
 live endurance and deployment gates remain open.
 [Detailed result](ORDINARY_LARGE_FILE_TIER.md#2026-11-23--uninterrupted-512-mib-transmission-on-real-sberdisk).
 
+A separate cold FUSE run against that final served read requests of 512
+bytes from one verified 32 KiB window. The 32 KiB read took 34.03s in
+the observed run, compared with 107.80s in the earlier fallback run.
+The local state, range SHA-256, EROFS and teardown checks passed.
+[Read proof](ORDINARY_LARGE_FILE_TIER.md#shared-32-kib-windows-for-small-reads-of-an-ordinary-final).
+
 ## 2026-11-22 — 256 MiB real permanent source purge accepted using split proofs
 
 Real provider permanent purge for the accepted 256 MiB-minus-37-byte

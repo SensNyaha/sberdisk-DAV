@@ -178,6 +178,17 @@ metadata shape and rejects a newly populated modification timestamp.
 Five focused race runs passed in 4.465s, the full ChunkFS race suite in
 44.705s, and focused FUSE race in 5.810s. Vet and the CLI build passed.
 
+On `41f1e6f`, the separate real cold FUSE run read 32 KiB of the same
+512 MiB final through sixty-four 512-byte requests in 34.03s and reread
+the last sector from another descriptor. It matched the previous digest,
+recorded one 32768-byte window and 64 cache hits, and enforced EROFS.
+The carried ledger increased by exactly 32768 bytes and ended at
+3818617047/12000000000 bytes in 1732 operations. The 63.33s including
+setup and shutdown preserved the original volume and all non-ledger
+files. The mount was absent, the runtime exited without OOM and its
+temporary credential was discarded. The result covers one read pattern
+and the software continues to check provider metadata on hits.
+
 ## 2026-11-22 — composite acceptance of 69-source real purge and cold read-only final
 
 The 256 MiB-minus-37-byte stock Transmission file (268,435,419 bytes)
