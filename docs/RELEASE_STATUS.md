@@ -54,6 +54,13 @@ over 4956 operations. The donor and all non-ledger files stayed
 byte-identical. Unmount, helper termination and credential disposal
 passed, with zero OOM. Host time was 61.09s.
 
+The same sealed `163abf9` checkout passed the complete network-isolated
+Linux race, vet and build run in 1233.22s. ChunkFUSE reported 455 named
+passes and 85 gated skips. The test source archive SHA-256 is
+`4d6330206735bec550fd6eda4b9bd56b4736a3d54cb87e22b6a96cda8cf20476`.
+The CLI and stock harness were rebuilt from that archive before running
+the ChunkFUSE, rclone and root Go modules.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
