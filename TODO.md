@@ -4,9 +4,12 @@ P0-03 real 384 MiB cleanup checkpoint, 2026-11-24. The independent
 GET-only review verified 48 original Trash IDs, 58 active originals and
 both final hashes. A separate continuation confirmed all 58 remaining
 IDs in 24, 24 and 10 passes. A fresh review verified all 106 exact Trash
-IDs and both protected final hashes. The original interrupted snapshot
-and cumulative spend are retained. Permanent deletion and measured quota
-reclamation are the next separate test on the reviewed 16 GB copy.
+IDs and both protected final hashes. The separate five-pass purge
+confirmed all 106 permanent deletions and recovered exactly 222298112
+bytes of quota. A writer-free repeat preserved the receipt byte-for-byte.
+Both finals passed full hashes and six cold ranges with `EROFS`. The
+original interrupted snapshot and cumulative spend are retained. The
+two-stock 232 MiB shared-staging test is now running on the real API.
 
 P0-03 GET-only optimization 2026-11-23: exact-ID batch
 `InspectOwnedSoftDeletes` (max 64 original IDs) now validates

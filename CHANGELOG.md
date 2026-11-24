@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-24 — real 384 MiB two-file cleanup and quota recovery
+
+- The live soft-delete continuation confirmed the remaining 58 owned
+  objects after the earlier interruption. A fresh GET-only review proved
+  all 106 exact Trash IDs and both protected final hashes.
+- The purge preflight now batches full Trash scans for untouched target
+  IDs. The scoped test confirmed 106 permanent deletes in five passes,
+  reclaimed 222298112 bytes and preserved both finals. Independent GET
+  and cold FUSE verified the receipt, six ranges and `EROFS`.
+- The Python auditor binds the original inventory, all five pass
+  receipts, quota, the carried-forward ledger and cold range hashes.
+  Full Linux race and vet passed on `3b33047`. Focused Linux and 122
+  Python tests covered the new evidence. See `docs/RELEASE_STATUS.md`.
+
 ## 2026-11-23 — batched GET-only exact-ID Trash proof for paused GC
 
 - Added `Client.InspectOwnedSoftDeletes` with strict 64-object

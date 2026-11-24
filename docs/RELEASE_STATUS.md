@@ -1,6 +1,6 @@
 # Release candidate audit — 2026-10-30
 
-## 2026-11-24 — real 384 MiB purge confirms 106 IDs and quota recovery
+## 2026-11-24 — real 384 MiB purge, quota and final-only FUSE passed
 
 The exact `3b33047` CLI used the rotated test copy and completed all
 five bounded passes. SberDisk confirmed all 106 permanent deletes and
@@ -9,7 +9,17 @@ The local auditor matched each receipt to the original plan, final IDs,
 execution queue seal and fixed 24-target cap. The terminal transaction
 receipt SHA-256 is
 `9821d36abb7de2f6f441c9c11552955050bb7ff5675fbfed9a7795245b6b709e`.
-The independent GET-only repeat and cold kernel read are still running.
+The independent GET-only repeat kept that receipt byte-identical and
+verified both final hashes. A cold, writer-free kernel mount matched all
+six 32 KiB ranges and returned `EROFS` for both final paths. The local
+auditor verified the final snapshot and its ledger at 12201367023 of
+16000000000 bytes over 4891 attempts. The runtime exited without OOM,
+the mount was absent, original local evidence remained byte-identical,
+and the temporary credential was discarded. This run passed in 2680.66s.
+
+The next real test uses two stock Transmission clients on a new native
+Docker volume with a shared 64 MiB staging cap and a 6 GB transfer
+ceiling. Its sealed network-disabled trial passed in 322.02s.
 
 ## 2026-11-24 — 384 MiB soft-delete complete and both finals reverified
 
