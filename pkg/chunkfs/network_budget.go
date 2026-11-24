@@ -68,6 +68,11 @@ func (b *NetworkBudget) acquire(ctx context.Context) (func(), error) {
 		return nil, err
 	}
 	b.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		b.mu.Unlock()
+		<-b.permits
+		return nil, err
+	}
 	b.active++
 	if b.active > b.peak {
 		b.peak = b.active
@@ -104,6 +109,10 @@ func (b *NetworkBudget) Pace(ctx context.Context, n int64) error {
 				return err
 			}
 			b.mu.Lock()
+			if err := ctx.Err(); err != nil {
+				b.mu.Unlock()
+				return err
+			}
 			now := time.Now()
 			elapsed := now.Sub(b.last).Seconds()
 			if elapsed > 0 {
@@ -140,7 +149,7 @@ func (b *NetworkBudget) Pace(ctx context.Context, n int64) error {
 		}
 		remaining -= take
 	}
-	return nil
+	return ctx.Err()
 }
 
 type networkReadCloser struct {

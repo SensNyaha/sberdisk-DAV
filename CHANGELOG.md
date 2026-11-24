@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-25 — preserve cancellation at network accounting
+
+- A canceled request that waited for the network budget lock now releases
+  its permit before dispatch. The pacing gate checks cancellation before
+  charging tokens and preserves it for zero-byte operations.
+- The previous build reproduced both stale admissions. The fix passed
+  the deterministic race tests, full ChunkFS and SDK race, focused
+  kernel/HTTPS FUSE race, vet and owner build.
+
 ## 2026-11-25 — reproducible internal Linux RC archive
 
 - Added ZIP packaging and verification for the sealed source, exact

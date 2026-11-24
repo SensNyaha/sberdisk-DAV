@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -224,6 +225,83 @@ func TestV110CancelledRateWaitNeverCallsProvider(t *testing.T) {
 	}
 	t.Log("V110_RATE_ADMISSION_CANCELLED_BEFORE_REMOTE_POST_PASS")
 }
+
+type networkAdmissionContext struct {
+	context.Context
+	checks     atomic.Int32
+	beforeLock chan struct{}
+}
+
+func (c *networkAdmissionContext) Err() error {
+	err := c.Context.Err()
+	if c.checks.Add(1) == 2 {
+		close(c.beforeLock)
+	}
+	return err
+}
+
+func TestNetworkBudgetCancellationWaitingForAccounting(t *testing.T) {
+	for _, name := range []string{"request", "payload"} {
+		t.Run(name, func(t *testing.T) {
+			b, err := NewNetworkBudget(1, 64<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := &v110NetworkMock{}
+			store, err := NewNetworkStore(raw, b, 4096)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			ctx := &networkAdmissionContext{Context: parent, beforeLock: make(chan struct{})}
+			done := make(chan error, 1)
+			b.mu.Lock()
+			go func() {
+				if name == "request" {
+					done <- store.PutStreamOnce(ctx, "final/test/f", 0, bytes.NewReader(nil))
+				} else {
+					done <- b.Pace(ctx, 4096)
+				}
+			}()
+			select {
+			case <-ctx.beforeLock:
+			case <-time.After(3 * time.Second):
+				b.mu.Unlock()
+				t.Fatal("operation did not reach network accounting")
+			}
+			cancel()
+			b.mu.Unlock()
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.Canceled) || name == "request" && !errors.Is(err, errPutNotDispatched) {
+					t.Fatalf("canceled operation was admitted: %v", err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("operation did not return after accounting lock release")
+			}
+			if stats := b.Stats(); stats.Active != 0 || stats.Peak != 0 || stats.ApplicationBytes != 0 || len(b.permits) != 0 {
+				t.Fatalf("cancellation changed accounting or leaked the permit: %+v", stats)
+			}
+			if raw.uploadCalls != 0 {
+				t.Fatal("canceled upload reached the backend")
+			}
+		})
+	}
+}
+
+func TestNetworkBudgetZeroBytePacePreservesCancellation(t *testing.T) {
+	b, err := NewNetworkBudget(1, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := b.Pace(ctx, 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("zero-byte admission lost cancellation: %v", err)
+	}
+}
+
 func TestV110NetworkStoreFinalAndRangePacing(t *testing.T) {
 	b, err := NewNetworkBudget(2, 64<<20)
 	if err != nil {
