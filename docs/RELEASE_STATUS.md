@@ -1,5 +1,19 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — offline VPS kernel preflight PASS
+
+Sealed source 193032d completed six mandatory kernel/Transmission
+tests on Linux Docker with 2 vCPU and 2 GiB, under Race Detector,
+without skips. Go 1.26.10 CLI build and vet passed. Both pending
+cleanup fences permit only a read-only FUSE mount; crash restart,
+ordinary single/multifile completion and cold owner-purge finals
+passed. Docker exited 0; cgroup peak 296480768 bytes and zero
+memory max/OOM events. Negative CPU/environment guard tests passed.
+Reproduction and pinned evidence: `docs/VPS_KERNEL_PREFLIGHT.md`.
+
+This closes the defined offline kernel preflight, not real VPS
+deployment or live SberDisk acceptance.
+
 ## 2026-11-24 — 608 MiB two-stock shared staging endurance (offline ext4)
 
 The sealed fa45442 source passed `TestOrdinaryStockEnduranceSharedStagingOnExt4`

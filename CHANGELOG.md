@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-24 — reproducible offline VPS kernel preflight
+
+- Added a disposable-container runner that verifies 2 vCPU / 2 GiB
+  cgroup limits, loopback-only networking, no SberDisk environment
+  settings, Go toolchain identity and the current CLI build hash.
+- Requires explicit PASS for six kernel FUSE / stock Transmission
+  scenarios: SIGKILL/restart, both pending cleanup fences, cold
+  completion binding, ordinary single/multifile completion, and
+  owned purge with cold final reads. Vet and Race Detector passed.
+- Reference run against sealed source 193032d: six PASS, zero SKIP,
+  Docker exit 0, memory peak 296480768 bytes, zero memory max/OOM
+  events. Incorrect CPU limits and unexpected SBERDISK settings
+  were rejected. Evidence: docs/VPS_KERNEL_PREFLIGHT.md.
+- This is an offline deployment preflight, not actual VPS deployment
+  or real-provider acceptance.
+
 ## 2026-11-24 — 172-source bounded SDK purge and lost-response recovery
 
 - Added full 172-target TLS-emulator lifecycle with an exact 24-target

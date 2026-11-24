@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Offline VPS kernel preflight, 2026-11-24 **ACCEPTED**:
+The sealed 193032d fixture passed six required kernel/stock-client tests
+under 2 vCPU / 2 GiB with no skips, zero memory max/OOM events and a
+296480768-byte cgroup peak. A reproducible runner builds/vets the CLI,
+pins its hash and refuses unexpected resource or environment settings.
+See `docs/VPS_KERNEL_PREFLIGHT.md`. Actual VPS deployment and live
+provider acceptance remain open; no account credentials were used.
+
 P0 two-stock shared staging endurance, 2026-11-24 **OFFLINE ACCEPTED**:
 The sealed fa45442 fixture completed 608 MiB with 32 MiB shared staging,
 1241 source references, both independent ordinary finals and cold
