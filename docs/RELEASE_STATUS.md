@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — real 384 MiB purge confirms the first 24 IDs
+
+The exact `3b33047` CLI opened the rotated test copy, reverified the
+original finals and confirmed permanent deletion of the first 24 IDs
+under the reviewed 106-ID plan. The paused receipt preserves the fixed
+24-target cap. Its SHA-256 is
+`37190385afe215b722b2a3e2aee81ef19552e5f785eff9980d9bb11fdb5e640b`.
+The ledger reached 9785251215/16000000000 bytes and 4023 attempts at the
+checkpoint. Pass two is active. The quota delta and cold kernel review
+are pending.
+
 ## 2026-11-24 — 384 MiB soft-delete complete and both finals reverified
 
 All 106 original 2 MiB source IDs were confirmed after five passes of
