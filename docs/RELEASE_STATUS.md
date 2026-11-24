@@ -1,5 +1,20 @@
 # Release candidate audit — 2026-10-30
 
+## Milestone status as of 2026-11-25
+
+The project is at an internal pre-v1 release candidate. The shipped
+rclone provider exposes reads. ChunkFUSE is the guarded torrent write
+path. A separate experimental rclone provider covers scoped mutations.
+
+| Milestone | Implemented | Verified | Remaining for v1 |
+| --- | --- | --- | --- |
+| M0 Starter | Existing SDK, CLI and integrations retained and extended | Sealed Go build, race and vet across SDK, rclone and ChunkFUSE | Current RC source recheck is running |
+| M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Mocked API contracts, real uploads and full readback up to 512 MiB, 106 exact source purge receipts and quota recovery | Fresh real 1 GiB run and 172-source cleanup at the 512 MiB tier |
+| M2 Auth | Manual import, browser bootstrap/renewal, atomic token swap and mTLS pull | Real headless renewal on an existing Windows SSO profile and same-mount updates after a synthetic rejection. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Attended fresh-profile and MFA fallback checks, outbound-only target VPS through private overlay |
+| M3 rclone | Native Go RO plugin, matching host, separate scoped RW-test plugin | Real RO listing, copy and FUSE; scoped VFS update; actual dynamic loading with Go 1.26.10 and rclone v1.75.2. [VFS evidence](RW_V125_FUSE_UPDATE.md) | Production write and replacement recovery acceptance |
+| M4 Operations | Example configs, CLI, systemd templates, build CI and Docker preflight | Six mandatory kernel and stock Transmission scenarios under 2 vCPU and 2 GiB. [Kernel preflight](VPS_KERNEL_PREFLIGHT.md) | Hosted CI run, actual target-host install, service restart and live private-overlay acceptance |
+| M5 RC | Internal Linux/amd64 ZIP with sealed source, build script and six binaries | Exact ZIP contents and hashes, byte-identical assembly, Linux extraction and loader smoke. [RC archive](OFFLINE_RC_BUILD.md#2026-11-25-internal-zip) | Target acceptance and public release review |
+
 ## 2026-11-25 — internal Linux RC ZIP assembled and loaded
 
 The internal archive contains the sealed `a2cd5b0` Git source, its

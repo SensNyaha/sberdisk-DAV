@@ -95,6 +95,10 @@
   к gofmt, CI formatting gate охватывает root `*.go` и `testdata/*.go`.
   Это закрывает известный gap форматирования ChunkFUSE, но не все остальные
   требования воспроизводимой сборки и hosted CI.
+- 25.11.2026: внутренний Linux/amd64 ZIP собран из зафиксированных исходников
+  и шести проверенных бинарников. Повторная упаковка дала тот же SHA-256,
+  распаковка и загрузка rclone-плагинов прошли в Linux Docker без сети.
+  [Сборка и проверка](OFFLINE_RC_BUILD.md#2026-11-25-internal-zip).
 - DoD: fresh checkout воспроизводит artifacts; missing plugin/ABI mismatch
   fail closed; go test/race/vet/gofmt во всех modules, RO регрессия; CI run
   и source archive audited; A и B приняты, recovery instructions выполнены.
