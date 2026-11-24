@@ -105,6 +105,7 @@ func (c *ReadCache) DeleteChunkExpected(ctx context.Context, key string, expecte
 		return ErrInvalid
 	}
 	c.invalidate(key)
+	defer c.invalidate(key)
 	return s.DeleteChunkExpected(ctx, key, expected)
 }
 func (c *ReadCache) InspectChunkRemoval(ctx context.Context, key string, expected ObjectIdentity, journal string) (bool, error) {

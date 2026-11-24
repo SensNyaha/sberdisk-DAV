@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-25 — clear immutable read cache after overlapping removal
+
+- The path-based and exact-ID removal wrappers invalidate cached bytes
+  both before the request and when it returns. A GET that overlaps the
+  provider removal can otherwise leave that object available from cache.
+- The old code reproduced stale reads after both removal paths and after
+  an applied removal with a lost response. The regressions now pass with
+  race detection. Full ChunkFS and SDK race, focused kernel FUSE/HTTPS,
+  vet and owner build also passed.
+
 ## 2026-11-25 — preserve cancellation at network accounting
 
 - A canceled request that waited for the network budget lock now releases

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 type countingImmutableStore struct {
@@ -181,5 +182,92 @@ func TestReadCacheDeletionCannotResurrectInFlightGET(t *testing.T) {
 	}
 	if stats := cache.Stats(); stats.Entries != 0 {
 		t.Fatalf("deleted object still cached: %+v", stats)
+	}
+}
+
+type pausedCacheRemoval struct {
+	OfflineStore
+	started chan struct{}
+	apply   chan struct{}
+	reply   error
+}
+
+func (s *pausedCacheRemoval) remove(ctx context.Context, apply func() error) error {
+	close(s.started)
+	select {
+	case <-s.apply:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := apply(); err != nil {
+		return err
+	}
+	return s.reply
+}
+
+func (s *pausedCacheRemoval) DeleteChunk(ctx context.Context, key string) error {
+	return s.remove(ctx, func() error { return s.OfflineStore.DeleteChunk(ctx, key) })
+}
+
+func (s *pausedCacheRemoval) DeleteChunkExpected(ctx context.Context, key string, id ObjectIdentity) error {
+	return s.remove(ctx, func() error { return s.OfflineStore.DeleteChunkExpected(ctx, key, id) })
+}
+
+func TestReadCacheClearsGETThatCompletesDuringRemoval(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		exact bool
+		reply error
+	}{
+		{name: "path-only"},
+		{name: "reviewed", exact: true},
+		{name: "reviewed-applied-lost-response", exact: true, reply: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			store := &pausedCacheRemoval{OfflineStore: OfflineStore{Root: t.TempDir()}, started: make(chan struct{}), apply: make(chan struct{}), reply: tc.reply}
+			cache, err := NewReadCache(store, 4096)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const key = "chunkfs/removal-race"
+			payload := bytes.Repeat([]byte{1}, 4096)
+			if err := cache.PutOnce(ctx, key, payload); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cache.Get(ctx, key); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				if tc.exact {
+					done <- cache.DeleteChunkExpected(ctx, key, ObjectIdentity{Size: int64(len(payload))})
+					return
+				}
+				done <- cache.DeleteChunk(ctx, key)
+			}()
+			select {
+			case <-store.started:
+			case err := <-done:
+				t.Fatalf("removal returned before the overlapping GET: %v", err)
+			case <-ctx.Done():
+				t.Fatal("removal did not reach the backend")
+			}
+			data, getErr := cache.Get(ctx, key)
+			close(store.apply)
+			if err := <-done; !errors.Is(err, tc.reply) {
+				t.Fatalf("removal result %v, want %v", err, tc.reply)
+			}
+			if getErr != nil || !bytes.Equal(data, payload) {
+				t.Fatalf("GET did not read the still-active object: %v", getErr)
+			}
+			if _, err := cache.Get(ctx, key); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("GET completed during removal left stale bytes after response: %v", err)
+			}
+			if stats := cache.Stats(); stats.Entries != 0 || stats.Bytes != 0 {
+				t.Fatalf("removed object stayed cached: %+v", stats)
+			}
+		})
 	}
 }

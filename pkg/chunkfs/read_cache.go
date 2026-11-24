@@ -156,9 +156,10 @@ func (c *ReadCache) DeleteChunk(ctx context.Context, key string) error {
 	if !ok {
 		return ErrInvalid
 	}
-	// Invalidate BEFORE deletion, including when its response is ambiguous.
-	// Without this a concurrent GET could resurrect a stale immutable chunk.
+	// Invalidate on admission and on return, including an ambiguous reply.
+	// A GET that overlaps removal can otherwise cache the old object.
 	c.invalidate(key)
+	defer c.invalidate(key)
 	return gc.DeleteChunk(ctx, key)
 }
 
