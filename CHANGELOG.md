@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-24 — GC/purge read-preflight late cancellation guard
+
+- Fixed `runCleanupChecks` to check the caller's context **after**
+  the last successful read, including empty/serial and parallel
+  proof paths. Previously a concurrent or single GET could finish
+  successfully immediately after cancellation, causing the
+  aggregate proof to report success. No mutation is performed by
+  this utility; upstream GC and purge admission must now refuse
+  that canceled preflight.
+- Added `TestRunCleanupChecksRejectsCancellationAfterLastSuccessfulRead`
+  and `TestRunCleanupChecksDoesNotMisclassifyCompleteProofOrOriginalError`.
+  The tests require fail-closed behavior for zero, one, serial
+  and four parallel checks, preserve original integrity failures,
+  and avoid false refusals on complete uncanceled reads.
+- Verified with Race Detector in a network-disabled Docker test
+  environment. No ongoing live cloud actor or source journal was
+  altered by this change.
+
 ## 2026-11-24 — independent 512 MiB / 172-source plan auditor
 
 - Added `scripts/audit_512_gc_plan.py`, a token-free read-only

@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03/P0-04 GC+purge preflight cancellation 2026-11-24:
+`runCleanupChecks` checks caller cancellation after all
+read-only checks finish, including no-source, serial and
+parallel paths. Prevents late cancellation of the last
+GET from reporting proof success. New race tests also
+verify original corruption error precedence and unchanged
+success on valid reads. The ongoing 232 MiB live
+two-stock actor uses its pinned build; it was not restarted.
+
 P0-04 static 512 MiB live-inventory gate, 2026-11-24:
 `scripts/audit_512_gc_plan.py` independently checks the original
 SHA-pinned canonical 172-source plan against `review.json`.

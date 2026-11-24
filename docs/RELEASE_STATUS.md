@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — fail-closed cleanup preflight after final GET cancel
+
+`runCleanupChecks` now checks the context again after all
+read-only workers have returned. This closes a late-cancellation
+window where an empty, single, or parallel proof might report
+success even though the caller had canceled the operation
+after its final GET. Both completion GC and permanent-purge
+preflight call this helper. No cloud writer was used to verify
+the fix. Unit tests exercise deterministic late cancellation
+and preserve the original integrity error precedence.
+
 ## 2026-11-24 — original 512 MiB / 172-source plan static audit PASS
 
 A new independent read-only Python auditor compared the exact

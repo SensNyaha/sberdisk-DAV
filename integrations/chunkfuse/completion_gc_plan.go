@@ -471,7 +471,12 @@ func runCleanupChecks(ctx context.Context, count, workers int, check func(contex
 	}
 	workers = min(workers, count)
 	if workers <= 1 {
-		return run(ctx, 0, 1)
+		if err := run(ctx, 0, 1); err != nil {
+			return err
+		}
+		// Cancellation after the last successful check (or an empty
+		// source set) must not turn a stale review into admission.
+		return ctx.Err()
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -489,7 +494,12 @@ func runCleanupChecks(ctx context.Context, count, workers int, check func(contex
 		})
 	}
 	group.Wait()
-	return firstError
+	if firstError != nil {
+		return firstError
+	}
+	// All parallel readers may return nil just as the caller cancels.
+	// A canceled observation cannot authorize mutation or publication.
+	return ctx.Err()
 }
 
 var errCleanupReviewChanged = fmt.Errorf("cleanup review changed before admission: %w", chunkfs.ErrBusy)
