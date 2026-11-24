@@ -27,7 +27,13 @@ ChunkFUSE test source. It uses 196 MiB aggregate staging and the
 existing 24 GB live ledger ceiling. The offline and real variants
 have separate opt-in flags. The Linux test binary and vet passed.
 The real test skips by default and requires scoped write approval.
-The new native-volume end-to-end run is in progress.
+The native ext4-volume end-to-end trial passed in 2546.61s including
+build and vet. Stock Transmission completed, the final contained all
+1073741787 bytes, and the independent plan proved 577 retained sources
+and the full final SHA. Three cold kernel reads and `EROFS` passed. Peak
+sampled namespace usage was 204029952 bytes. The cgroup recorded a peak
+of 2147733504 bytes under a nominal 2 GiB ceiling and zero OOM events.
+This leaves memory headroom and uninterrupted live 1 GiB acceptance open.
 
 ## 2026-11-23 — bounded one-pass Trash audit for real 384 MiB fixture
 
