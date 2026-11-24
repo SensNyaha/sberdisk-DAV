@@ -1364,6 +1364,23 @@ The control restored the old manifest-error quarantine in isolation. It
 reproduced `EIO` on the same descriptor after the manifest ENOSPC. The
 current code passed again on a fresh image.
 
+The `463e513` follow-up exercised partial truncate with one allocation
+block free. The preceding build allocated the replacement tail, then
+returned `ENOSPC` while writing the temporary manifest. It left one
+unreferenced record and returned `EIO` on later reads and retries, even
+after space was released. The shared staged-record commit now preserves
+the original manifest and removes the unreferenced tail. On both tmpfs
+and the disk-backed ext4 image, a repeat under pressure returned
+`ENOSPC`, the original bytes remained readable, and the same descriptor
+could shrink and reextend after space was released. The reextended range
+read as zero and fsync passed. The mount and loop slot were released.
+
+A separate sealed `463e513` build passed four focused Linux race tests in
+34.283s. They covered interrupted initial truncate, six actual SIGKILL
+points against a loopback HTTPS provider, stock Transmission automatic
+finalization and cleanup, and read-only staging recovery after an
+uncertain multipart response. ChunkFS race, vet and CLI build also passed.
+
 The initial filler exposed ext4 extent metadata overhead. The test now
 allocates the last blocks separately and measures exact free space before
 each cut. Sustained resource testing on a larger SSD-backed filesystem
