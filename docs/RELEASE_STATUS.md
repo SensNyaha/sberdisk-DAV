@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — confirmed-purge batching verified on real SberDisk
+
+The `98f4c2d` CLI rechecked all 106 completed purge IDs and read both
+protected finals in full on a separate native Docker copy. The GET-only
+run passed in 350.36s. The receipt, all non-ledger files and the
+original volume stayed byte-identical. The copy reserved 402653200
+additional bytes and finished at 12604020223 of 16000000000 bytes over
+4950 attempts. Helpers exited, no OOM was recorded, and the temporary
+credential was discarded. The full sealed Linux race, vet and build
+passed in 1157.14s with 437 named ChunkFUSE passes and 85 gated skips.
+
+The source-controlled 1 GiB profile started a fresh live run after the
+232 MiB two-stock test and the ext4 offline preflight passed. It uses
+4 MiB source blocks, 192 MiB per-file staging, 196 MiB aggregate
+staging and a 24 GB cumulative ledger. The earlier failed 1 GiB actor
+and its evidence remain intact. Live completion is pending.
+
 ## 2026-11-24 — internal offline RC binary build PASS
 
 Archived a2cd5b0 source built six Linux/amd64 artifacts with Go
