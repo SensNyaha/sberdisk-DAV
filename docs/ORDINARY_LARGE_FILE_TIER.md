@@ -1594,6 +1594,15 @@ blocks. The 64 MiB shared staging cap gave a sampled physical peak of
 68399104 bytes. Exact retained-reference review proved 113 source
 objects and both final digests. Six cold ranges and EROFS passed.
 
+The sealed `3b33047` owner and test binary passed the same 232 MiB
+profile on a fresh native Docker volume with the network disabled.
+The host run took 322.02s. Both clients had eight and 25 confirmed
+blocks at the overlap check. Both full final hashes, all 116 retained
+source proofs and the cold mount checks passed. The 64 MiB shared payload
+cap held with 68407296 sampled physical bytes. Both helpers ended, no
+mount remained, and the runtime exited without OOM. The planned live
+run uses those same verified binaries in a separate SberDisk scope.
+
 The first native test completed both publications but its verifier
 expected a temporary source object for every logical block. Staged
 publication can write some final bytes directly from local staging.
