@@ -152,6 +152,11 @@ func (b *TransferBudget) reserve(ctx context.Context, n int64) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// A caller may have been canceled while waiting for another durable
+	// reservation. Never admit that request or spend its transfer budget.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if b.closed || b.poisoned {
 		return ErrPending
 	}

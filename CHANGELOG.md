@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-24 — canceled transfer-budget admission while waiting for ledger
+
+- Recheck caller cancellation after acquiring the durable reservation
+  mutex, before charging bytes or recording an attempted operation.
+  Previously cancellation during lock contention could still commit
+  a reservation and allow the underlying operation to run.
+- Deterministic metadata and upload tests verify the canceled call
+  returns context.Canceled, preserves the original ledger byte-for-byte,
+  records zero payload and zero attempted operations, and creates no
+  backend object. TransferBudget race regression and package vet PASS.
+- Re-ran the completion purge race suite after the batch cancellation
+  fix: 13 top-level tests PASS, 2 environment-gated SKIP, 124.145 s.
+  Includes the 106-target five-pass SDK fixture and lost-response recovery.
+  No live cloud operations were performed.
+
 ## 2026-11-24 — fail-closed cancellation across purge batch boundaries
 
 - Check context before dispatching each untouched/confirmed Trash
