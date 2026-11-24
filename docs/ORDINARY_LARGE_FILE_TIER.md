@@ -22,6 +22,13 @@ without OOM and discarded its temporary credential. Multipage behavior
 was tested offline. The prior 1 GiB interruption did not identify the
 underlying visibility error and still requires fresh end-to-end acceptance.
 
+The 4 MiB-block, 192 MiB-staging 1 GiB profile now lives in the
+ChunkFUSE test source. It uses 196 MiB aggregate staging and the
+existing 24 GB live ledger ceiling. The offline and real variants
+have separate opt-in flags. The Linux test binary and vet passed.
+The real test skips by default and requires scoped write approval.
+The new native-volume end-to-end run is in progress.
+
 ## 2026-11-23 — bounded one-pass Trash audit for real 384 MiB fixture
 
 The two-file, 106-source real GC was interrupted at 48

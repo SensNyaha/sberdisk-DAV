@@ -86,6 +86,17 @@ var largeStock1GiB = largeStockTier{
 	timeout:      75 * time.Minute,
 }
 
+var largeStock1GiBFourMiB = largeStockTier{
+	scopePattern: largeStock1GiB.scopePattern,
+	size:         largeStock1GiB.size,
+	maxFile:      largeStock1GiB.maxFile,
+	block:        4 << 20,
+	stage:        192 << 20,
+	directStage:  192 << 20,
+	ledger:       largeStock1GiB.ledger,
+	timeout:      largeStock1GiB.timeout,
+}
+
 // The webseed and metainfo generator share a deterministic byte source. It
 // supports overlapping ranges without materializing a full seed file.
 type largeStockSeed struct {
@@ -161,6 +172,13 @@ func TestLargeOrdinaryStock1GiBKernelOffline(t *testing.T) {
 	runLargeOrdinaryStock(t, largeStock1GiB, false)
 }
 
+func TestLargeOrdinaryStock1GiBFourMiBKernelOffline(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_1_GIB_4_MIB_STOCK") != "1" {
+		t.Skip("explicit 1 GiB stock kernel test with 4 MiB blocks")
+	}
+	runLargeOrdinaryStock(t, largeStock1GiBFourMiB, false)
+}
+
 func TestLargeOrdinaryStockRealProvider(t *testing.T) {
 	runLargeOrdinaryStockLive(t, largeStock112MiB, "SBERDISK_LIVE_LARGE_ORDINARY_STOCK")
 }
@@ -177,6 +195,12 @@ func TestLargeOrdinaryStock1GiBRealProvider(t *testing.T) {
 	tier := largeStock1GiB
 	tier.timeout = 8 * time.Hour
 	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_1_GIB_STOCK")
+}
+
+func TestLargeOrdinaryStock1GiBFourMiBRealProvider(t *testing.T) {
+	tier := largeStock1GiBFourMiB
+	tier.timeout = 8 * time.Hour
+	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_1_GIB_4_MIB_STOCK")
 }
 
 func runLargeOrdinaryStockLive(t *testing.T, tier largeStockTier, env string) {
