@@ -8,7 +8,7 @@ path. A separate experimental rclone provider covers scoped mutations.
 
 | Milestone | Implemented | Verified | Remaining for v1 |
 | --- | --- | --- | --- |
-| M0 Starter | Existing SDK, CLI and integrations retained and extended | Sealed Go build, race and vet across SDK, rclone and ChunkFUSE | Current RC source recheck is running |
+| M0 Starter | Existing SDK, CLI and integrations retained and extended | Exact RC checkout passed sealed build, race and vet across SDK, rclone and ChunkFUSE | Full-tree recheck for subsequent product changes |
 | M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Mocked API contracts, real uploads and full readback up to 512 MiB, 106 exact source purge receipts and quota recovery | Fresh real 1 GiB run and 172-source cleanup at the 512 MiB tier |
 | M2 Auth | Manual import, browser bootstrap/renewal, atomic token swap and mTLS pull | Real headless renewal on an existing Windows SSO profile and same-mount updates after a synthetic rejection. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Attended fresh-profile and MFA fallback checks, outbound-only target VPS through private overlay |
 | M3 rclone | Native Go RO plugin, matching host, separate scoped RW-test plugin | Real RO listing, copy and FUSE; scoped VFS update; actual dynamic loading with Go 1.26.10 and rclone v1.75.2. [VFS evidence](RW_V125_FUSE_UPDATE.md) | Production write and replacement recovery acceptance |
@@ -23,6 +23,11 @@ byte-identical rebuild, Linux extraction, ChunkFUSE CLI invocation and actual
 RO/RW-test plugin loading passed. All 151 Python tests passed. The
 archive hash and reproduction command are in `docs/OFFLINE_RC_BUILD.md`.
 The live provider and actual VPS gates remain open.
+
+The sealed `52acefd` checkout subsequently passed the complete Linux
+race, vet and build run in 1270.03s. ChunkFUSE reported 455 named passes
+and 85 gated skips. The source archive SHA-256 is
+`e685f275a31a5541b8676f481117b9ea48d1084a11ceea6268ba8f265b36ef22`.
 
 ## 2026-11-25 — real cold FUSE with corrected cancellation accounting
 
