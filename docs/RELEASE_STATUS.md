@@ -11,7 +11,7 @@ path. A separate experimental rclone provider covers scoped mutations.
 | M0 Starter | Existing SDK, CLI and integrations retained and extended | Exact RC checkout passed sealed build, race and vet across SDK, rclone and ChunkFUSE | Full-tree recheck for subsequent product changes |
 | M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Mocked API contracts, real uploads and full readback up to 512 MiB, 106 exact source purge receipts and quota recovery | Fresh real 1 GiB run and 172-source cleanup at the 512 MiB tier |
 | M2 Auth | Manual import, browser bootstrap/renewal, atomic token swap and mTLS pull | Real headless renewal on an existing Windows SSO profile and same-mount updates after a synthetic rejection. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Attended fresh-profile and MFA fallback checks, outbound-only target VPS through private overlay |
-| M3 rclone | Native Go RO plugin, matching host, separate scoped RW-test plugin | Real RO listing, copy and FUSE; scoped VFS update; actual dynamic loading with Go 1.26.10 and rclone v1.75.2. [VFS evidence](RW_V125_FUSE_UPDATE.md) | Production write and replacement recovery acceptance |
+| M3 rclone | Native Go RO plugin, matching host, separate scoped RW-test plugin | Exact packaged host and RO plugin passed real listing, ext4 copy and kernel FUSE. The scoped VFS update has separate evidence. [VFS update](RW_V125_FUSE_UPDATE.md) | Production write and replacement recovery acceptance |
 | M4 Operations | Example configs, CLI, systemd templates, build CI and Docker preflight | Six mandatory kernel and stock Transmission scenarios under 2 vCPU and 2 GiB. [Kernel preflight](VPS_KERNEL_PREFLIGHT.md) | Hosted CI run, actual target-host install, service restart and live private-overlay acceptance |
 | M5 RC | Internal Linux/amd64 ZIP with sealed source, build script and six binaries | Exact ZIP contents and hashes, byte-identical assembly, Linux extraction and loader smoke. [RC archive](OFFLINE_RC_BUILD.md#2026-11-25-internal-zip) | Target acceptance and public release review |
 
@@ -28,6 +28,20 @@ The sealed `52acefd` checkout subsequently passed the complete Linux
 race, vet and build run in 1270.03s. ChunkFUSE reported 455 named passes
 and 85 gated skips. The source archive SHA-256 is
 `e685f275a31a5541b8676f481117b9ea48d1084a11ceea6268ba8f265b36ef22`.
+
+## 2026-11-25 — exact packaged rclone RO against real SberDisk
+
+The host and RO plugin extracted from the sealed `a2cd5b0` ZIP used the
+original v135 disposable test finals with verified TLS. `lsf` returned
+exactly three expected paths, including both same-basename files in their
+own directories. `copyto` wrote 184021 bytes to a new ext4 Docker volume.
+The kernel `fuse.rclone` read-only mount independently read all three
+files and matched each original full SHA-256. Kernel write-open returned
+`EROFS` for each. A separate network-disabled container rechecked the
+native disk copy hashes after the original actor exited. The live run
+passed in 77.16s with no provider mutations or OOM, and the ephemeral
+credential was discarded. The independent rclone read reservation is
+now 2000000 bytes over nine commands, including the previous run.
 
 ## 2026-11-25 — real cold FUSE with corrected cancellation accounting
 
