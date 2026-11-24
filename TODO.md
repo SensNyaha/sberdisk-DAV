@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 real 384 MiB cleanup checkpoint, 2026-11-24. The independent
+GET-only review verified 48 original Trash IDs, 58 active originals and
+both final hashes. A separate continuation confirmed 48 more original
+IDs in two capped passes, for 96 of 106 total. The last ten are in the
+fifth pass. A fresh exact Trash and final-only review gates any further
+purge. The original interrupted snapshot and cumulative spend are retained.
+
 P0-03 GET-only optimization 2026-11-23: exact-ID batch
 `InspectOwnedSoftDeletes` (max 64 original IDs) now validates
 each durable SDK pre-DELETE receipt **before provider calls**,

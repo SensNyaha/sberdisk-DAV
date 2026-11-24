@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — 384 MiB cleanup confirms 96 original IDs
+
+The fourth live soft-delete pass confirmed another 24 original sources.
+The saved transaction is paused with 96 confirmed attempts. Its plan and
+execution queue seals match the third pass and all 72 prior confirmations
+remain intact. The fourth receipt SHA-256 is
+`7ea01f97181a2e8d2b3aa4b72c6d9a8a0b6d209ef17eb803e927fc3a7eb27f9f`.
+The final pass has started and may attempt the last ten IDs. At that
+checkpoint the ledger had reserved 8329827626/12000000000 bytes over
+3614 attempts. The final-only and Trash review follows all five passes.
+
 ## 2026-11-24 — resumed 384 MiB GC confirms the third pass
 
 Using a new native Docker copy of the reviewed volume, the continuation
