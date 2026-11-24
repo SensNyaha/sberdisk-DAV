@@ -1,5 +1,20 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — resumed 384 MiB GC confirms the third pass
+
+Using a new native Docker copy of the reviewed volume, the continuation
+confirmed 24 untouched IDs in pass three. The durable transaction is
+paused with 72 confirmed IDs. Its original plan and execution queue
+seals match and all 48 earlier confirmations are unchanged. The pass
+receipt SHA-256 is
+`38db96435a90b670a03d4ea5f727f79d87339d0eea9353ac13c2a5a78a623b98`.
+Pass four is running, with up to 24 more source deletes. At the
+post-launch check the copy had reserved 7612858560/12000000000 bytes
+over 3375 attempts. Permanent purge is outside this run.
+
+The sealed Linux `fb11689` race, vet and build passed in 1047.25s.
+ChunkFUSE recorded 434 named passes and 83 gated skips.
+
 ## 2026-11-24 — interrupted 384 MiB cleanup reverified on real SberDisk
 
 The pinned `fb11689` CLI read both protected finals and all 58
