@@ -2,8 +2,6 @@ package chunkfs
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"strconv"
 )
 
@@ -80,37 +78,10 @@ func (v *Volume) Truncate(ctx context.Context, size int64) error {
 		if seq == 0 {
 			return ErrInvalid
 		}
-		path := v.recPath(seq)
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
-		}
-		if _, err = f.Write(prefix); err != nil {
-			f.Close()
-			os.Remove(path)
-			return err
-		}
-		if err = f.Sync(); err != nil {
-			f.Close()
-			os.Remove(path)
-			return err
-		}
-		if err = f.Close(); err != nil {
-			os.Remove(path)
-			return err
-		}
-		if err = syncDir(v.stage); err != nil {
-			v.poisoned = true
-			return err
-		}
 		m.Seq = seq
 		m.Records = []Record{{Seq: seq, Block: tail, Offset: 0, Length: rem, SHA256: digest(prefix)}}
-	} else {
-		m.Records = nil
+		return v.commitStagedRecord(m, prefix)
 	}
-	if err := v.save(m); err != nil {
-		v.poisoned = true
-		return fmt.Errorf("chunkfs truncate metadata: %w", err)
-	}
-	return nil
+	m.Records = nil
+	return v.save(m)
 }

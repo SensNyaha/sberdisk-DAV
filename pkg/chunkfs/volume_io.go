@@ -13,46 +13,46 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
-// Record payloads are fsynced before the manifest referencing them is
-// atomically persisted. Each acknowledged WriteAt span survives restart.
 func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
-	seq := v.m.Seq + 1
-	name := v.recPath(seq)
+	m := v.m
+	m.Seq++
+	if endSize > m.Size {
+		m.Size = endSize
+	}
+	m.Records = append(append([]Record(nil), v.m.Records...), Record{
+		Seq: m.Seq, Block: index, Offset: offset, Length: int64(len(p)), SHA256: digest(p),
+	})
+	return v.commitStagedRecord(m, p)
+}
+
+// Sync the record before publishing the manifest that references it. Keep
+// the record if the manifest commit may have taken effect.
+func (v *Volume) commitStagedRecord(m manifest, p []byte) error {
+	name := v.recPath(m.Seq)
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
 	if _, err = f.Write(p); err != nil {
-		f.Close()
-		os.Remove(name)
-		return err
+		return v.discardStagedRecord(name, errors.Join(err, f.Close()))
 	}
-	if err = f.Sync(); err != nil {
-		f.Close()
-		os.Remove(name)
-		return err
-	}
-	if err = f.Close(); err != nil {
-		os.Remove(name)
-		return err
+	if err = errors.Join(f.Sync(), f.Close()); err != nil {
+		return v.discardStagedRecord(name, err)
 	}
 	if err = syncDir(v.stage); err != nil {
-		return err
+		return v.discardStagedRecord(name, err)
 	}
-	m := v.m
-	m.Seq = seq
-	if endSize > m.Size {
-		m.Size = endSize
-	}
-	m.Records = append(append([]Record(nil), v.m.Records...), Record{
-		Seq: seq, Block: index, Offset: offset, Length: int64(len(p)), SHA256: digest(p),
-	})
 	err = v.save(m)
 	if err != nil && !v.poisoned {
-		if removeErr := os.Remove(name); removeErr != nil {
-			v.poisoned = true
-			return errors.Join(err, removeErr)
-		}
+		return v.discardStagedRecord(name, err)
+	}
+	return err
+}
+
+func (v *Volume) discardStagedRecord(name string, err error) error {
+	if removeErr := os.Remove(name); removeErr != nil {
+		v.poisoned = true
+		return errors.Join(err, removeErr)
 	}
 	return err
 }

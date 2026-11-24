@@ -140,8 +140,16 @@ func testKernelStagingENOSPC(t *testing.T, block int64, makeDisk func(*testing.T
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")
 	}
-	for name, freeBlocks := range map[string]uint64{"before-record": 0, "before-manifest": 1} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		freeBlocks uint64
+		truncate   bool
+	}{
+		{name: "before-record"},
+		{name: "before-manifest", freeBlocks: 1},
+		{name: "truncate-before-manifest", freeBlocks: 1, truncate: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			base := t.TempDir()
 			disk := makeDisk(t, base)
@@ -190,12 +198,56 @@ func testKernelStagingENOSPC(t *testing.T, block int64, makeDisk func(*testing.T
 			if wrote, err := fd.WriteAt(original, 0); err != nil || wrote != len(original) {
 				t.Fatalf("initial write: %d %v", wrote, err)
 			}
+			if tc.truncate {
+				if err := fd.Sync(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			manifest := filepath.Join(ns.volumePath(entry.ID), "manifest.json")
 			before, err := os.ReadFile(manifest)
 			if err != nil {
 				t.Fatal(err)
 			}
-			clear := fillStagingFilesystem(t, disk, freeBlocks)
+			clear := fillStagingFilesystem(t, disk, tc.freeBlocks)
+			if tc.truncate {
+				tail := block / 2
+				err := ns.Truncate(ctx, entry.ID, tail)
+				var pathErr *os.PathError
+				if !errors.Is(err, syscall.ENOSPC) || !errors.As(err, &pathErr) ||
+					filepath.Dir(pathErr.Path) != filepath.Dir(manifest) || !strings.HasPrefix(filepath.Base(pathErr.Path), ".manifest-next-") {
+					t.Fatalf("truncate did not reach the full manifest write: %v", err)
+				}
+				if err := fd.Truncate(tail); !errors.Is(err, syscall.ENOSPC) {
+					t.Errorf("kernel truncate under full staging: %v", err)
+				}
+				if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(after, before) {
+					t.Fatal("failed truncate changed the durable manifest", err)
+				}
+				stage := filepath.Join(filepath.Dir(manifest), "stage")
+				if entries, err := os.ReadDir(stage); err != nil || len(entries) != 0 {
+					t.Errorf("failed truncate left an unreferenced tail: %d entries, %v", len(entries), err)
+				}
+				got := make([]byte, len(original))
+				if n, err := fd.ReadAt(got, 0); n != len(got) || err != nil || !bytes.Equal(got, original) {
+					t.Errorf("accepted bytes unavailable after failed truncate: %d %v", n, err)
+				}
+				clear()
+				if err := fd.Truncate(tail); err != nil {
+					t.Fatalf("same FD truncate after freeing space: %v", err)
+				}
+				if err := fd.Truncate(block); err != nil {
+					t.Fatal(err)
+				}
+				clearTail := make([]byte, len(original))
+				copy(clearTail, original[:tail])
+				if n, err := fd.ReadAt(got, 0); n != len(got) || err != nil || !bytes.Equal(got, clearTail) {
+					t.Fatalf("reextension after truncate exposed stale bytes: %d %v", n, err)
+				}
+				if err := fd.Sync(); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
 			// The direct path identifies the failed persistence step. The FD
 			// below independently checks what kernel FUSE returns to the client.
 			written, writeErr := ns.WriteAt(ctx, entry.ID, next, block)
@@ -203,8 +255,8 @@ func testKernelStagingENOSPC(t *testing.T, block int64, makeDisk func(*testing.T
 			if written != 0 || !errors.Is(writeErr, syscall.ENOSPC) || !errors.As(writeErr, &pathErr) {
 				t.Fatalf("staging write did not report its failing path: %d %v", written, writeErr)
 			}
-			if name == "before-record" && filepath.Dir(pathErr.Path) != filepath.Join(ns.volumePath(entry.ID), "stage") ||
-				name == "before-manifest" && (filepath.Dir(pathErr.Path) != ns.volumePath(entry.ID) || !strings.HasPrefix(filepath.Base(pathErr.Path), ".manifest-next-")) {
+			if tc.name == "before-record" && filepath.Dir(pathErr.Path) != filepath.Join(ns.volumePath(entry.ID), "stage") ||
+				tc.name == "before-manifest" && (filepath.Dir(pathErr.Path) != ns.volumePath(entry.ID) || !strings.HasPrefix(filepath.Base(pathErr.Path), ".manifest-next-")) {
 				t.Fatal("staging write did not reach the intended persistence step", pathErr.Op)
 			}
 			if wrote, err := fd.WriteAt(next, block); wrote != 0 || !errors.Is(err, syscall.ENOSPC) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-25 — recover partial truncate after staging disk exhaustion
+
+- Partial truncate and ordinary writes share the same durable staging
+  commit. A definite pre-rename `ENOSPC` discards the unreferenced tail
+  and preserves the original manifest. An uncertain manifest commit
+  retains the staged record for recovery.
+- The old code reproduced `EIO` and left one orphaned tail on both
+  tmpfs and a disk-backed 16 MiB ext4 image. The kernel FUSE regressions
+  now verify original bytes under pressure, a same-descriptor retry,
+  and zero-filled bytes on reextension. ChunkFS race, vet and CLI build
+  passed. The ext4 mount and loop device were released.
+
 ## 2026-11-25 — stop canceled writes after draining staged blocks
 
 - `WriteAt` rechecks cancellation before journaling new bytes after a
