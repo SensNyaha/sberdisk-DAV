@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -103,4 +104,37 @@ func TestV103CancellationBeforeIntentCreatesNoUnknownPUT(t *testing.T) {
 		t.Fatal("cancelled request damaged durable bytes")
 	}
 	t.Log("V103_REQUEST_CANCEL_BEFORE_INTENT_NO_UNKNOWN_PUT_PASS")
+}
+
+func TestWriteAtCancellationAfterPressureFlushPreservesAcknowledgedBlock(t *testing.T) {
+	const block = 4096
+	root := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	store := &cancelOnUploadStore{OfflineStore: OfflineStore{Root: filepath.Join(root, "cloud")}, cancel: cancel}
+	v := createVolume(t, filepath.Join(root, "volume"), store, block, block)
+	defer v.Close()
+	original := bytes.Repeat([]byte{0xab}, block)
+	if n, err := v.WriteAt(t.Context(), original, 0); n != len(original) || err != nil {
+		t.Fatalf("stage original block: n=%d err=%v", n, err)
+	}
+	newData := []byte("next")
+	if n, err := v.WriteAt(ctx, newData, block); n != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled write admitted a new span: n=%d err=%v", n, err)
+	}
+	if v.HasPending() || v.StageBytes() != 0 || store.puts != 1 || !store.verified {
+		t.Fatal("previously acknowledged block did not finish its single verified upload")
+	}
+	if v.Size() != block || !bytes.Equal(readAll(t, v, block), original) {
+		t.Fatal("original payload or size changed after cancellation")
+	}
+	if n, err := v.ReadAt(t.Context(), make([]byte, len(newData)), block); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("unacknowledged bytes became readable: n=%d err=%v", n, err)
+	}
+	if n, err := v.WriteAt(t.Context(), newData, block); n != len(newData) || err != nil || store.puts != 1 {
+		t.Fatalf("first uncanceled write of the span: n=%d err=%v uploads=%d", n, err, store.puts)
+	}
+	if !bytes.Equal(readAll(t, v, block+len(newData)), append(original, newData...)) {
+		t.Fatal("uncanceled write did not preserve the original block and append the new bytes")
+	}
 }

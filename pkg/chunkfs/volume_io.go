@@ -72,9 +72,6 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 	}
 	n := 0
 	for n < len(p) {
-		if err := ctx.Err(); err != nil {
-			return n, err
-		}
 		index := offset / v.m.BlockBytes
 		local := offset % v.m.BlockBytes
 		count := int(v.m.BlockBytes - local)
@@ -85,6 +82,11 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 			if err := v.flushOne(ctx, true); err != nil {
 				return n, err
 			}
+		}
+		// An admitted pressure flush may finish after the caller cancels.
+		// Check before accepting new bytes into the local journal.
+		if err := ctx.Err(); err != nil {
+			return n, err
 		}
 		if v.m.Seq >= ^uint64(0)-2 {
 			return n, ErrInvalid

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-25 — stop canceled writes after draining staged blocks
+
+- `WriteAt` rechecks cancellation before journaling new bytes after a
+  staging-pressure flush. The earlier acknowledged block still completes
+  its single verified upload. The regression covers the original file
+  size and content, zero new bytes, and a successful uncanceled write.
+- Full ChunkFS race, vet, owner build, and focused loopback HTTPS and
+  kernel FUSE race tests passed, including stock staging progress and
+  staging `ENOSPC` recovery.
+
 ## 2026-11-25 — honor cancellation before truncate and block upload
 
 - Truncate checks cancellation before committing a new size, including
