@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-24 — fail-closed cancellation across purge batch boundaries
+
+- Check context before dispatching each untouched/confirmed Trash
+  batch, after a successful response, and before returning the
+  aggregate proof. A canceled last GET cannot yield an apparently
+  successful 172-object proof, and a canceled earlier batch cannot
+  dispatch subsequent metadata requests.
+- Added 172-target regression: 28 untouched and 144 confirmed in
+  batches of 28/64/64/16. Six cases cover success, cancellation
+  before the confirmed group, during the group and at its last
+  page, HTTP 502 in the second confirmed batch, and a truncated
+  final page. Exact target identities and batch order checked.
+- Focused race tests and Linux go vet: PASS. The test is hermetic;
+  it does not authorize or perform real-provider purge operations.
+
 ## 2026-11-24 — 172-source interrupted GC multi-batch preflight
 
 - Extended the eight-pass hermetic 172-source GC test with a cold

@@ -283,9 +283,15 @@ func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.Ow
 	}
 	collect := func(group []chunkfs.GCRemovalTarget, inspect func(context.Context, []chunkfs.GCRemovalTarget, string) ([]sdk.PurgeObservation, error)) error {
 		for start := 0; start < len(group); start += 64 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			targets := group[start:min(start+64, len(group))]
 			page, err := inspect(ctx, targets, journal)
 			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
 				return err
 			}
 			if len(page) != len(targets) {
@@ -306,6 +312,9 @@ func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.Ow
 		if err := collect(confirmed, confirmedBatch.InspectConfirmedPurgeBatch); err != nil {
 			return nil, err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
