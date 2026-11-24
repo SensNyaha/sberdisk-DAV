@@ -12,7 +12,9 @@ and removal proofs still use their existing full checks. Diagnosis now
 distinguishes a visibility polling limit and classified transport errors.
 
 SDK race passed in 31.017s, ChunkFS race in 46.076s and the focused Linux
-FUSE race in 193.883s. Vet and the CLI build passed. The real 4 KiB canary
+FUSE race in 193.883s. The sealed `5d1cf79` Linux run subsequently passed
+the full root, rclone and ChunkFUSE race suites, vet and the CLI build in
+1026.94s, with 434 named ChunkFUSE passes and 83 gated skips. The real 4 KiB canary
 used a fresh scoped folder and a native Docker volume. Four scoped POSTs,
 normal TLS, the original owned receipt, independent ID and full-byte
 readback, and zero pending markers passed in 34.98s. The runtime exited
