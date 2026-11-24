@@ -176,9 +176,14 @@ func (w *SandboxWriter) lookup(ctx context.Context, p string) (Entry, error) {
 	return w.c.Find(ctx, p)
 }
 func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist bool) (Entry, error) {
-	var latest error
+	return awaitMutationVisibility(ctx, p, shouldExist, w.c.Find)
+}
+
+var errMutationNotVisible = errors.New("cloud mutation was accepted but not yet visible")
+
+func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error)) (Entry, error) {
 	for i := 0; i < 12; i++ {
-		entry, err := w.c.Find(ctx, p)
+		entry, err := find(ctx, p)
 		if shouldExist && err == nil {
 			return entry, nil
 		}
@@ -188,7 +193,6 @@ func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist b
 		if err != nil && !IsStatus(err, http.StatusNotFound) {
 			return Entry{}, err
 		}
-		latest = errors.New("cloud mutation was accepted but not yet visible")
 		timer := time.NewTimer(400 * time.Millisecond)
 		select {
 		case <-ctx.Done():
@@ -197,7 +201,7 @@ func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist b
 		case <-timer.C:
 		}
 	}
-	return Entry{}, latest
+	return Entry{}, errMutationNotVisible
 }
 
 // CreateSandboxRoot is the ONLY permitted create operation outside the
@@ -635,9 +639,15 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	if confirm.Message == "" {
 		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "confirmation"}
 	}
-	obj, err := w.awaitObject(ctx, full, true)
+	obj, err := awaitMutationVisibility(ctx, full, true, w.c.findUploadedObject)
 	if err != nil {
-		return Entry{}, errors.Join(&UploadProtocolError{Stage: "visibility", Kind: "metadata"}, err)
+		kind := TransportFailureKind(err)
+		if errors.Is(err, errMutationNotVisible) {
+			kind = "not_visible"
+		} else if kind == "transport" {
+			kind = "metadata"
+		}
+		return Entry{}, errors.Join(&UploadProtocolError{Stage: "visibility", Kind: kind}, err)
 	}
 	if obj.IsFolder || obj.Bytes != size {
 		return Entry{}, &UploadProtocolError{Stage: "visibility", Kind: "metadata"}

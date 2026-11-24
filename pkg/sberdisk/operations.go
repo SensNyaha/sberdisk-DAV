@@ -194,6 +194,34 @@ func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
 	return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
 }
 
+// A bounded presence check for an acknowledged upload. The provider sorts
+// newest first. Once its exact basename is visible, later pages are not
+// required to establish presence. Absence still requires exhausting the list.
+func (c *Client) findUploadedObject(ctx context.Context, full string) (Entry, error) {
+	parent, name := path.Dir(full), path.Base(full)
+	for page := 1; page <= maxFileListPages; page++ {
+		resp, err := c.List(ctx, parent, page, 100)
+		if err != nil {
+			return Entry{}, err
+		}
+		if resp.Meta.CurrentPage != page || resp.Meta.LastPage < page || resp.Data == nil {
+			return Entry{}, errors.New("inconsistent upload visibility pagination")
+		}
+		for _, entry := range resp.Data {
+			if entry.Name == name {
+				return entry, nil
+			}
+		}
+		if page == resp.Meta.LastPage {
+			return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
+		}
+		if len(resp.Data) == 0 {
+			return Entry{}, errors.New("empty intermediate upload visibility page")
+		}
+	}
+	return Entry{}, errors.New("upload visibility pagination exceeded safety limit")
+}
+
 // DownloadResponse owns Body. Caller must Close it. Range resume is accepted only on HTTP 206.
 type DownloadResponse struct {
 	Body         io.ReadCloser

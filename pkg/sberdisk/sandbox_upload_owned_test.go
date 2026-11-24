@@ -254,6 +254,47 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	}
 }
 
+func TestOwnedUploadVisibilityStopsAtExactMatch(t *testing.T) {
+	for _, matchPage := range []int{1, 2} {
+		t.Run(fmt.Sprint(matchPage), func(t *testing.T) {
+			w, full, data, posts := ownedUploadFixture(t, false)
+			transport := w.c.httpClient.Transport
+			var listed []string
+			w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet || req.URL.Path != "/files" || posts.Load() != 2 {
+					return transport.RoundTrip(req)
+				}
+				page := req.URL.Query().Get("page")
+				listed = append(listed, page)
+				if page != "1" && page != "2" || page == "2" && matchPage == 1 {
+					return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+				}
+				entry := Entry{ID: 10, Name: "unrelated.bin", Bytes: 16}
+				if page == fmt.Sprint(matchPage) {
+					entry = Entry{ID: 83, Name: path.Base(full), FilePath: path.Dir(full), Bytes: int64(len(data))}
+				}
+				raw, err := json.Marshal(ListResponse{Data: []Entry{entry}, Meta: ListMeta{
+					CurrentPage: len(listed), LastPage: 3, Total: 201,
+				}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+			})
+			entry, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
+			if err != nil || entry.ID != 83 || posts.Load() != 2 || len(listed) != matchPage {
+				t.Fatalf("confirmed upload did not stop at the exact match: pages=%v posts=%d err=%v", listed, posts.Load(), err)
+			}
+			if _, err := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); err != nil {
+				t.Fatal("confirmed upload lacks a durable ownership receipt", err)
+			}
+			if _, err := os.Stat(w.journal.marker(full)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("confirmed upload did not retire its marker", err)
+			}
+		})
+	}
+}
+
 func TestOwnedUploadRequiresJournalBeforeAnyRequest(t *testing.T) {
 	var calls atomic.Int32
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) }))
