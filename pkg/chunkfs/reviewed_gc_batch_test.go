@@ -1,0 +1,121 @@
+package chunkfs
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+type batchMethodOnlyStore struct {
+	OfflineStore
+	calls int
+	err   error
+}
+
+func (s *batchMethodOnlyStore) InspectChunkRemovalBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]bool, error) {
+	s.calls++
+	if s.err != nil {
+		return nil, s.err
+	}
+	return []bool{true, false}, nil
+}
+
+type batchCapabilityStore struct {
+	*batchMethodOnlyStore
+	enabled bool
+}
+
+func (s *batchCapabilityStore) SupportsGCRemovalBatch() bool {
+	return s != nil && s.enabled
+}
+
+func TestGCRemovalBatchCapabilityThroughWrappers(t *testing.T) {
+	for _, mode := range []string{"offline", "method_only", "disabled", "enabled", "backend_error"} {
+		for _, order := range []string{"network_outer", "transfer_outer"} {
+			t.Run(mode+"/"+order, func(t *testing.T) {
+				root := t.TempDir()
+				offline := OfflineStore{Root: filepath.Join(root, "remote")}
+				method := &batchMethodOnlyStore{OfflineStore: offline}
+				backendFailure := errors.New("synthetic provider proof failure")
+				var underlying Store = offline
+				switch mode {
+				case "method_only":
+					underlying = method
+				case "disabled", "enabled", "backend_error":
+					underlying = &batchCapabilityStore{batchMethodOnlyStore: method, enabled: mode != "disabled"}
+					if mode == "backend_error" {
+						method.err = backendFailure
+					}
+				}
+				netBudget, err := NewNetworkBudget(1, DefaultNetworkBytesPerSecond)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var ledger *TransferBudget
+				wrapLedger := func(s Store) Store {
+					t.Helper()
+					ledger, err = NewTransferBudget(s, filepath.Join(root, "ledger"), "/_go_sberdisk_rwtest_batch", 16384, 4096, 8192)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { ledger.Close() })
+					return ledger
+				}
+				wrapNetwork := func(s Store) Store {
+					t.Helper()
+					n, err := NewNetworkStore(s, netBudget, 4096)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return n
+				}
+				var wrapped Store
+				if order == "network_outer" {
+					wrapped = wrapNetwork(wrapLedger(underlying))
+				} else {
+					wrapped = wrapLedger(wrapNetwork(underlying))
+				}
+				batch := wrapped.(gcRemovalBatchCapability)
+				wantSupport := mode == "enabled" || mode == "backend_error"
+				if batch.SupportsGCRemovalBatch() != wantSupport {
+					t.Fatalf("capability mismatch for %s", mode)
+				}
+				targets := []GCRemovalTarget{
+					{Key: "chunkfs/a", Identity: ObjectIdentity{ID: 1, Size: 4096}},
+					{Key: "chunkfs/b", Identity: ObjectIdentity{ID: 2, Size: 4096}},
+				}
+				got, err := batch.InspectChunkRemovalBatch(t.Context(), targets, "journal")
+				if !wantSupport {
+					if !errors.Is(err, ErrInvalid) || got != nil || method.calls != 0 || ledger.Stats().AttemptedOps != 0 || netBudget.Stats().Peak != 0 {
+						t.Fatalf("unsupported batch dispatched or charged: result=%v err=%v calls=%d ledger=%+v network=%+v", got, err, method.calls, ledger.Stats(), netBudget.Stats())
+					}
+					return
+				}
+				if mode == "backend_error" {
+					if !errors.Is(err, backendFailure) || got != nil {
+						t.Fatalf("backend failure masked: %v %v", got, err)
+					}
+				} else if err != nil || !reflect.DeepEqual(got, []bool{true, false}) {
+					t.Fatalf("unexpected batch result: %v %v", got, err)
+				}
+				if method.calls != 1 || ledger.Stats().AttemptedOps != 1 || ledger.Stats().ReservedBytes != 0 ||
+					netBudget.Stats().Peak != 1 || netBudget.Stats().Active != 0 {
+					t.Fatalf("incorrect batch accounting: calls=%d ledger=%+v network=%+v", method.calls, ledger.Stats(), netBudget.Stats())
+				}
+			})
+		}
+	}
+}
+
+func TestGCRemovalBatchNilWrappersFailClosed(t *testing.T) {
+	for _, s := range []gcRemovalBatchCapability{(*NetworkStore)(nil), (*TransferBudget)(nil)} {
+		if s.SupportsGCRemovalBatch() {
+			t.Fatal("nil wrapper advertises support")
+		}
+		if _, err := s.InspectChunkRemovalBatch(t.Context(), nil, ""); !errors.Is(err, ErrInvalid) {
+			t.Fatal("nil wrapper did not fail closed", err)
+		}
+	}
+}

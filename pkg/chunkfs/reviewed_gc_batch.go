@@ -20,6 +20,18 @@ type ExactGCBatchInspector interface {
 	InspectChunkRemovalBatch(context.Context, []GCRemovalTarget, string) ([]bool, error)
 }
 
+// A method exposed by an adapter or wrapper does not by itself mean its
+// underlying store supports the operation. Require explicit capability.
+type gcRemovalBatchCapability interface {
+	ExactGCBatchInspector
+	SupportsGCRemovalBatch() bool
+}
+
+func supportedGCRemovalBatch(store Store) (gcRemovalBatchCapability, bool) {
+	batch, ok := store.(gcRemovalBatchCapability)
+	return batch, ok && batch.SupportsGCRemovalBatch()
+}
+
 func (s *SberDiskAdapter) InspectChunkRemovalBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]bool, error) {
 	if s == nil || s.client == nil || len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
@@ -53,7 +65,10 @@ func (s *SberDiskAdapter) InspectChunkRemovalBatch(ctx context.Context, targets 
 	return verified, nil
 }
 func (b *TransferBudget) InspectChunkRemovalBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]bool, error) {
-	s, ok := b.underlying.(ExactGCBatchInspector)
+	if b == nil {
+		return nil, ErrInvalid
+	}
+	s, ok := supportedGCRemovalBatch(b.underlying)
 	if !ok {
 		return nil, ErrInvalid
 	}
@@ -63,7 +78,10 @@ func (b *TransferBudget) InspectChunkRemovalBatch(ctx context.Context, targets [
 	return s.InspectChunkRemovalBatch(ctx, targets, journal)
 }
 func (s *NetworkStore) InspectChunkRemovalBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]bool, error) {
-	batch, ok := s.underlying.(ExactGCBatchInspector)
+	if s == nil {
+		return nil, ErrInvalid
+	}
+	batch, ok := supportedGCRemovalBatch(s.underlying)
 	if !ok {
 		return nil, ErrInvalid
 	}
@@ -82,13 +100,13 @@ func (b *TransferBudget) SupportsGCRemovalBatch() bool {
 	if b == nil {
 		return false
 	}
-	capability, ok := b.underlying.(ExactGCBatchInspector)
-	return ok && capability != nil
+	_, ok := supportedGCRemovalBatch(b.underlying)
+	return ok
 }
 func (s *NetworkStore) SupportsGCRemovalBatch() bool {
 	if s == nil {
 		return false
 	}
-	capability, ok := s.underlying.(interface{ SupportsGCRemovalBatch() bool })
-	return ok && capability.SupportsGCRemovalBatch()
+	_, ok := supportedGCRemovalBatch(s.underlying)
+	return ok
 }

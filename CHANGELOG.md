@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-24 — propagate exact GC batch support across wrappers
+
+- A Store exposing a batch method is not necessarily a capable
+  provider. TransferBudget and NetworkStore now require the
+  explicit capability and propagate an underlying refusal through
+  either wrapper order. Direct calls on unsupported or nil wrappers
+  fail closed before acquiring a permit or reserving a transfer op.
+- Supported calls preserve exact ordered batch results and provider
+  errors, count one attempted metadata operation / zero payload bytes,
+  and release network admission on return.
+- Added 10 wrapper combinations plus nil-wrapper tests;
+  the targeted race suite and pkg/chunkfs vet pass. No real-provider
+  calls or mutations were made by these regression tests.
+
 ## 2026-11-24 — real two-stock Transmission shared-stage acceptance
 
 - Both independent **stock Transmission** clients wrote a total
