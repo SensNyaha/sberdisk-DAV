@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_purge_receipt_chain import (PurgeEvidenceMismatch,
+from audit_purge_receipt_chain import (MULTIFILE_FINALS, PurgeEvidenceMismatch,
                                        deterministic_range_sha256,
                                        verify_purge_chain)
 
@@ -322,6 +322,111 @@ class PurgeAuditTests(unittest.TestCase):
              "helpers_terminal": True})
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "terminal controller"):
             verify_purge_chain(self.gc, self.purge)
+
+    def build_multifile_evidence(self):
+        files = [
+            {"Final": {"Key": key, "Identity": {"ID": number + 2, "Size": size},
+                       "SHA256": format(number + 1, "064x")}, "Sources": None}
+            for number, (key, (size, _)) in enumerate(MULTIFILE_FINALS.items())
+        ]
+        finals = {f["Final"]["Key"]: f["Final"] for f in files}
+        sources = [
+            {"Key": f"chunkfs/v/block-{n}", "Identity": {"ID": n + 1000, "Size": 2 << 20},
+             "SHA256": f"{n + 1:064x}"} for n in range(106)
+        ]
+        plan = dict(self.plan, SourceObjects=106, SourceBytes=222298112, FinalBytes=402653200,
+                    Sources=sources, Contexts=[{"SourceObjects": 0, "Files": files}])
+        original = {k: plan[k] for k in ("Scope", "SourceObjects", "SourceBytes", "FinalBytes")}
+        original["Files"] = [dict(files[0], Sources=sources[:34]), dict(files[1], Sources=sources[34:])]
+        canonical = self.gc / "original.json"
+        save(canonical, original)
+        gc_sha = hashlib.sha256(canonical.read_bytes()).hexdigest()
+        plan_file = self.gc / "purge-plan.json"
+        save(plan_file, plan)
+        plan_sha = hashlib.sha256(plan_file.read_bytes()).hexdigest()
+        prior = dict(Scope=plan["Scope"], Version=1, MaximumBytes=12000000000,
+                     ReservedBytes=9300000000, AttemptedOps=5000)
+        rotated = dict(prior, MaximumBytes=16000000000)
+        prior_result = json.loads((self.gc / "result.json").read_bytes())
+        save(self.gc / "result.json", dict(prior_result, trash_proofs=106,
+             purge_plan_sha256=plan_sha, ledger=prior))
+        save(self.gc / "action.json", dict(scope=plan["Scope"], volume="gc-volume",
+             gc_plan_sha256=gc_sha, protected_finals=finals))
+        save(self.gc / "pass-5-tx.json", dict(Plan=original, PlanSHA256=gc_sha,
+             MaxSourcesPerPass=24, Phase="complete", Attempts={s["Key"]: "confirmed" for s in sources}))
+        rotation = self.purge.parent / "rotation"
+        save(rotation / "result.json", dict(passed=True, provider_calls=0, runtime="exited", oom=False,
+             original_evidence_exact=True, old_volume="gc-volume", rotated_volume="rotated-volume",
+             old_ledger=prior, new_ledger=rotated))
+        action = json.loads((self.purge / "action.json").read_bytes())
+        save(self.purge / "action.json", dict(action, original_volume_readonly="rotated-volume",
+             prior_ledger=rotated, protected_finals=finals, max_permanent_posts=106,
+             purge_plan_sha256=plan_sha, exact_targets=sources, expected_quota_delta_bytes=222298112))
+        counts = [24, 48, 72, 96, 106]
+        for number, count in enumerate(counts, 1):
+            phase = "complete" if number == 5 else "paused"
+            tx = dict(Version=1, Plan=plan, PlanSHA256=plan_sha,
+                      ExecutionQueueSHA256="b" * 64, MaxSourcesPerPass=24, Phase=phase,
+                      Attempts={s["Key"]: "confirmed" for s in sources[:count]},
+                      QuotaBefore={"AvailableBytes": 45678}, QuotaAfter={"AvailableBytes": 222343790},
+                      QuotaObserved=number == 5)
+            save(self.purge / f"pass-{number}-tx.json", tx)
+            (self.purge / f"pass-{number}.log").write_text(
+                f"CHUNKFS_PURGE_LOCAL_COMMIT phase={phase} source_objects=106 confirmed_objects={count}\n",
+                encoding="utf-8")
+        save(self.purge / "snapshot" / "queue" / f"purge-tx-{plan_sha}.json", tx)
+        ledger = dict(rotated, ReservedBytes=12500000000, AttemptedOps=6500)
+        save(self.purge / "snapshot" / "state" / "transfer-budget.json", ledger)
+        save(self.purge / "result.json", dict(passed=True, available_delta=222298112,
+             cold_ranges=6, erofs=True, mount_absent=True, runtime="exited", oom=False,
+             jwt_discarded=True, original_local_evidence_exact=True, same_terminal_receipt=True,
+             snapshot_copied=True, helpers_terminal=True, ledger=ledger, range_proofs=[
+                {"key": key, "offset": off, "bytes": 32768,
+                 "sha256": deterministic_range_sha256(off, 32768, salt)}
+                for key, (size, salt) in MULTIFILE_FINALS.items()
+                for off in (0, size // 2, size - 32768)
+             ]))
+        return dict(original_plan=canonical, original_sha=gc_sha, rotation_dir=rotation)
+
+    def test_multifile_five_passes_with_rotation_and_cold_ranges(self):
+        args = self.build_multifile_evidence()
+        report = verify_purge_chain(self.gc, self.purge, **args)
+        self.assertEqual(report["pass_confirmations"], [24, 48, 72, 96, 106])
+        self.assertEqual(report["released_quota_bytes"], 222298112)
+        self.assertTrue(report["combined_acceptance_passed"])
+
+    def test_multifile_refuses_changed_original_plan_seal(self):
+        args = self.build_multifile_evidence()
+        args["original_sha"] = "f" * 64
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "plan seal"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_multifile_refuses_rotated_ledger_reset(self):
+        args = self.build_multifile_evidence()
+        file = args["rotation_dir"] / "result.json"
+        result = json.loads(file.read_bytes())
+        result["new_ledger"]["ReservedBytes"] = 0
+        save(file, result)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "ledger differs"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_multifile_refuses_other_valid_target_in_early_pass(self):
+        args = self.build_multifile_evidence()
+        tx, file = self.transaction(1)
+        del tx["Attempts"][tx["Plan"]["Sources"][0]["Key"]]
+        tx["Attempts"][tx["Plan"]["Sources"][-1]["Key"]] = "confirmed"
+        save(file, tx)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "target order"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_multifile_refuses_mismatched_second_final_range(self):
+        args = self.build_multifile_evidence()
+        file = self.purge / "result.json"
+        result = json.loads(file.read_bytes())
+        result["range_proofs"][4]["sha256"] = "a" * 64
+        save(file, result)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "range content"):
+            verify_purge_chain(self.gc, self.purge, **args)
 
 
 if __name__ == "__main__":

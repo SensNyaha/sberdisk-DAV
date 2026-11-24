@@ -26,13 +26,13 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def deterministic_range_sha256(off: int, length: int) -> str:
+def deterministic_range_sha256(off: int, length: int, salt: int = 0) -> str:
     """Public stock webseed's reproducible bytes, not a downloaded copy."""
     mask = (1 << 64) - 1
     data = bytearray(length)
     for i in range(length):
         pos = off + i
-        word = ((pos // 8 + 1) * 0x9e3779b97f4a7c15) & mask
+        word = ((pos // 8 + 1 + salt) * 0x9e3779b97f4a7c15) & mask
         word ^= word >> 29
         word = (word * 0xbf58476d1ce4e5b9) & mask
         data[i] = (word >> (8 * (pos % 8))) & 255
@@ -81,15 +81,67 @@ def verify_cold_followup(cold_dir: Path, purge_dir: Path, action: dict,
             "durable post-purge evidence snapshots missing")
 
 
-def verify_purge_chain(gc_dir: Path, purge_dir: Path,
-                       cold_dir: Path | None = None):
+MULTIFILE_FINALS = {
+    "files/large-bundle/alpha.bin": (167772123, 0),
+    "files/large-bundle/nested/beta.bin": (234881077, 29),
+}
+
+
+def verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original_sha):
+    raw = original_plan.read_bytes()
+    original = json.loads(raw)
+    require(hashlib.sha256(raw).hexdigest() == original_sha == gc_action["gc_plan_sha256"],
+            "original multifile GC plan seal changed")
+    require(original["Scope"] == plan["Scope"] and original["SourceObjects"] == 106 and
+            original["SourceBytes"] == 222298112 and original["FinalBytes"] == 402653200,
+            "original multifile inventory changed")
+    files = original["Files"]
+    require(sorted(len(f["Sources"]) for f in files) == [34, 72],
+            "wrong original source distribution")
+    sources = {s["Key"]: s for f in files for s in f["Sources"]}
+    require(sources == {s["Key"]: s for s in plan["Sources"]} and len(sources) == 106 and
+            all(s["Identity"]["Size"] == 2097152 for s in sources.values()),
+            "source identities changed from multifile GC")
+    confirms = read(gc_dir / "pass-5-tx.json")
+    require(confirms["Plan"] == original and confirms["PlanSHA256"] == original_sha and
+            confirms["MaxSourcesPerPass"] == 24 and confirms["Phase"] == "complete" and
+            confirms["Attempts"] == dict.fromkeys(sources, "confirmed"),
+            "completed multifile GC receipt differs")
+    finals = {f["Final"]["Key"]: f["Final"] for f in files}
+    require(finals == gc_action["protected_finals"] == action["protected_finals"] and
+            {k: v["Identity"]["Size"] for k, v in finals.items()} ==
+            {k: size for k, (size, _) in MULTIFILE_FINALS.items()}, "protected finals changed")
+    return finals
+
+
+def verify_multifile_cold(run):
+    ranges = run["range_proofs"]
+    require(type(ranges) is list and len(ranges) == 6, "incomplete multifile cold ranges")
+    expected = {
+        (key, offset): deterministic_range_sha256(offset, 32768, salt)
+        for key, (size, salt) in MULTIFILE_FINALS.items()
+        for offset in (0, size // 2, size - 32768)
+    }
+    observed = {(r["key"], r["offset"]): r["sha256"] for r in ranges}
+    require(observed == expected and all(r["bytes"] == 32768 for r in ranges),
+            "multifile cold range content differs")
+
+
+def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = None,
+                       *, original_plan: Path | None = None, original_sha: str | None = None,
+                       rotation_dir: Path | None = None):
+    multifile = original_plan is not None
+    require(multifile == (original_sha is not None) and
+            (multifile or rotation_dir is None) and not (multifile and cold_dir is not None),
+            "inconsistent multifile audit arguments")
+    source_count = 106 if multifile else 69
     gc_result = read(gc_dir / "result.json")
     gc_action = read(gc_dir / "action.json")
     plan_bytes = (gc_dir / "purge-plan.json").read_bytes()
     plan = json.loads(plan_bytes)
     digest = hashlib.sha256(plan_bytes).hexdigest()
     action = read(purge_dir / "action.json")
-    require(gc_result["passed"] is True and gc_result["trash_proofs"] == 69 and
+    require(gc_result["passed"] is True and gc_result["trash_proofs"] == source_count and
             gc_result["final_only_verified"] is True and
             gc_result["runtime"] == "exited" and gc_result["oom"] is False and
             gc_result["jwt_discarded"] is True, "previous GC not safely accepted")
@@ -99,37 +151,51 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path,
             plan["DryRun"] is True and plan["MutationAuthorized"] is False and
             plan["RequiresFreshReview"] is True, "unexpected purge plan authority")
     require(gc_action["scope"] == plan["Scope"] == action["scope"], "scope changed")
-    require(action["original_volume_readonly"] == gc_action["volume"],
+    gc_volume = gc_action["volume"]
+    if rotation_dir is not None:
+        rotation = read(rotation_dir / "result.json")
+        prior = gc_result["ledger"]
+        require(rotation["passed"] is True and rotation["provider_calls"] == 0 and
+                rotation["runtime"] == "exited" and rotation["oom"] is False and
+                rotation["original_evidence_exact"] is True and rotation["old_volume"] == gc_volume and
+                rotation["old_ledger"] == prior and prior["MaximumBytes"] == 12000000000 and
+                rotation["new_ledger"] == action["prior_ledger"] == dict(prior, MaximumBytes=16000000000),
+                "rotated cumulative ledger differs from GC")
+        gc_volume = rotation["rotated_volume"]
+        require(gc_volume != gc_action["volume"], "rotation source was reused")
+    elif multifile:
+        require(action["prior_ledger"] == gc_result["ledger"], "original cumulative ledger differs from GC")
+    require(action["original_volume_readonly"] == gc_volume,
             "GC volume was not retained read-only")
     require(action["max_upload_posts"] == action["max_soft_delete_posts"] == 0 and
             action["no_uncertain_post_replay"] is True, "unapproved mutation/retry")
     src = plan["Sources"]
     keys = {x["Key"] for x in src}
     ids = {x["Identity"]["ID"] for x in src}
-    require(len(keys) == len(ids) == plan["SourceObjects"] == 69, "source ID set mismatch")
+    require(len(keys) == len(ids) == len(src) == plan["SourceObjects"] == source_count, "source ID set mismatch")
     require(plan["SourceBytes"] == sum(x["Identity"]["Size"] for x in src),
             "source byte sum mismatch")
-    require(src == action["exact_targets"] and
-            {x["Key"]: x for x in src} ==
-            {x["Key"]: x for x in gc_action["exact_soft_delete_targets"]},
-            "source identities changed from GC")
-    protected = action["protected_final"]
-    require(protected == gc_action["protected_final"], "protected final changed")
-    require(protected["Key"] not in keys and protected["Identity"]["ID"] not in ids,
+    require(src == action["exact_targets"], "action target identities changed")
+    if multifile:
+        protected_finals = verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original_sha)
+    else:
+        require({x["Key"]: x for x in src} == {x["Key"]: x for x in gc_action["exact_soft_delete_targets"]},
+                "source identities changed from GC")
+        protected = action["protected_final"]
+        require(protected == gc_action["protected_final"], "protected final changed")
+        protected_finals = {protected["Key"]: protected}
+    require(keys.isdisjoint(protected_finals) and ids.isdisjoint(f["Identity"]["ID"] for f in protected_finals.values()),
             "final overlaps purge candidates")
     context, = plan["Contexts"]
-    final_file, = context["Files"]
-    # Go emits a nil []Sources slice as JSON null, while some
-    # offline fixtures use []. Reject empty strings/maps and other types.
-    retained_sources = final_file["Sources"]
-    empty_sources = retained_sources is None or (
-        type(retained_sources) is list and len(retained_sources) == 0)
-    require(context["SourceObjects"] == 0 and empty_sources and
-            final_file["Final"] == protected and
-            plan["FinalBytes"] == protected["Identity"]["Size"],
+    files = context["Files"]
+    require(context["SourceObjects"] == 0 and len(files) == len(protected_finals) and
+            all(f["Sources"] is None or f["Sources"] == [] for f in files) and
+            {f["Final"]["Key"]: f["Final"] for f in files} == protected_finals and
+            plan["FinalBytes"] == sum(f["Identity"]["Size"] for f in protected_finals.values()),
             "final-only provider review not retained")
     limit = action["per_pass"]
     require(type(limit) is int and 0 < limit <= 24 and
+            (not multifile or limit == 24) and
             action["max_permanent_posts"] == len(keys), "purge cap changed")
     pass_counts = list(accumulate([min(limit, len(keys)-n)
                                    for n in range(0, len(keys), limit)]))
@@ -153,6 +219,8 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path,
         require(type(attempts) is dict and len(attempts) == count and
                 set(attempts).issubset(keys) and set(attempts.values()) == {"confirmed"},
                 "unconfirmed, missing or unknown purge target")
+        if multifile:
+            require(set(attempts) == {s["Key"] for s in src[:count]}, "purge target order changed")
         require(all(attempts.get(key) == status for key, status in prior_attempts.items()),
                 "purge confirmation history regressed")
         if quota_before is None:
@@ -179,7 +247,7 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path,
             run = read(final_result_file)
             require(run["passed"] is True and
                     run["available_delta"] == plan["SourceBytes"] and
-                    run["cold_ranges"] == 3 and run["erofs"] is True and
+                    run["cold_ranges"] == 3 * len(protected_finals) and run["erofs"] is True and
                     run["mount_absent"] is True and run["runtime"] == "exited" and
                     run["oom"] is False and run["jwt_discarded"] is True and
                     run["original_local_evidence_exact"] is True and
@@ -187,6 +255,20 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path,
                     run["snapshot_copied"] is True and
                     run["helpers_terminal"] is True,
                     "terminal controller/cold FUSE not accepted")
+            if multifile:
+                verify_multifile_cold(run)
+                snapshot = purge_dir / "snapshot"
+                copy = snapshot / "queue" / ("purge-tx-" + digest + ".json")
+                require(copy.read_bytes() == (purge_dir / f"pass-{len(pass_counts)}-tx.json").read_bytes(),
+                        "terminal receipt bytes changed")
+                initial = action["prior_ledger"]
+                ledger = run["ledger"]
+                require(read(snapshot / "state" / "transfer-budget.json") == ledger and
+                        initial["Scope"] == ledger["Scope"] == plan["Scope"] and
+                        initial["MaximumBytes"] == ledger["MaximumBytes"] and
+                        initial["ReservedBytes"] < ledger["ReservedBytes"] <= ledger["MaximumBytes"] and
+                        initial["AttemptedOps"] < ledger["AttemptedOps"],
+                        "terminal cumulative ledger differs")
         cold_accepted = final_result_file.exists()
     else:
         require(final_result_file.is_file(), "original purge result is absent")
@@ -226,9 +308,13 @@ def main():
     a.add_argument("--purge", type=Path, required=True)
     a.add_argument("--cold", type=Path, default=None,
                    help="optional separate successful cold-FUSE proof after original controller timeout")
+    a.add_argument("--original-plan", type=Path, help="canonical GC plan for the 106-source multifile case")
+    a.add_argument("--original-plan-sha256", help="independently reviewed SHA-256 of that plan")
+    a.add_argument("--rotation", type=Path, help="optional offline ledger rotation evidence directory")
     args = a.parse_args()
     try:
-        data = verify_purge_chain(args.gc, args.purge, args.cold)
+        data = verify_purge_chain(args.gc, args.purge, args.cold, original_plan=args.original_plan,
+                                  original_sha=args.original_plan_sha256, rotation_dir=args.rotation)
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
         print("PURGE_CHAIN_AUDIT_STOP: " + type(exc).__name__, file=sys.stderr)
         return 1

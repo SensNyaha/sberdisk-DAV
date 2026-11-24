@@ -27,6 +27,9 @@ untouched candidates and confirmed zero purge POSTs during planning.
 The SDK refused a prior uncertain attempt before any GET. Full SDK
 and ChunkFS race tests passed in 31.145s and 44.293s. The focused
 ChunkFUSE race suite passed in 160.501s, with vet and a CLI build.
+The sealed `3b33047` archive subsequently passed the full Linux
+root, rclone and ChunkFUSE race suites, vet and both CLI/helper builds
+in 1026.53s. ChunkFUSE reported 435 named passes and 83 gated skips.
 These results are offline. Live purge for the 106-source scope
 continues to require the completed soft-delete receipt and fresh
 provider Trash and quota proof.
@@ -42,6 +45,16 @@ POSTs. The case passed with race detection in 48.42s. The focused
 purge suite had 52 passes and seven gated skips in 182.528s, with vet
 and the CLI build passing. The existing SDK-backed kernel FUSE test
 also passed in 3.293s with race detection.
+
+The offline `scripts/audit_purge_receipt_chain.py` auditor accepts the
+106-source case with `--original-plan` and `--original-plan-sha256`.
+It binds the five purge receipts to that original GC inventory and the
+completed soft-delete receipt. It checks all six deterministic cold read
+hashes, the terminal snapshot, the measured quota delta and the cumulative
+ledger. Add `--rotation` when the purge copy used a separate offline budget
+increase. The 69-source path and its separate cold follow-up still pass
+against their preserved real receipts. The complete Python suite passed
+122 tests, including five new multifile cases.
 
 ## Purpose and proof boundaries
 
