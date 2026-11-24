@@ -23,6 +23,9 @@ func (v *Volume) Truncate(ctx context.Context, size int64) error {
 	if size == v.m.Size {
 		return nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if size > v.m.Size {
 		m := v.m
 		m.Size = size
@@ -34,6 +37,9 @@ func (v *Volume) Truncate(ctx context.Context, size int64) error {
 		if err := v.flushOne(ctx, false); err != nil {
 			return err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	rem := size % v.m.BlockBytes
 	tail := size / v.m.BlockBytes
@@ -61,6 +67,11 @@ func (v *Volume) Truncate(ctx context.Context, size int64) error {
 			// ambiguity recovery or post-finalization garbage collection.
 			m.Retired = append(m.Retired, ref)
 		}
+	}
+	// A successful tail read can race cancellation. Once we begin the
+	// local commit, keep the tail record and manifest atomic.
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if rem > 0 {
 		// Persist the future tail payload first, then atomically reference it

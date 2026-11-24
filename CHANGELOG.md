@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-25 — honor cancellation before truncate and block upload
+
+- Truncate checks cancellation before committing a new size, including
+  after reading a partial tail. A staged flush checks cancellation before
+  persisting an upload intent. Already admitted uploads retain their
+  completion and recovery behavior.
+- The old code reproduced four canceled operations that changed state.
+  The regressions verify byte-identical manifests, retained writes, and
+  no new upload. Full ChunkFS and SDK race, focused kernel FUSE and TLS
+  tests, vet and the owner build passed.
+
 ## 2026-11-25 — clear immutable read cache after overlapping removal
 
 - The path-based and exact-ID removal wrappers invalidate cached bytes
