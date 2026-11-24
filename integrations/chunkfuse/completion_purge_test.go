@@ -255,6 +255,45 @@ func TestCompletionPurgePlanBatchesUntouchedProviderObservations(t *testing.T) {
 	}
 }
 
+func TestCompletionPurgeResumeBatchesConfirmedProviderObservations(t *testing.T) {
+	var trashReads atomic.Int32
+	var failConfirmed atomic.Bool
+	f := newPurgeFixtureOptions(t, purgeFixtureOptions{publication: true, interceptTrashList: func(w http.ResponseWriter, _ *http.Request) bool {
+		if trashReads.Add(1) == 2 && failConfirmed.Load() {
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		return false
+	}})
+	p, sha := f.plan(t)
+	ctx := t.Context()
+	if err := executeCompletionPurgeMode(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false, nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := f.q.readPurgeTx(sha)
+	if err != nil || tx.Phase != "paused" || f.posts.Load() != 2 {
+		t.Fatal("first pass did not confirm two targets", err)
+	}
+	f.reopen(t, false, true)
+	trashReads.Store(0)
+	states, err := collectPurgeStates(ctx, p, f.proof, f.journal, 4, tx.Attempts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := trashReads.Load(); got != 2 || f.posts.Load() != 2 {
+		t.Fatalf("used %d Trash reads for confirmed and untouched groups, total POSTs=%d", got, f.posts.Load())
+	}
+	if err := validatePurgeStates(&tx, states); err != nil {
+		t.Fatal("grouped observations did not prove the saved state", err)
+	}
+	trashReads.Store(0)
+	failConfirmed.Store(true)
+	states, err = collectPurgeStates(ctx, p, f.proof, f.journal, 4, tx.Attempts)
+	if states != nil || !sdk.IsStatus(err, http.StatusForbidden) || trashReads.Load() != 2 || f.posts.Load() != 2 {
+		t.Fatal("failed confirmed batch returned partial results or retried individual targets", err)
+	}
+}
+
 func TestCompletionPurge106SourcesFiveBoundedSDKPasses(t *testing.T) {
 	const block = 4096
 	const passSize = 24
@@ -446,6 +485,10 @@ func TestCompletionPurgeBoundedPassPersistsThroughRecovery(t *testing.T) {
 	}
 }
 
+type individualPurgeHistoryStore struct{ *chunkfs.NetworkStore }
+
+func (individualPurgeHistoryStore) SupportsConfirmedPurgeBatch() bool { return false }
+
 func TestCompletionPurgeResumeCancelsConcurrentTrashChecksBeforePOST(t *testing.T) {
 	var armed atomic.Bool
 	var checks atomic.Int32
@@ -474,7 +517,7 @@ func TestCompletionPurgeResumeCancelsConcurrentTrashChecksBeforePOST(t *testing.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	armed.Store(true)
-	err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false)
+	err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, individualPurgeHistoryStore{f.proof}, true, false)
 	armed.Store(false)
 	if !sdk.IsStatus(err, http.StatusForbidden) || ctx.Err() != nil || checks.Load() < 2 {
 		t.Fatalf("expected overlapping trash checks before timeout, got %d: %v", checks.Load(), err)

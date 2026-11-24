@@ -248,12 +248,19 @@ func checkPurgeJournal(ctx context.Context, root, dir string, allowed map[string
 func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.OwnedPurgeStore, journal string, workers int, attempts map[string]string) (map[string]sdk.PurgeObservation, error) {
 	batch, capable := s.(chunkfs.UntouchedPurgeBatchInspector)
 	useBatch := capable && batch.SupportsUntouchedPurgeBatch()
+	confirmedBatch, confirmedCapable := s.(chunkfs.ConfirmedPurgeBatchInspector)
+	useConfirmedBatch := confirmedCapable && confirmedBatch.SupportsConfirmedPurgeBatch()
 	var individual []completionGCObject
-	var untouched []chunkfs.GCRemovalTarget
+	var untouched, confirmed []chunkfs.GCRemovalTarget
 	for _, source := range p.Sources {
-		if useBatch && attempts[source.Key] == "" {
-			untouched = append(untouched, chunkfs.GCRemovalTarget{Key: source.Key, Identity: source.Identity})
-		} else {
+		state := attempts[source.Key]
+		target := chunkfs.GCRemovalTarget{Key: source.Key, Identity: source.Identity}
+		switch {
+		case useBatch && state == "":
+			untouched = append(untouched, target)
+		case useConfirmedBatch && state == "confirmed":
+			confirmed = append(confirmed, target)
+		default:
 			individual = append(individual, source)
 		}
 	}
@@ -274,17 +281,30 @@ func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.Ow
 	for i, target := range individual {
 		out[target.Key] = observations[i]
 	}
-	for start := 0; start < len(untouched); start += 64 {
-		targets := untouched[start:min(start+64, len(untouched))]
-		page, err := batch.InspectUntouchedPurgeBatch(ctx, targets, journal)
-		if err != nil {
+	collect := func(group []chunkfs.GCRemovalTarget, inspect func(context.Context, []chunkfs.GCRemovalTarget, string) ([]sdk.PurgeObservation, error)) error {
+		for start := 0; start < len(group); start += 64 {
+			targets := group[start:min(start+64, len(group))]
+			page, err := inspect(ctx, targets, journal)
+			if err != nil {
+				return err
+			}
+			if len(page) != len(targets) {
+				return chunkfs.ErrCorrupt
+			}
+			for i, target := range targets {
+				out[target.Key] = page[i]
+			}
+		}
+		return nil
+	}
+	if len(untouched) > 0 {
+		if err := collect(untouched, batch.InspectUntouchedPurgeBatch); err != nil {
 			return nil, err
 		}
-		if len(page) != len(targets) {
-			return nil, chunkfs.ErrCorrupt
-		}
-		for i, target := range targets {
-			out[target.Key] = page[i]
+	}
+	if len(confirmed) > 0 {
+		if err := collect(confirmed, confirmedBatch.InspectConfirmedPurgeBatch); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil

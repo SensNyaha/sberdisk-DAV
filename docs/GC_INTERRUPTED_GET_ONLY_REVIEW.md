@@ -14,13 +14,14 @@ preserved. No cloud POST was issued. The runtime exited with no OOM
 and discarded its temporary credential. This observation and the
 private build receipt are retained under `dist/fb11689-interrupted-gc/`.
 
-The purge planner and executor also use the batched Trash scan for
-untouched targets. The SDK checks every local pre-delete receipt and
-refuses prior purge evidence before using the network. Targets with
-existing transaction attempts still receive individual recovery
-observations. The active-parent check detects original-name reuse
-before and after the Trash scan. Each permanent POST still uses
-its own exact ID and durable attempt record.
+The purge planner and executor use batched Trash scans for untouched
+targets. The SDK checks every local pre-delete receipt and refuses
+prior purge evidence before using the network. The executor checks
+confirmed targets in separate batches only after it verifies their
+immutable attempted and absent receipts. It must prove their original
+IDs are absent throughout the active-parent and complete Trash checks.
+Unresolved attempts still receive individual recovery observations.
+Each permanent POST uses its own exact ID and durable attempt record.
 
 The transport regression cut five Trash reads to one for five exact
 untouched candidates and confirmed zero purge POSTs during planning.
@@ -45,6 +46,17 @@ POSTs. The case passed with race detection in 48.42s. The focused
 purge suite had 52 passes and seven gated skips in 182.528s, with vet
 and the CLI build passing. The existing SDK-backed kernel FUSE test
 also passed in 3.293s with race detection.
+
+For a paused five-target purge with two confirmed receipts, the updated
+SDK used two Trash GETs for the confirmed and untouched groups. The
+previous build needed three. A failed confirmed-group read discards all
+results. Missing completion evidence, the same ID reappearing in Trash
+or active-parent restoration during the scan all cause refusal. The
+observation carries the original path-reuse result and issues no POST.
+SDK and ChunkFS race passed in 31.998s and 48.635s. The focused
+Linux race suite passed in 249.559s with 90 passes and 11 gated skips,
+including the 106-source case, SIGKILL recovery and kernel FUSE. The
+CLI build and all three package vet checks passed.
 
 The offline `scripts/audit_purge_receipt_chain.py` auditor accepts the
 106-source case with `--original-plan` and `--original-plan-sha256`.

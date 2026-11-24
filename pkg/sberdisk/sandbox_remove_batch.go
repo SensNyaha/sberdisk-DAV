@@ -22,6 +22,10 @@ type OwnedSoftDeleteTarget struct {
 // A changed listing, missing receipt, restored object or absent original ID
 // fails closed; it cannot imply success from filename/path disappearance.
 func (c *Client) InspectOwnedSoftDeletes(ctx context.Context, root, journalDir string, targets []OwnedSoftDeleteTarget) ([]RemovalObservation, error) {
+	return c.inspectOwnedRemovalBatch(ctx, root, journalDir, targets, true)
+}
+
+func (c *Client) inspectOwnedRemovalBatch(ctx context.Context, root, journalDir string, targets []OwnedSoftDeleteTarget, expectInTrash bool) ([]RemovalObservation, error) {
 	if c == nil || ctx == nil || validateSandboxRoot(root) != nil ||
 		len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrWriteContractUnverified
@@ -96,6 +100,12 @@ func (c *Client) InspectOwnedSoftDeletes(ctx context.Context, root, journalDir s
 	}
 	for i, t := range targets {
 		e, found := trash[t.ID]
+		if !expectInTrash {
+			if found {
+				return nil, ErrSandboxUploadOutcomeUncertain
+			}
+			continue
+		}
 		if !found || e.ID != t.ID || e.IsFolder || e.Bytes != t.Size ||
 			e.Name != path.Base(t.FullPath) {
 			return nil, ErrSandboxUploadOutcomeUncertain
@@ -131,10 +141,22 @@ func (c *Client) InspectOwnedSoftDeletes(ctx context.Context, root, journalDir s
 // InspectUntouchedTrashPurgeBatch proves exact eligibility for a new purge
 // attempt. A target with prior purge evidence requires individual recovery.
 func (c *Client) InspectUntouchedTrashPurgeBatch(ctx context.Context, root, dir string, targets []OwnedSoftDeleteTarget) ([]PurgeObservation, error) {
+	return c.inspectTrashPurgeBatch(ctx, root, dir, targets, false)
+}
+
+// InspectConfirmedTrashPurgeBatch rechecks completed purge receipts against
+// exact provider absence. Unresolved purge attempts still require individual
+// recovery. Reuse of the old name by another ID never proves absence.
+func (c *Client) InspectConfirmedTrashPurgeBatch(ctx context.Context, root, dir string, targets []OwnedSoftDeleteTarget) ([]PurgeObservation, error) {
+	return c.inspectTrashPurgeBatch(ctx, root, dir, targets, true)
+}
+
+func (c *Client) inspectTrashPurgeBatch(ctx context.Context, root, dir string, targets []OwnedSoftDeleteTarget, confirmed bool) ([]PurgeObservation, error) {
 	if len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrWriteContractUnverified
 	}
-	for _, t := range targets {
+	out := make([]PurgeObservation, len(targets))
+	for i, t := range targets {
 		j, err := c.purgeJournal(ctx, root, dir, t.FullPath, t.ID, t.Size)
 		if err != nil {
 			return nil, err
@@ -143,17 +165,21 @@ func (c *Client) InspectUntouchedTrashPurgeBatch(ctx context.Context, root, dir 
 		if err != nil {
 			return nil, err
 		}
-		if evidence.AttemptRecorded || evidence.PendingRecorded || evidence.CompletionRecorded {
+		if confirmed && (!evidence.AttemptRecorded || !evidence.CompletionRecorded) ||
+			!confirmed && (evidence.AttemptRecorded || evidence.PendingRecorded || evidence.CompletionRecorded) {
 			return nil, ErrSandboxUploadOutcomeUncertain
 		}
+		out[i] = evidence
 	}
-	observations, err := c.InspectOwnedSoftDeletes(ctx, root, dir, targets)
+	observations, err := c.inspectOwnedRemovalBatch(ctx, root, dir, targets, !confirmed)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]PurgeObservation, len(observations))
 	for i, item := range observations {
-		out[i] = PurgeObservation{ExpectedInTrash: item.ExpectedInTrash, ExpectedStillActive: item.ExpectedStillActive, PathReused: item.PathReused}
+		out[i].ExpectedInTrash = item.ExpectedInTrash
+		out[i].ExpectedStillActive = item.ExpectedStillActive
+		out[i].PathReused = item.PathReused
+		out[i].ExpectedAbsent = confirmed
 	}
 	return out, nil
 }

@@ -155,6 +155,51 @@ func TestUntouchedPurgeBatchRejectsUncertainAttemptBeforeGET(t *testing.T) {
 	}
 }
 
+func TestConfirmedPurgeBatchRequiresCompletedReceiptBeforeGET(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	f.status = http.StatusServiceUnavailable
+	if err := f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("expected uncertain purge", err)
+	}
+	calls := 0
+	f.c.httpClient.Transport = trashTestRoundTrip(func(_ *http.Request) (*http.Response, error) {
+		calls++
+		return trashReply(http.StatusForbidden, "{}")
+	})
+	result, err := f.c.InspectConfirmedTrashPurgeBatch(t.Context(), f.root, f.dir, []OwnedSoftDeleteTarget{
+		{FullPath: f.full, ID: 701, Size: 4096},
+	})
+	if result != nil || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || calls != 0 || f.posts != 1 {
+		t.Fatal("confirmed batch admitted a missing completion receipt", err)
+	}
+}
+
+func TestConfirmedPurgeBatchRejectsReappearanceAndKeepsPathReuse(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	ctx := t.Context()
+	if err := f.w.PurgeTrashedOwned(ctx, f.full, 701, 4096, true); err != nil {
+		t.Fatal(err)
+	}
+	targets := []OwnedSoftDeleteTarget{{FullPath: f.full, ID: 701, Size: 4096}}
+	replacement := &Entry{ID: 999, Bytes: 17, Name: path.Base(f.full), FilePath: path.Dir(f.full)}
+	f.active = replacement
+	result, err := f.c.InspectConfirmedTrashPurgeBatch(ctx, f.root, f.dir, targets)
+	if err != nil || len(result) != 1 || !result[0].ExpectedAbsent || !result[0].PathReused ||
+		!result[0].CompletionRecorded || result[0].PendingRecorded {
+		t.Fatal("completed batch lost a provider or journal proof", err)
+	}
+	original := &Entry{ID: 701, Bytes: 4096, Name: path.Base(f.full), FilePath: "/"}
+	f.trash = original
+	if result, err = f.c.InspectConfirmedTrashPurgeBatch(ctx, f.root, f.dir, targets); result != nil || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("completed batch accepted original ID in Trash", err)
+	}
+	f.trash = nil
+	f.onTrashRead = func() { f.active = original }
+	if result, err = f.c.InspectConfirmedTrashPurgeBatch(ctx, f.root, f.dir, targets); result != nil || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("completed batch accepted original ID restored during the scan", err)
+	}
+}
+
 func TestOwnedPurgeListFailureCannotConfirmAbsence(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

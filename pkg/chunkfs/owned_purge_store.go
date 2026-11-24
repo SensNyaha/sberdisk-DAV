@@ -22,11 +22,30 @@ type UntouchedPurgeBatchInspector interface {
 	InspectUntouchedPurgeBatch(context.Context, []GCRemovalTarget, string) ([]sdk.PurgeObservation, error)
 }
 
+// ConfirmedPurgeBatchInspector checks durable purge receipts and current
+// provider absence together. It carries no recovery or mutation authority.
+type ConfirmedPurgeBatchInspector interface {
+	SupportsConfirmedPurgeBatch() bool
+	InspectConfirmedPurgeBatch(context.Context, []GCRemovalTarget, string) ([]sdk.PurgeObservation, error)
+}
+
 func (s *SberDiskAdapter) SupportsUntouchedPurgeBatch() bool {
 	return s != nil && s.client != nil
 }
 
+func (s *SberDiskAdapter) SupportsConfirmedPurgeBatch() bool {
+	return s.SupportsUntouchedPurgeBatch()
+}
+
 func (s *SberDiskAdapter) InspectUntouchedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	return s.inspectPurgeBatch(ctx, targets, journal, false)
+}
+
+func (s *SberDiskAdapter) InspectConfirmedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	return s.inspectPurgeBatch(ctx, targets, journal, true)
+}
+
+func (s *SberDiskAdapter) inspectPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string, confirmed bool) ([]sdk.PurgeObservation, error) {
 	if len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
 	}
@@ -37,6 +56,9 @@ func (s *SberDiskAdapter) InspectUntouchedPurgeBatch(ctx context.Context, target
 			return nil, err
 		}
 		cloud = append(cloud, sdk.OwnedSoftDeleteTarget{FullPath: full, ID: target.Identity.ID, Size: target.Identity.Size})
+	}
+	if confirmed {
+		return s.client.InspectConfirmedTrashPurgeBatch(ctx, s.sandbox, journal, cloud)
 	}
 	return s.client.InspectUntouchedTrashPurgeBatch(ctx, s.sandbox, journal, cloud)
 }
@@ -60,6 +82,24 @@ func (b *TransferBudget) InspectUntouchedPurgeBatch(ctx context.Context, targets
 	return s.InspectUntouchedPurgeBatch(ctx, targets, journal)
 }
 
+func (b *TransferBudget) SupportsConfirmedPurgeBatch() bool {
+	if b == nil {
+		return false
+	}
+	s, ok := b.underlying.(ConfirmedPurgeBatchInspector)
+	return ok && s.SupportsConfirmedPurgeBatch()
+}
+
+func (b *TransferBudget) InspectConfirmedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	if !b.SupportsConfirmedPurgeBatch() {
+		return nil, ErrInvalid
+	}
+	if err := b.reserve(ctx, 0); err != nil {
+		return nil, err
+	}
+	return b.underlying.(ConfirmedPurgeBatchInspector).InspectConfirmedPurgeBatch(ctx, targets, journal)
+}
+
 func (s *NetworkStore) SupportsUntouchedPurgeBatch() bool {
 	if s == nil {
 		return false
@@ -79,6 +119,26 @@ func (s *NetworkStore) InspectUntouchedPurgeBatch(ctx context.Context, targets [
 	}
 	defer release()
 	return batch.InspectUntouchedPurgeBatch(ctx, targets, journal)
+}
+
+func (s *NetworkStore) SupportsConfirmedPurgeBatch() bool {
+	if s == nil {
+		return false
+	}
+	batch, ok := s.underlying.(ConfirmedPurgeBatchInspector)
+	return ok && batch.SupportsConfirmedPurgeBatch()
+}
+
+func (s *NetworkStore) InspectConfirmedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	if !s.SupportsConfirmedPurgeBatch() {
+		return nil, ErrInvalid
+	}
+	release, err := s.budget.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return s.underlying.(ConfirmedPurgeBatchInspector).InspectConfirmedPurgeBatch(ctx, targets, journal)
 }
 
 func (s *SberDiskAdapter) purgeTarget(key string, expected ObjectIdentity) (string, error) {
