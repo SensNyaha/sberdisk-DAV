@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — 384 MiB soft-delete complete and both finals reverified
+
+All 106 original 2 MiB source IDs were confirmed after five passes of
+24, 24, 24, 24 and 10. The new continuation and final-only provider
+review passed in 2166.36s. The independent review proved all 106 exact
+IDs in Trash and checked both final hashes over 402653200 bytes in total.
+The original upload receipts and donor snapshot were byte-identical.
+The runtime exited without OOM and discarded its temporary credential.
+
+The next plan binds those exact 222298112 source bytes to SHA-256
+`f5dea191791111ff10575b674cc06b196fccb81d22ee5cb77be01c799b11a09e`.
+The 12 GB ledger retained 9382598015 reserved bytes over 3913 attempts.
+A network-disabled copy raised the ceiling to 16 GB and preserved both
+counters and all non-ledger bytes. The original ledger stayed intact.
+The permanent-delete and quota test is a separate run.
+
 ## 2026-11-24 — 384 MiB cleanup confirms 96 original IDs
 
 The fourth live soft-delete pass confirmed another 24 original sources.
