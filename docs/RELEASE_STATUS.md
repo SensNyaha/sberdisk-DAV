@@ -24,6 +24,17 @@ RO/RW-test plugin loading passed. All 151 Python tests passed. The
 archive hash and reproduction command are in `docs/OFFLINE_RC_BUILD.md`.
 The live provider and actual VPS gates remain open.
 
+## 2026-11-25 — real cold FUSE with corrected cancellation accounting
+
+The patched `163abf9` CLI mounted a new native copy of the completed
+384 MiB test in read-only mode against real SberDisk. All six 32 KiB
+ranges matched the saved hashes for both finals, and write-open returned
+`EROFS`. The run reserved exactly 196608 payload bytes over six further
+operations, taking the carried ledger to 12604216831 of 16000000000 bytes
+over 4956 operations. The donor and all non-ledger files stayed
+byte-identical. Unmount, helper termination and credential disposal
+passed, with zero OOM. Host time was 61.09s.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
