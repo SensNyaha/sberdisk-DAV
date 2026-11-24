@@ -29,6 +29,30 @@ AGGREGATE=196<<20
 BLOCK=4<<20
 POLICY="test-sandbox uploads only; no GC or permanent purge"
 
+PROFILES = {
+    "fresh1gib-4mib-live-20261123-": {
+        "pinned_commit": COMMIT,
+        "source_archive_sha256": SOURCE_SHA,
+        "live_helper_sha256": HELPER_SHA,
+        "owner_sha256": OWNER_SHA,
+        "live_test_fixture_sha256": WRAPPER_SHA,
+        "original_offline_1gib_fixture_sha256": OFFLINE_GIB_SHA,
+        "test_name": "TestLiveLargeStockOneGiBFourMiBReducedStage",
+    },
+    "fresh1gib-4mib-visibility-fixed-live-20261124-": {
+        "pinned_commit": "41aac451199cc376e35f47566bf61092b8f2fd22",
+        "source_archive_base": "81510543acca7d3f10aeb7989ada51d179108cd7",
+        "source_archive_sha256": "fda6d30387f9a7e361fbbcf6509d178474c0595639afae01fa1c49b2a07bb2ac",
+        "live_helper_sha256": "f42402e708e87884ddaf9ac50147f93ec41869041825db566513617989879b78",
+        "owner_sha256": "bcea6468eb80771a383d5ee18ee4d59da6059c3a48195360eb398f8ff1b9ab1f",
+        "live_test_fixture_sha256": "24685dbc9a5724aef1fc7725eff092eece569c39681e05161f60813906c34dc8",
+        "original_offline_1gib_fixture_sha256": "803588099670f629d3c8b66103ac60cab5df23704c602538046438c2b2debcb4",
+        "image": "sha256:ed2039e6cf6695e9ef3b6140c8b2f384330061d0364a14898b35df3f235ca104",
+        "test_name": "TestLargeOrdinaryStock1GiBFourMiBRealProvider",
+        "timeout_seconds": 28890,
+    },
+}
+
 def require(ok,reason):
     if not ok:
         raise ValueError(reason)
@@ -38,24 +62,19 @@ def validate_action(action,dir_name):
     m=re.fullmatch(r"go-sberdisk-fresh1024-([a-f0-9]{16})",name) if isinstance(name,str) else None
     require(m is not None,"wrong or malformed live container")
     nonce=m[1]
-    require(dir_name=="fresh1gib-4mib-live-20261123-"+nonce,"wrong evidence directory")
+    profile = PROFILES.get(dir_name[:-len(nonce)]) if dir_name.endswith(nonce) else None
+    require(profile is not None,"wrong evidence directory")
     require(action.get("scope")=="/_go_sberdisk_rwtest_v147large_"+nonce
             and action.get("volume")==name+"-data","foreign scope/volume")
     expected={
-        "pinned_commit":COMMIT,
-        "source_archive_sha256":SOURCE_SHA,
-        "live_helper_sha256":HELPER_SHA,
-        "owner_sha256":OWNER_SHA,
-        "live_test_fixture_sha256":WRAPPER_SHA,
+        **profile,
         "parent_384_controller_sha256":PARENT_384_SHA,
-        "original_offline_1gib_fixture_sha256":OFFLINE_GIB_SHA,
         "expected_bytes":SIZE,"block_bytes":BLOCK,
         "per_file_staging_ceiling_bytes":STAGE,
         "aggregate_stage_ceiling_bytes":AGGREGATE,
         "cumulative_payload_limit_bytes":CAP,
         "memory_limit_bytes":MEM,"cpus":2,
         "cloud_mutations":POLICY,
-        "test_name":"TestLiveLargeStockOneGiBFourMiBReducedStage",
         "live_provider":True,"stock_transmission":True,
         "new_scope_no_prior_uploads":True,
         "original_uncertain_post_not_replayed":True,

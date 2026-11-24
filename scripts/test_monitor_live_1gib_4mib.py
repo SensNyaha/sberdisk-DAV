@@ -100,6 +100,23 @@ class PinnedLiveMonitorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     m.validate_action(a,self.folder.name)
 
+    def test_fresh_visibility_profile_cannot_reuse_original_proof(self):
+        prefix = "fresh1gib-4mib-visibility-fixed-live-20261124-"
+        updated = dict(action(), **m.PROFILES[prefix])
+        directory = prefix + NONCE
+        m.validate_action(updated, directory)
+        for field, wrong in (
+            ("source_archive_base", m.COMMIT), ("owner_sha256", m.OWNER_SHA),
+            ("original_offline_1gib_fixture_sha256", m.OFFLINE_GIB_SHA),
+            ("timeout_seconds", 28891), ("image", "wrong-image"),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                m.validate_action(dict(updated, **{field: wrong}), directory)
+        with self.assertRaises(ValueError):
+            m.validate_action(updated, self.folder.name)
+        with self.assertRaises(ValueError):
+            m.validate_action(action(), directory)
+
     def test_running_never_claims_success(self):
         with patch.object(m.baseline,"monitor",return_value=progress()):
             report=m.observe(self.file)

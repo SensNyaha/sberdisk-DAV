@@ -55,6 +55,15 @@ sampled namespace usage was 204029952 bytes. The cgroup recorded a peak
 of 2147733504 bytes under a nominal 2 GiB ceiling and zero OOM events.
 This leaves memory headroom and uninterrupted live 1 GiB acceptance open.
 
+`scripts/monitor_live_1gib_4mib.py --action <action.json>` now recognizes
+the fresh visibility-fixed profile as well as the historical failed
+profile. It binds the source archive, tracked fixture, binaries and
+runtime settings to the correct profile and verifies the nonce across
+the evidence directory, container, native volume and cloud scope. The
+monitor reported the new run as `IN_PROGRESS` and the saved earlier
+run as `FAILED` using actual Docker and snapshot evidence. All 147
+Python script tests passed.
+
 ## 2026-11-23 — bounded one-pass Trash audit for real 384 MiB fixture
 
 The two-file, 106-source real GC was interrupted at 48
