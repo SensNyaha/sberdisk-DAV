@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-24 — offline internal RC build and independent audit
+
+- Added a credential-free, network-isolated Linux AMD64 build runner for
+  auth, chunkmerge, ChunkFUSE, matching rclone host and separated RO /
+  experimental RW plugins. The two builds produced byte-identical
+  binaries in the same environment; the second passed all loading checks.
+- Independent allowlist, SHA-256, ELF, buildinfo, dynamic dependency,
+  provider isolation and cgroup evidence audit passed with 14 regression
+  tests. RO registers only sberdisk; RW intentionally imports the RO
+  implementation and registers both. Preserve the failed first assertion.
+- SDK race regression: 520 PASS, 11 gated SKIP; vet PASS. rclone
+  race: 27 PASS, 2 SKIP; tagged empty-directory test and vet PASS.
+- See docs/OFFLINE_RC_BUILD.md for source and binary hashes and limitations.
+  No production deployment, real-provider or public release acceptance.
+
 ## 2026-11-24 — reproducible offline VPS kernel preflight
 
 - Added a disposable-container runner that verifies 2 vCPU / 2 GiB

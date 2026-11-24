@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — internal offline RC binary build PASS
+
+Archived a2cd5b0 source built six Linux/amd64 artifacts with Go
+1.26.10, rclone module v1.75.2 and CGO. Same-environment repeated
+builds matched all six hashes; actual dynamic plugin registration,
+RO/RW isolation, exact build metadata and independent artifact audit
+passed. Build cgroup peak 395096064 bytes, zero max/OOM events.
+The first failed assertion and upstream missing-overview warnings
+are retained, not hidden. SDK and rclone race/vet gates also passed.
+See `docs/OFFLINE_RC_BUILD.md` for reproduction and exact SHA evidence.
+No public redistribution, live provider or production acceptance.
+
 ## 2026-11-24 — offline VPS kernel preflight PASS
 
 Sealed source 193032d completed six mandatory kernel/Transmission
