@@ -1,5 +1,29 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — two stock clients / one FUSE / 64 MiB staging PASS on real SberDisk
+
+The live real-provider test `TestOrdinaryStockSharedStagingRealProvider`
+finished **PASS** with two concurrent stock Transmission processes.
+`alpha.bin` (117440529 bytes) and `beta.bin` (125829091 bytes)
+completed through one shared FUSE mount. Both completion callbacks
+were recorded and independently verified ordinary final objects
+were published, 130 original chunk objects were accounted for.
+The peak sampled physical stage state was **68403200 bytes**
+under an 80 MiB observation guard with a separate **64 MiB
+staged-payload cap**. Cumulative transfer was **2229469148**
+out of 6 billion permitted bytes.
+The independently observed quota growth **515899380 bytes**
+matched the expected value exactly; six cold range reads,
+`EROFS`, no OOM, unmount and ephemeral JWT cleanup all PASS.
+The test itself exited 0 and its persisted result says
+`passed=true`; Docker 137 was later disposable-container
+teardown after the completed test, with `OOMKilled=false`.
+
+See `docs/SHARED_STAGING_TWO_STOCK_LIVE.md` for cryptographic
+file hashes and full evidence. This is a **232 MiB shared
+concurrency acceptance**, not full endurance or permission
+to clean up source IDs or bypass the final VPS test.
+
 ## 2026-11-24 — fail-closed cleanup preflight after final GET cancel
 
 `runCleanupChecks` now checks the context again after all

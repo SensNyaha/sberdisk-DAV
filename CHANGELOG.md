@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-24 — real two-stock Transmission shared-stage acceptance
+
+- Both independent **stock Transmission** clients wrote a total
+  **243269620 bytes** through one actual kernel FUSE owner to a
+  fresh real SberDisk scope with one **64 MiB** aggregate staged
+  payload limit. Both completion callbacks fired, final publication
+  verified both full SHA-256 values and 130 exact original
+  source-object identities. Six cold kernel ranges matched,
+  write attempts returned `EROFS`, and quota used rose by the
+  exact expected **515899380 bytes**.
+- The isolated disposable run recorded `passed=true`,
+  `exit=0`, no OOM, clean unmount, helper termination and
+  temporary JWT disposal. Stock test log explicitly ends PASS;
+  later container exit 137 came after completed test teardown,
+  not from an OOM or a failed assertion.
+- Added `docs/SHARED_STAGING_TWO_STOCK_LIVE.md` with exact
+  live result, bounded staging/physical-memory metrics,
+  network spend and pinned SHA-256 of the three retained
+  evidence files. No cloud cleanup of the 130 source objects
+  is approved.
+
 ## 2026-11-24 — GC/purge read-preflight late cancellation guard
 
 - Fixed `runCleanupChecks` to check the caller's context **after**

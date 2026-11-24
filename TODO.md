@@ -1,5 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0 real two-stock shared staging 2026-11-24 **ACCEPTED**:
+Two independent stock Transmission downloads totaling 243269620
+bytes completed on the actual SberDisk provider via one FUSE
+owner and a 64 MiB shared staged-payload budget. Both final
+SHA-256 values, 130 exact source objects, concurrent progress,
+six cold kernel reads, `EROFS`, exact used-quota delta
+515899380 bytes, terminal cleanup, no OOM and credential
+disposal were confirmed. The pinned evidence is documented
+in `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`. **Remaining**:
+endurance, independent 512 MiB live GC, target VPS acceptance,
+and separately approved cleanup of the 130 sources.
+
 P0-03/P0-04 GC+purge preflight cancellation 2026-11-24:
 `runCleanupChecks` checks caller cancellation after all
 read-only checks finish, including no-source, serial and

@@ -1,0 +1,96 @@
+# Two simultaneous stock Transmission clients, shared staging — real SberDisk acceptance
+
+Date: **2026-11-24**. Dedicated real provider sandbox:
+`/_go_sberdisk_rwtest_v149shared_536a872ebd7747dd`.
+Repository fixture `TestOrdinaryStockSharedStagingRealProvider`, using
+the separately pinned immutable build identified in the run action
+and **verified TLS**. No purge and no cloud cleanup were authorized.
+
+## Evidence files (private test outputs; not committed)
+
+Under `dist/two-stock-shared-live-20261124-536a872ebd7747dd/`:
+
+| File | SHA-256 |
+| --- | --- |
+| `action.json` | `eb84944af3ed557630aef4e02026ee7152b2358fe1f30a9967c6754f6942926f` |
+| `result.json` | `b1925cf694d03dc38e522e50f756eea0d6e0a9a9ca60ffc82e1c02cb28509e8d` |
+| `stock.log` | `3408502b376c9ad97d3f0d7ed8c7a6a621a18a04288e99fe6e90eb75428f886e` |
+| `alpha.bin.plan.json` | `fad5ecadb0308829150fc2c16cfac746e58d54b4e288721699eaecf20380d835` |
+| `beta.bin.plan.json` | `54b5700876864c75a3879c60f8b05410e821483e9245ab3fcc6de9604a7bdcf9` |
+
+On Windows, verify with `Get-FileHash -Algorithm SHA256 <path>`.
+The `stock.log` contains:
+
+```text
+SHARED_STAGING_BOTH_STOCKS_ADVANCED blocks=[8 11] peak_physical_bytes=68403200
+SHARED_STAGING_REAL_QUOTA_USED_DELTA bytes=515899380
+SHARED_STAGING_NATIVE_FINALS_PASS bytes=243269620 sources=130 staged_payload_limit=67108864 peak_physical_bytes=68403200 initial_free_bytes=0
+--- PASS: TestOrdinaryStockSharedStagingRealProvider (3344.76s)
+PASS
+```
+
+The separate `result.json` records `passed=true`, `exit=0`,
+`helpers_terminal=true`, `mount_absent=true`, `oom=false`,
+`jwt_discarded=true`, `snapshot_copied=true`,
+`exact_finals=true`, `cold_ranges=6`, `erofs=true`, and
+`quota_used_delta_exact=true`.
+
+## Scope and performance
+
+- **Two independent stock Transmission clients** downloaded
+  concurrently through **one** native FUSE owner and the same global
+  staging budget. Both completion callbacks ran, both protected
+  ordinary finals were published and confirmed.
+- Final sizes: `alpha.bin = 117440529` and
+  `beta.bin = 125829091` bytes. Total **243269620 bytes**.
+- Exact cloud finals, recovered independently from the original
+  immutable local GC-plan files:
+  - `alpha.bin`: provider ID **1504428240**, 117440529 bytes,
+    SHA-256 `90dd2b43668fc533f259da0290da4385a28af9c0a26865ae74e7acb77c8d6d64`.
+    **58** original chunks / **121634816** bytes.
+  - `beta.bin`: provider ID **1504434043**, 125829091 bytes,
+    SHA-256 `664b872fcd63307535c7b2641ba71131384f57bd0a10724638fec53971b3be33`.
+    **72** original chunks / **150994944** bytes.
+- Original chunk objects: **130**, totaling **272629760** bytes,
+  with exact source references in both GC-review manifests.
+  No source cleanup was performed.
+  Sum of final and original source bytes equals the exact observed
+  occupied-quota delta:
+  `243269620 + 272629760 = 515899380`.
+- Block size: **2097152** bytes; configured total active staging
+  payload: **67108864** bytes (64 MiB). Peak sampled physical
+  state was **68403200** bytes (~65.2 MiB), which includes
+  metadata/other local physical overhead. This is within the
+  test's **80 MiB** sampled-physical cap; the 64 MiB threshold
+  applies to the staged payload, not all physical state bytes.
+- Observed occupied-quota delta **515899380 bytes**, equal to the
+  precomputed expected delta. Network transfer ledger ended
+  `ReservedBytes=2229469148` of `MaximumBytes=6000000000`,
+  `AttemptedOps=995`. This is cumulative attempted payload,
+  not the observed quota delta.
+- After both clients finished, independently verified plans
+  bound the two final SHA-256 values and sources. A writer-free
+  cold kernel FUSE mount matched **six independent 32 KiB
+  ranges** across the two protected finals; open-for-write
+  correctly returned `EROFS`.
+- Physical container memory peak: **232964096** bytes under a
+  **2 GiB** cgroup limit; run duration **3353.91 s**.
+  No OOM was observed. The owner and helper processes reached
+  terminal state and the FUSE mount was unmounted.
+
+The launcher later forcibly stopped the completed disposable
+test container (Docker reported exit **137** with
+`OOMKilled=false`). This is **not the test's result**:
+the independent persisted test output reports `exit=0`,
+`passed=true` and the test log explicitly says `PASS`.
+Do not infer acceptance from the Docker exit code alone.
+
+## Remaining before v1
+
+This establishes **concurrent stock-client use with bounded shared
+staging** for the tested 232 MiB aggregate, but does not prove
+months-long endurance, arbitrary client behavior, 512 MiB live
+source purge or acceptance on the target 2 vCPU/2 GiB VPS.
+Any cleanup of the 130 source objects needs a **separate exact-ID,
+full-final GET-only preflight, bounded transaction and verified
+quota audit**. None is authorized by this document.
