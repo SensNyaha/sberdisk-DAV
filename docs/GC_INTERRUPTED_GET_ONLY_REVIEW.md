@@ -1,5 +1,19 @@
 # Interrupted source GC: independent, non-mutating provider review
 
+## 2026-11-24 — real provider proof
+
+The production CLI from the exact `fb11689` archive passed the
+GET-only gate on a disposable native Docker copy in 420.51s.
+Verified TLS, two full final hashes, 58 full original source hashes
+and 48 exact original Trash identities passed. All source state,
+transaction, fence and SDK evidence matched byte-for-byte, except
+for the copy's cumulative ledger. It advanced from 6321012843 bytes
+over 2830 operations to 6845300859 bytes over 3062 operations under
+the original 12 GB ceiling. The source copy and its ledger were
+preserved. No cloud POST was issued. The runtime exited with no OOM
+and discarded its temporary credential. This observation and the
+private build receipt are retained under `dist/fb11689-interrupted-gc/`.
+
 ## Purpose and proof boundaries
 
 The `review-interrupted-completion-gc` command is a **GET-only

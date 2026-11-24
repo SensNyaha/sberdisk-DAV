@@ -1,5 +1,19 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — interrupted 384 MiB cleanup reverified on real SberDisk
+
+The pinned `fb11689` CLI read both protected finals and all 58
+unattempted originals in full. The batched provider check confirmed
+all 48 prior exact IDs in Trash. The run used verified TLS and issued
+zero cloud POSTs. It preserved every non-ledger file and the original
+volume byte-for-byte. The copy added 524288016 reserved bytes and
+advanced to 6845300859/12000000000 bytes over 3062 operations.
+The run passed in 420.51s, with clean runtime exit, no OOM and
+temporary credential disposal. Cleanup is still blocked on the
+original volume. Its separate continuation inherits this ledger and
+can attempt only the 58 untouched IDs in 24/24/10 batches.
+[Evidence](GC_INTERRUPTED_GET_ONLY_REVIEW.md#2026-11-24--real-provider-proof).
+
 ## 2026-11-23 — batched read-only exact-ID Trash inspection (offline)
 
 The new interrupted-GC reviewer now uses a strict 64-source batch
