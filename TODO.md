@@ -1,5 +1,18 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 512 MiB source cleanup dry-run, 2026-11-24:
+`TestGCExecution172SourcesEightBoundedOfflinePasses` now covers the
+complete 172-source / eight-pass GC transaction with the frozen
+24-source limit and owner cold reopen between passes. The fifth
+pass receives a synthetic metadata HTTP 502 after 96 confirmed
+deletes: its earlier receipt remains byte-identical, no deletion
+is sent, the fence stays active and a later approved continuation
+succeeds. Final SHA, bytes, and no-replay-on-completion are checked.
+**This is an offline race test; no real 512 MiB source deletions are
+claimed.** The original 512 MiB provider plan remains for separate
+fresh credential, exact-ID, full-final and quota acceptance.
+The 232 MiB two-stock live shared-staging test is independent.
+
 P0-03 real 384 MiB cleanup checkpoint, 2026-11-24. The independent
 GET-only review verified 48 original Trash IDs, 58 active originals and
 both final hashes. A separate continuation confirmed all 58 remaining

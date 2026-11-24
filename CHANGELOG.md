@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-11-24 — full 172-source bounded GC offline regression
+
+- Added `TestGCExecution172SourcesEightBoundedOfflinePasses` for the
+  accepted 512 MiB provider inventory's **172 original chunk objects**.
+  Its deterministic offline payload is deliberately small; this test
+  validates GC **object count, receipt transaction semantics, protected
+  final checksums and eight-pass control flow**, not cloud throughput.
+- All eight bounded passes completed in order
+  `24,24,24,24,24,24,24,4`; each of the first seven phases retained
+  its GC fence, and each owner cold reopen reconstructed the durable
+  manifest and queue. Distinct confirmed original source keys were
+  deleted exactly once; a completed transaction refused to replay
+  deletes. The final cold-read bytes and SHA-256 matched the approved
+  final with no source references.
+- Injected provider metadata HTTP 502 **after 96 confirmations**,
+  before the fifth pass. The failed preflight left the previous
+  transaction receipt byte-for-byte unchanged, dispatched no new
+  deletion, and retained the GC fence. An independently resumed pass
+  then completed successfully.
+- Focused `go test -race -count=1 -run
+  TestGCExecution172SourcesEightBoundedOfflinePasses` **PASS**.
+  The full `TestGCExecution` race suite, `go vet`, and 122/122
+  Python regressions also PASS. The existing real 512 MiB canonical
+  plan SHA-256 is
+  `73213fc819982b0e983782c6246669e4acc7321e62b20b9f44aa70cdcf03ecdb`;
+  it binds 172 original objects (360710144 bytes) and one final
+  (536870875 bytes) with `MutationAuthorized=false`.
+  This adds no authorization to modify the real 512 MiB scope.
+  The separate two-client 232 MiB shared-staging live test was
+  already running and was not altered.
+
 ## 2026-11-24 — real 384 MiB two-file cleanup and quota recovery
 
 - The live soft-delete continuation confirmed the remaining 58 owned

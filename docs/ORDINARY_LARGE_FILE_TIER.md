@@ -1,5 +1,25 @@
 # Ordinary large-file tiers
 
+## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
+
+The 172-source 512 MiB plan's control path now has an independent
+`TestGCExecution172SourcesEightBoundedOfflinePasses` regression.
+With deterministic small source blocks the GC passes
+24,24,24,24,24,24,24,4, cold-reopens the owner between passes
+and proves the protected final unchanged. An HTTP 502 during
+fifth-pass metadata preflight leaves the 96-source receipt
+byte-identical, no new DELETE and the fence active; a subsequent
+resume completes safely. SHA and no-replay postconditions pass
+with the race detector. The retained actual 512 MiB provider
+plan at `dist/fresh512-172-source-gc-review/canonical-plan.json`
+is locally SHA-anchored as
+`73213fc819982b0e983782c6246669e4acc7321e62b20b9f44aa70cdcf03ecdb`.
+It binds 172 original 2 MiB objects (360710144 bytes) and one
+536870875-byte protected final, with `MutationAuthorized=false`.
+The full `TestGCExecution` race suite, vet and 122 Python
+tests also passed. This verifies lifecycle behavior only:
+the actual 512 MiB cloud deletion/quota review has not run.
+
 ## Upload visibility lookup after multipart acknowledgement
 
 The SDK stops the upload visibility lookup at the matching basename.

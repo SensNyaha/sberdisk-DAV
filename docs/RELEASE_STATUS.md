@@ -1,5 +1,28 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — 172-source eight-pass GC / HTTP 502 cold-reopen regression
+
+A new hermetic Go race test exercises the accepted 512 MiB
+inventory's 172 original sources across eight bounded GC passes
+of 24,24,24,24,24,24,24,4. Between passes it cold-opens the
+same durable owner and confirms that the active GC fence remains
+until all sources are gone. At 96 confirmations a provider
+metadata HTTP 502 is injected **before** the next source POST:
+the original receipt bytes and delete counter do not change.
+A later recovery-free, explicitly resumed pass succeeds.
+The final is then verified by complete byte comparison and SHA-256
+with no remaining source references or duplicate DELETE attempts.
+`go test -race -run TestGCExecution172SourcesEightBoundedOfflinePasses`
+PASS, plus the full `TestGCExecution` race suite, vet and
+122/122 Python script tests. The pre-existing 512 MiB real
+plan is SHA-256
+`73213fc819982b0e983782c6246669e4acc7321e62b20b9f44aa70cdcf03ecdb`
+and binds 172 source objects / 360710144 bytes to one
+536870875-byte final; it is a dry run and authorizes no
+mutation. This is transaction correctness evidence, not
+an online 172-source cleanup acceptance or an observation
+of provider quota.
+
 ## 2026-11-24 — real 384 MiB purge, quota and final-only FUSE passed
 
 The exact `3b33047` CLI used the rotated test copy and completed all
