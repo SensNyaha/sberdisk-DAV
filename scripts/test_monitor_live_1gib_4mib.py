@@ -1,4 +1,5 @@
 """Cloud-free rejection tests for the exact pinned 1 GiB four-MiB tier."""
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -172,6 +173,79 @@ class PinnedLiveMonitorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     m.accepted_final(row,progress(state="exited",pending=0),
                                      self.folder/"state")
+
+    def test_fresh_terminal_binds_the_plan_manifest_and_exact_upload_receipts(self):
+        folder = self.folder.parent / (m.CURRENT_PREFIX + NONCE)
+        snapshot = folder / "state"
+        journal = snapshot / "journal"
+        journal.mkdir(parents=True)
+        (snapshot / "queue").mkdir()
+        mid, vid, owner = "a" * 32, "b" * 32, "e" * 64
+        manifest_path = snapshot / "state/volumes" / mid / "manifest.json"
+        manifest_path.parent.mkdir(parents=True)
+
+        def write(path, data):
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        def entry(key, object_id, size):
+            return {"Key": key, "Identity": {"ID": object_id, "Size": size},
+                    "SHA256": f"{object_id:064x}",
+                    "PathDigest": hashlib.sha256((SCOPE + "\0" + key).encode()).hexdigest()}
+
+        final = entry("files/large-ordinary.bin", 1, m.SIZE)
+        sources = [entry(f"chunkfs/{vid}/block-{n:012}-gen-00000000000000000001", n + 2, m.BLOCK)
+                   for n in range(257)]
+        plan = dict(Version=1, PublicationProtocol=1, Scope=SCOPE, Backend="sberdisk", DryRun=True,
+                    MutationAuthorized=False, RequiresFreshReview=True, FinalBytes=m.SIZE,
+                    SourceBytes=len(sources) * m.BLOCK, SourceObjects=len(sources),
+                    Files=[dict(ID=mid, VolumeID=vid, Final=final, Sources=sources, PublicationOwnerSHA256=owner)])
+        plan_path = snapshot / "retained-plan.json"
+        write(plan_path, plan)
+        plan_sha = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+        plan_log = snapshot / "retained-plan.log"
+        plan_log.write_text(f"CHUNKFS_GC_PLAN_READONLY_PASS plan_sha256={plan_sha}\n", encoding="utf-8")
+        final_receipt = None
+        for obj in [final, *sources]:
+            key = obj["Key"]
+            path_sha = hashlib.sha256(f"sberdisk-sandbox-upload-v1\0{SCOPE}\0{SCOPE}/{key}".encode()).hexdigest()
+            receipt = dict(pathDigest=path_sha, fileId=obj["Identity"]["ID"], fileBytes=obj["Identity"]["Size"],
+                           sourceSha256=obj["SHA256"], version=2 if obj is final else 1)
+            path = journal / f'{path_sha}-{receipt["fileId"]}.upload-owned'
+            if obj is final:
+                receipt["ownerSha256"] = owner
+                final_receipt = path
+            write(path, receipt)
+        manifest = dict(Version=4, VolumeID=vid, BlockBytes=m.BLOCK, Size=m.SIZE, Pending=None, Records=[],
+                        PublicationKey=final["Key"],
+                        Final=dict(Verified=True, Key=final["Key"], Size=m.SIZE, SHA256=final["SHA256"]),
+                        Blocks={str(n): {"Key": s["Key"], "SHA256": s["SHA256"]} for n, s in enumerate(sources[:-1])},
+                        Retired=[{"Key": sources[-1]["Key"], "SHA256": sources[-1]["SHA256"]}])
+        write(manifest_path, manifest)
+        ledger = {"Scope": SCOPE, "MaximumBytes": m.CAP, "ReservedBytes": 300000000, "AttemptedOps": 81}
+        write(snapshot / "state/transfer-budget.json", ledger)
+        result = terminal()
+        result["publication"].update(metadata_sha256=final["SHA256"], source_bytes=plan["SourceBytes"], ledger=ledger)
+        write(snapshot / "result.json", result["publication"])
+        write(folder / "result.json", result)
+        action_file = folder / "action.json"
+        write(action_file, dict(action(), **m.PROFILES[m.CURRENT_PREFIX]))
+        finished = dict(progress(state="exited", pending=0), source_or_final_upload_receipts=258)
+        with patch.object(m.baseline, "monitor", return_value=finished):
+            report = m.observe(action_file)
+            self.assertEqual(report["provider_1gib_gate"], "ACCEPTED")
+            self.assertEqual(report["retained_plan_sha256"], plan_sha)
+            self.assertEqual(report["exact_owned_receipts"], 258)
+            original = final_receipt.read_bytes()
+            wrong_owner = json.loads(original)
+            wrong_owner["ownerSha256"] = "0" * 64
+            write(final_receipt, wrong_owner)
+            with self.assertRaisesRegex(ValueError, "ownership receipt differs"):
+                m.observe(action_file)
+            final_receipt.write_bytes(original)
+            manifest["Retired"] = []
+            write(manifest_path, manifest)
+            with self.assertRaisesRegex(ValueError, "retained source references differ"):
+                m.observe(action_file)
 
 if __name__=="__main__":
     unittest.main()

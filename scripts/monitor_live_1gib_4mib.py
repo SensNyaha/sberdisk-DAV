@@ -28,6 +28,7 @@ STAGE=192<<20
 AGGREGATE=196<<20
 BLOCK=4<<20
 POLICY="test-sandbox uploads only; no GC or permanent purge"
+CURRENT_PREFIX = "fresh1gib-4mib-visibility-fixed-live-20261124-"
 
 PROFILES = {
     "fresh1gib-4mib-live-20261123-": {
@@ -39,7 +40,7 @@ PROFILES = {
         "original_offline_1gib_fixture_sha256": OFFLINE_GIB_SHA,
         "test_name": "TestLiveLargeStockOneGiBFourMiBReducedStage",
     },
-    "fresh1gib-4mib-visibility-fixed-live-20261124-": {
+    CURRENT_PREFIX: {
         "pinned_commit": "41aac451199cc376e35f47566bf61092b8f2fd22",
         "source_archive_base": "81510543acca7d3f10aeb7989ada51d179108cd7",
         "source_archive_sha256": "fda6d30387f9a7e361fbbcf6509d178474c0595639afae01fa1c49b2a07bb2ac",
@@ -85,6 +86,72 @@ def validate_action(action,dir_name):
         require(type(got) is type(want) and got==want,
                 "unreviewed action setting: "+key)
     return baseline.validate_action(action)
+
+
+def verify_current_provenance(snapshot, proof, scope):
+    plan_path = snapshot / "retained-plan.json"
+    require(plan_path.is_file() and not plan_path.is_symlink() and plan_path.stat().st_size <= 4 << 20,
+            "missing retained independent plan")
+    raw = plan_path.read_bytes()
+    plan = json.loads(raw)
+    plan_sha = hashlib.sha256(raw).hexdigest()
+    require(plan["Scope"] == scope and plan["Backend"] == "sberdisk" and
+            plan["Version"] == 1 and plan["PublicationProtocol"] == 1 and
+            plan["DryRun"] is True and plan["MutationAuthorized"] is False and
+            plan["RequiresFreshReview"] is True and len(plan["Files"]) == 1,
+            "unexpected retained plan scope or authority")
+    row, = plan["Files"]
+    final, sources = row["Final"], row["Sources"]
+    require(final["Key"] == "files/large-ordinary.bin" and final["Identity"]["Size"] == SIZE and
+            final["SHA256"] == proof["metadata_sha256"] and plan["FinalBytes"] == SIZE and
+            len(sources) == plan["SourceObjects"] == proof["source_objects"] >= (SIZE + BLOCK - 1) // BLOCK and
+            plan["SourceBytes"] == proof["source_bytes"] == len(sources) * BLOCK,
+            "retained plan final or source size differs")
+    require(re.fullmatch(r"[a-f0-9]{32}", row["ID"]) and re.fullmatch(r"[a-f0-9]{32}", row["VolumeID"]) and
+            re.fullmatch(r"[a-f0-9]{64}", row["PublicationOwnerSHA256"]), "invalid retained volume binding")
+    manifest = json.loads((snapshot / "state/volumes" / row["ID"] / "manifest.json").read_bytes())
+    mf = manifest["Final"]
+    require(manifest["Version"] == 4 and manifest["VolumeID"] == row["VolumeID"] and
+            manifest["BlockBytes"] == BLOCK and manifest["Size"] == SIZE and manifest["Pending"] is None and
+            not manifest["Records"] and not manifest.get("Superseded") and
+            manifest["PublicationKey"] == final["Key"] and mf["Verified"] is True and mf["Key"] == final["Key"] and
+            mf["Size"] == SIZE and mf["SHA256"] == final["SHA256"], "verified final manifest differs")
+    refs = list((manifest["Blocks"] or {}).values()) + (manifest.get("Retired") or [])
+    references = {ref["Key"]: ref["SHA256"] for ref in refs}
+    require(len(refs) == len(references) == len(sources) and
+            references == {src["Key"]: src["SHA256"] for src in sources}, "retained source references differ")
+    ids, expected_receipts = set(), set()
+    for entry in [final, *sources]:
+        key, identity = entry["Key"], entry["Identity"]
+        is_final = entry is final
+        require((is_final or (key.startswith("chunkfs/" + row["VolumeID"] + "/") and identity["Size"] == BLOCK)) and
+                type(identity["ID"]) is int and identity["ID"] > 0 and identity["ID"] not in ids and
+                re.fullmatch(r"[a-f0-9]{64}", entry["SHA256"]) and
+                entry["PathDigest"] == hashlib.sha256((scope + "\0" + key).encode()).hexdigest(),
+                "foreign or duplicate object in retained plan")
+        ids.add(identity["ID"])
+        scoped = f"sberdisk-sandbox-upload-v1\0{scope}\0{scope}/{key}"
+        path_sha = hashlib.sha256(scoped.encode()).hexdigest()
+        name = f'{path_sha}-{identity["ID"]}.upload-owned'
+        expected_receipts.add(name)
+        marker = snapshot / "journal" / name
+        require(marker.is_file() and not marker.is_symlink() and marker.stat().st_size <= 2048,
+                "missing SDK ownership receipt")
+        receipt = json.loads(marker.read_bytes())
+        require(receipt["pathDigest"] == path_sha and receipt["sourceSha256"] == entry["SHA256"] and
+                receipt["fileId"] == identity["ID"] and receipt["fileBytes"] == identity["Size"] and
+                receipt["version"] == (2 if is_final else 1) and
+                receipt.get("ownerSha256", "") == (row["PublicationOwnerSHA256"] if is_final else ""),
+                "SDK ownership receipt differs from exact provider proof")
+    require({p.name for p in (snapshot / "journal").glob("*.upload-owned")} == expected_receipts,
+            "unaccounted upload ownership receipt")
+    require(json.loads((snapshot / "state/transfer-budget.json").read_bytes()) == proof["ledger"],
+            "retained transfer ledger differs from publication")
+    log = (snapshot / "retained-plan.log").read_text(encoding="utf-8")
+    require("CHUNKFS_GC_PLAN_READONLY_PASS" in log and f"plan_sha256={plan_sha}" in log,
+            "independent planner log does not bind these plan bytes")
+    return {"retained_plan_sha256": plan_sha, "exact_owned_receipts": len(expected_receipts)}
+
 
 def accepted_final(result,report,snapshot):
     require(result.get("passed") is True and result.get("exit")==0
@@ -187,7 +254,10 @@ def observe(action_path):
         result=json.loads(action_path.parent.joinpath("result.json").read_bytes())
         out["controller_passed"]=result.get("passed") is True
         if out["controller_passed"]:
-            detail=accepted_final(result,profile,action_path.parent/"state")
+            snapshot = action_path.parent / "state"
+            detail=accepted_final(result,profile,snapshot)
+            if action_path.parent.name.startswith(CURRENT_PREFIX):
+                detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"]))
             out.update(detail)
             out["provider_1gib_gate"]="ACCEPTED"
         else:

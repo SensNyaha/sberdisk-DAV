@@ -64,6 +64,13 @@ monitor reported the new run as `IN_PROGRESS` and the saved earlier
 run as `FAILED` using actual Docker and snapshot evidence. All 147
 Python script tests passed.
 
+For the fresh profile, terminal acceptance also matches the retained
+GET-only plan to its log digest, the final and source manifest entries,
+every exact SDK upload receipt, and the publication ledger. A changed
+final owner receipt or a missing retired source reference prevents
+acceptance. These checks passed in the 148-test Python suite and use
+the same provenance fields observed in the accepted real multifile run.
+
 ## 2026-11-23 — bounded one-pass Trash audit for real 384 MiB fixture
 
 The two-file, 106-source real GC was interrupted at 48
