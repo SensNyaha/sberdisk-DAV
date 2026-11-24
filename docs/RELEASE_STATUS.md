@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-25 — internal Linux RC ZIP assembled and loaded
+
+The internal archive contains the sealed `a2cd5b0` Git source, its
+build runner and six audited binaries. Standalone verification, a
+byte-identical rebuild, Linux extraction, ChunkFUSE CLI invocation and actual
+RO/RW-test plugin loading passed. All 151 Python tests passed. The
+archive hash and reproduction command are in `docs/OFFLINE_RC_BUILD.md`.
+The live provider and actual VPS gates remain open.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and

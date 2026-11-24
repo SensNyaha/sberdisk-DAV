@@ -88,3 +88,40 @@ artifact, unsafe manifest path, incorrect backend isolation, wrong
 toolchain/module and missing/positive OOM counter.
 
 No VPS deployment, provider access or production authorization occurred.
+
+## 2026-11-25 internal ZIP
+
+`dist/go-sberdisk-dav-rc-a2cd5b0-linux-amd64.zip` contains `source.tar`
+from the sealed commit, the exact build runner, six audited Linux
+binaries, package instructions and a manifest. The archive is 57773865
+bytes. Its SHA-256 is
+`dacacda43038362b1fb62e60e978e7db13e32eba217015cb2a48ce07a2b3ed80`.
+A second assembly from the same inputs reproduced this hash.
+
+Verify the assembled archive independently from the build directory:
+
+```powershell
+python scripts/package_offline_rc.py verify dist/go-sberdisk-dav-rc-a2cd5b0-linux-amd64.zip
+```
+
+To rebuild it from the retained, audited inputs:
+
+```powershell
+python scripts/package_offline_rc.py build `
+  --root dist/a2cd5b0-rc-build-v2/rc-build `
+  --source dist/a2cd5b0-rc-build-v2/source.tar `
+  --source-sha256 6b8e31ead9214a1b76d402ed20e8a660c47c61ca003db977f2dff00f0a40a3b2 `
+  --builder dist/a2cd5b0-rc-build-v2/build-runner.sh `
+  --builder-sha256 9c195446cdee0a786fb89b6756eb3803f90eb3afc0ce8d9ac658890409596c05 `
+  --commit a2cd5b0c9d4d677a47f169b73c1308bec71a0a25 `
+  --output dist/go-sberdisk-dav-rc-a2cd5b0-linux-amd64-rebuild.zip
+```
+
+The packager uses an explicit file allowlist, validates the Git archive
+identity, and rejects private runtime paths and recognized credential
+signatures. Linux extraction preserved executable modes. The unpacked
+ChunkFUSE help and actual rclone loader checks passed in Docker with
+the network disabled. rclone retained the known provider-overview
+warnings. All 151 Python tests passed. This is an internal candidate
+for offline testing. Production acceptance still requires the live
+provider and target-host gates.

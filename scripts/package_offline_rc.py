@@ -1,0 +1,173 @@
+"""Package and verify the internal Linux RC without network or runtime state."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+from audit_offline_rc_build import EXPECTED, audit, digest, regular, require
+
+
+SOURCE = "source.tar"
+BUILDER = "build_offline_rc.sh"
+README = "README.txt"
+MANIFEST = "manifest.json"
+PAYLOAD = EXPECTED | {SOURCE, BUILDER, README}
+READ_ME = b"""go-sberdisk-DAV internal Linux/amd64 release candidate
+
+The source archive is a sealed Git snapshot. The separate build script
+reproduces the audited Linux build with Go 1.26.10, CGO and warmed module
+caches. See docs/OFFLINE_RC_BUILD.md in the repository for the build and
+audit environment.
+
+Use plugins-ro for normal rclone SberDisk reads. plugins-rw-test contains
+a separate experimental backend for dedicated test scopes. The ChunkFUSE
+binary provides the guarded torrent storage path.
+
+Real provider and target-host acceptance are separate from the offline
+binary build. This archive is for internal release testing.
+"""
+PRIVATE_CONTENT = re.compile(
+    rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|"
+    rb"\beyJ[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{24,}\b"
+)
+
+
+def is_hex(value, length):
+    return isinstance(value, str) and len(value) == length and re.fullmatch(r"[a-f0-9]+", value)
+
+
+def inspect_source(stream):
+    seen = set()
+    count = 0
+    with tarfile.open(fileobj=stream, mode="r:") as archive:
+        for member in archive:
+            path = PurePosixPath(member.name)
+            require(not path.is_absolute() and str(path) == member.name and ".." not in path.parts
+                    and "\\" not in member.name and ":" not in member.name
+                    and path.parts and path.parts[0].casefold() not in {".git", ".codex", ".aws", "dist"}
+                    and member.name.casefold() not in seen,
+                    "unsafe or duplicate path in source archive")
+            seen.add(member.name.casefold())
+            require(member.isdir() or member.isfile(), "non-regular member in source archive")
+            if member.isfile():
+                require(path.suffix.casefold() not in {".env", ".pem", ".key", ".pfx", ".p12", ".har"}
+                        and path.name.casefold() not in {".env", "token.json", "credentials.json"},
+                        "private runtime filename in source archive")
+                require(PRIVATE_CONTENT.search(archive.extractfile(member).read()) is None,
+                        "credential signature in source archive")
+                count += 1
+        commit = archive.pax_headers.get("comment")
+    require(is_hex(commit, 40) and count > 0, "missing Git source identity")
+    return commit, count
+
+
+def mode(name):
+    return stat.S_IFREG | (0o755 if name.startswith("bin/") or name == BUILDER else 0o644)
+
+
+def zip_entry(name):
+    entry = zipfile.ZipInfo(name)
+    entry.create_system = 3
+    entry.external_attr = mode(name) << 16
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    return entry
+
+
+def hash_stream(stream):
+    sha = hashlib.sha256()
+    for block in iter(lambda: stream.read(1 << 20), b""):
+        sha.update(block)
+    return sha.hexdigest()
+
+
+def verify(package):
+    with zipfile.ZipFile(package) as archive:
+        entries = archive.infolist()
+        require(len(entries) == len(PAYLOAD) + 1 and {e.filename for e in entries} == PAYLOAD | {MANIFEST},
+                "unexpected, duplicate or missing ZIP member")
+        for info in entries:
+            require(info.create_system == 3 and info.external_attr >> 16 == mode(info.filename),
+                    "unexpected ZIP file type or permissions")
+        require(archive.getinfo(MANIFEST).file_size <= 16384, "oversized ZIP manifest")
+        manifest = json.loads(archive.read(MANIFEST))
+        require(manifest["version"] == 1 and manifest["target"] == "linux/amd64" and
+                manifest["production_accepted"] is False and set(manifest["files"]) == PAYLOAD,
+                "unexpected ZIP manifest contract")
+        for name, sha in manifest["files"].items():
+            require(is_hex(sha, 64), "malformed ZIP checksum")
+            with archive.open(name) as stream:
+                require(hash_stream(stream) == sha, "ZIP checksum mismatch: " + name)
+        with archive.open(SOURCE) as stream:
+            commit, source_files = inspect_source(stream)
+        require(commit == manifest["source_commit"] and source_files == manifest["source_files"],
+                "ZIP source identity differs from manifest")
+        require(archive.read(README) == READ_ME, "unexpected package instructions")
+    return {"passed": True, "archive_sha256": digest(package), "manifest": manifest}
+
+
+def build(root, source, source_sha, builder, builder_sha, commit, output):
+    require(output.suffix.lower() == ".zip" and not output.exists(), "output must be a new ZIP")
+    require(is_hex(source_sha, 64) and digest(source) == source_sha, "source archive SHA-256 differs")
+    require(is_hex(builder_sha, 64) and digest(builder) == builder_sha, "build script SHA-256 differs")
+    with source.open("rb") as stream:
+        actual_commit, count = inspect_source(stream)
+    require(actual_commit == commit, "source archive Git commit differs")
+    records = audit(root)["artifacts"]
+    payload = {name: regular(root, name) for name in records}
+    payload.update({SOURCE: source, BUILDER: builder})
+    manifest = {"version": 1, "target": "linux/amd64", "source_commit": commit, "source_files": count,
+                "production_accepted": False,
+                "files": dict(records, **{SOURCE: source_sha, BUILDER: builder_sha,
+                                          README: hashlib.sha256(READ_ME).hexdigest()})}
+    fd, temporary = tempfile.mkstemp(prefix=".sberdisk-rc-", suffix=".zip", dir=output.parent)
+    os.close(fd)
+    tmp = Path(temporary)
+    try:
+        with zipfile.ZipFile(tmp, "w") as archive:
+            for name, path in sorted(payload.items()):
+                with path.open("rb") as src, archive.open(zip_entry(name), "w") as dst:
+                    shutil.copyfileobj(src, dst, length=1 << 20)
+            archive.writestr(zip_entry(README), READ_ME)
+            archive.writestr(zip_entry(MANIFEST), json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        with tmp.open("r+b") as durable:
+            os.fsync(durable.fileno())
+        report = verify(tmp)
+        os.link(tmp, output)
+    finally:
+        tmp.unlink()
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("build")
+    for option in ("root", "source", "builder", "output"):
+        create.add_argument("--" + option, required=True, type=Path)
+    for option in ("source-sha256", "builder-sha256", "commit"):
+        create.add_argument("--" + option, required=True)
+    commands.add_parser("verify").add_argument("archive", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "build":
+            report = build(args.root, args.source, args.source_sha256, args.builder,
+                           args.builder_sha256, args.commit, args.output)
+        else:
+            report = verify(args.archive)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, tarfile.TarError, zipfile.BadZipFile) as exc:
+        print("OFFLINE_RC_PACKAGE_FAILED " + str(exc), file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

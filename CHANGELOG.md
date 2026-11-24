@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-25 — reproducible internal Linux RC archive
+
+- Added ZIP packaging and verification for the sealed source, exact
+  build runner and six audited Linux binaries. A repeated assembly
+  matched SHA-256, and the unpacked ChunkFUSE CLI and rclone plugin loader
+  passed with the network disabled. All 151 Python tests passed.
+  [Build and verification](docs/OFFLINE_RC_BUILD.md#2026-11-25-internal-zip).
+
 ## 2026-11-24 — offline internal RC build and independent audit
 
 - Added a credential-free, network-isolated Linux AMD64 build runner for
