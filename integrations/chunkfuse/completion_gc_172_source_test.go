@@ -87,6 +87,9 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 	proof := &gcMetadata502ProofStore{gcExecutionStore: store, failKey: plan.Files[0].Final.Key}
 	var previous []byte
 	for pass, want := range []int{24, 48, 72, 96, 120, 144, 168, 172} {
+		if pass == 6 {
+			checkInterruptedGC172BatchReview(t, n, q, plan, sha, store)
+		}
 		if pass == 4 {
 			path := filepath.Join(q.dir, gcTxName(sha))
 			prior, e := os.ReadFile(path)
@@ -183,4 +186,103 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 		t.Fatalf("cold final content changed after 172 source deletions: read=%d err=%v", read, e)
 	}
 	t.Logf("GC_172_SOURCE_8_BOUNDED_PASSES_PASS steps=24,24,24,24,24,24,24,4 metadata_502_no_replay=true sha=%s", hex.EncodeToString(sum[:]))
+}
+
+type gc172BatchProof struct {
+	*gcExecutionStore
+	sizes           []int
+	targets         []chunkfs.GCRemovalTarget
+	singles, failAt int
+}
+
+func (s *gc172BatchProof) SupportsGCRemovalBatch() bool { return true }
+
+func (s *gc172BatchProof) InspectChunkRemoval(ctx context.Context, key string, identity chunkfs.ObjectIdentity, journal string) (bool, error) {
+	s.singles++
+	return s.gcExecutionStore.InspectChunkRemoval(ctx, key, identity, journal)
+}
+
+func (s *gc172BatchProof) InspectChunkRemovalBatch(ctx context.Context, targets []chunkfs.GCRemovalTarget, journal string) ([]bool, error) {
+	s.sizes = append(s.sizes, len(targets))
+	s.targets = append(s.targets, targets...)
+	if len(targets) == 0 || len(targets) > 64 {
+		return nil, chunkfs.ErrInvalid
+	}
+	if len(s.sizes) == s.failAt {
+		return nil, &sdk.APIError{Operation: "batch-trash-list", StatusCode: http.StatusBadGateway}
+	}
+	results := make([]bool, len(targets))
+	for i, target := range targets {
+		ok, err := s.gcExecutionStore.InspectChunkRemoval(ctx, target.Key, target.Identity, journal)
+		if err != nil {
+			return nil, err
+		}
+		results[i] = ok
+	}
+	return results, nil
+}
+
+// A 144-confirmed / 28-active checkpoint crosses two batch boundaries.
+// A failure in batch two must invalidate the entire read-only observation,
+// not silently retry individual IDs or persist a partial review.
+func checkInterruptedGC172BatchReview(t *testing.T, n *namespace, q *completionQueue, plan completionGCPlan, sha string, store *gcExecutionStore) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := q.readGCTx(sha)
+	if err != nil || len(tx.Attempts) != 144 || tx.Phase != "paused" {
+		t.Fatalf("expected 144 confirmed sources: %v", err)
+	}
+	paths := []string{
+		filepath.Join(q.dir, gcTxName(sha)),
+		filepath.Join(q.dir, "gc-active.json"),
+		filepath.Join(n.dir, "volumes", plan.Files[0].ID, "manifest.json"),
+	}
+	before := make([][]byte, len(paths))
+	for i, path := range paths {
+		before[i], err = os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var expected []chunkfs.GCRemovalTarget
+	for _, f := range plan.Files {
+		for _, source := range f.Sources {
+			if tx.Attempts[source.Key] == "confirmed" {
+				expected = append(expected, chunkfs.GCRemovalTarget{Key: source.Key, Identity: source.Identity})
+			}
+		}
+	}
+	for _, failAt := range []int{2, 0} {
+		proof := &gc172BatchProof{gcExecutionStore: store, failAt: failAt}
+		got, err := reviewInterruptedCompletionGC(ctx, n, q, sha, "", proof, noGCQuarantine)
+		if failAt != 0 {
+			if !sdk.IsStatus(err, http.StatusBadGateway) || got != (interruptedGCReview{}) ||
+				len(proof.sizes) != 2 || len(proof.targets) != 128 {
+				t.Fatalf("failed second batch returned partial proof: %+v %v batches=%v", got, err, proof.sizes)
+			}
+		} else if err != nil || got.Phase != "paused" || got.Finals != 1 ||
+			got.TrashedSources != 144 || got.ActiveSources != 28 ||
+			got.TrashedSourceBytes != 144*4096 || got.ActiveSourceBytes != 28*4096 ||
+			len(proof.sizes) != 3 || len(proof.targets) != 144 || proof.sizes[2] != 16 {
+			t.Fatalf("incorrect 144-source proof: %+v %v batches=%v", got, err, proof.sizes)
+		}
+		if proof.sizes[0] != 64 || proof.sizes[1] != 64 || proof.singles != 0 || len(store.deletes) != 144 {
+			t.Fatalf("batch boundary/fallback/delete mismatch: %v singles=%d deletes=%d", proof.sizes, proof.singles, len(store.deletes))
+		}
+		for i, target := range proof.targets {
+			if target != expected[i] {
+				t.Fatalf("changed original identity at batch position %d", i)
+			}
+		}
+		for i, path := range paths {
+			after, e := os.ReadFile(path)
+			if e != nil || !bytes.Equal(before[i], after) {
+				t.Fatalf("GET-only review changed %s: %v", filepath.Base(path), e)
+			}
+		}
+		if e := q.gcFence(ctx); !errors.Is(e, chunkfs.ErrBusy) {
+			t.Fatalf("GET-only review cleared fence: %v", e)
+		}
+	}
+	t.Log("GC_172_INTERRUPTED_BATCH_REVIEW_PASS confirmed=144 active=28 batches=64,64,16 second_batch_502_no_fallback=true receipts_unchanged=true")
 }

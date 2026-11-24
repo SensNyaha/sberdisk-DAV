@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-24 — 172-source interrupted GC multi-batch preflight
+
+- Extended the eight-pass hermetic 172-source GC test with a cold
+  144-confirmed / 28-active checkpoint. Exact GET-only proof must
+  partition 144 original source identities into 64/64/16 targets.
+- A synthetic HTTP 502 in batch two must return no partial review,
+  perform no individual fallback or additional deletion, and retain
+  the transaction receipt, fence and manifest byte-for-byte. After
+  restoring the emulator, all three batch proofs succeed and the
+  eight-pass GC completes with the original final SHA unchanged.
+- Focused Linux Docker Race Detector run: PASS (13.866 s).
+  This tests the large-inventory recovery path without any real
+  provider calls; the actual 512 MiB cleanup remains pending.
+
 ## 2026-11-24 — propagate exact GC batch support across wrappers
 
 - A Store exposing a batch method is not necessarily a capable
