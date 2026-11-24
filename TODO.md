@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0 real 512 MiB cleanup preflight, 2026-11-25 **ACCEPTED**. A fresh
+verified-TLS GET-only review reproduced the exact original final and
+all 172 source IDs, sizes and full hashes. The 24 GB cumulative ledger
+now carries 4716198066 reserved bytes and 2316 operations, with all
+other evidence preserved. The separate bounded GC run passes local
+preflight and is queued while the 1 GiB writer is active. Trash,
+permanent deletion, released quota and cold final-only FUSE remain
+open for the 512 MiB cleanup.
+
 Offline VPS kernel preflight, 2026-11-24 **ACCEPTED**:
 The sealed 193032d fixture passed six required kernel/stock-client tests
 under 2 vCPU / 2 GiB with no skips, zero memory max/OOM events and a

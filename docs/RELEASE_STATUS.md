@@ -1,5 +1,23 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-25 — live 512 MiB final and 172 source objects reverified
+
+The sealed `a2cd5b0` CLI used a separate native-volume copy and
+verified TLS to read the full 536870875-byte final and all 172 original
+sources, totaling 360710144 source bytes. Every provider ID, size and
+SHA-256 matched the original plan. The new plan differed only in its
+creation time. Its SHA-256 is
+`7f8efb8c37dcac23d85c7e1af872fc196be84d1ddb40096b1a9d44860d7528c5`.
+
+The GET-only run passed in 678.78s. It reserved another 897581019 bytes
+under the existing 24 GB ceiling, for 4716198066 bytes over 2316
+operations. The donor ledger, original manifests and all 173 upload
+receipts remained byte-identical. The helpers exited without OOM and
+the temporary credential was discarded. The bounded 24/24/24/24/24/24/24/4
+soft-delete continuation now passes local preflight with this ledger.
+It is queued behind the active 1 GiB writer so the later quota proof
+can use a separate observation window.
+
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 
 The `98f4c2d` CLI rechecked all 106 completed purge IDs and read both

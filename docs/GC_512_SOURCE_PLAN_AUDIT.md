@@ -1,5 +1,19 @@
 # Offline preflight: retained 512 MiB / 172-source cleanup plan
 
+## 2026-11-25 real provider follow-up
+
+A separate writer-free SberDisk run read the complete protected final
+and all 172 original sources using verified TLS. The fresh plan differs
+from the original only in `CreatedAt`. Its SHA-256 is
+`7f8efb8c37dcac23d85c7e1af872fc196be84d1ddb40096b1a9d44860d7528c5`.
+The copied ledger added 897581019 reserved bytes, reaching 4716198066
+of 24000000000 bytes over 2316 operations. The source volume and all
+non-ledger files remained byte-identical. This completes the live
+GET-only evidence gate. Bounded soft-delete and quota measurement are
+separate runs.
+
+## Original static review
+
 This is a **read-only static evidence check**, not an operator approval
 and not a replacement for independent verified-TLS cloud GETs. It must
 never send a POST, run `resume-completion-gc`, or issue a purge.
