@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-24 — 608 MiB two-stock offline ext4 endurance PASS
+
+- Archived source fa45442 passed the explicit 608 MiB shared staging
+  fixture on real Linux FUSE and a bounded ext4 loop filesystem with
+  two stock Transmission clients, 2 MiB chunks and 32 MiB shared payload.
+  Both finals (637534196 bytes total), 1241 retained source objects,
+  six cold ranges and EROFS were validated; ext4/loop released, exit 0.
+- Peak physical staging 34508800 bytes, below the 48 MiB guard.
+  Cgroup peak 2147741696 bytes under a nominal 2 GiB limit with substantial
+  local emulator file-cache pressure. Late-phase sampled anonymous
+  memory <=60874752 bytes; all observed OOM counters zero.
+- Evidence hashes and sampling limitations are recorded in
+  docs/SHARED_STAGING_ENDURANCE_OFFLINE.md. This is offline endurance
+  acceptance only, not live-provider or production VPS acceptance.
+
 ## 2026-11-24 — canceled transfer-budget admission while waiting for ledger
 
 - Recheck caller cancellation after acquiring the durable reservation

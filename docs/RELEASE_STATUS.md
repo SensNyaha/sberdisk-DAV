@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — 608 MiB two-stock shared staging endurance (offline ext4)
+
+The sealed fa45442 source passed `TestOrdinaryStockEnduranceSharedStagingOnExt4`
+in 1912.05 s: 637534196 final bytes, 1241 retained source objects,
+32 MiB shared staged-payload limit, 34508800 bytes peak physical
+staging, 48 MiB physical guard. Both independent stock clients
+overlapped, completed and published byte-exact ordinary finals.
+The independent final/source proof, six cold range reads, EROFS and
+loop/ext4 release succeeded; Docker exit 0, OOMKilled=false.
+
+The observed cumulative memory peak was 2147741696 bytes under a
+nominal 2 GiB cap. Late-phase samples show substantial offline-store
+filesystem cache pressure but no observed OOM; this is not evidence
+of sufficient production headroom. Details and pinned evidence:
+`docs/SHARED_STAGING_ENDURANCE_OFFLINE.md`.
+
+The defined offline endurance gate is accepted. Real-provider
+1 GiB, real GC/purge and production VPS acceptance remain open.
+
 ## 2026-11-24 — two stock clients / one FUSE / 64 MiB staging PASS on real SberDisk
 
 The live real-provider test `TestOrdinaryStockSharedStagingRealProvider`

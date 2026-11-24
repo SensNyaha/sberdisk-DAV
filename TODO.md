@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0 two-stock shared staging endurance, 2026-11-24 **OFFLINE ACCEPTED**:
+The sealed fa45442 fixture completed 608 MiB with 32 MiB shared staging,
+1241 source references, both independent ordinary finals and cold
+FUSE range/EROFS checks. Peak physical staging 34508800 bytes (48 MiB
+guard); Docker exited 0 and ext4/loop released. Memory-limit pressure
+from local emulator cache remains a qualification; this is not a
+real-provider or production memory acceptance. See
+`docs/SHARED_STAGING_ENDURANCE_OFFLINE.md`. The 232 MiB real two-stock
+test remains separately accepted. Real 512 MiB cleanup, real 1 GiB
+publication and target VPS acceptance still need independent evidence.
+
 P0 real two-stock shared staging 2026-11-24 **ACCEPTED**:
 Two independent stock Transmission downloads totaling 243269620
 bytes completed on the actual SberDisk provider via one FUSE
