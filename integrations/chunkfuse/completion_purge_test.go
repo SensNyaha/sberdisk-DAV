@@ -52,6 +52,14 @@ type purgeFixtureOptions struct {
 
 func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixture {
 	t.Helper()
+	f := newEmptyPurgeFixture(t, opts, 5_000_000)
+	f.addJobWithGC(t, "one.bin", bytes.Repeat([]byte{37}, 7001), !opts.retainSources)
+	f.addJobWithGC(t, "two.bin", bytes.Repeat([]byte{51}, 9001), !opts.retainSources)
+	return f
+}
+
+func newEmptyPurgeFixture(t *testing.T, opts purgeFixtureOptions, limit int64) *purgeFixture {
+	t.Helper()
 	f := &purgeFixture{cloud: newV96Cloud(), root: "/_go_sberdisk_rwtest_v96mockonly", data: map[string][]byte{}}
 	f.publication = opts.publication
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
@@ -101,10 +109,8 @@ func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.reopen(t, true, false)
+	f.reopenLimit(t, true, false, limit)
 	t.Cleanup(func() { f.n.close(); _ = f.budget.Close() })
-	f.addJobWithGC(t, "one.bin", bytes.Repeat([]byte{37}, 7001), !opts.retainSources)
-	f.addJobWithGC(t, "two.bin", bytes.Repeat([]byte{51}, 9001), !opts.retainSources)
 	return f
 }
 func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
@@ -171,8 +177,10 @@ func (f *purgeFixture) addJobWithGC(t *testing.T, name string, data []byte, coll
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.n.WriteAt(ctx, item.ID, data, 0); err != nil {
-		t.Fatal(err)
+	for offset := 0; offset < len(data); offset += 8192 {
+		if _, err = f.n.WriteAt(ctx, item.ID, data[offset:min(offset+8192, len(data))], int64(offset)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	meta := completionMetainfo([]string{name}, [][]byte{data}, false)
 	m, err := parseCompletionTorrent(meta)
@@ -245,6 +253,59 @@ func TestCompletionPurgePlanBatchesUntouchedProviderObservations(t *testing.T) {
 	if p.SourceObjects != 5 || trashReads.Load() != 1 || f.posts.Load() != 0 {
 		t.Fatalf("plan used %d Trash reads for %d sources, purges=%d", trashReads.Load(), p.SourceObjects, f.posts.Load())
 	}
+}
+
+func TestCompletionPurge106SourcesFiveBoundedSDKPasses(t *testing.T) {
+	const block = 4096
+	const passSize = 24
+	const transferLimit = 30_000_000
+	var trashReads atomic.Int32
+	f := newEmptyPurgeFixture(t, purgeFixtureOptions{publication: true, interceptTrashList: func(_ http.ResponseWriter, _ *http.Request) bool {
+		trashReads.Add(1)
+		return false
+	}}, transferLimit)
+	f.addJob(t, "alpha.bin", bytes.Repeat([]byte{37}, 34*block-17))
+	f.addJob(t, "beta.bin", bytes.Repeat([]byte{51}, 72*block-19))
+	trashReads.Store(0)
+	p, sha := f.plan(t)
+	if p.SourceObjects != 106 || p.SourceBytes != 106*block || len(p.Contexts) != 2 || f.posts.Load() != 0 {
+		t.Fatalf("unexpected plan: sources=%d bytes=%d contexts=%d POSTs=%d", p.SourceObjects, p.SourceBytes, len(p.Contexts), f.posts.Load())
+	}
+	// Both target batches (64 and 42) must exhaust both pages of the
+	// same 107-entry Trash, including the unrelated entry.
+	if got := trashReads.Load(); got != 4 {
+		t.Fatalf("initial review made %d Trash GETs, want four", got)
+	}
+	ctx := t.Context()
+	for step, count := range []int{24, 48, 72, 96, 106} {
+		if step > 0 {
+			f.reopenLimit(t, true, true, transferLimit)
+		}
+		if err := executeCompletionPurgeMode(ctx, f.n, f.q, p, sha, f.journal, f.proof, step > 0, false, nil, passSize); err != nil {
+			t.Fatalf("purge pass %d: %v", step+1, err)
+		}
+		tx, err := f.q.readPurgeTx(sha)
+		phase := "paused"
+		if count == p.SourceObjects {
+			phase = "complete"
+		}
+		if err != nil || tx.Phase != phase || tx.MaxSourcesPerPass != passSize || len(tx.Attempts) != count || f.posts.Load() != int64(count) {
+			t.Fatalf("pass %d: phase=%s attempts=%d POSTs=%d err=%v", step+1, tx.Phase, len(tx.Attempts), f.posts.Load(), err)
+		}
+		for _, source := range p.Sources[:count] {
+			if tx.Attempts[source.Key] != "confirmed" {
+				t.Fatalf("pass %d omitted an expected confirmation", step+1)
+			}
+		}
+		if phase == "complete" && (!tx.QuotaObserved || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != p.SourceBytes) {
+			t.Fatal("complete purge quota delta differs from the owned source bytes")
+		}
+	}
+	f.reopenLimit(t, false, true, transferLimit)
+	if err := executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); err != nil || f.posts.Load() != 106 {
+		t.Fatalf("completed GET-only review: POSTs=%d err=%v", f.posts.Load(), err)
+	}
+	f.verifyFinals(t)
 }
 
 func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {

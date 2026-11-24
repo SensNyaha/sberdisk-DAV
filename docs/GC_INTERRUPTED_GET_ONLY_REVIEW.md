@@ -31,6 +31,18 @@ These results are offline. Live purge for the 106-source scope
 continues to require the completed soft-delete receipt and fresh
 provider Trash and quota proof.
 
+The 106-target Linux regression exercises the SDK and local HTTPS
+pagination with two protected ordinary finals and one unrelated Trash
+entry. Initial review uses four Trash GETs for 107 entries across two
+target batches and two pages. Five passes confirm 24, 24, 24, 24 and 10
+purges with an owner reopen between passes. The test checks exact source
+confirmations, recovered quota, the unrelated Trash entry, both final
+byte sequences and a completed GET-only review with zero additional
+POSTs. The case passed with race detection in 48.42s. The focused
+purge suite had 52 passes and seven gated skips in 182.528s, with vet
+and the CLI build passing. The existing SDK-backed kernel FUSE test
+also passed in 3.293s with race detection.
+
 ## Purpose and proof boundaries
 
 The `review-interrupted-completion-gc` command is a **GET-only

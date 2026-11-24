@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,11 +97,22 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{}`))
 	case r.Method == "GET" && r.URL.Path == "/files":
 		if r.URL.Query().Get("filesGroups[]") == "Trash" {
-			data := []sdk.Entry{}
+			page, pageErr := strconv.Atoi(r.URL.Query().Get("page"))
+			count, countErr := strconv.Atoi(r.URL.Query().Get("cnt"))
+			if pageErr != nil || countErr != nil || page < 1 || page > 100 || count < 1 || count > 100 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			data := make([]sdk.Entry, 0, len(m.trash))
 			for _, e := range m.trash {
 				data = append(data, e)
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(data)}})
+			sort.Slice(data, func(i, j int) bool { return data[i].ID < data[j].ID })
+			first := min((page-1)*count, len(data))
+			last := min(first+count, len(data))
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data[first:last], "meta": map[string]any{
+				"current_page": page, "last_page": max(1, (len(data)+count-1)/count), "total": len(data),
+			}})
 			return
 		}
 		parent := r.URL.Query().Get("parent")
