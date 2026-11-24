@@ -180,7 +180,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 	if hooks == nil {
 		workers = n.gcReviewWorkers()
 	}
-	states, err := collectPurgeStates(ctx, p, store, journal, workers)
+	states, err := collectPurgeStates(ctx, p, store, journal, workers, tx.Attempts)
 	if err != nil {
 		return err
 	}

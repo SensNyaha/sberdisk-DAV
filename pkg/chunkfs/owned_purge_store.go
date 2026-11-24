@@ -15,6 +15,72 @@ type OwnedPurgeStore interface {
 	ReadQuota(context.Context) (QuotaSnapshot, error)
 }
 
+// UntouchedPurgeBatchInspector verifies exact unattempted purge candidates
+// through one provider Trash listing and carries no mutation authority.
+type UntouchedPurgeBatchInspector interface {
+	SupportsUntouchedPurgeBatch() bool
+	InspectUntouchedPurgeBatch(context.Context, []GCRemovalTarget, string) ([]sdk.PurgeObservation, error)
+}
+
+func (s *SberDiskAdapter) SupportsUntouchedPurgeBatch() bool {
+	return s != nil && s.client != nil
+}
+
+func (s *SberDiskAdapter) InspectUntouchedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	if len(targets) == 0 || len(targets) > 64 {
+		return nil, ErrInvalid
+	}
+	cloud := make([]sdk.OwnedSoftDeleteTarget, 0, len(targets))
+	for _, target := range targets {
+		full, err := s.purgeTarget(target.Key, target.Identity)
+		if err != nil {
+			return nil, err
+		}
+		cloud = append(cloud, sdk.OwnedSoftDeleteTarget{FullPath: full, ID: target.Identity.ID, Size: target.Identity.Size})
+	}
+	return s.client.InspectUntouchedTrashPurgeBatch(ctx, s.sandbox, journal, cloud)
+}
+
+func (b *TransferBudget) SupportsUntouchedPurgeBatch() bool {
+	if b == nil {
+		return false
+	}
+	s, ok := b.underlying.(UntouchedPurgeBatchInspector)
+	return ok && s.SupportsUntouchedPurgeBatch()
+}
+
+func (b *TransferBudget) InspectUntouchedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	s, ok := b.underlying.(UntouchedPurgeBatchInspector)
+	if !ok || !s.SupportsUntouchedPurgeBatch() {
+		return nil, ErrInvalid
+	}
+	if err := b.reserve(ctx, 0); err != nil {
+		return nil, err
+	}
+	return s.InspectUntouchedPurgeBatch(ctx, targets, journal)
+}
+
+func (s *NetworkStore) SupportsUntouchedPurgeBatch() bool {
+	if s == nil {
+		return false
+	}
+	batch, ok := s.underlying.(UntouchedPurgeBatchInspector)
+	return ok && batch.SupportsUntouchedPurgeBatch()
+}
+
+func (s *NetworkStore) InspectUntouchedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
+	batch, ok := s.underlying.(UntouchedPurgeBatchInspector)
+	if !ok || !batch.SupportsUntouchedPurgeBatch() {
+		return nil, ErrInvalid
+	}
+	release, err := s.budget.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return batch.InspectUntouchedPurgeBatch(ctx, targets, journal)
+}
+
 func (s *SberDiskAdapter) purgeTarget(key string, expected ObjectIdentity) (string, error) {
 	if s == nil || s.client == nil {
 		return "", ErrInvalid

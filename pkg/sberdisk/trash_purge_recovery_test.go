@@ -136,6 +136,25 @@ func TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends(t *testing.T) {
 	}
 }
 
+func TestUntouchedPurgeBatchRejectsUncertainAttemptBeforeGET(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	f.status = http.StatusServiceUnavailable
+	if err := f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("expected uncertain purge", err)
+	}
+	calls := 0
+	f.c.httpClient.Transport = trashTestRoundTrip(func(_ *http.Request) (*http.Response, error) {
+		calls++
+		return trashReply(http.StatusForbidden, "{}")
+	})
+	result, err := f.c.InspectUntouchedTrashPurgeBatch(t.Context(), f.root, f.dir, []OwnedSoftDeleteTarget{
+		{FullPath: f.full, ID: 701, Size: 4096},
+	})
+	if result != nil || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || calls != 0 || f.posts != 1 {
+		t.Fatal("untouched batch admitted a previously attempted purge", err)
+	}
+}
+
 func TestOwnedPurgeListFailureCannotConfirmAbsence(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

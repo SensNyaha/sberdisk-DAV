@@ -14,6 +14,23 @@ preserved. No cloud POST was issued. The runtime exited with no OOM
 and discarded its temporary credential. This observation and the
 private build receipt are retained under `dist/fb11689-interrupted-gc/`.
 
+The purge planner and executor also use the batched Trash scan for
+untouched targets. The SDK checks every local pre-delete receipt and
+refuses prior purge evidence before using the network. Targets with
+existing transaction attempts still receive individual recovery
+observations. The active-parent check detects original-name reuse
+before and after the Trash scan. Each permanent POST still uses
+its own exact ID and durable attempt record.
+
+The transport regression cut five Trash reads to one for five exact
+untouched candidates and confirmed zero purge POSTs during planning.
+The SDK refused a prior uncertain attempt before any GET. Full SDK
+and ChunkFS race tests passed in 31.145s and 44.293s. The focused
+ChunkFUSE race suite passed in 160.501s, with vet and a CLI build.
+These results are offline. Live purge for the 106-source scope
+continues to require the completed soft-delete receipt and fresh
+provider Trash and quota proof.
+
 ## Purpose and proof boundaries
 
 The `review-interrupted-completion-gc` command is a **GET-only

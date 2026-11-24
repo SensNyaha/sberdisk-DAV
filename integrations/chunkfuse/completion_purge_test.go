@@ -234,6 +234,19 @@ func (f *purgeFixture) verifyFinals(t *testing.T) {
 	}
 }
 
+func TestCompletionPurgePlanBatchesUntouchedProviderObservations(t *testing.T) {
+	var trashReads atomic.Int32
+	f := newPurgeFixtureOptions(t, purgeFixtureOptions{publication: true, interceptTrashList: func(_ http.ResponseWriter, _ *http.Request) bool {
+		trashReads.Add(1)
+		return false
+	}})
+	trashReads.Store(0)
+	p, _ := f.plan(t)
+	if p.SourceObjects != 5 || trashReads.Load() != 1 || f.posts.Load() != 0 {
+		t.Fatalf("plan used %d Trash reads for %d sources, purges=%d", trashReads.Load(), p.SourceObjects, f.posts.Load())
+	}
+}
+
 func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {
 	f := newPurgeFixture(t)
 	ctx := context.Background()

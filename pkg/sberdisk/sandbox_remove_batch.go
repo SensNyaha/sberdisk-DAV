@@ -107,10 +107,12 @@ func (c *Client) InspectOwnedSoftDeletes(ctx context.Context, root, journalDir s
 	// completing the entire Trash scan. Extra GETs, never a replayed POST.
 	for parent, indices := range parents {
 		activeIDs := make(map[int64]bool)
+		activeNames := make(map[string]bool)
 		_, _, err := findInRemovalListing(maxFileListPages, func(page int) (ListResponse, error) {
 			return c.List(ctx, parent, page, 100)
 		}, func(e Entry) bool {
 			activeIDs[e.ID] = true
+			activeNames[e.Name] = true
 			return false
 		})
 		if err != nil {
@@ -120,7 +122,38 @@ func (c *Client) InspectOwnedSoftDeletes(ctx context.Context, root, journalDir s
 			if activeIDs[targets[i].ID] {
 				return nil, ErrSandboxUploadOutcomeUncertain
 			}
+			out[i].PathReused = out[i].PathReused || activeNames[path.Base(targets[i].FullPath)]
 		}
+	}
+	return out, nil
+}
+
+// InspectUntouchedTrashPurgeBatch proves exact eligibility for a new purge
+// attempt. A target with prior purge evidence requires individual recovery.
+func (c *Client) InspectUntouchedTrashPurgeBatch(ctx context.Context, root, dir string, targets []OwnedSoftDeleteTarget) ([]PurgeObservation, error) {
+	if len(targets) == 0 || len(targets) > 64 {
+		return nil, ErrWriteContractUnverified
+	}
+	for _, t := range targets {
+		j, err := c.purgeJournal(ctx, root, dir, t.FullPath, t.ID, t.Size)
+		if err != nil {
+			return nil, err
+		}
+		evidence, err := j.inspectPurgeEvidence(t.FullPath, t.ID, t.Size)
+		if err != nil {
+			return nil, err
+		}
+		if evidence.AttemptRecorded || evidence.PendingRecorded || evidence.CompletionRecorded {
+			return nil, ErrSandboxUploadOutcomeUncertain
+		}
+	}
+	observations, err := c.InspectOwnedSoftDeletes(ctx, root, dir, targets)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PurgeObservation, len(observations))
+	for i, item := range observations {
+		out[i] = PurgeObservation{ExpectedInTrash: item.ExpectedInTrash, ExpectedStillActive: item.ExpectedStillActive, PathReused: item.PathReused}
 	}
 	return out, nil
 }

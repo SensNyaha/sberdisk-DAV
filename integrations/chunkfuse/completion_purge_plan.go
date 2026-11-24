@@ -245,10 +245,21 @@ func checkPurgeJournal(ctx context.Context, root, dir string, allowed map[string
 	}
 	return nil
 }
-func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.OwnedPurgeStore, journal string, workers int) (map[string]sdk.PurgeObservation, error) {
-	observations := make([]sdk.PurgeObservation, len(p.Sources))
-	err := runCleanupChecks(ctx, len(p.Sources), workers, func(ctx context.Context, i int) error {
-		target := p.Sources[i]
+func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.OwnedPurgeStore, journal string, workers int, attempts map[string]string) (map[string]sdk.PurgeObservation, error) {
+	batch, capable := s.(chunkfs.UntouchedPurgeBatchInspector)
+	useBatch := capable && batch.SupportsUntouchedPurgeBatch()
+	var individual []completionGCObject
+	var untouched []chunkfs.GCRemovalTarget
+	for _, source := range p.Sources {
+		if useBatch && attempts[source.Key] == "" {
+			untouched = append(untouched, chunkfs.GCRemovalTarget{Key: source.Key, Identity: source.Identity})
+		} else {
+			individual = append(individual, source)
+		}
+	}
+	observations := make([]sdk.PurgeObservation, len(individual))
+	err := runCleanupChecks(ctx, len(individual), workers, func(ctx context.Context, i int) error {
+		target := individual[i]
 		obs, err := s.InspectOwnedPurge(ctx, target.Key, target.Identity, journal)
 		if err != nil {
 			return err
@@ -259,9 +270,22 @@ func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.Ow
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]sdk.PurgeObservation, len(observations))
-	for i, target := range p.Sources {
+	out := make(map[string]sdk.PurgeObservation, len(p.Sources))
+	for i, target := range individual {
 		out[target.Key] = observations[i]
+	}
+	for start := 0; start < len(untouched); start += 64 {
+		targets := untouched[start:min(start+64, len(untouched))]
+		page, err := batch.InspectUntouchedPurgeBatch(ctx, targets, journal)
+		if err != nil {
+			return nil, err
+		}
+		if len(page) != len(targets) {
+			return nil, chunkfs.ErrCorrupt
+		}
+		for i, target := range targets {
+			out[target.Key] = page[i]
+		}
 	}
 	return out, nil
 }
@@ -466,7 +490,7 @@ func planCompletionPurge(ctx context.Context, n *namespace, q *completionQueue, 
 	if !ok {
 		return completionPurgePlan{}, chunkfs.ErrInvalid
 	}
-	states, err := collectPurgeStates(ctx, p, store, journal, n.gcReviewWorkers())
+	states, err := collectPurgeStates(ctx, p, store, journal, n.gcReviewWorkers(), nil)
 	if err != nil {
 		return completionPurgePlan{}, err
 	}

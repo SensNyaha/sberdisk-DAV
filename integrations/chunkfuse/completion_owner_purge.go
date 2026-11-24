@@ -488,7 +488,7 @@ func (w *completionOwnerPurgeWorker) plan(ctx context.Context, n *namespace, q *
 	if e != nil {
 		return completionPurgePlan{}, e
 	}
-	states, e := collectPurgeStates(ctx, p, store, w.cfg.Journal, 1)
+	states, e := collectPurgeStates(ctx, p, store, w.cfg.Journal, 1, nil)
 	if e != nil {
 		return completionPurgePlan{}, e
 	}
