@@ -79,6 +79,15 @@ soft-delete continuation now passes local preflight with this ledger.
 It is queued behind the active 1 GiB writer so the later quota proof
 can use a separate observation window.
 
+The offline receipt auditor now supports this 172-source tier with
+`--large-512`, the original GC plan, and its independently pinned SHA-256.
+It checks all eight GC and purge passes, the exact source identities,
+the final-only manifest, the carried ledger, the quota increase and
+three deterministic cold FUSE reads. All 156 Python tests passed. The
+previous live 69- and 106-source snapshots also passed offline audit.
+The separate 172-object purge requires the completed 512 MiB GC receipt
+and current Trash review before it can run.
+
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 
 The `98f4c2d` CLI rechecked all 106 completed purge IDs and read both

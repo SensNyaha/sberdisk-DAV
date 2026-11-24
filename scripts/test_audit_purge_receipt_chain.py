@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_purge_receipt_chain import (MULTIFILE_FINALS, PurgeEvidenceMismatch,
+from audit_512_gc_plan import BLOCK, FINAL_BYTES, OBJECTS, SOURCE_BYTES
+from audit_purge_receipt_chain import (LARGE_512_FINALS, MULTIFILE_FINALS, PurgeEvidenceMismatch,
                                        deterministic_range_sha256,
                                        verify_purge_chain)
 
@@ -427,6 +428,120 @@ class PurgeAuditTests(unittest.TestCase):
         save(file, result)
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "range content"):
             verify_purge_chain(self.gc, self.purge, **args)
+
+    def build_512_evidence(self):
+        scope = "/_go_sberdisk_rwtest_v145large_0123456789abcdef"
+        vol, file_id = "a" * 32, "b" * 32
+        key, = LARGE_512_FINALS
+
+        def obj(name, ident, size):
+            return dict(Key=name, Identity=dict(ID=ident, Size=size), SHA256=f"{ident:064x}",
+                        PathDigest=hashlib.sha256((scope + "\0" + name).encode()).hexdigest())
+
+        final = obj(key, 9, FINAL_BYTES)
+        sources = [obj(f"chunkfs/{vol}/block-{i:012d}-gen-{i:020d}", 1000 + i, BLOCK)
+                   for i in range(OBJECTS)]
+        file = dict(ID=file_id, VolumeID=vol, Final=final, Sources=sources)
+        original = dict(self.plan, Scope=scope, SourceObjects=OBJECTS, SourceBytes=SOURCE_BYTES,
+                        FinalBytes=FINAL_BYTES)
+        del original["Contexts"], original["Sources"]
+        original["Files"] = [file]
+        canonical = self.gc / "canonical.json"
+        save(canonical, original)
+        gc_sha = hashlib.sha256(canonical.read_bytes()).hexdigest()
+        plan = dict(self.plan, Scope=scope, SourceObjects=OBJECTS, SourceBytes=SOURCE_BYTES,
+                    FinalBytes=FINAL_BYTES, Sources=sources,
+                    Contexts=[dict(SourceObjects=0, Files=[dict(file, Sources=None)])])
+        plan_file = self.gc / "purge-plan.json"
+        save(plan_file, plan)
+        plan_sha = hashlib.sha256(plan_file.read_bytes()).hexdigest()
+        start = dict(Scope=scope, MaximumBytes=24000000000, ReservedBytes=4716198066,
+                     AttemptedOps=2316, Version=1)
+        ledger = dict(start, ReservedBytes=15200000000, AttemptedOps=5000)
+        gc_result = dict(passed=True, runtime="exited", oom=False, jwt_discarded=True,
+                         helpers_terminal=True, snapshot_copied=True, original_evidence_retained=True,
+                         ledger=ledger, trash_proofs=OBJECTS, final_only_verified=True, purge_plan_sha256=plan_sha)
+        save(self.gc / "action.json", dict(scope=scope, volume="gc-volume", protected_final=final,
+             gc_plan_sha256=gc_sha, per_pass_limits=[24]*7+[4], max_sources_per_pass=24,
+             max_soft_delete_posts=OBJECTS, max_upload_posts=0, max_purge_posts=0,
+             no_replay_after_unknown=True, exact_soft_delete_targets=sources, initial_transfer_budget=start))
+        action = json.loads((self.purge / "action.json").read_bytes())
+        save(self.purge / "action.json", dict(action, scope=scope, original_volume_readonly="gc-volume",
+             prior_ledger=ledger, protected_final=final, max_permanent_posts=OBJECTS,
+             purge_plan_sha256=plan_sha, exact_targets=sources, expected_quota_delta_bytes=SOURCE_BYTES))
+        gc_snapshot, purge_snapshot = self.gc / "snapshot", self.purge / "snapshot"
+        for n, count in enumerate([24, 48, 72, 96, 120, 144, 168, OBJECTS], 1):
+            phase = "complete" if n == 8 else "paused"
+            attempts = dict.fromkeys((s["Key"] for s in sources[:count]), "confirmed")
+            gc_result[f"pass_{n}"] = dict(phase=phase, confirmed_total=count)
+            gc_tx = dict(Plan=original, PlanSHA256=gc_sha, Phase=phase, MaxSourcesPerPass=24, Attempts=attempts)
+            save(self.gc / f"pass-{n}-tx.json", gc_tx)
+            tx = dict(Version=1, Plan=plan, PlanSHA256=plan_sha, ExecutionQueueSHA256="d"*64,
+                      Phase=phase, MaxSourcesPerPass=24, Attempts=attempts, QuotaObserved=n == 8,
+                      QuotaBefore={"AvailableBytes": 9000}, QuotaAfter={"AvailableBytes": 9000 + SOURCE_BYTES})
+            save(self.purge / f"pass-{n}-tx.json", tx)
+            (self.purge / f"pass-{n}.log").write_text(
+                f"CHUNKFS_PURGE_LOCAL_COMMIT phase={phase} source_objects={OBJECTS} confirmed_objects={count}\n",
+                encoding="utf-8")
+        save(gc_snapshot / "queue" / f"gc-tx-{gc_sha}.json", gc_tx)
+        save(gc_snapshot / "post-gc-review" / "trash.json", plan)
+        save(gc_snapshot / "state" / "transfer-budget.json", ledger)
+        manifest = gc_snapshot / "state" / "volumes" / file_id / "manifest.json"
+        save(manifest, dict(VolumeID=vol, Blocks={}, Retired=[], Records=[], Pending=None,
+             Final=dict(Verified=True, GCDone=True, Pruning=True, Key=key, Size=FINAL_BYTES, SHA256=final["SHA256"])))
+        save(self.gc / "result.json", gc_result)
+        save(purge_snapshot / "queue" / f"purge-tx-{plan_sha}.json", tx)
+        after = dict(ledger, ReservedBytes=20700000000, AttemptedOps=7200)
+        save(purge_snapshot / "state" / "transfer-budget.json", after)
+        save(self.purge / "result.json", dict(passed=True, available_delta=SOURCE_BYTES,
+             cold_ranges=3, erofs=True, mount_absent=True, runtime="exited", oom=False, jwt_discarded=True,
+             original_local_evidence_exact=True, same_terminal_receipt=True, snapshot_copied=True,
+             helpers_terminal=True, ledger=after, range_proofs=[
+                 dict(key=key, offset=off, bytes=32768, sha256=deterministic_range_sha256(off, 32768))
+                 for off in (0, FINAL_BYTES // 2, FINAL_BYTES - 32768)
+             ]))
+        return dict(original_plan=canonical, original_sha=gc_sha, large_512=True), manifest
+
+    def test_512_exact_eight_passes_with_final_and_quota(self):
+        args, _ = self.build_512_evidence()
+        report = verify_purge_chain(self.gc, self.purge, **args)
+        self.assertEqual(report["pass_confirmations"], [24, 48, 72, 96, 120, 144, 168, 172])
+        self.assertEqual(report["released_quota_bytes"], SOURCE_BYTES)
+        self.assertTrue(report["combined_acceptance_passed"])
+
+    def test_512_refuses_displaced_source_in_gc_pass(self):
+        args, _ = self.build_512_evidence()
+        path = self.gc / "pass-7-tx.json"
+        tx = json.loads(path.read_bytes())
+        sources = tx["Plan"]["Files"][0]["Sources"]
+        del tx["Attempts"][sources[0]["Key"]]
+        tx["Attempts"][sources[-1]["Key"]] = "confirmed"
+        save(path, tx)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "GC pass receipt"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_512_refuses_retained_live_source_reference(self):
+        args, manifest = self.build_512_evidence()
+        state = json.loads(manifest.read_bytes())
+        state["Blocks"]["0"] = {"Key": "retained"}
+        save(manifest, state)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "final-only"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_512_refuses_reset_ledger(self):
+        args, _ = self.build_512_evidence()
+        path = self.purge / "action.json"
+        action = json.loads(path.read_bytes())
+        action["prior_ledger"]["ReservedBytes"] = 0
+        save(path, action)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "ledger differs"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_512_receipts_alone_do_not_accept_the_cold_final(self):
+        args, _ = self.build_512_evidence()
+        (self.purge / "result.json").unlink()
+        report = verify_purge_chain(self.gc, self.purge, **args)
+        self.assertFalse(report["combined_acceptance_passed"])
 
 
 if __name__ == "__main__":
