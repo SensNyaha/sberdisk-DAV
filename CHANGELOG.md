@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-24 — independent 512 MiB / 172-source plan auditor
+
+- Added `scripts/audit_512_gc_plan.py`, a token-free read-only
+  cross-check of the exact retained 512 MiB real-provider plan
+  and independent review. It checks the immutable SHA-256 of
+  `canonical-plan.json`, original scope, one final identity and
+  digest, all 172 distinct original source ID/size/path/SHA bindings,
+  exact independent candidate equality, retained ledger metadata, and
+  the eight `24+24+24+24+24+24+24+4` no-purge pass limits.
+- On the original preserved 512 MiB evidence, the auditor returned
+  `PASS`, `source_bytes=360710144`, `final_bytes=536870875`,
+  `provider_calls=0`, `delete_authorized=false`, and
+  `fresh_real_provider_review_required=true`. It does **not**
+  certify current provider state, execute GC, or modify the
+  existing ledger.
+- Added `scripts/test_audit_512_gc_plan.py` with 10 tests
+  covering the preserved real-plan fixture (where available) and
+  tampered SHA, IDs, volume, digest, final, approvals,
+  pagination-limit-like pass drift, and budget cases.
+  Full Python regression suite: **132/132 PASS**.
+  See `docs/GC_512_SOURCE_PLAN_AUDIT.md`.
+
 ## 2026-11-24 — full 172-source bounded GC offline regression
 
 - Added `TestGCExecution172SourcesEightBoundedOfflinePasses` for the

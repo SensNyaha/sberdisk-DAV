@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-24 — original 512 MiB / 172-source plan static audit PASS
+
+A new independent read-only Python auditor compared the exact
+canonical plan (pinned SHA-256
+`73213fc819982b0e983782c6246669e4acc7321e62b20b9f44aa70cdcf03ecdb`)
+with the retained separate `review.json`, binding all
+172 cloud source identities / 360710144 bytes, the protected
+final of 536870875 bytes, and the eight 24-target maximum
+passes. It requires original dry-run credentials-free review,
+zero provider calls, no upload/purge approval, and a
+non-applied ledger-change flag. The script verifies the retained
+ledger metadata but does not independently read its original bytes. 10 new cases PASS and the entire
+Python suite is 132/132 PASS.
+**The original real-provider IDs are NOT re-observed by this
+offline run; cleanup on the live 512 MiB scope is still open.**
+See `docs/GC_512_SOURCE_PLAN_AUDIT.md`.
+
 ## 2026-11-24 — 172-source eight-pass GC / HTTP 502 cold-reopen regression
 
 A new hermetic Go race test exercises the accepted 512 MiB

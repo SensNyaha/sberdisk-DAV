@@ -1,5 +1,18 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 static 512 MiB live-inventory gate, 2026-11-24:
+`scripts/audit_512_gc_plan.py` independently checks the original
+SHA-pinned canonical 172-source plan against `review.json`.
+Original exact IDs, 2 MiB source sizes, 512 MiB final identity,
+256-bit digests, 8× bounded pass policy and original budget
+check out. The run is token-free / offline-only, with zero
+provider calls and no authorization for a DELETE or purge.
+10 new tests plus full 132-test Python regression PASS.
+The **next distinct step** is the fresh live-provider GET-only
+review of the retained protected final and all source IDs
+before any actual 512 MiB cleanup. Keep this separate from
+the currently executing two-client shared-staging live test.
+
 P0-04 512 MiB source cleanup dry-run, 2026-11-24:
 `TestGCExecution172SourcesEightBoundedOfflinePasses` now covers the
 complete 172-source / eight-pass GC transaction with the frozen
