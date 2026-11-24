@@ -1,14 +1,15 @@
 # Release candidate audit — 2026-10-30
 
-## 2026-11-24 — real 384 MiB purge confirms 72 IDs in three passes
+## 2026-11-24 — real 384 MiB purge confirms 106 IDs and quota recovery
 
-The exact `3b33047` CLI opened the rotated test copy, reverified the
-original finals and confirmed permanent deletion of the first 72 IDs
-under the reviewed 106-ID plan. Local checks matched every cumulative
-receipt to the plan and preserved the execution queue seal and fixed
-24-target cap. The paused third receipt SHA-256 is
-`e086abff1090979fd4ae50ad35a15e3d69ed104a541ff0061ef1f49b4ac8d0d8`.
-Pass four is active. The quota delta and cold kernel review are pending.
+The exact `3b33047` CLI used the rotated test copy and completed all
+five bounded passes. SberDisk confirmed all 106 permanent deletes and
+reported 222298112 more available bytes, the exact original source sum.
+The local auditor matched each receipt to the original plan, final IDs,
+execution queue seal and fixed 24-target cap. The terminal transaction
+receipt SHA-256 is
+`9821d36abb7de2f6f441c9c11552955050bb7ff5675fbfed9a7795245b6b709e`.
+The independent GET-only repeat and cold kernel read are still running.
 
 ## 2026-11-24 — 384 MiB soft-delete complete and both finals reverified
 
