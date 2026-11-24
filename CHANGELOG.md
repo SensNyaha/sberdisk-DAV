@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-24 — 172-source bounded SDK purge and lost-response recovery
+
+- Added full 172-target TLS-emulator lifecycle with an exact 24-target
+  pass ceiling and cold reopen between passes. The 145th permanent
+  deletion is applied but its response is lost. Resume refuses the
+  unresolved intent; independent writer-free GET recovery confirms
+  the original ID, then untouched-only resume reaches exactly 172 POSTs.
+- Verified three initial review batches (64/64/44), no replay, exact
+  simulated quota restoration, protected final content and unrelated
+  Trash preservation, terminal GET-only idempotence and fence release.
+- Race Detector PASS, 118.32 s test / 119.371 s package. Source blocks
+  are 4096-byte fixtures; no real 512 MiB provider purge was performed.
+
 ## 2026-11-24 — 608 MiB two-stock offline ext4 endurance PASS
 
 - Archived source fa45442 passed the explicit 608 MiB shared staging
