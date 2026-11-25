@@ -115,7 +115,10 @@ in 113.69 seconds. The cumulative ledger advanced to 12373196763 of
 24000000000 bytes over 2769 operations. The runtime exited without OOM,
 all helpers stopped and the temporary credential was discarded. The
 earlier read stop remains recorded, and full source reconstruction for
-this failed actor is still open.
+this failed actor is still open. A separate nil-writer ext4 copy is
+now reading all 4096 pieces from the 256 current source blocks. It
+starts from the latest cumulative ledger with at most 512 data
+attempts and zero mutation requests.
 
 ## 2026-11-25 — staged 1 GiB / 4 MiB publication on ext4
 
@@ -210,6 +213,13 @@ paused receipt. Its plan permits 124 new soft-delete POSTs in passes of
 the sealed queue before starting. An uncertain request stops the run
 with its evidence intact. Permanent deletion and quota verification
 remain a separate action after the final and full Trash review.
+
+The first continuation pass completed with 24 additional confirmed
+soft deletions and a cumulative total of 72. An independent local check
+matched all three prefix receipts, the original execution queue seal,
+and the exact 24 newly authorized keys. The third receipt SHA-256 is
+`abb054756f87d4b67e30a05bb6c6b3012e1e318d7c23048b7168adb846b2f1da`.
+The fourth pass started with 100 objects remaining in the approved plan.
 
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 
