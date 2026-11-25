@@ -206,7 +206,9 @@ func TestV121BatchUploadApprovalAndWriterUseSameActionClassification(t *testing.
 func TestV121BatchSerializesFinalsWhoseReservationsCannotFitTogether(t *testing.T) {
 	const size int64 = 33 << 20
 	store := &batchProbeStore{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(t.TempDir(), "cloud")}}
-	ns, err := openNamespaceWithConfig(filepath.Join(t.TempDir(), "state"), store.OfflineStore, 4<<20, 8<<20, 16<<20, 0)
+	// An 8 MiB block uses the 40 MiB serial reservation. Two 4 MiB
+	// read-ahead finalizers now fit under the shared budget.
+	ns, err := openNamespaceWithConfig(filepath.Join(t.TempDir(), "state"), store.OfflineStore, 8<<20, 8<<20, 16<<20, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -99,6 +99,35 @@ The donor and every non-ledger file stayed byte-identical, including the
 blocked job and SDK pending marker. Unmount, helper exit and temporary
 credential disposal passed without OOM. Host time was 55.56s.
 
+A separate full source audit stopped at torrent piece index 448 after
+28 exact source proofs. Its log gives no specific provider cause. The
+controller retained the failed result and kept every non-ledger file
+byte-identical. The copied ledger reached 12352225243 bytes and 2752
+operations, with zero provider mutations, no OOM, and the credential
+discarded. Full source reconstruction for this failed actor remains open.
+
+## 2026-11-25 — staged 1 GiB / 4 MiB publication on ext4
+
+Sealed `6c11bcf` passed the race-enabled, network-isolated stock
+Transmission and kernel FUSE workload in 2297.70s. The automatic final
+contained 1073741787 bytes and matched independent full SHA-256 and cold
+range reads. The test checked 454 exact retained sources and confirmed
+that the 1998 staged records at the callback produced no additional
+immutable source blocks. The final manifest used version 4. The owner
+admitted 12578717624 application bytes and sampled local state peaked at
+203923456 bytes. The test ran on a native ext4 volume with 2 vCPU and a
+nominal 2 GiB cgroup. Observed memory peak was 2147663872 bytes, with
+26934 memory-limit events and zero OOM events. This records the memory
+pressure of the disk-backed offline store. The fresh provider gate for
+this build is still open.
+
+The subsequent complete `fd44fa5` Linux run stopped after 1253.56s on
+the batch reservation fixture. The fixture expected the old 40 MiB
+serial reservation for a 4 MiB source. The new 24 MiB reservation allows
+two such clean finalizers within the 64 MiB limit. The failed log retains
+458 named ChunkFUSE passes and 85 gated skips. The serial test now uses
+8 MiB source blocks, which still require 40 MiB per finalizer.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
@@ -136,6 +165,16 @@ receipt check matched both pass checkpoints to the same execution queue
 seal and the original plan. The second pass receipt SHA-256 is
 `4c5cce7fd9bc1d5abfa71536c9d5b5067ffd77ba31cbe8cecd6a8af4fa3635d6`.
 The controller began the third pass with 124 planned objects remaining.
+
+The original third pass stopped before recording any additional delete
+intent. The action log gives a generic stop and leaves the exact cause
+unresolved. The saved transaction is byte-identical to the second pass,
+still `paused` at 48 confirmed objects. An independent local review
+checked the 173 original upload receipts, 48 exact soft-delete markers,
+124 remaining references, the protected final and the active fence.
+The stopped ledger held 8801449977 of 24000000000 bytes over 4271
+operations. The runtime exited without OOM and discarded the temporary
+credential. A separate GET-only provider review is underway.
 
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 
