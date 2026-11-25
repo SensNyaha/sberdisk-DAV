@@ -121,5 +121,20 @@ credential. The preflight issued zero provider mutations.
 | Transfer ledger | `780011a3b10cdf3a681bbd112e7672f62046b06cf5d84259ec04e7acaf094450` |
 
 The new source proof supports a bounded cleanup continuation.
-The 130 sources remain active. Trash, final-only FUSE and
-account-quota observations are still pending for this scope.
+
+## 2026-11-25 — first bounded soft-delete pass PASS
+
+The CLI confirmed exactly 24 alpha sources (50331648 bytes) in
+402.11 seconds and stopped with the durable transaction paused.
+The original alpha final is verified, 34 alpha references remain
+active, and the beta manifest and all 132 upload receipts are
+byte-identical. The SDK journal contains 24 owned Trash receipts
+and zero pending markers. The run did not permanently purge
+objects. Docker exited without OOM and discarded the credential.
+The cumulative ledger is 3345154051 of 6000000000 bytes and 1796
+operations. The exact first-pass action SHA-256 is
+`2af58cc6fd80f55e30a827ec740aa38eab1ec3d8bc3c92a76b519487d7b6f232`.
+The paused transaction SHA-256 is
+`82033af130159dea8fd9c037b4f8ad2583c580ec4d852f28db75c30a9ae56bd0`.
+Independent Trash review, the remaining 106 sources, final-only
+FUSE and quota release remain open for this scope.

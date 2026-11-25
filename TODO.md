@@ -1,6 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0 real 512 MiB cleanup preflight, 2026-11-25 **ACCEPTED**. A fresh
+P0 real 130-source two-stock cleanup preflight, 2026-11-25 **ACCEPTED**.
+The independent verified-TLS ext4 review matched both original final
+hashes and all 130 source IDs, sizes and hashes. The carried 6 GB
+ledger reached 2749562832 bytes and 1393 operations with all other
+evidence byte-identical. The first bounded pass confirmed 24
+alpha soft deletions with a paused receipt and advanced the
+ledger to 3345154051 bytes / 1796 operations. The remaining
+106 sources, independent Trash, final-only and quota gates are open. Follow
+`docs/SHARED_STAGING_TWO_STOCK_LIVE.md` for this scope.
+
+P0 real 512 MiB cleanup and quota, 2026-11-25 **ACCEPTED**. A fresh
 verified-TLS GET-only review reproduced the exact original final and
 all 172 source IDs, sizes and full hashes. The 24 GB cumulative ledger
 then carried 4716198066 reserved bytes and 2316 operations. The first
@@ -35,8 +45,8 @@ guard); Docker exited 0 and ext4/loop released. Memory-limit pressure
 from local emulator cache remains a qualification; this is not a
 real-provider or production memory acceptance. See
 `docs/SHARED_STAGING_ENDURANCE_OFFLINE.md`. The 232 MiB real two-stock
-test remains separately accepted. Real 512 MiB cleanup, real 1 GiB
-publication and target VPS acceptance still need independent evidence.
+test remains separately accepted. Real 1 GiB publication and target
+VPS acceptance still need independent evidence.
 
 P0 real two-stock shared staging 2026-11-24 **ACCEPTED**:
 Two independent stock Transmission downloads totaling 243269620
@@ -46,9 +56,8 @@ SHA-256 values, 130 exact source objects, concurrent progress,
 six cold kernel reads, `EROFS`, exact used-quota delta
 515899380 bytes, terminal cleanup, no OOM and credential
 disposal were confirmed. The pinned evidence is documented
-in `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`. **Remaining**:
-endurance, independent 512 MiB live GC, target VPS acceptance,
-and separately approved cleanup of the 130 sources.
+in `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`. Live endurance, target
+VPS acceptance and bounded cleanup of the 130 sources remain open.
 
 P0-03/P0-04 GC+purge preflight cancellation 2026-11-24:
 `runCleanupChecks` checks caller cancellation after all
