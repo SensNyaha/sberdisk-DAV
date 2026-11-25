@@ -289,7 +289,12 @@ records on ext4 to the original IDs and sizes. It also matched the
 CLI exit zero and paused receipt SHA-256
 `c7b4a6167199870f3becbc31804d96bbce67a12ab0ebf45768ded8abd878b0b4`.
 The rolling ledger recorded 17735429708 bytes and 7928 operations.
-The second pass is running with 148 targets left overall.
+The second pass completed with 48 cumulative confirmations and 96
+matching SDK attempt and absence records. Its paused receipt SHA-256
+is `ff54ef9967f593515f06bb0384524ae42267f37d5f1b0447b6f0cd51243a0b14`.
+The first 24 confirmations and original quota baseline are unchanged.
+The rolling ledger recorded 18280689191 bytes and 8055 operations.
+The third pass is running with 124 targets left overall.
 
 The reusable receipt-chain auditor now requires the complete native
 SDK journal for terminal 512 MiB purge acceptance. It derives each
