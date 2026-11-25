@@ -192,3 +192,22 @@ After correcting the synthetic store root, the focused Linux race
 suite passed in 4.857 seconds with vet and CLI build. The wider
 GC planner, executor and purge race suite passed on the same ext4
 source in 233.513 seconds.
+
+## 2026-11-25 — both soft-delete transactions completed
+
+The three beta passes confirmed 24, 48 and 72 cumulative sources in
+817.50 seconds. The independent receipt auditor matched each exact
+sorted prefix and all three native exit markers were zero. Both
+manifests retain a verified final with zero source references. The
+alpha transaction and its 58 original Trash receipts stayed exact.
+The SDK holds 130 Trash receipts, 132 original upload receipts and
+zero pending markers. The fence was released and the runtime exited
+without OOM, discarding its temporary credential.
+
+The cumulative ledger is 5463277436 of 6000000000 bytes and 3139
+operations. The beta transaction SHA-256 is
+`f0f50e2650a962ad0c794be2f9ec7db9a70c5f06b88d333e370ac122444604f6`.
+The first independent combined provider and cold FUSE review uses
+`8da0ac5`, whose cleanup diagnostics distinguish final stream open,
+read and close failures. Its focused Linux race, vet and CLI build
+passed before the live review.

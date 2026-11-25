@@ -13,9 +13,11 @@ source references and an unchanged beta manifest. An independent
 read proved all 58 alpha Trash IDs and the full final. The beta
 final payload check stopped with `unexpected_eof`. The native ledger preserves
 4104323114 bytes / 2115 operations through that failure. A separate
-`5d4b9d3` read proved the whole beta final and all 72 beta sources,
-carrying the ledger to 4381147149 bytes / 2334 operations. Beta
-cleanup, final-only FUSE and quota release remain open. Follow
+`5d4b9d3` read proved the whole beta final and all 72 beta sources.
+Three subsequent bounded passes confirmed all 72 beta soft
+deletions, leaving both verified finals with zero source references.
+The ledger reached 5463277436 bytes / 3139 operations. Combined
+Trash review, final-only FUSE and quota release remain open. Follow
 `docs/SHARED_STAGING_TWO_STOCK_LIVE.md` for this scope.
 
 P0 real 512 MiB cleanup and quota, 2026-11-25 **ACCEPTED**. A fresh
