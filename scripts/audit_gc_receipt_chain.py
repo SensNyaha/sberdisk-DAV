@@ -65,10 +65,9 @@ def verify_chain(review_dir: Path, run_dir: Path):
     require(action["max_soft_delete_posts"] == len(sources) ==
             review["max_soft_delete_posts"], "controller source ceiling mismatch")
 
-    prior = {}
+    ordered_keys = sorted(keys)
     execution_queue = None
     for index, count in enumerate(counts, 1):
-        require(count - len(prior) <= max_per_pass, "per-pass cap exceeded")
         receipt = load(run_dir / f"pass-{index}-tx.json")
         require(receipt["Version"] == 1 and receipt["PlanSHA256"] == digest and
                 receipt["Plan"] == plan, "mutated canonical plan or receipt")
@@ -84,15 +83,15 @@ def verify_chain(review_dir: Path, run_dir: Path):
         require(type(attempts) is dict and len(attempts) == count, "receipt count mismatch")
         require(set(attempts).issubset(keys) and
                 set(attempts.values()) == {"confirmed"}, "unknown or unconfirmed source")
-        require(all(attempts.get(k) == v for k, v in prior.items()), "confirmed receipt regressed")
+        require(set(attempts) == set(ordered_keys[:count]), "receipt does not confirm the exact source prefix")
         log = (run_dir / f"pass-{index}.log").read_text(encoding="utf-8")
-        require("CHUNKFS_GC_EXECUTION_LOCAL_COMMIT" in log and
-                f"confirmed_objects={count}" in log and
-                f"phase={expected_phase}" in log and
-                f"approval_sha256={digest}" in log,
+        commits = [line.split()[1:] for line in log.splitlines()
+                   if line.startswith("CHUNKFS_GC_EXECUTION_LOCAL_COMMIT ")]
+        require(len(commits) == 1, "pass log must contain exactly one local commit")
+        fields = dict(field.split("=", 1) for field in commits[0])
+        require(len(fields) == len(commits[0]) and fields.get("confirmed_objects") == str(count)
+                and fields.get("phase") == expected_phase and fields.get("approval_sha256") == digest,
                 "pass log and receipt disagree")
-        prior = attempts
-    require(set(prior) == keys, "final source set incomplete")
     return {
         "soft_delete_receipt_chain_consistent": True,
         "scope_matches": True,

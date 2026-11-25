@@ -96,6 +96,14 @@ class GCReceiptChainTests(unittest.TestCase):
         with self.assertRaises(GCEvidenceError):
             verify_chain(self.review, self.run)
 
+    def test_same_count_out_of_order_prefix_rejected(self):
+        receipt, f = self.receipt(1)
+        del receipt["Attempts"][self.sources[1]["Key"]]
+        receipt["Attempts"][self.sources[2]["Key"]] = "confirmed"
+        save(f, receipt)
+        with self.assertRaisesRegex(GCEvidenceError, "exact source prefix"):
+            verify_chain(self.review, self.run)
+
     def test_changed_plan_digest_rejected(self):
         receipt, f = self.receipt(1)
         receipt["PlanSHA256"] = "0" * 64
@@ -123,6 +131,20 @@ class GCReceiptChainTests(unittest.TestCase):
         f = self.run / "pass-3.log"
         f.write_text("CHUNKFS_GC_EXECUTION_LOCAL_COMMIT phase=complete confirmed_objects=4 "
                      f"approval_sha256={self.digest}\n", encoding="utf-8")
+        with self.assertRaisesRegex(GCEvidenceError, "log and receipt"):
+            verify_chain(self.review, self.run)
+
+    def test_log_count_that_starts_with_expected_digits_rejected(self):
+        f = self.run / "pass-1.log"
+        f.write_text(f.read_text(encoding="utf-8").replace("confirmed_objects=2", "confirmed_objects=20"),
+                     encoding="utf-8")
+        with self.assertRaisesRegex(GCEvidenceError, "log and receipt"):
+            verify_chain(self.review, self.run)
+
+    def test_duplicate_log_confirmation_fields_rejected(self):
+        f = self.run / "pass-1.log"
+        f.write_text(f.read_text(encoding="utf-8").replace("confirmed_objects=2", "confirmed_objects=20 confirmed_objects=2"),
+                     encoding="utf-8")
         with self.assertRaisesRegex(GCEvidenceError, "log and receipt"):
             verify_chain(self.review, self.run)
 
