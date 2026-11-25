@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -511,6 +512,52 @@ class PurgeAuditTests(unittest.TestCase):
         self.assertEqual(report["released_quota_bytes"], SOURCE_BYTES)
         self.assertTrue(report["combined_acceptance_passed"])
         self.assertEqual(report["exact_native_sdk_purge_records"], 2 * OBJECTS)
+
+    def test_512_stopped_controller_and_separate_get_only_cold_acceptance(self):
+        args, _ = self.build_512_evidence()
+        stopped, cold = self.purge / "snapshot", self.purge.parent / "cold512"
+        result_path = self.purge / "result.json"
+        result = json.loads(result_path.read_bytes())
+        result_path.unlink()
+        shutil.copytree(stopped, cold / "snapshot")
+        action_path = self.purge / "action.json"
+        binding = json.loads(action_path.read_bytes())
+        binding.update(container="original-actor", volume="stopped-volume")
+        save(action_path, binding)
+        before = result["ledger"]
+        digest = hashlib.sha256((self.purge / "pass-8-tx.json").read_bytes()).hexdigest()
+        stop = dict(container=binding["container"], volume=binding["volume"], phase="post-purge-pre-cold",
+                    exit=255, oom=False, no_controller_result=True, terminal_receipt_sha256=digest, prior_ledger=before)
+        save(self.purge / "stop.json", stop)
+        save(cold / "action.json", dict(original_volume_readonly=binding["volume"], volume="new-cold-volume",
+             scope=binding["scope"], purge_plan_sha256=binding["purge_plan_sha256"],
+             protected_final=binding["protected_final"], owner_sha256="c" * 64, read_only=True,
+             provider_mutations_allowed=0, read_offsets=[0, FINAL_BYTES//2, FINAL_BYTES-32768],
+             terminal_receipt_sha256=digest, prior_ledger=before))
+        (cold / "completed.log").write_text(
+            "CHUNKFS_PURGE_LOCAL_COMMIT phase=complete source_objects=172 confirmed_objects=172 "
+            "complete=true quota_observed=true observed_available_delta=360710144\n", encoding="utf-8")
+        current = dict(before, ReservedBytes=before["ReservedBytes"]+FINAL_BYTES+3*32768,
+                       AttemptedOps=before["AttemptedOps"]+200)
+        save(cold / "snapshot/state/transfer-budget.json", current)
+        save(cold / "result.json", dict(result, ledger=current, completed_get_only=True, provider_mutations_allowed=0))
+        report = verify_purge_chain(self.gc, self.purge, cold, **args)
+        self.assertTrue(report["combined_acceptance_passed"])
+        self.assertTrue(report["separate_cold_followup_verified"])
+        self.assertIsNone(report["historical_purge_controller_passed"])
+        self.assertEqual(report["exact_native_sdk_purge_records"], 344)
+        save(self.purge / "stop.json", dict(stop, no_controller_result=False))
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "stopped purge runtime"):
+            verify_purge_chain(self.gc, self.purge, cold, **args)
+        save(self.purge / "stop.json", stop)
+        ledger_path = cold / "snapshot/state/transfer-budget.json"
+        save(ledger_path, before)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "cold ledger differs"):
+            verify_purge_chain(self.gc, self.purge, cold, **args)
+        save(ledger_path, current)
+        save(cold / "snapshot/local-extra.json", {})
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "non-budget purge evidence"):
+            verify_purge_chain(self.gc, self.purge, cold, **args)
 
     def test_512_rejects_missing_broken_or_extra_sdk_purge_proof(self):
         args, _ = self.build_512_evidence()

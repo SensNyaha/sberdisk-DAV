@@ -446,6 +446,62 @@ def verify_cold_ranges(run, fixtures):
             "cold range content differs")
 
 
+def verify_stopped_512_cold(cold_dir, purge_dir, action, digest, final, sources):
+    stop = read(purge_dir / "stop.json")
+    proof, result = (read(cold_dir / name) for name in ("action.json", "result.json"))
+    require(not (purge_dir / "result.json").exists() and stop["no_controller_result"] is True
+            and stop["phase"] == "post-purge-pre-cold" and stop["exit"] == 255 and stop["oom"] is False
+            and stop["container"] == action["container"] and stop["volume"] == action["volume"],
+            "unexpected stopped purge runtime evidence")
+    require(proof["original_volume_readonly"] == action["volume"] and proof["volume"] != action["volume"]
+            and proof["scope"] == action["scope"] and proof["purge_plan_sha256"] == digest
+            and proof["protected_final"] == final and re.fullmatch(r"[a-f0-9]{64}", proof["owner_sha256"])
+            and proof["read_only"] is True and proof["provider_mutations_allowed"] == 0
+            and proof["read_offsets"] == [0, FINAL_BYTES // 2, FINAL_BYTES - 32768],
+            "separate 512 MiB cold authority differs")
+    require(all(result.get(key) is True for key in ("passed", "completed_get_only", "erofs", "mount_absent",
+                    "helpers_terminal", "same_terminal_receipt", "original_local_evidence_exact",
+                    "snapshot_copied", "jwt_discarded"))
+            and result["provider_mutations_allowed"] == 0 and result["cold_ranges"] == 3
+            and result["runtime"] == "exited" and result["oom"] is False,
+            "separate 512 MiB cold acceptance failed")
+    verify_cold_ranges(result, LARGE_512_FINALS)
+    stopped, current = purge_dir / "snapshot", cold_dir / "snapshot"
+    receipt_path = "queue/purge-tx-" + digest + ".json"
+    receipt = (purge_dir / "pass-8-tx.json").read_bytes()
+    require((stopped / receipt_path).read_bytes() == (current / receipt_path).read_bytes() == receipt
+            and hashlib.sha256(receipt).hexdigest() == stop["terminal_receipt_sha256"] == proof["terminal_receipt_sha256"],
+            "separate cold changed the terminal purge receipt")
+    completed_log = (cold_dir / "completed.log").read_text(encoding="utf-8")
+    require("CHUNKFS_PURGE_LOCAL_COMMIT phase=complete source_objects=172 confirmed_objects=172 "
+            "complete=true quota_observed=true observed_available_delta=360710144" in completed_log,
+            "completed purge GET-only marker is missing")
+    ledger_path = "state/transfer-budget.json"
+    before, after = read(stopped / ledger_path), read(current / ledger_path)
+    cost = after["ReservedBytes"] - before["ReservedBytes"]
+    require(before == stop["prior_ledger"] == proof["prior_ledger"] and after == result["ledger"]
+            and after["Scope"] == before["Scope"] == proof["scope"]
+            and after["MaximumBytes"] == before["MaximumBytes"] == action["prior_ledger"]["MaximumBytes"]
+            and FINAL_BYTES + 3*32768 <= cost <= 2*FINAL_BYTES + 6*32768
+            and after["ReservedBytes"] <= after["MaximumBytes"]
+            and before["ReservedBytes"] >= action["prior_ledger"]["ReservedBytes"]
+            and after["AttemptedOps"] > before["AttemptedOps"] >= action["prior_ledger"]["AttemptedOps"],
+            "separate 512 MiB cold ledger differs")
+    snapshots = []
+    for folder in (stopped, current):
+        require(not (folder / "queue/purge-active.json").exists(), "purge fence still present")
+        records = verify_sdk_purge_journal(folder / "journal", proof["scope"], sources)
+        entries = list(folder.rglob("*"))
+        require(all(not entry.is_symlink() for entry in entries), "symlink in purge snapshot")
+        snapshots.append({path.relative_to(folder).as_posix(): path for path in entries if path.is_file()
+                          and path.relative_to(folder).as_posix() != ledger_path})
+    previous, reviewed = snapshots
+    require(previous.keys() == reviewed.keys()
+            and all(path.read_bytes() == reviewed[name].read_bytes() for name, path in previous.items()),
+            "separate cold changed non-budget purge evidence")
+    return records
+
+
 def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = None,
                        *, original_plan: Path | None = None, original_sha: str | None = None,
                        rotation_dir: Path | None = None, large_512: bool = False,
@@ -454,7 +510,7 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
     sealed = original_plan is not None
     multifile = sealed and not large_512
     require(sealed == (original_sha is not None) and (not large_512 or sealed) and
-            (multifile or rotation_dir is None) and not (sealed and cold_dir is not None) and
+            (multifile or rotation_dir is None) and not (multifile and cold_dir is not None) and
             (stopped_gc_dir is None) == (gc_review_dir is None) and (large_512 or stopped_gc_dir is None) and
             (not daemon_stops or stopped_gc_dir is not None),
             "inconsistent audit arguments")
@@ -602,6 +658,9 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
                 if large_512:
                     sdk_records = verify_sdk_purge_journal(snapshot / "journal", plan["Scope"], src)
         cold_accepted = final_result_file.exists()
+    elif large_512:
+        sdk_records = verify_stopped_512_cold(cold_dir, purge_dir, action, digest, protected, src)
+        cold_accepted = True
     else:
         require(final_result_file.is_file(), "original purge result is absent")
         run = read(final_result_file)
@@ -629,7 +688,7 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
         "separate_cold_followup_verified": cold_dir is not None and cold_accepted,
         "historical_purge_controller_passed": None if not final_result_file.exists()
                                              else read(final_result_file)["passed"],
-        "combined_acceptance_passed": bool(final_result_file.exists() and cold_accepted),
+        "combined_acceptance_passed": bool(cold_accepted and (final_result_file.exists() or large_512 and cold_dir is not None)),
         "exact_native_sdk_purge_records": sdk_records,
         "no_provider_calls_by_this_auditor": True,
     }
@@ -640,7 +699,7 @@ def main():
     a.add_argument("--gc", type=Path, required=True)
     a.add_argument("--purge", type=Path, required=True)
     a.add_argument("--cold", type=Path, default=None,
-                   help="optional separate successful cold-FUSE proof after original controller timeout")
+                   help="optional separate cold-FUSE proof after the original controller stopped")
     a.add_argument("--original-plan", type=Path, help="canonical GC plan for the 106- or 172-source case")
     a.add_argument("--original-plan-sha256", help="independently reviewed SHA-256 of that plan")
     a.add_argument("--large-512", action="store_true", help="require the 172-source 512 MiB proof")

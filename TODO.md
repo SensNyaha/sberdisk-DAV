@@ -14,9 +14,10 @@ IDs and no new durable intent. A fresh native GET-only review later
 proved the original final, 100 active sources and 72 exact Trash IDs.
 The optimized continuation completed all five remaining passes and
 confirmed 172 exact Trash IDs. A fresh provider read checked the
-protected final and generated a separate exact purge plan. Permanent
-deletion is in progress. Released quota and cold final-only FUSE
-remain open. See `docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
+protected final and generated an exact purge plan. All 172 permanent
+deletions completed, returning 360710144 bytes of quota. A separate
+provider GET and cold kernel FUSE check confirmed the original final
+and `EROFS`. See `docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
 
 Offline VPS kernel preflight, 2026-11-24 **ACCEPTED**:
 The sealed 193032d fixture passed six required kernel/stock-client tests
@@ -1022,7 +1023,7 @@ live-тесты используют отдельные одноразовые s
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL, восемь проходов GC для 172 объектов | purge и возврат квоты для 69 и 106 объектов; 172 soft-delete после 512 МиБ | завершить purge и сверку квоты для 172 объектов, проверить отказы и длительную нагрузку | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL, восемь проходов GC для 172 объектов | purge и возврат квоты для 69, 106 и 172 объектов; холодное чтение финала 512 МиБ | проверить отказы и длительную нагрузку, более крупные объёмы | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ, эксперимент 3 ГиБ | непрерывно до 512 МиБ и два файла на 384 МиБ; 1 ГиБ после восстановления и отдельная проверка всех 4 096 исходных частей | непрерывный 1 ГиБ, несколько гигабайт, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | два файла на 384 МиБ под 2 CPU / 2 ГиБ без OOM | совместная длительная нагрузка и приёмка на целевом VPS | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |

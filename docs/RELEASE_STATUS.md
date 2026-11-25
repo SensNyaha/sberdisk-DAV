@@ -2,10 +2,11 @@
 
 ## 2026-11-25 — current acceptance checkpoint
 
-The real 512 MiB cleanup completed soft deletion of all 172 exact
-owned sources. A separate provider read verified the retained final
-and exact Trash targets. The bounded permanent purge is running.
-Measured quota recovery and cold final-only FUSE remain open.
+The real 512 MiB cleanup completed soft deletion and permanent purge
+of all 172 exact owned sources, returning 360710144 available bytes.
+A separate verified-TLS CLI and cold kernel FUSE run matched the
+complete original final, three cold ranges and `EROFS`. The independent
+auditor matched the full chain and all 344 durable SDK records.
 
 The sealed `83cb400` build passed the complete Linux race, vet and
 build checks on native ext4 in 1207.006 seconds. It now anchors the
@@ -41,7 +42,7 @@ path. A separate experimental rclone provider covers scoped mutations.
 | Milestone | Implemented | Verified | Remaining for v1 |
 | --- | --- | --- | --- |
 | M0 Starter | Existing SDK, CLI and integrations retained and extended | Exact RC checkout passed sealed build, race and vet across SDK, rclone and ChunkFUSE | Full-tree recheck for subsequent product changes |
-| M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Real uploads and full readback up to 512 MiB, 106 exact source purge receipts and quota recovery, 172 exact soft deletions after 512 MiB | Fresh uninterrupted real 1 GiB publication, 172-source permanent purge, quota and cold final checks |
+| M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Real uploads and full readback up to 512 MiB, 172 exact permanent purges, quota recovery and cold final-only reads | Fresh uninterrupted real 1 GiB publication, broader fault and endurance acceptance |
 | M2 Auth | Manual import, browser bootstrap/renewal, atomic token swap and mTLS pull | Real headless renewal on an existing Windows SSO profile and same-mount updates after a synthetic rejection. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Attended fresh-profile and MFA fallback checks, outbound-only target VPS through private overlay |
 | M3 rclone | Native Go RO plugin, matching host, separate scoped RW-test plugin | Exact packaged host and RO plugin passed real listing, ext4 copy and kernel FUSE. The scoped VFS update has separate evidence. [VFS update](RW_V125_FUSE_UPDATE.md) | Production write and replacement recovery acceptance |
 | M4 Operations | Example configs, CLI, systemd templates, build CI and Docker preflight | Six mandatory kernel and stock Transmission scenarios under 2 vCPU and 2 GiB. [Kernel preflight](VPS_KERNEL_PREFLIGHT.md) | Hosted CI run, actual target-host install, service restart and live private-overlay acceptance |

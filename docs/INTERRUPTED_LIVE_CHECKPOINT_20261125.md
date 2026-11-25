@@ -438,6 +438,22 @@ controller remains interrupted. A separate nil-writer native actor
 started the completed-transaction GET and cold FUSE acceptance, carrying
 the same receipt and ledger from the stopped volume.
 
+The separate nil-writer ext4 run passed in 370.56 seconds. It verified
+the complete final contents and all 172 original ID absences, then
+mounted the final-only namespace read-only. Three exact 32 KiB ranges
+matched the original seed, writes returned `EROFS`, and the FUSE owner
+unmounted and exited. The original receipt and all non-budget files
+were byte-identical. The clone reserved 536969179 additional bytes over
+74 operations, reaching 22579700470 of 24000000000 bytes and 8878
+operations. It made no provider mutations, had no OOM and discarded the
+temporary credential. The original controller's interruption remains.
+
+The independent split-run auditor matched all eight confirmations,
+the exact quota return, all 344 native SDK records and both snapshots.
+It accepted the combined 512 MiB purge/quota/cold-read result. Its
+regression refuses mismatched stop status, reset counters or changed
+non-budget evidence. All 180 Python tests passed.
+
 ## Sealed Linux regression after the mountpoint fix
 
 The native ext4 volume retained the terminal exit-0 marker for `6f55d4b`
