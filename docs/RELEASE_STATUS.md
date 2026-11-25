@@ -131,7 +131,11 @@ pass confirmed the first 24 exact plan keys. An independent local check
 matched the saved receipt, original plan, protected final and CLI log.
 The pass receipt SHA-256 is
 `3eb586539d99d4c77842e7a9bf1c5fc3354fd6907776db56eda55e9cd95506ac`.
-The controller began the second pass with 148 planned objects remaining.
+The second pass confirmed 48 cumulative exact keys. The independent
+receipt check matched both pass checkpoints to the same execution queue
+seal and the original plan. The second pass receipt SHA-256 is
+`4c5cce7fd9bc1d5abfa71536c9d5b5067ffd77ba31cbe8cecd6a8af4fa3635d6`.
+The controller began the third pass with 124 planned objects remaining.
 
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 
