@@ -115,3 +115,17 @@ paused snapshot and the succeeding independent GET-only proof.
 Unchanged checkpoints still preserve the new read reservations. A
 pending SDK marker, a different receipt or a skipped review blocks
 the audit.
+
+## Exact signed ranges after the latest stop
+
+A nil-writer probe on a fresh ext4 copy independently checked three
+8 MiB ranges of the protected 512 MiB final at offsets 192, 200 and
+208 MiB. The exact provider ID and size matched before and after the
+reads. Each signed range matched the original deterministic seed
+byte for byte. Three reads shared the four-permit network gate, with
+a measured peak of three permits. The run passed in 43.52 seconds
+with zero mutation requests. Non-budget evidence was byte-identical,
+the container exited without OOM and the temporary credential was
+discarded. The carried ledger is 12683278181 of 24000000000 bytes
+over 6042 operations. These checks cover the selected window and do
+not replace the full protected-final, active-source and Trash proof.
