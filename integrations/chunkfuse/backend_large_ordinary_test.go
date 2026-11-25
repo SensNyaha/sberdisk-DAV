@@ -434,7 +434,7 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	if requireStagedPublication && stagedAtHook == 0 {
 		t.Fatal("expected acknowledged staging at the stock completion callback")
 	}
-	if stagedAtHook != 0 && tier.block <= 2<<20 {
+	if stagedAtHook != 0 && tier.block <= 4<<20 {
 		if version != 4 || len(refsAtHook) != len(refsAfter) {
 			t.Fatal("staged publication created an extra immutable block")
 		}

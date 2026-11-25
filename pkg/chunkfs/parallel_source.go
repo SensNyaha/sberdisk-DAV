@@ -12,7 +12,7 @@ import (
 const (
 	parallelFinalReadWindowBytes int64 = 8 << 20
 	parallelFinalReadMaxWorkers        = 4
-	parallelFinalMaxBlockBytes   int64 = 2 << 20
+	parallelFinalMaxBlockBytes   int64 = 4 << 20
 )
 
 type parallelBlockResult struct {
@@ -24,7 +24,7 @@ type parallelBlockResult struct {
 // parallelFinalSource reads immutable cloud chunks concurrently but delivers
 // exactly the same ordered byte stream as Stream. A token stays reserved until
 // a block has been consumed. This bounds out-of-order results and all
-// in-flight GET payloads to 4 blocks (<=8 MiB with selected block sizes).
+// in-flight GET payloads to 8 MiB across at most four blocks.
 // Each remote block is SHA-256 verified BEFORE any bytes become visible.
 type parallelFinalSource struct {
 	ctx        context.Context

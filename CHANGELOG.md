@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-25 — staged publication with 4 MiB source blocks
+
+- Large-file verification and publication reuse the existing 8 MiB
+  source window with two 4 MiB slots. The completion worker can seal
+  acknowledged staging directly and retains its originals until the
+  final is independently verified.
+- The regression covers the exact ordered bytes and bounded slots,
+  and a lost response with staged bytes retained through reopen and
+  verified recovery. ChunkFS and SDK race, focused FUSE race, vet, and
+  CLI and harness builds passed.
+
 ## 2026-11-25 — recover partial truncate after staging disk exhaustion
 
 - Partial truncate and ordinary writes share the same durable staging

@@ -252,9 +252,9 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 			return e == nil && pos == size
 		}
 	} else {
-		// Large files retain an 8-MiB multipart prefetch. When cloud
-		// blocks are <=2 MiB, a separate four-worker ordered source
-		// fetches several immutable blocks concurrently (<=8 MiB more).
+		// Large files retain an 8-MiB multipart prefetch. For cloud
+		// blocks up to 4 MiB, an ordered source fetches immutable
+		// blocks concurrently within a separate 8-MiB window.
 		// A larger block falls back to the existing sequential Stream.
 		// Neither path scales its local buffers with torrent size.
 		prefetchCtx, prefetchCancel := context.WithCancel(ctx)

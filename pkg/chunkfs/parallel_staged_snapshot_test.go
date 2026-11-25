@@ -14,7 +14,7 @@ import (
 // a large completion verification, including out-of-order immutable GETs.
 func TestParallelStagedSnapshotOrderedOverlapsAndCorruption(t *testing.T) {
 	const block int64 = 1 << 20
-	store, refs, original := v108SourceFixture(t, 33, 17)
+	store, refs, original := v108SourceFixture(t, 1<<20, 33, 17)
 	stage := t.TempDir()
 	var records []Record
 	expected := append([]byte(nil), original...)

@@ -29,16 +29,22 @@ func (s *lostStagedFinalResponse) PutPublishedOnce(ctx context.Context, final Pu
 }
 
 func TestStagedPublicationRetainsRecordsUntilVerifiedRecovery(t *testing.T) {
+	t.Run("4KiB", func(t *testing.T) { testStagedPublicationRetainsRecordsUntilVerifiedRecovery(t, 4096) })
+	t.Run("4MiB", func(t *testing.T) { testStagedPublicationRetainsRecordsUntilVerifiedRecovery(t, 4<<20) })
+}
+
+func testStagedPublicationRetainsRecordsUntilVerifiedRecovery(t *testing.T, block int64) {
+	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
 	store := &lostStagedFinalResponse{OfflineStore: OfflineStore{Root: filepath.Join(dir, "cloud")}}
-	opts := Options{Dir: filepath.Join(dir, "volume"), Store: store, BlockBytes: 4096, MaxStageBytes: 8192}
+	opts := Options{Dir: filepath.Join(dir, "volume"), Store: store, BlockBytes: block, MaxStageBytes: 2 * block}
 	v, err := Open(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { v.Close() })
-	base := bytes.Repeat([]byte{42}, 4096)
+	base := bytes.Repeat([]byte{42}, int(block))
 	if n, err := v.WriteAt(ctx, base, 0); err != nil || n != len(base) {
 		t.Fatalf("write base: %d %v", n, err)
 	}
@@ -66,6 +72,9 @@ func TestStagedPublicationRetainsRecordsUntilVerifiedRecovery(t *testing.T) {
 	}
 	if err := v.BindStagedPublication(ctx, key); err != nil {
 		t.Fatal(err)
+	}
+	if reserved := v.FinalRAMBytes(); reserved != 40<<20 {
+		t.Fatalf("staged publication reservation: %d", reserved)
 	}
 	if _, err := v.WriteAt(ctx, []byte("x"), 0); !errors.Is(err, ErrPending) {
 		t.Fatalf("staged source was not frozen: %v", err)

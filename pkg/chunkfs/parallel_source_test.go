@@ -53,9 +53,8 @@ func (s *v108ChunkStore) Get(ctx context.Context, key string) ([]byte, error) {
 	}
 	return out, nil
 }
-func v108SourceFixture(t *testing.T, blockCount int, tail int) (*v108ChunkStore, map[string]BlockRef, []byte) {
+func v108SourceFixture(t *testing.T, block, blockCount, tail int) (*v108ChunkStore, map[string]BlockRef, []byte) {
 	t.Helper()
-	const block = 1 << 20
 	data := make([]byte, blockCount*block+tail)
 	refs := make(map[string]BlockRef, blockCount+1)
 	store := &v108ChunkStore{blocks: make(map[string][]byte, blockCount+1), delay: 14 * time.Millisecond}
@@ -78,7 +77,7 @@ func v108SourceFixture(t *testing.T, blockCount int, tail int) (*v108ChunkStore,
 	return store, refs, data
 }
 func TestV108OrderedParallelImmutableGETBoundedInflight(t *testing.T) {
-	store, refs, want := v108SourceFixture(t, 35, 1357)
+	store, refs, want := v108SourceFixture(t, 1<<20, 35, 1357)
 	const capInflight = parallelFinalReadMaxWorkers
 	reader, err := newParallelFinalSource(context.Background(), store, refs, int64(len(want)), 1<<20)
 	if err != nil {
@@ -106,8 +105,26 @@ func TestV108OrderedParallelImmutableGETBoundedInflight(t *testing.T) {
 	}
 	t.Logf("V108_36_BLOCK_ORDERED_PARALLEL_GET_BYTE_EXACT_PASS peak_concurrent=%d", store.peak.Load())
 }
+
+func TestFourMiBParallelSourceUsesTwoSlotsAndPreservesOrder(t *testing.T) {
+	const block = 4 << 20
+	store, refs, want := v108SourceFixture(t, block, 4, 1357)
+	reader, err := newParallelFinalSource(t.Context(), store, refs, int64(len(want)), block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if slots := cap(reader.tokens); slots != 2 || int64(slots)*block != parallelFinalReadWindowBytes {
+		t.Fatalf("4 MiB source used %d slots for an 8 MiB window", slots)
+	}
+	got, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(got, want) || store.calls.Load() != 5 {
+		t.Fatalf("bounded source did not return the exact stream: %v", err)
+	}
+}
+
 func TestV108CorruptChunkNeverExposedInOrderedStream(t *testing.T) {
-	store, refs, want := v108SourceFixture(t, 5, 0)
+	store, refs, want := v108SourceFixture(t, 1<<20, 5, 0)
 	store.corrupted = refs["2"].Key
 	reader, err := newParallelFinalSource(context.Background(), store, refs, int64(len(want)), 1<<20)
 	if err != nil {
@@ -127,7 +144,7 @@ func TestV108CorruptChunkNeverExposedInOrderedStream(t *testing.T) {
 	t.Log("V108_PARALLEL_SHA256_CORRUPTION_FAILS_CLOSED_PASS")
 }
 func TestV108CancelledParallelGETReleasesWorkers(t *testing.T) {
-	store, refs, want := v108SourceFixture(t, 38, 0)
+	store, refs, want := v108SourceFixture(t, 1<<20, 38, 0)
 	store.delay = 5 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	reader, err := newParallelFinalSource(ctx, store, refs, int64(len(want)), 1<<20)
@@ -149,7 +166,7 @@ func TestV108CancelledParallelGETReleasesWorkers(t *testing.T) {
 	t.Log("V108_PARALLEL_GET_CANCEL_AND_WORKER_RECLAMATION_PASS")
 }
 func TestV108SparseSourceAndPartialBlockPreserved(t *testing.T) {
-	store, refs, want := v108SourceFixture(t, 3, 55)
+	store, refs, want := v108SourceFixture(t, 1<<20, 3, 55)
 	delete(refs, "1")
 	for i := 1 << 20; i < 2<<20; i++ {
 		want[i] = 0
@@ -183,7 +200,7 @@ func TestV108SparseSourceAndPartialBlockPreserved(t *testing.T) {
 }
 func TestV108ParallelSourceRejectsUnboundedBlock(t *testing.T) {
 	store := &v108ChunkStore{blocks: map[string][]byte{}}
-	for _, n := range []int64{0, 4095, 3 << 20, 16 << 20} {
+	for _, n := range []int64{0, 4095, 3 << 20, 8 << 20, 16 << 20} {
 		if _, err := newParallelFinalSource(context.Background(), store, nil, 40<<20, n); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("unbounded/invalid cloud block %d admitted: %v", n, err)
 		}

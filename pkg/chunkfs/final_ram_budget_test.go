@@ -149,7 +149,8 @@ func TestV109ReservationCostForFinalizerModes(t *testing.T) {
 		{2 << 20, 1 << 20, 12 << 20},
 		{19 << 20, 1 << 20, 8 << 20},
 		{35 << 20, 1 << 20, 24 << 20},
-		{35 << 20, 4 << 20, 40 << 20},
+		{35 << 20, 4 << 20, 24 << 20},
+		{35 << 20, 8 << 20, 40 << 20},
 	}
 	for _, tc := range cases {
 		if got := finalRAMReservation(tc.size, tc.block); got != tc.cost {
