@@ -43,3 +43,10 @@ container. The running branch was tested against the existing 608 MiB
 endurance actor; its JSONL entries were parsed on the host and all observed
 samples had the same container ID. These tests do not imply that the endurance
 fixture has already completed.
+
+The observer also accepts the isolated `go-sberdisk-ordinary3gib-native-4mib-`
+profile with its exact test nonce. Its `disk_allocated_bytes` fields measure
+native ext4 allocation for `state` and the separate `cloud` emulator. A sample
+marked `disk_sample_complete=false` reports memory only. This can happen while
+a file disappears during the disk walk. Use complete samples to compare disk
+allocation. The `-MaxMinutes` ceiling allows up to four hours of observation.

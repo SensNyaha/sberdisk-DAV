@@ -2,12 +2,13 @@ param(
     [Parameter(Mandatory=$true)][string]$Container,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [ValidateRange(5,60)][int]$IntervalSeconds=15,
-    [ValidateRange(1,60)][int]$MaxMinutes=45
+    [ValidateRange(1,240)][int]$MaxMinutes=45
 )
 # Read-only observation of one isolated offline acceptance container.
 # Does not restart/stop/remove anything or access cloud credentials.
 $ErrorActionPreference = 'Stop'
-if ($Container -notmatch '^go-sberdisk-[a-z0-9-]+-endurance[0-9]+$') {
+$nativeLarge = $Container -match '^go-sberdisk-ordinary3gib-native-4mib-[a-f0-9]{16}$'
+if (-not $nativeLarge -and $Container -notmatch '^go-sberdisk-[a-z0-9-]+-endurance[0-9]+$') {
     throw 'Expected exact offline endurance container name'
 }
 if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
@@ -79,6 +80,30 @@ while ([DateTimeOffset]::UtcNow -lt $deadline) {
         if (-not $metrics.ContainsKey($key)) { throw ('Missing memory counter: '+$key) }
     }
     $s.memory = $metrics
+    if ($nativeLarge) {
+        # -x keeps the kernel FUSE mount out of physical filesystem usage.
+        # The emulator and namespace paths are fixed by this fixture.
+        $disk = docker exec $Container du -s -x -B1 /proof/large-ordinary/state /proof/large-ordinary/cloud 2>$null
+        $s.disk_sample_complete = $false
+        if ($LASTEXITCODE -ne 0) {
+            $after = Snapshot $Container
+            if ($after.id -eq $originalId -and $after.status -eq 'exited') {
+                $after | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $terminal -Encoding UTF8
+                exit 0
+            }
+            if ($after.id -ne $originalId -or $after.status -ne 'running') { throw 'Unexpected container state' }
+        } else {
+            $allocated = @{}
+            foreach ($line in $disk) {
+                if ($line -match '^(\d+)\s+/proof/large-ordinary/(state|cloud)$') {
+                    $allocated[$Matches[2]] = [long]$Matches[1]
+                }
+            }
+            if ($allocated.Count -ne 2) { throw 'Missing native disk counters' }
+            $s.disk_allocated_bytes = $allocated
+            $s.disk_sample_complete = $true
+        }
+    }
     $s | ConvertTo-Json -Depth 5 -Compress | Add-Content -LiteralPath $log -Encoding UTF8
     Write-Output ("RUNNING current="+$s.memory_current+" anon="+$metrics.anon+" file="+$metrics.file+" oom="+$metrics.oom)
     Start-Sleep -Seconds $IntervalSeconds

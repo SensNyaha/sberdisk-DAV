@@ -509,6 +509,15 @@ SHA-256, read-only review and cold mount are pending. The experimental
 overrides are isolated from the shipping CLI and no cloud calls are
 made. Real end-to-end 3 GiB publication remains open.
 
+The read-only endurance monitor began sampling after the workload was
+already running. Its first complete sample attributed 1926230016 bytes
+to file cache and 135127040 bytes to anonymous allocations. The cgroup
+had 2981 memory-limit events and no OOM events. The native allocated
+sizes were 552718336 bytes for state and 1430302720 bytes for the
+offline cloud emulator. These are in-progress measurements. They do
+not establish the workload's peak namespace size or production memory
+use with SberDisk.
+
 ## 2026-11-22 — complete real 256 MiB soft-delete GC and exact trash review
 
 The previously accepted uninterrupted real-provider 268,435,419-byte
