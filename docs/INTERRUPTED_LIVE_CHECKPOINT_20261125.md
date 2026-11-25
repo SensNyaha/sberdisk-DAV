@@ -197,3 +197,14 @@ unresolved multipart marker. Its scope is the remaining 240 blocks
 with at most 480 data GETs. At the first observed checkpoint it had
 24 native receipts in total. Full reconstruction and fresh live
 publication remain separate open checks.
+
+An independent local audit of the running continuation matched 72
+native receipts to the original manifest, immutable object IDs and
+SDK upload receipts. They cover 1152 torrent pieces and 301989888
+logical bytes. It also matched the first 16 receipt bytes and the
+original pending multipart marker to their pinned digests. The
+receipt inventory SHA-256 is
+`13d978c62edea4cd531e9fb333886bc480a8e89e236dd03db7fba2706e3dfa25`.
+The concurrent ledger snapshot recorded 12847153115 reserved bytes
+and 3113 operations. The local audit made zero provider calls. The
+remaining source checks are in progress.
