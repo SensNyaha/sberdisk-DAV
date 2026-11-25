@@ -232,3 +232,24 @@ operations. The audit made no provider calls. All 178 offline
 Python tests passed, including five focused proof and accounting cases.
 The command-line audit of a later exported native snapshot passed
 with 179 receipts, 2864 pieces and 750780416 logical bytes.
+
+## Full Linux regression on native ext4
+
+The sealed `83cb400` source completed in 1207.006 seconds on native
+ext4 with kernel FUSE, 2 vCPU, 2 GiB and Docker networking disabled.
+ChunkFUSE passed `go test -race` in 1109.117 seconds. Its log contains
+461 passing tests and subtests, with 85 opt-in skips and zero failures.
+The rclone module and root SDK also passed `go test -race`. All three
+modules passed `go vet`, and both the CLI and test helper built.
+The final marker was `SEALED_FULL_RACE_VET_BUILD_PASS`. The native
+exit file and Docker both recorded exit 0. Peak cgroup memory was
+1629032448 bytes, with zero `max`, OOM and OOM-kill events.
+
+The source archive SHA-256 is
+`5c90f8d5374095984d33e6553bcfdc15a8af4e8e34d55fd93115129b0b00abc8`.
+The CLI and helper SHA-256 values are respectively
+`e15129126fd40dd034e0ae1ff0a1fe76de947b9cf13f71fbceeb2462ad0ee49c`
+and `d62893d9ba93b81ca5d20a0810e9c11a2b834fddf86c6a2d00b3db9948b2bd78`.
+The terminal log is retained on ext4 and in an exact local export
+with SHA-256 `f8f8a56c176a0f7f4eb7e45edf8075dfeb0863b1d53a3c3731755a051776a291`.
+Provider lifecycle gates are still tracked separately.
