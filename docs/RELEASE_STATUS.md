@@ -89,6 +89,16 @@ both listings. The check took 25.58s and transferred zero file bytes.
 The pending marker, original receipts and ledger matched before and
 after. This observation leaves the multipart outcome quarantined.
 
+A separate `a81805e` nil-writer kernel FUSE mount used a native ext4 copy
+of the failed actor. It read three exact 32 KiB ranges from the original
+sources on SberDisk, including one across a 4 MiB boundary. All three
+matched the fixture SHA-256 values and write-open returned `EROFS`. The
+copy reserved 16777216 bytes over four further operations, carrying the
+ledger forward to 12222201819 of 24000000000 bytes over 2661 operations.
+The donor and every non-ledger file stayed byte-identical, including the
+blocked job and SDK pending marker. Unmount, helper exit and temporary
+credential disposal passed without OOM. Host time was 55.56s.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
