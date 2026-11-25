@@ -490,6 +490,25 @@ The small 512 B FUSE read amplification remains an open performance
 issue, and uninterrupted 512 MiB/1 GiB live Transmission tiers
 remain separate release gates.
 
+## 2026-11-25 — 3 GiB native ext4 comparison in progress
+
+A separate network-disabled trial is running stock Transmission and
+kernel FUSE with 4 MiB immutable blocks. It uses the sealed `83cb400`
+source and test-only overrides for the 3 GiB ordinary ceiling, 6144
+staging records and the opt-in extended read-only review. Its input
+is the same 3221225435-byte virtual seed as the earlier 2 MiB trial.
+The native volume carries its inputs, actual stock log and terminal
+exit marker. The cgroup uses 2 vCPU and 2 GiB. The observed kernel
+mount and Transmission reached 15.6 percent with no OOM events.
+
+The earlier 2 MiB baseline recorded 2253 source objects and
+29775364024 owner application bytes with 768 MiB staging. This run
+keeps that per-file staging limit and will measure the effect of
+4 MiB blocks on source count, payload, disk use and memory. Full
+SHA-256, read-only review and cold mount are pending. The experimental
+overrides are isolated from the shipping CLI and no cloud calls are
+made. Real end-to-end 3 GiB publication remains open.
+
 ## 2026-11-22 — complete real 256 MiB soft-delete GC and exact trash review
 
 The previously accepted uninterrupted real-provider 268,435,419-byte
