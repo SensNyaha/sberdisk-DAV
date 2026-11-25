@@ -129,3 +129,13 @@ the container exited without OOM and the temporary credential was
 discarded. The carried ledger is 12683278181 of 24000000000 bytes
 over 6042 operations. These checks cover the selected window and do
 not replace the full protected-final, active-source and Trash proof.
+
+When interrupted or partial reads occur between a stopped writer and
+the next successful review, the audit reads them from the review
+directory's numbered `prior-reads/001`, `prior-reads/002` folders.
+Each folder carries its action, local outcome, cumulative ledger,
+unchanged paused receipt and fence, and empty SDK pending inventory.
+The same rules verified the two actual intervening reads from native
+volumes. Their combined 234881024 reserved bytes and 33 operations
+are carried into the next full review. The interrupted read remains
+an incomplete provider observation.

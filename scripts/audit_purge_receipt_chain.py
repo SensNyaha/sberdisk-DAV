@@ -152,7 +152,8 @@ def verify_interrupted_512_gc(gc_dir, stopped_dir, review_dir, action, result, o
     return stopped, queue_seal
 
 
-def verify_512_resume_review(review_dir, action, stopped_volume, old_budget, original, original_sha, completed):
+def verify_512_resume_review(review_dir, action, stopped_volume, old_budget, original, original_sha, completed,
+                             *, failed_writer=None):
     review_action = read(review_dir / "action.json")
     review_raw = (review_dir / "result.json").read_bytes()
     review = json.loads(review_raw)
@@ -164,7 +165,8 @@ def verify_512_resume_review(review_dir, action, stopped_volume, old_budget, ori
     minimum_payload = FINAL_BYTES + len(remaining) * BLOCK
     checked_budget = review["ledger"]
     require(review_action["scope"] == scope and review_action["plan_sha256"] == original_sha and
-            review_action["original_volume_readonly"] == stopped_volume == action["original_failed_volume"] and
+            review_action["original_volume_readonly"] == stopped_volume and
+            action["original_failed_volume"] == (failed_writer or stopped_volume) and
             review_action["volume"] == action["prior_snapshot_read_only"] and
             len({stopped_volume, review_action["volume"], action["volume"]}) == 3 and
             review_action["max_cloud_posts"] == 0 and review_action["normal_tls"] is True and
@@ -200,6 +202,39 @@ def verify_512_resume_review(review_dir, action, stopped_volume, old_budget, ori
             action["expected_delete_keys_per_pass"] ==
             [remaining_keys[i:i+24] for i in range(0, len(remaining_keys), 24)] and
             action["normal_tls"] is True, "512 MiB resume changes the untouched target set")
+
+
+def verify_512_readonly_hops(review, snapshot, volume, budget, original_sha, volumes):
+    # Interrupted or partial reads can spend payload between the stopped
+    # writer and its successful full review, without advancing the receipt.
+    root = review / "prior-reads"
+    if not root.exists():
+        return volume, budget
+    tx_file = f"gc-tx-{original_sha}.json"
+    paused = (snapshot / "queue" / tx_file).read_bytes()
+    fence = (snapshot / "queue" / "gc-active.json").read_bytes()
+    for i, folder in enumerate(sorted(root.iterdir()), 1):
+        require(folder.is_dir() and folder.name == f"{i:03d}", "512 MiB read-only history is not contiguous")
+        action, evidence = (read(folder / name) for name in ("action.json", "result.json"))
+        updated = read(folder / "state" / "transfer-budget.json")
+        require(action["scope"] == budget["Scope"] and action["gc_plan_sha256"] == original_sha and
+                action["original_volume_readonly"] == volume and action["volume"] not in volumes and
+                action["normal_tls"] is True and action["max_cloud_posts"] == 0 and
+                action["original_ledger"] == budget and evidence["cloud_posts"] == 0 and
+                evidence["runtime"] == "exited" and evidence["oom"] is False and
+                evidence["non_budget_bytes_exact"] is True, "512 MiB read-only hop authority or origin differs")
+        require((folder / "queue" / tx_file).read_bytes() == paused and
+                (folder / "queue" / "gc-active.json").read_bytes() == fence and
+                (folder / "sdk-pending.sha256").read_bytes() == b"",
+                "512 MiB read-only hop changed the paused receipt, fence or SDK pending inventory")
+        require(updated == evidence["ledger"] and
+                updated == dict(budget, ReservedBytes=updated["ReservedBytes"], AttemptedOps=updated["AttemptedOps"]) and
+                budget["ReservedBytes"] <= updated["ReservedBytes"] <= budget["MaximumBytes"] and
+                budget["AttemptedOps"] <= updated["AttemptedOps"],
+                "512 MiB read-only hop lost charged reads")
+        volume, budget = action["volume"], updated
+        volumes.add(volume)
+    return volume, budget
 
 
 def verify_512_daemon_stops(gc_dir, gc_action, original, original_sha, ordered, queue_seal, daemon_stops):
@@ -247,10 +282,15 @@ def verify_512_daemon_stops(gc_dir, gc_action, original, original_sha, ordered, 
                 budget == dict(before, ReservedBytes=budget["ReservedBytes"], AttemptedOps=budget["AttemptedOps"]) and
                 before["ReservedBytes"] <= budget["ReservedBytes"] <= budget["MaximumBytes"] and
                 before["AttemptedOps"] <= budget["AttemptedOps"], "512 MiB interrupted actor's ledger regressed")
-        verify_512_resume_review(review, after_action, action["volume"], budget, original, original_sha, end)
-        require(action["volume"] not in volumes and after_action["prior_snapshot_read_only"] not in volumes,
+        require(action["volume"] not in volumes, "512 MiB history reuses an earlier volume")
+        volumes.add(action["volume"])
+        donor, checked_start = verify_512_readonly_hops(review, snapshot, action["volume"], budget,
+                                                        original_sha, volumes)
+        verify_512_resume_review(review, after_action, donor, checked_start, original, original_sha, end,
+                                  failed_writer=action["volume"])
+        require(after_action["prior_snapshot_read_only"] not in volumes,
                 "512 MiB history reuses an earlier volume")
-        volumes.update((action["volume"], after_action["prior_snapshot_read_only"]))
+        volumes.add(after_action["prior_snapshot_read_only"])
         completed = end
     require(gc_action["volume"] not in volumes, "512 MiB terminal actor reuses a prior volume")
     return interrupted_passes, completed

@@ -677,6 +677,40 @@ class PurgeAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "daemon-stop evidence differs"):
             verify_purge_chain(self.gc, self.purge, **args)
 
+    def test_512_intervening_read_only_hops_preserve_ledger_and_receipt(self):
+        args = self.build_512_repeated_daemon_stop_evidence()
+        actor, review = args["daemon_stops"][-1]
+        good_action = json.loads((review / "action.json").read_bytes())
+        good_result = json.loads((review / "result.json").read_bytes())
+        gc_action = json.loads((self.gc / "action.json").read_bytes())
+        donor, prior = good_action["original_volume_readonly"], good_action["original_ledger"]
+        snapshot = actor / "stopped-snapshot"
+        tx = f"gc-tx-{args['original_sha']}.json"
+        for i, delta in enumerate((200 << 20, 24 << 20), 1):
+            hop = review / "prior-reads" / f"{i:03d}"
+            volume = f"read-hop-{i}"
+            save(hop / "action.json", dict(good_action, volume=volume, original_volume_readonly=donor,
+                                          original_ledger=prior, gc_plan_sha256=args["original_sha"]))
+            charged = dict(prior, ReservedBytes=prior["ReservedBytes"]+delta, AttemptedOps=prior["AttemptedOps"]+5)
+            save(hop / "result.json", dict(runtime="exited", oom=False, non_budget_bytes_exact=True,
+                                          cloud_posts=0, ledger=charged))
+            save(hop / "state" / "transfer-budget.json", charged)
+            (hop / "queue").mkdir()
+            for entry in (tx, "gc-active.json"):
+                (hop / "queue" / entry).write_bytes((snapshot / "queue" / entry).read_bytes())
+            (hop / "sdk-pending.sha256").write_bytes(b"")
+            donor, prior = volume, charged
+        checked = dict(prior, ReservedBytes=prior["ReservedBytes"] + good_result["added_payload"],
+                       AttemptedOps=prior["AttemptedOps"]+320)
+        save(review / "action.json", dict(good_action, original_volume_readonly=donor, original_ledger=prior))
+        save(review / "result.json", dict(good_result, ledger=checked))
+        save(self.gc / "action.json", dict(gc_action, initial_transfer_budget=checked,
+             latest_get_proof_sha256=hashlib.sha256((review / "result.json").read_bytes()).hexdigest()))
+        self.assertTrue(verify_purge_chain(self.gc, self.purge, **args)["combined_acceptance_passed"])
+        (hop / "sdk-pending.sha256").write_bytes(b"unresolved")
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "read-only hop changed the paused receipt"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
     def test_512_refuses_displaced_source_in_gc_pass(self):
         args, _ = self.build_512_evidence()
         path = self.gc / "pass-7-tx.json"
