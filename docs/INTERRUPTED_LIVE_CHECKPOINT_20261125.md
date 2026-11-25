@@ -139,3 +139,18 @@ The same rules verified the two actual intervening reads from native
 volumes. Their combined 234881024 reserved bytes and 33 operations
 are carried into the next full review. The interrupted read remains
 an incomplete provider observation.
+
+## Durable 1 GiB source window
+
+On a new native ext4 copy, the nil-writer probe verified original
+blocks 0–15, the first 256 torrent pieces and all 67108864 logical
+bytes against the same stock seed. It saved one exact provider
+ID, size and SHA-256 proof per block to ext4. Each receipt was
+flushed before proceeding. The 16 data GETs completed in 267.64
+seconds with zero mutation requests. The original pending multipart
+marker and all 603 non-budget files under state, queue, journal
+and stock matched the donors. The exact final path remained absent
+in both metadata checks. The ledger is 12603883483 bytes and 2938
+operations. The test exited without OOM and discarded its temporary
+credential. This accepts the first source window and leaves the
+remaining windows and uninterrupted real publication open.
