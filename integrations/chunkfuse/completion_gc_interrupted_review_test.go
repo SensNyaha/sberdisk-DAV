@@ -208,15 +208,16 @@ func TestInterruptedGCReviewActualCLIRoleForbidsMutationApprovals(t *testing.T) 
 		t.Fatal(err)
 	}
 	n.close()
-	args := []string{
-		"-action=review-interrupted-completion-gc", "-multi",
+	common := []string{
+		"-multi",
 		"-state=" + dir, "-offline-cloud=" + scope,
 		"-completion-queue=" + q.dir,
 		"-mountpoint=" + filepath.Join(filepath.Dir(dir), "mnt"),
-		"-gc-plan-file=" + out, "-gc-plan-sha256=" + sha,
+		"-gc-plan-file=" + out,
 		"-block-bytes=4096", "-stage-max-bytes=8192",
 		"-total-stage-max-bytes=16384",
 	}
+	args := append([]string{"-action=review-interrupted-completion-gc", "-gc-plan-sha256=" + sha}, common...)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	result, e := exec.CommandContext(ctx, cli, args...).CombinedOutput()
@@ -248,6 +249,31 @@ func TestInterruptedGCReviewActualCLIRoleForbidsMutationApprovals(t *testing.T) 
 		after, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
 		if e != nil || !bytes.Equal(txBefore, after) {
 			t.Fatal("unsafe rejected role modified retained transaction", e)
+		}
+	}
+	wrongSHA := strings.Repeat("0", 64)
+	if sha == wrongSHA {
+		wrongSHA = strings.Repeat("1", 64)
+	}
+	for _, action := range []struct {
+		name, stage string
+		approve     bool
+	}{
+		{"review-interrupted-completion-gc", "review", false},
+		{"resume-completion-gc", "execute", true},
+	} {
+		command := append([]string{"-action=" + action.name, "-gc-plan-sha256=" + wrongSHA}, common...)
+		if action.approve {
+			command = append(command, "-approve-chunk-delete")
+		}
+		output, err := exec.CommandContext(ctx, cli, command...).CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "CHUNKFS_CLEANUP_FAILURE stage="+action.stage+" cause=invalid") ||
+			strings.Contains(string(output), out) || strings.Contains(string(output), sha) || strings.Contains(string(output), wrongSHA) {
+			t.Fatalf("missing or unsafe cleanup refusal diagnostic for %s: %v %s", action.name, err, output)
+		}
+		after, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
+		if e != nil || !bytes.Equal(txBefore, after) {
+			t.Fatal("rejected plan modified retained transaction", e)
 		}
 	}
 }

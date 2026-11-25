@@ -432,6 +432,11 @@ func main() {
 		if purgeAction {
 			if err := runPurgeAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, purgePlanOutput, purgePlanFile, purgePlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network, purgeMaxSourceDeletes); err != nil {
 				logProviderFailure(err)
+				stage := "execute"
+				if action == "plan-completion-purge" {
+					stage = "review"
+				}
+				logCleanupFailure(&cleanupStageError{stage, err})
 				log.Fatal("purge stopped; retain private plan/receipts/fence; never resend uncertain POST")
 			}
 			return
@@ -439,6 +444,7 @@ func main() {
 		if gcInterruptedReview {
 			if err := runGCInterruptedReviewAction(batchCtx, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network); err != nil {
 				logProviderFailure(err)
+				logCleanupFailure(&cleanupStageError{"review", err})
 				log.Fatal("GET-only interrupted GC review refused; preserve sources, receipts and fence")
 			}
 			return
@@ -446,6 +452,7 @@ func main() {
 		if gcExecution {
 			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, sdkJournal, gcPlanFile, gcPlanApproval, metered, blockBytes, stageBytes, totalStageBytes, liveMaxBytes, network, gcMaxSourceDeletes); err != nil {
 				logProviderFailure(err)
+				logCleanupFailure(&cleanupStageError{"execute", err})
 				log.Fatal("GC execution/recovery stopped; retain plan, receipts and fence; never replay uncertain POST")
 			}
 			return
@@ -510,12 +517,14 @@ func main() {
 		}
 		if gcInterruptedReview {
 			if err := runGCInterruptedReviewAction(batchCtx, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network); err != nil {
+				logCleanupFailure(&cleanupStageError{"review", err})
 				log.Fatal("offline GET-only interrupted GC review refused; local receipts retained")
 			}
 			return
 		}
 		if gcExecution {
 			if err := runGCExecutionAction(batchCtx, action, state, completionQueueDir, mountpoint, "", gcPlanFile, gcPlanApproval, chunkfs.OfflineStore{Root: offlineCloud}, blockBytes, stageBytes, totalStageBytes, 0, network, gcMaxSourceDeletes); err != nil {
+				logCleanupFailure(&cleanupStageError{"execute", err})
 				log.Fatal("offline GC execution/recovery stopped; receipts retained")
 			}
 			return
