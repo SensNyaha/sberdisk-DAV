@@ -229,3 +229,21 @@ The native dry-run purge plan SHA-256 is
 The carried ledger reached 5706743664 of 6000000000 bytes and 3155
 operations. Permanent purge and exact account quota release are
 the remaining gates for this scope.
+
+## 2026-11-25 — separate purge preparation
+
+The budget helper rejected an incorrect prior SHA on an offline
+ext4 clone and left the ledger byte-identical. The exact application
+on a new network-disabled clone changed the ceiling from 6 GB to
+12 GB and retained 5706743664 reserved bytes and 3155 operations.
+The donor, provider proof, manifests and both original receipts stayed
+byte-identical. The rotated ledger SHA-256 is
+`17412bdd92c04a457f184034c3d57eb0942a092651038bc31ae809b9a10496f6`.
+
+The private scope SHA-256
+`1b40c84f34b708e97ae1ed41112860b969c164dbc511f569b435d25541d7ecbe`
+binds six passes of 24, 24, 24, 24, 24 and 10 exact original
+Trash objects, both protected finals, and a target quota delta of
+272629760 bytes. Take the quota baseline once the concurrent 1 GiB
+writer finishes, so the account-level delta can be attributed to
+this cleanup.
