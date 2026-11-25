@@ -136,5 +136,14 @@ operations. The exact first-pass action SHA-256 is
 `2af58cc6fd80f55e30a827ec740aa38eab1ec3d8bc3c92a76b519487d7b6f232`.
 The paused transaction SHA-256 is
 `82033af130159dea8fd9c037b4f8ad2583c580ec4d852f28db75c30a9ae56bd0`.
-Independent Trash review, the remaining 106 sources, final-only
-FUSE and quota release remain open for this scope.
+
+A separate 121.12-second nil-writer GET-only run on native ext4
+verified the original alpha final in full, all 34 remaining alpha
+objects and the 24 exact original Trash IDs. The receipt, fence,
+manifests and SDK journal stayed byte-identical. The ledger advanced
+to 3533897748 of 6000000000 bytes and 1902 operations without a
+reset. The ledger SHA-256 is
+`193954d5bf33243f29e2bd7906c36c765f76fe3fb7deff75a136210d26a8871a`.
+The review issued zero provider mutations and exited without OOM.
+The remaining 106 sources, final-only FUSE and quota release remain
+open for this scope.
