@@ -83,6 +83,12 @@ The cumulative ledger ended at 12205424603 of 24000000000 bytes over
 was 407351296 bytes with zero OOM events, and the temporary credential was
 discarded. The original snapshot remains available for GET-only review.
 
+In a separate verified-TLS review, the exact packaged read-only rclone
+listed the destination directory twice. The final name was absent in
+both listings. The check took 25.58s and transferred zero file bytes.
+The pending marker, original receipts and ledger matched before and
+after. This observation leaves the multipart outcome quarantined.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
