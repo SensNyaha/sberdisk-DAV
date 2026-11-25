@@ -1,9 +1,23 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-25 — current acceptance checkpoint
+
+The real 512 MiB cleanup completed soft deletion of all 172 exact
+owned sources. A separate provider read verified the retained final
+and exact Trash targets. The bounded permanent purge is running.
+Measured quota recovery and cold final-only FUSE remain open.
+
+The sealed `83cb400` build passed the complete Linux race, vet and
+build checks on native ext4 in 1207.006 seconds. It now anchors the
+next uninterrupted 1 GiB live profile. In a separate read-only audit
+of the previously interrupted 1 GiB scope, 233 original current
+blocks are verified and a new actor is checking the last 23.
+[Current evidence](INTERRUPTED_LIVE_CHECKPOINT_20261125.md).
+
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
 
-Both live continuation actors stopped at 08:03:41 UTC, exit 255,
-OOMKilled=false, unknown cause. Neither was restarted. The current
+Both earlier continuation actors stopped at 08:03:41 UTC, exit 255,
+OOMKilled=false, unknown cause. Neither was restarted. At this point the
 512 MiB GC receipt matches pass 3 byte-for-byte, with 72 confirmed,
 100 remaining, no additional durable intent, active fence retained,
 and a carried 11225757578-byte / 5303-op ledger. Independent
@@ -26,7 +40,7 @@ path. A separate experimental rclone provider covers scoped mutations.
 | Milestone | Implemented | Verified | Remaining for v1 |
 | --- | --- | --- | --- |
 | M0 Starter | Existing SDK, CLI and integrations retained and extended | Exact RC checkout passed sealed build, race and vet across SDK, rclone and ChunkFUSE | Full-tree recheck for subsequent product changes |
-| M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Mocked API contracts, real uploads and full readback up to 512 MiB, 106 exact source purge receipts and quota recovery | Fresh real 1 GiB run and 172-source cleanup at the 512 MiB tier |
+| M1 SDK | Streaming reads and guarded, journaled create, upload, rename and removal | Real uploads and full readback up to 512 MiB, 106 exact source purge receipts and quota recovery, 172 exact soft deletions after 512 MiB | Fresh uninterrupted real 1 GiB publication, 172-source permanent purge, quota and cold final checks |
 | M2 Auth | Manual import, browser bootstrap/renewal, atomic token swap and mTLS pull | Real headless renewal on an existing Windows SSO profile and same-mount updates after a synthetic rejection. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Attended fresh-profile and MFA fallback checks, outbound-only target VPS through private overlay |
 | M3 rclone | Native Go RO plugin, matching host, separate scoped RW-test plugin | Exact packaged host and RO plugin passed real listing, ext4 copy and kernel FUSE. The scoped VFS update has separate evidence. [VFS update](RW_V125_FUSE_UPDATE.md) | Production write and replacement recovery acceptance |
 | M4 Operations | Example configs, CLI, systemd templates, build CI and Docker preflight | Six mandatory kernel and stock Transmission scenarios under 2 vCPU and 2 GiB. [Kernel preflight](VPS_KERNEL_PREFLIGHT.md) | Hosted CI run, actual target-host install, service restart and live private-overlay acceptance |
