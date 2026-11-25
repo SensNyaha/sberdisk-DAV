@@ -82,3 +82,36 @@ and both vet checks passed. Full Python discovery: 169/169 PASS.
 Logs: `dist/98aa42a-focused-regression/`. The first launch failed
 before testing due to PowerShell/shell quoting; the corrected
 launch used separate selectors on the identical archived source.
+
+## Later read and resume attempts
+
+The first verified-TLS review after the stop proved the protected
+final, 100 active source IDs and 72 Trash IDs in 661.52 seconds. It
+preserved the stopped evidence and advanced the cumulative ledger to
+11978635109 bytes and 5676 operations. The Windows controller reported
+a file-descriptor error when flushing the result file. The matching
+CLI success marker, result contents and native ledger were verified
+separately.
+
+The new `152ee29` release build checks one ordinary final with a
+whole-file digest and exact metadata before and after. Its first live
+pass stopped before adding an intent. A native ext4 audit confirmed
+the same 72 confirmed records and the same receipt SHA-256. The
+ledger reached 12448397157 bytes and 6009 operations. The subsequent
+GET-only review also stopped with Docker exit 255. The frozen receipt
+and empty SDK pending inventory matched the prior checkpoint. Its
+ledger reached 12658112357 bytes and 6037 operations. No new soft
+deletion, final-only verification, purge or quota release is evidenced.
+
+The all-source 1 GiB read also stopped with exit 255 after its last
+retained checkpoint at 128 pieces. The native scope retained its
+original unresolved upload marker. Its ledger reached 12536774619
+bytes and 2888 operations. The complete 1 GiB result remains open.
+
+The 512 MiB terminal purge auditor accepts later daemon stops through
+repeatable `--daemon-stop STOPPED_ACTOR GET_REVIEW` pairs in execution
+order. Each pair carries the stopped action, exit-255 evidence, exact
+paused snapshot and the succeeding independent GET-only proof.
+Unchanged checkpoints still preserve the new read reservations. A
+pending SDK marker, a different receipt or a skipped review blocks
+the audit.

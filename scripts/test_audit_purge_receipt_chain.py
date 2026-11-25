@@ -474,7 +474,7 @@ class PurgeAuditTests(unittest.TestCase):
             phase = "complete" if n == 8 else "paused"
             attempts = dict.fromkeys((s["Key"] for s in sources[:count]), "confirmed")
             gc_result[f"pass_{n}"] = dict(phase=phase, confirmed_total=count)
-            gc_tx = dict(Plan=original, PlanSHA256=gc_sha, Phase=phase, MaxSourcesPerPass=24, Attempts=attempts)
+            gc_tx = dict(Version=1, Plan=original, PlanSHA256=gc_sha, Phase=phase, MaxSourcesPerPass=24, Attempts=attempts)
             save(self.gc / f"pass-{n}-tx.json", gc_tx)
             tx = dict(Version=1, Plan=plan, PlanSHA256=plan_sha, ExecutionQueueSHA256="d"*64,
                       Phase=phase, MaxSourcesPerPass=24, Attempts=attempts, QuotaObserved=n == 8,
@@ -586,6 +586,95 @@ class PurgeAuditTests(unittest.TestCase):
         save(path, checkpoint)
         (args["gc_review_dir"] / "review.log").write_text("missing provider proof", encoding="utf-8")
         with self.assertRaisesRegex(PurgeEvidenceMismatch, "GET-only proof"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def build_512_repeated_daemon_stop_evidence(self):
+        args = self.build_interrupted_512_evidence()
+        action_path = self.gc / "action.json"
+        result_path = self.gc / "result.json"
+        action = json.loads(action_path.read_bytes())
+        sha = args["original_sha"]
+        first, second = self.gc / "daemon-first", self.gc / "daemon-second"
+        first.mkdir()
+        second.mkdir()
+        save(first / "action.json", dict(action, container="daemon-first", volume="daemon-first-data"))
+        (self.gc / "paused-tx.json").replace(first / "paused-tx.json")
+        (self.gc / "pass-3-tx.json").replace(first / "pass-3-tx.json")
+        raw = (first / "pass-3-tx.json").read_bytes()
+        receipt_sha = hashlib.sha256(raw).hexdigest()
+        (first / "pass-3.log").write_text(
+            f"CHUNKFS_GC_EXECUTION_LOCAL_COMMIT action=resume-completion-gc phase=paused "
+            f"source_objects=172 confirmed_objects=72 complete=false approval_sha256={sha}\n",
+            encoding="utf-8")
+        (second / "paused-tx.json").write_bytes(raw)
+        (self.gc / "paused-tx.json").write_bytes(raw)
+        sources = action["exact_soft_delete_targets"][24:]
+        keys = [source["Key"] for source in sources]
+        next_step = dict(already_confirmed=72, per_pass_limits=[24]*4+[4],
+                         max_soft_delete_posts=100, exact_soft_delete_targets=sources,
+                         expected_delete_keys_per_pass=[keys[i:i+24] for i in range(0, len(keys), 24)],
+                         original_paused_tx_sha256=receipt_sha)
+        minimum = FINAL_BYTES + 100*BLOCK
+        prior = action["initial_transfer_budget"]
+        stops = []
+        for actor, next_actor, added in ((first, second, 1_600_000_000), (second, self.gc, 460_000_000)):
+            review = actor / "get-review"
+            ledger = dict(prior, ReservedBytes=prior["ReservedBytes"] + added, AttemptedOps=prior["AttemptedOps"]+300)
+            snap = actor / "stopped-snapshot"
+            save(snap / "state" / "transfer-budget.json", ledger)
+            save(snap / "queue" / "gc-active.json", {"Version": 1, "PlanSHA256": sha})
+            (snap / "queue" / f"gc-tx-{sha}.json").write_bytes(raw)
+            (snap / "sdk-pending.sha256").write_bytes(b"")
+            save(actor / "stop.json", dict(container=actor.name, volume=actor.name+"-data",
+                 completed_passes=3, interrupted_pass=4, runtime="exited", exit_code=255, oom=False,
+                 sdk_pending=0, local_audit_only=True, tx_sha256=receipt_sha, ledger=ledger))
+            prior = dict(ledger, ReservedBytes=ledger["ReservedBytes"]+minimum,
+                         AttemptedOps=ledger["AttemptedOps"]+320)
+            save(review / "action.json", dict(scope=action["scope"], plan_sha256=sha,
+                 original_volume_readonly=actor.name+"-data", volume=actor.name+"-review",
+                 max_cloud_posts=0, normal_tls=True, original_ledger=ledger, minimum_payload=minimum))
+            save(review / "result.json", dict(passed=True, cli_exit=0, cloud_posts=0, verified_final_objects=1,
+                 verified_active_sources=100, verified_trash_sources=72, helpers_terminal=True, non_budget_bytes_exact=True,
+                 original_ledger_exact=True, runtime="exited", oom=False, jwt_discarded=True, ledger=prior,
+                 added_payload=minimum))
+            (review / "review.log").write_text(
+                "CHUNKFS_GC_INTERRUPTED_GET_ONLY_PASS phase=paused finals=1 active_sources=100 trashed_sources=72 "
+                "active_source_bytes=209715200 trash_source_bytes=150994944 cloud_mutations=0 resume_authorized=false\n",
+                encoding="utf-8")
+            next_action = dict(action, **next_step)
+            next_action.update(container=next_actor.name, original_failed_volume=actor.name+"-data",
+                 prior_snapshot_read_only=actor.name+"-review", initial_transfer_budget=prior,
+                 latest_get_proof_sha256=hashlib.sha256((review / "result.json").read_bytes()).hexdigest())
+            if next_actor != self.gc:
+                next_action["volume"] = next_actor.name+"-data"
+            save(next_actor / "action.json", next_action)
+            stops.append((actor, review))
+        result = json.loads(result_path.read_bytes())
+        del result["pass_3"]
+        result["ledger"]["AttemptedOps"] = prior["AttemptedOps"] + 200
+        save(self.gc / "snapshot" / "state" / "transfer-budget.json", result["ledger"])
+        purge_action = json.loads((self.purge / "action.json").read_bytes())
+        save(self.purge / "action.json", dict(purge_action, prior_ledger=result["ledger"]))
+        save(result_path, dict(result, historical_confirmed=72))
+        return dict(args, daemon_stops=stops)
+
+    def test_512_repeated_daemon_stop_keeps_entire_receipt_chain(self):
+        args = self.build_512_repeated_daemon_stop_evidence()
+        report = verify_purge_chain(self.gc, self.purge, **args)
+        self.assertTrue(report["combined_acceptance_passed"])
+
+    def test_512_repeated_daemon_stop_cannot_skip_charged_reads(self):
+        args = self.build_512_repeated_daemon_stop_evidence()
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "resume uses different GET-only review"):
+            verify_purge_chain(self.gc, self.purge, **dict(args, daemon_stops=args["daemon_stops"][:1]))
+
+    def test_512_repeated_daemon_stop_rejects_unknown_intent(self):
+        args = self.build_512_repeated_daemon_stop_evidence()
+        actor = args["daemon_stops"][1][0]
+        stop_path = actor / "stop.json"
+        stop = json.loads(stop_path.read_bytes())
+        save(stop_path, dict(stop, sdk_pending=1))
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "daemon-stop evidence differs"):
             verify_purge_chain(self.gc, self.purge, **args)
 
     def test_512_refuses_displaced_source_in_gc_pass(self):

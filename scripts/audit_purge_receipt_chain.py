@@ -122,13 +122,7 @@ def verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original
 def verify_interrupted_512_gc(gc_dir, stopped_dir, review_dir, action, result, original, original_sha):
     stopped_action = read(stopped_dir / "action.json")
     stopped = read(stopped_dir / "result.json")
-    review_action = read(review_dir / "action.json")
-    review_raw = (review_dir / "result.json").read_bytes()
-    review = json.loads(review_raw)
     file, = original["Files"]
-    sources = sorted(file["Sources"], key=lambda s: s["Key"])
-    confirmed = sum(PASSES[:INTERRUPTED_512_PASSES])
-    remaining = sources[confirmed:]
     scope = original["Scope"]
     require(stopped["passed"] is False and stopped["phase"] == "soft-delete-pass-3" and
             stopped["runtime"] == "exited" and stopped["snapshot_copied"] is True and
@@ -149,15 +143,30 @@ def verify_interrupted_512_gc(gc_dir, stopped_dir, review_dir, action, result, o
             "interrupted 512 MiB receipt changed after the last confirmed pass")
     queue_seal = json.loads(receipt)["ExecutionQueueSHA256"]
     require(re.fullmatch(r"[0-9a-f]{64}", queue_seal), "invalid 512 MiB execution queue seal")
+    require(result["original_actor_passed"] is False and
+            result["historical_confirmed"] == sum(PASSES[:INTERRUPTED_512_PASSES]),
+            "interrupted 512 MiB historical result changed")
+    verify_512_resume_review(review_dir, action, stopped_action["volume"],
+                             read(snapshot / "state" / "transfer-budget.json"),
+                             original, original_sha, INTERRUPTED_512_PASSES)
+    return stopped, queue_seal
 
+
+def verify_512_resume_review(review_dir, action, stopped_volume, old_budget, original, original_sha, completed):
+    review_action = read(review_dir / "action.json")
+    review_raw = (review_dir / "result.json").read_bytes()
+    review = json.loads(review_raw)
+    file, = original["Files"]
+    sources = sorted(file["Sources"], key=lambda s: s["Key"])
+    confirmed = sum(PASSES[:completed])
+    remaining = sources[confirmed:]
+    scope = original["Scope"]
     minimum_payload = FINAL_BYTES + len(remaining) * BLOCK
-    old_budget = read(snapshot / "state" / "transfer-budget.json")
     checked_budget = review["ledger"]
     require(review_action["scope"] == scope and review_action["plan_sha256"] == original_sha and
-            review_action["original_volume_readonly"] == stopped_action["volume"] ==
-            action["original_failed_volume"] and
+            review_action["original_volume_readonly"] == stopped_volume == action["original_failed_volume"] and
             review_action["volume"] == action["prior_snapshot_read_only"] and
-            len({stopped_action["volume"], review_action["volume"], action["volume"]}) == 3 and
+            len({stopped_volume, review_action["volume"], action["volume"]}) == 3 and
             review_action["max_cloud_posts"] == 0 and review_action["normal_tls"] is True and
             review_action["original_ledger"] == old_budget and
             review_action["minimum_payload"] == minimum_payload and
@@ -174,26 +183,83 @@ def verify_interrupted_512_gc(gc_dir, stopped_dir, review_dir, action, result, o
                f"trash_source_bytes={confirmed * BLOCK} cloud_mutations=0 resume_authorized=false")
     require(checked in (review_dir / "review.log").read_text(encoding="utf-8").splitlines() and
             checked_budget == action["initial_transfer_budget"] and
-            old_budget["Scope"] == checked_budget["Scope"] == scope and
-            old_budget["MaximumBytes"] == checked_budget["MaximumBytes"] == 24000000000 and
+            old_budget["Scope"] == scope and old_budget["MaximumBytes"] == 24000000000 and
+            checked_budget == dict(old_budget, ReservedBytes=checked_budget["ReservedBytes"],
+                                   AttemptedOps=checked_budget["AttemptedOps"]) and
+            0 <= old_budget["ReservedBytes"] < checked_budget["ReservedBytes"] <= old_budget["MaximumBytes"] and
             checked_budget["ReservedBytes"] - old_budget["ReservedBytes"] == review["added_payload"] >= minimum_payload and
             checked_budget["AttemptedOps"] > old_budget["AttemptedOps"],
             "512 MiB GET-only proof or cumulative ledger changed")
     remaining_keys = [source["Key"] for source in remaining]
-    require(result["original_actor_passed"] is False and
-            result["historical_confirmed"] == action["already_confirmed"] == confirmed and
-            action["per_pass_limits"] == PASSES[INTERRUPTED_512_PASSES:] and
+    require(action["scope"] == scope and action["gc_plan_sha256"] == original_sha and
+            action["protected_final"] == file["Final"] and action["max_sources_per_pass"] == 24 and
+            action["max_upload_posts"] == action["max_purge_posts"] == 0 and action["no_replay_after_unknown"] is True and
+            action["already_confirmed"] == confirmed and action["per_pass_limits"] == PASSES[completed:] and
             action["max_soft_delete_posts"] == len(remaining) and
             action["exact_soft_delete_targets"] == remaining and
             action["expected_delete_keys_per_pass"] ==
             [remaining_keys[i:i+24] for i in range(0, len(remaining_keys), 24)] and
             action["normal_tls"] is True, "512 MiB resume changes the untouched target set")
-    return stopped, queue_seal
+
+
+def verify_512_daemon_stops(gc_dir, gc_action, original, original_sha, ordered, queue_seal, daemon_stops):
+    """Validate each stopped actor's effects and its fresh independent review."""
+    completed = INTERRUPTED_512_PASSES
+    interrupted_passes = {}
+    first = read(daemon_stops[0][0] / "action.json")
+    volumes = {first["original_failed_volume"], first["prior_snapshot_read_only"]}
+    for i, (actor, review) in enumerate(daemon_stops):
+        action = read(actor / "action.json")
+        stop = read(actor / "stop.json")
+        after_dir = daemon_stops[i+1][0] if i+1 < len(daemon_stops) else gc_dir
+        after_action = read(after_dir / "action.json") if after_dir != gc_dir else gc_action
+        end = stop["completed_passes"]
+        require(type(end) is int and completed <= end < len(PASSES) and
+                stop["container"] == action["container"] and stop["volume"] == action["volume"] and
+                stop["interrupted_pass"] == end+1 and stop["runtime"] == "exited" and stop["exit_code"] == 255 and
+                stop["oom"] is False and stop["sdk_pending"] == 0 and stop["local_audit_only"] is True,
+                "512 MiB daemon-stop evidence differs")
+        prefix = sum(PASSES[:end])
+        snapshot = actor / "stopped-snapshot"
+        raw = (snapshot / "queue" / f"gc-tx-{original_sha}.json").read_bytes()
+        tx = json.loads(raw)
+        exact = actor / f"pass-{end}-tx.json" if completed < end else actor / "paused-tx.json"
+        require(raw == exact.read_bytes() == (after_dir / "paused-tx.json").read_bytes() and
+                hashlib.sha256(raw).hexdigest() == stop["tx_sha256"] == after_action["original_paused_tx_sha256"] and
+                tx["Version"] == 1 and tx["Plan"] == original and tx["PlanSHA256"] == original_sha and
+                tx["ExecutionQueueSHA256"] == queue_seal and tx["MaxSourcesPerPass"] == 24 and
+                tx["Phase"] == "paused" and tx["Attempts"] == dict.fromkeys(ordered[:prefix], "confirmed") and
+                read(snapshot / "queue" / "gc-active.json") == {"Version": 1, "PlanSHA256": original_sha} and
+                (snapshot / "sdk-pending.sha256").read_bytes() == b"",
+                "512 MiB daemon-stop receipt or fence differs")
+        require(not (actor / f"pass-{end+1}-tx.json").exists(),
+                "512 MiB interrupted pass also claims a completed receipt")
+        for n in range(completed+1, end+1):
+            count = sum(PASSES[:n])
+            log = (actor / f"pass-{n}.log").read_text(encoding="utf-8").splitlines()
+            expected = (f"CHUNKFS_GC_EXECUTION_LOCAL_COMMIT action=resume-completion-gc phase=paused "
+                        f"source_objects={OBJECTS} confirmed_objects={count} complete=false approval_sha256={original_sha}")
+            require(expected in log, "512 MiB interrupted actor's commit log differs")
+            interrupted_passes[n] = actor
+        before = action["initial_transfer_budget"]
+        budget = read(snapshot / "state" / "transfer-budget.json")
+        require(budget == stop["ledger"] and
+                budget == dict(before, ReservedBytes=budget["ReservedBytes"], AttemptedOps=budget["AttemptedOps"]) and
+                before["ReservedBytes"] <= budget["ReservedBytes"] <= budget["MaximumBytes"] and
+                before["AttemptedOps"] <= budget["AttemptedOps"], "512 MiB interrupted actor's ledger regressed")
+        verify_512_resume_review(review, after_action, action["volume"], budget, original, original_sha, end)
+        require(action["volume"] not in volumes and after_action["prior_snapshot_read_only"] not in volumes,
+                "512 MiB history reuses an earlier volume")
+        volumes.update((action["volume"], after_action["prior_snapshot_read_only"]))
+        completed = end
+    require(gc_action["volume"] not in volumes, "512 MiB terminal actor reuses a prior volume")
+    return interrupted_passes, completed
 
 
 def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sha, *,
-                  stopped_dir=None, review_dir=None):
-    require((stopped_dir is None) == (review_dir is None), "incomplete 512 MiB GC history")
+                  stopped_dir=None, review_dir=None, daemon_stops=()):
+    require((stopped_dir is None) == (review_dir is None) and (not daemon_stops or stopped_dir is not None),
+            "incomplete 512 MiB GC history")
     raw = original_plan.read_bytes()
     original = json.loads(raw)
     scope = plan["Scope"]
@@ -235,23 +301,36 @@ def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sh
             context_file["Final"] == protected, "512 MiB final-only plan binding changed")
 
     historical = queue_seal = None
+    interrupted_passes = {}
+    ordered = sorted(s["Key"] for s in file["Sources"])
     if stopped_dir is None:
         require(gc_action["per_pass_limits"] == PASSES and gc_action["max_soft_delete_posts"] == OBJECTS and
                 gc_action["exact_soft_delete_targets"] == file["Sources"], "512 MiB GC dispatch bounds changed")
-    else:
+    elif not daemon_stops:
         historical, queue_seal = verify_interrupted_512_gc(
             gc_dir, stopped_dir, review_dir, gc_action, gc_result, original, original_sha)
-    ordered = sorted(s["Key"] for s in file["Sources"])
+    else:
+        first = daemon_stops[0][0]
+        first_action = read(first / "action.json")
+        historical, queue_seal = verify_interrupted_512_gc(
+            first, stopped_dir, review_dir, first_action,
+            {"original_actor_passed": False, "historical_confirmed": first_action["already_confirmed"]},
+            original, original_sha)
+        interrupted_passes, completed = verify_512_daemon_stops(
+            gc_dir, gc_action, original, original_sha, ordered, queue_seal, daemon_stops)
+        require(gc_result["original_actor_passed"] is False and
+                gc_result["historical_confirmed"] == sum(PASSES[:completed]),
+                "512 MiB terminal actor changed historical confirmations")
     for number, count in enumerate(accumulate(PASSES), 1):
         from_stopped = stopped_dir is not None and number <= INTERRUPTED_512_PASSES
-        tx_path = (stopped_dir if from_stopped else gc_dir) / f"pass-{number}-tx.json"
+        tx_path = (stopped_dir if from_stopped else interrupted_passes.get(number, gc_dir)) / f"pass-{number}-tx.json"
         pass_result = historical if from_stopped else gc_result
         tx = read(tx_path)
         phase = "complete" if count == OBJECTS else "paused"
         require(tx["Plan"] == original and tx["PlanSHA256"] == original_sha and
                 tx["MaxSourcesPerPass"] == 24 and tx["Phase"] == phase and
                 tx["Attempts"] == dict.fromkeys(ordered[:count], "confirmed") and
-                pass_result[f"pass_{number}"] == {"phase": phase, "confirmed_total": count} and
+                (number in interrupted_passes or pass_result[f"pass_{number}"] == {"phase": phase, "confirmed_total": count}) and
                 (queue_seal is None or tx["ExecutionQueueSHA256"] == queue_seal),
                 "512 MiB GC pass receipt differs")
 
@@ -296,12 +375,14 @@ def verify_cold_ranges(run, fixtures):
 def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = None,
                        *, original_plan: Path | None = None, original_sha: str | None = None,
                        rotation_dir: Path | None = None, large_512: bool = False,
-                       stopped_gc_dir: Path | None = None, gc_review_dir: Path | None = None):
+                       stopped_gc_dir: Path | None = None, gc_review_dir: Path | None = None,
+                       daemon_stops=()):
     sealed = original_plan is not None
     multifile = sealed and not large_512
     require(sealed == (original_sha is not None) and (not large_512 or sealed) and
             (multifile or rotation_dir is None) and not (sealed and cold_dir is not None) and
-            (stopped_gc_dir is None) == (gc_review_dir is None) and (large_512 or stopped_gc_dir is None),
+            (stopped_gc_dir is None) == (gc_review_dir is None) and (large_512 or stopped_gc_dir is None) and
+            (not daemon_stops or stopped_gc_dir is not None),
             "inconsistent audit arguments")
     source_count = OBJECTS if large_512 else 106 if multifile else 69
     gc_result = read(gc_dir / "result.json")
@@ -349,7 +430,7 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
         protected_finals = verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original_sha)
     elif large_512:
         protected_finals = verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sha,
-                                         stopped_dir=stopped_gc_dir, review_dir=gc_review_dir)
+                                         stopped_dir=stopped_gc_dir, review_dir=gc_review_dir, daemon_stops=daemon_stops)
         protected, = protected_finals.values()
         require(action["protected_final"] == protected, "512 MiB protected final changed in action")
     else:
@@ -488,12 +569,16 @@ def main():
     a.add_argument("--rotation", type=Path, help="optional offline ledger rotation evidence directory")
     a.add_argument("--stopped-gc", type=Path, help="original stopped 512 MiB GC evidence")
     a.add_argument("--gc-review", type=Path, help="independent GET-only evidence before 512 MiB GC resume")
+    a.add_argument("--daemon-stop", nargs=2, type=Path, action="append", default=[],
+                   metavar=("STOPPED_ACTOR", "GET_REVIEW"),
+                   help="repeat in execution order for a later interrupted 512 MiB pass")
     args = a.parse_args()
     try:
         data = verify_purge_chain(args.gc, args.purge, args.cold, original_plan=args.original_plan,
                                   original_sha=args.original_plan_sha256, rotation_dir=args.rotation,
                                   large_512=args.large_512,
-                                  stopped_gc_dir=args.stopped_gc, gc_review_dir=args.gc_review)
+                                  stopped_gc_dir=args.stopped_gc, gc_review_dir=args.gc_review,
+                                  daemon_stops=args.daemon_stop)
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
         print("PURGE_CHAIN_AUDIT_STOP: " + type(exc).__name__, file=sys.stderr)
         return 1
