@@ -218,3 +218,17 @@ receipt inventory SHA-256 is
 The concurrent ledger snapshot recorded 12847153115 reserved bytes
 and 3113 operations. The local audit made zero provider calls. The
 remaining source checks are in progress.
+
+The reusable local auditor `scripts/audit_retained_1gib_sources.py`
+compares exported native checkpoints against the original read-only
+snapshot and the carried receipt digests. Its first ext4 run matched
+168 native source receipts, 2688 pieces and 704643072 logical bytes.
+All non-budget files matched the original donor byte-for-byte. It
+matched every proof to its original SDK upload receipt, including
+the retained final owner's pending intent. The receipt inventory
+SHA-256 is `efa61705aeda3dab8f25d7f362452d7f7d6c90d20f7c4b449b12e5f1081c257f`.
+The cumulative snapshot was 13249806299 reserved bytes and 3399
+operations. The audit made no provider calls. All 178 offline
+Python tests passed, including five focused proof and accounting cases.
+The command-line audit of a later exported native snapshot passed
+with 179 receipts, 2864 pieces and 750780416 logical bytes.
