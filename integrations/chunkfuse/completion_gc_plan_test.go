@@ -178,12 +178,13 @@ func TestCompletionGCPlanRetriesOwnedFinalShortBody(t *testing.T) {
 		maximum  int64
 		wantGETs int
 		wantErr  error
+		wantStep string
 	}{
-		{"whole proof restarts", []gcFinalProofBody{short(nil), complete()}, 2 * size, 2, nil},
-		{"persistent truncation", []gcFinalProofBody{short(nil), short(nil)}, 3 * size, 2, io.ErrUnexpectedEOF},
-		{"identity proof failed on close", []gcFinalProofBody{short(chunkfs.ErrCorrupt), complete()}, 2 * size, 1, chunkfs.ErrCorrupt},
-		{"ledger refuses another final", []gcFinalProofBody{short(nil), complete()}, size, 1, chunkfs.ErrBudget},
-		{"full body with wrong hash", []gcFinalProofBody{{Reader: strings.NewReader(strings.Repeat("b", size))}, complete()}, 2 * size, 1, chunkfs.ErrCorrupt},
+		{"whole proof restarts", []gcFinalProofBody{short(nil), complete()}, 2 * size, 2, nil, ""},
+		{"persistent truncation", []gcFinalProofBody{short(nil), short(nil)}, 3 * size, 2, io.ErrUnexpectedEOF, "payload_read"},
+		{"identity proof failed on close", []gcFinalProofBody{short(chunkfs.ErrCorrupt), complete()}, 2 * size, 1, chunkfs.ErrCorrupt, "payload_close"},
+		{"ledger refuses another final", []gcFinalProofBody{short(nil), complete()}, size, 1, chunkfs.ErrBudget, "payload_open"},
+		{"full body with wrong hash", []gcFinalProofBody{{Reader: strings.NewReader(strings.Repeat("b", size))}, complete()}, 2 * size, 1, chunkfs.ErrCorrupt, "integrity"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &gcFinalProofStore{
@@ -198,6 +199,12 @@ func TestCompletionGCPlanRetriesOwnedFinalShortBody(t *testing.T) {
 			proof, err := proveCompletionGCFinal(t.Context(), plan, file, ledger, ledger)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("proof error %v, want %v", err, tc.wantErr)
+			}
+			if err != nil {
+				var review *gcObjectReviewError
+				if !errors.As(err, &review) || review.kind != "final" || review.step != tc.wantStep {
+					t.Fatalf("final proof failed without the expected %s stage", tc.wantStep)
+				}
 			}
 			if err == nil && (proof.Key != file.Final.Key || proof.SHA256 != file.Final.SHA256 || proof.Identity != identity) {
 				t.Fatalf("unexpected final proof: %+v", proof)

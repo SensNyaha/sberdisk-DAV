@@ -427,7 +427,7 @@ func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file com
 		for attempt := 0; ; attempt++ {
 			r, err := openGCFinal(ctx, proofStore, plan, file)
 			if err != nil {
-				return 0, "", err
+				return 0, "", &gcObjectReviewError{"final", "payload_open", err}
 			}
 			h := sha256.New()
 			count, readErr := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), buffer)
@@ -438,7 +438,13 @@ func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file com
 				count < obj.Identity.Size && errors.Is(readErr, io.ErrUnexpectedEOF) && closeErr == nil && ctx.Err() == nil {
 				continue
 			}
-			return count, hex.EncodeToString(h.Sum(nil)), errors.Join(readErr, closeErr)
+			if closeErr != nil {
+				return 0, "", &gcObjectReviewError{"final", "payload_close", errors.Join(readErr, closeErr)}
+			}
+			if readErr != nil {
+				return 0, "", &gcObjectReviewError{"final", "payload_read", readErr}
+			}
+			return count, hex.EncodeToString(h.Sum(nil)), nil
 		}
 	})
 }
@@ -584,7 +590,8 @@ func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope,
 		kind = "final"
 	}
 	defer func() {
-		if err != nil {
+		var review *gcObjectReviewError
+		if err != nil && !errors.As(err, &review) {
 			err = &gcObjectReviewError{kind, step, err}
 		}
 	}()

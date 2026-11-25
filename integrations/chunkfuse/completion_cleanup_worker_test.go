@@ -445,6 +445,15 @@ func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.
 	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.Contains(output.String(), "cause=unexpected_eof object=source step=payload") || strings.Contains(output.String(), "secret") {
 		t.Fatal("review cause hidden or leaked")
 	}
+	for _, step := range []string{"payload_open", "payload_read", "payload_close"} {
+		output.Reset()
+		err = &cleanupStageError{"review", &gcObjectReviewError{"final", step, fmt.Errorf("secret-signed-url: %w", io.ErrUnexpectedEOF)}}
+		logCleanupFailure(err)
+		want := "stage=review cause=unexpected_eof object=final step=" + step
+		if !strings.Contains(output.String(), want) || strings.Contains(output.String(), "secret") {
+			t.Fatalf("missing safe final diagnostics for %s", step)
+		}
+	}
 	output.Reset()
 	count := chunkfs.MaxCleanupReviewReferences + 7
 	err = &cleanupStageError{"review", fmt.Errorf("secret-volume-key: %w", &chunkfs.ReferenceReviewLimitError{Observed: count, Limit: chunkfs.MaxCleanupReviewReferences})}

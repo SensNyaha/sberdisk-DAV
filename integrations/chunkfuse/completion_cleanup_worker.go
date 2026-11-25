@@ -176,7 +176,7 @@ func logCleanupFailure(err error) {
 			object = review.kind
 		}
 		switch review.step {
-		case "metadata_before", "payload", "integrity", "metadata_after", "identity":
+		case "metadata_before", "payload", "payload_open", "payload_read", "payload_close", "integrity", "metadata_after", "identity":
 			step = review.step
 		}
 	}
