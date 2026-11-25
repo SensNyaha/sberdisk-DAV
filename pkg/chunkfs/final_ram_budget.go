@@ -122,11 +122,17 @@ func finalRAMReservation(size, block int64) int64 {
 		return 24 << 20
 	case size > FinalDiskSpoolMaxBytes:
 		return 40 << 20
-	case size > FinalPrefetchBytes:
-		return 8 << 20
-	default:
-		return 12 << 20
 	}
+	// The sequential stream reads a whole padded block even for a tiny
+	// file, and retains the previous block while fetching its successor.
+	sourceBytes := block
+	if size > block {
+		sourceBytes += block
+	}
+	if size > FinalPrefetchBytes {
+		return max(8<<20, sourceBytes+prefetchPartBytes)
+	}
+	return max(12<<20, sourceBytes+size+prefetchPartBytes)
 }
 
 // FinalRAMBytes is the fixed reservation required by this volume's current

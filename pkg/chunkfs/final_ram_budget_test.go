@@ -1,9 +1,11 @@
 package chunkfs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -147,7 +149,11 @@ func TestV109ImmutableGETGlobalPermitLimitAndCancellation(t *testing.T) {
 func TestV109ReservationCostForFinalizerModes(t *testing.T) {
 	cases := []struct{ size, block, cost int64 }{
 		{2 << 20, 1 << 20, 12 << 20},
+		{2 << 20, 16 << 20, (18 << 20) + (256 << 10)},
 		{19 << 20, 1 << 20, 8 << 20},
+		{19 << 20, 4 << 20, (8 << 20) + (256 << 10)},
+		{12 << 20, 16 << 20, (16 << 20) + (256 << 10)},
+		{19 << 20, 16 << 20, (32 << 20) + (256 << 10)},
 		{35 << 20, 1 << 20, 24 << 20},
 		{35 << 20, 4 << 20, 24 << 20},
 		{35 << 20, 8 << 20, 40 << 20},
@@ -166,6 +172,50 @@ func TestV109ReservationCostForFinalizerModes(t *testing.T) {
 		if _, err := NewFinalRAMBudget(tc.limit, tc.maxGets); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("invalid resource policy admitted: %+v %v", tc, err)
 		}
+	}
+}
+
+func TestFinalRAMAdmissionAccountsForBlockLargerThanFile(t *testing.T) {
+	const block = 16 << 20
+	root := t.TempDir()
+	cloud := OfflineStore{Root: filepath.Join(root, "cloud")}
+	budget, err := NewFinalRAMBudget(block, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := Open(Options{Dir: filepath.Join(root, "vol"), Store: cloud, BlockBytes: block, MaxStageBytes: block, FinalRAMBudget: budget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	payload := bytes.Repeat([]byte{43}, 2<<20)
+	ctx := t.Context()
+	if n, err := v.WriteAt(ctx, payload, 0); err != nil || n != len(payload) {
+		t.Fatal("write fixture", n, err)
+	}
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal("commit padded immutable block", err)
+	}
+	reads := &v106ProviderSource{OfflineStore: cloud, started: new(atomic.Bool)}
+	uploader := &v108CountingFinalStore{FinalStore: cloud}
+	v.store, v.finalStore = reads, uploader
+	key := fmt.Sprintf("final/%s/using-large-block.bin", v.VolumeID())
+	if err := v.Finalize(ctx, key, int64(len(payload)), digest(payload)); !errors.Is(err, ErrBudget) {
+		t.Fatalf("undersized RAM budget admitted padded source block and publication: %v", err)
+	}
+	if _, exists := v.FinalState(); exists || reads.gets.Load() != 0 || uploader.uploads.Load() != 0 {
+		t.Fatal("failed admission accessed the provider or recorded an intent")
+	}
+	v.finalRAMBudget, err = NewFinalRAMBudget(32<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Finalize(ctx, key, int64(len(payload)), digest(payload)); err != nil {
+		t.Fatal("sufficient RAM did not allow normal publication", err)
+	}
+	final, exists := v.FinalState()
+	if !exists || !final.Verified || uploader.uploads.Load() != 1 {
+		t.Fatal("verified final or exactly one upload is missing")
 	}
 }
 
