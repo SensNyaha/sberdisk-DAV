@@ -291,6 +291,14 @@ CLI exit zero and paused receipt SHA-256
 The rolling ledger recorded 17735429708 bytes and 7928 operations.
 The second pass is running with 148 targets left overall.
 
+The reusable receipt-chain auditor now requires the complete native
+SDK journal for terminal 512 MiB purge acceptance. It derives each
+attempt and absence record from the original scope, path, provider ID
+and size. It refuses missing, extra or mismatched records and any
+pending marker. The shared record derivation matched the 48 actual
+ext4 records from pass one. Terminal verification requires all 344
+records in addition to the existing quota and cold FUSE checks.
+
 The 1 GiB GET-only continuation stopped in 2051.55 seconds after a
 payload interruption at block 233. It preserved blocks 0 through 232,
 3728 torrent pieces and 977272832 logical bytes. The subsequent native

@@ -8,7 +8,7 @@ import unittest
 
 from audit_512_gc_plan import BLOCK, FINAL_BYTES, OBJECTS, SOURCE_BYTES
 from audit_purge_receipt_chain import (LARGE_512_FINALS, MULTIFILE_FINALS, PurgeEvidenceMismatch,
-                                       deterministic_range_sha256,
+                                       deterministic_range_sha256, expected_sdk_purge_records,
                                        verify_purge_chain)
 
 
@@ -493,6 +493,8 @@ class PurgeAuditTests(unittest.TestCase):
         save(purge_snapshot / "queue" / f"purge-tx-{plan_sha}.json", tx)
         after = dict(ledger, ReservedBytes=20700000000, AttemptedOps=7200)
         save(purge_snapshot / "state" / "transfer-budget.json", after)
+        for name, record in expected_sdk_purge_records(scope, sources).items():
+            save(purge_snapshot / "journal" / name, record)
         save(self.purge / "result.json", dict(passed=True, available_delta=SOURCE_BYTES,
              cold_ranges=3, erofs=True, mount_absent=True, runtime="exited", oom=False, jwt_discarded=True,
              original_local_evidence_exact=True, same_terminal_receipt=True, snapshot_copied=True,
@@ -508,6 +510,30 @@ class PurgeAuditTests(unittest.TestCase):
         self.assertEqual(report["pass_confirmations"], [24, 48, 72, 96, 120, 144, 168, 172])
         self.assertEqual(report["released_quota_bytes"], SOURCE_BYTES)
         self.assertTrue(report["combined_acceptance_passed"])
+        self.assertEqual(report["exact_native_sdk_purge_records"], 2 * OBJECTS)
+
+    def test_512_rejects_missing_broken_or_extra_sdk_purge_proof(self):
+        args, _ = self.build_512_evidence()
+        journal = self.purge / "snapshot" / "journal"
+        proof = next(journal.glob("*.trash-purge-absent"))
+        original = proof.read_bytes()
+        wrong = json.loads(original)
+        wrong["FileID"] += 1
+        save(proof, wrong)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "SDK purge record identity"):
+            verify_purge_chain(self.gc, self.purge, **args)
+        proof.unlink()
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "SDK purge journal entry set"):
+            verify_purge_chain(self.gc, self.purge, **args)
+        proof.write_bytes(original)
+        foreign = journal / f'{"0" * 64}.trash-purge-attempted'
+        foreign.write_bytes(original)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "SDK purge journal entry set"):
+            verify_purge_chain(self.gc, self.purge, **args)
+        foreign.unlink()
+        (journal / f'{"0" * 64}.pending').write_bytes(original)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "unresolved SDK intent"):
+            verify_purge_chain(self.gc, self.purge, **args)
 
     def build_interrupted_512_evidence(self):
         args, _ = self.build_512_evidence()

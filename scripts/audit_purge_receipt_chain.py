@@ -29,6 +29,40 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def expected_sdk_purge_records(scope, sources):
+    """Return the exact native journal filenames and contents for these IDs."""
+    domain = f"sberdisk-sandbox-upload-v1\0{scope}\0"
+    records = {}
+    for row in sources:
+        full = scope + "/" + row["Key"]
+        identity = row["Identity"]
+        object_id = identity["ID"]
+        original = hashlib.sha256((domain + full).encode()).hexdigest()
+        intent = hashlib.sha256((domain + f"trash-permanent-v1:{full}:{object_id}").encode()).hexdigest()
+        for phase in ("attempted", "absent"):
+            name = f"{intent}.trash-purge-{phase}"
+            require(name not in records, "duplicate SDK purge identity")
+            records[name] = {"Version": 1, "Phase": phase, "OriginalDigest": original,
+                             "IntentDigest": intent, "FileID": object_id, "FileBytes": identity["Size"]}
+    return records
+
+
+def verify_sdk_purge_journal(journal, scope, sources):
+    require(journal.is_dir() and not journal.is_symlink(), "missing or unsafe SDK purge journal")
+    expected = expected_sdk_purge_records(scope, sources)
+    actual = {file.name: file for file in journal.glob("*.trash-purge-*")}
+    require(expected.keys() == actual.keys(), "SDK purge journal entry set differs")
+    require(not any(journal.glob("*.pending")), "unresolved SDK intent after completed purge")
+    for name, record in expected.items():
+        path = actual[name]
+        require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 2048,
+                "missing or unsafe SDK purge record")
+        saved = read(path)
+        require(saved == record and all(type(saved[key]) is type(value) for key, value in record.items()),
+                "SDK purge record identity differs")
+    return len(expected)
+
+
 def deterministic_range_sha256(off: int, length: int, salt: int = 0) -> str:
     """Public stock webseed's reproducible bytes, not a downloaded copy."""
     mask = (1 << 64) - 1
@@ -537,6 +571,7 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
             action["expected_quota_delta_bytes"],
             "measured released quota does not match exact source bytes")
     final_result_file = purge_dir / "result.json"
+    sdk_records = 0
     if cold_dir is None:
         if final_result_file.exists():
             run = read(final_result_file)
@@ -564,6 +599,8 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
                         initial["ReservedBytes"] < ledger["ReservedBytes"] <= ledger["MaximumBytes"] and
                         initial["AttemptedOps"] < ledger["AttemptedOps"],
                         "terminal cumulative ledger differs")
+                if large_512:
+                    sdk_records = verify_sdk_purge_journal(snapshot / "journal", plan["Scope"], src)
         cold_accepted = final_result_file.exists()
     else:
         require(final_result_file.is_file(), "original purge result is absent")
@@ -593,6 +630,7 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
         "historical_purge_controller_passed": None if not final_result_file.exists()
                                              else read(final_result_file)["passed"],
         "combined_acceptance_passed": bool(final_result_file.exists() and cold_accepted),
+        "exact_native_sdk_purge_records": sdk_records,
         "no_provider_calls_by_this_auditor": True,
     }
 
