@@ -1,0 +1,84 @@
+# Interrupted live GC and source review — 2026-11-25
+
+Two previously launched live actors stopped at practically the same time:
+2026-11-25 08:03:41 UTC (12:03:41 at the development PC).
+Both Docker records show exited 255, OOMKilled=false. The cause is
+unknown; this is not evidence of an API fault or of successful completion.
+
+The independent local inspection used stopped containers, read-only
+volume mounts and an isolated network-disabled Docker helper. No token
+or credential file was read, no source volume was mounted writable, and
+no provider request was sent by the audit.
+
+## 512 MiB cleanup
+
+Actor `go-sberdisk-fresh512-172gc-resume-06581f5d28084549`.
+The current transaction was copied without changing its source volume.
+The phase is paused; all 72 attempts are confirmed. No new durable intent
+is present. The receipt is byte-identical to pass 3; the active fence
+still references the original 172-source plan.
+
+The independent paused-prefix auditor checks the pinned canonical
+plan and historical source review, the original consent for 172 IDs,
+the continuation consent for the remaining 124 IDs, all three exact
+24-source prefixes, unchanged queue seal, log markers, original
+48-confirmed baseline, current receipt bytes, active fence and
+non-regressing cumulative transfer ledger.
+
+```text
+python scripts/audit_gc_paused_prefix.py --dist dist --snapshot dist/98aa42a-interrupted-actors-audit
+```
+
+Verified local count 72; remaining 100. Transfer ledger 11225757578 /
+24000000000 bytes, 5303 attempted operations. Since the continuation
+baseline, an additional 1627389878 bytes and 591 operations were charged.
+Keep these charges, including incomplete reads, on the next exact clone.
+
+| Local snapshot artifact | SHA-256 |
+| --- | --- |
+| gc-current-tx.json | abb054756f87d4b67e30a05bb6c6b3012e1e318d7c23048b7168adb846b2f1da |
+| gc-active.json | 90916ef538a9226cf6cc6ae4ef14f5a8ef3c17b4378da8f2bca867a3d7d53a86 |
+| gc-budget.json | d0bf4eaf0a385969d6b8dc80899f9bfd51a2556990aa15a9706708479609cba6 |
+
+No authorization to perform deletion is produced by the auditor.
+A new verified-TLS GET-only check must prove the original final, exact
+72 Trash IDs and all 100 remaining source IDs before further deletion.
+The audit does not assert current provider visibility. Permanent purge
+and exact quota recovery remain independent later gates.
+
+## Interrupted 1 GiB full-source review
+
+Actor `go-sberdisk-final-full-source-recheck-a8325aa29ec64eea`.
+The last retained progress marker is 384 original torrent pieces,
+24 source proofs and 25 data attempts, not a complete reconstruction.
+All 591 regular non-ledger files under state, queue and journal matched
+their read-only donor by filename and SHA-256, including the pending
+multipart marker and blocked job. SHA-256 of the sorted local comparison
+manifest: `2b170be63be1741a16cfa3c46f0abec9374c0459d4ec5dab5edc3a5f6092e454`.
+This is a scoped state comparison, not a whole-volume or provider proof.
+
+The carried ledger is 12486442971 / 24000000000 bytes, 2852 operations,
+an increase of 113246208 bytes and 83 operations from the action baseline.
+The increase is a reservation count, not proof that every requested byte
+was received. Its SHA-256 is
+`95518051ac27555f5f0c416b6f9e62bc07396976a798e08d5a30294cfa186ffe`.
+The original multipart uncertainty remains quarantined. Do not replay
+the uncertain POST or treat the source reconstruction as accepted.
+
+All copied evidence and the terminal Docker projection are retained
+under `dist/98aa42a-interrupted-actors-audit/`. The ten synthetic
+paused-prefix audit tests passed. No live credential is configured for
+the current remote session. Neither stopped actor was restarted.
+
+## Latest sealed-code regression
+
+The immutable `98aa42a` archive SHA-256 is
+`4ea5641261fa5211a30e92bf954ee2ae634689b7e5fd5c3c9dc1101ae386c627`.
+The network-disabled Docker actor completed with exit 0 and no OOM:
+ChunkFS 123 top-level PASS (48.772 s), GC172 1 PASS (13.869 s),
+purge172 1 PASS (105.026 s), interrupted review 15 PASS (11.732 s);
+no gated skips or failures in these selected suites. Race Detector
+and both vet checks passed. Full Python discovery: 169/169 PASS.
+Logs: `dist/98aa42a-focused-regression/`. The first launch failed
+before testing due to PowerShell/shell quoting; the corrected
+launch used separate selectors on the identical archived source.

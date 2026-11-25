@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
+
+Both live continuation actors stopped at 08:03:41 UTC, exit 255,
+OOMKilled=false, unknown cause. Neither was restarted. The current
+512 MiB GC receipt matches pass 3 byte-for-byte, with 72 confirmed,
+100 remaining, no additional durable intent, active fence retained,
+and a carried 11225757578-byte / 5303-op ledger. Independent
+paused-prefix audit and ten mutation regression tests passed.
+
+The interrupted 1 GiB recheck last logged 384 pieces / 24 source
+proofs; the copied ledger reached 12486442971 bytes / 2852 ops.
+All 591 non-ledger regular files in state, queue and journal match
+the read-only donor. Neither result proves current provider state
+or terminal acceptance. Fresh exact GET-only provider review remains
+required, with no uncertain POST replay. Details:
+`docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
+
 ## Milestone status as of 2026-11-25
 
 The project is at an internal pre-v1 release candidate. The shipped
@@ -115,10 +132,12 @@ in 113.69 seconds. The cumulative ledger advanced to 12373196763 of
 24000000000 bytes over 2769 operations. The runtime exited without OOM,
 all helpers stopped and the temporary credential was discarded. The
 earlier read stop remains recorded, and full source reconstruction for
-this failed actor is still open. A separate nil-writer ext4 copy is
-now reading all 4096 pieces from the 256 current source blocks. It
-starts from the latest cumulative ledger with at most 512 data
-attempts and zero mutation requests.
+this failed actor is still open. A separate nil-writer ext4 copy
+attempted to read all 4096 pieces from the 256 current source blocks.
+It started from the latest cumulative ledger with at most 512 data
+attempts and zero mutation requests. Docker exited 255 at 08:03:41
+UTC with only 384 pieces / 24 source proofs in the last retained
+progress marker; see the local checkpoint audit above.
 
 ## 2026-11-25 — staged 1 GiB / 4 MiB publication on ext4
 
