@@ -154,3 +154,28 @@ in both metadata checks. The ledger is 12603883483 bytes and 2938
 operations. The test exited without OOM and discarded its temporary
 credential. This accepts the first source window and leaves the
 remaining windows and uninterrupted real publication open.
+
+## Successful independent 512 MiB review and next pass
+
+The next full verified-TLS review on ext4 passed in 597.08 seconds.
+It independently proved the protected final, 100 active sources
+and 72 exact Trash IDs. It sent zero cloud mutations, retained the
+non-budget evidence and the donor ledger, and advanced the copied
+ledger by 746586075 bytes to 13429864256 bytes and 6412 operations.
+The CLI log survives on the native test volume. All helpers stopped
+and the temporary credential was discarded.
+
+The local historical audit independently matches both prior
+interruptions and both intervening reads to the new bounded actor.
+The first daemon review's JSON result was recovered byte-for-byte
+against its previously pinned SHA-256. Its original host log is
+empty after the filesystem interruption. The historical copy
+identifies its success line as a transcript of the earlier direct
+tool observation. The successful latest review has its native log.
+
+The new `152ee29` actor began pass four after this proof on a
+separate ext4 copy. Its exact plan permits only the 100 untouched
+soft deletions in passes of 24, 24, 24, 24 and 4. The run carries all
+prior spending, and the first 72 confirmed receipts remain guarded.
+Full completion and the subsequent permanent purge with quota
+verification remain open.
