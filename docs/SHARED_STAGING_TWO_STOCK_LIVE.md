@@ -87,10 +87,17 @@ Do not infer acceptance from the Docker exit code alone.
 
 ## Remaining before v1
 
-This establishes **concurrent stock-client use with bounded shared
-staging** for the tested 232 MiB aggregate, but does not prove
-months-long endurance, arbitrary client behavior, 512 MiB live
-source purge or acceptance on the target 2 vCPU/2 GiB VPS.
-Any cleanup of the 130 source objects needs a **separate exact-ID,
-full-final GET-only preflight, bounded transaction and verified
-quota audit**. None is authorized by this document.
+This establishes concurrent stock-client use with bounded shared
+staging for the tested 232 MiB aggregate. Target VPS acceptance
+and live endurance remain open. The independent 512 MiB cleanup
+and quota proof is in [the 2026-11-25 checkpoint](INTERRUPTED_LIVE_CHECKPOINT_20261125.md).
+
+On 2026-11-25 the two original plan hashes, both verified ext4
+manifests, all 132 SDK ownership receipts and the original
+2229469148-byte / 995-operation ledger matched. The offline
+review grouped 58 alpha sources in passes of 24, 24 and 10, and
+72 beta sources in passes of 24, 24 and 24. Both finals are
+protected. The private inventory has SHA-256
+`ffbaacd3491a5cba3078b487f4bc418d230b0038b90689152802464cc3b9cfc0`.
+It records the original provider proofs and requires a fresh
+full-file GET and exact source verification before any cleanup.
