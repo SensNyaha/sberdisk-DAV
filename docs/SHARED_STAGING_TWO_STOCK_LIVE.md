@@ -174,3 +174,15 @@ was one. No provider mutation was sent. The stopped native ledger
 retains 4104323114 of 6000000000 bytes and 2115 operations, including
 the incomplete read. Its SHA-256 is
 `102e21856931495d18503d5ca0d2daf2a54ff52ce2457a9043f1e7bbd5dac07c`.
+
+A new ext4 clone used `5d4b9d3` for the beta GET-only review.
+It reproduced the whole beta SHA and all 72 original active
+source IDs, sizes and hashes in 212.58 seconds. The native plan
+and preserved alpha review share the same namespace, queue and
+manifest digests. The carried ledger reached 4381147149 of
+6000000000 bytes and 2334 operations. This successful live pass
+reserved exactly 276824035 bytes, one final and 72 sources.
+The injected repeated-read case passed separately under Linux race.
+The container exited without OOM and discarded its credential.
+Fresh beta plan SHA-256 is
+`255827559c433300a32fac469e7e97e2be3907dbea5a8b54ead65ec69d546628`.
