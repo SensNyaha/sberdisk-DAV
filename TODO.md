@@ -12,10 +12,11 @@ non-budget evidence and advanced the ledger to 9598367700 bytes and
 then its container exited 255 during the fourth pass with 72 confirmed
 IDs and no new durable intent. A fresh native GET-only review later
 proved the original final, 100 active sources and 72 exact Trash IDs.
-The optimized continuation completed passes four and five, bringing
-the total to 120 exact Trash IDs with 52 remaining. The sixth pass is
-in progress. See `docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
-Permanent deletion, released quota and cold final-only FUSE remain open.
+The optimized continuation completed all five remaining passes and
+confirmed 172 exact Trash IDs. A fresh provider read checked the
+protected final and generated a separate exact purge plan. Permanent
+deletion is in progress. Released quota and cold final-only FUSE
+remain open. See `docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
 
 Offline VPS kernel preflight, 2026-11-24 **ACCEPTED**:
 The sealed 193032d fixture passed six required kernel/stock-client tests

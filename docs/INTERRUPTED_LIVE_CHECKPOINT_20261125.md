@@ -262,3 +262,35 @@ working ext4 volume. The acceptance monitor requires the matching
 terminal evidence and existing independent final proof. Local
 preflight passed without provider access. The fresh stock write is
 queued behind the quota-sensitive 512 MiB cleanup run.
+
+## Completed 512 MiB soft deletion and permanent purge start
+
+Passes six, seven and eight confirmed 144, 168 and 172 cumulative
+targets. An offline read of the stopped ext4 volume matched each
+pass receipt and the original prefix to exact SDK Trash IDs. The
+terminal receipt SHA-256 is
+`104cb60a9691106bd56d42c89e186a07ce55a394b6e91299cc2a4a9f1d859b55`.
+The provider plan independently verified the complete 536870875-byte
+final, zero remaining source references and all 172 Trash targets
+totalling 360710144 bytes. The continuation passed in 3843.69 seconds.
+Original ownership records and donor state were retained. The ledger
+ended at 17198558833 reserved bytes and 7805 operations. The runtime
+stopped without OOM and discarded the temporary credential.
+
+The new permanent-purge actor started from the exact verified plan
+`7ef10a8d3b1f91453a1c13c26ff32f85e8994b6b0cb78a6cd5c074ed8a387e36`
+with the carried ledger. It permits 172 exact IDs in eight passes,
+up to 24 per pass, and verifies the full final before proceeding.
+The quota comparison and independent cold FUSE proof remain open.
+
+The 1 GiB GET-only continuation stopped in 2051.55 seconds after a
+payload interruption at block 233. It preserved blocks 0 through 232,
+3728 torrent pieces and 977272832 logical bytes. The subsequent native
+local audit matched all 233 receipts and the unchanged donor state.
+Their inventory SHA-256 is
+`fa4d37300f0dd771d150e6a3acf885d491603d546107b88b156dcb8817abe9c3`.
+The ledger ended at 13530824667 bytes and 3598 operations. The stopped
+actor retained the unverified upload marker and recorded zero mutations.
+A separate ext4 actor started GET-only verification for the 23 missing
+blocks. It carries all 233 proof bytes and the ledger with a cap of 46
+data GETs. The interrupted read and original failed upload are retained.
