@@ -101,3 +101,25 @@ protected. The private inventory has SHA-256
 `ffbaacd3491a5cba3078b487f4bc418d230b0038b90689152802464cc3b9cfc0`.
 It records the original provider proofs and requires a fresh
 full-file GET and exact source verification before any cleanup.
+
+## 2026-11-25 — independent real-provider preflight PASS
+
+The sealed `6f55d4b` CLI reopened a separate native ext4 copy
+with a nil writer and verified TLS. Both complete final hashes
+and all 130 source IDs, sizes and hashes matched the original
+plans in 456.88 seconds. Both planner exit markers were zero.
+All non-budget evidence matched the original byte-for-byte.
+The cumulative ledger reached 2749562832 of 6000000000 bytes
+and 1393 operations, adding 520093684 bytes and 398 operations.
+The container exited without OOM and discarded the temporary
+credential. The preflight issued zero provider mutations.
+
+| Fresh ext4 artifact | SHA-256 |
+| --- | --- |
+| `alpha.bin.json` | `2e1f12828e15a2129c7781ff56f62f9632ebc8401d86a98a22306a37481bc301` |
+| `beta.bin.json` | `e976727db8bb3085436b02f9f4ce55a5bca9861820c8d7d8688fe4d3c21009cb` |
+| Transfer ledger | `780011a3b10cdf3a681bbd112e7672f62046b06cf5d84259ec04e7acaf094450` |
+
+The new source proof supports a bounded cleanup continuation.
+The 130 sources remain active. Trash, final-only FUSE and
+account-quota observations are still pending for this scope.
