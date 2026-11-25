@@ -3,11 +3,14 @@
 P0 real 512 MiB cleanup preflight, 2026-11-25 **ACCEPTED**. A fresh
 verified-TLS GET-only review reproduced the exact original final and
 all 172 source IDs, sizes and full hashes. The 24 GB cumulative ledger
-now carries 4716198066 reserved bytes and 2316 operations, with all
-other evidence preserved. The separate bounded GC run passes local
-preflight and is queued while the 1 GiB writer is active. Trash,
-permanent deletion, released quota and cold final-only FUSE remain
-open for the 512 MiB cleanup.
+then carried 4716198066 reserved bytes and 2316 operations. The first
+bounded GC run confirmed 48 soft deletions and stopped before recording
+another intent. A separate verified-TLS GET-only run proved the original
+final, 124 active sources and 48 exact Trash IDs. It preserved all
+non-budget evidence and advanced the ledger to 9598367700 bytes and
+4712 operations. A separate continuation is running only the remaining
+124 soft deletions, with at most 24 per pass. Permanent deletion,
+released quota and cold final-only FUSE remain open.
 
 Offline VPS kernel preflight, 2026-11-24 **ACCEPTED**:
 The sealed 193032d fixture passed six required kernel/stock-client tests

@@ -174,7 +174,23 @@ checked the 173 original upload receipts, 48 exact soft-delete markers,
 124 remaining references, the protected final and the active fence.
 The stopped ledger held 8801449977 of 24000000000 bytes over 4271
 operations. The runtime exited without OOM and discarded the temporary
-credential. A separate GET-only provider review is underway.
+credential.
+
+The separate verified-TLS GET-only review passed in 671.98 seconds. It
+matched the original final ID and all 536870875 bytes, the exact IDs,
+sizes and full SHA-256 for the remaining 124 active sources, and the 48
+previously confirmed Trash IDs. It sent zero mutation requests. All
+non-budget evidence and the donor ledger were byte-identical. The
+review copy carried 9598367700 of 24000000000 reserved bytes over 4712
+operations. The runtime exited without OOM and discarded its
+temporary credential.
+
+A separate continuation started from that review copy and the original
+paused receipt. Its plan permits 124 new soft-delete POSTs in passes of
+24, 24, 24, 24, 24 and 4. Each pass checks the cumulative receipt and
+the sealed queue before starting. An uncertain request stops the run
+with its evidence intact. Permanent deletion and quota verification
+remain a separate action after the final and full Trash review.
 
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 

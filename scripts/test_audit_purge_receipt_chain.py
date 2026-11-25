@@ -509,6 +509,85 @@ class PurgeAuditTests(unittest.TestCase):
         self.assertEqual(report["released_quota_bytes"], SOURCE_BYTES)
         self.assertTrue(report["combined_acceptance_passed"])
 
+    def build_interrupted_512_evidence(self):
+        args, _ = self.build_512_evidence()
+        stopped = self.gc / "stopped"
+        review = self.gc / "get-review"
+        action_path, result_path = self.gc / "action.json", self.gc / "result.json"
+        action, result = (json.loads(path.read_bytes()) for path in (action_path, result_path))
+        sources = action["exact_soft_delete_targets"]
+        old_budget = dict(action["initial_transfer_budget"], ReservedBytes=8801449977, AttemptedOps=4271)
+        minimum_payload = FINAL_BYTES + 124 * BLOCK
+        checked = dict(old_budget, ReservedBytes=old_budget["ReservedBytes"] + minimum_payload, AttemptedOps=4712)
+        save(stopped / "action.json", dict(action, volume="stopped-volume"))
+        history = dict(passed=False, phase="soft-delete-pass-3", runtime="exited", snapshot_copied=True,
+                       jwt_discarded=True, oom=False)
+        queue = f"queue/gc-tx-{args['original_sha']}.json"
+        for i in range(1, 9):
+            path = self.gc / f"pass-{i}-tx.json"
+            checkpoint = dict(json.loads(path.read_bytes()), ExecutionQueueSHA256="e" * 64)
+            if i <= 2:
+                history[f"pass_{i}"] = result.pop(f"pass_{i}")
+                save(stopped / path.name, checkpoint)
+                path.unlink()
+            else:
+                save(path, checkpoint)
+        paused = json.loads((stopped / "pass-2-tx.json").read_bytes())
+        save(stopped / "snapshot" / queue, paused)
+        save(stopped / "snapshot/state/transfer-budget.json", old_budget)
+        save(self.gc / "paused-tx.json", paused)
+        save(self.gc / "snapshot" / queue, checkpoint)
+        save(stopped / "result.json", history)
+        save(review / "action.json", dict(scope=action["scope"], plan_sha256=args["original_sha"],
+             original_volume_readonly="stopped-volume", volume="review-volume", max_cloud_posts=0,
+             normal_tls=True, original_ledger=old_budget, minimum_payload=minimum_payload))
+        save(review / "result.json", dict(passed=True, cli_exit=0, cloud_posts=0, verified_final_objects=1,
+             verified_active_sources=124, verified_trash_sources=48, helpers_terminal=True,
+             non_budget_bytes_exact=True, original_ledger_exact=True, runtime="exited", oom=False,
+             jwt_discarded=True, ledger=checked, added_payload=minimum_payload))
+        (review / "review.log").write_text(
+            "CHUNKFS_GC_INTERRUPTED_GET_ONLY_PASS phase=paused finals=1 active_sources=124 trashed_sources=48 "
+            "active_source_bytes=260046848 trash_source_bytes=100663296 cloud_mutations=0 resume_authorized=false\n",
+            encoding="utf-8")
+        remaining = sources[48:]
+        save(action_path, dict(action, original_failed_volume="stopped-volume", prior_snapshot_read_only="review-volume",
+             original_paused_tx_sha256=hashlib.sha256((self.gc / "paused-tx.json").read_bytes()).hexdigest(),
+             latest_get_proof_sha256=hashlib.sha256((review / "result.json").read_bytes()).hexdigest(),
+             already_confirmed=48, per_pass_limits=[24]*5+[4], max_soft_delete_posts=124,
+             exact_soft_delete_targets=remaining, expected_delete_keys_per_pass=[
+                 [obj["Key"] for obj in remaining[i:i+24]] for i in range(0, len(remaining), 24)
+             ], initial_transfer_budget=checked, normal_tls=True))
+        save(result_path, dict(result, original_actor_passed=False, historical_confirmed=48))
+        return dict(args, stopped_gc_dir=stopped, gc_review_dir=review)
+
+    def test_512_checks_history_and_resumed_passes_without_reclassifying_failure(self):
+        args = self.build_interrupted_512_evidence()
+        report = verify_purge_chain(self.gc, self.purge, **args)
+        self.assertTrue(report["combined_acceptance_passed"])
+        self.assertIs(json.loads((args["stopped_gc_dir"] / "result.json").read_bytes())["passed"], False)
+
+    def test_512_resume_rejects_resubmitting_previously_confirmed_object(self):
+        args = self.build_interrupted_512_evidence()
+        path = self.gc / "action.json"
+        action = json.loads(path.read_bytes())
+        history = json.loads((args["stopped_gc_dir"] / "action.json").read_bytes())
+        action["exact_soft_delete_targets"][0] = history["exact_soft_delete_targets"][0]
+        save(path, action)
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "untouched target set"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
+    def test_512_resume_rejects_changed_queue_seal_and_incomplete_proof(self):
+        args = self.build_interrupted_512_evidence()
+        path = self.gc / "pass-3-tx.json"
+        checkpoint = json.loads(path.read_bytes())
+        save(path, dict(checkpoint, ExecutionQueueSHA256="1" * 64))
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "GC pass receipt"):
+            verify_purge_chain(self.gc, self.purge, **args)
+        save(path, checkpoint)
+        (args["gc_review_dir"] / "review.log").write_text("missing provider proof", encoding="utf-8")
+        with self.assertRaisesRegex(PurgeEvidenceMismatch, "GET-only proof"):
+            verify_purge_chain(self.gc, self.purge, **args)
+
     def test_512_refuses_displaced_source_in_gc_pass(self):
         args, _ = self.build_512_evidence()
         path = self.gc / "pass-7-tx.json"

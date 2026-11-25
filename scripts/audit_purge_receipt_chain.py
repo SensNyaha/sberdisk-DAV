@@ -89,6 +89,7 @@ MULTIFILE_FINALS = {
     "files/large-bundle/nested/beta.bin": (234881077, 29),
 }
 LARGE_512_FINALS = {"files/large-ordinary.bin": (FINAL_BYTES, 0)}
+INTERRUPTED_512_PASSES = 2
 
 
 def verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original_sha):
@@ -118,7 +119,81 @@ def verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original
     return finals
 
 
-def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sha):
+def verify_interrupted_512_gc(gc_dir, stopped_dir, review_dir, action, result, original, original_sha):
+    stopped_action = read(stopped_dir / "action.json")
+    stopped = read(stopped_dir / "result.json")
+    review_action = read(review_dir / "action.json")
+    review_raw = (review_dir / "result.json").read_bytes()
+    review = json.loads(review_raw)
+    file, = original["Files"]
+    sources = sorted(file["Sources"], key=lambda s: s["Key"])
+    confirmed = sum(PASSES[:INTERRUPTED_512_PASSES])
+    remaining = sources[confirmed:]
+    scope = original["Scope"]
+    require(stopped["passed"] is False and stopped["phase"] == "soft-delete-pass-3" and
+            stopped["runtime"] == "exited" and stopped["snapshot_copied"] is True and
+            stopped["jwt_discarded"] is True and stopped["oom"] is False and
+            stopped_action["scope"] == scope and stopped_action["gc_plan_sha256"] == original_sha and
+            stopped_action["protected_final"] == file["Final"] and
+            stopped_action["exact_soft_delete_targets"] == file["Sources"] and
+            stopped_action["per_pass_limits"] == PASSES and stopped_action["max_sources_per_pass"] == 24 and
+            stopped_action["max_soft_delete_posts"] == OBJECTS and
+            stopped_action["max_upload_posts"] == stopped_action["max_purge_posts"] == 0 and
+            stopped_action["no_replay_after_unknown"] is True,
+            "interrupted 512 MiB historical actor changed")
+    snapshot = stopped_dir / "snapshot"
+    receipt = (stopped_dir / f"pass-{INTERRUPTED_512_PASSES}-tx.json").read_bytes()
+    require(receipt == (snapshot / "queue" / f"gc-tx-{original_sha}.json").read_bytes() ==
+            (gc_dir / "paused-tx.json").read_bytes() and
+            hashlib.sha256(receipt).hexdigest() == action["original_paused_tx_sha256"],
+            "interrupted 512 MiB receipt changed after the last confirmed pass")
+    queue_seal = json.loads(receipt)["ExecutionQueueSHA256"]
+    require(re.fullmatch(r"[0-9a-f]{64}", queue_seal), "invalid 512 MiB execution queue seal")
+
+    minimum_payload = FINAL_BYTES + len(remaining) * BLOCK
+    old_budget = read(snapshot / "state" / "transfer-budget.json")
+    checked_budget = review["ledger"]
+    require(review_action["scope"] == scope and review_action["plan_sha256"] == original_sha and
+            review_action["original_volume_readonly"] == stopped_action["volume"] ==
+            action["original_failed_volume"] and
+            review_action["volume"] == action["prior_snapshot_read_only"] and
+            len({stopped_action["volume"], review_action["volume"], action["volume"]}) == 3 and
+            review_action["max_cloud_posts"] == 0 and review_action["normal_tls"] is True and
+            review_action["original_ledger"] == old_budget and
+            review_action["minimum_payload"] == minimum_payload and
+            hashlib.sha256(review_raw).hexdigest() == action["latest_get_proof_sha256"],
+            "512 MiB resume uses different GET-only review inputs")
+    require(review["passed"] is True and review["cli_exit"] == review["cloud_posts"] == 0 and
+            review["verified_final_objects"] == 1 and review["verified_active_sources"] == len(remaining) and
+            review["verified_trash_sources"] == confirmed and review["helpers_terminal"] is True and
+            review["non_budget_bytes_exact"] is True and review["original_ledger_exact"] is True and
+            review["runtime"] == "exited" and review["oom"] is False and review["jwt_discarded"] is True,
+            "512 MiB GET-only review is incomplete")
+    checked = (f"CHUNKFS_GC_INTERRUPTED_GET_ONLY_PASS phase=paused finals=1 active_sources={len(remaining)} "
+               f"trashed_sources={confirmed} active_source_bytes={len(remaining) * BLOCK} "
+               f"trash_source_bytes={confirmed * BLOCK} cloud_mutations=0 resume_authorized=false")
+    require(checked in (review_dir / "review.log").read_text(encoding="utf-8").splitlines() and
+            checked_budget == action["initial_transfer_budget"] and
+            old_budget["Scope"] == checked_budget["Scope"] == scope and
+            old_budget["MaximumBytes"] == checked_budget["MaximumBytes"] == 24000000000 and
+            checked_budget["ReservedBytes"] - old_budget["ReservedBytes"] == review["added_payload"] >= minimum_payload and
+            checked_budget["AttemptedOps"] > old_budget["AttemptedOps"],
+            "512 MiB GET-only proof or cumulative ledger changed")
+    remaining_keys = [source["Key"] for source in remaining]
+    require(result["original_actor_passed"] is False and
+            result["historical_confirmed"] == action["already_confirmed"] == confirmed and
+            action["per_pass_limits"] == PASSES[INTERRUPTED_512_PASSES:] and
+            action["max_soft_delete_posts"] == len(remaining) and
+            action["exact_soft_delete_targets"] == remaining and
+            action["expected_delete_keys_per_pass"] ==
+            [remaining_keys[i:i+24] for i in range(0, len(remaining_keys), 24)] and
+            action["normal_tls"] is True, "512 MiB resume changes the untouched target set")
+    return stopped, queue_seal
+
+
+def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sha, *,
+                  stopped_dir=None, review_dir=None):
+    require((stopped_dir is None) == (review_dir is None), "incomplete 512 MiB GC history")
     raw = original_plan.read_bytes()
     original = json.loads(raw)
     scope = plan["Scope"]
@@ -136,8 +211,7 @@ def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sh
             original["SourceBytes"] == plan["SourceBytes"] == SOURCE_BYTES and
             original["FinalBytes"] == plan["FinalBytes"] == FINAL_BYTES,
             "original 512 MiB inventory changed")
-    require(gc_action["per_pass_limits"] == PASSES and gc_action["max_sources_per_pass"] == 24 and
-            gc_action["max_soft_delete_posts"] == OBJECTS and
+    require(gc_action["max_sources_per_pass"] == 24 and
             gc_action["max_upload_posts"] == gc_action["max_purge_posts"] == 0 and
             gc_action["no_replay_after_unknown"] is True,
             "512 MiB GC dispatch bounds changed")
@@ -149,7 +223,7 @@ def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sh
     require(protected == gc_action["protected_final"] and protected["Key"] in LARGE_512_FINALS and
             exact_object(protected, scope, "files/", ids, keys) == FINAL_BYTES,
             "512 MiB protected final changed")
-    require(len(file["Sources"]) == OBJECTS and file["Sources"] == gc_action["exact_soft_delete_targets"] and
+    require(len(file["Sources"]) == OBJECTS and
             all(exact_object(s, scope, "chunkfs/" + file["VolumeID"] + "/", ids, keys) == BLOCK
                 for s in file["Sources"]), "512 MiB source identity changed")
     require(plan["Sources"] == sorted(file["Sources"], key=lambda s: s["Key"]),
@@ -160,15 +234,25 @@ def verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sh
             context_file["ID"] == file["ID"] and context_file["VolumeID"] == file["VolumeID"] and
             context_file["Final"] == protected, "512 MiB final-only plan binding changed")
 
+    historical = queue_seal = None
+    if stopped_dir is None:
+        require(gc_action["per_pass_limits"] == PASSES and gc_action["max_soft_delete_posts"] == OBJECTS and
+                gc_action["exact_soft_delete_targets"] == file["Sources"], "512 MiB GC dispatch bounds changed")
+    else:
+        historical, queue_seal = verify_interrupted_512_gc(
+            gc_dir, stopped_dir, review_dir, gc_action, gc_result, original, original_sha)
     ordered = sorted(s["Key"] for s in file["Sources"])
     for number, count in enumerate(accumulate(PASSES), 1):
-        tx_path = gc_dir / f"pass-{number}-tx.json"
+        from_stopped = stopped_dir is not None and number <= INTERRUPTED_512_PASSES
+        tx_path = (stopped_dir if from_stopped else gc_dir) / f"pass-{number}-tx.json"
+        pass_result = historical if from_stopped else gc_result
         tx = read(tx_path)
         phase = "complete" if count == OBJECTS else "paused"
         require(tx["Plan"] == original and tx["PlanSHA256"] == original_sha and
                 tx["MaxSourcesPerPass"] == 24 and tx["Phase"] == phase and
                 tx["Attempts"] == dict.fromkeys(ordered[:count], "confirmed") and
-                gc_result[f"pass_{number}"] == {"phase": phase, "confirmed_total": count},
+                pass_result[f"pass_{number}"] == {"phase": phase, "confirmed_total": count} and
+                (queue_seal is None or tx["ExecutionQueueSHA256"] == queue_seal),
                 "512 MiB GC pass receipt differs")
 
     snapshot = gc_dir / "snapshot"
@@ -211,11 +295,13 @@ def verify_cold_ranges(run, fixtures):
 
 def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = None,
                        *, original_plan: Path | None = None, original_sha: str | None = None,
-                       rotation_dir: Path | None = None, large_512: bool = False):
+                       rotation_dir: Path | None = None, large_512: bool = False,
+                       stopped_gc_dir: Path | None = None, gc_review_dir: Path | None = None):
     sealed = original_plan is not None
     multifile = sealed and not large_512
     require(sealed == (original_sha is not None) and (not large_512 or sealed) and
-            (multifile or rotation_dir is None) and not (sealed and cold_dir is not None),
+            (multifile or rotation_dir is None) and not (sealed and cold_dir is not None) and
+            (stopped_gc_dir is None) == (gc_review_dir is None) and (large_512 or stopped_gc_dir is None),
             "inconsistent audit arguments")
     source_count = OBJECTS if large_512 else 106 if multifile else 69
     gc_result = read(gc_dir / "result.json")
@@ -262,7 +348,8 @@ def verify_purge_chain(gc_dir: Path, purge_dir: Path, cold_dir: Path | None = No
     if multifile:
         protected_finals = verify_multifile_gc(gc_dir, plan, gc_action, action, original_plan, original_sha)
     elif large_512:
-        protected_finals = verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sha)
+        protected_finals = verify_512_gc(gc_dir, plan, gc_action, gc_result, original_plan, original_sha,
+                                         stopped_dir=stopped_gc_dir, review_dir=gc_review_dir)
         protected, = protected_finals.values()
         require(action["protected_final"] == protected, "512 MiB protected final changed in action")
     else:
@@ -399,11 +486,14 @@ def main():
     a.add_argument("--original-plan-sha256", help="independently reviewed SHA-256 of that plan")
     a.add_argument("--large-512", action="store_true", help="require the 172-source 512 MiB proof")
     a.add_argument("--rotation", type=Path, help="optional offline ledger rotation evidence directory")
+    a.add_argument("--stopped-gc", type=Path, help="original stopped 512 MiB GC evidence")
+    a.add_argument("--gc-review", type=Path, help="independent GET-only evidence before 512 MiB GC resume")
     args = a.parse_args()
     try:
         data = verify_purge_chain(args.gc, args.purge, args.cold, original_plan=args.original_plan,
                                   original_sha=args.original_plan_sha256, rotation_dir=args.rotation,
-                                  large_512=args.large_512)
+                                  large_512=args.large_512,
+                                  stopped_gc_dir=args.stopped_gc, gc_review_dir=args.gc_review)
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
         print("PURGE_CHAIN_AUDIT_STOP: " + type(exc).__name__, file=sys.stderr)
         return 1
