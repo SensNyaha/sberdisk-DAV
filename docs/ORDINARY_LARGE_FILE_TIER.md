@@ -530,9 +530,17 @@ all 666 current and 551 retired immutable objects, totalling 5104467968
 bytes. The original manifest SHA-256 is
 `d8437e3f4fbf12c0af62e7f677b1e1607e6caf7596b87f4fbb98e58518acea3c`.
 An independent native ext4 copy mounted the original source graph and
-began reading all 3 GiB through kernel FUSE for the sealed SHA-256.
-This follow-up uses no network and preserves the unresolved publication
-state and partial file.
+read all 3221225435 bytes through kernel FUSE in a 638.25-second run.
+The exact SHA-256 matched the sealed seed
+`68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+Write-open returned `EROFS`. The owner exited, the mount was absent,
+and local state, queue, stock and journal files stayed byte-identical.
+The partial 2001764352-byte file and unresolved publication intent
+remained in place. The run used no network and ended with zero OOM
+events. It recorded 131599 cgroup memory-limit events, including the
+local emulator's page cache. The separate proof accepts reconstruction
+from staged data and immutable blocks. Continuous publication in
+this comparison and real 3 GiB stock publication remain open.
 
 ## 2026-11-22 — complete real 256 MiB soft-delete GC and exact trash review
 

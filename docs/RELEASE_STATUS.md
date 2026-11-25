@@ -8,12 +8,14 @@ A separate verified-TLS CLI and cold kernel FUSE run matched the
 complete original final, three cold ranges and `EROFS`. The independent
 auditor matched the full chain and all 344 durable SDK records.
 
-The sealed `83cb400` build passed the complete Linux race, vet and
-build checks on native ext4 in 1207.006 seconds. It now anchors the
-next uninterrupted 1 GiB live profile. A separate read-only audit
-of the previously interrupted 1 GiB scope verified all 256 original
-current blocks and all 4096 torrent pieces on real SberDisk. The
-unverified multipart intent remains preserved.
+The sealed `6f55d4b` suite passed the complete Linux race, vet and
+build checks on native ext4 and anchors the running uninterrupted
+1 GiB live trial. A separate audit of the previously interrupted 1 GiB
+scope verified all 256 original blocks and all 4096 torrent pieces
+on real SberDisk. The unverified multipart intent remains preserved.
+For the separate offline 3 GiB interruption, an ext4 copy reproduced
+the entire original file SHA-256 through cold kernel FUSE and returned
+`EROFS`. Continuous 3 GiB publication on this profile remains open.
 [Current evidence](INTERRUPTED_LIVE_CHECKPOINT_20261125.md).
 
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
