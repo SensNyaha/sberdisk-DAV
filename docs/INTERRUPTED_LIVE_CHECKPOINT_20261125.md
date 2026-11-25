@@ -187,7 +187,17 @@ confirmations, the queue seal and the original plan. The receipt is
 It accounts for 96 of 172 soft deletions with 76 remaining. The pass
 reserved exactly 746586075 bytes, one full final and all 100
 untouched sources at entry. Its local ledger reached 14176450331
-bytes and 6828 operations. The next bounded pass is running.
+bytes and 6828 operations.
+
+Pass five also completed on ext4. The local audit matched all 120
+confirmed queue entries to their exact native SDK Trash receipts and
+verified the unchanged first 96 entries, original plan, queue seal
+and CLI exit zero. The pass-five receipt is
+`85986d87d04c54c4fd06ebd30ef408837a60fa431ccdd7652bbad884c1494c79`.
+The fifth pass reserved 696254427 bytes, the full final plus all 76
+untouched sources at entry. The rolling ledger read at the checkpoint
+recorded 14872704758 bytes and 7172 operations. There are 52 sources
+left for soft deletion. Pass six is in progress.
 
 The independent 1 GiB source continuation copied the exact 16 block
 receipts from the verified ext4 window and started at block 16.

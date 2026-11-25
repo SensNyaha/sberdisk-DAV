@@ -9,11 +9,12 @@ another intent. A separate verified-TLS GET-only run proved the original
 final, 124 active sources and 48 exact Trash IDs. It preserved all
 non-budget evidence and advanced the ledger to 9598367700 bytes and
 4712 operations. The continuation confirmed 24 more soft deletions,
-then its container exited 255 during the fourth pass. The local
-paused transaction still has exactly 72 confirmed IDs, 100 remaining,
-and no new durable intent. The carried ledger is 11225757578 bytes /
-5303 operations. Fresh exact GET-only review is required before any
-further mutations. See `docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
+then its container exited 255 during the fourth pass with 72 confirmed
+IDs and no new durable intent. A fresh native GET-only review later
+proved the original final, 100 active sources and 72 exact Trash IDs.
+The optimized continuation completed passes four and five, bringing
+the total to 120 exact Trash IDs with 52 remaining. The sixth pass is
+in progress. See `docs/INTERRUPTED_LIVE_CHECKPOINT_20261125.md`.
 Permanent deletion, released quota and cold final-only FUSE remain open.
 
 Offline VPS kernel preflight, 2026-11-24 **ACCEPTED**:
