@@ -490,9 +490,9 @@ The small 512 B FUSE read amplification remains an open performance
 issue, and uninterrupted 512 MiB/1 GiB live Transmission tiers
 remain separate release gates.
 
-## 2026-11-25 — 3 GiB native ext4 comparison in progress
+## 2026-11-25 — 3 GiB native ext4 comparison and interrupted publication
 
-A separate network-disabled trial is running stock Transmission and
+A separate network-disabled trial ran stock Transmission and
 kernel FUSE with 4 MiB immutable blocks. It uses the sealed `83cb400`
 source and test-only overrides for the 3 GiB ordinary ceiling, 6144
 staging records and the opt-in extended read-only review. Its input
@@ -503,9 +503,8 @@ mount and Transmission reached 15.6 percent with no OOM events.
 
 The earlier 2 MiB baseline recorded 2253 source objects and
 29775364024 owner application bytes with 768 MiB staging. This run
-keeps that per-file staging limit and will measure the effect of
-4 MiB blocks on source count, payload, disk use and memory. Full
-SHA-256, read-only review and cold mount are pending. The experimental
+kept that per-file staging limit to compare 4 MiB blocks by source
+count, payload, disk use and memory. The experimental
 overrides are isolated from the shipping CLI and no cloud calls are
 made. Real end-to-end 3 GiB publication remains open.
 
@@ -517,6 +516,23 @@ sizes were 552718336 bytes for state and 1430302720 bytes for the
 offline cloud emulator. These are in-progress measurements. They do
 not establish the workload's peak namespace size or production memory
 use with SberDisk.
+
+The original stock actor reached the completion callback and sealed
+all 3221225435 logical bytes. Docker later exited 255 without OOM.
+The manifest retained the unverified final intent, 6142 staged
+records totaling 577978331 payload bytes and no pending source-block upload.
+The emulator retained a 2001764352-byte partial temporary output.
+The ordinary final route remained absent. The original process had
+no terminal result and was kept stopped.
+
+A separate read-only disk audit confirmed the sizes and SHA-256 of
+all 666 current and 551 retired immutable objects, totalling 5104467968
+bytes. The original manifest SHA-256 is
+`d8437e3f4fbf12c0af62e7f677b1e1607e6caf7596b87f4fbb98e58518acea3c`.
+An independent native ext4 copy mounted the original source graph and
+began reading all 3 GiB through kernel FUSE for the sealed SHA-256.
+This follow-up uses no network and preserves the unresolved publication
+state and partial file.
 
 ## 2026-11-22 — complete real 256 MiB soft-delete GC and exact trash review
 
