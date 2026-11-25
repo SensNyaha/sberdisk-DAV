@@ -179,3 +179,21 @@ soft deletions in passes of 24, 24, 24, 24 and 4. The run carries all
 prior spending, and the first 72 confirmed receipts remain guarded.
 Full completion and the subsequent permanent purge with quota
 verification remain open.
+
+Pass four completed on the optimized native build. The independent
+receipt audit matched the 24 new targets, the unchanged first 72
+confirmations, the queue seal and the original plan. The receipt is
+`24320848453bdef1ed69c2d70ac6cdba3f7593f9a07fd8937dc6b80e215a2743`.
+It accounts for 96 of 172 soft deletions with 76 remaining. The pass
+reserved exactly 746586075 bytes, one full final and all 100
+untouched sources at entry. Its local ledger reached 14176450331
+bytes and 6828 operations. The next bounded pass is running.
+
+The independent 1 GiB source continuation copied the exact 16 block
+receipts from the verified ext4 window and started at block 16.
+It checks missing blocks against both the deterministic seed and
+original torrent, persists each receipt atomically and retains the
+unresolved multipart marker. Its scope is the remaining 240 blocks
+with at most 480 data GETs. At the first observed checkpoint it had
+24 native receipts in total. Full reconstruction and fresh live
+publication remain separate open checks.
