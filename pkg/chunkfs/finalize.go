@@ -521,7 +521,10 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 			return fmt.Errorf("%w: cloud chunk delete uncertain: %w", ErrPending, err)
 		}
 		exists, err := gc.ChunkExists(ctx, key)
-		if err != nil || exists {
+		if err != nil {
+			return fmt.Errorf("%w: cloud chunk removal not independently confirmed: %w", ErrPending, err)
+		}
+		if exists {
 			return fmt.Errorf("%w: cloud chunk removal not independently confirmed", ErrPending)
 		}
 		if err := v.commitDeleted(key); err != nil {

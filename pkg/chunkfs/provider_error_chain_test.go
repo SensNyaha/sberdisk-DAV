@@ -14,6 +14,58 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
+type gcConfirmationFault struct {
+	OfflineStore
+	cause   error
+	deleted []string
+}
+
+func (s *gcConfirmationFault) DeleteChunk(ctx context.Context, key string) error {
+	s.deleted = append(s.deleted, key)
+	return s.OfflineStore.DeleteChunk(ctx, key)
+}
+
+func (s *gcConfirmationFault) ChunkExists(ctx context.Context, key string) (bool, error) {
+	if s.cause != nil {
+		return false, s.cause
+	}
+	return s.OfflineStore.ChunkExists(ctx, key)
+}
+
+func TestGCConfirmationFailurePreservesCauseWithoutRepeatingDelete(t *testing.T) {
+	ctx := t.Context()
+	v, store, expected, _ := finalFixture(t)
+	defer v.Close()
+	key := fmt.Sprintf("final/%s/complete.bin", v.m.VolumeID)
+	if err := v.Finalize(ctx, key, int64(len(expected)), digest(expected)); err != nil {
+		t.Fatal(err)
+	}
+	fault := &gcConfirmationFault{
+		OfflineStore: store,
+		cause:        &sdk.APIError{Operation: "/files", StatusCode: http.StatusBadGateway},
+	}
+	v.store = fault
+	err := v.GarbageCollect(ctx)
+	if !errors.Is(err, ErrPending) || !sdk.IsStatus(err, http.StatusBadGateway) || len(fault.deleted) != 1 {
+		t.Fatalf("uncertain delete lost its confirmation failure: %v, attempts %d", err, len(fault.deleted))
+	}
+	pending, ok := v.FinalState()
+	if !ok || pending.GCKey != fault.deleted[0] || pending.GCDone {
+		t.Fatal("failed confirmation did not preserve the exact pending source")
+	}
+	if err := v.GarbageCollect(ctx); !errors.Is(err, ErrPending) || len(fault.deleted) != 1 {
+		t.Fatal("uncertain delete was replayed", err)
+	}
+	fault.cause = nil
+	if err := v.RecoverGC(ctx); err != nil || len(fault.deleted) != 1 {
+		t.Fatal("confirmation was not recovered with a read-only check", err)
+	}
+	recovered, _ := v.FinalState()
+	if recovered.GCKey != "" {
+		t.Fatal("confirmation recovery left a pending source")
+	}
+}
+
 type failedImmutableStore struct {
 	OfflineStore
 	puts  int
