@@ -378,3 +378,20 @@ sent no mutations, left the temporary local state empty and stopped
 without OOM. The temporary credential was discarded. This validates
 the response schema against the live API. The running 512 MiB purge
 uses its original pinned build and has a separate quota comparison.
+
+## Kernel read-only probe through a mountpoint alias
+
+The sealed `382ee8c` full Linux run recorded 461 passing tests and
+subtests, 85 skips and one failure in 1094.582 seconds of ChunkFUSE.
+The temporary directory was reached through a symlink. The stock cold
+mount probe compared that path to the kernel's resolved mountinfo path
+and reported a false failure. The run stopped before rclone and root
+suite execution. Its native log and exit 1 are retained.
+
+With the exact original binaries, the isolated test reproduced the
+same failure through a symlink and passed in 12.80 seconds through the
+canonical ext4 path. The revised probe checks the filesystem magic and
+kernel read-only flag with `statfs`. It still reads every original file
+and checks `EROFS` on write-open. The revised race-enabled test passed
+in 12.95 and 13.13 seconds through the symlink and canonical path,
+respectively. These targeted runs used no external network or credentials.

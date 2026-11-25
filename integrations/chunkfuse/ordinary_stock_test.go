@@ -22,6 +22,7 @@ import (
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"golang.org/x/sys/unix"
 )
 
 func TestOrdinaryStockSDKKernelAutomaticLifecycle(t *testing.T) {
@@ -526,23 +527,9 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 		t.Fatal(err)
 	}
 	mount(true)
-	mountInfo, err := os.ReadFile("/proc/self/mountinfo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	kernelRO := false
-	for _, line := range strings.Split(string(mountInfo), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) > 5 && fields[4] == mnt {
-			for _, option := range strings.Split(fields[5], ",") {
-				if option == "ro" {
-					kernelRO = true
-				}
-			}
-		}
-	}
-	if !kernelRO {
-		t.Fatal("cold kernel mount not read-only")
+	var fs unix.Statfs_t
+	if err := unix.Statfs(mnt, &fs); err != nil || fs.Type != unix.FUSE_SUPER_MAGIC || fs.Flags&unix.ST_RDONLY == 0 {
+		t.Fatalf("cold kernel FUSE mount not read-only: type=%#x flags=%#x err=%v", fs.Type, fs.Flags, err)
 	}
 	for file, want := range expected {
 		got, e := os.ReadFile(filepath.Join(mnt, filepath.FromSlash(file)))
