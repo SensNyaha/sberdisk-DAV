@@ -341,3 +341,24 @@ and controller passed with exit 0. The runtime then stopped without OOM
 and discarded its temporary credential. This completes the source
 reconstruction gate. Fresh uninterrupted publication of a 1 GiB final
 remains open.
+
+## Quota response validation
+
+An incomplete `/quote` response with missing `used.bytes` previously
+looked like a fully empty account. Two regressions reproduced that
+condition in the adapter and after five confirmed fixture purges. The
+adapter now requires an explicit integer, including when it is zero.
+Missing and null usage values fail validation. The purge regression
+retains the five successful POST confirmations and records no quota
+observation when the read is incomplete. The SDK's existing bounded
+GET retry policy handles transient HTTP failures.
+
+On native ext4 the revised code passed ChunkFS race in 48.658 seconds,
+SDK race in 31.987 seconds and the focused FUSE purge/owner race in
+283.455 seconds, with vet and CLI build. A separate nil-writer CLI
+run against real SberDisk passed the full quota arithmetic check in
+23.38 seconds using verified TLS. It fetched zero file payload,
+sent no mutations, left the temporary local state empty and stopped
+without OOM. The temporary credential was discarded. This validates
+the response schema against the live API. The running 512 MiB purge
+uses its original pinned build and has a separate quota comparison.

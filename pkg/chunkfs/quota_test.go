@@ -57,7 +57,11 @@ func TestReadOnlyQuotaPreflightValidatesCloudResponse(t *testing.T) {
 		available int64
 	}{
 		{`{"all":{"bytes":1000000000000},"used":{"bytes":12000000000}}`, true, 988000000000},
+		{`{"all":{"bytes":100},"used":{"bytes":0}}`, true, 100},
 		{`{"all":{"bytes":100},"used":{"bytes":100}}`, true, 0},
+		{`{"all":{"bytes":100}}`, false, 0},
+		{`{"all":{"bytes":100},"used":{}}`, false, 0},
+		{`{"all":{"bytes":100},"used":{"bytes":null}}`, false, 0},
 		{`{"all":{"bytes":100},"used":{"bytes":101}}`, false, 0},
 		{`{"all":{"bytes":0},"used":{"bytes":0}}`, false, 0},
 		{`{"all":{"bytes":"100"},"used":{"bytes":20}}`, false, 0},

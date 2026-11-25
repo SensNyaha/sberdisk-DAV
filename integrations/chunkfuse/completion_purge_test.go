@@ -48,6 +48,7 @@ type purgeFixtureOptions struct {
 	publication                     bool
 	interceptPurge, interceptDelete func(http.ResponseWriter, *http.Request, *v96Cloud) bool
 	interceptTrashList              func(http.ResponseWriter, *http.Request) bool
+	interceptQuote                  func(http.ResponseWriter, *http.Request) bool
 }
 
 func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixture {
@@ -64,6 +65,9 @@ func newEmptyPurgeFixture(t *testing.T, opts purgeFixtureOptions, limit int64) *
 	f.publication = opts.publication
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/quote" && opts.interceptQuote != nil && opts.interceptQuote(w, r) {
+			return
+		}
 		if r.Method == http.MethodGet && r.URL.Path == "/files" && r.URL.Query().Get("filesGroups[]") == "Trash" &&
 			opts.interceptTrashList != nil && opts.interceptTrashList(w, r) {
 			return
@@ -384,6 +388,37 @@ func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {
 	if next.SourceObjects != 2 || len(next.Contexts) != 1 || next.Contexts[0].Files[0].File != "later.bin" {
 		t.Fatal("old purge targets reselected")
 	}
+}
+
+func TestCompletionPurgeDoesNotObserveIncompleteQuota(t *testing.T) {
+	var purging atomic.Bool
+	var postQuota atomic.Int64
+	f := newPurgeFixtureOptions(t, purgeFixtureOptions{
+		interceptPurge: func(http.ResponseWriter, *http.Request, *v96Cloud) bool {
+			purging.Store(true)
+			return false
+		},
+		interceptQuote: func(w http.ResponseWriter, _ *http.Request) bool {
+			if !purging.Load() {
+				return false
+			}
+			postQuota.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"all":{"bytes":1073741824},"used":{}}`))
+			return true
+		},
+	})
+	p, sha := f.plan(t)
+	if err := executeCompletionPurge(t.Context(), f.n, f.q, p, sha, f.journal, f.proof, false, false); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := f.q.readPurgeTx(sha)
+	if err != nil || tx.Phase != "complete" || tx.QuotaObserved || tx.QuotaAfter != (chunkfs.QuotaSnapshot{}) ||
+		postQuota.Load() != 1 || f.posts.Load() != int64(p.SourceObjects) {
+		t.Fatalf("unexpected terminal proof: phase=%s quota=%t reads=%d posts=%d err=%v",
+			tx.Phase, tx.QuotaObserved, postQuota.Load(), f.posts.Load(), err)
+	}
+	f.verifyFinals(t)
 }
 
 func TestCompletionPurgeLostResponseRecoveryNeverReposts(t *testing.T) {

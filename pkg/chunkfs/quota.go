@@ -28,15 +28,15 @@ func (s *SberDiskAdapter) ReadQuota(ctx context.Context) (QuotaSnapshot, error) 
 			Bytes int64 `json:"bytes"`
 		} `json:"all"`
 		Used struct {
-			Bytes int64 `json:"bytes"`
+			Bytes *int64 `json:"bytes"`
 		} `json:"used"`
 	}
 	if err := json.Unmarshal(raw, &item); err != nil {
 		return QuotaSnapshot{}, ErrInvalid
 	}
-	if item.All.Bytes <= 0 || item.Used.Bytes < 0 || item.Used.Bytes > item.All.Bytes {
+	if item.All.Bytes <= 0 || item.Used.Bytes == nil || *item.Used.Bytes < 0 || *item.Used.Bytes > item.All.Bytes {
 		return QuotaSnapshot{}, errors.New("chunkfs: invalid quota response")
 	}
-	return QuotaSnapshot{TotalBytes: item.All.Bytes, UsedBytes: item.Used.Bytes,
-		AvailableBytes: item.All.Bytes - item.Used.Bytes}, nil
+	return QuotaSnapshot{TotalBytes: item.All.Bytes, UsedBytes: *item.Used.Bytes,
+		AvailableBytes: item.All.Bytes - *item.Used.Bytes}, nil
 }
