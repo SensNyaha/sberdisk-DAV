@@ -48,8 +48,10 @@ func (b *SpoolBudget) reserve(dir string, size int64) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
+	// Active reservations may not have allocated their scratch pages yet.
+	// Charge them conservatively until each spool is closed and released.
 	if available < uint64(b.minFreeBytes) ||
-		uint64(size) > available-uint64(b.minFreeBytes) {
+		uint64(b.used+size) > available-uint64(b.minFreeBytes) {
 		return nil, ErrBudget
 	}
 	b.used += size

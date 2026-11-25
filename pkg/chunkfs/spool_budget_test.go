@@ -96,6 +96,46 @@ func TestV107SpoolPhysicalFreeSpaceGuardFailsClosed(t *testing.T) {
 	t.Log("V107_DISK_FREE_HEADROOM_GUARD_FAILS_CLOSED_PASS")
 }
 
+func TestSpoolPhysicalReserveCountsOutstandingReservations(t *testing.T) {
+	const size = 32 << 20
+	dir := t.TempDir()
+	free, err := freeFilesystemBytes(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const headroom = 48 << 20
+	if free < headroom || free > uint64(^uint64(0)>>1) {
+		t.Skip("physical filesystem headroom unavailable")
+	}
+	budget, err := NewSpoolBudget(64<<20, int64(free)-headroom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := budget.reserve(dir, size)
+	if err != nil {
+		t.Fatal("one spool fits the physical headroom", err)
+	}
+	defer held()
+	// The first spool has reserved space before creating its inode. Both
+	// callers would still see enough statfs space if they checked alone.
+	second, err := budget.reserve(dir, size)
+	if second != nil {
+		second()
+	}
+	if !errors.Is(err, ErrBudget) {
+		t.Fatalf("concurrent spool overcommitted physical space: %v", err)
+	}
+	if used, _ := budget.Stats(); used != size {
+		t.Fatalf("failed admission changed active reservations: %d", used)
+	}
+	held()
+	second, err = budget.reserve(dir, size)
+	if err != nil {
+		t.Fatal("released capacity did not admit the next spool", err)
+	}
+	second()
+}
+
 func TestV107DeniedSpoolBeforeFinalIntentCanRetryAfterReservationRelease(t *testing.T) {
 	v, store, original := v106SpoolVolume(t)
 	defer v.Close()
