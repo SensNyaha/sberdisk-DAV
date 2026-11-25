@@ -29,6 +29,7 @@ AGGREGATE=196<<20
 BLOCK=4<<20
 POLICY="test-sandbox uploads only; no GC or permanent purge"
 CURRENT_PREFIX = "fresh1gib-4mib-visibility-fixed-live-20261124-"
+STAGED_PREFIX = "fresh1gib-4mib-staged-live-20261125-"
 
 PROFILES = {
     "fresh1gib-4mib-live-20261123-": {
@@ -50,6 +51,19 @@ PROFILES = {
         "original_offline_1gib_fixture_sha256": "803588099670f629d3c8b66103ac60cab5df23704c602538046438c2b2debcb4",
         "image": "sha256:ed2039e6cf6695e9ef3b6140c8b2f384330061d0364a14898b35df3f235ca104",
         "test_name": "TestLargeOrdinaryStock1GiBFourMiBRealProvider",
+        "timeout_seconds": 28890,
+    },
+    STAGED_PREFIX: {
+        "pinned_commit": "c9494cbe9192f4c1195093f7e1c2722c12438cb8",
+        "source_archive_base": "c9494cbe9192f4c1195093f7e1c2722c12438cb8",
+        "source_archive_sha256": "30a379b9512f312b6a876b4583bcd1b15a1220d5c5359f143208460f19827ba4",
+        "live_helper_sha256": "7f5e707c3507ebcffe002e9ecc9f0fa96f48c5ee7053115b97b1ff6973554333",
+        "owner_sha256": "53a1d2c5b94e82fd025d9a6943a42b1ab53be7b8134e5d5bff8f375eca7875d3",
+        "live_test_fixture_sha256": "6ce73ecdba49b5409f9af3a3a3d6291aca78150ffe20292c41c06d5ec2779fa9",
+        "original_offline_1gib_fixture_sha256": "d0de7ad12cd5d1909284842dcd7ddf85a21c473360419824d2f43fbac54f3b2d",
+        "image": "sha256:ed2039e6cf6695e9ef3b6140c8b2f384330061d0364a14898b35df3f235ca104",
+        "test_name": "TestLargeOrdinaryStock1GiBFourMiBRealProvider",
+        "expected_native_filesystem": "ext4",
         "timeout_seconds": 28890,
     },
 }
@@ -88,7 +102,7 @@ def validate_action(action,dir_name):
     return baseline.validate_action(action)
 
 
-def verify_current_provenance(snapshot, proof, scope):
+def verify_current_provenance(snapshot, proof, scope, *, min_sources=(SIZE + BLOCK - 1) // BLOCK):
     plan_path = snapshot / "retained-plan.json"
     require(plan_path.is_file() and not plan_path.is_symlink() and plan_path.stat().st_size <= 4 << 20,
             "missing retained independent plan")
@@ -104,7 +118,7 @@ def verify_current_provenance(snapshot, proof, scope):
     final, sources = row["Final"], row["Sources"]
     require(final["Key"] == "files/large-ordinary.bin" and final["Identity"]["Size"] == SIZE and
             final["SHA256"] == proof["metadata_sha256"] and plan["FinalBytes"] == SIZE and
-            len(sources) == plan["SourceObjects"] == proof["source_objects"] >= (SIZE + BLOCK - 1) // BLOCK and
+            len(sources) == plan["SourceObjects"] == proof["source_objects"] >= min_sources and
             plan["SourceBytes"] == proof["source_bytes"] == len(sources) * BLOCK,
             "retained plan final or source size differs")
     require(re.fullmatch(r"[a-f0-9]{32}", row["ID"]) and re.fullmatch(r"[a-f0-9]{32}", row["VolumeID"]) and
@@ -256,7 +270,13 @@ def observe(action_path):
         if out["controller_passed"]:
             snapshot = action_path.parent / "state"
             detail=accepted_final(result,profile,snapshot)
-            if action_path.parent.name.startswith(CURRENT_PREFIX):
+            prefix = action_path.parent.name[:-16]
+            if prefix == STAGED_PREFIX:
+                require(result.get("native_filesystem") == action["expected_native_filesystem"],
+                        "missing native ext4 staging proof")
+                # Blocks still in local staging can enter the final directly.
+                detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"], min_sources=1))
+            elif prefix == CURRENT_PREFIX:
                 detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"]))
             out.update(detail)
             out["provider_1gib_gate"]="ACCEPTED"

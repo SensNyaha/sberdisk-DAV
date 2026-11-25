@@ -174,8 +174,8 @@ class PinnedLiveMonitorTests(unittest.TestCase):
                     m.accepted_final(row,progress(state="exited",pending=0),
                                      self.folder/"state")
 
-    def test_fresh_terminal_binds_the_plan_manifest_and_exact_upload_receipts(self):
-        folder = self.folder.parent / (m.CURRENT_PREFIX + NONCE)
+    def test_staged_terminal_proves_ext4_and_exact_sources_without_forcing_block_uploads(self):
+        folder = self.folder.parent / (m.STAGED_PREFIX + NONCE)
         snapshot = folder / "state"
         journal = snapshot / "journal"
         journal.mkdir(parents=True)
@@ -194,7 +194,7 @@ class PinnedLiveMonitorTests(unittest.TestCase):
 
         final = entry("files/large-ordinary.bin", 1, m.SIZE)
         sources = [entry(f"chunkfs/{vid}/block-{n:012}-gen-00000000000000000001", n + 2, m.BLOCK)
-                   for n in range(257)]
+                   for n in range(221)]
         plan = dict(Version=1, PublicationProtocol=1, Scope=SCOPE, Backend="sberdisk", DryRun=True,
                     MutationAuthorized=False, RequiresFreshReview=True, FinalBytes=m.SIZE,
                     SourceBytes=len(sources) * m.BLOCK, SourceObjects=len(sources),
@@ -224,17 +224,23 @@ class PinnedLiveMonitorTests(unittest.TestCase):
         ledger = {"Scope": SCOPE, "MaximumBytes": m.CAP, "ReservedBytes": 300000000, "AttemptedOps": 81}
         write(snapshot / "state/transfer-budget.json", ledger)
         result = terminal()
-        result["publication"].update(metadata_sha256=final["SHA256"], source_bytes=plan["SourceBytes"], ledger=ledger)
+        result["native_filesystem"] = "ext4"
+        result["publication"].update(metadata_sha256=final["SHA256"], source_bytes=plan["SourceBytes"],
+                                     source_objects=len(sources), ledger=ledger)
         write(snapshot / "result.json", result["publication"])
         write(folder / "result.json", result)
         action_file = folder / "action.json"
-        write(action_file, dict(action(), **m.PROFILES[m.CURRENT_PREFIX]))
-        finished = dict(progress(state="exited", pending=0), source_or_final_upload_receipts=258)
+        write(action_file, dict(action(), **m.PROFILES[m.STAGED_PREFIX]))
+        finished = dict(progress(state="exited", pending=0), source_or_final_upload_receipts=len(sources) + 1)
         with patch.object(m.baseline, "monitor", return_value=finished):
             report = m.observe(action_file)
             self.assertEqual(report["provider_1gib_gate"], "ACCEPTED")
             self.assertEqual(report["retained_plan_sha256"], plan_sha)
-            self.assertEqual(report["exact_owned_receipts"], 258)
+            self.assertEqual(report["exact_owned_receipts"], len(sources) + 1)
+            write(folder / "result.json", dict(result, native_filesystem="overlay"))
+            with self.assertRaisesRegex(ValueError, "native ext4"):
+                m.observe(action_file)
+            write(folder / "result.json", result)
             original = final_receipt.read_bytes()
             wrong_owner = json.loads(original)
             wrong_owner["ownerSha256"] = "0" * 64
