@@ -182,7 +182,13 @@ and preserved alpha review share the same namespace, queue and
 manifest digests. The carried ledger reached 4381147149 of
 6000000000 bytes and 2334 operations. This successful live pass
 reserved exactly 276824035 bytes, one final and 72 sources.
-The injected repeated-read case passed separately under Linux race.
-The container exited without OOM and discarded its credential.
+The live container exited without OOM and discarded its credential.
 Fresh beta plan SHA-256 is
 `255827559c433300a32fac469e7e97e2be3907dbea5a8b54ead65ec69d546628`.
+
+The injected short-body cases checked a full second hash, a second
+truncation, close identity failure, budget refusal and SHA mismatch.
+After correcting the synthetic store root, the focused Linux race
+suite passed in 4.857 seconds with vet and CLI build. The wider
+GC planner, executor and purge race suite passed on the same ext4
+source in 233.513 seconds.
