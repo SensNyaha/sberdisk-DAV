@@ -401,3 +401,24 @@ kernel read-only flag with `statfs`. It still reads every original file
 and checks `EROFS` on write-open. The revised race-enabled test passed
 in 12.95 and 13.13 seconds through the symlink and canonical path,
 respectively. These targeted runs used no external network or credentials.
+
+## SDK metadata GET framing
+
+The earlier decoder accepted a complete first JSON value before it knew
+whether the HTTP body ended cleanly. Regressions reproduced acceptance of
+an oversized body, a second JSON value, invalid trailing data, a truncated
+HTTP response and non-object JSON. The reader now enforces one complete
+object and a total body limit of 8 MiB, including whitespace. A response
+exactly at the limit passes with an intact object and clean EOF.
+
+The first revision lost the decoder's `io.ErrUnexpectedEOF` classification
+for interrupted metadata JSON. The final implementation keeps the streaming
+decoder and the existing bounded source-read retry. On ext4, ChunkFS and SDK
+race passed in 59.484 and 39.438 seconds. Five focused integration tests,
+including the 172-source purge/recovery and ordinary stock kernel lifecycle,
+passed under race in 131.010 seconds. Vet and the CLI build passed.
+
+The new CLI then accepted live `/files` and `/quote` on verified TLS in
+24.36 seconds. Quota arithmetic matched, local ext4 state remained empty,
+and the process used no mutation or file payload calls. The test runtime
+exited without OOM and discarded its temporary credential.

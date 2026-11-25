@@ -3,6 +3,7 @@
 package sberdisk
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -122,9 +123,36 @@ func (c *Client) getJSON(ctx context.Context, resource string, query url.Values,
 	if res.StatusCode != http.StatusOK {
 		return &APIError{Operation: resource, StatusCode: res.StatusCode}
 	}
-	dec := json.NewDecoder(io.LimitReader(res.Body, maxJSONBody+1))
+	limited := &io.LimitedReader{R: res.Body, N: maxJSONBody + 1}
+	body := bufio.NewReader(limited)
+	for {
+		first, err := body.Peek(1)
+		if err != nil {
+			return fmt.Errorf("read API %s: %w", resource, err)
+		}
+		switch first[0] {
+		case ' ', '\t', '\r', '\n':
+			_, _ = body.Discard(1)
+			continue
+		case '{':
+		default:
+			return fmt.Errorf("decode API %s: expected a JSON object", resource)
+		}
+		break
+	}
+	dec := json.NewDecoder(body)
 	if err := dec.Decode(output); err != nil {
 		return fmt.Errorf("decode API %s: %w", resource, err)
+	}
+	// A complete first value does not prove that the HTTP body was complete.
+	if _, err := dec.Token(); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("decode API %s: unexpected trailing JSON value", resource)
+		}
+		return fmt.Errorf("read API %s: %w", resource, err)
+	}
+	if limited.N == 0 {
+		return fmt.Errorf("decode API %s: JSON response exceeds byte limit", resource)
 	}
 	return nil
 }

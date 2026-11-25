@@ -70,3 +70,49 @@ func TestRejectRedirect(t *testing.T) {
 		t.Fatalf("expected redirect to be refused, got %v", err)
 	}
 }
+
+func TestMetadataGETRequiresOneCompleteBoundedDocument(t *testing.T) {
+	prefix := `{"all":{"bytes":100},"used":{"bytes":1}}`
+	for _, tc := range []struct {
+		name, body string
+		truncated  bool
+		valid      bool
+	}{
+		{"one document", prefix + "\r\n ", false, true},
+		{"exact byte limit", prefix + strings.Repeat(" ", maxJSONBody-len(prefix)), false, true},
+		{"over limit", prefix + strings.Repeat(" ", maxJSONBody-len(prefix)+1), false, false},
+		{"second document", prefix + ` {}`, false, false},
+		{"invalid suffix", prefix + ` garbage`, false, false},
+		{"truncated response", prefix, true, false},
+		{"null response", `null`, false, false},
+		{"array response", `[]`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/quote" {
+					t.Errorf("unexpected request to quota fixture: %s %s", r.Method, r.URL.Path)
+				}
+				if tc.truncated {
+					w.Header().Set("Content-Length", fmt.Sprint(len(tc.body)+1))
+				}
+				_, _ = fmt.Fprint(w, tc.body)
+			}))
+			defer srv.Close()
+			c, err := New(fakeSource{Credentials{Authorization: "jwt-test"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.endpoint = srv.URL
+			raw, err := c.QuoteRaw(t.Context())
+			if !tc.valid {
+				if err == nil || raw != nil {
+					t.Fatal("accepted incomplete or extra metadata data")
+				}
+				return
+			}
+			if err != nil || string(raw) != prefix {
+				t.Fatalf("valid bounded document refused: %v", err)
+			}
+		})
+	}
+}
