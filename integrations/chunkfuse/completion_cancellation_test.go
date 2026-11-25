@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -98,5 +99,62 @@ func TestCompletionCanceledSourceGETIsNotCorrupt(t *testing.T) {
 				t.Fatal("interrupted verification never released its source")
 			}
 		})
+	}
+}
+
+func TestCompletionBlockPreservesFailureAfterCanceledPassAndQueueContention(t *testing.T) {
+	q := historyQueue(t)
+	job := historyJob(t, q, "canceled-publication", 1)
+	job.State = "verified"
+	if err := q.save(job.InfoHash+".job", job, false); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	entered, release := make(chan struct{}), make(chan struct{})
+	lockDone := make(chan error, 1)
+	go func() {
+		lockDone <- q.locked(t.Context(), func() error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-entered:
+	case err := <-lockDone:
+		t.Fatalf("could not hold queue lock: %v", err)
+	}
+	// Give the expired publication pass a contended lock. Its local evidence
+	// must still be committed when the competing metadata operation finishes.
+	timer := time.AfterFunc(150*time.Millisecond, func() { close(release) })
+	defer timer.Stop()
+	cause := errors.Join(chunkfs.ErrPending, context.Canceled)
+	err := q.block(ctx, job, cause)
+	if lockErr := <-lockDone; lockErr != nil {
+		t.Fatal(lockErr)
+	}
+	if !errors.Is(err, chunkfs.ErrPending) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("durable block lost the publication failure: %v", err)
+	}
+	job.State = "blocked"
+	saved, err := q.readJob(job.InfoHash)
+	if err != nil || !reflect.DeepEqual(saved, job) {
+		t.Fatalf("canceled publication did not retain its sealed blocked job: %v", err)
+	}
+}
+
+func TestCompletionBlockRefusesStaleJobAfterStateAdvances(t *testing.T) {
+	q := historyQueue(t)
+	completed := historyJob(t, q, "newer-publication", 1)
+	stale := completed
+	stale.State = "verified"
+	err := q.block(t.Context(), stale, chunkfs.ErrPending)
+	if !errors.Is(err, errNSBusy) || !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatalf("stale block lost its original failure or reached a newer job: %v", err)
+	}
+	saved, err := q.readJob(completed.InfoHash)
+	if err != nil || !reflect.DeepEqual(saved, completed) {
+		t.Fatalf("stale publication changed completed evidence: %v", err)
 	}
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-25 — retain blocked publication evidence after cancellation
+
+- A publication failure gets a bounded local queue commit even after the
+  publication context expires. The commit compares the current job against
+  the sealed job and preserves the original error if the local update fails.
+- The two regressions passed five race runs. The focused kernel suite also
+  passed stock finalization, six SIGKILL cuts and no-replay recovery. Vet
+  and the owner build passed.
+
 ## 2026-11-25 — report multipart source read progress on failure
 
 - The SDK retains observed source bytes, expected bytes, and a sanitized
