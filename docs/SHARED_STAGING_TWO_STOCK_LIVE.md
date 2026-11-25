@@ -145,5 +145,21 @@ to 3533897748 of 6000000000 bytes and 1902 operations without a
 reset. The ledger SHA-256 is
 `193954d5bf33243f29e2bd7906c36c765f76fe3fb7deff75a136210d26a8871a`.
 The review issued zero provider mutations and exited without OOM.
-The remaining 106 sources, final-only FUSE and quota release remain
-open for this scope.
+
+## 2026-11-25 — alpha soft-delete completed on SberDisk
+
+The next two bounded passes confirmed 24 and 10 more original alpha
+objects in 282.55 seconds. Both native exit markers were zero. The
+transaction recorded 58 confirmations with phase `complete`, the
+exclusive fence was released, and the alpha manifest has a verified
+final with zero source references. All 132 original upload receipts
+and the beta manifest were byte-identical. The SDK retained 58 owned
+Trash receipts with zero pending markers. The container exited
+without OOM and discarded its credential.
+
+The cumulative ledger reached 3861053494 of 6000000000 bytes and
+2108 operations. The resumed action SHA-256 is
+`792989584623eb57b5e7e331e0d2301bab7d7f849fb96045ee61e05257d7e3a3`.
+The completed transaction SHA-256 is
+`62b980b8c515191f9c75c281f164eb9013910830360466e72de512f2125aeb46`.
+The 72 beta source objects, both finals, and all Trash objects remain.

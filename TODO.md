@@ -7,9 +7,11 @@ ledger reached 2749562832 bytes and 1393 operations with all other
 evidence byte-identical. The first bounded pass confirmed 24
 alpha soft deletions with a paused receipt. A separate GET-only
 check matched those 24 Trash IDs, the 34 active alpha sources and
-the original full alpha SHA, advancing to 3533897748 bytes /
-1902 operations. The remaining 106 sources, final-only FUSE and
-quota release are open. Follow
+the original full alpha SHA. The next two passes confirmed
+24+10 more alpha soft deletions, completing all 58 with zero
+source references and an unchanged beta manifest. The cumulative
+ledger is 3861053494 bytes / 2108 operations. Beta cleanup,
+final-only FUSE and quota release remain open. Follow
 `docs/SHARED_STAGING_TWO_STOCK_LIVE.md` for this scope.
 
 P0 real 512 MiB cleanup and quota, 2026-11-25 **ACCEPTED**. A fresh
