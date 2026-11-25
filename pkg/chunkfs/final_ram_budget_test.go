@@ -148,6 +148,7 @@ func TestV109ImmutableGETGlobalPermitLimitAndCancellation(t *testing.T) {
 
 func TestV109ReservationCostForFinalizerModes(t *testing.T) {
 	cases := []struct{ size, block, cost int64 }{
+		{0, 16 << 20, 12 << 20},
 		{2 << 20, 1 << 20, 12 << 20},
 		{2 << 20, 16 << 20, (18 << 20) + (256 << 10)},
 		{19 << 20, 1 << 20, 8 << 20},

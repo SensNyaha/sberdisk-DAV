@@ -122,6 +122,8 @@ func finalRAMReservation(size, block int64) int64 {
 		return 24 << 20
 	case size > FinalDiskSpoolMaxBytes:
 		return 40 << 20
+	case size == 0:
+		return 12 << 20
 	}
 	// The sequential stream reads a whole padded block even for a tiny
 	// file, and retains the previous block while fetching its successor.
