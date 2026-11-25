@@ -167,8 +167,9 @@ The 72 beta source objects, both finals, and all Trash objects remain.
 The separate nil-writer review reproduced the full alpha SHA and
 all 58 exact Trash IDs. Its alpha plan file SHA-256 is
 `fd85ef031bd1d8f1c4bd7146c0c84cdbf12bd88be5d34aa46a25f9b22672f710`.
-The subsequent beta review stopped during the final payload GET
-with `unexpected_eof`. Alpha's native exit was zero and beta's
+The subsequent beta review stopped with `unexpected_eof` during
+the final payload proof, the finest stage available in the log.
+Alpha's native exit was zero and beta's
 was one. No provider mutation was sent. The stopped native ledger
 retains 4104323114 of 6000000000 bytes and 2115 operations, including
 the incomplete read. Its SHA-256 is

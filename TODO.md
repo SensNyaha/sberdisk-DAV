@@ -11,7 +11,7 @@ the original full alpha SHA. The next two passes confirmed
 24+10 more alpha soft deletions, completing all 58 with zero
 source references and an unchanged beta manifest. An independent
 read proved all 58 alpha Trash IDs and the full final. The beta
-final GET stopped on a truncated body. The native ledger preserves
+final payload check stopped with `unexpected_eof`. The native ledger preserves
 4104323114 bytes / 2115 operations through that failure. Beta
 cleanup, final-only FUSE and quota release remain open. Follow
 `docs/SHARED_STAGING_TWO_STOCK_LIVE.md` for this scope.

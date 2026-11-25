@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
@@ -120,6 +123,89 @@ func TestCompletionGCPlanFreshProofAndPrivateOutput(t *testing.T) {
 		if state.Pruning || state.GCDone || state.GCKey != "" {
 			t.Fatal("review advanced cleanup")
 		}
+	}
+}
+
+type gcFinalProofBody struct {
+	io.Reader
+	closeErr error
+}
+
+func (r gcFinalProofBody) Close() error { return r.closeErr }
+
+type gcFinalProofStore struct {
+	chunkfs.OfflineStore
+	identity chunkfs.ObjectIdentity
+	bodies   []gcFinalProofBody
+	opened   int
+}
+
+func (s *gcFinalProofStore) OpenPublished(context.Context, chunkfs.Publication) (io.ReadCloser, error) {
+	if s.opened == len(s.bodies) {
+		return nil, errors.New("unexpected final GET")
+	}
+	body := s.bodies[s.opened]
+	s.opened++
+	return body, nil
+}
+
+func (s *gcFinalProofStore) InspectObject(context.Context, string) (chunkfs.ObjectIdentity, error) {
+	return s.identity, nil
+}
+
+func TestCompletionGCPlanRetriesOwnedFinalShortBody(t *testing.T) {
+	const size = 4096
+	payload := bytes.Repeat([]byte("a"), size)
+	sum := sha256.Sum256(payload)
+	identity := chunkfs.ObjectIdentity{ID: 11, Size: size}
+	file := completionGCFile{
+		File: "alpha.bin", VolumeID: strings.Repeat("a", 32),
+		Final: completionGCObject{Key: "files/alpha.bin", SHA256: hex.EncodeToString(sum[:]), Identity: identity},
+	}
+	var err error
+	file.PublicationOwnerSHA256, err = publicationForGCFile(file).OwnerSHA256()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := completionGCPlan{Scope: "/test", Backend: "sberdisk", PublicationProtocol: 1, PublicationPrefix: "files"}
+	short := func(closeErr error) gcFinalProofBody {
+		return gcFinalProofBody{io.MultiReader(bytes.NewReader(payload[:23]), iotest.ErrReader(io.ErrUnexpectedEOF)), closeErr}
+	}
+	complete := func() gcFinalProofBody { return gcFinalProofBody{Reader: bytes.NewReader(payload)} }
+	for _, tc := range []struct {
+		name     string
+		bodies   []gcFinalProofBody
+		maximum  int64
+		wantGETs int
+		wantErr  error
+	}{
+		{"whole proof restarts", []gcFinalProofBody{short(nil), complete()}, 2 * size, 2, nil},
+		{"persistent truncation", []gcFinalProofBody{short(nil), short(nil)}, 3 * size, 2, io.ErrUnexpectedEOF},
+		{"identity proof failed on close", []gcFinalProofBody{short(chunkfs.ErrCorrupt), complete()}, 2 * size, 1, chunkfs.ErrCorrupt},
+		{"ledger refuses another final", []gcFinalProofBody{short(nil), complete()}, size, 1, chunkfs.ErrBudget},
+		{"full body with wrong hash", []gcFinalProofBody{{Reader: strings.NewReader(strings.Repeat("b", size))}, complete()}, 2 * size, 1, chunkfs.ErrCorrupt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &gcFinalProofStore{
+				OfflineStore: chunkfs.OfflineStore{Root: t.TempDir()},
+				identity:     identity, bodies: tc.bodies,
+			}
+			ledger, err := chunkfs.NewTransferBudget(store, t.TempDir(), plan.Scope, tc.maximum, size, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			proof, err := proveCompletionGCFinal(t.Context(), plan, file, ledger, ledger)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("proof error %v, want %v", err, tc.wantErr)
+			}
+			if err == nil && (proof.Key != file.Final.Key || proof.SHA256 != file.Final.SHA256 || proof.Identity != identity) {
+				t.Fatalf("unexpected final proof: %+v", proof)
+			}
+			if stats := ledger.Stats(); store.opened != tc.wantGETs || stats.ReservedBytes != int64(tc.wantGETs)*size {
+				t.Fatalf("GETs %d, ledger %+v", store.opened, stats)
+			}
+		})
 	}
 }
 

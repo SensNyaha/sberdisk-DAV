@@ -423,13 +423,23 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file completionGCFile, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store) (completionGCObject, error) {
 	obj := file.Final
 	return reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-		r, err := openGCFinal(ctx, proofStore, plan, file)
-		if err != nil {
-			return 0, "", err
+		buffer := make([]byte, 256<<10)
+		for attempt := 0; ; attempt++ {
+			r, err := openGCFinal(ctx, proofStore, plan, file)
+			if err != nil {
+				return 0, "", err
+			}
+			h := sha256.New()
+			count, readErr := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), buffer)
+			closeErr := r.Close()
+			// The hash is private until the whole proof succeeds. Reopen the
+			// owned final through the same budget and identity checks once.
+			if attempt == 0 && plan.Backend == "sberdisk" && plan.PublicationProtocol == 1 &&
+				count < obj.Identity.Size && errors.Is(readErr, io.ErrUnexpectedEOF) && closeErr == nil && ctx.Err() == nil {
+				continue
+			}
+			return count, hex.EncodeToString(h.Sum(nil)), errors.Join(readErr, closeErr)
 		}
-		h := sha256.New()
-		count, err := io.CopyBuffer(h, io.LimitReader(&gcContextReader{ctx, r}, obj.Identity.Size+1), make([]byte, 256<<10))
-		return count, hex.EncodeToString(h.Sum(nil)), errors.Join(err, r.Close())
 	})
 }
 
