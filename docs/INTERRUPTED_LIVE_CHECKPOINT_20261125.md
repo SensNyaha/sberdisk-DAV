@@ -294,7 +294,12 @@ matching SDK attempt and absence records. Its paused receipt SHA-256
 is `ff54ef9967f593515f06bb0384524ae42267f37d5f1b0447b6f0cd51243a0b14`.
 The first 24 confirmations and original quota baseline are unchanged.
 The rolling ledger recorded 18280689191 bytes and 8055 operations.
-The third pass is running with 124 targets left overall.
+The third pass completed with 72 cumulative confirmations. The
+independent audit matched 144 native SDK attempt and absence records,
+both previous receipts and the unchanged quota baseline. The receipt
+SHA-256 is `bcdde76399531ca314e56cf4990fd89a47a6f470004e3e3f6e2c21cd6ae477db`.
+The rolling ledger recorded 18825948674 bytes and 8177 operations.
+The fourth pass is running with 100 targets remaining overall.
 
 The reusable receipt-chain auditor now requires the complete native
 SDK journal for terminal 512 MiB purge acceptance. It derives each
