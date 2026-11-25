@@ -104,7 +104,18 @@ A separate full source audit stopped at torrent piece index 448 after
 controller retained the failed result and kept every non-ledger file
 byte-identical. The copied ledger reached 12352225243 bytes and 2752
 operations, with zero provider mutations, no OOM, and the credential
-discarded. Full source reconstruction for this failed actor remains open.
+discarded. A separate GET-only run on a new ext4 copy verified current
+blocks 27–31 around the previous stop at piece 448. All five provider
+IDs, sizes and full SHA-256 values matched the owned receipts and
+manifest. All 80 original torrent pieces in the 20 MiB window matched.
+The exact final path remained absent in both metadata checks and the
+pending multipart marker, receipt set and other non-budget evidence
+were byte-identical. This check used five data GETs and zero mutations
+in 113.69 seconds. The cumulative ledger advanced to 12373196763 of
+24000000000 bytes over 2769 operations. The runtime exited without OOM,
+all helpers stopped and the temporary credential was discarded. The
+earlier read stop remains recorded, and full source reconstruction for
+this failed actor is still open.
 
 ## 2026-11-25 — staged 1 GiB / 4 MiB publication on ext4
 
