@@ -8,6 +8,13 @@ A separate verified-TLS CLI and cold kernel FUSE run matched the
 complete original final, three cold ranges and `EROFS`. The independent
 auditor matched the full chain and all 344 durable SDK records.
 
+The separate two-stock 232 MiB scope completed both soft-delete
+transactions covering 130 exact owned sources. A fresh verified-TLS
+read recovered both full final hashes and all 130 Trash IDs, then
+matched six cold FUSE ranges and `EROFS` on both finals. Selective
+permanent purge and quota return remain open for this scope.
+[Two-stock evidence](SHARED_STAGING_TWO_STOCK_LIVE.md).
+
 The sealed `6f55d4b` suite passed the complete Linux race, vet and
 build checks on native ext4 and anchors the running uninterrupted
 1 GiB live trial. A separate audit of the previously interrupted 1 GiB

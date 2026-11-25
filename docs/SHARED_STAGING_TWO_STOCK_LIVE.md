@@ -211,3 +211,21 @@ The first independent combined provider and cold FUSE review uses
 `8da0ac5`, whose cleanup diagnostics distinguish final stream open,
 read and close failures. Its focused Linux race, vet and CLI build
 passed before the live review.
+
+## 2026-11-25 — combined exact Trash and cold FUSE review PASS
+
+The separate nil-writer `8da0ac5` CLI verified the two complete
+original final SHA-256 values, all 130 exact provider Trash IDs and
+272629760 bytes of source ownership in 150.02 seconds. Both verified
+finals total 243269620 bytes. The cold kernel mount matched three
+32 KiB ranges against the original seed for each file. Both write
+opens returned `EROFS`, and unmount succeeded. The two completed
+receipts, manifests, SDK journal and all non-budget files were
+byte-identical. The container exited without OOM and discarded
+the temporary credential. Provider mutations were zero.
+
+The native dry-run purge plan SHA-256 is
+`f92c2db53f187d8a7aeef627ddb65097e15b40fb61f5b28eddaaf46cc49d821e`.
+The carried ledger reached 5706743664 of 6000000000 bytes and 3155
+operations. Permanent purge and exact account quota release are
+the remaining gates for this scope.
