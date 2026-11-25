@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-25 — return committed size during cloud publication
+
+- The Volume exposes its last committed manifest size without waiting
+  for the upload lock. Kernel FUSE path lookup and open-descriptor stat
+  both returned the exact size while a test held the final upload.
+- Five focused race runs passed, including cold lookup and ENOSPC.
+  ChunkFS race, vet and the Linux owner build also passed.
+
 ## 2026-11-25 — retain blocked publication evidence after cancellation
 
 - A publication failure gets a bounded local queue commit even after the

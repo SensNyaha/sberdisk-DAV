@@ -3,14 +3,35 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
 )
+
+type heldFinalUpload struct {
+	chunkfs.OfflineStore
+	started, release chan struct{}
+}
+
+func (s *heldFinalUpload) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
+	close(s.started)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.release:
+		return s.OfflineStore.PutStreamOnce(ctx, key, size, r)
+	}
+}
 
 func TestNamespaceColdLookupReturnsDurableFileSize(t *testing.T) {
 	if _, err := os.Stat("/dev/fuse"); err != nil {
@@ -60,5 +81,100 @@ func TestNamespaceColdLookupReturnsDurableFileSize(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(mnt, "sparse.bin")); err != nil || info.Size() != 9493 {
 		t.Fatalf("kernel stat did not return the same persisted size: %v", err)
+	}
+}
+
+func TestKernelStatReturnsDurableSizeDuringHeldFinalUpload(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	root := t.TempDir()
+	store := &heldFinalUpload{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(root, "objects")},
+		started: make(chan struct{}), release: make(chan struct{})}
+	n, err := openNamespace(filepath.Join(root, "state"), store.OfflineStore, 4096, 8192)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	n.store = store
+	entry, err := n.create(nsRoot, "held.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := n.volume(entry.ID)
+	payload := bytes.Repeat([]byte{31}, 4096)
+	if wrote, err := v.WriteAt(t.Context(), payload, 0); err != nil || wrote != len(payload) {
+		t.Fatalf("stage file: n=%d err=%v", wrote, err)
+	}
+	if err := v.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mnt := filepath.Join(root, "mnt")
+	if err := os.Mkdir(mnt, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const size = 4096
+	cacheTimeout := time.Duration(0)
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{
+		AttrTimeout: &cacheTimeout, EntryTimeout: &cacheTimeout,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := server.Unmount(); err != nil {
+			t.Error(err)
+		}
+		server.Wait()
+	}()
+	name := filepath.Join(mnt, "held.bin")
+	fd, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fd.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	key := "final/" + v.VolumeID() + "/held.bin"
+	finalDone := make(chan struct{})
+	var finalErr error
+	go func() {
+		finalErr = v.Finalize(ctx, key, size, fmt.Sprintf("%x", sha256.Sum256(payload)))
+		close(finalDone)
+	}()
+	defer func() { cancel(); <-finalDone }()
+	select {
+	case <-store.started:
+	case <-finalDone:
+		t.Fatal("did not reach the held upload", finalErr)
+	case <-ctx.Done():
+		t.Fatal("upload did not start before deadline")
+	}
+	statDone := make(chan error, 1)
+	go func() {
+		for _, stat := range []func() (os.FileInfo, error){func() (os.FileInfo, error) { return os.Stat(name) }, fd.Stat} {
+			info, err := stat()
+			if err != nil {
+				statDone <- err
+				return
+			}
+			if info.Size() != size {
+				statDone <- fmt.Errorf("size %d, expected %d", info.Size(), size)
+				return
+			}
+		}
+		statDone <- nil
+	}()
+	select {
+	case err := <-statDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("kernel stat waited for the unrelated final upload")
+	}
+	close(store.release)
+	<-finalDone
+	if finalErr != nil {
+		t.Fatal(finalErr)
 	}
 }

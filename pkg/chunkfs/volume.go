@@ -99,6 +99,7 @@ type Volume struct {
 	m              manifest
 	revision       uint64 // changes with each successful manifest commit
 	stageBytes     atomic.Int64
+	logicalSize    atomic.Int64 // last committed manifest size
 	lock           *os.File
 	closed         bool
 	poisoned       bool
@@ -187,6 +188,7 @@ func openVolume(o Options, create bool) (*Volume, error) {
 		return nil, err
 	}
 	v.stageBytes.Store(v.stagedBytes())
+	v.logicalSize.Store(v.m.Size)
 	return v, nil
 }
 func isLowerHex(s string) bool {
@@ -376,6 +378,7 @@ func (v *Volume) save(m manifest) error {
 	}
 	v.m = m
 	v.stageBytes.Store(v.stagedBytes())
+	v.logicalSize.Store(m.Size)
 	v.revision++
 	return nil
 }
@@ -425,11 +428,10 @@ func (v *Volume) check() error {
 	}
 	return nil
 }
-func (v *Volume) Size() int64 {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	return v.m.Size
-}
+
+// Size returns the durable logical length without waiting for provider I/O.
+func (v *Volume) Size() int64 { return v.logicalSize.Load() }
+
 func (v *Volume) VolumeID() string {
 	v.mu.Lock()
 	defer v.mu.Unlock()
