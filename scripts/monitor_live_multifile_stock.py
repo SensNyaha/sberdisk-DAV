@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from monitor_live_large_stock import parse_events, parse_ledger, parse_progress, last_bytes
+from monitor_live_large_stock import count_live_markers, last_bytes, parse_events, parse_ledger, parse_progress
 
 BASE = "/data/large-multifile"
 MAX = 12_000_000_000
@@ -52,13 +52,6 @@ def docker(*args):
     return proc.stdout
 
 
-def numbers(raw, count):
-    values = raw.decode("ascii").split()
-    if len(values) != count or any(not n.isdecimal() for n in values):
-        raise ValueError("unexpected durable journal counters")
-    return tuple(int(n) for n in values)
-
-
 def inspect(action_path):
     action = json.loads(action_path.read_bytes())
     name, scope = validate_action(action)
@@ -75,9 +68,11 @@ def inspect(action_path):
             raise
         state = {"Status": "exited", "OOMKilled": result["oom"]}
         source = "retained_controller"
+    if type(state.get("OOMKilled")) is not bool:
+        raise ValueError("missing Docker OOM status")
     report = {
         "container": name, "runtime_source": source,
-        "status": state.get("Status"), "oom_killed": bool(state.get("OOMKilled")),
+        "status": state.get("Status"), "oom_killed": state["OOMKilled"],
         "expected_files": 2, "expected_final_bytes": sum(EXPECTED.values()),
         "controller_passed": None,
     }
@@ -93,13 +88,9 @@ def inspect(action_path):
             docker("exec", name, "cat", "/sys/fs/cgroup/memory.current").strip())
         if not (0 <= report["current_cgroup_memory_bytes"] <= action["memory_limit"]):
             raise ValueError("cgroup memory exceeded test limit")
-        counts = docker(
-            "exec", name, "sh", "-c",
-            "find /data/large-multifile/journal -maxdepth 1 -type f -name '*.upload-owned' | wc -l; "
-            "find /data/large-multifile/journal -maxdepth 1 -type f -name '*.pending' | wc -l; "
-            "find /data/large-multifile/queue -maxdepth 1 -type f -name '*.job' | wc -l",
-        )
-        report["owned_upload_receipts"], report["sdk_pending_markers"], report["queue_jobs"] = numbers(counts, 3)
+        report["owned_upload_receipts"], report["sdk_pending_markers"] = count_live_markers(
+            docker, name, live + "/journal", b".upload-owned", b".pending")
+        report["queue_jobs"], = count_live_markers(docker, name, live + "/queue", b".job")
         # The queue's original job is removed after successful owner-side
         # completion, while the parent stock test is still checking the
         # published final. Zero is a valid drained queue, not acceptance.

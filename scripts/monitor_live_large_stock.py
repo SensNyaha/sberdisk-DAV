@@ -59,8 +59,13 @@ def parse_events(raw: bytes):
     events = {}
     for line in raw.decode("ascii").splitlines():
         name, number = line.split()
+        if name in events or not number.isdecimal():
+            raise ValueError("invalid cgroup memory event")
         events[name] = int(number)
-    return {k: events.get(k, 0) for k in ("max", "oom", "oom_kill")}
+    required = ("max", "oom", "oom_kill")
+    if any(name not in events for name in required):
+        raise ValueError("incomplete cgroup memory events")
+    return {name: events[name] for name in required}
 
 
 def validate_action(action):
@@ -110,6 +115,14 @@ def docker(*args):
     if result.returncode != 0:
         raise RuntimeError("read-only Docker status unavailable")
     return result.stdout
+
+
+def count_live_markers(run_docker, container, directory, *suffixes):
+    # Preserve find's exit status. A missing directory cannot report zero markers.
+    listing = run_docker("exec", container, "find", directory + "/.", "-maxdepth", "1",
+                         "-type", "f", "-printf", "%f\\0")
+    entries = listing.split(b"\0")
+    return tuple(sum(name.endswith(suffix) for name in entries) for suffix in suffixes)
 
 
 def record_progress(report, profile, read_log):
@@ -163,9 +176,11 @@ def monitor(action_path: Path):
             raise
         state = {"Status": "exited", "OOMKilled": result["oom"]}
         source = "retained_controller"
+    if type(state.get("OOMKilled")) is not bool:
+        raise ValueError("missing Docker OOM status")
     report = {"container": name, "status": state.get("Status"),
               "runtime_source": source,
-              "oom_killed": bool(state.get("OOMKilled")),
+              "oom_killed": state["OOMKilled"],
               "expected_bytes": profile.provider_bytes}
     log = directory / "stock.log"
     if len(profile.clients) == 1 and log.is_file():
@@ -186,15 +201,10 @@ def monitor(action_path: Path):
             docker("exec", name, "cat", "/sys/fs/cgroup/memory.events"))
         mem = docker("exec", name, "cat", "/sys/fs/cgroup/memory.current")
         report["current_cgroup_memory_bytes"] = int(mem.strip())
-        listing = docker("exec", name, "sh", "-c",
-                         'find "$1" -maxdepth 1 -type f -name "*.upload-owned" | wc -l; '
-                         'find "$1" -maxdepth 1 -type f -name "*.pending" | wc -l',
-                         "count-journal", f"{base}/journal")
-        counts = listing.decode("ascii").split()
-        if len(counts) != 2:
-            raise RuntimeError("unexpected journal counts")
-        report["source_or_final_upload_receipts"] = int(counts[0])
-        report["sdk_pending_markers"] = int(counts[1])
+        receipts, pending = count_live_markers(docker, name, f"{base}/journal",
+                                               b".upload-owned", b".pending")
+        report["source_or_final_upload_receipts"] = receipts
+        report["sdk_pending_markers"] = pending
     elif state.get("Status") == "exited" and result_file.is_file():
         result = json.loads(result_file.read_bytes())
         add_finished_snapshot(report, directory, result, profile)

@@ -86,8 +86,10 @@ class MonitorTest(unittest.TestCase):
                 return b"max 0\noom 0\noom_kill 0\n"
             if parts[-1] == "/sys/fs/cgroup/memory.current":
                 return b"237973504\n"
-            if parts[0] == "exec" and parts[2] == "sh":
-                return b"107\n1\n1\n"
+            if parts[:4] == ("exec", NAME, "find", monitor.BASE + "/journal/."):
+                return b"".join(f"{n}.upload-owned\0".encode() for n in range(107)) + b"source.pending\0"
+            if parts[:4] == ("exec", NAME, "find", monitor.BASE + "/queue/."):
+                return b"complete.job\0"
             self.fail("Unexpected Docker operation")
         with patch.object(monitor, "docker", side_effect=fake_docker):
             result = monitor.inspect(self.path)
@@ -115,10 +117,12 @@ class MonitorTest(unittest.TestCase):
                     if parts[-1].endswith("/state/transfer-budget.json"):
                         return ledger()
                     if parts[-1] == "/sys/fs/cgroup/memory.events":
-                        return b"oom 0\n"
+                        return b"max 0\noom 0\noom_kill 0\n"
                     if parts[-1] == "/sys/fs/cgroup/memory.current":
                         return b"42323968\n"
-                    return f"108\n0\n{jobs}\n".encode()
+                    if parts[3] == monitor.BASE + "/journal/.":
+                        return b"".join(f"{n}.upload-owned\0".encode() for n in range(108))
+                    return b"".join(f"{n}.job\0".encode() for n in range(jobs))
                 with patch.object(monitor, "docker", side_effect=fake):
                     if not valid:
                         with self.assertRaises(ValueError):
@@ -137,12 +141,14 @@ class MonitorTest(unittest.TestCase):
             if parts[-1].endswith("/state/transfer-budget.json"):
                 return ledger()
             if parts[-1] == "/sys/fs/cgroup/memory.events":
-                return b"oom 0\n"
+                return b"max 0\noom 0\noom_kill 0\n"
             if parts[-1] == "/sys/fs/cgroup/memory.current":
                 return b"123\n"
-            return b"107\n3\n1\n"
+            if parts[3] == monitor.BASE + "/journal/.":
+                return b"first.pending\0second.pending\0third.pending\0"
+            return b"complete.job\0"
         with patch.object(monitor, "docker", side_effect=fake):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "unexpected queue or SDK pending"):
                 monitor.inspect(self.path)
 
     def test_finished_pass_requires_exact_final_and_clean_pending(self):

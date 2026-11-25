@@ -63,6 +63,10 @@ class MonitorLargeStockTests(unittest.TestCase):
     def test_oom_events_are_explicit(self):
         events = monitor.parse_events(b"low 0\nhigh 0\nmax 17\noom 0\noom_kill 0\n")
         self.assertEqual(events, {"max": 17, "oom": 0, "oom_kill": 0})
+        for incomplete in (b"", b"max 0\noom 0\n", b"max 0\noom 1\noom 0\noom_kill 0\n",
+                           b"max 0\noom -1\noom_kill 0\n"):
+            with self.subTest(incomplete=incomplete), self.assertRaises(ValueError):
+                monitor.parse_events(incomplete)
 
     def test_action_rejects_other_scope_and_mutation_policy(self):
         profile = monitor.validate_action(ACTION)
@@ -137,18 +141,14 @@ class MonitorLargeStockTests(unittest.TestCase):
             }).encode(),
             ("exec", name, "cat", "/sys/fs/cgroup/memory.events"): b"max 0\noom 0\noom_kill 0\n",
             ("exec", name, "cat", "/sys/fs/cgroup/memory.current"): b"198000000\n",
+            ("exec", name, "find", root + "/journal/.", "-maxdepth", "1", "-type", "f", "-printf", "%f\\0"):
+                b"first.upload-owned\0second.upload-owned\0third.pending\0binding.json\0",
         }
-
-        def fake_docker(*args):
-            if args[:4] == ("exec", name, "sh", "-c"):
-                self.assertEqual(args[-2:], ("count-journal", root + "/journal"))
-                return b"2\n1\n"
-            return contents[args]
 
         with TemporaryDirectory() as tmp:
             action_path = Path(tmp) / "action.json"
             action_path.write_text(json.dumps(SHARED), encoding="utf-8")
-            with patch.object(monitor, "docker", side_effect=fake_docker):
+            with patch.object(monitor, "docker", side_effect=lambda *args: contents[args]):
                 report = monitor.monitor(action_path)
             self.assertEqual(report["transmission_progress_pct_by_client"], {"alpha.bin": 77.1, "beta.bin": 54.3})
             self.assertEqual(report["source_or_final_upload_receipts"], 2)
@@ -173,8 +173,8 @@ class MonitorLargeStockTests(unittest.TestCase):
                         return b"200000000\n"
                 if args[:3] == ("exec", NAME, "tail"):
                     return b"Progress: 19.9%\rProgress: 20.4%"
-                if args[:3] == ("exec", NAME, "sh"):
-                    return b"3\n1\n"
+                if args[:4] == ("exec", NAME, "find", "/data/large-ordinary/journal/."):
+                    return b"a.upload-owned\0b.upload-owned\0c.upload-owned\0d.pending\0"
                 raise AssertionError(f"unexpected Docker command: {args}")
             with patch.object(monitor, "docker", side_effect=fake_docker):
                 report = monitor.monitor(action)
@@ -184,6 +184,15 @@ class MonitorLargeStockTests(unittest.TestCase):
             self.assertEqual(report["sdk_pending_markers"], 1)
             self.assertEqual(report["memory_events"]["oom_kill"], 0)
 
+            def missing_journal(*args):
+                if args[:3] == ("exec", NAME, "find"):
+                    raise RuntimeError("required journal path unavailable")
+                return fake_docker(*args)
+
+            with patch.object(monitor, "docker", side_effect=missing_journal):
+                with self.assertRaisesRegex(RuntimeError, "journal path unavailable"):
+                    monitor.monitor(action)
+
     def test_finished_status_never_claims_pass_without_result(self):
         with TemporaryDirectory() as tmp:
             action = Path(tmp) / "action.json"
@@ -191,6 +200,10 @@ class MonitorLargeStockTests(unittest.TestCase):
             with patch.object(monitor, "docker", return_value=b'{"Status":"exited","OOMKilled":false}'):
                 report = monitor.monitor(action)
             self.assertNotIn("finished_controller_pass", report)
+            for malformed in (b'{"Status":"exited"}', b'{"Status":"exited","OOMKilled":0}'):
+                with patch.object(monitor, "docker", return_value=malformed):
+                    with self.assertRaisesRegex(ValueError, "OOM status"):
+                        monitor.monitor(action)
 
     def test_finished_reads_local_snapshot_without_exec(self):
         with TemporaryDirectory() as tmp:
