@@ -116,6 +116,13 @@ previous live 69- and 106-source snapshots also passed offline audit.
 The separate 172-object purge requires the completed 512 MiB GC receipt
 and current Trash review before it can run.
 
+The 512 MiB soft-delete run began after the 1 GiB writer exited. Its first
+pass confirmed the first 24 exact plan keys. An independent local check
+matched the saved receipt, original plan, protected final and CLI log.
+The pass receipt SHA-256 is
+`3eb586539d99d4c77842e7a9bf1c5fc3354fd6907776db56eda55e9cd95506ac`.
+The controller began the second pass with 148 planned objects remaining.
+
 ## 2026-11-24 — confirmed-purge batching verified on real SberDisk
 
 The `98f4c2d` CLI rechecked all 106 completed purge IDs and read both
