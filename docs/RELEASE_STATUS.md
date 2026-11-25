@@ -61,6 +61,28 @@ passes and 85 gated skips. The test source archive SHA-256 is
 The CLI and stock harness were rebuilt from that archive before running
 the ChunkFUSE, rclone and root Go modules.
 
+The sealed `a81805e` checkout passed the same complete Linux gate in
+1235.50s, with 455 named ChunkFUSE passes and 85 gated skips. The archive
+SHA-256 is `a0efdce71aa931d68da9a00525a96ddd5776f23a29bbb671775a0db1191c930c`.
+The subsequent ext4 truncate fix passed its separate kernel and recovery
+gates.
+
+## 2026-11-25 — live 1 GiB stopped during final multipart
+
+Stock Transmission delivered all 1073741787 bytes and entered the
+completion hook on the fresh 4 MiB profile. The completion queue sealed
+the file, then blocked when final multipart reported
+`uncertain=true stage=multipart cause=transport phase=request_write`.
+The controller failed after 18332.16s. The final intent is unverified and
+the owner-bound SDK pending3 record has no completed source SHA. An
+offline check matched all 581 retained upload receipts to the 256
+current and 325 retired blocks by scope, path digest, size and SHA-256.
+It also matched the pending owner hash to the original sealed file.
+The cumulative ledger ended at 12205424603 of 24000000000 bytes over
+2657 operations. All helpers stopped, the mount was absent, peak memory
+was 407351296 bytes with zero OOM events, and the temporary credential was
+discarded. The original snapshot remains available for GET-only review.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
