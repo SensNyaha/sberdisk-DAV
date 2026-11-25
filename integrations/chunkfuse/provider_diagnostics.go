@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -18,7 +19,7 @@ import (
 // cloud path, session ID or caller-supplied diagnostic text.
 func safeProviderLabel(s string) string {
 	switch s {
-	case "session", "multipart", "probe", "session_response", "multipart_source", "multipart_response", "visibility", "ownership_receipt",
+	case "session", "multipart", "probe", "session_response", "multipart_source", "multipart_response", "visibility", "ownership_receipt", "http",
 		"transport", "cancelled", "deadline", "dns", "dial", "timeout", "tls_unknown_authority", "tls_hostname", "tls_certificate", "tls_verification", "unexpected_eof",
 		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "confirmation", "metadata", "identity", "local_io", "not_visible":
 		return s
@@ -81,6 +82,16 @@ func logProviderFailure(err error) {
 		}
 		if connection := transport.ConnectionReuse(); connection != "" {
 			suffix += " connection=" + connection
+		}
+	}
+	var source *sdk.MultipartSourceProgress
+	if errors.As(err, &source) {
+		suffix += fmt.Sprintf(" source_read_bytes=%d source_expected_bytes=%d", source.ReadBytes, source.ExpectedBytes)
+		if cause, status := source.SourceFailure(); cause != "" {
+			suffix += " source_cause=" + safeProviderLabel(cause)
+			if status >= 100 && status <= 599 {
+				suffix += fmt.Sprintf(" source_http=%d", status)
+			}
 		}
 	}
 	log.Printf("CHUNKFS_PROVIDER_FAILURE http=%d uncertain=%t stage=%s cause=%s%s", status, uncertain, stage, kind, suffix)

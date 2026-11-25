@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-25 — report multipart source read progress on failure
+
+- The SDK retains observed source bytes, expected bytes, and a sanitized
+  input failure category or HTTP status when multipart transport or input
+  fails. FUSE includes these fields in its existing quarantine log. The
+  byte count measures local reader progress.
+- Tests distinguish a partially read source with an HTTP 502 from a
+  fully read source with a lost response. Both retain the pending marker
+  across reopen and issue one multipart POST. Full SDK and ChunkFS race,
+  focused kernel FUSE/SIGKILL race, vet and the CLI build passed.
+
 ## 2026-11-25 — staged publication with 4 MiB source blocks
 
 - Large-file verification and publication reuse the existing 8 MiB

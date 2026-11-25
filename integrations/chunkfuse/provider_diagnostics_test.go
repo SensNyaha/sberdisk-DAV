@@ -90,6 +90,19 @@ func TestUncertainPreUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 	}
 }
 
+func TestMultipartLogsLocalSourceProgressWithoutChangingQuarantine(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(old)
+	err := errors.Join(chunkfs.ErrPending, &sdk.UploadTransportError{Stage: "multipart", Kind: "transport"},
+		&sdk.MultipartSourceProgress{ReadBytes: 65536, ExpectedBytes: 131072})
+	if treeErr(err) != syscall.EIO || !strings.Contains(buf.String(),
+		"uncertain=true stage=multipart cause=transport source_read_bytes=65536 source_expected_bytes=131072") {
+		t.Fatal("missing local source read count or softened quarantine", buf.String())
+	}
+}
+
 func TestFUSEIOErrorReportsSanitizedOperation(t *testing.T) {
 	var logOutput bytes.Buffer
 	old := log.Writer()

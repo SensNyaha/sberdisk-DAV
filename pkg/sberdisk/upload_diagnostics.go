@@ -25,6 +25,58 @@ type UploadTransportError struct {
 	connection   uint32
 }
 
+// MultipartSourceProgress reports bytes read by the file producer. The
+// counter is local and does not prove delivery or establish a remote outcome.
+type MultipartSourceProgress struct {
+	ReadBytes, ExpectedBytes int64
+	cause                    string
+	httpStatus               int
+}
+
+// SourceFailure describes an input read failure in fixed terms. An empty
+// cause means the producer did not observe a failing read before it stopped.
+func (e *MultipartSourceProgress) SourceFailure() (cause string, status int) {
+	return e.cause, e.httpStatus
+}
+
+func (e *MultipartSourceProgress) Error() string {
+	summary := fmt.Sprintf("sberdisk multipart source: read_bytes=%d expected_bytes=%d", e.ReadBytes, e.ExpectedBytes)
+	if e.cause != "" {
+		summary += " cause=" + e.cause
+	}
+	if e.httpStatus != 0 {
+		summary += fmt.Sprintf(" http=%d", e.httpStatus)
+	}
+	return summary
+}
+
+type multipartSourceReader struct {
+	reader  io.Reader
+	read    int64
+	readErr error
+}
+
+func (r *multipartSourceReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	r.read += int64(n)
+	r.readErr = err
+	return n, err
+}
+
+func (r *multipartSourceReader) progress(size int64) *MultipartSourceProgress {
+	p := &MultipartSourceProgress{ReadBytes: r.read, ExpectedBytes: size}
+	if r.read >= size || r.readErr == nil {
+		return p
+	}
+	var api *APIError
+	if errors.As(r.readErr, &api) && api.StatusCode >= 100 && api.StatusCode <= 599 {
+		p.cause, p.httpStatus = "http", api.StatusCode
+	} else if p.cause = TransportFailureKind(r.readErr); p.cause == "transport" {
+		p.cause = "read"
+	}
+	return p
+}
+
 const (
 	uploadGettingConnection uint32 = iota + 1
 	uploadTLSHandshake

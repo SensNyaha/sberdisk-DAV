@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -45,6 +48,90 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 		if errors.As(got, &raw) {
 			t.Fatal("private URL is reachable through the error chain")
 		}
+	}
+}
+
+func TestMultipartSourceProgressDistinguishesInputErrorFromLostResponse(t *testing.T) {
+	const size = 128 << 10
+	const prefix = size / 2
+	const file = safeConcurrentTestRoot + "/private-progress.bin"
+	const sessionID = "privateMultipartSession777"
+	privateSourceError := &url.Error{Op: "Get", URL: "https://private-host/block?signature=private-signature",
+		Err: &APIError{Operation: "signed download", StatusCode: http.StatusBadGateway}}
+	for _, tc := range []struct {
+		name   string
+		source io.Reader
+		read   int64
+		cause  string
+		status int
+	}{
+		{"source GET fails", io.MultiReader(strings.NewReader(strings.Repeat("a", prefix)), iotest.ErrReader(privateSourceError)), prefix, "http", http.StatusBadGateway},
+		{"peer drops response", strings.NewReader(strings.Repeat("b", size)), size, "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sessions, posts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/files":
+					emptyRemoteList(w)
+				case "/upload/multisessions":
+					sessions.Add(1)
+					var req struct {
+						Files []UploadFileSpec `json:"files"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Files) != 1 {
+						t.Error("invalid session fixture", err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					item := req.Files[0]
+					fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":%q,"size":%d,"filePath":%q,"fileId":"77"}]}`,
+						item.ID, sessionID, item.Size, item.FilePath)
+				case "/upload/file/" + sessionID:
+					posts.Add(1)
+					_, copyErr := io.Copy(io.Discard, r.Body)
+					if (copyErr != nil) != (tc.read < size) {
+						t.Errorf("fixture request-body outcome: %v", copyErr)
+					}
+					conn, _, err := w.(http.Hijacker).Hijack()
+					if err == nil {
+						_ = conn.Close()
+					}
+				default:
+					t.Error("unexpected fixture route")
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+			writer := persistentMockWriter(t, server.URL, dir)
+			const mime = "application/octet-stream"
+			_, err := writer.Upload(t.Context(), file, mime, size, tc.source)
+			var transport *UploadTransportError
+			var progress *MultipartSourceProgress
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &transport) ||
+				transport.Stage != "multipart" || !errors.As(err, &progress) {
+				t.Fatalf("missing multipart diagnostic: %v", err)
+			}
+			cause, status := progress.SourceFailure()
+			if progress.ReadBytes != tc.read || progress.ExpectedBytes != size || cause != tc.cause || status != tc.status {
+				t.Fatalf("source progress differs: %v", progress)
+			}
+			var raw *url.Error
+			var rawAPI *APIError
+			if strings.Contains(err.Error(), "private") || errors.As(err, &raw) || errors.As(err, &rawAPI) {
+				t.Fatal("private read or transport details escaped")
+			}
+			pending, err := ReadSandboxPendingUpload(safeConcurrentTestRoot, dir, file)
+			if err != nil || pending.ExpectedSize != size || (pending.SourceSHA256 != "") != (tc.read == size) {
+				t.Fatal("unexpected pending reservation or source digest", err)
+			}
+			reopened := persistentMockWriter(t, server.URL, dir)
+			_, err = reopened.Upload(t.Context(), file, mime, size, forbiddenInputReader{})
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 || posts.Load() != 1 {
+				t.Fatalf("multipart attempt was replayed: sessions=%d posts=%d err=%v", sessions.Load(), posts.Load(), err)
+			}
+		})
 	}
 }
 

@@ -591,6 +591,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, errors.New("cannot set multipart boundary")
 	}
 	done := make(chan error, 1)
+	fileSource := multipartSourceReader{reader: source}
 	go func() {
 		h := sha256.New()
 		header := make(textproto.MIMEHeader)
@@ -598,7 +599,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		header.Set("Content-Type", mimeType)
 		part, e := multi.CreatePart(header)
 		if e == nil {
-			_, e = io.CopyN(part, io.TeeReader(source, h), size)
+			_, e = io.CopyN(part, io.TeeReader(&fileSource, h), size)
 		}
 		// Persist proof of the complete source BEFORE sending the trailing
 		// multipart fields/boundary. Waiting for send to return loses this
@@ -623,11 +624,11 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	if err != nil {
 		pipeR.CloseWithError(err)
 		<-done
-		return Entry{}, err
+		return Entry{}, errors.Join(err, fileSource.progress(size))
 	}
 	defer response.Body.Close()
 	if streamErr := <-done; streamErr != nil {
-		return Entry{}, &UploadProtocolError{Stage: "multipart_source", Kind: "read"}
+		return Entry{}, errors.Join(&UploadProtocolError{Stage: "multipart_source", Kind: "read"}, fileSource.progress(size))
 	}
 	if response.StatusCode != http.StatusOK {
 		return Entry{}, &APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}
