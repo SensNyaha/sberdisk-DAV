@@ -128,6 +128,14 @@ two such clean finalizers within the 64 MiB limit. The failed log retains
 458 named ChunkFUSE passes and 85 gated skips. The serial test now uses
 8 MiB source blocks, which still require 40 MiB per finalizer.
 
+The corrected sealed `c9494cb` Linux suite passed in 1146.66 seconds.
+ChunkFUSE recorded 460 named passes and 85 gated skips. The root and
+rclone race suites, all three `go vet` runs and the Linux CLI/helper
+builds passed. The independent staged 1 GiB monitor pins these
+artifacts and requires native ext4, whole-final SHA-256, exact retained
+source receipts and cold read-only FUSE. Its local preflight passed.
+The fresh provider 1 GiB run has not started.
+
 ## 2026-11-25 — live 512 MiB final and 172 source objects reverified
 
 The sealed `a2cd5b0` CLI used a separate native-volume copy and
