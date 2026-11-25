@@ -9,9 +9,10 @@ Measured quota recovery and cold final-only FUSE remain open.
 
 The sealed `83cb400` build passed the complete Linux race, vet and
 build checks on native ext4 in 1207.006 seconds. It now anchors the
-next uninterrupted 1 GiB live profile. In a separate read-only audit
-of the previously interrupted 1 GiB scope, 233 original current
-blocks are verified and a new actor is checking the last 23.
+next uninterrupted 1 GiB live profile. A separate read-only audit
+of the previously interrupted 1 GiB scope verified all 256 original
+current blocks and all 4096 torrent pieces on real SberDisk. The
+unverified multipart intent remains preserved.
 [Current evidence](INTERRUPTED_LIVE_CHECKPOINT_20261125.md).
 
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS

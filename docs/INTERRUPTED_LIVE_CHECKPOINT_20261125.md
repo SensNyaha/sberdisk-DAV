@@ -294,3 +294,24 @@ actor retained the unverified upload marker and recorded zero mutations.
 A separate ext4 actor started GET-only verification for the 23 missing
 blocks. It carries all 233 proof bytes and the ledger with a cap of 46
 data GETs. The interrupted read and original failed upload are retained.
+
+## Completed 1 GiB source reconstruction on real SberDisk
+
+The last 23 current source blocks passed their original ID, size,
+block SHA-256 and torrent piece checks with exactly 23 data GETs. The
+two-worker nil-writer run took 279.56 seconds and sent zero mutations.
+The exact final path was absent at both metadata boundaries. The
+whole deterministic seed SHA-256 matched the original completion
+seal, and the original unverified final intent, SDK pending marker
+and upload receipts remained byte-identical.
+
+The independent audit of the stopped ext4 snapshot matched 256 block
+receipts and all 4096 torrent pieces covering 1073741787 bytes. Its
+receipt inventory SHA-256 is
+`f3421ec906a85566c56623ef43687d819e96b1b76f9bbc0bd6cff0097be4e085`.
+The ledger advanced by 96468992 reserved bytes and 71 operations to
+13627293659 of 24000000000 bytes and 3669 operations. The native command
+and controller passed with exit 0. The runtime then stopped without OOM
+and discarded its temporary credential. This completes the source
+reconstruction gate. Fresh uninterrupted publication of a 1 GiB final
+remains open.
