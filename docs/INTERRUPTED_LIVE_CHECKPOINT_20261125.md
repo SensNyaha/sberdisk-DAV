@@ -283,6 +283,14 @@ with the carried ledger. It permits 172 exact IDs in eight passes,
 up to 24 per pass, and verifies the full final before proceeding.
 The quota comparison and independent cold FUSE proof remain open.
 
+Permanent purge pass one completed with 24 exact confirmations.
+The independent local audit matched all 48 SDK attempt and absence
+records on ext4 to the original IDs and sizes. It also matched the
+CLI exit zero and paused receipt SHA-256
+`c7b4a6167199870f3becbc31804d96bbce67a12ab0ebf45768ded8abd878b0b4`.
+The rolling ledger recorded 17735429708 bytes and 7928 operations.
+The second pass is running with 148 targets left overall.
+
 The 1 GiB GET-only continuation stopped in 2051.55 seconds after a
 payload interruption at block 233. It preserved blocks 0 through 232,
 3728 torrent pieces and 977272832 logical bytes. The subsequent native
