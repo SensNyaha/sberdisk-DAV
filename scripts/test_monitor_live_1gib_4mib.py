@@ -252,6 +252,27 @@ class PinnedLiveMonitorTests(unittest.TestCase):
             write(manifest_path, manifest)
             with self.assertRaisesRegex(ValueError, "retained source references differ"):
                 m.observe(action_file)
+            manifest["Retired"] = [{"Key": sources[-1]["Key"], "SHA256": sources[-1]["SHA256"]}]
+            write(manifest_path, manifest)
+
+            native = folder.rename(folder.parent / (m.NATIVE_PREFIX + NONCE))
+            profile = m.PROFILES[m.NATIVE_PREFIX]
+            native_action = native / "action.json"
+            updated = dict(action(), **profile)
+            with self.assertRaisesRegex(ValueError, "sealed_regression_log_sha256"):
+                m.validate_action(dict(updated, sealed_regression_log_sha256="0" * 64), native.name)
+            write(native_action, updated)
+            with self.assertRaisesRegex(ValueError, "missing native terminal stock proof"):
+                m.observe(native_action)
+            log = b"terminal stock evidence\n"
+            (native / "stock.log").write_bytes(log)
+            (native / "stock.exit").write_bytes(b"0\n")
+            write(native / "result.json", dict(result, native_evidence_copied=True,
+                                               native_log_sha256=hashlib.sha256(log).hexdigest()))
+            self.assertEqual(m.observe(native_action)["provider_1gib_gate"], "ACCEPTED")
+            (native / "stock.log").write_bytes(log + b"changed\n")
+            with self.assertRaisesRegex(ValueError, "native stock log differs"):
+                m.observe(native_action)
 
 if __name__=="__main__":
     unittest.main()

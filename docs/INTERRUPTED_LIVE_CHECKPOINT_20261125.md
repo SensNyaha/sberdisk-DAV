@@ -253,3 +253,12 @@ and `d62893d9ba93b81ca5d20a0810e9c11a2b834fddf86c6a2d00b3db9948b2bd78`.
 The terminal log is retained on ext4 and in an exact local export
 with SHA-256 `f8f8a56c176a0f7f4eb7e45edf8075dfeb0863b1d53a3c3731755a051776a291`.
 Provider lifecycle gates are still tracked separately.
+
+The fresh 1 GiB stock profile now pins that exact archive, CLI,
+test helper and terminal regression log. The controller mounts the
+native build volume read-only, checks both executables before using
+the credential and saves the actual stock log and exit code on the
+working ext4 volume. The acceptance monitor requires the matching
+terminal evidence and existing independent final proof. Local
+preflight passed without provider access. The fresh stock write is
+queued behind the quota-sensitive 512 MiB cleanup run.

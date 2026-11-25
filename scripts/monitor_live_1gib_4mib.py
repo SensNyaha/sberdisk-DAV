@@ -30,6 +30,7 @@ BLOCK=4<<20
 POLICY="test-sandbox uploads only; no GC or permanent purge"
 CURRENT_PREFIX = "fresh1gib-4mib-visibility-fixed-live-20261124-"
 STAGED_PREFIX = "fresh1gib-4mib-staged-live-20261125-"
+NATIVE_PREFIX = "fresh1gib-4mib-native-live-20261125-"
 
 PROFILES = {
     "fresh1gib-4mib-live-20261123-": {
@@ -64,6 +65,20 @@ PROFILES = {
         "image": "sha256:ed2039e6cf6695e9ef3b6140c8b2f384330061d0364a14898b35df3f235ca104",
         "test_name": "TestLargeOrdinaryStock1GiBFourMiBRealProvider",
         "expected_native_filesystem": "ext4",
+        "timeout_seconds": 28890,
+    },
+    NATIVE_PREFIX: {
+        "pinned_commit": "83cb400d60dba4b6641da93f336e7050f613d66d",
+        "source_archive_base": "83cb400d60dba4b6641da93f336e7050f613d66d",
+        "source_archive_sha256": "5c90f8d5374095984d33e6553bcfdc15a8af4e8e34d55fd93115129b0b00abc8",
+        "live_helper_sha256": "d62893d9ba93b81ca5d20a0810e9c11a2b834fddf86c6a2d00b3db9948b2bd78",
+        "owner_sha256": "e15129126fd40dd034e0ae1ff0a1fe76de947b9cf13f71fbceeb2462ad0ee49c",
+        "live_test_fixture_sha256": "6ce73ecdba49b5409f9af3a3a3d6291aca78150ffe20292c41c06d5ec2779fa9",
+        "original_offline_1gib_fixture_sha256": "d0de7ad12cd5d1909284842dcd7ddf85a21c473360419824d2f43fbac54f3b2d",
+        "image": "sha256:ed2039e6cf6695e9ef3b6140c8b2f384330061d0364a14898b35df3f235ca104",
+        "test_name": "TestLargeOrdinaryStock1GiBFourMiBRealProvider",
+        "expected_native_filesystem": "ext4",
+        "sealed_regression_log_sha256": "f8f8a56c176a0f7f4eb7e45edf8075dfeb0863b1d53a3c3731755a051776a291",
         "timeout_seconds": 28890,
     },
 }
@@ -271,13 +286,25 @@ def observe(action_path):
             snapshot = action_path.parent / "state"
             detail=accepted_final(result,profile,snapshot)
             prefix = action_path.parent.name[:-16]
-            if prefix == STAGED_PREFIX:
+            if "expected_native_filesystem" in PROFILES[prefix]:
                 require(result.get("native_filesystem") == action["expected_native_filesystem"],
                         "missing native ext4 staging proof")
                 # Blocks still in local staging can enter the final directly.
                 detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"], min_sources=1))
             elif prefix == CURRENT_PREFIX:
                 detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"]))
+            if prefix == NATIVE_PREFIX:
+                log = action_path.parent / "stock.log"
+                exit_file = action_path.parent / "stock.exit"
+                require(result.get("native_evidence_copied") is True
+                        and log.is_file() and not log.is_symlink()
+                        and exit_file.is_file() and not exit_file.is_symlink()
+                        and exit_file.read_bytes().strip() == b"0", "missing native terminal stock proof")
+                digest = hashlib.sha256()
+                with log.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1 << 20), b""):
+                        digest.update(block)
+                require(digest.hexdigest() == result.get("native_log_sha256"), "native stock log differs")
             out.update(detail)
             out["provider_1gib_gate"]="ACCEPTED"
         else:
