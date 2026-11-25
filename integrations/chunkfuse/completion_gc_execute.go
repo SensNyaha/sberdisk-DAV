@@ -574,17 +574,21 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 		if !remaining {
 			continue
 		}
-		unattempted := make([]completionGCObject, 0, len(file.Sources))
-		for _, obj := range file.Sources {
-			if tx.Attempts[obj.Key] == "" {
-				unattempted = append(unattempted, obj)
-			}
-		}
-		if err := proveCompletionGCSources(ctx, tx.Plan, unattempted, inspect, proof, n.gcReviewWorkers(), true); err != nil {
+		if err := proveUntouchedGCSources(ctx, tx, file, inspect, proof, n.gcReviewWorkers()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func proveUntouchedGCSources(ctx context.Context, tx *completionGCTx, file completionGCFile, inspect chunkfs.ObjectInspector, proof chunkfs.Store, workers int) error {
+	unattempted := make([]completionGCObject, 0, len(file.Sources))
+	for _, obj := range file.Sources {
+		if tx.Attempts[obj.Key] == "" {
+			unattempted = append(unattempted, obj)
+		}
+	}
+	return proveCompletionGCSources(ctx, tx.Plan, unattempted, inspect, proof, workers, true)
 }
 
 // The caller owns an unmounted namespace. Existing attempts can only be
@@ -694,7 +698,31 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			return err
 		}
 	}
-	if err = verifyGCExecutionObjects(ctx, n, &tx, proof, !recoverOnly); err != nil {
+	// The exclusive single-file resume can prove the final as part of the
+	// Volume's full read. A multi-file pass still proves every final before
+	// touching any source, including sources belonging to another file.
+	singleFinal := resume && !recoverOnly && tx.Phase == "paused" && tx.Scoped == nil &&
+		tx.MaxSourcesPerPass > 0 && len(tx.Plan.Files) == 1 && tx.Plan.PublicationProtocol == 1 &&
+		len(tx.Attempts) < tx.Plan.SourceObjects && !views[tx.Plan.Files[0].ID].Final.GCDone &&
+		beforeEffects == nil && admitted == nil
+	var inspect chunkfs.ObjectInspector
+	if singleFinal {
+		var ok bool
+		inspect, ok = proof.(chunkfs.ObjectInspector)
+		if !ok {
+			return chunkfs.ErrInvalid
+		}
+		file := tx.Plan.Files[0]
+		final := file.Final
+		binding := sha256.Sum256([]byte(tx.Plan.Scope + "\x00" + final.Key))
+		if final.PathDigest != hex.EncodeToString(binding[:]) || final.Identity.ID < 0 ||
+			tx.Plan.Backend == "sberdisk" && final.Identity.ID == 0 {
+			return chunkfs.ErrCorrupt
+		}
+		if err = proveUntouchedGCSources(ctx, &tx, file, inspect, proof, n.gcReviewWorkers()); err != nil {
+			return err
+		}
+	} else if err = verifyGCExecutionObjects(ctx, n, &tx, proof, !recoverOnly); err != nil {
 		return err
 	}
 	store, ok := proof.(chunkfs.ExactGCStore)
@@ -709,9 +737,19 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			}
 		}
 	}
-	tx.Phase = "executing"
-	if err = q.saveGCTx(ctx, &tx); err != nil {
-		return err
+	started := false
+	begin := func() error {
+		tx.Phase = "executing"
+		if err := q.saveGCTx(ctx, &tx); err != nil {
+			return err
+		}
+		started = true
+		return nil
+	}
+	if !singleFinal {
+		if err = begin(); err != nil {
+			return err
+		}
 	}
 	initialAttempts := len(tx.Attempts)
 	for _, f := range tx.Plan.Files {
@@ -737,13 +775,20 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			if remaining == 0 {
 				break
 			}
-			err = v.GarbageCollectReviewedStep(ctx, r.ManifestSHA256, gc, remaining)
+			if singleFinal {
+				err = v.GarbageCollectReviewedExactStep(ctx, r.ManifestSHA256, gc, remaining, f.Final.Identity, inspect, begin)
+			} else {
+				err = v.GarbageCollectReviewedStep(ctx, r.ManifestSHA256, gc, remaining)
+			}
 		}
 		if err != nil {
 			break
 		}
 	}
 	if err != nil {
+		if !started {
+			return err
+		}
 		tx.Phase = "blocked"
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()

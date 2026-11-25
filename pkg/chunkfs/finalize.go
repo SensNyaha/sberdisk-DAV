@@ -428,14 +428,14 @@ func (v *Volume) GarbageCollect(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	gc, _ := v.store.(GCStore)
-	return v.garbageCollectLocked(ctx, gc, 0)
+	return v.garbageCollectLocked(ctx, gc, 0, nil)
 }
 
 // GarbageCollectReviewed binds the first local pruning transition to the
 // exact freshly reviewed manifest. Its caller supplies an exact-ID GCStore;
 // uncertain intents still require separate GET-only RecoverGCWithStore.
 func (v *Volume) GarbageCollectReviewed(ctx context.Context, manifestSHA string, gc GCStore) error {
-	return v.garbageCollectReviewed(ctx, manifestSHA, gc, 0)
+	return v.garbageCollectReviewed(ctx, manifestSHA, gc, 0, nil)
 }
 
 // GarbageCollectReviewedStep removes up to maxSources reviewed sources. A
@@ -445,10 +445,27 @@ func (v *Volume) GarbageCollectReviewedStep(ctx context.Context, manifestSHA str
 	if maxSources <= 0 {
 		return ErrInvalid
 	}
-	return v.garbageCollectReviewed(ctx, manifestSHA, gc, maxSources)
+	return v.garbageCollectReviewed(ctx, manifestSHA, gc, maxSources, nil)
 }
 
-func (v *Volume) garbageCollectReviewed(ctx context.Context, manifestSHA string, gc GCStore, maxSources int) error {
+type reviewedGCFinal struct {
+	identity ObjectIdentity
+	inspect  ObjectInspector
+	begin    func() error
+}
+
+// GarbageCollectReviewedExactStep checks the approved final's identity before
+// and after the full digest verification already required by a GC pass.
+// begin persists the caller's execution transaction after proof and before
+// any source intent. It runs with the volume locked and must not reenter it.
+func (v *Volume) GarbageCollectReviewedExactStep(ctx context.Context, manifestSHA string, gc GCStore, maxSources int, identity ObjectIdentity, inspect ObjectInspector, begin func() error) error {
+	if maxSources <= 0 || identity.ID < 0 || identity.Size < 0 || inspect == nil || begin == nil {
+		return ErrInvalid
+	}
+	return v.garbageCollectReviewed(ctx, manifestSHA, gc, maxSources, &reviewedGCFinal{identity: identity, inspect: inspect, begin: begin})
+}
+
+func (v *Volume) garbageCollectReviewed(ctx context.Context, manifestSHA string, gc GCStore, maxSources int, final *reviewedGCFinal) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if !validDigest(manifestSHA) {
@@ -461,10 +478,10 @@ func (v *Volume) garbageCollectReviewed(ctx context.Context, manifestSHA string,
 	if current != manifestSHA {
 		return ErrPending
 	}
-	return v.garbageCollectLocked(ctx, gc, maxSources)
+	return v.garbageCollectLocked(ctx, gc, maxSources, final)
 }
 
-func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSources int) error {
+func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSources int, final *reviewedGCFinal) error {
 	if v.closed {
 		return io.ErrClosedPipe
 	}
@@ -486,7 +503,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 	if err := checkGCReady(ctx, v.store); err != nil {
 		return fmt.Errorf("%w: source cleanup admission refused: %w", ErrPending, err)
 	}
-	if err := v.verifyFinalBeforePruning(ctx, *v.m.Final); err != nil {
+	if err := v.verifyGCFinal(ctx, *v.m.Final, final); err != nil {
 		return err
 	}
 	if !v.m.Final.Pruning {
@@ -539,6 +556,35 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 	m := v.m
 	m.Final = &current
 	return v.save(m)
+}
+
+func (v *Volume) verifyGCFinal(ctx context.Context, rec FinalRecord, expected *reviewedGCFinal) error {
+	if expected == nil {
+		return v.verifyFinalBeforePruning(ctx, rec)
+	}
+	if rec.Size != expected.identity.Size {
+		return ErrCorrupt
+	}
+	checkIdentity := func() error {
+		observed, err := expected.inspect.InspectObject(ctx, rec.Key)
+		if err == nil && observed != expected.identity {
+			return ErrCorrupt
+		}
+		return err
+	}
+	if err := checkIdentity(); err != nil {
+		return err
+	}
+	if err := v.verifyFinalBeforePruning(ctx, rec); err != nil {
+		return err
+	}
+	if err := checkIdentity(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return expected.begin()
 }
 
 // RecoverGC is a read-only reconciliation of a single uncertain deletion.

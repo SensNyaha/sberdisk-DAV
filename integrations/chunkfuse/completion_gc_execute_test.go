@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,6 +58,124 @@ func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue
 	return n, q, p, sha, store
 }
 func noGCQuarantine(ctx context.Context) error { return ctx.Err() }
+
+type countedOrdinaryGCStore struct {
+	gcExecutionStore
+	finalKey            string
+	opens, observations int
+	driftAfterRead      bool
+}
+
+func (s *countedOrdinaryGCStore) OpenPublished(ctx context.Context, p chunkfs.Publication) (io.ReadCloser, error) {
+	s.opens++
+	return s.OfflineStore.OpenPublished(ctx, p)
+}
+
+func (s *countedOrdinaryGCStore) InspectObject(ctx context.Context, key string) (chunkfs.ObjectIdentity, error) {
+	id, err := s.OfflineStore.InspectObject(ctx, key)
+	if key == s.finalKey {
+		s.observations++
+		if s.driftAfterRead && s.opens > 0 {
+			id.ID++
+		}
+	}
+	return id, err
+}
+
+func TestGCExecutionOrdinaryResumeReadsFinalOnceAndPreservesIdentityFence(t *testing.T) {
+	ctx := t.Context()
+	base := t.TempDir()
+	state, queue, mount := filepath.Join(base, "state"), filepath.Join(base, "queue"), filepath.Join(base, "mnt")
+	store := &countedOrdinaryGCStore{
+		gcExecutionStore: gcExecutionStore{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}},
+		finalKey:         "files/one.bin",
+	}
+	if err := os.Mkdir(queue, 0700); err != nil {
+		t.Fatal(err)
+	}
+	n, err := openNamespaceWithLayout(state, store.OfflineStore, 4096, 8192, 16384, 0, namespaceMount, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.close)
+	n.store, err = chunkfs.NewNetworkStore(store, n.networkBudget, n.blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = q.prepare(ctx, n, mount); err != nil {
+		t.Fatal(err)
+	}
+	it, err := n.create(nsRoot, "one.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := bytes.Repeat([]byte{51}, 19003)
+	if _, err = n.WriteAt(ctx, it.ID, data, 0); err != nil {
+		t.Fatal(err)
+	}
+	raw := completionMetainfo([]string{"one.bin"}, [][]byte{data}, false)
+	meta, err := parseCompletionTorrent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = q.register(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.enqueue(ctx, meta.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.process(ctx, n, meta.InfoHash); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planCompletionGC(ctx, n, q, meta.InfoHash, store, noGCQuarantine)
+	if err != nil || plan.PublicationProtocol != 1 || len(plan.Files) != 1 || plan.SourceObjects < 3 {
+		t.Fatalf("ordinary GC fixture: %+v %v", plan, err)
+	}
+	sha, err := gcPlanSHA(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(resume bool) error {
+		return executeCompletionGCBounded(ctx, n, q, plan, sha, "", store, noGCQuarantine, resume, false, 1)
+	}
+	if err = run(false); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(queue, gcTxName(sha))
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume := n.volume(it.ID)
+	mf, err := volume.InspectReferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.opens, store.observations, store.driftAfterRead = 0, 0, true
+	err = run(true)
+	if !errors.Is(err, chunkfs.ErrCorrupt) || store.opens != 1 || store.observations != 2 || len(store.deletes) != 1 {
+		t.Fatalf("changed final identity allowed a delete: %v opens=%d observations=%d deletes=%d",
+			err, store.opens, store.observations, len(store.deletes))
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("failed identity check changed the paused transaction", err)
+	}
+	still, err := volume.InspectReferences()
+	if err != nil || still.ManifestSHA256 != mf.ManifestSHA256 {
+		t.Fatal("failed identity check changed the manifest", err)
+	}
+	store.opens, store.observations, store.driftAfterRead = 0, 0, false
+	if err = run(true); err != nil || store.opens != 1 || store.observations != 2 || len(store.deletes) != 2 ||
+		store.deletes[0] == store.deletes[1] {
+		t.Fatalf("resume did not prove the final exactly once before one new delete: %v opens=%d observations=%d deletes=%d",
+			err, store.opens, store.observations, len(store.deletes))
+	}
+}
 
 func TestGCExecutionInitialReviewCancelsConcurrentSourceProofBeforeMutation(t *testing.T) {
 	n, q, plan, digest, _ := makeGCExecutionPlan(t, false)
