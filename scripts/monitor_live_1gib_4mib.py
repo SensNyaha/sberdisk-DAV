@@ -31,6 +31,7 @@ POLICY="test-sandbox uploads only; no GC or permanent purge"
 CURRENT_PREFIX = "fresh1gib-4mib-visibility-fixed-live-20261124-"
 STAGED_PREFIX = "fresh1gib-4mib-staged-live-20261125-"
 NATIVE_PREFIX = "fresh1gib-4mib-native-live-20261125-"
+CANONICAL_PREFIX = "fresh1gib-4mib-canonical-live-20261125-"
 
 PROFILES = {
     "fresh1gib-4mib-live-20261123-": {
@@ -81,6 +82,16 @@ PROFILES = {
         "sealed_regression_log_sha256": "f8f8a56c176a0f7f4eb7e45edf8075dfeb0863b1d53a3c3731755a051776a291",
         "timeout_seconds": 28890,
     },
+}
+
+PROFILES[CANONICAL_PREFIX] = {
+    **PROFILES[NATIVE_PREFIX],
+    "pinned_commit": "6f55d4b5b298086a2832566752f3e984c40904d9",
+    "source_archive_base": "6f55d4b5b298086a2832566752f3e984c40904d9",
+    "source_archive_sha256": "4356b63dd12c40080a5abef53c32e21183730564c61bc47cb5de9a5fe5a72d6f",
+    "live_helper_sha256": "48d110fe9d3d2f3365a6ae2211e0fbc952c92992d17b5366d93f612ab6ff7724",
+    "owner_sha256": "eba9448a91bb1093bca7403506080929ff48a13cb7ae9e87ce6646e6c7dc018d",
+    "sealed_regression_log_sha256": "9bb4b60381386101217676a1378f46c18c6659a6c6d615683904da0bed8f0d43",
 }
 
 def require(ok,reason):
@@ -293,7 +304,7 @@ def observe(action_path):
                 detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"], min_sources=1))
             elif prefix == CURRENT_PREFIX:
                 detail.update(verify_current_provenance(snapshot, result["publication"], action["scope"]))
-            if prefix == NATIVE_PREFIX:
+            if "sealed_regression_log_sha256" in PROFILES[prefix]:
                 log = action_path.parent / "stock.log"
                 exit_file = action_path.parent / "stock.exit"
                 require(result.get("native_evidence_copied") is True

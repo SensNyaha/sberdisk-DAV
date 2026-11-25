@@ -118,6 +118,15 @@ class PinnedLiveMonitorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.validate_action(action(), directory)
 
+    def test_canonical_native_profile_cannot_reuse_prior_archive_or_log(self):
+        prior = m.PROFILES[m.NATIVE_PREFIX]
+        current = dict(action(), **m.PROFILES[m.CANONICAL_PREFIX])
+        directory = m.CANONICAL_PREFIX + NONCE
+        m.validate_action(current, directory)
+        for field in ("source_archive_sha256", "sealed_regression_log_sha256", "live_helper_sha256"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                m.validate_action(dict(current, **{field: prior[field]}), directory)
+
     def test_running_never_claims_success(self):
         with patch.object(m.baseline,"monitor",return_value=progress()):
             report=m.observe(self.file)

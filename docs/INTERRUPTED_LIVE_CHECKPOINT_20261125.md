@@ -467,3 +467,14 @@ The native log SHA-256 is
 Docker later exited 255 at the same timestamp as the two independent
 actors. The terminal test marker and the runtime exit are retained
 separately.
+
+After the 512 MiB quota and cold-read checks completed, the next real
+1 GiB stock test started on the sealed `6f55d4b` suite artifacts in a
+new ext4 scope. The preflight independently matched the native exit
+marker, archived Go source and the exact CLI and helper hashes. The
+one-use run has 4 MiB blocks, 192 MiB per-file staging, a 24 GB
+cumulative ledger, 2 vCPU and 2 GiB of RAM. It passed real API setup,
+mounted FUSE and reached 11.6 percent in stock Transmission with zero
+pending SDK intents. The runner retains the stock log and terminal exit
+on ext4. Uninterrupted publication and cold readback on this run remain
+open.
