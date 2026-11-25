@@ -422,3 +422,32 @@ The new CLI then accepted live `/files` and `/quote` on verified TLS in
 24.36 seconds. Quota arithmetic matched, local ext4 state remained empty,
 and the process used no mutation or file payload calls. The test runtime
 exited without OOM and discarded its temporary credential.
+
+## Completed 512 MiB permanent purge before Docker interruption
+
+The eighth native CLI pass completed with exit 0, confirming all 172
+permanent removals and recovering 360710144 available bytes. Docker
+later recorded exit 255 and `OOMKilled=false` without a host controller
+result. The independent read-only ext4 export matched the full chain,
+all 344 SDK attempt/absence records and the original plan and quota
+baseline. The exact terminal receipt SHA-256 is
+`364c85faa04260c9033df58979665d1223268421edf603493192855c949e1627`.
+The purge fence and SDK pending markers were absent. The stopped ledger
+is 22042731291 of 24000000000 bytes over 8804 operations. The original
+controller remains interrupted. A separate nil-writer native actor
+started the completed-transaction GET and cold FUSE acceptance, carrying
+the same receipt and ledger from the stopped volume.
+
+## Sealed Linux regression after the mountpoint fix
+
+The native ext4 volume retained the terminal exit-0 marker for `6f55d4b`
+with all three Go modules passing race and vet and both binaries built.
+ChunkFUSE took 1138.294 seconds, with 462 passing tests and subtests,
+85 gated skips and zero failures. Peak cgroup memory was 1338507264
+bytes with no memory-limit or OOM events. Its archive SHA-256 was
+`4356b63dd12c40080a5abef53c32e21183730564c61bc47cb5de9a5fe5a72d6f`.
+The native log SHA-256 is
+`9bb4b60381386101217676a1378f46c18c6659a6c6d615683904da0bed8f0d43`.
+Docker later exited 255 at the same timestamp as the two independent
+actors. The terminal test marker and the runtime exit are retained
+separately.
