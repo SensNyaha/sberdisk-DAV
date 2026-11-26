@@ -82,7 +82,7 @@ func (s blockSnapshot) read(ctx context.Context, store Store, index, blockBytes 
 }
 
 func assembleBlock(ctx context.Context, store Store, ref BlockRef, blockBytes int64, stage string, records []Record, retrySignedTimeout bool) ([]byte, error) {
-	if ref.Key != "" && stagedCoversBlock(records, blockBytes) {
+	if ref.Key != "" && stagedCoversRange(records, 0, blockBytes) {
 		ref = BlockRef{}
 	}
 	data, err := readBlockRef(ctx, store, ref, blockBytes, retrySignedTimeout)
@@ -102,25 +102,30 @@ func assembleBlock(ctx context.Context, store Store, ref BlockRef, blockBytes in
 
 // Overlapping journal writes do not count twice toward coverage. Check a copy
 // ordered by offset so assembleBlock still applies records in write order.
-func stagedCoversBlock(records []Record, blockBytes int64) bool {
+func stagedCoversRange(records []Record, start, end int64) bool {
 	var staged int64
 	for _, record := range records {
-		if record.Offset == 0 && record.Length == blockBytes {
+		left := max(start, record.Offset)
+		right := min(end, record.Offset+record.Length)
+		if left == start && right == end {
 			return true
 		}
-		staged += record.Length
+		staged += max(0, right-left)
 	}
-	if staged < blockBytes {
+	if staged < end-start {
 		return false
 	}
 	ordered := slices.Clone(records)
 	slices.SortFunc(ordered, func(a, b Record) int { return cmp.Compare(a.Offset, b.Offset) })
-	var covered int64
+	covered := start
 	for _, record := range ordered {
 		if record.Offset > covered {
 			return false
 		}
 		covered = max(covered, record.Offset+record.Length)
+		if covered >= end {
+			return true
+		}
 	}
-	return covered == blockBytes
+	return false
 }

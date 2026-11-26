@@ -1,5 +1,23 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — reads fully covered by staging
+
+A file read now uses acknowledged staging when the journal covers
+the entire requested byte range. A gap elsewhere in the same block
+does not require fetching its old cloud copy. A gap in the requested
+range still requires the immutable base. Journal records keep their
+size and SHA-256 checks, and overlapping records apply in write order.
+Whole-block assembly for flushes and finalization keeps its checks.
+
+The ext4 regression reproduced an unnecessary GET on the old build.
+The revised build returned the covered range with zero base GETs,
+required a GET for a one-byte gap, and detected a corrupted record
+in the same block. ChunkFS race passed in 42.573s. The focused Linux
+kernel/FUSE and stock suite passed in 14.009s with one gated skip.
+Vet and CLI build passed. The private old and new log hashes are
+`f6feaefb036688f9a1431c8363cb6718083f954143361e13fde9931adce013bf`
+and `90d5aa9fb40d3ab65b263a50ea8938cf7781eac5c36a13c08df370ad7de27a25`.
+
 ## 2026-11-26 — explicit 3 GiB admission and real range reads
 
 The ordinary live CLI and publication adapter accept an explicit per-file

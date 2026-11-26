@@ -82,6 +82,45 @@ func TestStagedWholeBlockUsesJournalWithoutReadingOldGeneration(t *testing.T) {
 	}
 }
 
+func TestReadAtUsesStagingForCoveredSubrange(t *testing.T) {
+	const block = 4096
+	root := t.TempDir()
+	store := &unavailableBaseStore{OfflineStore: OfflineStore{Root: filepath.Join(root, "cloud")}}
+	v := createVolume(t, filepath.Join(root, "state"), store, block, 3*block)
+	defer v.Close()
+	ctx := t.Context()
+	write := func(value byte, size int, offset int64) {
+		t.Helper()
+		if n, err := v.WriteAt(ctx, bytes.Repeat([]byte{value}, size), offset); n != size || err != nil {
+			t.Fatalf("stage %d bytes at %d: %d %v", size, offset, n, err)
+		}
+	}
+	write(0x10, block, 0)
+	if err := v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	store.forgottenKey = v.m.Blocks["0"].Key
+	write(0x20, 512, 896)
+	write(0x30, 512, 1280)
+	write(0x40, 256, 3072)
+
+	data := make([]byte, 768)
+	want := append(bytes.Repeat([]byte{0x20}, 256), bytes.Repeat([]byte{0x30}, 512)...)
+	if n, err := v.ReadAt(ctx, data, 1024); n != len(data) || err != nil || !bytes.Equal(data, want) || store.baseReads != 0 {
+		t.Fatalf("covered subrange depends on old generation: read=%d gets=%d err=%v", n, store.baseReads, err)
+	}
+	if n, err := v.ReadAt(ctx, data, 1025); n != 0 || !errors.Is(err, os.ErrNotExist) || store.baseReads != 1 {
+		t.Fatalf("one-byte gap did not require old generation: read=%d gets=%d err=%v", n, store.baseReads, err)
+	}
+	last := v.m.Records[len(v.m.Records)-1]
+	if err := os.WriteFile(v.recPath(last.Seq), bytes.Repeat([]byte{0x99}, int(last.Length)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := v.ReadAt(ctx, data, 1024); n != 0 || !errors.Is(err, ErrCorrupt) || store.baseReads != 1 {
+		t.Fatalf("staging corruption escaped verification: read=%d gets=%d err=%v", n, store.baseReads, err)
+	}
+}
+
 func TestStagedVerificationStreamRealDiskOverlayAndRevision(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

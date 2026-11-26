@@ -109,12 +109,22 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 // blockBytes overlays all dirty acknowledged writes on the last verified
 // immutable remote block, in journal sequence order. Unwritten holes are 0.
 func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
+	return v.blockBytesForRange(ctx, index, 0, v.m.BlockBytes)
+}
+
+func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64) ([]byte, error) {
 	ref := v.m.Blocks[strconv.FormatInt(index, 10)]
 	var records []Record
 	for _, rec := range v.m.Records {
 		if rec.Block == index {
 			records = append(records, rec)
 		}
+	}
+	// The journal can supply the requested bytes independently of holes
+	// elsewhere in the block. Assemble all staged records with their SHA
+	// checks before exposing those bytes.
+	if ref.Key != "" && (start != 0 || end != v.m.BlockBytes) && stagedCoversRange(records, start, end) {
+		ref = BlockRef{}
 	}
 	return assembleBlock(ctx, v.store, ref, v.m.BlockBytes, v.stage, records, false)
 }
@@ -167,7 +177,7 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 		if take > limit-int64(n) {
 			take = limit - int64(n)
 		}
-		block, err := v.blockBytes(ctx, idx)
+		block, err := v.blockBytesForRange(ctx, idx, local, local+take)
 		if err != nil {
 			return n, err
 		}
