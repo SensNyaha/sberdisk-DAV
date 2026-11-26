@@ -399,10 +399,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 			} else {
 				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
 			}
-			if save := q.saveJobIfCurrent(ctx, before, j); save != nil {
-				return save
-			}
-			return err
+			return q.saveFailedPass(ctx, before, j, err)
 		}
 		j.Entries, j.State = entries, "verified"
 		// Durable seal before any final POST; restored before exposing a new mount.
@@ -471,11 +468,15 @@ func (q *completionQueue) saveJobIfCurrent(ctx context.Context, before, after co
 func (q *completionQueue) block(ctx context.Context, j completionJob, cause error) error {
 	before := j
 	j.State = "blocked"
-	// Keep the latest failure evidence even if the publication pass's deadline
-	// expired. The detached context is for this bounded local queue commit.
+	return q.saveFailedPass(ctx, before, j, cause)
+}
+
+func (q *completionQueue) saveFailedPass(ctx context.Context, before, after completionJob, cause error) error {
+	// Keep the failure and retry limit durable after the pass expires.
+	// The detached context is only for this bounded local queue commit.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := q.saveJobIfCurrent(saveCtx, before, j); err != nil {
+	if err := q.saveJobIfCurrent(saveCtx, before, after); err != nil {
 		return errors.Join(cause, err)
 	}
 	return cause

@@ -61,6 +61,28 @@ The live action and result SHA-256 values are
 The pinned rclone version still reports the missing embedded overview
 metadata for the out-of-tree plugin.
 
+## 2026-11-26 — verification deadline retains the queue attempt
+
+On native ext4, an interrupted source GET reached its deadline while
+another operation held the completion queue lock. Before the fix,
+both the first failure and the third failure left the old attempt
+count in the pending job. The verification pass now uses the same
+bounded local failure commit as the publication pass. The first
+failure records backoff and the third blocks the job for review.
+The compare-and-save check protects newer job state. Both test
+cases ended with zero seals, upload intents and finals.
+
+The Linux race regression passed in 39.860 seconds, including stock
+Transmission and kernel FUSE with a loopback TLS backend, staged
+progress across deadlines and no replay after an unknown final.
+ChunkFUSE vet and CLI build passed. The rebuilt CLI SHA-256 is
+`8712c9a77f3ba909332402f33ee0ec6836025429162708308b544b4f339ac1c3`.
+The original failing log SHA-256 is
+`621fcc53ecdd41b34e4a4371669bdb0eeccc741e9a7e1b8d5dc24fd2fa6cecd4`.
+The passing log SHA-256 is
+`ace7388de3a9ac68d197df0249c2c580e5e4ab1f3ec86d605add3a7119bf90cf`.
+The ongoing real 1 GiB continuation uses its earlier sealed binary.
+
 ## 2026-11-26 — stopped 1 GiB and Linux regression checkpoints
 
 Docker reported exit 255 for the running real 1 GiB test and the

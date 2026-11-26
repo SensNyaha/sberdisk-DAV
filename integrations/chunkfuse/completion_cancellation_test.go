@@ -102,6 +102,92 @@ func TestCompletionCanceledSourceGETIsNotCorrupt(t *testing.T) {
 	}
 }
 
+func TestCompletionVerificationDeadlineCommitsAttemptAfterQueueContention(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		attempts int
+		want     string
+	}{
+		{"backoff", 0, "pending"},
+		{"retry-limit", 2, "blocked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, q, meta, _ := completionFixture(t, false)
+			v, id, err := n.completionVolume(meta.Files[0].File)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Sync(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Close(); err != nil {
+				t.Fatal(err)
+			}
+			store := &completionCanceledGET{
+				OfflineStore: chunkfs.OfflineStore{Root: n.scope},
+				entered:      make(chan struct{}, 1),
+			}
+			v, err = chunkfs.Open(chunkfs.Options{
+				Dir: n.volumePath(id), Store: store, BlockBytes: 4096, MaxStageBytes: 8192,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			n.volumes[id] = v
+			job, err := q.readJob(meta.InfoHash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job.Attempts = tc.attempts
+			if err := q.save(job.InfoHash+".job", job, false); err != nil {
+				t.Fatal(err)
+			}
+
+			pass, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				done <- q.processTracked(pass, n, job.InfoHash, nil, true)
+			}()
+			select {
+			case <-store.entered:
+			case err := <-done:
+				t.Fatalf("pass exited before the source GET: %v", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("source GET did not begin")
+			}
+			if err := q.locked(t.Context(), func() error {
+				<-pass.Done()
+				time.Sleep(100 * time.Millisecond)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, chunkfs.ErrCorrupt) {
+					t.Fatalf("verification lost its deadline classification: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("verification did not finish after the queue lock was released")
+			}
+			got, err := q.readJob(job.InfoHash)
+			if err != nil || got.State != tc.want || got.Attempts != tc.attempts+1 {
+				t.Fatalf("expired pass lost its attempt: state=%q attempts=%d: %v", got.State, got.Attempts, err)
+			}
+			if tc.want == "pending" && !got.NotBefore.After(time.Now()) {
+				t.Fatal("failed verification has no retry backoff")
+			}
+			if len(got.Entries) != 0 || v.HasPending() {
+				t.Fatal("verification timeout created a seal or pending upload")
+			}
+			if _, exists := v.FinalState(); exists {
+				t.Fatal("verification timeout created a final intent")
+			}
+		})
+	}
+}
+
 func TestCompletionBlockPreservesFailureAfterCanceledPassAndQueueContention(t *testing.T) {
 	q := historyQueue(t)
 	job := historyJob(t, q, "canceled-publication", 1)
