@@ -126,8 +126,41 @@ offline ext4 volume. Its test regenerated the original `.torrent`
 byte-for-byte with the original loopback webseed and computed the
 expected 1 GiB file SHA-256
 `94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
-The subsequent stock-resume run uses a new ext4 clone with the
-original resume and the retained 24 GB cumulative ledger.
+The subsequent resume used a new ext4 clone with the original resume
+and the retained 24 GB cumulative ledger.
+
+### Real resumed 1 GiB stopped at 73.0%
+
+The resumed stock process stopped after 2254.26 seconds. The first
+owner failure was `stage=block_read cause=dns uncertain=true` during
+write readback. Transmission then reported `EIO`. The native test
+exit was 1, Docker exited without OOM, and the temporary credential
+was discarded. The snapshot has 184 current and 84 retired references,
+2048 SHA-verified staged records totaling 185565185 bytes, and one
+pending Volume block with a confirmed SDK upload receipt. The audit
+matched all 269 receipts, including the 199 original receipts
+byte-for-byte. SDK pending is zero, and the completion job remains
+registered with zero attempts and no final. The carried ledger
+stopped at 6345981952 of 24000000000 bytes and 1513 operations.
+The stopped native proof SHA-256 is
+`c88ab5d426ffca6b5d0562d6aa3aff940111958e61250716fdc9d16a6813148a`.
+
+On a separate native clone, a nil-writer CLI reconciled the exact block
+after verified-TLS reads. Two independent metadata observations matched
+the original provider ID and size. The kernel read returned all 4 MiB
+with the expected SHA-256 and the write-open returned `EROFS`.
+The mount detached and the runtime exited without OOM in 60.97 seconds.
+The live harness retained a failure after unmount because it expected
+at least two payload GETs. The mount cache reused the startup block.
+The independent network-disabled audit proved a single 4 MiB reservation,
+an exact manifest transition, 18 selected stage records pruned, and all
+269 SDK receipts plus the queue and stock resume byte-identical.
+The original donor remained byte-identical. The latest clone ledger
+is 6350176256 of 24000000000 bytes and 1514 operations.
+The independent audit SHA-256 is
+`4cd6ab90488fa3b7d7f382d766dfe76a07dfe7c5ddb7f6766101f3a2a91c738c`.
+The failed stock actor is retained. A new cold piece scan and publication
+remain open.
 
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
 
