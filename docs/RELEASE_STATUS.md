@@ -47,6 +47,13 @@ cumulative ledger stopped at 4198498304 of 24000000000 bytes and
 for further testing. Full publication and real cold piece recovery
 remain open.
 
+The retained Transmission continuation helper compiled on a separate
+offline ext4 volume. Its test regenerated the original \`.torrent\`
+byte-for-byte with the original loopback webseed and computed the
+expected 1 GiB file SHA-256
+\`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432\`.
+This admits the fixture bytes for a subsequent stock-resume run.
+
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
 
 Both earlier continuation actors stopped at 08:03:41 UTC, exit 255,
