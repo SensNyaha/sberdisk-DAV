@@ -1,6 +1,9 @@
 """Synthetic, cloud-free refusal tests for completed large-tier evidence."""
 import copy
 import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 import audit_completed_large_tiers as a
@@ -120,6 +123,55 @@ class LargeTierEvidenceTest(unittest.TestCase):
                     q[2]["Files"][0]["Final"]["Identity"]["ID"] += 4
                 with self.assertRaises(ValueError):
                     a.validate_multifile(*q)
+
+
+class StandardThreeGiBEvidenceTest(unittest.TestCase):
+    def fixture(self, *, remove_step=False, archive_changed=False, oom=False):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        case = "TestLargeOrdinaryStock3GiBFourMiBKernelOffline"
+        archive = b"sealed fixture archive"
+        action = dict(test=case, network="none", provider_calls=0, extended_review_only=True,
+                      fixture_bytes=(3 << 30) - 37, block_bytes=4 << 20, staging_payload_ceiling=768 << 20,
+                      cpu_count=2, memory_limit=2 << 30, container="three-gib-offline",
+                      volume="three-gib-offline-data", source_commit="a" * 40,
+                      source_archive_sha256=a.sha(archive))
+        log = (
+            "LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE\n"
+            "CHUNKFS_NETWORK_ADMISSION_STATS active=0 peak=3 admitted_application_bytes=30000000000 "
+            "rate_bytes_per_second=8388608\n"
+            "LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN\n"
+            "LARGE_ORDINARY_INDEPENDENT_REVIEW_COMPLETE\n"
+            "LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=3221225435 sources=1200 "
+            "staged_at_hook=4401 manifest_version=4 peak_sampled_state=550001234 real=false\n"
+            f"--- PASS: {case} (1000.00s)\nPASS\n"
+        ).encode()
+        if remove_step:
+            log = log.replace(b"LARGE_ORDINARY_INDEPENDENT_REVIEW_COMPLETE\n", b"")
+        result = dict(passed=True, runtime="exited", oom=False, provider_calls=0, log_sha256=a.sha(log))
+        (root / "action.json").write_text(json.dumps(action), encoding="utf-8")
+        (root / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        (root / "source.tar").write_bytes(archive if not archive_changed else archive + b"modified")
+        (root / "stock-test.log").write_bytes(log)
+        (root / "stock-test.exit").write_bytes(b"0\n")
+        (root / "memory.peak").write_bytes(b"2147737600\n")
+        (root / "memory.events").write_bytes(f"max 123\noom {int(oom)}\noom_kill 0\noom_group_kill 0\n".encode())
+        return root
+
+    def test_projection_includes_independent_final_sources_and_three_cold_ranges(self):
+        got = a.audit_standard_three_gib(self.fixture())
+        expected = 30000000000 + 3221225435 + 1200 * (4 << 20) + 3 * (32 << 10)
+        self.assertEqual(got["projected_no_retry_application_payload_bytes"], expected)
+        self.assertEqual(got["headroom_before_retries_bytes"], 64000000000 - expected)
+        self.assertEqual(got["memory_limit_events"], 123)
+        self.assertFalse(got["live_3gib_acceptance"])
+
+    def test_refuse_incomplete_artifacts_even_with_successful_controller(self):
+        for change in ("remove_step", "archive_changed", "oom"):
+            with self.subTest(change=change):
+                with self.assertRaises(ValueError):
+                    a.audit_standard_three_gib(self.fixture(**{change: True}))
 
 
 if __name__ == "__main__":

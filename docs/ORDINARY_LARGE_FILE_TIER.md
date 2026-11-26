@@ -105,7 +105,16 @@ container used an isolated local backend with networking disabled.
 
 The publication owner admitted 67847061432 application-payload bytes
 before the independent audit, which exceeds the current 64 GB live
-ceiling. A fresh ext4 comparison on `84306fa` runs the same workload
+ceiling. The offline evidence auditor adds the final, all source bytes
+and three cold reads, giving a no-retry projection of 84062338963 bytes.
+Its projection excludes provider-dependent retries and stays separate
+from live acceptance. Run it with the recorded native directory:
+
+```sh
+python scripts/audit_completed_large_tiers.py --standard-three-gib dist/ordinary3gib-standard-native-c167a7c04e1d
+```
+
+A fresh ext4 comparison on `84306fa` runs the same workload
 with the larger staging record allowance to measure payload, source
 count and resources. The fresh comparison is still in progress. Full
 real-provider 3 GiB acceptance remains open.

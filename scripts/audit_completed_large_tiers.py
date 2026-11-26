@@ -1,4 +1,4 @@
-"""Read-only acceptance auditor for retained v148 live multifile and 4 MiB offline 1 GiB.
+"""Read-only acceptance auditor for retained live and offline large-file tests.
 
 Never contacts SberDisk or Docker, never modifies original trial evidence.
 Historical original sha/content is checked against immutable receipt bindings.
@@ -186,13 +186,92 @@ def audit_offline(directory):
     }
 
 
+def audit_standard_three_gib(directory):
+    action = read(directory / "action.json")
+    case = "TestLargeOrdinaryStock3GiBFourMiBKernelOffline"
+    size, block = (3 << 30) - 37, 4 << 20
+    require(action["test"] == case and action["network"] == "none"
+            and action["provider_calls"] == 0 and action["extended_review_only"] is True
+            and action["fixture_bytes"] == size and action["block_bytes"] == block
+            and action["staging_payload_ceiling"] == (768 << 20)
+            and action["cpu_count"] == 2 and action["memory_limit"] == (2 << 30)
+            and action["volume"] == action["container"] + "-data"
+            and re.fullmatch(r"[0-9a-f]{40}", action["source_commit"]),
+            "unexpected standard 3 GiB action")
+    require(sha((directory / "source.tar").read_bytes()) == action["source_archive_sha256"],
+            "source archive changed")
+    log_bytes = (directory / "stock-test.log").read_bytes()
+    log_hash = sha(log_bytes)
+    log = log_bytes.decode("utf-8")
+    result_path = directory / "result.json"
+    if result_path.is_file():
+        result = read(result_path)
+        require(result["passed"] is True and result["runtime"] == "exited"
+                and result["oom"] is False and result["provider_calls"] == 0
+                and result["log_sha256"] == log_hash, "controller result did not complete")
+    else:
+        recovered = read(directory / "native-terminal-audit.json")
+        runtime = recovered["runtime"]
+        require(recovered["test_pass"] is True and recovered["actor"] == action["container"]
+                and recovered["source"] == action["source_commit"]
+                and recovered["action_sha256"] == sha((directory / "action.json").read_bytes())
+                and recovered["log_sha256"] == log_hash and recovered["network"] == "none"
+                and runtime["Status"] == "exited" and runtime["ExitCode"] == 0
+                and runtime["OOMKilled"] is False, "native terminal audit did not complete")
+    memory = {}
+    for row in (directory / "memory.events").read_text(encoding="ascii").splitlines():
+        key, value = row.split()
+        require(key not in memory and value.isdecimal(), "malformed memory counters")
+        memory[key] = int(value)
+    peak = int((directory / "memory.peak").read_bytes())
+    require(peak > 0 and "max" in memory and all(memory.get(k) == 0 for k in ("oom", "oom_kill", "oom_group_kill"))
+            and (directory / "stock-test.exit").read_bytes().strip() == b"0"
+            and re.search(rf"(?m)^--- PASS: {case} \([0-9.]+s\)$", log)
+            and log.rstrip().endswith("\nPASS"), "missing successful kernel test or resource evidence")
+    proof, = re.findall(
+        r"LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=(\d+) sources=(\d+) "
+        r"staged_at_hook=(\d+) manifest_version=(\d+) peak_sampled_state=(\d+) real=false$",
+        log, re.MULTILINE)
+    final_bytes, sources, staged, version, sampled_state = map(int, proof)
+    require(final_bytes == size and 0 < sources <= 8192 and 0 < staged <= 6144
+            and version == 4 and sampled_state > 0, "incomplete ordinary final proof")
+    actor_payload, = re.findall(
+        r"CHUNKFS_NETWORK_ADMISSION_STATS active=0 peak=[1-4] admitted_application_bytes=(\d+) "
+        r"rate_bytes_per_second=8388608$", log, re.MULTILINE)
+    owner_bytes = int(actor_payload)
+    require(owner_bytes >= final_bytes, "invalid owner payload")
+    steps = ("LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE", "CHUNKFS_NETWORK_ADMISSION_STATS",
+             "LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN", "LARGE_ORDINARY_INDEPENDENT_REVIEW_COMPLETE",
+             "LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS")
+    positions = [log.find(step) for step in steps]
+    require(all(log.count(step) == 1 for step in steps) and positions == sorted(positions),
+            "incomplete or out-of-order publication proof")
+    minimum_review = final_bytes + sources * block + 3 * (32 << 10)
+    projected = owner_bytes + minimum_review
+    ceiling = 64_000_000_000
+    return dict(passed=True, real_provider=False, live_3gib_acceptance=False,
+                source_commit=action["source_commit"], final_bytes=final_bytes, source_objects=sources,
+                owner_application_payload_bytes=owner_bytes, minimum_review_payload_bytes=minimum_review,
+                projected_no_retry_application_payload_bytes=projected, live_payload_ceiling_bytes=ceiling,
+                headroom_before_retries_bytes=ceiling - projected, memory_peak_bytes=peak,
+                memory_limit_events=memory.get("max"), peak_sampled_state_bytes=sampled_state,
+                log_sha256=log_hash)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--live", type=Path, required=True)
-    parser.add_argument("--offline", type=Path, required=True)
+    parser.add_argument("--live", type=Path)
+    parser.add_argument("--offline", type=Path)
+    parser.add_argument("--standard-three-gib", type=Path)
     args = parser.parse_args()
+    if bool(args.live) != bool(args.offline) or not (args.live or args.standard_three_gib):
+        parser.error("provide both --live and --offline, or --standard-three-gib")
     try:
-        out = {"multifile": audit_live(args.live), "one_gib_four_mib": audit_offline(args.offline)}
+        out = {}
+        if args.live:
+            out.update(multifile=audit_live(args.live), one_gib_four_mib=audit_offline(args.offline))
+        if args.standard_three_gib:
+            out["three_gib_four_mib"] = audit_standard_three_gib(args.standard_three_gib)
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as e:
         print("TIER_EVIDENCE_AUDIT_STOP " + type(e).__name__)
         raise SystemExit(1)
