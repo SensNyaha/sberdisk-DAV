@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -99,6 +101,96 @@ func TestCompletionCanceledSourceGETIsNotCorrupt(t *testing.T) {
 				t.Fatal("interrupted verification never released its source")
 			}
 		})
+	}
+}
+
+type completionDeadlineProbe struct {
+	chunkfs.OfflineStore
+	remaining chan time.Duration
+	readError error
+}
+
+func (s *completionDeadlineProbe) Get(ctx context.Context, _ string) ([]byte, error) {
+	if deadline, ok := ctx.Deadline(); ok {
+		s.remaining <- time.Until(deadline)
+	}
+	return nil, s.readError
+}
+
+func TestMountedOrdinaryVerificationUsesMetainfoSize(t *testing.T) {
+	const size = 3 << 30
+	const piece = 64 << 20
+	const block = 2 << 20
+	base := t.TempDir()
+	queue := filepath.Join(base, "queue")
+	if err := os.Mkdir(queue, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	n, err := openNamespaceWithLayout(filepath.Join(base, "state"), store, block, block, block, size, namespaceMount, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if err := q.prepare(ctx, n, filepath.Join(base, "mnt")); err != nil {
+		t.Fatal(err)
+	}
+	file, err := n.create(nsRoot, "wide.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Truncate(ctx, file.ID, size); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.WriteAt(ctx, file.ID, []byte{1}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Sync(ctx, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.volume(file.ID).Close(); err != nil {
+		t.Fatal(err)
+	}
+	stop := errors.New("stop after observing GET deadline")
+	probe := &completionDeadlineProbe{OfflineStore: store, remaining: make(chan time.Duration, 1), readError: stop}
+	v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(file.ID), Store: probe, BlockBytes: block, MaxStageBytes: block, MaxSizeBytes: size})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.volumes[file.ID] = v
+
+	// Register the 3 GiB layout without materializing the torrent payload.
+	hashes := make([]byte, (size/piece)*20)
+	raw := []byte(fmt.Sprintf("d4:infod6:lengthi%de4:name8:wide.bin12:piece lengthi%de6:pieces%d:%see", size, piece, len(hashes), hashes))
+	meta, err := parseCompletionTorrent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.register(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.enqueue(ctx, meta.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.processTracked(ctx, n, meta.InfoHash, nil, true); !errors.Is(err, stop) {
+		t.Fatalf("verification did not reach the immutable source: %v", err)
+	}
+	select {
+	case got := <-probe.remaining:
+		if got < 12*time.Hour-time.Minute || got > 12*time.Hour {
+			t.Fatalf("source GET received %v, want approximately 12 hours", got)
+		}
+	default:
+		t.Fatal("source GET had no deadline")
+	}
+	job, err := q.readJob(meta.InfoHash)
+	if err != nil || job.State != "pending" || job.Attempts != 1 || len(job.Entries) != 0 {
+		t.Fatalf("stopped verification must leave an unsealed retry: state=%q attempts=%d err=%v", job.State, job.Attempts, err)
 	}
 }
 

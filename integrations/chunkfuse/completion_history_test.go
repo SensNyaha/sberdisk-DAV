@@ -24,27 +24,26 @@ import (
 func TestMountedCompletionPassLimit(t *testing.T) {
 	for _, tc := range []struct {
 		ordinary bool
-		state    string
 		sizes    []int64
 		minutes  time.Duration
 	}{
-		{true, "pending", nil, 30},
-		{false, "verified", []int64{512 << 20}, 30},
-		{true, "verified", []int64{128 << 20}, 30},
-		{true, "verified", []int64{128 << 20, 1}, 60},
-		{true, "verified", []int64{256<<20 - 37}, 60},
-		{true, "verified", []int64{512<<20 - 37}, 120},
-		{true, "verified", []int64{512<<20 + 1}, 150},
-		{true, "verified", []int64{1<<30 - 37}, 240},
-		{true, "verified", []int64{3<<30 - 37}, 720},
-		{true, "verified", []int64{1<<63 - 1, 1<<63 - 1}, 720},
+		{true, nil, 30},
+		{false, []int64{512 << 20}, 30},
+		{true, []int64{128 << 20}, 30},
+		{true, []int64{128 << 20, 1}, 60},
+		{true, []int64{256<<20 - 37}, 60},
+		{true, []int64{512<<20 - 37}, 120},
+		{true, []int64{512<<20 + 1}, 150},
+		{true, []int64{1<<30 - 37}, 240},
+		{true, []int64{3<<30 - 37}, 720},
+		{true, []int64{1<<63 - 1, 1<<63 - 1}, 720},
 	} {
-		job := completionJob{State: tc.state}
+		var files []completionFile
 		for _, size := range tc.sizes {
-			job.Entries = append(job.Entries, completionEntry{Size: size})
+			files = append(files, completionFile{Size: size})
 		}
-		if got := completionPassLimit(tc.ordinary, job); got != tc.minutes*time.Minute {
-			t.Fatalf("ordinary=%v state=%s sizes=%v: got %v, want %v minutes", tc.ordinary, tc.state, tc.sizes, got, tc.minutes)
+		if got := completionPassLimit(tc.ordinary, files); got != tc.minutes*time.Minute {
+			t.Fatalf("ordinary=%v sizes=%v: got %v, want %v minutes", tc.ordinary, tc.sizes, got, tc.minutes)
 		}
 	}
 }

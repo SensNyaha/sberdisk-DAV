@@ -314,17 +314,17 @@ func (q *completionQueue) process(ctx context.Context, n *namespace, hash string
 	return q.processTracked(ctx, n, hash, nil, false)
 }
 
-func completionPassLimit(ordinary bool, job completionJob) time.Duration {
-	if !ordinary || job.State != "verified" {
+func completionPassLimit(ordinary bool, files []completionFile) time.Duration {
+	if !ordinary {
 		return completionPassTimeout
 	}
-	// Allow a fresh publication pass for each 128 MiB of sealed data,
-	// bounded by the ordinary file ceiling even across a multifile torrent.
+	// Each verification or publication pass gets time for the checked
+	// metainfo size, capped across all files in the torrent.
 	const intervalBytes int64 = 128 << 20
 	const ceiling = chunkfs.MaxLivePublicationBytes
 	var total int64
-	for _, entry := range job.Entries {
-		total += min(entry.Size, ceiling-total)
+	for _, file := range files {
+		total += min(file.Size, ceiling-total)
 	}
 	intervals := max(1, (total+intervalBytes-1)/intervalBytes)
 	return time.Duration(intervals) * completionPassTimeout
@@ -365,23 +365,27 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	if err != nil {
 		return err
 	}
+	finished := j.State == "complete"
+	if complete != nil {
+		*complete = finished
+	}
+	var meta completionTorrent
+	if !finished {
+		if (j.State != "pending" && j.State != "verified") || time.Now().Before(j.NotBefore) {
+			return nil
+		}
+		meta, err = parseCompletionTorrent(j.Metainfo)
+		if err != nil {
+			return err
+		}
+	}
 	if separatePhases {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, completionPassLimit(n.publicationPrefix != "", j))
+		ctx, cancel = context.WithTimeout(ctx, completionPassLimit(n.publicationPrefix != "", meta.Files))
 		defer cancel()
 	}
-	if complete != nil {
-		*complete = j.State == "complete"
-	}
-	if j.State == "complete" {
+	if finished {
 		return q.publishCleanupEvent(ctx, hash)
-	}
-	if (j.State != "pending" && j.State != "verified") || time.Now().Before(j.NotBefore) {
-		return nil
-	}
-	meta, err := parseCompletionTorrent(j.Metainfo)
-	if err != nil {
-		return err
 	}
 	verifiedThisPass := j.State == "pending"
 	if verifiedThisPass {

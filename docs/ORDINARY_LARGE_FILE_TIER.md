@@ -13,9 +13,21 @@ and attempts. The existing SHA-pinned rotation is required for increases.
 An explicit file limit above 1 GiB permits up to 6144 dirty records.
 The per-file and shared staging byte limits also apply. The ext4 test
 reopened a sparse 3 GiB volume with the exact staged tail and refused a
-byte beyond its configured limit. The publication deadline scales to at
-most 12 hours for the new ceiling. Piece verification has its separate
-30-minute deadline.
+byte beyond its configured limit. For ordinary mounted jobs, verification
+and publication now each receive an independent deadline from the checked
+torrent metainfo. The allowance is 30 minutes per started 128 MiB,
+bounded at 12 hours across all files. Queue admission and legacy passes
+keep 30 minutes. The caller can still cancel either pass.
+
+A sparse 3 GiB regression on native ext4 observed the deadline received
+by an immutable source GET. An injected GET failure stopped the test
+after observing the context and retained the unsealed pending job.
+The previous build gave that GET 30 minutes. The revised build gave it
+12 hours. The focused Linux race suite passed in 70.325s with stock
+Transmission, kernel FUSE, staging progress, retry fencing and history
+restoration. Vet and CLI build passed. Private old and new log hashes
+are `a6552712af86b3a9584fc7ab081ab39ce271026f28d43add799fc69f7ac4b876`
+and `8439f14463ce29e5010200105ac31e7f87c6ea6ce39bdef77d781f4583e9b192`.
 
 Linux race passed for ChunkFS (75.201s), the SDK (42.582s), and focused
 ChunkFUSE scenarios (22.469s), including Transmission and kernel FUSE.
