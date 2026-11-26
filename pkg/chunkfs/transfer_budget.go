@@ -45,7 +45,7 @@ type TransferBudgetStats struct {
 }
 
 const (
-	MaxLiveTransferBudget      int64  = 24_000_000_000
+	MaxLiveTransferBudget      int64  = 64_000_000_000
 	MaxLiveTransferOps         uint64 = 50000
 	maxTransferBudgetJSONBytes int64  = 4096
 )
@@ -62,7 +62,8 @@ func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, max
 	}
 	if store == nil || dir == "" || scope == "" || maxBytes < 4096 ||
 		maxBytes > MaxLiveTransferBudget || blockBytes < 4096 ||
-		blockBytes > 16<<20 || maxFinal <= 0 || maxFinal > finalCeiling {
+		blockBytes > 16<<20 || maxFinal <= 0 || maxFinal > finalCeiling ||
+		(maxFinal > LargePublicationThreshold && blockBytes < MinLargePublicationBlockBytes) {
 		return nil, ErrInvalid
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {

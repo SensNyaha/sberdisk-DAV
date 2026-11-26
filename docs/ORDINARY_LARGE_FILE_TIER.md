@@ -1,5 +1,44 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — explicit 3 GiB admission and real range reads
+
+The ordinary live CLI and publication adapter accept an explicit per-file
+limit up to 3221225472 bytes. Above 1 GiB, use a block size of at least
+2097152 bytes. The cumulative transfer ceiling can be explicitly set up
+to 64000000000 bytes, including accounted reads and failed attempts.
+New runs default to 100000000 bytes per file and a 500000000-byte ledger.
+A retained ledger reopens at its recorded maximum and carries its spend
+and attempts. The existing SHA-pinned rotation is required for increases.
+
+An explicit file limit above 1 GiB permits up to 6144 dirty records.
+The per-file and shared staging byte limits also apply. The ext4 test
+reopened a sparse 3 GiB volume with the exact staged tail and refused a
+byte beyond its configured limit. The publication deadline scales to at
+most 12 hours for the new ceiling. Piece verification has its separate
+30-minute deadline.
+
+Linux race passed for ChunkFS (75.201s), the SDK (42.582s), and focused
+ChunkFUSE scenarios (22.469s), including Transmission and kernel FUSE.
+Vet and CLI build passed. The private log SHA-256 is
+`90d5aec376eec3d1b4123fc31e1bc9c9c60d1db98e75fb42900cc7b89bec0d14`.
+
+The standard adapter on an independent ext4 clone read three 32 KiB
+ranges from the retained real 3221225435-byte publication in 25.17s
+over verified TLS. SHA-256 matched the original seed at the start,
+across 2 GiB, and at the end. Its original provider receipt stayed
+byte-identical. The carried 8 GB ledger reached 7616954257 reserved bytes
+and 537 operations, adding 98304 bytes over three range attempts.
+There were zero provider mutations. The runtime exited without OOM and
+discarded its temporary credential. The first local preflight required
+the historical container, which had been removed. The successful actor
+used the retained volume with zero active users and verified the native
+receipt and ledger before making requests.
+
+Private result SHA-256:
+`7215278018fe82ee48385ac7f8ed1510a2e2cf921e08c6f982a2d61e13f084a6`.
+The complete live 3 GiB Transmission publication, cleanup and resource
+acceptance remain open.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

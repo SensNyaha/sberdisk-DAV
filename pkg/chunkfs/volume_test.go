@@ -178,6 +178,61 @@ func TestSparseHolesReadAsZero(t *testing.T) {
 	}
 }
 
+func TestLargeVolumeRetainsStagedTailAtLegacyRecordLimit(t *testing.T) {
+	const block = 2 << 20
+	const size = 3 << 30
+	const records = 2048
+	base := t.TempDir()
+	opts := Options{
+		Dir: filepath.Join(base, "volume"), Store: OfflineStore{Root: filepath.Join(base, "remote")},
+		BlockBytes: block, MaxStageBytes: block, MaxSizeBytes: size,
+	}
+	v, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+
+	// Build a durable fixture at the old record threshold without fsyncing
+	// thousands of intermediate manifests. The actual write uses WriteAt.
+	m := v.m
+	m.Size, m.Seq = size-1, records
+	data := []byte{0x7c}
+	digest := digest(data)
+	for i := int64(0); i < records; i++ {
+		offset := m.Size - records + i
+		seq := uint64(i + 1)
+		if err := os.WriteFile(v.recPath(seq), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		m.Records = append(m.Records, Record{Seq: seq, Block: offset / block, Offset: offset % block, Length: 1, SHA256: digest})
+	}
+	if err := v.save(m); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := v.WriteAt(t.Context(), []byte{0x42}, size-1); err != nil || n != 1 {
+		t.Fatalf("high-offset write: n=%d err=%v", n, err)
+	}
+	if v.StageBytes() != records+1 || len(v.RemoteBlocks()) != 0 || v.Size() != size {
+		t.Fatal("large profile forced an upload at the old record threshold")
+	}
+	if _, err := v.WriteAt(t.Context(), data, size); !errors.Is(err, ErrInvalid) {
+		t.Fatal("write past the explicit 3 GiB bound:", err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var tail [2]byte
+	if n, err := reopened.ReadAt(t.Context(), tail[:], size-2); err != nil || n != len(tail) || tail != [2]byte{0x7c, 0x42} {
+		t.Fatalf("cold tail: n=%d data=%x err=%v", n, tail, err)
+	}
+}
+
 type ambiguousOnce struct {
 	Store
 	mu    sync.Mutex

@@ -119,6 +119,10 @@ func validateLiveConfig(c liveConfig) error {
 	if c.BlockBytes != 0 && (c.BlockBytes < 4096 || c.BlockBytes > 16<<20 || c.BlockBytes&(c.BlockBytes-1) != 0) {
 		return errors.New("cloud immutable block size invalid")
 	}
+	if c.MaxFinalBytes > chunkfs.LargePublicationThreshold && c.BlockBytes < chunkfs.MinLargePublicationBlockBytes {
+		return fmt.Errorf("maximum test file above %d bytes requires explicit blocks of at least %d bytes",
+			chunkfs.LargePublicationThreshold, chunkfs.MinLargePublicationBlockBytes)
+	}
 	if c.MaxTransferBytes != 0 && (c.MaxTransferBytes < 4096 || c.MaxTransferBytes > chunkfs.MaxLiveTransferBudget) {
 		return fmt.Errorf("cloud payload admission budget must be <=%d bytes", chunkfs.MaxLiveTransferBudget)
 	}

@@ -34,6 +34,9 @@ func TestOrdinaryPublicationTierBindsAdapterAndTransferLimit(t *testing.T) {
 	if _, err = NewSberDiskPublicationAdapter(client, nil, root, journal, block, MaxLivePublicationBytes+1); !errors.Is(err, ErrInvalid) {
 		t.Fatal("publication accepted oversized tier", err)
 	}
+	if _, err = NewSberDiskPublicationAdapter(client, nil, root, journal, block/2, 3<<30); !errors.Is(err, ErrInvalid) {
+		t.Fatal("3 GiB publication accepted undersized blocks", err)
+	}
 	a, err := NewSberDiskPublicationAdapter(client, nil, root, journal, block, MaxLivePublicationBytes)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +44,9 @@ func TestOrdinaryPublicationTierBindsAdapterAndTransferLimit(t *testing.T) {
 	state := filepath.Join(base, "state")
 	if _, err = NewTransferBudget(a, state, root, MaxLiveTransferBudget, block, MaxLivePublicationBytes+1); !errors.Is(err, ErrInvalid) {
 		t.Fatal("ledger accepted limit higher than adapter", err)
+	}
+	if _, err = NewTransferBudget(a, state, root, MaxLiveTransferBudget, block/2, 3<<30); !errors.Is(err, ErrInvalid) {
+		t.Fatal("3 GiB ledger accepted undersized blocks", err)
 	}
 	b, err := NewTransferBudget(a, state, root, MaxLiveTransferBudget, block, MaxLivePublicationBytes)
 	if err != nil {

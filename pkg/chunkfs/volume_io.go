@@ -70,6 +70,12 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 	if err := v.check(); err != nil {
 		return 0, err
 	}
+	recordLimit := 2048
+	if v.maxSize > LargePublicationThreshold {
+		// A larger profile can keep more small writes staged while the byte
+		// admission limits continue to bound the payload on disk.
+		recordLimit = 6144
+	}
 	n := 0
 	for n < len(p) {
 		index := offset / v.m.BlockBytes
@@ -78,7 +84,7 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 		if count > len(p)-n {
 			count = len(p) - n
 		}
-		for v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= 2048 {
+		for v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= recordLimit {
 			if err := v.flushOne(ctx, true); err != nil {
 				return n, err
 			}

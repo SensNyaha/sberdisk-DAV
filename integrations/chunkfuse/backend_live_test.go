@@ -113,11 +113,23 @@ func TestOrdinaryLiveFileTierRequiresPublicationAndExplicitSize(t *testing.T) {
 		t.Fatal("legacy layout admitted 1 GiB tier")
 	}
 	cfg.Publication = true
-	cfg.MaxTransferBytes++
+	cfg.MaxFinalBytes = 3 << 30
+	cfg.MaxTransferBytes = 64_000_000_000
+	for _, block := range []int64{0, 1 << 20} {
+		cfg.BlockBytes = block
+		if err := validateLiveConfig(cfg); err == nil {
+			t.Fatalf("ordinary layout admitted 3 GiB with block=%d", block)
+		}
+	}
+	cfg.BlockBytes = 2 << 20
+	if err := validateLiveConfig(cfg); err != nil {
+		t.Fatal("ordinary layout refused explicit 3 GiB tier", err)
+	}
+	cfg.MaxTransferBytes = chunkfs.MaxLiveTransferBudget + 1
 	if err := validateLiveConfig(cfg); err == nil {
 		t.Fatal("ordinary layout admitted payload above its limit")
 	}
-	cfg.MaxTransferBytes--
+	cfg.MaxTransferBytes = chunkfs.MaxLiveTransferBudget
 	cfg.MaxFinalBytes++
 	if err := validateLiveConfig(cfg); err == nil {
 		t.Fatal("ordinary layout admitted file above its limit")
