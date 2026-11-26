@@ -200,21 +200,44 @@ func (o *Object) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadClo
 	if err != nil {
 		return nil, err
 	}
-	if limit >= 0 {
-		return &boundedReader{
-			limited: io.LimitedReader{R: response.Body, N: limit},
-			close:   response.Body,
-		}, nil
+	verifyEnd := limit < 0
+	if verifyEnd {
+		if o.Size() < 0 {
+			return response.Body, nil
+		}
+		limit = max(0, o.Size()-start)
 	}
-	return response.Body, nil
+	return &boundedReader{
+		limited:   io.LimitedReader{R: response.Body, N: limit},
+		close:     response.Body,
+		verifyEnd: verifyEnd,
+	}, nil
 }
 
 type boundedReader struct {
-	limited io.LimitedReader
-	close   io.Closer
+	limited   io.LimitedReader
+	close     io.Closer
+	verifyEnd bool
+	endErr    error
 }
 
 func (b *boundedReader) Read(p []byte) (int, error) {
+	if b.verifyEnd && b.limited.N == 0 {
+		if len(p) == 0 {
+			return 0, nil
+		}
+		if b.endErr == nil {
+			// An open-ended response must end at the size in its metadata.
+			// Probe without exposing a byte past that size.
+			var extra [1]byte
+			n, err := b.limited.R.Read(extra[:])
+			b.endErr = err
+			if n != 0 {
+				b.endErr = errors.New("download exceeds the object size")
+			}
+		}
+		return 0, b.endErr
+	}
 	n, err := b.limited.Read(p)
 	if err == io.EOF && b.limited.N > 0 {
 		return n, io.ErrUnexpectedEOF
@@ -262,7 +285,7 @@ func (o *Object) download(ctx context.Context, start, limit int64) (sdk.Download
 	if refreshErr != nil {
 		return sdk.DownloadResponse{}, refreshErr
 	}
-	if fresh.IsFolder || fresh.ID != o.entry.ID || fresh.DownloadURL == "" || (limit >= 0 && fresh.Bytes != o.Size()) {
+	if fresh.IsFolder || fresh.ID != o.entry.ID || fresh.DownloadURL == "" || (o.Size() >= 0 && fresh.Bytes != o.Size()) {
 		return sdk.DownloadResponse{}, fs.ErrorObjectNotFound
 	}
 	return downloadSigned(fresh.DownloadURL)

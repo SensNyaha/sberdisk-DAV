@@ -1,5 +1,35 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-26 — rclone whole and open-ended read integrity
+
+When the object has a known size, the read-only backend verifies the
+whole-file and seek-to-end stream lengths without changing the HTTP
+request shape. Early EOF returns `io.ErrUnexpectedEOF`. A one-byte
+probe detects a longer response when the caller reads to EOF. Extra
+bytes never reach the caller. A signed-link refresh rejects a changed
+known size before opening the refreshed link.
+
+The old backend returned success on both simulated short whole-file
+and seek responses and delivered oversized bodies. Linux race and vet
+passed on ext4 with those regressions, exact and empty bodies, unknown
+sizes, and the signed refresh test. The matched host and read-only
+plugin built and loaded. The private baseline and final race log
+SHA-256 values are
+`466f4c7f7f0f1dabe260c76b245775009b5b3b4566466e5d6c5a2662df3f15d9`
+and `9af2668a74fe42fca1e2fa54a96fa3313a11bbd671bdb76c150e855d5f2180a1`.
+
+With the rebuilt plugin and verified TLS, `copyto` wrote an exact
+70001-byte ordinary SberDisk final to ext4. The provider ID and size
+matched before and after the transfer, and the full local SHA-256
+matched the original receipt. The 30.44s test sent zero POSTs and
+exited without OOM. Its temporary credential was discarded. The
+nonconforming responses were exercised offline. The independent
+3 GiB rclone copy continues on its earlier sealed plugin.
+
+Private live action and result hashes are
+`2c8270a879c56f067b3c910aa8fe2b937fae809b979482b98468dbec38b03ef2`
+and `67df216f0fed3473de50861d2072001c4616e917d08f4f0a6471f1982e84df89`.
+
 ## 2026-11-26 — completed stock large-file checkpoints
 
 On native ext4, the standard 3 GiB offline run passed with stock

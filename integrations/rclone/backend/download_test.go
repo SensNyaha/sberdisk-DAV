@@ -52,6 +52,14 @@ func (m *refreshedLinkAPI) DownloadURLRange(ctx context.Context, rawURL string, 
 	return m.mockAPI.DownloadURLRange(ctx, rawURL, offset, length, total)
 }
 
+func (m *refreshedLinkAPI) DownloadURL(ctx context.Context, rawURL string, offset int64) (sdk.DownloadResponse, error) {
+	m.attempts++
+	if rawURL == "https://download.sberdisk.ru/old" {
+		return sdk.DownloadResponse{}, &sdk.APIError{Operation: "signed download", StatusCode: 403}
+	}
+	return m.mockAPI.DownloadURL(ctx, rawURL, offset)
+}
+
 func TestExpiredSignedLinkRefreshesOnce(t *testing.T) {
 	api := &refreshedLinkAPI{}
 	obj := &Object{fs: &Fs{name: "sber", client: api}, remote: "data.bin", entry: sdk.Entry{
@@ -68,6 +76,20 @@ func TestExpiredSignedLinkRefreshesOnce(t *testing.T) {
 	}
 	if api.attempts != 2 || api.relookups != 1 || api.lastOffset != 2 || api.lastLength != 3 || api.lastTotal != 6 {
 		t.Fatalf("calls=%d refreshes=%d offset=%d length=%d total=%d", api.attempts, api.relookups, api.lastOffset, api.lastLength, api.lastTotal)
+	}
+}
+
+func TestWholeReadRejectsChangedSizeAfterSignedLinkRefresh(t *testing.T) {
+	api := &refreshedLinkAPI{}
+	object := &Object{fs: &Fs{client: api}, remote: "data.bin", entry: sdk.Entry{
+		ID: 5, Bytes: 7, DownloadURL: "https://download.sberdisk.ru/old",
+	}}
+	body, err := object.Open(t.Context())
+	if body != nil {
+		body.Close()
+	}
+	if !errors.Is(err, fs.ErrorObjectNotFound) || api.attempts != 1 || api.relookups != 1 {
+		t.Fatalf("refresh used changed metadata: attempts=%d lookups=%d err=%v", api.attempts, api.relookups, err)
 	}
 }
 
@@ -128,5 +150,55 @@ func TestObjectOpenReportsShortSignedRange(t *testing.T) {
 	}
 	if api.lastOffset != 2 || api.lastLength != 3 || api.lastTotal != 6 {
 		t.Fatalf("unexpected range request: offset %d, length %d, total %d", api.lastOffset, api.lastLength, api.lastTotal)
+	}
+}
+
+type signedStreamAPI struct {
+	mockAPI
+	payload string
+}
+
+func (m *signedStreamAPI) DownloadURL(_ context.Context, url string, offset int64) (sdk.DownloadResponse, error) {
+	m.lastURL, m.lastOffset = url, offset
+	return sdk.DownloadResponse{Body: io.NopCloser(strings.NewReader(m.payload)), Size: -1}, nil
+}
+
+func TestObjectOpenVerifiesStreamLength(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		size, seek    int64
+		payload, want string
+		short, extra  bool
+	}{
+		{name: "exact", size: 6, payload: "abcdef", want: "abcdef"},
+		{name: "short full", size: 6, payload: "abcd", want: "abcd", short: true},
+		{name: "short seek", size: 6, seek: 2, payload: "cd", want: "cd", short: true},
+		{name: "oversized", size: 6, payload: "abcdefg", want: "abcdef", extra: true},
+		{name: "exact empty", size: 0},
+		{name: "oversized empty", size: 0, payload: "a", extra: true},
+		{name: "unknown size", size: -1, payload: "abc", want: "abc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := &signedStreamAPI{payload: tc.payload}
+			object := &Object{fs: &Fs{client: api}, entry: sdk.Entry{
+				ID: 5, Bytes: tc.size, DownloadURL: "https://download.sberdisk.ru/signed",
+			}}
+			var opts []fs.OpenOption
+			if tc.seek > 0 {
+				opts = append(opts, &fs.SeekOption{Offset: tc.seek})
+			}
+			body, err := object.Open(t.Context(), opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer body.Close()
+			got, err := io.ReadAll(body)
+			if string(got) != tc.want || tc.short != errors.Is(err, io.ErrUnexpectedEOF) || (err != nil) != (tc.short || tc.extra) {
+				t.Fatalf("payload %q, error %v", got, err)
+			}
+			if api.lastOffset != tc.seek || api.lastURL == "" || api.lastLength != 0 {
+				t.Fatal("whole or seek read changed the open-ended request")
+			}
+		})
 	}
 }
