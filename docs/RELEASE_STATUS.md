@@ -16,14 +16,36 @@ permanent purge and quota return remain open for this scope.
 [Two-stock evidence](SHARED_STAGING_TWO_STOCK_LIVE.md).
 
 The sealed `6f55d4b` suite passed the complete Linux race, vet and
-build checks on native ext4 and anchors the running uninterrupted
-1 GiB live trial. A separate audit of the previously interrupted 1 GiB
+build checks on native ext4. The later 1 GiB live trial pinned to that
+build stopped at 60.1% after Docker exit 255. Its local checkpoint
+retains 199 exact upload receipts, 2036 verified staging records and
+the original Transmission resume. A separate audit of an earlier 1 GiB
 scope verified all 256 original blocks and all 4096 torrent pieces
 on real SberDisk. The unverified multipart intent remains preserved.
 For the separate offline 3 GiB interruption, an ext4 copy reproduced
 the entire original file SHA-256 through cold kernel FUSE and returned
 `EROFS`. Continuous 3 GiB publication on this profile remains open.
 [Current evidence](INTERRUPTED_LIVE_CHECKPOINT_20261125.md).
+
+## 2026-11-26 — stopped 1 GiB and Linux regression checkpoints
+
+Docker reported exit 255 for the running real 1 GiB test and the
+`8da0ac5` offline Linux regression within 4 ms of each other, with
+`OOMKilled=false`. The cause is unconfirmed. Both native volumes
+lack a terminal test exit marker. The full Linux run was restarted
+from the same sealed archive on an independent network-disabled ext4
+volume with SHA-256
+`7501de69c844afb7829e6dc85eb3b55bd44fa101ce190b81c48c02a52889ab9c`.
+
+The stopped 1 GiB read-only native snapshot verified all 2036 staged
+files, totaling 182255617 bytes, and 199 original SDK ownership
+receipts for 161 current and 38 retired blocks. The manifest is at
+version 1 with zero Volume or SDK pending, a registered job with
+zero attempts, and no final intent. Stock resume is retained. The
+cumulative ledger stopped at 4198498304 of 24000000000 bytes and
+1001 operations. The local SHA audit establishes durable evidence
+for further testing. Full publication and real cold piece recovery
+remain open.
 
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
 
