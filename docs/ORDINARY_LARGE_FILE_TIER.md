@@ -18,6 +18,23 @@ Vet and CLI build passed. The private old and new log hashes are
 `f6feaefb036688f9a1431c8363cb6718083f954143361e13fde9931adce013bf`
 and `90d5aa9fb40d3ab65b263a50ea8938cf7781eac5c36a13c08df370ad7de27a25`.
 
+The separate verified-TLS SberDisk run prepared one owned 64 KiB
+block and two overlapping staging records on native ext4. A fresh
+nil-writer kernel mount read the exact 8192 staged bytes with zero
+payload GETs. A separate 4096-byte range required one metered 64 KiB
+GET and matched the original base bytes. Write-open returned
+`EROFS`, the manifest stayed byte-identical, and the provider ID
+and size matched before and after. Unmount and credential disposal
+passed without OOM. The live kernel test took 62.19s.
+
+The transfer ledger reached 196608 of 524288 bytes and three
+operations. The offline native audit matched the sole SDK upload
+receipt with the original provider ID, size and SHA-256. SDK pending
+was zero. The protected test object and local evidence are retained.
+Private live action and result SHA-256 values are
+`393389b01075aeab1ee47eb1d6646debd87bc7d6289ccaaa7ccb07d6218e6184`
+and `3d3425b91827783a3c4fde024b7c899f927e3a8d1278dade3e6588220d1fcf93`.
+
 ## 2026-11-26 — explicit 3 GiB admission and real range reads
 
 The ordinary live CLI and publication adapter accept an explicit per-file
