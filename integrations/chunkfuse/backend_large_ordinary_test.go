@@ -97,6 +97,17 @@ var largeStock1GiBFourMiB = largeStockTier{
 	timeout:      largeStock1GiB.timeout,
 }
 
+var largeStock3GiBFourMiB = largeStockTier{
+	scopePattern: `^/_go_sberdisk_rwtest_v150large_[a-f0-9]{16}$`,
+	size:         (3 << 30) - 37,
+	maxFile:      3 << 30,
+	block:        4 << 20,
+	stage:        768 << 20,
+	directStage:  768 << 20,
+	ledger:       64_000_000_000,
+	timeout:      220 * time.Minute,
+}
+
 // The webseed and metainfo generator share a deterministic byte source. It
 // supports overlapping ranges without materializing a full seed file.
 type largeStockSeed struct {
@@ -179,6 +190,13 @@ func TestLargeOrdinaryStock1GiBFourMiBKernelOffline(t *testing.T) {
 	runLargeOrdinaryStock(t, largeStock1GiBFourMiB, false)
 }
 
+func TestLargeOrdinaryStock3GiBFourMiBKernelOffline(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK") != "1" {
+		t.Skip("explicit 3 GiB stock kernel test with 4 MiB blocks")
+	}
+	runLargeOrdinaryStock(t, largeStock3GiBFourMiB, false)
+}
+
 func TestLargeOrdinaryStockRealProvider(t *testing.T) {
 	runLargeOrdinaryStockLive(t, largeStock112MiB, "SBERDISK_LIVE_LARGE_ORDINARY_STOCK")
 }
@@ -201,6 +219,12 @@ func TestLargeOrdinaryStock1GiBFourMiBRealProvider(t *testing.T) {
 	tier := largeStock1GiBFourMiB
 	tier.timeout = 8 * time.Hour
 	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_1_GIB_4_MIB_STOCK")
+}
+
+func TestLargeOrdinaryStock3GiBFourMiBRealProvider(t *testing.T) {
+	tier := largeStock3GiBFourMiB
+	tier.timeout = 24 * time.Hour
+	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_3_GIB_4_MIB_STOCK")
 }
 
 func runLargeOrdinaryStockLive(t *testing.T, tier largeStockTier, env string) {
@@ -409,6 +433,9 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	planPath := base + "/retained-plan.json"
 	args := append(append([]string{}, common...), "-action=plan-completion-gc", "-completion-infohash="+meta.InfoHash, "-gc-plan-output="+planPath)
+	if tier.maxFile > chunkfs.LargePublicationThreshold {
+		args = append(args, "-gc-extended-review")
+	}
 	t.Log("LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN")
 	_, err = runLargeStockReviewWithLog(ctx, cli, args, base+"/retained-plan.log", func(elapsed time.Duration) {
 		t.Logf("LARGE_ORDINARY_INDEPENDENT_REVIEW_RUNNING elapsed=%s", elapsed.Round(time.Second))

@@ -51,6 +51,30 @@ Private result SHA-256:
 The complete live 3 GiB Transmission publication, cleanup and resource
 acceptance remain open.
 
+### Reproducible 3 GiB stock scenario
+
+The checked-in stock suite has a 3221225435-byte case with 4 MiB
+blocks and a 768 MiB per-file staging cap. It uses the standard CLI,
+verifies the full final SHA-256 and all retained source hashes, and
+reads three ranges on a cold kernel mount with an `EROFS` check.
+Its extended GC report permits inspection of up to 8192 source
+references and carries observation-only authority.
+
+Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
+`TestLargeOrdinaryStock3GiBFourMiBKernelOffline` on native ext4.
+The offline backend uses its default staging-record limit.
+The separate `TestLargeOrdinaryStock3GiBFourMiBRealProvider` requires
+`SBERDISK_LIVE_3_GIB_4_MIB_STOCK=1`, the existing live write opt-in,
+and a fresh `_go_sberdisk_rwtest_v150large_` scope. It carries the
+64 GB budget and uses the explicit 3 GiB live file cap.
+
+The focused race run on ext4 passed in 12.832s with the stock
+Transmission and kernel FUSE regression, the size-aware deadline,
+and refusal of cleanup execution from an extended report.
+Both 3 GiB entry points compiled and skipped without their opt-ins.
+Vet passed. The private log SHA-256 is
+`39fce03a2e2112108c67c6bc589d4aec53e03aa94858ccf54ece5109110fd436`.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
