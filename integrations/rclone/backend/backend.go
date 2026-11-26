@@ -201,14 +201,25 @@ func (o *Object) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadClo
 		return nil, err
 	}
 	if limit >= 0 {
-		return &boundedReader{Reader: io.LimitReader(response.Body, limit), close: response.Body}, nil
+		return &boundedReader{
+			limited: io.LimitedReader{R: response.Body, N: limit},
+			close:   response.Body,
+		}, nil
 	}
 	return response.Body, nil
 }
 
 type boundedReader struct {
-	io.Reader
-	close io.Closer
+	limited io.LimitedReader
+	close   io.Closer
+}
+
+func (b *boundedReader) Read(p []byte) (int, error) {
+	n, err := b.limited.Read(p)
+	if err == io.EOF && b.limited.N > 0 {
+		return n, io.ErrUnexpectedEOF
+	}
+	return n, err
 }
 
 // ID is the stable provider identity used to reject stale replacement attempts.

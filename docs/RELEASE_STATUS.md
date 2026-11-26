@@ -34,6 +34,33 @@ the entire original file SHA-256 through cold kernel FUSE and returned
 `EROFS`. Continuous 3 GiB publication on this profile remains open.
 [Current evidence](INTERRUPTED_LIVE_CHECKPOINT_20261125.md).
 
+## 2026-11-26 — rclone bounded-read integrity
+
+When a bounded SberDisk response ends before the requested byte count,
+the rclone backend returns `io.ErrUnexpectedEOF`. The new offline
+regression reproduces the original false success with a two-byte body
+for a three-byte signed range with no Content-Length. The rclone module
+passed Linux race tests and vet. A matched host and RO plugin built on
+ext4, and dynamic loading preserved provider isolation.
+
+The rebuilt plugin used verified TLS to read six 32 KiB ranges from the
+two post-purge finals through a fresh kernel `fuse.rclone` mount. All six
+hashes matched the original seeds and both write opens returned `EROFS`.
+The run took 26.84 seconds and performed zero mutations. Unmount, runtime
+exit and temporary credential disposal passed without OOM. The external
+reservation reached 568000000 bytes and 14 rclone commands. The original
+ChunkFS ledger remained byte-identical. The live test covers valid
+responses. The early-EOF reproduction is offline.
+
+Private evidence is under `dist/rclone-range-eof-validation/` and
+`dist/rclone-range-eof-live/`. The offline log SHA-256 is
+`f2dbca1a2324512548f4bdce94646a6ca2f1d04ee9144a2eca3eb96660f77153`.
+The live action and result SHA-256 values are
+`cbaf1d24fa5493102b667eb3c6208e54a1f535adb45030470b8217979952615c` and
+`525354c111ebed7598d6b07e758cf7267229d911d07b78b1109e2630e38a199f`.
+The pinned rclone version still reports the missing embedded overview
+metadata for the out-of-tree plugin.
+
 ## 2026-11-26 — stopped 1 GiB and Linux regression checkpoints
 
 Docker reported exit 255 for the running real 1 GiB test and the

@@ -2,8 +2,10 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"io"
 	"math"
+	"strings"
 	"testing"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -95,5 +97,36 @@ func TestObjectOpenRangeBounds(t *testing.T) {
 				t.Fatalf("data=%q offset=%d length=%d err=%v", got, api.lastOffset, api.lastLength, err)
 			}
 		})
+	}
+}
+
+type shortSignedRangeAPI struct{ mockAPI }
+
+func (m *shortSignedRangeAPI) DownloadURLRange(_ context.Context, _ string, offset, length, total int64) (sdk.DownloadResponse, error) {
+	m.lastOffset, m.lastLength, m.lastTotal = offset, length, total
+	return sdk.DownloadResponse{
+		Body:         io.NopCloser(strings.NewReader("cd")),
+		Size:         -1,
+		Partial:      true,
+		ContentRange: "bytes 2-4/6",
+	}, nil
+}
+
+func TestObjectOpenReportsShortSignedRange(t *testing.T) {
+	api := &shortSignedRangeAPI{}
+	object := &Object{fs: &Fs{client: api}, entry: sdk.Entry{
+		ID: 1, Bytes: 6, DownloadURL: "https://download.sberdisk.ru/signed",
+	}}
+	body, err := object.Open(t.Context(), &fs.RangeOption{Start: 2, End: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	got, err := io.ReadAll(body)
+	if string(got) != "cd" || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("short range: received %q with error %v", got, err)
+	}
+	if api.lastOffset != 2 || api.lastLength != 3 || api.lastTotal != 6 {
+		t.Fatalf("unexpected range request: offset %d, length %d, total %d", api.lastOffset, api.lastLength, api.lastTotal)
 	}
 }
