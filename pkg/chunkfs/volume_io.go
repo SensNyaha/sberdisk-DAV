@@ -120,13 +120,7 @@ func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64
 			records = append(records, rec)
 		}
 	}
-	// The journal can supply the requested bytes independently of holes
-	// elsewhere in the block. Assemble all staged records with their SHA
-	// checks before exposing those bytes.
-	if ref.Key != "" && (start != 0 || end != v.m.BlockBytes) && stagedCoversRange(records, start, end) {
-		ref = BlockRef{}
-	}
-	return assembleBlock(ctx, v.store, ref, v.m.BlockBytes, v.stage, records, false)
+	return assembleBlockRange(ctx, v.store, ref, v.m.BlockBytes, start, end, v.stage, records, false)
 }
 
 // ReadAt includes dirty journal data and clean remote chunks and correctly
@@ -177,11 +171,11 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 		if take > limit-int64(n) {
 			take = limit - int64(n)
 		}
-		block, err := v.blockBytesForRange(ctx, idx, local, local+take)
+		span, err := v.blockBytesForRange(ctx, idx, local, local+take)
 		if err != nil {
 			return n, err
 		}
-		copy(p[n:n+int(take)], block[local:local+take])
+		copy(p[n:n+int(take)], span)
 		n += int(take)
 	}
 	if n < len(p) {

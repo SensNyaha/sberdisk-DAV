@@ -79,7 +79,7 @@ func TestBlockSnapshotRejectsOutOfBoundsStageWithoutPanic(t *testing.T) {
 	ref := Record{Seq: 1, Block: 0, Offset: 4095, Length: int64(len(payload)), SHA256: digest(payload)}
 	for _, r := range []Record{ref, {Seq: 1, Block: 0, Offset: -1, Length: 1, SHA256: digest(payload)}, {Seq: 1, Block: 0, Offset: 0, Length: -1, SHA256: digest(payload)}} {
 		block := make([]byte, 4096)
-		if err := overlayRecord(stage, block, r); !errors.Is(err, ErrCorrupt) {
+		if err := overlayRecord(stage, block, int64(len(block)), 0, r); !errors.Is(err, ErrCorrupt) {
 			t.Fatalf("out-of-range journal %+v: %v", r, err)
 		}
 		if !bytes.Equal(block, make([]byte, 4096)) {
@@ -96,7 +96,7 @@ func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.
 	}
 	record := Record{Seq: 1, Block: 0, Offset: 19, Length: 3, SHA256: digest([]byte("abc"))}
 	block := make([]byte, 4096)
-	if err := overlayRecord(stage, block, record); err != nil {
+	if err := overlayRecord(stage, block, int64(len(block)), 0, record); err != nil {
 		t.Fatal(err)
 	}
 	if string(block[19:22]) != "abc" {
@@ -106,7 +106,7 @@ func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.
 		t.Fatal(err)
 	}
 	block = make([]byte, 4096)
-	if err := overlayRecord(stage, block, record); !errors.Is(err, ErrCorrupt) {
+	if err := overlayRecord(stage, block, int64(len(block)), 0, record); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("oversized staging accepted: %v", err)
 	}
 	if !bytes.Equal(block, make([]byte, len(block))) {

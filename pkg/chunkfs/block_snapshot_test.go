@@ -112,11 +112,16 @@ func TestReadAtUsesStagingForCoveredSubrange(t *testing.T) {
 	if n, err := v.ReadAt(ctx, data, 1025); n != 0 || !errors.Is(err, os.ErrNotExist) || store.baseReads != 1 {
 		t.Fatalf("one-byte gap did not require old generation: read=%d gets=%d err=%v", n, store.baseReads, err)
 	}
+	store.forgottenKey = ""
+	mixed := append(append([]byte(nil), want[1:]...), 0x10)
+	if n, err := v.ReadAt(ctx, data, 1025); n != len(data) || err != nil || !bytes.Equal(data, mixed) {
+		t.Fatalf("partially staged range read=%d err=%v", n, err)
+	}
 	last := v.m.Records[len(v.m.Records)-1]
 	if err := os.WriteFile(v.recPath(last.Seq), bytes.Repeat([]byte{0x99}, int(last.Length)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := v.ReadAt(ctx, data, 1024); n != 0 || !errors.Is(err, ErrCorrupt) || store.baseReads != 1 {
+	if n, err := v.ReadAt(ctx, data, 1024); n != 0 || !errors.Is(err, ErrCorrupt) || !bytes.Equal(data, mixed) {
 		t.Fatalf("staging corruption escaped verification: read=%d gets=%d err=%v", n, store.baseReads, err)
 	}
 }

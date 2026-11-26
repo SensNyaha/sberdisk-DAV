@@ -1,5 +1,41 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — range-sized staging assembly
+
+ChunkFS assembles only the requested span for staged or sparse reads.
+When a read needs the old cloud block, it still verifies that block in
+full and copies only the requested span before overlaying staged writes.
+Every staging record in the block still gets its size and SHA-256 check,
+including records outside the requested span. The read returns bytes
+only after those checks pass.
+
+On native ext4 with a 4 MiB block and a 128 KiB read, three samples per
+case measured about 4,497,100 allocated bytes per operation before the
+change and 433,638 after it. The reduction was about 90% for both the
+fully staged range over an existing block and the staged range in a
+sparse block. These figures measure Go allocations per read.
+
+ChunkFS race passed in 44.594s. The focused Linux race suite passed in
+166.158s, including stock Transmission, full SHA-256 of a 117440549-byte
+publication, 56 source proofs, cold kernel reads and `EROFS`. The
+explicitly enabled stock SIGKILL/restart test passed separately in
+31.318s and reproduced the full 8388608-byte file. Vet and CLI build
+passed. The private native log SHA-256 is
+`e8226ccecf44eb6355319f1a3eadb3007e58182fb113a97d4cceb2c2409eb099`.
+
+An independent cold read with the new CLI used an ext4 clone of the
+retained single-block SberDisk fixture and verified TLS. The staged
+8192-byte read matched with zero payload GETs. The mixed 8200-byte read
+matched staging and the cloud bytes on both sides, using one 64 KiB GET.
+The cumulative ledger rose from 196608/3 attempts to 262144/4 attempts
+under the same 524288-byte ceiling. `EROFS`, unmount, owner exit and
+credential disposal passed in 33.72s without OOM. The original evidence
+and all non-ledger files on the clone stayed byte-identical. There were
+zero cloud mutations. Private action and result SHA-256 values are
+`c49a982919db9f3ee9638e38ee9e4a9d71aff1d6892065dadca2c6d7e802d9af`
+and `ad837cbabf7dd7307107024a46dd9ed3575ca5564add40bbf7972cdbeddb8958`.
+The ongoing 1 GiB and 3 GiB scenarios continue from their sealed builds.
+
 ## 2026-11-26 — reads fully covered by staging
 
 A file read now uses acknowledged staging when the journal covers

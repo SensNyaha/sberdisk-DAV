@@ -33,9 +33,6 @@ func snapshotBlocks(refs map[string]BlockRef, records []Record, stage string) bl
 }
 
 func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int64, retrySignedTimeout bool) ([]byte, error) {
-	if ref.Key == "" {
-		return make([]byte, int(blockBytes)), nil
-	}
 	data, err := readImmutableBlockWithRetry(ctx, store, ref.Key, retrySignedTimeout)
 	if err != nil {
 		return nil, err
@@ -64,15 +61,19 @@ func readStagedRecord(path string, record Record) ([]byte, error) {
 	return data, nil
 }
 
-func overlayRecord(stage string, block []byte, record Record) error {
-	if record.Offset < 0 || record.Length <= 0 || record.Offset > int64(len(block)) || record.Length > int64(len(block))-record.Offset {
+func overlayRecord(stage string, data []byte, blockBytes, start int64, record Record) error {
+	if record.Offset < 0 || record.Length <= 0 || record.Offset > blockBytes || record.Length > blockBytes-record.Offset {
 		return ErrCorrupt
 	}
-	data, err := readStagedRecord(stageRecordPath(stage, record.Seq), record)
+	payload, err := readStagedRecord(stageRecordPath(stage, record.Seq), record)
 	if err != nil {
 		return err
 	}
-	copy(block[record.Offset:record.Offset+record.Length], data)
+	left := max(start, record.Offset)
+	right := min(start+int64(len(data)), record.Offset+record.Length)
+	if left < right {
+		copy(data[left-start:right-start], payload[left-record.Offset:right-record.Offset])
+	}
 	return nil
 }
 
@@ -82,18 +83,26 @@ func (s blockSnapshot) read(ctx context.Context, store Store, index, blockBytes 
 }
 
 func assembleBlock(ctx context.Context, store Store, ref BlockRef, blockBytes int64, stage string, records []Record, retrySignedTimeout bool) ([]byte, error) {
-	if ref.Key != "" && stagedCoversRange(records, 0, blockBytes) {
-		ref = BlockRef{}
+	return assembleBlockRange(ctx, store, ref, blockBytes, 0, blockBytes, stage, records, retrySignedTimeout)
+}
+
+func assembleBlockRange(ctx context.Context, store Store, ref BlockRef, blockBytes, start, end int64, stage string, records []Record, retrySignedTimeout bool) ([]byte, error) {
+	var data []byte
+	if ref.Key == "" || stagedCoversRange(records, start, end) {
+		data = make([]byte, end-start)
+	} else {
+		block, err := readBlockRef(ctx, store, ref, blockBytes, retrySignedTimeout)
+		if err != nil {
+			return nil, err
+		}
+		data = block[start:end]
+		if len(records) != 0 {
+			data = append([]byte(nil), data...)
+		}
 	}
-	data, err := readBlockRef(ctx, store, ref, blockBytes, retrySignedTimeout)
-	if err != nil {
-		return nil, err
-	}
-	if len(records) != 0 && ref.Key != "" {
-		data = append([]byte(nil), data...)
-	}
+	// Verify every record in the block before returning the assembled range.
 	for _, record := range records {
-		if err := overlayRecord(stage, data, record); err != nil {
+		if err := overlayRecord(stage, data, blockBytes, start, record); err != nil {
 			return nil, err
 		}
 	}
