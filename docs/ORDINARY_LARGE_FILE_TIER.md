@@ -1,11 +1,65 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — 3 GiB standard ext4 pass and retained 1 GiB publication
+
+The stock 3 GiB offline scenario passed on native ext4 in 11832.53s.
+The standard CLI from `b3d8c0f` published 3221225435 bytes. Its
+independent review verified the full final SHA-256 and all 3098 current
+and retired source hashes, totaling 12993953792 source bytes. The cold
+kernel check matched three 32 KiB ranges and returned `EROFS`. The test
+and container exited zero on the 2 vCPU and 2 GiB profile. Namespace
+allocation peaked at 207826944 sampled bytes. Cgroup memory peaked at
+2147737600 bytes with 319791 limit events and zero OOM events. The
+container used an isolated local backend with networking disabled.
+
+The publication owner admitted 67847061432 application-payload bytes
+before the independent audit, which exceeds the current 64 GB live
+ceiling. A fresh ext4 comparison on `84306fa` runs the same workload
+with the larger staging record allowance to measure payload, source
+count and resources. The fresh comparison is still in progress. Full
+real-provider 3 GiB acceptance remains open.
+
+The retained live 1 GiB scenario completed its stock full recheck,
+download and automatic publication. Its native test passed in 18478.69s
+with a durable exit code zero, after the owner unmounted and exited.
+Stock used 588775387 bytes from the bounded local webseed. The completed
+job and version 4 manifest agreed on the full 1073741787-byte final SHA
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+The offline ext4 observer matched all 269 original receipt files and
+the original Transmission resume. The final inventory contained 229
+current sources, 369 retired sources, one final receipt and zero pending
+SDK operations. The ledger retained 19889389494 reserved bytes in 4363
+operations under the 24 GB ceiling.
+
+The outer controller result file is absent. Docker recorded the
+container's later exit code 255 with `OOMKilled=false`, about 2h45m
+after the logged owner exit. The native test proof and outer controller
+outcome are both retained. Full from-empty live 1 GiB acceptance remains
+open.
+
+A separate GET-only observer started on a native ext4 clone. It checks
+the final receipt's provider ID, the full final SHA-256 and the ID, size
+and SHA-256 of all 598 exact source receipts, followed by three cold
+kernel ranges and `EROFS`. A network-disabled clone step increased the
+budget to 30 GB while preserving all 19889389494 reserved bytes and
+4363 operations. The minimum review costs 3582033883 bytes, with
+9311453036 bytes bounded across the modeled read retries. The stopped
+source volume stays at 24 GB. The review has no cloud mutation authority.
+
+The private offline 3 GiB native audit SHA-256 is
+`aa0850ede45b8a627ff48286dbc355652628c87b12f18c479692d6490f6458f7`.
+The live 1 GiB native audit and its independent observer action hashes are
+`4db7699dd6ae35d1f6f2b0d23e53072b6bc7f71473f44e792eacc4c82d53cdc6`
+and `bb89800741f7e0c2a708688eafffe18eaf8b40a99926eb45160e638dcbd08f52`.
+The fresh 3 GiB comparison action SHA-256 is
+`8a1844c989712427b796996af791ef93af6a0486d982a75b2868afb59d0fd6cb`.
+
 ## 2026-11-26 — staging record limit follows the byte budget
 
-The running standard 3 GiB ext4 scenario reached 2048 staged records
+The standard 3 GiB ext4 scenario reached 2048 staged records
 with 181532881 staged bytes under a 768 MiB byte cap. The retained live
 1 GiB scenario also reached 2048 records before its 192 MiB cap. Both
-actors use earlier sealed builds. The concurrent reads and writes of
+actors used earlier sealed builds. The concurrent reads and writes of
 the live Transmission client produced additional durable upload receipts
 during recheck, so its transfer ledger includes write traffic.
 
@@ -78,7 +132,7 @@ and all non-ledger files on the clone stayed byte-identical. There were
 zero cloud mutations. Private action and result SHA-256 values are
 `c49a982919db9f3ee9638e38ee9e4a9d71aff1d6892065dadca2c6d7e802d9af`
 and `ad837cbabf7dd7307107024a46dd9ed3575ca5564add40bbf7972cdbeddb8958`.
-The ongoing 1 GiB and 3 GiB scenarios continue from their sealed builds.
+The original 1 GiB and 3 GiB scenarios ran on their earlier sealed builds.
 
 ## 2026-11-26 — reads fully covered by staging
 

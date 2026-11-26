@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-26 — completed stock large-file checkpoints
+
+On native ext4, the standard 3 GiB offline run passed with stock
+Transmission, full final SHA-256, 3098 source hashes, three cold kernel
+ranges and `EROFS`. No OOM occurred at 2 vCPU and 2 GiB. The published
+traffic in the earlier configuration exceeded the 64 GB live ledger
+ceiling. A fresh ext4 comparison with the current staging limit is
+running before full live 3 GiB acceptance.
+
+The retained stock 1 GiB continuation automatically published its
+verified final on SberDisk and recorded native exit zero. The original
+outer controller result remains unconfirmed after Docker exit 255, and
+the from-empty live acceptance remains open. The independent GET-only
+ext4 observer now checks the full final and all 598 exact source receipts.
+[Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-26--3-gib-standard-ext4-pass-and-retained-1-gib-publication).
+
 ## 2026-11-26 — current acceptance checkpoint
 
 The real 512 MiB cleanup completed soft deletion and permanent purge
