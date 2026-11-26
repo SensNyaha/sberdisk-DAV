@@ -179,13 +179,32 @@ func TestSparseHolesReadAsZero(t *testing.T) {
 }
 
 func TestLargeVolumeRetainsStagedTailAtLegacyRecordLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		maxSize, maxStage int64
+	}{
+		{"explicit_3_GiB", 3 << 30, 2 << 20},
+		{"offline_large_stage", 0, 768 << 20},
+		{"live_1_GiB", 1 << 30, 192 << 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkStagedTailPastLegacyRecordLimit(t, tc.maxSize, tc.maxStage)
+		})
+	}
+}
+
+func checkStagedTailPastLegacyRecordLimit(t *testing.T, maxSize, maxStage int64) {
+	t.Helper()
 	const block = 2 << 20
-	const size = 3 << 30
 	const records = 2048
+	size := maxSize
+	if size == 0 {
+		size = 3 << 30
+	}
 	base := t.TempDir()
 	opts := Options{
 		Dir: filepath.Join(base, "volume"), Store: OfflineStore{Root: filepath.Join(base, "remote")},
-		BlockBytes: block, MaxStageBytes: block, MaxSizeBytes: size,
+		BlockBytes: block, MaxStageBytes: maxStage, MaxSizeBytes: maxSize,
 	}
 	v, err := Open(opts)
 	if err != nil {
@@ -216,8 +235,10 @@ func TestLargeVolumeRetainsStagedTailAtLegacyRecordLimit(t *testing.T) {
 	if v.StageBytes() != records+1 || len(v.RemoteBlocks()) != 0 || v.Size() != size {
 		t.Fatal("large profile forced an upload at the old record threshold")
 	}
-	if _, err := v.WriteAt(t.Context(), data, size); !errors.Is(err, ErrInvalid) {
-		t.Fatal("write past the explicit 3 GiB bound:", err)
+	if maxSize > 0 {
+		if _, err := v.WriteAt(t.Context(), data, maxSize); !errors.Is(err, ErrInvalid) {
+			t.Fatal("write past the explicit file size bound:", err)
+		}
 	}
 	if err := v.Close(); err != nil {
 		t.Fatal(err)

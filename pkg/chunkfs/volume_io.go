@@ -70,7 +70,9 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 	if err := v.check(); err != nil {
 		return 0, err
 	}
-	recordLimit := 2048
+	// A larger staging byte budget can accommodate more fragmented writes.
+	// Bound metadata even when the caller stages many tiny writes.
+	recordLimit := int(min(6144, max(2048, v.maxStage/(64<<10))))
 	if v.maxSize > LargePublicationThreshold {
 		// A larger profile can keep more small writes staged while the byte
 		// admission limits continue to bound the payload on disk.

@@ -1,5 +1,49 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — staging record limit follows the byte budget
+
+The running standard 3 GiB ext4 scenario reached 2048 staged records
+with 181532881 staged bytes under a 768 MiB byte cap. The retained live
+1 GiB scenario also reached 2048 records before its 192 MiB cap. Both
+actors use earlier sealed builds. The concurrent reads and writes of
+the live Transmission client produced additional durable upload receipts
+during recheck, so its transfer ledger includes write traffic.
+
+The per-file record limit is now the configured stage bytes divided by
+64 KiB, with a floor of 2048 and a ceiling of 6144. An explicit logical
+file limit above 1 GiB still uses 6144 records. This gives the live
+192 MiB staging profile 3072 records and the offline 768 MiB profile
+6144. Per-file and shared byte limits still apply, as does the physical
+disk reserve on live mounts.
+
+The regression on ext4 forced an early block upload on the old build for
+both configurations. The revised build staged the 2049th record locally,
+reopened the durable records, and matched the staged tail. The separate
+3 GiB sparse-size test preserved its exact logical ceiling. ChunkFS race
+passed in 72.589s. The focused Linux stock and kernel FUSE race suite
+passed in 45.467s, including SIGKILL recovery, single/multifile completion
+and the owner cleanup lifecycle. Vet and CLI build passed. The private
+baseline and passing log SHA-256 values are
+`a648a39df0315ce5dcdbd9a040fdf8f18c15e837cedcdf42bf0502dcfc71e717`
+and `f34547fc6944c654ff07a39eb27e715c5182e773c8c5be0b203c49583f4d9b7a`.
+
+The new CLI then acknowledged 2049 writes on kernel FUSE and native
+ext4 in an independent verified-TLS SberDisk scope. The overlapping
+writes stayed in one logical block. The manifest contained 2049 durable
+records and zero remote references, and the exact staged bytes read
+back with zero metered operations. An explicit `fsync` uploaded one
+64 KiB block and verified it with a GET. The provider ID, full block
+SHA-256 and original SDK receipt matched. A cold nil-writer mount read
+the exact 8192 logical bytes and returned `EROFS` on write-open.
+
+The test passed in 92.92s, with no pending SDK operation, zero deletions,
+and a final ledger of 196608 bytes out of 196608 in three operations.
+Both mounts and their helpers stopped before the container was stopped.
+Docker reported no OOM and discarded the temporary credential.
+The private action and result SHA-256 values are
+`c4f90c1e381aa462523296ce585f242f34282297462655e9bfd37ec3777dd7c3`
+and `c0c8864932d1656315fcdc62da419abe6fef270feb75e4191d4050af60f432ce`.
+
 ## 2026-11-26 — range-sized staging assembly
 
 ChunkFS assembles only the requested span for staged or sparse reads.
@@ -82,6 +126,7 @@ A retained ledger reopens at its recorded maximum and carries its spend
 and attempts. The existing SHA-pinned rotation is required for increases.
 
 An explicit file limit above 1 GiB permits up to 6144 dirty records.
+Large staging byte budgets can also raise the record limit to that cap.
 The per-file and shared staging byte limits also apply. The ext4 test
 reopened a sparse 3 GiB volume with the exact staged tail and refused a
 byte beyond its configured limit. For ordinary mounted jobs, verification
@@ -133,7 +178,7 @@ references and carries observation-only authority.
 
 Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
 `TestLargeOrdinaryStock3GiBFourMiBKernelOffline` on native ext4.
-The offline backend uses its default staging-record limit.
+The 768 MiB staging budget permits 6144 records on the current build.
 The separate `TestLargeOrdinaryStock3GiBFourMiBRealProvider` requires
 `SBERDISK_LIVE_3_GIB_4_MIB_STOCK=1`, the existing live write opt-in,
 and a fresh `_go_sberdisk_rwtest_v150large_` scope. It carries the
