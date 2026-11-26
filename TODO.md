@@ -1,6 +1,6 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0 real 130-source two-stock cleanup preflight, 2026-11-25 **ACCEPTED**.
+P0 real 130-source two-stock cleanup and quota, 2026-11-26 **ACCEPTED**.
 The independent verified-TLS ext4 review matched both original final
 hashes and all 130 source IDs, sizes and hashes. The carried 6 GB
 ledger reached 2749562832 bytes and 1393 operations with all other
@@ -21,7 +21,9 @@ final hashes, six cold kernel ranges and `EROFS` for both files.
 The six purge passes then confirmed all 130 and returned exactly
 272629760 bytes of quota. The carried ledger reached 7652900624
 bytes / 3494 operations on the 12 GB clone. The independent
-post-purge cold FUSE run is in progress.
+post-purge run then proved all 130 absent, both original final hashes,
+six cold ranges and `EROFS`. The audited final ledger was
+7896366852 bytes / 3509 operations.
 See `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
 
 P0 real 512 MiB cleanup and quota, 2026-11-25 **ACCEPTED**. A fresh

@@ -13,7 +13,9 @@ transactions covering 130 exact owned sources. A fresh verified-TLS
 read recovered both full final hashes and all 130 Trash IDs, then
 matched six cold FUSE ranges and `EROFS` on both finals. Selective
 permanent purge returned exactly 272629760 bytes of quota. The
-independent post-purge cold run is in progress.
+independent post-purge run proved all 130 objects absent and matched
+both original full hashes, six cold FUSE ranges and `EROFS`. The
+two-job auditor verified all 260 durable SDK records.
 [Two-stock evidence](SHARED_STAGING_TWO_STOCK_LIVE.md).
 
 The sealed `6f55d4b` suite passed the complete Linux race, vet and

@@ -268,4 +268,18 @@ The terminal purge receipt SHA-256 is
 The cumulative ledger reached 7652900624 of 12000000000 bytes and
 3494 operations. Its SHA-256 is
 `5ab055ce4e91abf89a8a5faf9e84fefdb9236298f6b113088c1c67f5d33e42c8`.
-The independent post-purge cold FUSE read is a separate run.
+
+The independent post-purge ext4 run took 171.09 seconds. The
+nil-writer CLI proved all 130 exact objects absent and matched
+both original full final hashes. A cold kernel mount verified
+six 32 KiB ranges against both seeded files and returned
+`EROFS` for both write-open attempts. The receipt and all
+non-budget evidence stayed byte-identical. The mount detached,
+the runtime exited without OOM and the credential was discarded.
+The read-only run performed zero provider mutations.
+
+The cumulative ledger reached 7896366852 of 12000000000 bytes
+and 3509 operations. The separate two-job auditor independently
+matched both contexts, every exact pass prefix, account quota,
+the 260 SDK records and the six original cold ranges. This closes
+the 130-source cleanup and quota gate for the two-stock scope.
