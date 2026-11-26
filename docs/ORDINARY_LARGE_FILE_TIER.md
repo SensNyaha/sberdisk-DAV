@@ -1,5 +1,38 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — minimum transfer budget for an independent GC review
+
+The metered `plan-completion-gc` command captures the completed job and
+its complete source set, then checks the remaining ledger before
+starting provider proof. The minimum is the total final and source
+payload, plus three ledger operations per object for the payload and two
+identity checks. Ranged reads and retries reserve their actual costs as
+before. The checks apply to both standard and extended reports.
+
+On native ext4 the old command reserved 35387 bytes in 16 operations
+before reporting a one-byte shortage. It reserved all 39483 bytes before
+reporting a one-operation shortage. The revised command refused both
+cases with byte-identical ledgers and no partial report. The exact-fit
+fixture proved all five sources and the final. The focused Linux race
+suite passed 29 tests in 61.467s, including GC execution, stock
+Transmission and kernel FUSE. Vet and CLI build passed. The private
+baseline and passing log hashes are
+`107a2e008e02bc3f50a53c7fd38614b67c9828f92aaa1240fe5bc96aac279a66`
+and `c2022bf4db0ceaf7b11909deb6ba0b22837992d48ab0a4987b890236804fc583`.
+
+The new CLI admitted two observation-only reports on an ext4 clone of
+the previously purged, verified SberDisk namespace. Verified TLS reads
+matched all 184021 bytes of the three original finals, including their
+exact IDs and SHA-256. Source references were zero. The carried 20 MB
+ledger moved from 4779344 bytes and 224 operations to 4963365 bytes and
+233 operations. The non-budget inventory and the original clone stayed
+byte-identical. The 56.30s run sent no POST, exited without OOM and
+discarded its temporary credential. The real run covers budget admission.
+The exact shortage cases were tested offline. Private action and result
+SHA-256 values are
+`7e6edc2b70adb5916a5efea38803c77a4d0cb4f1121d715d937addf3420db99b`
+and `c4d52b3c09d1cca1539a7f5d99597e14d2eb4c60b95064873858d10f93519bb1`.
+
 ## 2026-11-26 — 3 GiB standard ext4 pass and retained 1 GiB publication
 
 The stock 3 GiB offline scenario passed on native ext4 in 11832.53s.
@@ -53,6 +86,14 @@ The live 1 GiB native audit and its independent observer action hashes are
 and `bb89800741f7e0c2a708688eafffe18eaf8b40a99926eb45160e638dcbd08f52`.
 The fresh 3 GiB comparison action SHA-256 is
 `8a1844c989712427b796996af791ef93af6a0486d982a75b2868afb59d0fd6cb`.
+
+A separate from-empty 1 GiB verified-TLS stock run is active with the
+`84306fa` CLI and 192 MiB staging, under 2 vCPU, 2 GiB RAM and the
+24 GB ledger. The production FUSE mount is confirmed on ext4. Its
+controller records the test exit, mount state and resource evidence on
+the same native volume. Only uploads in the fresh owned scope are
+enabled. The private action SHA-256 is
+`3841b29d0cbfb0c19ed8111d4ea419a68046f36ebbf8ffc428e2f95cda09e35e`.
 
 ## 2026-11-26 — staging record limit follows the byte budget
 

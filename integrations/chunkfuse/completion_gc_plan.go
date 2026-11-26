@@ -122,7 +122,7 @@ func planCompletionGC(ctx context.Context, n *namespace, q *completionQueue, has
 }
 
 func planCompletionGCWithFence(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error) (completionGCPlan, error) {
-	return planCompletionGCReview(ctx, n, q, hash, proofStore, checkJournal, checkFence, 1, false)
+	return planCompletionGCReview(ctx, n, q, hash, proofStore, checkJournal, checkFence, 1, false, nil)
 }
 
 // Exclusive CLI reviews share the network gate and an 8 MiB block window.
@@ -131,7 +131,7 @@ func (n *namespace) gcReviewWorkers() int {
 	return min(4, max(1, int((8<<20)/n.blocks)), n.networkBudget.Stats().Limit)
 }
 
-func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error, sourceWorkers int, extendedReview bool) (completionGCPlan, error) {
+func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueue, hash string, proofStore chunkfs.Store, checkJournal, checkFence func(context.Context) error, sourceWorkers int, extendedReview bool, ledger *chunkfs.TransferBudget) (completionGCPlan, error) {
 	var out completionGCPlan
 	if ctx == nil || n == nil || q == nil || !validCompletionHash(hash) || proofStore == nil || checkJournal == nil {
 		return out, errNSInvalid
@@ -141,6 +141,16 @@ func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueu
 	out, err := captureCompletionGCAdmitted(ctx, n, q, hash, checkJournal, checkFence, extendedReview)
 	if err != nil {
 		return completionGCPlan{}, err
+	}
+	if ledger != nil {
+		stats := ledger.Stats()
+		// A proof needs a payload read and two identity checks per object.
+		// Each actual request still reserves its own spend, including retries.
+		minimumOps := 3 * uint64(len(out.Files)+out.SourceObjects)
+		if out.FinalBytes > stats.RemainingBytes || out.SourceBytes > stats.RemainingBytes-out.FinalBytes ||
+			minimumOps > chunkfs.MaxLiveTransferOps-stats.AttemptedOps {
+			return completionGCPlan{}, chunkfs.ErrBudget
+		}
 	}
 	if err = proveCompletionGCObjects(ctx, &out, proofStore, sourceWorkers); err != nil {
 		return completionGCPlan{}, err
@@ -739,7 +749,8 @@ func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journa
 	if err != nil {
 		return err
 	}
-	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, n.gcReviewWorkers(), extendedReview)
+	ledger, _ := store.(*chunkfs.TransferBudget)
+	plan, err := planCompletionGCReview(ctx, n, q, hash, proofStore, check, q.gcFence, n.gcReviewWorkers(), extendedReview, ledger)
 	if err != nil {
 		return err
 	}

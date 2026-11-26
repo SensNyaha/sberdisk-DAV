@@ -126,6 +126,70 @@ func TestCompletionGCPlanFreshProofAndPrivateOutput(t *testing.T) {
 	}
 }
 
+func TestGCReviewChecksMinimumTransferBudgetBeforeProof(t *testing.T) {
+	const block = 4096
+	const finalBytes = 19003
+	const sourceObjects = 5
+	const minimum = finalBytes + sourceObjects*block
+	for _, tc := range []struct {
+		name       string
+		maximum    int64
+		operations uint64
+		rejected   bool
+	}{
+		{"one_byte_short", minimum - 1, 0, true},
+		{"one_operation_short", minimum, chunkfs.MaxLiveTransferOps - 3*(sourceObjects+1) + 1, true},
+		{"exact_minimum", minimum, chunkfs.MaxLiveTransferOps - 3*(sourceObjects+1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			n, q, meta, proof := completedGCFixture(t, false)
+			state, scope := n.dir, n.scope
+			n.close()
+			ledgerDir := t.TempDir()
+			ledgerPath := filepath.Join(ledgerDir, "transfer-budget.json")
+			initial, err := json.Marshal(map[string]any{
+				"Version": 1, "Scope": scope, "MaximumBytes": tc.maximum,
+				"ReservedBytes": 0, "AttemptedOps": tc.operations,
+			})
+			if err != nil || os.WriteFile(ledgerPath, initial, 0600) != nil {
+				t.Fatal("ledger fixture", err)
+			}
+			metered, err := chunkfs.NewTransferBudget(proof.OfflineStore, ledgerDir, scope, tc.maximum, block, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer metered.Close()
+			before := metered.Stats()
+			output := privateGCOutput(t)
+			err = runGCPlanAction(ctx, state, q.dir, filepath.Join(filepath.Dir(state), "mnt"), meta.InfoHash,
+				"", output, metered, block, 2*block, 4*block, 0, defaultNetworkPolicy(), true)
+			if tc.rejected {
+				if !errors.Is(err, chunkfs.ErrBudget) {
+					t.Fatal("insufficient complete-read budget", err)
+				}
+				if current := metered.Stats(); current != before {
+					t.Fatalf("infeasible review spent payload or operations: before=%+v after=%+v", before, current)
+				}
+				if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("infeasible review saved a partial plan", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal("exact minimum must admit proof", err)
+			}
+			var report completionGCPlan
+			if err := completionRead(output, &report); err != nil || report.SourceObjects != sourceObjects || report.FinalBytes != finalBytes || report.MutationAuthorized {
+				t.Fatal("complete read-only proof differs", err)
+			}
+			if stats := metered.Stats(); stats.RemainingBytes != 0 || stats.AttemptedOps != chunkfs.MaxLiveTransferOps {
+				t.Fatal("proof did not consume exactly the remaining budget", stats)
+			}
+		})
+	}
+}
+
 type gcFinalProofBody struct {
 	io.Reader
 	closeErr error
@@ -410,7 +474,7 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 func TestCompletionGCExtendedReportCannotAuthorizeExecution(t *testing.T) {
 	n, q, m, store := completedGCFixture(t, false)
 	ctx := t.Context()
-	report, err := planCompletionGCReview(ctx, n, q, m.InfoHash, store, noGCQuarantine, q.gcFence, 1, true)
+	report, err := planCompletionGCReview(ctx, n, q, m.InfoHash, store, noGCQuarantine, q.gcFence, 1, true, nil)
 	if err != nil || report.Version != extendedGCReviewVersion || !report.DryRun || report.MutationAuthorized || report.SourceObjects != 5 {
 		t.Fatal("extended report must independently prove the complete source set", err)
 	}
@@ -491,7 +555,7 @@ func TestCompletionGCPlanReviewsSourcesConcurrently(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			plan, err := planCompletionGCReview(ctx, n, q, m.InfoHash, proof, noGCQuarantine, q.gcFence, 2, false)
+			plan, err := planCompletionGCReview(ctx, n, q, m.InfoHash, proof, noGCQuarantine, q.gcFence, 2, false, nil)
 			if store.peak.Load() != 2 || store.active.Load() != 0 {
 				t.Fatal("review did not use and release its two GET permits", err)
 			}
