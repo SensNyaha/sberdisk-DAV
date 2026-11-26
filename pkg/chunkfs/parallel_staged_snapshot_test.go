@@ -112,4 +112,10 @@ func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.
 	if !bytes.Equal(block, make([]byte, len(block))) {
 		t.Fatal("oversized staging exposed unchecked bytes")
 	}
+	if err := os.Truncate(path, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := overlayRecord(stage, block, int64(len(block)), 0, record); !errors.Is(err, ErrCorrupt) || !bytes.Equal(block, make([]byte, len(block))) {
+		t.Fatal("short staging record exposed unchecked bytes", err)
+	}
 }

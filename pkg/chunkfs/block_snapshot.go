@@ -54,11 +54,13 @@ func readStagedRecord(path string, record Record) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, record.Length+1))
-	if err != nil || int64(len(data)) != record.Length || digest(data) != record.SHA256 {
+	data := make([]byte, record.Length+1)
+	n, err := io.ReadFull(file, data)
+	// An exact record reaches EOF while filling the extra probe byte.
+	if err != io.ErrUnexpectedEOF || int64(n) != record.Length || digest(data[:n]) != record.SHA256 {
 		return nil, ErrCorrupt
 	}
-	return data, nil
+	return data[:n], nil
 }
 
 func overlayRecord(stage string, data []byte, blockBytes, start int64, record Record) error {

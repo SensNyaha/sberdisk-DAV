@@ -1,5 +1,32 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — fixed-size reads of durable staging records
+
+Staging reads allocate the declared record length plus one probe byte.
+An exact record ends at the probe. Short, oversized or wrong-SHA records
+still fail before their bytes can reach the caller. Both reopen and
+range assembly use the same check.
+
+On native ext4 with 4 MiB blocks and 128 KiB reads, three samples per
+case measured about 433638 bytes and 28 allocations per read before the
+change and 270903 bytes and 10 allocations after it. Both the fully
+staged range over a remote block and the sparse staged range showed the
+same reduction. ChunkFS race passed in 47.053s, and the focused Linux
+stock Transmission, crash/restart and kernel FUSE suite passed in
+37.899s. Exact, short and oversized staging checks passed in 1.074s
+with race. Vet and CLI build passed. The private native log SHA-256 is
+`6b98565d4d3ca7cee60247a5017163bdcb4d521b7ae8b300308418c9ad2f127a`.
+
+The new CLI passed a 30.42s verified-TLS SberDisk read on a fresh ext4
+clone of the retained staging fixture. The exact 8192 staged bytes
+used zero payload GETs. The mixed 8200-byte range matched using one
+64 KiB GET. `EROFS`, clean unmount and temporary credential disposal
+passed without OOM. The 524288-byte ledger carried forward from
+262144/4 to 327680/5. All non-ledger evidence matched byte-for-byte
+and the cloud test sent zero POSTs. Its private action and result hashes
+are `75f9727d88a094196e908071574ddf0aa3019019fcee4aad6df07e5a98b5f4d9`
+and `400694dc85870c8600f17941d005a23cee3e414dafa830427ddfea0bd3494998`.
+
 ## 2026-11-26 — minimum transfer budget for an independent GC review
 
 The metered `plan-completion-gc` command captures the completed job and
