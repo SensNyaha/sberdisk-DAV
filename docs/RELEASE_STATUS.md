@@ -159,8 +159,42 @@ The original donor remained byte-identical. The latest clone ledger
 is 6350176256 of 24000000000 bytes and 1514 operations.
 The independent audit SHA-256 is
 `4cd6ab90488fa3b7d7f382d766dfe76a07dfe7c5ddb7f6766101f3a2a91c738c`.
-The failed stock actor is retained. A new cold piece scan and publication
-remain open.
+The failed stock actor is retained.
+
+### Cold piece proof and fresh Transmission full check
+
+A separate nil-writer kernel mount on ext4 scanned the original
+4096 torrent pieces against real SberDisk. It verified 2777 pieces
+and 727973888 bytes, including all 2334 previously confirmed pieces
+and 443 more. It identified 345767899 incomplete bytes. The mount
+returned `EROFS`, detached, and exited without OOM. The temporary
+credential was discarded. All original non-budget files stayed
+byte-identical. The 184 metered 4 MiB reads took the carried ledger
+to 7121928192 of 24000000000 bytes and 1698 operations. The test took
+987.11 seconds and performed zero provider mutations.
+
+The piece proof SHA-256 is
+`1293d127032866c101ac5bc11cabc08d26df0edf6ab9f1d8bff3e7d6f6ce4064`.
+The native cold result SHA-256 is
+`3fc1b82bcf04e31408e01c6bf845440bfb2dba348fc59da2f8d46c875aa8f1bc`.
+
+A network-disabled native ext4 run used the prepared fresh
+Transmission settings with full verification. Its 16 MiB sparse
+fixture initially held the correct first 4 MiB. The stock client
+requested a missing range before any callback, transferred the
+remaining 12 MiB from the bounded loopback seed, then completed.
+The full SHA-256 matched after stock exit. Race passed in 4.198s,
+including test setup. The private result SHA-256 is
+`05cc9e6f5303c3b6cbf986db703e8388b871b52ff572b0f1bc1c0dbce9f870c9`.
+
+A separate real 1 GiB stock actor started with a fresh full-verification
+profile and the exact original metainfo. It retained the saved profile
+for comparison and cloned the 269 SDK receipts and carried ledger from
+the verified native snapshot. Its action SHA-256 is
+`69a64538b045da27c493b3f4abf05008bfcb22d2dd3b3cc6a1e46cc3cd3b009d`.
+The fixture bounds the loopback seed at 708313014 bytes. The new actor
+admitted only the same owned test namespace and automatic finalization.
+Publication and independent final readback remain open.
 
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
 
