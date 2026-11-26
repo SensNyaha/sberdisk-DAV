@@ -1,6 +1,6 @@
 # Release candidate audit — 2026-10-30
 
-## 2026-11-25 — current acceptance checkpoint
+## 2026-11-26 — current acceptance checkpoint
 
 The real 512 MiB cleanup completed soft deletion and permanent purge
 of all 172 exact owned sources, returning 360710144 available bytes.
@@ -12,7 +12,8 @@ The separate two-stock 232 MiB scope completed both soft-delete
 transactions covering 130 exact owned sources. A fresh verified-TLS
 read recovered both full final hashes and all 130 Trash IDs, then
 matched six cold FUSE ranges and `EROFS` on both finals. Selective
-permanent purge and quota return remain open for this scope.
+permanent purge returned exactly 272629760 bytes of quota. The
+independent post-purge cold run is in progress.
 [Two-stock evidence](SHARED_STAGING_TWO_STOCK_LIVE.md).
 
 The sealed `6f55d4b` suite passed the complete Linux race, vet and
@@ -37,6 +38,14 @@ from the same sealed archive on an independent network-disabled ext4
 volume with SHA-256
 `7501de69c844afb7829e6dc85eb3b55bd44fa101ce190b81c48c02a52889ab9c`.
 
+The separate sealed run completed the Linux race, vet and build
+matrix with native exit zero. ChunkFUSE reported 468 named passes
+and 85 gated skips in 1329.662 seconds. Peak memory was 1728557056
+bytes, with zero memory-limit and OOM events. Saved native log
+SHA-256 is `8c0e1fb045f27941c90a47f3bff9b4139d2a2bd496a34aa482bd1b2d5599d784`.
+The reviewed CLI SHA-256 is
+`6de2a78c49bc64acdf6054b140c014ecff40d12257de76e808688ac0187db230`.
+
 The stopped 1 GiB read-only native snapshot verified all 2036 staged
 files, totaling 182255617 bytes, and 199 original SDK ownership
 receipts for 161 current and 38 retired blocks. The manifest is at
@@ -58,11 +67,12 @@ and its proof SHA-256 was
 Original uninterrupted publication and resumed publication remain open.
 
 The retained Transmission continuation helper compiled on a separate
-offline ext4 volume. Its test regenerated the original \`.torrent\`
+offline ext4 volume. Its test regenerated the original `.torrent`
 byte-for-byte with the original loopback webseed and computed the
 expected 1 GiB file SHA-256
-\`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432\`.
-This admits the fixture bytes for a subsequent stock-resume run.
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+The subsequent stock-resume run uses a new ext4 clone with the
+original resume and the retained 24 GB cumulative ledger.
 
 ## 2026-11-25 — interrupted live actors: local checkpoint audit PASS
 
