@@ -23,7 +23,10 @@ The six purge passes then confirmed all 130 and returned exactly
 bytes / 3494 operations on the 12 GB clone. The independent
 post-purge run then proved all 130 absent, both original final hashes,
 six cold ranges and `EROFS`. The audited final ledger was
-7896366852 bytes / 3509 operations.
+7896366852 bytes / 3509 operations. A separate packaged RO rclone
+run verified both complete ordinary finals through native ext4
+copies and a kernel read-only mount. A network-disabled observer
+confirmed both ext4 copies.
 See `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
 
 P0 real 512 MiB cleanup and quota, 2026-11-25 **ACCEPTED**. A fresh

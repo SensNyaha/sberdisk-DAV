@@ -16,6 +16,10 @@ permanent purge returned exactly 272629760 bytes of quota. The
 independent post-purge run proved all 130 objects absent and matched
 both original full hashes, six cold FUSE ranges and `EROFS`. The
 two-job auditor verified all 260 durable SDK records.
+The sealed read-only rclone package listed both ordinary finals and
+matched their full SHA-256 values through `copyto` onto ext4 and a
+separate kernel mount. Both write-open attempts returned `EROFS`.
+A network-disabled observer independently verified both ext4 copies.
 [Two-stock evidence](SHARED_STAGING_TWO_STOCK_LIVE.md).
 
 The sealed `6f55d4b` suite passed the complete Linux race, vet and

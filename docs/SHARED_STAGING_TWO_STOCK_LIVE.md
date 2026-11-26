@@ -283,3 +283,34 @@ and 3509 operations. The separate two-job auditor independently
 matched both contexts, every exact pass prefix, account quota,
 the 260 SDK records and the six original cold ranges. This closes
 the 130-source cleanup and quota gate for the two-stock scope.
+
+## 2026-11-26 — full post-purge read through packaged rclone PASS
+
+The sealed `a2cd5b0` Linux rclone host loaded only the read-only SberDisk
+plugin. With verified TLS, `lsf` listed exactly `alpha.bin` and `beta.bin`
+in the ordinary `files/` tree. Two `copyto` commands wrote 243269620 bytes
+to native ext4. A separate `fuse.rclone` read-only mount with VFS disk
+caching disabled independently read both complete files. Both paths
+matched the original per-file sizes and full SHA-256 values. Kernel
+write-open returned `EROFS` for both.
+
+The live actor took 209.83 seconds, detached the mount, exited without
+OOM and discarded its ephemeral credential. A network-disabled observer
+then reopened the ext4 volume read-only and reproduced both complete
+file hashes. The rclone mount emitted the known nonfatal
+`no overview data found for "sberdisk"` diagnostic.
+
+The four provider-facing commands performed zero mutations. The separate
+rclone reservation increased from 2000000 bytes and nine commands to
+552000000 bytes and thirteen commands. This is the predeclared external
+reservation. The original ChunkFS ledger remained byte-identical at
+7896366852 of 12000000000 bytes and 3509 operations.
+
+Private evidence under `dist/rc-rclone-postpurge-live/`:
+
+| File | SHA-256 |
+| --- | --- |
+| `action.json` | `271ce90388ac652c577b6c992173bcec066a3476b60a5b26dc8fdb66b84a9e1e` |
+| `result.json` | `9b576db74ad2311c7b9bff2364edf7acfe7212e10fdd0840198e6022f0bb4a5d` |
+| `independent-native-check.json` | `ee3ca45f0b3854c0195021d06dc4c830e32e97cecd627aff0c3f221eb5423099` |
+| `mount.log` | `3e41411b55966799a6513f1c6d861d87a87471c3ee865323bef10955e4e1bd06` |
