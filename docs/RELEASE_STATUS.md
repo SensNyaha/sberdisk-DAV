@@ -43,9 +43,19 @@ receipts for 161 current and 38 retired blocks. The manifest is at
 version 1 with zero Volume or SDK pending, a registered job with
 zero attempts, and no final intent. Stock resume is retained. The
 cumulative ledger stopped at 4198498304 of 24000000000 bytes and
-1001 operations. The local SHA audit establishes durable evidence
-for further testing. Full publication and real cold piece recovery
-remain open.
+1001 operations.
+
+A separate nil-writer FUSE mount on native ext4 checked all 4096
+original torrent pieces against SberDisk and local staging.
+It verified 2334 complete pieces totaling 611844096 bytes and
+identified 461897691 bytes of incomplete pieces in 716.67 seconds.
+The file rejected write-open with `EROFS`. The original resume,
+queue, manifests, journal and staging were byte-identical, and the
+mount detached. The cumulative ledger advanced to 4873781248 of
+24000000000 bytes and 1162 operations. The native scan exit was zero
+and its proof SHA-256 was
+`aff9a3572644b87f0769d4b7c66646170bcbaf7e45c2ad648a91da98dba30ef6`.
+Original uninterrupted publication and resumed publication remain open.
 
 The retained Transmission continuation helper compiled on a separate
 offline ext4 volume. Its test regenerated the original \`.torrent\`
