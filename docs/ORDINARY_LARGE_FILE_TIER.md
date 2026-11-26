@@ -1,5 +1,36 @@
 # Ordinary large-file tiers
 
+## 2026-11-26 — live FUSE staging at the 2 GiB disk reserve
+
+The guarded SberDisk mount reopened the retained staging fixture on an
+isolated disk-backed ext4 image of 2 GiB plus 96 MiB. The image used a
+16 MiB ext4 journal. A disposable 26140672-byte allocation reduced
+filesystem free space from 2172575744 to 2146435072 bytes.
+The kernel returned `ENOSPC` with zero acknowledged bytes on the
+next FUSE write. The manifest and cumulative ledger remained byte
+identical, and the earlier 8192 staged bytes remained readable.
+
+Releasing the allocation restored the original free-space count. The
+same open descriptor wrote and read back the exact new 4096 bytes.
+The writer recorded zero payload operations. A cold nil-writer mount
+matched the original staging, the new record and a clean source range.
+Write-open returned `EROFS`. The cold read performed one 64 KiB GET
+over verified TLS. The ledger advanced from 327680 bytes and five
+operations to 393216 bytes and six operations under the same 524288-byte
+ceiling. The prior clone and the SDK journal and queue stayed unchanged.
+
+Both FUSE processes exited normally and the ext4 mount and exact loop
+device were released. Docker exited without OOM and discarded the
+temporary credential. The test took 48.08s and sent zero provider POSTs.
+The first setup stopped on stacked tmpfs/ext4 mount reporting. The next
+image's default ext4 journal left less than 2 GiB free before the
+pressure test, so its witness stopped before a write. Both attempts
+are retained, and neither added any provider payload attempt.
+
+The private action and result SHA-256 values are
+`e939c4ab60859470cecbd264582d9f4d1a48bcae641cb5833b0065d2559e23b9`
+and `6a5f4f4a697afcba841220d1772219b09f427ce016f8e9139c7a775e228d51ad`.
+
 ## 2026-11-26 — fixed-size reads of durable staging records
 
 Staging reads allocate the declared record length plus one probe byte.
