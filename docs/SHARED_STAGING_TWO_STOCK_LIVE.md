@@ -247,3 +247,25 @@ Trash objects, both protected finals, and a target quota delta of
 272629760 bytes. Take the quota baseline once the concurrent 1 GiB
 writer finishes, so the account-level delta can be attributed to
 this cleanup.
+
+## 2026-11-26 — all 130 permanent purges and quota return PASS
+
+The independent test writer had stopped before the quota baseline.
+The bound six-pass exact-ID transaction confirmed 24, 48, 72, 96,
+120 and 130 original sources in 1521.55 seconds. SberDisk reported
+272629760 additional available bytes and exactly the same drop in
+used bytes. The account quota ceiling was unchanged.
+
+All six native exit markers were zero. The separate completed
+GET-only invocation returned zero and left the terminal receipt
+byte-identical. The offline SDK audit matched 260 exact attempted
+and absent records. Both original GC receipts and the read-only
+donor stayed exact. The runtime exited without OOM and discarded
+its ephemeral credential.
+
+The terminal purge receipt SHA-256 is
+`82f16ea8e3e77052edc2b6e7e289a0a8c48aa72f52b36f705e054a5c049398c3`.
+The cumulative ledger reached 7652900624 of 12000000000 bytes and
+3494 operations. Its SHA-256 is
+`5ab055ce4e91abf89a8a5faf9e84fefdb9236298f6b113088c1c67f5d33e42c8`.
+The independent post-purge cold FUSE read is a separate run.

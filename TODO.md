@@ -18,9 +18,11 @@ Three subsequent bounded passes confirmed all 72 beta soft
 deletions, leaving both verified finals with zero source references.
 The combined nil-writer review matched 130 Trash IDs, both full
 final hashes, six cold kernel ranges and `EROFS` for both files.
-The ledger reached 5706743664 bytes / 3155 operations. Permanent
-purge and exact quota release remain open. Follow
-`docs/SHARED_STAGING_TWO_STOCK_LIVE.md` for this scope.
+The six purge passes then confirmed all 130 and returned exactly
+272629760 bytes of quota. The carried ledger reached 7652900624
+bytes / 3494 operations on the 12 GB clone. The independent
+post-purge cold FUSE run is in progress.
+See `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
 
 P0 real 512 MiB cleanup and quota, 2026-11-25 **ACCEPTED**. A fresh
 verified-TLS GET-only review reproduced the exact original final and
