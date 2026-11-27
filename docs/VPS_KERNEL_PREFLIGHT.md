@@ -437,5 +437,17 @@ continuation can use the exact saved state and original spend.
 | Stopped state audit | `dc4c3f01f3a8094e2472ecf1d7acaa526aee6e66399e648e054f5dadbe2e1da7` |
 | Inventory of 1127 retained files | `71e88cc3fa38fbe14e8b798f0f180ddab7a7cd5fef628b58c69a8f3a68c457da` |
 
+A separate private ext4 working copy matches all 1127 files and
+68814549 bytes before and after copying. The original snapshot and
+cumulative ledger are byte-identical. This preparation made zero
+provider calls. The copy proof hash is
+`10393ed348f4241fabb48aa1abd2817933e4ef3e0af9b93fe37155af2f69e1a8`.
+The retained continuation remains unstarted.
+
+The older owner log identifies a write timeout. Its stage remains
+unproved. Commit `29d3509` now emits `upload_preflight` when the SDK
+explicitly reports that it never dispatched an upload POST. A race
+regression checks the FUSE error, redaction and precedence of quarantine.
+
 The 608 MiB offline endurance service started once the 512 MiB unit
 was terminal. Its acceptance is still in progress.
