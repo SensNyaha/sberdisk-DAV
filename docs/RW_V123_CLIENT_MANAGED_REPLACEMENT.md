@@ -106,3 +106,27 @@ after the real happy-path run and validated by these tests. Actual mid-rename
 process crash/recovery, interrupted candidate-upload recovery, external
 concurrent mutation, multi-GB replacement, rclone Update integration and full
 v1 remain open. There is no automatic resume or backup pruning command.
+
+## Durable rename intent, 2026-11-27
+
+New replacements write a version 2 record and bind all three path
+reservations to the transaction ID. The journal syncs
+`old_rename_intent` before dispatching the original-to-backup rename and
+`publish_rename_intent` before dispatching the candidate-to-target rename.
+An inspection after an uncertain outcome reports the last saved intent.
+Both intent phases continue to block mutation. Version 1 records remain
+readable, including completed records from earlier releases.
+
+Readback now also requires a stable provider revision when the first
+metadata response includes one. A test changes the original revision
+during download while keeping its path, ID, size and bytes. The SDK
+stops before creating a transaction or sending a POST.
+
+The two applied-then-503 tests check the intent and all three reservation
+owners as each rename arrives. A fresh writer and GET-only inspection
+preserve the exact journal, and the request counters prove zero replay.
+Both regressions failed against the previous SDK. The corrected SDK race
+suite passed in 30.941s. Both rclone backend race suites, vet for all three
+packages, and the focused native Windows replacement tests passed. This
+checkpoint used loopback fixtures. Cross-process exclusion, explicit
+recovery and actual provider crash acceptance remain open.

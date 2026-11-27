@@ -4,7 +4,7 @@
 
 ## P1-02
 
-**Retained-backup replacement. Приоритет P1; статус TODO.**
+**Retained-backup replacement. Приоритет P1. Статус IN_PROGRESS.**
 
 - Результат: проверенная неатомарная замена с explicit recovery каждой
   стадии, защитой конфликтов и безопасным учётом backups.
@@ -18,7 +18,10 @@
   сохранены, same-fixture RO verification прошла без replay.
   v124 stdout/stderr исправлен; v125 live FUSE Update доказан штатно.
   Не требовать заново «добавить Update». `PRODUCTION_ACCEPTED` нет.
-- Действия: durable dispatch intent до каждого rename и process guard;
+- Журнал v2 фиксирует отдельное намерение перед каждым rename и связывает
+  три резервации путей с ID транзакции. Race-тесты двух applied-then-503
+  границ подтверждают сохранение evidence и отсутствие повторных POST.
+- Действия: process guard;
   explicit inspect/resume с expected transaction; GET proof ID/size/hash
   и layout; неизвестный rename не повторять. Исследовать server rename/move
   гарантии только по primary/real evidence; документировать gap отсутствия
@@ -30,8 +33,7 @@
 - Тесты: unit phase/legacy/corrupt/stale/locking; fault каждой dispatch/
   commit границы; kernel VFS uncertainty; live controlled mid-rename
   helper kill и independent readback. Не rerun old writes ради green.
-- Зависимости: P0 приоритетнее; P1-01 общие crash guards. Черновик нового
-  recovery отложен локально до аудита/P0, не считать implemented production.
+- Зависимости: P0 приоритетнее. P1-01 добавляет общие crash guards.
 - Риски: provider CAS/atomic overwrite не подтверждены; local lock не
   защищает от независимого веб-клиента; backups видны и расходуют квоту.
 

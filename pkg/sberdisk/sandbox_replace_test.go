@@ -31,6 +31,8 @@ type replaceFixture struct {
 	renames, uploads, deletes int
 	failRename                int
 	corrupt                   bool
+	changeOriginalRevision    bool
+	onRename                  func(int)
 }
 
 func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
@@ -65,6 +67,12 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 			}
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Write(p)
+			if f.changeOriginalRevision && id == 10 {
+				full := f.root + "/file.bin"
+				entry := f.entries[full]
+				entry.ChangedAt = "second-revision"
+				f.entries[full] = entry
+			}
 		case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
 			var input struct{ Files []UploadFileSpec }
 			if json.NewDecoder(r.Body).Decode(&input) != nil || len(input.Files) != 1 {
@@ -134,6 +142,9 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 				w.WriteHeader(400)
 				return
 			}
+			if f.onRename != nil {
+				f.onRename(f.renames + 1)
+			}
 			for old, e := range f.entries {
 				if e.ID == id {
 					dest := path.Join(path.Dir(old), input.FileName)
@@ -187,6 +198,14 @@ func TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration(t *tes
 	if !bytes.Equal(f.bytes[r.Backup.ID], []byte("old-content")) || !bytes.Equal(f.bytes[r.Current.ID], next) || f.deletes != 0 || f.renames != 2 {
 		t.Fatal("old or new contents not retained")
 	}
+	completed, err := w.loadReplacement(full)
+	if err != nil || completed.Version != 2 {
+		t.Fatal("completed replacement record", err)
+	}
+	completed.Version = 1
+	if err = w.saveReplacement(completed, false); err != nil {
+		t.Fatal(err)
+	}
 	inspection, err := w.InspectReplacement(context.Background(), full)
 	if err != nil || !inspection.TargetMatchesNew || !inspection.BackupMatchesOld || inspection.CandidateMatchesNew || inspection.Phase != "complete" {
 		t.Fatal("read-only completed inspection", inspection, err)
@@ -218,6 +237,28 @@ func TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart(t *testing.T) {
 			w, f := newReplaceFixture(t, fail, false)
 			full := f.root + "/file.bin"
 			p := []byte("replacement")
+			phases := []string{"old_rename_intent", "publish_rename_intent"}
+			f.onRename = func(step int) {
+				if step < 1 || step > len(phases) {
+					t.Error("unexpected extra rename", step)
+					return
+				}
+				record, err := w.loadReplacement(full)
+				if err != nil || record.Version != 2 || record.Phase != phases[step-1] {
+					t.Error("rename arrived without the matching durable intent", err)
+					return
+				}
+				markers, err := w.journal.list()
+				if err != nil || len(markers) != 3 {
+					t.Error("rename arrived without three path reservations", err)
+					return
+				}
+				for _, marker := range markers {
+					if marker.Version != 3 || marker.OwnerSHA256 != record.Transaction {
+						t.Error("rename reservation not owned by the exact transaction")
+					}
+				}
+			}
 			_, err := w.ReplaceWithBackup(context.Background(), full, 10, "application/octet-stream", int64(len(p)), bytes.NewReader(p))
 			if !errors.Is(err, ErrReplacementPending) || !IsStatus(err, 503) {
 				t.Fatal("lost outcome not preserved", err)
@@ -231,7 +272,7 @@ func TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart(t *testing.T) {
 				t.Fatal("transaction restarted")
 			}
 			inspection, err := second.InspectReplacement(context.Background(), full)
-			if err != nil || !inspection.BackupMatchesOld || inspection.OriginalStillPresent || inspection.TargetMatchesNew != (fail == 2) || inspection.CandidateMatchesNew != (fail == 1) {
+			if err != nil || inspection.Phase != phases[fail-1] || !inspection.BackupMatchesOld || inspection.OriginalStillPresent || inspection.TargetMatchesNew != (fail == 2) || inspection.CandidateMatchesNew != (fail == 1) {
 				t.Fatal("read-only reconciliation", inspection, err)
 			}
 			after, _ := os.ReadFile(w.replacementPath(full))
@@ -240,6 +281,22 @@ func TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart(t *testing.T) {
 				t.Fatal("inspection/restart replayed a POST or cleared evidence")
 			}
 		})
+	}
+}
+
+func TestReplacementRejectsRevisionChangeDuringOriginalReadback(t *testing.T) {
+	w, f := newReplaceFixture(t, 0, false)
+	full := f.root + "/file.bin"
+	e := f.entries[full]
+	e.ChangedAt = "first-revision"
+	f.entries[full] = e
+	f.changeOriginalRevision = true
+	_, err := w.ReplaceWithBackup(t.Context(), full, e.ID, "application/octet-stream", 1, strings.NewReader("x"))
+	if err == nil || f.uploads != 0 || f.renames != 0 || f.deletes != 0 {
+		t.Fatal("identity-matched new revision started a replacement", err)
+	}
+	if _, err := os.Stat(w.replacementPath(full)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("revision check created a replacement record", err)
 	}
 }
 

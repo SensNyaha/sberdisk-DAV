@@ -97,7 +97,7 @@ func (w *SandboxWriter) loadReplacement(full string) (replacementRecord, error) 
 	if err != nil {
 		return r, err
 	}
-	if json.Unmarshal(data, &r) != nil || r.Version != 1 || r.Target != full || !validPendingDigest(r.Transaction) || r.Candidate != path.Join(path.Dir(full), ".go-sberdisk-new-"+r.Transaction+".bin") || r.Backup != path.Join(path.Dir(full), ".go-sberdisk-previous-"+r.Transaction+".bin") || r.PreviousID <= 0 || r.PreviousSize < 0 || r.Size < 0 || !validPendingDigest(r.PreviousSHA256) {
+	if json.Unmarshal(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Target != full || !validPendingDigest(r.Transaction) || r.Candidate != path.Join(path.Dir(full), ".go-sberdisk-new-"+r.Transaction+".bin") || r.Backup != path.Join(path.Dir(full), ".go-sberdisk-previous-"+r.Transaction+".bin") || r.PreviousID <= 0 || r.PreviousSize < 0 || r.Size < 0 || !validPendingDigest(r.PreviousSHA256) {
 		return replacementRecord{}, ErrReplacementPending
 	}
 	switch r.Phase {
@@ -105,8 +105,11 @@ func (w *SandboxWriter) loadReplacement(full string) (replacementRecord, error) 
 		if r.CandidateID != 0 || r.SHA256 != "" {
 			return replacementRecord{}, ErrReplacementPending
 		}
-	case "candidate_verified", "reserved", "old_renamed", "published", "verified", "complete":
+	case "candidate_verified", "reserved", "old_renamed", "published", "verified", "complete", "old_rename_intent", "publish_rename_intent":
 		if r.CandidateID <= 0 || r.CandidateID == r.PreviousID || !validPendingDigest(r.SHA256) {
+			return replacementRecord{}, ErrReplacementPending
+		}
+		if r.Version == 1 && (r.Phase == "old_rename_intent" || r.Phase == "publish_rename_intent") {
 			return replacementRecord{}, ErrReplacementPending
 		}
 	default:
@@ -145,7 +148,7 @@ func (w *SandboxWriter) hashReplacementObject(ctx context.Context, full string, 
 	if err != nil {
 		return Entry{}, "", err
 	}
-	if !valid(after) {
+	if !valid(after) || e.ChangedAt != "" && after.ChangedAt != e.ChangedAt {
 		return Entry{}, "", errors.New("replacement object changed during readback")
 	}
 	return after, hex.EncodeToString(h.Sum(nil)), nil
@@ -222,7 +225,7 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	}
 	tx := hex.EncodeToString(nonce[:])
 	parent := path.Dir(full)
-	r := replacementRecord{Version: 1, Transaction: tx, Target: full, Candidate: path.Join(parent, ".go-sberdisk-new-"+tx+".bin"), Backup: path.Join(parent, ".go-sberdisk-previous-"+tx+".bin"), PreviousID: original.ID, PreviousSize: original.Bytes, PreviousSHA256: oldSHA, Size: size, Phase: "preparing"}
+	r := replacementRecord{Version: 2, Transaction: tx, Target: full, Candidate: path.Join(parent, ".go-sberdisk-new-"+tx+".bin"), Backup: path.Join(parent, ".go-sberdisk-previous-"+tx+".bin"), PreviousID: original.ID, PreviousSize: original.Bytes, PreviousSHA256: oldSHA, Size: size, Phase: "preparing"}
 	if err = w.saveReplacement(r, true); err != nil {
 		return receipt, err
 	}
@@ -257,7 +260,7 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 		name string
 		size int64
 	}{{full, original.Bytes}, {r.Backup, original.Bytes}, {r.Candidate, size}} {
-		if err = w.journal.acquire(p.name, p.size); err != nil {
+		if err = w.journal.acquireWithOwner(p.name, p.size, r.Transaction); err != nil {
 			return receipt, err
 		}
 	}
@@ -278,6 +281,12 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if err != nil {
 		return receipt, err
 	}
+	// Once the intent is durable, the request must be treated as possibly
+	// dispatched even if no response is available after restart.
+	r.Phase = "old_rename_intent"
+	if err = w.saveReplacement(r, false); err != nil {
+		return receipt, err
+	}
 	if _, err = w.sendMutation(ctx, mutation); err != nil {
 		return receipt, err
 	}
@@ -296,6 +305,10 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	}
 	mutation, err = BuildRenameMutation(candidate.ID, path.Base(full), false)
 	if err != nil {
+		return receipt, err
+	}
+	r.Phase = "publish_rename_intent"
+	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
 	if _, err = w.sendMutation(ctx, mutation); err != nil {
