@@ -87,7 +87,10 @@ func TestV67RejectUnsafeReceiptPathsAndChangedLocalStage(t *testing.T) {
 		t.Fatalf("tampered stage was accepted: %v", err)
 	}
 	unrelated := filepath.Join(t.TempDir(), "unsafe-root")
-	if err := os.Mkdir(unrelated, 0755); err != nil {
+	if err := os.Mkdir(unrelated, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unrelated, 0755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := AttestTorrentV1SingleSparsePiece(context.Background(), meta, 0, stage, filepath.Join(unrelated, "r.json")); !errors.Is(err, ErrInvalid) {

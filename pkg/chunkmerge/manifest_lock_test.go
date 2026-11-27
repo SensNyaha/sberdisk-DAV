@@ -92,7 +92,10 @@ func TestManifestLockRejectsSymlinkAndWeakPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := filepath.Join(dir, "manifest.json")
-	if err := os.WriteFile(name+".guard", []byte(""), 0644); err != nil {
+	if err := os.WriteFile(name+".guard", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(name+".guard", 0644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := AcquireManifestLock(name); !errors.Is(err, ErrInvalid) {
