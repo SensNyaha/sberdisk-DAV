@@ -115,6 +115,14 @@ The VPS proof log SHA-256 is
 `1f2c2cd7b10b4c5f1f8e215504c5be283005c5936436f9690dc74c3f34959421`.
 [Native watcher setup](OFFLINE_RC_BUILD.md#restore-the-credential-from-the-trusted-agent).
 
+The verified internal Linux amd64 ZIP for `ff4dbb7` is 57937384 bytes
+with SHA-256
+`6dcb13b30f36dd128ee27b2b3cf694b6f16c0e3ae80e5d7cbee2d413f6f19ffc`.
+The packaged auth CLI matches the native-tested binary. The other
+five binaries match the previous candidate. A separate native
+`doctor` command returned HTTP 200 from SberDisk using the existing
+credential through its original path.
+
 ## 2026-11-27 — native VPS read-only deployment
 
 The installed `d4a45c9` Linux host and read-only rclone plugin ran under
