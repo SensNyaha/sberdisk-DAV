@@ -26,6 +26,7 @@ const (
 
 var errCompletionStagingProgress = errors.New("completion staging advanced")
 var errCompletionSourceChanged = errors.New("completion source changed during verification")
+var errCompletionRetryStateUnavailable = errors.New("cannot persist completion publication retry state")
 
 func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, error) {
 	id := nsRoot
@@ -398,7 +399,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		if err != nil {
 			logCompletionVerificationFailure(err)
 			j.Attempts++
-			if j.Attempts >= 3 || errors.Is(err, chunkfs.ErrPending) {
+			if j.Attempts >= completionMaxFailedAttempts || errors.Is(err, chunkfs.ErrPending) {
 				j.State = "blocked"
 			} else {
 				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
@@ -440,6 +441,24 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		batch[i] = finalBatchEntry{e.File, e.Size, e.SHA256}
 	}
 	if err = finalizeBatch(ctx, n, batch); err != nil {
+		if separatePhases && n.publicationPrefix != "" && ctx.Err() == nil && errors.Is(err, errFinalBatchSourceTimeout) && j.Attempts < completionMaxFailedAttempts {
+			before := j
+			j.Attempts++
+			if j.Attempts == completionMaxFailedAttempts {
+				j.State = "blocked"
+			} else {
+				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
+			}
+			if saveErr := q.saveJobAfterPass(ctx, before, j); saveErr != nil {
+				return errors.Join(errCompletionRetryStateUnavailable, err, saveErr)
+			}
+			if j.State == "blocked" {
+				return err
+			}
+			logProviderFailure(err)
+			log.Print("CHUNKFS_COMPLETION_FINAL_SOURCE_RETRY_SCHEDULED")
+			return nil
+		}
 		return q.block(ctx, j, err)
 	}
 	j.State = "complete"
@@ -476,14 +495,18 @@ func (q *completionQueue) block(ctx context.Context, j completionJob, cause erro
 }
 
 func (q *completionQueue) saveFailedPass(ctx context.Context, before, after completionJob, cause error) error {
+	if err := q.saveJobAfterPass(ctx, before, after); err != nil {
+		return errors.Join(cause, err)
+	}
+	return cause
+}
+
+func (q *completionQueue) saveJobAfterPass(ctx context.Context, before, after completionJob) error {
 	// Keep the failure and retry limit durable after the pass expires.
 	// The detached context is only for this bounded local queue commit.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := q.saveJobIfCurrent(saveCtx, before, after); err != nil {
-		return errors.Join(cause, err)
-	}
-	return cause
+	return q.saveJobIfCurrent(saveCtx, before, after)
 }
 func (q *completionQueue) run(ctx context.Context, n *namespace) {
 	if err := q.reconcileCleanupEvents(ctx); err != nil {
@@ -520,6 +543,10 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 					return // do not repeatedly retry a corrupt/failed durable event
 				}
 				logProviderFailure(err)
+				if errors.Is(err, errCompletionRetryStateUnavailable) {
+					log.Print("CHUNKFS_COMPLETION_RETRY_STATE_UNAVAILABLE")
+					return
+				}
 				if errors.Is(err, errCompletionSourceChanged) {
 					log.Print("CHUNKFS_COMPLETION_SOURCE_CHANGED")
 				}

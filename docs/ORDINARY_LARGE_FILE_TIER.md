@@ -71,6 +71,23 @@ and focused ChunkFUSE race, including the 112 MiB stock kernel scenario,
 passed in 149.846s. Vet and the owner build passed. The Linux log SHA-256
 is `c72295f6eb675a651d8c91dae44abb9dd20ace24ed51cdaefd69620288567720`.
 
+The mounted ordinary completion worker can now schedule a fresh pass
+after a signed source GET timeout during digest or body preparation.
+The batch must start without a final record, and every finalizer in its
+first group must fail in that phase before an intent. The original seal
+and ledger carry forward. Verification and publication share the existing
+three-failure ceiling, with durable 2s and 4s backoffs. A queue commit
+failure stops the worker. A partial publication, uncertain upload, or
+transfer budget failure still blocks the job for review.
+
+Focused Linux ext4 race tests passed in 22.935s, with vet and the owner
+build. The tests proved restart through the backoff, one successful upload,
+zero uploads after exhaustion, and two GET payload reservations plus the
+target metadata operation per failed pass. An uncertain upload retained its
+single intent, and a partially published multi-file batch retained the
+verified sibling bytes. The focused log SHA-256 is
+`2db347472c707036e47d28a9ba36c2f3004c98f4b26d1b5c8df9a888a335c58a`.
+
 ## 2026-11-26 — live FUSE staging at the 2 GiB disk reserve
 
 The guarded SberDisk mount reopened the retained staging fixture on an

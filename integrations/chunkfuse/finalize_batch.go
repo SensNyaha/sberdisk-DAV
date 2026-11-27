@@ -23,6 +23,14 @@ type finalBatchEntry struct {
 	SHA256 string `json:"sha256"`
 }
 
+var errFinalBatchSourceTimeout = errors.New("final batch stopped on a signed source GET before any final intent")
+
+func finalSourceTimedOut(err error) bool {
+	return (errors.Is(err, chunkfs.ErrFinalSourceVerification) || errors.Is(err, chunkfs.ErrFinalBodyPreparation)) &&
+		errors.Is(err, chunkfs.ErrSignedBlockReadTimeout) && !errors.Is(err, chunkfs.ErrPending) &&
+		!errors.Is(err, chunkfs.ErrBudget) && !errors.Is(err, chunkfs.ErrCorrupt) && !errors.Is(err, context.Canceled)
+}
+
 func readFinalBatch(file string) ([]finalBatchEntry, error) {
 	info, err := os.Lstat(file)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() <= 0 || info.Size() > 128<<10 {
@@ -101,6 +109,7 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 		entry  finalBatchEntry
 	}
 	jobs := make([]job, 0, len(entries))
+	noFinalState := publication
 	// Resolve and check the entire batch before any source GET or final intent.
 	// Sealed ordinary large sources can use their acknowledged local records.
 	// This action never flushes records into separate cloud objects.
@@ -132,8 +141,11 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 		if len(key) >= 256 || ns.backend == "sberdisk" && len(key) > 220 {
 			return fmt.Errorf("batch item %d final object name exceeds backend limit", i)
 		}
-		if f, ok := v.FinalState(); ok && (!f.Verified || f.Key != key || f.Size != e.Size || f.SHA256 != e.SHA256) {
-			return fmt.Errorf("batch item %d has an unresolved or different final intent", i)
+		if f, ok := v.FinalState(); ok {
+			noFinalState = false
+			if !f.Verified || f.Key != key || f.Size != e.Size || f.SHA256 != e.SHA256 {
+				return fmt.Errorf("batch item %d has an unresolved or different final intent", i)
+			}
 		}
 		jobs = append(jobs, job{v, key, e})
 	}
@@ -199,10 +211,18 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 			}()
 		}
 		var failure error
+		// Only the first group can prove that no earlier finalizer ran.
+		// Every member of that group must fail before its own final intent.
+		allTimedOutBeforeIntent := at == 0 && noFinalState
 		for i := at; i < end; i++ {
-			failure = errors.Join(failure, <-done)
+			err := <-done
+			allTimedOutBeforeIntent = allTimedOutBeforeIntent && finalSourceTimedOut(err)
+			failure = errors.Join(failure, err)
 		}
 		if failure != nil {
+			if allTimedOutBeforeIntent {
+				return errors.Join(errFinalBatchSourceTimeout, failure)
+			}
 			return failure
 		}
 		at = end

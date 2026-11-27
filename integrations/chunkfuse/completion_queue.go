@@ -20,7 +20,10 @@ import (
 	"example.com/go-sberdisk/pkg/chunkmerge"
 )
 
-const completionQueueMax = 64
+const (
+	completionQueueMax          = 64
+	completionMaxFailedAttempts = 3
+)
 
 type completionFile struct {
 	File string
@@ -299,7 +302,7 @@ func readCompletionJob(name, hash string) (completionJob, error) {
 		return j, err
 	}
 	m, err := parseCompletionTorrent(j.Metainfo)
-	if err != nil || j.Version != 1 || j.InfoHash != hash || m.InfoHash != hash || j.Attempts < 0 || j.Attempts > 3 {
+	if err != nil || j.Version != 1 || j.InfoHash != hash || m.InfoHash != hash || j.Attempts < 0 || j.Attempts > completionMaxFailedAttempts {
 		return completionJob{}, errNSInvalid
 	}
 	switch j.State {
