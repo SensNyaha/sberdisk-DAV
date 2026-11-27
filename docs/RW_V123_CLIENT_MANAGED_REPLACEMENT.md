@@ -259,3 +259,11 @@ The transcript hash is
 The independent audit hash is
 `33b77db32b21509bb7422468f828ff28936aa203f43bc9a431cf794c7513c3d8`.
 The independent provider cut after the first rename remains open.
+
+The sibling test `TestRealReplacementSIGKILLAfterBackup` uses a separate
+fresh scope and withholds the first successful rename response. Its observer
+starts with the exact carried writer budget. It allows a single POST for
+the original candidate ID and exact final-name request body. Once that
+slot is used, it performs GET-only settlement and rechecks the retained
+backup and final. The offline admission test refuses another ID, a changed
+body or a second publication attempt.
