@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05 native VPS checkpoint, 2026-11-27. The six mandatory stock
+Transmission and kernel FUSE race tests passed on Ubuntu 24.04 at
+one vCPU and 2 GiB, with ext4 work files and a 138522624-byte memory
+peak. The same runner passed the two-vCPU Docker profile. The separate
+read-only rclone deployment matched the full 1 GiB test object's SHA
+through both direct copy and kernel FUSE. Live writable VPS acceptance,
+quota and endurance remain open. See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
+and [VPS release evidence](docs/RELEASE_STATUS.md).
+
 P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB
 stock test passed on native ext4, including 1194 exact source proofs
 and the full final readback. The measured projection is 35.27 GB

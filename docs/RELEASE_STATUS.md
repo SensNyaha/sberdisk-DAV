@@ -1,5 +1,25 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-27 — native VPS read-only deployment
+
+The installed `d4a45c9` Linux host and read-only rclone plugin ran under
+systemd as the dedicated `sberdav` user on Ubuntu 24.04. With verified TLS,
+the native filesystem and direct rclone listings matched all 94 root
+entries. Four concurrent range reads matched, including reads up to EOF.
+Write-open returned `EROFS`. The unprivileged test user could access
+neither the mount nor its configuration or credentials. The plugin
+rejected a missing token file, a world-readable file and a symlink.
+
+The full 1073741787-byte test object matched the expected SHA-256 on a
+direct ext4 copy in 102.14s and a full FUSE read in 103.94s. The
+temporary copy was removed and the service remained active without a
+restart. The current manual credential lives in a private tmpfs.
+
+The separate [native kernel preflight](VPS_KERNEL_PREFLIGHT.md#2026-11-27--native-ubuntu-2404-vps-checkpoint)
+passed the six offline ChunkFUSE race tests at one vCPU and 2 GiB.
+Live writable Torrent Storage on the VPS, credential renewal after
+reboot and soak testing remain open.
+
 ## 2026-11-27 — verified offline Linux candidate `096b4e2`
 
 Root and rclone race tests and vet passed in a network-disabled native
@@ -17,8 +37,8 @@ Linux amd64 ZIP has SHA-256
 `0394c0e407264c95408b326c41d6645220b242f372855eaa5c4bba2b37fffd99`.
 The native regression and build log has SHA-256
 `a8c4dcbeab9f35271941c630bc1c7d8c4886d3e7f1fcdf1ff27a416269cf9b5b`.
-Actual VPS deployment, operational authentication, soak testing and the
-remaining live acceptance gates are open.
+This bundle was audited offline. The later `d4a45c9` VPS read-only
+deployment is recorded above.
 
 ## 2026-11-27 — independent readback and large-file acceptance
 
