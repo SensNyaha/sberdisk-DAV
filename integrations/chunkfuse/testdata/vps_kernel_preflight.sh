@@ -6,10 +6,16 @@ cpus=2
 artifacts=/artifacts
 cgroup=/sys/fs/cgroup
 native=false
+profile=kernel-preflight
+timeout=25m
 case "$#" in
     0) test -e /.dockerenv ;;
     3)
-        test "$1" = --native
+        case "$1" in
+            --native) ;;
+            --native-endurance) profile=shared-staging-endurance; timeout=80m ;;
+            *) exit 2 ;;
+        esac
         case "$2" in /*) artifacts="$2" ;; *) exit 2 ;; esac
         case "$3" in 1|2) cpus="$3" ;; *) exit 2 ;; esac
         native=true
@@ -17,7 +23,7 @@ case "$#" in
         case "$group" in /?*) cgroup="$cgroup$group" ;; *) exit 2 ;; esac
         ;;
     *)
-        echo 'Usage: vps_kernel_preflight.sh [--native ABSOLUTE_BUNDLE_DIRECTORY 1|2]' >&2
+        echo 'Usage: vps_kernel_preflight.sh [--native|--native-endurance ABSOLUTE_BUNDLE_DIRECTORY 1|2]' >&2
         exit 2
         ;;
 esac
@@ -37,7 +43,7 @@ for tool in transmission-cli transmission-create fusermount3 mountpoint sha256su
     command -v "$tool" >/dev/null
 done
 test -d "$artifacts"
-out="$artifacts/kernel-preflight"
+out="$artifacts/$profile"
 # Never overwrite or combine observations from distinct runs.
 mkdir "$out"
 cat "$cgroup/memory.events" > "$out/memory-before.txt"
@@ -65,7 +71,7 @@ fi
 export SBERDISK_V116_OFFLINE_CRASH_TEST=1
 run_test() {
     if "$native"; then
-        ./chunkfuse.test -test.count=1 -test.v -test.timeout=25m -test.run "$1"
+        ./chunkfuse.test -test.count=1 -test.v -test.timeout="$timeout" -test.run "$1"
     else
         go test -race -count=1 -v -timeout=25m -run "$1" .
     fi
@@ -85,15 +91,27 @@ run_required() {
     printf '%s\tPASS\n' "$name" >> "$out/required.tsv"
     printf 'KERNEL_PREFLIGHT_PASS %s\n' "$name"
 }
-run_required TestV116StockTransmissionCrashResumeKernelFUSEOffline
-run_required TestGCExecutionPendingFenceAllowsOnlyROKernelMount
-run_required TestCompletionPurgePendingFenceAllowsOnlyROKernelMount
-run_required TestCompletionBindingKernelReadOnlyRestoresWithoutWorker
-run_required TestCompletionStockTransmissionSDKKernelFUSE
-run_required TestOwnerPurgeKernelMountAndColdFinals
+if [ "$profile" = shared-staging-endurance ]; then
+    test "$(findmnt -n -o FSTYPE -T "$out")" = ext4
+    test "$(cat "$cgroup/memory.swap.max")" = 0
+    export SBERDISK_NATIVE_STAGING_ENDURANCE=1
+    export SBERDISK_LARGE_STOCK_ARTIFACT_PARENT="$out"
+    run_required TestOrdinaryStockEnduranceSharedStagingOnNativeExt4
+    expected_passes=1
+    success=OFFLINE_VPS_SHARED_STAGING_ENDURANCE_PASS
+else
+    run_required TestV116StockTransmissionCrashResumeKernelFUSEOffline
+    run_required TestGCExecutionPendingFenceAllowsOnlyROKernelMount
+    run_required TestCompletionPurgePendingFenceAllowsOnlyROKernelMount
+    run_required TestCompletionBindingKernelReadOnlyRestoresWithoutWorker
+    run_required TestCompletionStockTransmissionSDKKernelFUSE
+    run_required TestOwnerPurgeKernelMountAndColdFinals
+    expected_passes=6
+    success=OFFLINE_VPS_KERNEL_PREFLIGHT_PASS
+fi
 cat "$cgroup/memory.peak" > "$out/memory-peak.txt"
 cat "$cgroup/memory.events" > "$out/memory-after.txt"
 # Require cumulative counters zero, not merely no Docker OOM kill.
 awk '$1 == "oom" || $1 == "oom_kill" || $1 == "oom_group_kill" { if ($2 != 0) exit 1; n++ } END { if (n != 3) exit 1 }' "$out/memory-after.txt"
-test "$(wc -l < "$out/required.tsv")" -eq 6
-echo OFFLINE_VPS_KERNEL_PREFLIGHT_PASS | tee "$out/status.txt"
+test "$(wc -l < "$out/required.tsv")" -eq "$expected_passes"
+echo "$success" | tee "$out/status.txt"

@@ -291,6 +291,23 @@ owner exited and unmounted, with a service peak of 13406208 bytes and
 zero OOM events. This closes the small fixture's VPS cleanup and quota
 check. The large-file and sustained-load checks remain open.
 
+## Native shared-staging endurance profile
+
+`vps_kernel_preflight.sh --native-endurance BUNDLE 1` runs the 608 MiB
+two-Transmission fixture as a separate loopback-only profile. Use a
+fresh private bundle on ext4 containing the checksum-pinned `owner`,
+`chunkfuse.test` and runner. The transient service needs `/dev/fuse`,
+`PrivateNetwork=yes`, `CPUQuota=100%`, `MemoryMax=2G`,
+`MemorySwapMax=0` and a runtime limit above 80 minutes. The existing
+six-case `--native` profile retains its own output directory.
+
+The two stock clients share a 32 MiB staged-payload ceiling and a 48 MiB
+sampled allocation guard. The fixture requires overlap, independent
+verification of both complete finals and their sources, six cold ranges
+and `EROFS`. All test data belongs to the local offline store. The
+runner records cgroup memory peak and events in `shared-staging-endurance/`.
+A failing test retains its private workspace for inspection.
+
 ## Native large-file fixture
 
 The same prebuilt owner and Linux test executable can run

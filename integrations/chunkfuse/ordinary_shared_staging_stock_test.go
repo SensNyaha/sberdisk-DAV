@@ -21,6 +21,7 @@ import (
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"golang.org/x/sys/unix"
 )
 
 func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
@@ -43,11 +44,28 @@ func TestOrdinaryStockEnduranceSharedStagingOnExt4(t *testing.T) {
 	if os.Getenv("SBERDISK_SHARED_STAGING_ENDURANCE") != "1" {
 		t.Skip("explicit shared staging endurance profile")
 	}
-	testOrdinaryStockSharedStaging(t, sharedStagingStockTier{
-		sizes:      [2]int64{(320 << 20) + 17, (288 << 20) - 29},
-		imageBytes: 96 << 20, stageBytes: 32 << 20, maxSampled: 48 << 20,
-		blockBytes: 2 << 20, minOverlapBlocks: 16, timeout: 40 * time.Minute,
-	}, false)
+	testOrdinaryStockSharedStaging(t, sharedStagingEndurance, false)
+}
+
+func TestOrdinaryStockEnduranceSharedStagingOnNativeExt4(t *testing.T) {
+	if os.Getenv("SBERDISK_NATIVE_STAGING_ENDURANCE") != "1" {
+		t.Skip("explicit native ext4 shared staging endurance profile")
+	}
+	parent := os.Getenv("SBERDISK_LARGE_STOCK_ARTIFACT_PARENT")
+	var fs syscall.Statfs_t
+	if !filepath.IsAbs(parent) || syscall.Statfs(parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
+		t.Fatal("native endurance requires an absolute ext4 artifact directory")
+	}
+	tier := sharedStagingEndurance
+	tier.imageBytes = 0
+	tier.timeout = 75 * time.Minute
+	testOrdinaryStockSharedStaging(t, tier, false)
+}
+
+var sharedStagingEndurance = sharedStagingStockTier{
+	sizes:      [2]int64{(320 << 20) + 17, (288 << 20) - 29},
+	imageBytes: 96 << 20, stageBytes: 32 << 20, maxSampled: 48 << 20,
+	blockBytes: 2 << 20, minOverlapBlocks: 16, timeout: 40 * time.Minute,
 }
 
 var sharedStagingTwoStock = sharedStagingStockTier{
@@ -89,7 +107,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	t.Helper()
 	base := "/data/shared-staging-stock"
 	if !live {
-		base = filepath.Join(t.TempDir(), "shared-stock")
+		base = largeStockBase(t, "shared-stock")
 	}
 	state := base + "/state"
 	var root string
@@ -326,6 +344,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal("shared staging independent proof differs", job.name, plan.SourceObjects, err)
 		}
 		checkSharedStagingSources(t, state, plan.Files[0], plan.SourceObjects)
+		t.Logf("SHARED_STAGING_FINAL_VERIFIED bytes=%d sha256=%s sources=%d", plan.FinalBytes, job.sha, plan.SourceObjects)
 		sources += plan.SourceObjects
 	}
 	_, stopCold := startLargeStockOwner(t, ctx, cli, mnt, base+"/cold.log", append(append([]string{}, args...), "-read-only"))
