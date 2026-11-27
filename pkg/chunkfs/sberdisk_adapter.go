@@ -212,15 +212,18 @@ func providerBlockReadError(ctx context.Context, signed bool, err error) error {
 		return err
 	}
 	kind := sdk.TransportFailureKind(err)
-	var dns *net.DNSError
-	if kind == "unexpected_eof" ||
-		(errors.As(err, &dns) && !dns.IsNotFound && (dns.IsTemporary || dns.IsTimeout)) {
+	if kind == "unexpected_eof" || isTransientDNSError(err) {
 		return errors.Join(ErrBlockReadInterrupted, err)
 	}
 	if signed && (kind == "timeout" || kind == "deadline") {
 		return errors.Join(ErrSignedBlockReadTimeout, err)
 	}
 	return err
+}
+
+func isTransientDNSError(err error) bool {
+	var dns *net.DNSError
+	return errors.As(err, &dns) && !dns.IsNotFound && (dns.IsTemporary || dns.IsTimeout)
 }
 
 func (s *SberDiskAdapter) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {

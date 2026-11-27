@@ -1,5 +1,32 @@
 # Ordinary large-file tiers
 
+## 2026-11-27 — delayed DNS retry for a confirmed immutable block
+
+After a successful immutable PUT, two independently classified transient
+DNS failures during readback now allow one more GET of the exact key after
+a two-second pause. Each admitted GET reserves the full block again.
+The existing deadline bounds the whole operation. Ordinary reads,
+publication reads, startup recovery, permanent DNS failures, other
+readback failures and unknown PUT outcomes keep their existing retry
+rules. Failed readback preserves the pending intent and staged bytes.
+
+The TLS fixture reproduced the failure in the original code. The updated
+test passed on the VPS under a one-vCPU, 2 GiB transient systemd unit in
+9.84s. It verified one session and one upload, success after two temporary
+DNS failures, the three-GET ceiling, refusal when either retry exceeded
+the ledger, and preservation of the pending intent on failure. The unit
+had only loopback and no working account configuration. Peak memory was
+38256640 bytes with no memory-limit or OOM events. The VPS read-only
+service remained active with no restarts.
+
+Linux ChunkFS and SDK race passed in 55.761s and 33.411s. Vet and the
+mounted CLI build passed. Three kernel integration tests passed in
+198.154s, covering read-only startup reconciliation, automatic single-
+and multifile Transmission publication, and an independent full SHA,
+52 source proofs and cold FUSE reads for a 117440549-byte final.
+The native VPS race log SHA-256 is
+`510e2e2259b07d55b4316838918a4681b9431991d403a82ec60b259f925b20d8`.
+
 ## 2026-11-27 — stopped fresh stock runs, local audit
 
 The separate from-empty 3 GiB run stopped at 24.6% in 1862.31s. The
@@ -16,8 +43,19 @@ deterministic seed apart from the original one-byte preallocation.
 The staged bytes reconstructed the pending block exactly and matched its
 SDK receipt by path digest, size and source SHA-256. The SDK has no
 pending marker. The registered job holds no seal or final. The ledger
-remains 616562688 of 64000000000 bytes in 147 operations. This checkpoint
-supports an exact GET-only verification of the existing block.
+remains 616562688 of 64000000000 bytes in 147 operations.
+
+A separate live GET-only VPS observer matched the pending block's
+provider ID and size before and after `copyto`, then verified all
+4194304 bytes against the original receipt SHA-256. The temporary copy
+was removed. The original actor remains stopped and its journals were
+opened read-only. The first observation attempt stopped before the
+payload because the packaged rclone host does not include `lsjson`.
+The second used two `lsf` metadata checks and one `copyto`, without
+provider mutations. Both external payload reservations are retained,
+for 624951296 cumulative reserved bytes including the original ledger.
+The successful result SHA-256 is
+`360bde2947638178c26a98aa955ecaf4cae559b424e89d57b65d01684c268d53`.
 
 A later fresh 1 GiB run on the sealed publication-timeout build ended
 with outer exit 255 at a last recorded 57.6%, without an inner terminal

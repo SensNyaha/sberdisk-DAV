@@ -428,14 +428,17 @@ func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {
 		wantGETs   int64
 		wantCommit bool
 		dns        *net.DNSError
+		wantBudget bool
 	}{
-		{"single timeout", 1, 3 * block, 2, true, nil},
-		{"repeated timeout", 2, 3 * block, 2, false, nil},
-		{"timeout retry denied by budget", 1, 2 * block, 1, false, nil},
-		{"temporary DNS failure", 1, 3 * block, 2, true, &net.DNSError{IsTemporary: true}},
-		{"repeated DNS timeout", 2, 3 * block, 2, false, &net.DNSError{IsTimeout: true}},
-		{"DNS retry denied by budget", 1, 2 * block, 1, false, &net.DNSError{IsTemporary: true}},
-		{"missing DNS name", 1, 3 * block, 1, false, &net.DNSError{IsNotFound: true}},
+		{"single timeout", 1, 3 * block, 2, true, nil, false},
+		{"repeated timeout", 2, 4 * block, 2, false, nil, false},
+		{"timeout retry denied by budget", 1, 2 * block, 1, false, nil, true},
+		{"temporary DNS failure", 1, 3 * block, 2, true, &net.DNSError{IsTemporary: true}, false},
+		{"DNS recovers after two failures", 2, 4 * block, 3, true, &net.DNSError{IsTimeout: true}, false},
+		{"persistent DNS timeout", 3, 5 * block, 3, false, &net.DNSError{IsTimeout: true}, false},
+		{"DNS first retry denied by budget", 1, 2 * block, 1, false, &net.DNSError{IsTemporary: true}, true},
+		{"DNS second retry denied by budget", 2, 3 * block, 2, false, &net.DNSError{IsTemporary: true}, true},
+		{"missing DNS name", 1, 4 * block, 1, false, &net.DNSError{IsNotFound: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newLocalLoopbackCloud()
@@ -512,8 +515,8 @@ func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {
 				if !errors.Is(err, ErrPending) || !v.HasPending() || v.StageBytes() != block || sdk.TransportFailureKind(err) != wantCause {
 					t.Fatalf("failed GET lost pending intent or transport cause: %v", err)
 				}
-				if tc.limit == 2*block && !errors.Is(err, ErrBudget) {
-					t.Fatalf("failed retry lost transfer budget refusal: %v", err)
+				if errors.Is(err, ErrBudget) != tc.wantBudget {
+					t.Fatalf("unexpected transfer-budget status: %v", err)
 				}
 				key = v.m.Pending.Key
 				if err := v.Sync(ctx); !errors.Is(err, ErrPending) {

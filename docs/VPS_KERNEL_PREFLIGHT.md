@@ -162,8 +162,9 @@ real-provider tests, production service deployment or live quota evidence.
 
 ## 2026-11-27 — native Ubuntu 24.04 VPS checkpoint
 
-The six required race tests passed on the VPS under a transient systemd
-unit with one vCPU, 2 GiB RAM, swap disabled and working files on ext4.
+The VPS has one vCPU and 4 GB of RAM. Linux reports 4102388 KiB in
+`MemTotal`. The six required race tests passed under a transient systemd
+unit capped at one vCPU and 2 GiB, with swap disabled and work files on ext4.
 They exercised the native kernel with stock Transmission 4.0.5 and the
 loopback fixture. The cgroup peak was 138522624 bytes, with zero memory
 limit and OOM events. The same runner passed all six tests under the

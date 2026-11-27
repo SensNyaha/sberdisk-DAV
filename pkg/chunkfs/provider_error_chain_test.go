@@ -245,18 +245,18 @@ func TestBlockVerificationTimeoutRetryRequiresSignedGETAndLiveContext(t *testing
 				t.Fatal("ineligible timeout was marked retryable")
 			}
 			store := &immutableVerificationFault{response: err, failGETs: 2}
-			if _, err := readImmutableBlockWithRetry(ctx, store, "block", true); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
+			if _, err := readImmutableBlockWithRetry(ctx, store, "block", blockReadWithSignedTimeout); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
 				t.Fatal("ineligible timeout repeated a GET", err, store.gets)
 			}
 		})
 	}
 	timeout := providerBlockReadError(ctx, true, context.DeadlineExceeded)
 	for _, tc := range []struct {
-		ctx          context.Context
-		verification bool
-	}{{expired, true}, {ctx, false}} {
+		ctx   context.Context
+		retry blockReadRetry
+	}{{expired, blockReadWithSignedTimeout}, {ctx, blockReadStandard}} {
 		store := &immutableVerificationFault{response: timeout, failGETs: 2}
-		if _, err := readImmutableBlockWithRetry(tc.ctx, store, "block", tc.verification); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
+		if _, err := readImmutableBlockWithRetry(tc.ctx, store, "block", tc.retry); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
 			t.Fatal("non-verification or expired retry started another GET", err, store.gets)
 		}
 	}

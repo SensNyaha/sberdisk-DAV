@@ -33,7 +33,11 @@ func snapshotBlocks(refs map[string]BlockRef, records []Record, stage string) bl
 }
 
 func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int64, retrySignedTimeout bool) ([]byte, error) {
-	data, err := readImmutableBlockWithRetry(ctx, store, ref.Key, retrySignedTimeout)
+	retry := blockReadStandard
+	if retrySignedTimeout {
+		retry = blockReadWithSignedTimeout
+	}
+	data, err := readImmutableBlockWithRetry(ctx, store, ref.Key, retry)
 	if err != nil {
 		return nil, err
 	}

@@ -1,9 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-05 native VPS checkpoint, 2026-11-27. The six mandatory stock
-Transmission and kernel FUSE race tests passed on Ubuntu 24.04 at
-one vCPU and 2 GiB, with ext4 work files and a 138522624-byte memory
-peak. The same runner passed the two-vCPU Docker profile. The separate
+P0-05 native VPS checkpoint, 2026-11-27. The Ubuntu 24.04 VPS has one
+vCPU and 4 GB RAM. The six mandatory stock Transmission and kernel
+FUSE race tests passed with a 2 GiB service limit, ext4 work files
+and a 138522624-byte memory peak. The same runner passed the two-vCPU
+Docker profile. The separate
 read-only rclone deployment matched the full 1 GiB test object's SHA
 through both direct copy and kernel FUSE. Live writable VPS acceptance,
 quota and endurance remain open. See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
@@ -13,9 +14,11 @@ P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB
 stock test passed on native ext4, including 1194 exact source proofs
 and the full final readback. The measured projection is 35.27 GB
 before retries against the 64 GB ceiling. The fresh real 3 GiB stock
-run stopped at 24.6% after a DNS failure during block verification. Its
-local pending block matches a full SDK receipt. A separate later fresh
-1 GiB run stopped at 57.6% with an unresolved SDK upload marker.
+run stopped at 24.6% after a DNS failure during block verification.
+The pending block matches its SDK receipt locally and through a
+separate verified-TLS VPS readback. A bounded delayed retry after
+two transient DNS failures passed the isolated VPS race test. A separate
+later fresh 1 GiB run stopped at 57.6% with an unresolved SDK upload marker.
 The retained 1 GiB final and all 598 sources passed
 independent real GET and cold FUSE checks. A separate from-empty
 1 GiB run stopped on a signed source GET timeout. The frozen fixture

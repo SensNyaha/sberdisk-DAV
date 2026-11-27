@@ -257,48 +257,71 @@ func (v *Volume) flushOne(ctx context.Context, writePressure bool) error {
 		}
 		return fmt.Errorf("%w: immutable put uncertain: %w", ErrPending, err)
 	}
-	return v.verifyAndCommit(commitCtx)
+	return v.verifyAndCommit(commitCtx, blockReadAfterConfirmedPut)
 }
+
+type blockReadRetry uint8
+
+const (
+	blockReadStandard blockReadRetry = iota
+	blockReadWithSignedTimeout
+	blockReadAfterConfirmedPut
+)
 
 // ReadImmutableBlock reads one exact immutable key with a bounded retry for
 // provider EOF, transient DNS failure or signed HTTP 502. Callers still
 // verify the returned bytes.
 func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
-	return readImmutableBlockWithRetry(ctx, store, key, false)
+	return readImmutableBlockWithRetry(ctx, store, key, blockReadStandard)
 }
 
-func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, retrySignedTimeout bool) ([]byte, error) {
+func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, retry blockReadRetry) ([]byte, error) {
 	data, err := store.Get(ctx, key)
 	// A signed timeout shares this allowance while settling an immutable
 	// intent or reading a source for final publication.
 	retryable := errors.Is(err, ErrBlockReadInterrupted) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) ||
-		retrySignedTimeout && errors.Is(err, ErrSignedBlockReadTimeout)
+		retry != blockReadStandard && errors.Is(err, ErrSignedBlockReadTimeout)
 	if !retryable {
 		return data, err
 	}
-	// Re-enter the Store so the second GET gets its own durable payload
-	// reservation. Read the same immutable block key again.
-	select {
-	case <-ctx.Done():
-		return nil, errors.Join(err, ctx.Err())
-	case <-time.After(200 * time.Millisecond):
+	data, retryErr := readImmutableBlockAfter(ctx, store, key, 200*time.Millisecond)
+	if retryErr == nil {
+		return data, nil
 	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, errors.Join(err, ctxErr)
+	// An acknowledged PUT can remain quarantined if the resolver is
+	// down longer than the first retry interval. Wait once more only
+	// after two classified DNS failures reading this confirmed key.
+	if retry == blockReadAfterConfirmedPut &&
+		errors.Is(err, ErrBlockReadInterrupted) && isTransientDNSError(err) &&
+		errors.Is(retryErr, ErrBlockReadInterrupted) && isTransientDNSError(retryErr) {
+		data, finalErr := readImmutableBlockAfter(ctx, store, key, 2*time.Second)
+		if finalErr == nil {
+			return data, nil
+		}
+		return nil, errors.Join(err, retryErr, finalErr)
 	}
-	data, retryErr := store.Get(ctx, key)
-	if retryErr != nil {
-		return nil, errors.Join(err, retryErr)
-	}
-	return data, nil
+	return nil, errors.Join(err, retryErr)
 }
 
-func (v *Volume) verifyAndCommit(ctx context.Context) error {
+func readImmutableBlockAfter(ctx context.Context, store Store, key string, delay time.Duration) ([]byte, error) {
+	// Each retry re-enters the Store to reserve its own GET payload.
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(delay):
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return store.Get(ctx, key)
+}
+
+func (v *Volume) verifyAndCommit(ctx context.Context, retry blockReadRetry) error {
 	pending := v.m.Pending
 	if pending == nil {
 		return nil
 	}
-	data, err := readImmutableBlockWithRetry(ctx, v.store, pending.Key, true)
+	data, err := readImmutableBlockWithRetry(ctx, v.store, pending.Key, retry)
 	if err != nil {
 		return fmt.Errorf("%w: remote verification unavailable: %w", ErrPending, err)
 	}
@@ -406,7 +429,7 @@ func (v *Volume) Recover(ctx context.Context) error {
 	if v.m.Pending == nil {
 		return nil
 	}
-	return v.verifyAndCommit(ctx)
+	return v.verifyAndCommit(ctx, blockReadWithSignedTimeout)
 }
 func (v *Volume) HasPending() bool {
 	v.mu.Lock()

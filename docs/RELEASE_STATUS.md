@@ -59,8 +59,10 @@ on a signed GET timeout. The current offline stock 3 GiB scenario passed
 on ext4. Its estimated owner and review transfer is 35.27 GB before
 retries, leaving 28.73 GB under the 64 GB live ceiling. The fresh stock
 3 GiB verified-TLS run stopped at 24.6% after DNS failed during
-immutable block verification. The local audit matched the pending block
-to its original upload receipt.
+immutable block verification. The VPS independently matched the pending
+block's provider ID and all 4 MiB to the original upload receipt. The
+original live run remains failed. The delayed GET retry for confirmed
+blocks passed a separate TLS race test on the VPS.
 [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-27--3-gib-ext4-comparison-and-full-retained-1-gib-readback).
 
 ## 2026-11-26 — rclone whole and open-ended read integrity
