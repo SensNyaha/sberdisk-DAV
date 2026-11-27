@@ -331,16 +331,9 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
-	current, newSHA, err := w.hashReplacementObject(ctx, full, candidate.ID, size)
+	verified, err := w.verifyReplacementContents(ctx, r)
 	if err != nil {
 		return receipt, err
-	}
-	backup, backupSHA, err := w.hashReplacementObject(ctx, r.Backup, original.ID, original.Bytes)
-	if err != nil {
-		return receipt, err
-	}
-	if newSHA != r.SHA256 || backupSHA != oldSHA {
-		return receipt, errors.New("replacement final digest differs")
 	}
 	r.Phase = "verified"
 	if err = w.saveReplacement(r, false); err != nil {
@@ -355,7 +348,7 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
-	return ReplacementReceipt{Transaction: tx, Current: current, Backup: backup}, nil
+	return verified, nil
 }
 
 // ReplacementInspection contains no paths, cookies, session IDs or raw bodies.
@@ -363,6 +356,7 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 // digest before preparation completed); it is not proof that a name is absent.
 // It never clears markers or resumes a transaction, even if both hashes match.
 type ReplacementInspection struct {
+	Transaction          string
 	Phase                string
 	TargetMatchesNew     bool
 	BackupMatchesOld     bool
@@ -379,7 +373,7 @@ func (w *SandboxWriter) InspectReplacement(ctx context.Context, full string) (Re
 	if err != nil {
 		return out, err
 	}
-	out.Phase = r.Phase
+	out.Transaction, out.Phase = r.Transaction, r.Phase
 	check := func(p string, id, size int64, hash string) (bool, error) {
 		if id <= 0 || !validPendingDigest(hash) {
 			return false, nil

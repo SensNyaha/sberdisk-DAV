@@ -149,3 +149,45 @@ exclusion between processes and release after process exit on Linux and
 Windows. Focused Windows replacement tests and the Darwin ARM64
 cross-build passed. Both rclone backend race suites and vet passed.
 Explicit recovery and mid-rename crash acceptance on SberDisk remain open.
+
+## Recovery of a published replacement, 2026-11-27
+
+`InspectReplacement` returns the transaction ID alongside the phase and
+the match results. Pass the exact ID and the same target to
+`SandboxWriter.RecoverPublishedReplacement` with the original local
+journal. The SDK takes the target guard, checks the version 2 record and
+its path reservations, streams both published files through SHA-256, then
+checks the parent listing for both exact objects and the absent candidate
+name. The provider request path uses GET only. After proof, the SDK
+records verification, releases the transaction's own reservations and
+marks the transaction complete. Recovery can finish partial local
+release and return the same receipt on a repeat call with fresh proof.
+
+An unapplied publication, wrong transaction, foreign or missing
+reservation, changed backup, reappearing candidate or failed directory
+listing preserves the pending evidence. A failed directory listing with
+HTTP 404 is distinct from a successful listing with an absent candidate.
+The offline tests cover applied rename with lost response, rejection
+before apply, both confirmed phases and partial local release. Earlier
+stages and legacy version 1 transactions remain inspectable and require
+operator review. Controlled provider crash acceptance remains open.
+
+Use the same sandbox root and journal directory that the replacement
+writer used. Supply the exact target path inside that sandbox. Inspect
+returns JSON including `Transaction` and `Phase`. Recover verifies the
+provider state again before reporting success and prints the transaction
+and the two provider IDs. Both commands default to a ten-minute deadline
+and accept `--timeout` to extend it for a full readback.
+
+```sh
+sberdisk replacement inspect --token-file "$TOKEN_FILE" --sandbox-root "$ROOT" \
+  --journal-dir "$JOURNAL" --target "$TARGET"
+sberdisk replacement recover --token-file "$TOKEN_FILE" --sandbox-root "$ROOT" \
+  --journal-dir "$JOURNAL" --target "$TARGET" --transaction "$TRANSACTION"
+```
+
+Linux SDK, chunkmerge, CLI and both rclone backends passed the race and
+vet checks. The Linux command build and native Windows CLI test passed.
+Windows SDK runs in the default profile temp directory intermittently
+returned `ERROR_DIR_NOT_EMPTY` during test cleanup. Ten focused runs with
+temporary fixtures on the workspace volume passed with all fixtures removed.

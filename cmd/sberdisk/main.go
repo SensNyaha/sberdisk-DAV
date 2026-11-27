@@ -29,6 +29,8 @@ Commands:
   sberdisk token inspect --file PATH   # unverified JWT expiry
   sberdisk doctor --token-file PATH    # GET /profile
   sberdisk list --token-file PATH [--parent /] [--page 1] [--count 50]
+  sberdisk replacement inspect --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE
+  sberdisk replacement recover --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE --transaction ID
   sberdisk auth-agent serve --listen PRIVATE_IP:PORT --ca CA --cert CERT --key KEY --token-file PATH
   sberdisk auth remote-pull --endpoint https://PRIVATE_IP:PORT --server-name TLS_NAME --ca CA --cert CERT --key KEY --token-file PATH
   sberdisk auth remote-watch [remote-pull options] --interval 5m --attempt-timeout 45s
@@ -47,6 +49,8 @@ func run(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	switch args[0] {
+	case "replacement":
+		return runReplacement(args[1:])
 	case "auth":
 		if len(args) < 2 {
 			return errors.New("use: auth remote-pull|remote-watch|browser-login|browser-renew")

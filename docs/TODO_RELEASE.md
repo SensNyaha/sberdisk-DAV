@@ -23,8 +23,12 @@
   границ подтверждают сохранение evidence и отсутствие повторных POST.
 - Процессы замены с общим локальным журналом используют один OS-lock
   целевого пути до первого запроса. Linux и Windows проверены.
-- Действия: explicit inspect/resume с expected transaction; GET proof ID/size/hash
-  и layout; неизвестный rename не повторять. Исследовать server rename/move
+- `RecoverPublishedReplacement` закрывает журнал v2 по точному transaction
+  ID после полного GET-доказательства обоих объектов и итогового каталога.
+  Команды `sberdisk replacement inspect|recover` используют исходный журнал
+  и выполняют полную сверку без повторного POST.
+- Действия: согласование ранних стадий и provider crash acceptance.
+  Исследовать server rename/move
   гарантии только по primary/real evidence; документировать gap отсутствия
   имени. Backup lifecycle/dry-run отдельно от удаления, stale generations
   и independent-client races должны блокировать изменение.

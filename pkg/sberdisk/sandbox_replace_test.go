@@ -32,6 +32,8 @@ type replaceFixture struct {
 	next                      int64
 	renames, uploads, deletes int
 	failRename                int
+	rejectRename              int
+	lists, rejectList         int
 	corrupt                   bool
 	changeOriginalRevision    bool
 	onRename                  func(int)
@@ -52,6 +54,11 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/files":
+			f.lists++
+			if f.lists == f.rejectList {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			var list []Entry
 			for full, e := range f.entries {
 				if path.Dir(full) == r.URL.Query().Get("parent") {
@@ -148,6 +155,11 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 			}
 			if f.onRename != nil {
 				f.onRename(f.renames + 1)
+			}
+			if f.rejectRename == f.renames+1 {
+				f.renames++
+				w.WriteHeader(503)
+				return
 			}
 			for old, e := range f.entries {
 				if e.ID == id {
