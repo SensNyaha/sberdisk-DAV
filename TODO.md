@@ -15,7 +15,12 @@ The native live 112 MiB tier passed automatic publication, the full
 final SHA, 53 source proofs, cold FUSE and independent rclone readback.
 The native 256 MiB run passed publication, full SDK review of the
 final and 253 sources, cold FUSE and separate rclone readback.
-Higher native tiers and endurance remain open.
+The native 512 MiB actor stopped on repeated FUSE write timeout errors
+at 85.9%. Its stopped checkpoint has 432 verified ownership receipts,
+676 checksum-verified staged records, the stock resume and zero pending
+markers. The original failure and cumulative ledger are retained. The
+separate native 608 MiB offline endurance profile is running.
+Higher native live tiers and endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
 and [VPS release evidence](docs/RELEASE_STATUS.md).
 
@@ -1091,7 +1096,7 @@ live-тесты используют отдельные одноразовые s
 | P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ, эксперимент 3 ГиБ | непрерывно до 512 МиБ и два файла на 384 МиБ; 1 ГиБ после восстановления и отдельная проверка всех 4 096 исходных частей | непрерывный 1 ГиБ, несколько гигабайт, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | два файла на 384 МиБ под 2 CPU / 2 ГиБ без OOM | совместная длительная нагрузка и приёмка на целевом VPS | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
-| P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE, VPS SIGKILL after publication | early phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
+| P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
 | P1-03 | Авторизация и службы | P1 | TODO | partial | existing Windows SSO | fresh/MFA/expiry/real NAT | [детали](docs/TODO_RELEASE.md#p1-03) |
 | P1-04 | Endurance и несколько торрентов | P1 | TODO | two clients | two finals | concurrent live soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
 | P1-05 | Воспроизводимый релиз | P1 | TODO | partial | not deployed | A/B gates; module URL | [детали](docs/TODO_RELEASE.md#p1-05) |

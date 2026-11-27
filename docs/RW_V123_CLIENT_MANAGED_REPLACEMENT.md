@@ -220,7 +220,7 @@ ownership proof or an older journal stops the operation with its evidence
 intact. Offline tests cover a lost first response followed by a single
 publication, both outcomes of a lost second response and refusal cases.
 The original-to-backup dispatch from earlier phases still requires
-operator review. Real process-crash acceptance remains open.
+operator review.
 
 The native VPS test `TestRealReplacementSIGKILLAfterPublication` exercises
 the cut after the second verified-TLS response has arrived and before the
@@ -258,12 +258,29 @@ The transcript hash is
 `21bef0587fa7557e25cbea30dfa456975719eebf23ba3290f28de3675d4389de`.
 The independent audit hash is
 `33b77db32b21509bb7422468f828ff28936aa203f43bc9a431cf794c7513c3d8`.
-The independent provider cut after the first rename remains open.
+### Native real-provider acceptance after the first rename
 
-The sibling test `TestRealReplacementSIGKILLAfterBackup` uses a separate
-fresh scope and withholds the first successful rename response. Its observer
+The sibling test `TestRealReplacementSIGKILLAfterBackup` used a separate
+fresh scope and withheld the first successful rename response. Its observer
 starts with the exact carried writer budget. It allows a single POST for
 the original candidate ID and exact final-name request body. Once that
 slot is used, it performs GET-only settlement and rechecks the retained
 backup and final. The offline admission test refuses another ID, a changed
 body or a second publication attempt.
+
+The real VPS test on `fe95a8f` passed in 22.30s. The writer's 25
+attempts reserved 870069 bytes through the first rename. It died by
+SIGKILL with its `old_rename_intent` and three reservations intact.
+The observer confirmed the backup and candidate, sent one exact
+candidate-to-target rename, then verified both provider IDs and full
+SHA-256 values through GET. Independent auditing matched the original
+16401-byte and 65712-byte fixture hashes. It found one observer POST,
+24 GETs of which six carried payload, and a completed local journal.
+The cumulative ledger reached 2442978 of 8388608 bytes in 50 of 128
+attempts. The VPS service peaked at 49844224 bytes, exited zero with
+zero OOM events, and left the installed mount running at its original
+PID. The fresh scope is consumed with both files retained.
+
+Action SHA-256 `33fbfdf96520c529ec2b4175a8238782db1f47a93a8629f3ddef41a136aab12d`.
+Terminal SHA-256 `c9458066da858a74de2948e7e821e3d065f95aa0471fd3544ee4d9e230411441`.
+Independent audit SHA-256 `b9761318702438bced43df0593a93f740f68fe3354685bffb638163258269798`.

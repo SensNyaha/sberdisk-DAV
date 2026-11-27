@@ -409,3 +409,33 @@ matched the SDK proof. The observer reserved the full file size
 separately, left the owner's ledger byte-identical and discarded its
 temporary ext4 copy. The installed mount remained active at its
 original PID with zero restarts.
+
+### 2026-11-28 stopped native 512 MiB run
+
+The separate fresh 512 MiB actor on `ffb6a2e` stopped at 85.9%.
+Transmission repeatedly received FUSE write EIO after timeouts. While
+the owner was active, one 2 MiB Volume intent and one SDK pending
+marker without source SHA were visible. After verifying the test's
+cgroup, exact Transmission PID, mount argument and metainfo path, the
+controller sent SIGTERM to that one client. The test exited 1 in
+3502.61s, unmounted and recorded zero OOM events. The installed `ro`
+mount stayed at its original PID and zero restarts.
+
+The final checkpoint contains neither pending marker. An offline audit
+matched all 432 ownership receipts against 214 current and 218 retired
+objects and hashed all 676 staged records, covering 67106097 bytes.
+It verified the saved Transmission resume and torrent artifacts. The
+registered job has no seal or final. The final ledger remains 2290089984
+of 12000000000 bytes in 1092 operations. The service memory peak was
+216072192 bytes. The original actor remains failed. A separate retained
+continuation can use the exact saved state and original spend.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Terminal transcript | `2748618e54a74c71178c9d963c8eb6544f5517f4ba2f2c5bfc6c4d8fdcacf6ef` |
+| Controlled stock stop | `90f9f3fd6fd5e0da9f4037a3147c33544920741569d21c0c4b2a7f0382de419c` |
+| Stopped state audit | `dc4c3f01f3a8094e2472ecf1d7acaa526aee6e66399e648e054f5dadbe2e1da7` |
+| Inventory of 1127 retained files | `71e88cc3fa38fbe14e8b798f0f180ddab7a7cd5fef628b58c69a8f3a68c457da` |
+
+The 608 MiB offline endurance service started once the 512 MiB unit
+was terminal. Its acceptance is still in progress.
