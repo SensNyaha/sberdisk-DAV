@@ -200,3 +200,41 @@ changing the credential store. The file is lost on reboot because it
 lives on tmpfs. The path unit starts the mount once a manual import or
 auth watcher restores the file. For maintenance, stop the path unit
 before stopping the mount service so token publication cannot start it.
+
+### Restore the credential from the trusted agent
+
+The native `sberdav-auth-watch.service` runs as `sberdav`, creates the
+private runtime directory and publishes provider-verified credentials
+to the file watched by `sberdav-mount.path`. Its protected runtime
+directory survives a watcher stop and is recreated after boot.
+The service uses the trusted agent's private overlay address and
+mutual TLS. The agent and VPS require working routes to each other
+through the private network and the VPS needs outbound SberDisk HTTPS.
+
+Install the RC auth binary at `/usr/local/bin/sberdisk-auth` and put the
+agent CA, client certificate and client key at the three paths in
+`deploy/systemd/sberdav-auth-watch.service`. The service manager reads
+these files and exposes them to the watcher through `LoadCredential`.
+Keep the source key and its parent directory private to root.
+See the [systemd service documentation](https://www.freedesktop.org/software/systemd/man/255/systemd.exec.html).
+
+Set the endpoint and certificate identity in the root-owned
+`/etc/sberdav/auth-watch.env` file. For example,
+
+```ini
+SBERDAV_AGENT_ENDPOINT=https://100.80.10.20:9443
+SBERDAV_AGENT_SERVER_NAME=sberdisk-agent.internal
+```
+
+```sh
+sudo install -m 0644 deploy/systemd/sberdav-auth-watch.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sberdav-auth-watch.service
+journalctl -u sberdav-auth-watch.service -n 10
+```
+
+`updated` reports a verified atomic replacement. `current` reports
+that the provider still accepts the stored value. A provider 401
+reports `action_required`; temporary provider or network faults
+report `retry`. Failures preserve the stored credential. The watcher
+logs status and backoff only.

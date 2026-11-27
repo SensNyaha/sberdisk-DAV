@@ -62,6 +62,12 @@
   реальным API прошли по SHA-256 и `EROFS` с исходным credential.
   Настоящая перезагрузка и перевыпуск JWT по overlay остаются открыты.
   [Инструкции](OFFLINE_RC_BUILD.md#start-when-the-tmpfs-credential-arrives).
+- 27.11.2026: native `sberdav-auth-watch.service` восстанавливает файл в
+  tmpfs, использует systemd `LoadCredential` и сверяет каждый JWT через
+  `/profile`. На VPS в loopback-стенде пройдены первый импорт по mTLS,
+  `current` без перезаписи, 401 с `action_required`, 503 с `retry` и
+  атомарная ротация с тем же PID. Реальный overlay остаётся открытым.
+  [Настройка](OFFLINE_RC_BUILD.md#restore-the-credential-from-the-trusted-agent).
 - Тесты: auth/DOM/mTLS unit/race, service integration, injected transport/
   wrong TLS identity, live renewed JWT/revoked/expired cases и NAT; долгий
   expiry soak. Не запрашивать OTP/SSO cookie в чате.

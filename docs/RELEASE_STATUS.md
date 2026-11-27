@@ -88,6 +88,33 @@ Its auth CLI matches the native test binary, and the other five
 binaries match the previous candidate. The source archive includes
 the companion path unit.
 
+### Native VPS remote watcher validation
+
+The native watcher unit creates the same tmpfs directory used by the
+mount and receives its mTLS credentials from systemd. Every poll checks
+the agent's candidate with the provider before reporting `current` or
+writing the file. An unchanged candidate rejected by the provider
+reports `action_required` on HTTP 401. A provider outage reports
+`retry` and preserves the current bytes.
+
+On the VPS, the native unit used an isolated network namespace with a
+test mTLS agent and HTTPS provider. It published the first verified
+credential with mode `0600` inside the `0700` directory. The unchanged
+credential kept the same inode after successful re-verification. An
+unchanged 401 and a subsequent 503 preserved its bytes and inode.
+A later accepted candidate replaced the file without restarting the
+watcher. Stopping the watcher preserved the test credential until
+fixture teardown. The production mount kept its PID and zero restarts.
+
+The original code reproduced the false ready state in the Go regression.
+The fixed auth, CLI and SDK race tests and vet passed. Linux and Windows
+builds passed. This verifies the operator's native unit and credential
+state transitions with synthetic data. A real private overlay,
+attended bootstrap and server-driven JWT re-issuance remain open.
+The VPS proof log SHA-256 is
+`1f2c2cd7b10b4c5f1f8e215504c5be283005c5936436f9690dc74c3f34959421`.
+[Native watcher setup](OFFLINE_RC_BUILD.md#restore-the-credential-from-the-trusted-agent).
+
 ## 2026-11-27 — native VPS read-only deployment
 
 The installed `d4a45c9` Linux host and read-only rclone plugin ran under

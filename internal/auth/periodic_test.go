@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -90,10 +91,34 @@ func TestV119RemoteSyncUnchangedAndFailurePreserveFile(t *testing.T) {
 		t.Fatal("fixture save failed")
 	}
 	before, _ := os.Stat(file)
-	changed, err := SyncRemoteToken(context.Background(), RenewFunc(func(context.Context) (sberdisk.Credentials, error) { return creds, nil }), file)
+	source := RenewFunc(func(context.Context) (sberdisk.Credentials, error) { return creds, nil })
+	var checks int
+	changed, err := syncRemoteToken(context.Background(), source, file, func(_ context.Context, candidate sberdisk.Credentials) error {
+		checks++
+		if candidate != creds {
+			t.Fatal("wrong provider verification candidate")
+		}
+		return nil
+	})
 	after, _ := os.Stat(file)
-	if err != nil || changed || !os.SameFile(before, after) {
-		t.Fatal("unchanged token was needlessly rewritten")
+	if err != nil || changed || checks != 1 || !os.SameFile(before, after) {
+		t.Fatal("unchanged token was unverified or needlessly rewritten")
+	}
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable} {
+		changed, err = syncRemoteToken(context.Background(), source, file, func(context.Context, sberdisk.Credentials) error {
+			return &sberdisk.APIError{StatusCode: status}
+		})
+		after, _ = os.Stat(file)
+		if changed || err == nil || !os.SameFile(before, after) {
+			t.Fatal("provider failure reported ready or rewrote current credential")
+		}
+		if status == http.StatusUnauthorized {
+			if !errors.Is(err, ErrActionRequired) {
+				t.Fatal("401 failed to request action")
+			}
+		} else if !sberdisk.IsStatus(err, status) || errors.Is(err, ErrActionRequired) {
+			t.Fatal("temporary/provider error reported as an authentication failure")
+		}
 	}
 	_, err = SyncRemoteToken(context.Background(), RenewFunc(func(context.Context) (sberdisk.Credentials, error) { return sberdisk.Credentials{}, ErrActionRequired }), file)
 	if err == nil {
@@ -113,7 +138,9 @@ func TestV119ChangedRemoteMustPassVerificationBeforeReplacement(t *testing.T) {
 		t.Fatal("fixture save failed")
 	}
 	source := RenewFunc(func(context.Context) (sberdisk.Credentials, error) { return next, nil })
-	changed, err := syncRemoteToken(context.Background(), source, file, func(context.Context, sberdisk.Credentials) error { return errors.New("rejected fixture") })
+	changed, err := syncRemoteToken(context.Background(), source, file, func(context.Context, sberdisk.Credentials) error {
+		return &sberdisk.APIError{StatusCode: http.StatusUnauthorized}
+	})
 	got, _ := (FileSource{Path: file}).Credentials(context.Background())
 	if changed || !errors.Is(err, ErrActionRequired) || got != old {
 		t.Fatal("unverified candidate replaced current token")

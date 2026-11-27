@@ -146,9 +146,9 @@ func verifiedRenewalStep(m *Manager, verify func(context.Context, sberdisk.Crede
 	}
 }
 
-// SyncRemoteToken verifies a CHANGED candidate using the actual public
-// provider before atomic replacement. Unchanged credentials are not written
-// again; a transport/SSO/verification failure preserves the current file.
+// SyncRemoteToken verifies the agent's candidate with the provider before
+// reporting it current or replacing the store. Verification failures
+// preserve the credential file.
 func SyncRemoteToken(ctx context.Context, source Renewer, file string) (bool, error) {
 	return syncRemoteToken(ctx, source, file, verifyServiceToken)
 }
@@ -165,15 +165,18 @@ func syncRemoteToken(ctx context.Context, source Renewer, file string, verify fu
 	if next.Authorization == "" || next.APISession != "" {
 		return false, ErrActionRequired
 	}
-	current, readErr := (FileSource{Path: file}).Credentials(ctx)
-	if readErr == nil && current == next {
-		return false, nil
-	}
-	if verify(ctx, next) != nil {
-		return false, ErrActionRequired
+	if err := verify(ctx, next); err != nil {
+		if sberdisk.IsStatus(err, http.StatusUnauthorized) {
+			return false, ErrActionRequired
+		}
+		return false, err
 	}
 	if ctx.Err() != nil {
 		return false, ctx.Err()
+	}
+	current, readErr := (FileSource{Path: file}).Credentials(ctx)
+	if readErr == nil && current == next {
+		return false, nil
 	}
 	if Save(file, next) != nil {
 		return false, errors.New("cannot persist verified remote credential")

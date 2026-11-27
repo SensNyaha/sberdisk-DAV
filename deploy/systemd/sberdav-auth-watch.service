@@ -1,0 +1,27 @@
+[Unit]
+Description=Restore and renew the native SberDisk mount credential over mTLS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=sberdav
+Group=sberdav
+EnvironmentFile=/etc/sberdav/auth-watch.env
+LoadCredential=agent-ca.pem:/etc/sberdav/pki/agent-ca.pem
+LoadCredential=client.pem:/etc/sberdav/pki/client.pem
+LoadCredential=client-key.pem:/etc/sberdav/pki/client-key.pem
+ExecStart=/usr/local/bin/sberdisk-auth auth remote-watch --endpoint ${SBERDAV_AGENT_ENDPOINT} --server-name ${SBERDAV_AGENT_SERVER_NAME} --ca %d/agent-ca.pem --cert %d/client.pem --key %d/client-key.pem --token-file /run/sberdav-credentials/token.json
+RuntimeDirectory=sberdav-credentials
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
