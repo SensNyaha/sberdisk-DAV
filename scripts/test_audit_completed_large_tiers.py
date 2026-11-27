@@ -245,5 +245,61 @@ class NativeLiveEvidenceTest(unittest.TestCase):
                     a.audit_native_live(self.action, self.log)
 
 
+class NativeEnduranceEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.action = Path(scratch.name) / "action.json"
+        self.log = Path(scratch.name) / "terminal.log"
+        self.plan = dict(profile="native-offline-two-stock-608MiB", source_commit="a" * 40, bundle_sha256="b" * 64,
+                         unit="sberdav-v1-endurance-aaaaaaa", base="/var/lib/sberdav-v1-endurance-aaaaaaa",
+                         live_unit_to_finish="sberdav-v1-stock512-" + "1" * 16 + "-live",
+                         cpu=1, memory_limit_bytes=2 << 30, swap_limit_bytes=0, runtime_seconds=5100,
+                         stage_bytes=32 << 20, sampled_stage_limit_bytes=48 << 20,
+                         final_bytes=list(a.NATIVE_ENDURANCE_FINALS), network="loopback only",
+                         credentials="inaccessible", cloud_calls=0, retain_failed_state=True)
+        self.action.write_text(json.dumps(self.plan), encoding="utf-8")
+        first, second = a.NATIVE_ENDURANCE_FINALS.values()
+        self.terminal = (
+            "VPS_OFFLINE_ENDURANCE_WAITING_FOR_512\n"
+            "VPS_OFFLINE_ENDURANCE_STARTING\n"
+            f"KERNEL_PREFLIGHT_PASS {a.NATIVE_ENDURANCE_TEST}\n"
+            "OFFLINE_VPS_SHARED_STAGING_ENDURANCE_PASS\nVPS_OFFLINE_ENDURANCE_UNIT_EXIT=0\n"
+            "MainPID=123456\nNRestarts=0\nActiveState=active\n/mnt/sberdisk sber: fuse.rclone ro,nosuid,nodev\n"
+            "VPS_OFFLINE_ENDURANCE_MEMORY_PEAK_BYTES=2147741696\nlow 0\nhigh 0\nmax 24773\noom 0\noom_kill 0\noom_group_kill 0\n"
+            "    ordinary_shared_staging_stock_test.go:293: SHARED_STAGING_BOTH_STOCKS_ADVANCED blocks=[16 27] peak_physical_bytes=34508800\n"
+            f"    ordinary_shared_staging_stock_test.go:347: SHARED_STAGING_FINAL_VERIFIED bytes=335544337 sha256={first} sources=624\n"
+            f"    ordinary_shared_staging_stock_test.go:347: SHARED_STAGING_FINAL_VERIFIED bytes=301989859 sha256={second} sources=617\n"
+            "    ordinary_shared_staging_stock_test.go:370: SHARED_STAGING_NATIVE_FINALS_PASS bytes=637534196 sources=1241 "
+            "staged_payload_limit=33554432 peak_physical_bytes=34508800 initial_free_bytes=0\n"
+            f"--- PASS: {a.NATIVE_ENDURANCE_TEST} (1912.05s)\n"
+        )
+
+    def test_requires_both_checksums_overlap_and_zero_oom(self):
+        self.log.write_bytes(self.terminal.replace("\n", "\r\n").encode("utf-16"))
+        report = a.audit_native_endurance(self.action, self.log)
+        self.assertEqual(report["final_bytes"], 637534196)
+        self.assertEqual(report["memory_limit_events"], 24773)
+        self.assertEqual(report["source_objects"], 1241)
+        for field, change in (("oom 0", "oom 1"), ("[16 27]", "[15 27]"), ("sources=1241", "sources=1240"),
+                              (a.NATIVE_ENDURANCE_FINALS[301989859], "f" * 64),
+                              ("SHARED_STAGING_NATIVE_FINALS_PASS", "SHARED_STAGING_EXT4_FINALS_PASS"),
+                              ("UNIT_EXIT=0", "UNIT_EXIT=1")):
+            with self.subTest(field=field):
+                self.log.write_text(self.terminal.replace(field, change), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    a.audit_native_endurance(self.action, self.log)
+
+    def test_rejects_half_finished_run_or_changed_cpu(self):
+        self.log.write_text(self.terminal.splitlines()[0], encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "terminal state"):
+            a.audit_native_endurance(self.action, self.log)
+        self.log.write_text(self.terminal, encoding="utf-8")
+        self.plan["cpu"] = 2
+        self.action.write_text(json.dumps(self.plan), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "endurance plan"):
+            a.audit_native_endurance(self.action, self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

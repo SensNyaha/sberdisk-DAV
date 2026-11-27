@@ -330,15 +330,74 @@ def audit_native_live(action_path, terminal_path):
                 action_sha256=sha(action_bytes), terminal_sha256=sha(log_bytes))
 
 
+NATIVE_ENDURANCE_FINALS = {
+    335544337: "188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11",
+    301989859: "3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f",
+}
+NATIVE_ENDURANCE_TEST = "TestOrdinaryStockEnduranceSharedStagingOnNativeExt4"
+
+
+def audit_native_endurance(action_path, terminal_path):
+    action_bytes, log_bytes = action_path.read_bytes(), terminal_path.read_bytes()
+    action = json.loads(action_bytes)
+    commit = action["source_commit"]
+    unit = f"sberdav-v1-endurance-{commit[:7]}"
+    stage, max_stage = 32 << 20, 48 << 20
+    require(re.fullmatch(r"[a-f0-9]{40}", commit) and HEX.fullmatch(action["bundle_sha256"])
+            and action["profile"] == "native-offline-two-stock-608MiB"
+            and action["unit"] == unit and action["base"] == f"/var/lib/{unit}"
+            and re.fullmatch(r"sberdav-v1-stock512-[a-f0-9]{16}-live", action["live_unit_to_finish"])
+            and action["cpu"] == 1 and action["memory_limit_bytes"] == (2 << 30)
+            and action["swap_limit_bytes"] == 0 and action["runtime_seconds"] == 5100
+            and action["network"] == "loopback only" and action["credentials"] == "inaccessible"
+            and action["cloud_calls"] == 0 and action["retain_failed_state"] is True
+            and action["stage_bytes"] == stage and action["sampled_stage_limit_bytes"] == max_stage
+            and action["final_bytes"] == list(NATIVE_ENDURANCE_FINALS), "unexpected native endurance plan")
+    encoding = "utf-16" if log_bytes.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
+    log = "\n".join(log_bytes.decode(encoding).splitlines())
+    terminal = re.search(
+        r"(?m)^VPS_OFFLINE_ENDURANCE_STARTING\n"
+        rf"KERNEL_PREFLIGHT_PASS {NATIVE_ENDURANCE_TEST}\nOFFLINE_VPS_SHARED_STAGING_ENDURANCE_PASS\n"
+        r"VPS_OFFLINE_ENDURANCE_UNIT_EXIT=0\nMainPID=[1-9]\d*\nNRestarts=0\nActiveState=active\n"
+        r"/mnt/sberdisk[ \t]+\S+[ \t]+fuse\.rclone[ \t]+(?P<options>[^\n]+)\n"
+        r"VPS_OFFLINE_ENDURANCE_MEMORY_PEAK_BYTES=(?P<peak>\d+)\n"
+        r"low \d+\nhigh \d+\nmax (?P<max_events>\d+)\noom 0\noom_kill 0\noom_group_kill 0\n",
+        log,
+    )
+    require(terminal and log.count("VPS_OFFLINE_ENDURANCE_UNIT_EXIT=") == 1
+            and "ro" in terminal["options"].split(","), "native endurance terminal state is incomplete")
+    proof = log[terminal.end():]
+    overlap = re.search(r"(?m)SHARED_STAGING_BOTH_STOCKS_ADVANCED blocks=\[(\d+) (\d+)\] peak_physical_bytes=(\d+)$", proof)
+    finals = re.findall(r"(?m)SHARED_STAGING_FINAL_VERIFIED bytes=(\d+) sha256=([a-f0-9]{64}) sources=(\d+)$", proof)
+    totals = re.search(r"(?m)SHARED_STAGING_NATIVE_FINALS_PASS bytes=(\d+) sources=(\d+) staged_payload_limit=(\d+) "
+                       r"peak_physical_bytes=(\d+) initial_free_bytes=0$", proof)
+    passed = re.search(rf"(?m)^--- PASS: {NATIVE_ENDURANCE_TEST} \((\d+\.\d+)s\)\Z", proof)
+    require(overlap and totals and passed and len(finals) == 2, "native endurance final evidence is incomplete")
+    final_bytes, source_count, stage_limit, stage_peak = map(int, totals.groups())
+    first, second, simultaneous_peak = map(int, overlap.groups())
+    seconds, memory_peak = float(passed[1]), int(terminal["peak"])
+    require({int(size): digest for size, digest, _ in finals} == NATIVE_ENDURANCE_FINALS
+            and sum(int(n) for _, _, n in finals) == source_count and all(int(n) > 0 for _, _, n in finals)
+            and final_bytes == sum(NATIVE_ENDURANCE_FINALS) and stage_limit == stage
+            and min(first, second) >= 16 and stage // 2 <= simultaneous_peak <= stage_peak <= max_stage
+            and 0 < seconds <= 80 * 60 and memory_peak > 0, "native endurance resource or final evidence differs")
+    return dict(verified_terminal_evidence=True, cloud_calls=0, final_bytes=final_bytes,
+                finals={size: digest for size, digest, _ in finals}, source_objects=source_count,
+                peak_sampled_state_bytes=stage_peak, peak_memory_bytes=memory_peak,
+                memory_limit_events=int(terminal["max_events"]), test_seconds=seconds,
+                action_sha256=sha(action_bytes), terminal_sha256=sha(log_bytes))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", type=Path)
     parser.add_argument("--offline", type=Path)
     parser.add_argument("--standard-three-gib", type=Path)
     parser.add_argument("--native-live", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
+    parser.add_argument("--native-endurance", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
     args = parser.parse_args()
-    if bool(args.live) != bool(args.offline) or not (args.live or args.standard_three_gib or args.native_live):
-        parser.error("provide --live with --offline, --standard-three-gib, or --native-live ACTION TERMINAL")
+    if bool(args.live) != bool(args.offline) or not (args.live or args.standard_three_gib or args.native_live or args.native_endurance):
+        parser.error("provide --live with --offline, --standard-three-gib, --native-live or --native-endurance")
     try:
         out = {}
         if args.live:
@@ -347,6 +406,8 @@ def main():
             out["three_gib_four_mib"] = audit_standard_three_gib(args.standard_three_gib)
         if args.native_live:
             out["native_live"] = audit_native_live(*args.native_live)
+        if args.native_endurance:
+            out["native_endurance"] = audit_native_endurance(*args.native_endurance)
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as e:
         print("TIER_EVIDENCE_AUDIT_STOP " + type(e).__name__)
         raise SystemExit(1)

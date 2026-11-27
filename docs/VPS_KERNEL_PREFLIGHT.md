@@ -308,6 +308,10 @@ and `EROFS`. All test data belongs to the local offline store. The
 runner records cgroup memory peak and events in `shared-staging-endurance/`.
 A failing test retains its private workspace for inspection.
 
+Use `scripts/audit_completed_large_tiers.py --native-endurance ACTION TERMINAL`
+with the saved plan and complete controller transcript to verify the
+two fixture hashes, overlap, staging limits and cgroup OOM evidence.
+
 ## Native large-file fixture
 
 The same prebuilt owner and Linux test executable can run
