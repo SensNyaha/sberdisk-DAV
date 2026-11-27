@@ -1,0 +1,357 @@
+//go:build linux
+
+package sberdisk
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+const (
+	replacementCrashToken = "/run/sberdav-credentials/token.json"
+	replacementCrashChunk = 256 << 10
+	replacementCrashBytes = 8 << 20
+	replacementCrashOps   = 128
+)
+
+type replacementCrashAttempt struct {
+	Kind          string
+	AttemptedOps  int
+	ReservedBytes int64
+}
+
+type replacementCrashGate struct {
+	mu       sync.Mutex
+	log      *os.File
+	counts   map[string]int
+	last     replacementCrashAttempt
+	readOnly bool
+	stopped  bool
+	cut      func(*http.Request, *http.Response) error
+}
+
+func (g *replacementCrashGate) wrap(next http.RoundTripper) http.RoundTripper {
+	return replacementCrashRoundTrip(func(req *http.Request) (*http.Response, error) {
+		attempt, err := g.reserve(req)
+		if err != nil {
+			return nil, err
+		}
+		res, err := next.RoundTrip(req)
+		if err != nil {
+			return res, err
+		}
+		if res.TLS == nil || len(res.TLS.VerifiedChains) == 0 {
+			res.Body.Close()
+			return nil, errors.New("replacement crash fixture requires verified TLS")
+		}
+		if attempt == "download" {
+			res.Body = struct {
+				io.Reader
+				io.Closer
+			}{io.LimitReader(res.Body, replacementCrashChunk), res.Body}
+		}
+		g.mu.Lock()
+		boundary := attempt == "rename" && g.counts["rename"] == 2
+		g.mu.Unlock()
+		if boundary && g.cut != nil {
+			return nil, g.cut(req, res)
+		}
+		return res, nil
+	})
+}
+
+type replacementCrashRoundTrip func(*http.Request) (*http.Response, error)
+
+func (tr replacementCrashRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) {
+	return tr(req)
+}
+
+func (g *replacementCrashGate) reserve(req *http.Request) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if req.URL.Scheme != "https" {
+		return "", ErrWriteContractUnverified
+	}
+	kind, max := "metadata", replacementCrashOps
+	var payload int64
+	switch req.Method {
+	case http.MethodGet:
+		if req.URL.Host != "apigw.sberdisk.ru" || (req.URL.Path != "/files" && req.URL.Path != "/profile" && req.URL.Path != "/quote") {
+			kind, payload = "download", replacementCrashChunk
+		}
+	case http.MethodPost:
+		if g.readOnly || req.ContentLength <= 0 || req.ContentLength > replacementCrashChunk {
+			return "", ErrWriteContractUnverified
+		}
+		payload = req.ContentLength
+		switch {
+		case req.URL.Host == "apigw.sberdisk.ru" && req.URL.Path == "/files/create":
+			kind, max = "root", 1
+		case req.URL.Host == "apigw.sberdisk.ru" && strings.HasPrefix(req.URL.Path, "/files/rename/"):
+			kind, max = "rename", 2
+		case req.URL.Host == "upload.sberdisk.ru" && req.URL.Path == "/upload/multisessions":
+			kind, max = "session", 2
+		case req.URL.Host == "upload.sberdisk.ru" && strings.HasPrefix(req.URL.Path, "/upload/file/"):
+			kind, max = "multipart", 2
+		default:
+			return "", ErrWriteContractUnverified
+		}
+	default:
+		return "", ErrWriteContractUnverified
+	}
+	if g.stopped || g.counts[kind] >= max || g.last.AttemptedOps >= replacementCrashOps || payload > replacementCrashBytes-g.last.ReservedBytes {
+		return "", errors.New("replacement crash fixture exhausted its original budget")
+	}
+	attempt := replacementCrashAttempt{kind, g.last.AttemptedOps + 1, g.last.ReservedBytes + payload}
+	g.stopped = true
+	if err := json.NewEncoder(g.log).Encode(attempt); err != nil {
+		return "", err
+	}
+	if err := g.log.Sync(); err != nil {
+		return "", err
+	}
+	g.counts[kind]++
+	g.last = attempt
+	g.stopped = false
+	return kind, nil
+}
+
+func replacementCrashWrite(base, name string, value any) error {
+	f, err := os.OpenFile(filepath.Join(base, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	err = errors.Join(json.NewEncoder(f).Encode(value), f.Sync(), f.Close())
+	if err != nil {
+		return err
+	}
+	d, err := os.Open(base)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+func replacementCrashClient(t *testing.T, base, actor string, initial replacementCrashAttempt) (*Client, *replacementCrashGate) {
+	t.Helper()
+	log, err := os.OpenFile(filepath.Join(base, actor+"-attempts.jsonl"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal("exclusive attempt ledger unavailable", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	dir, err := os.Open(base)
+	if err != nil {
+		t.Fatal("ledger directory unavailable", err)
+	}
+	if err = errors.Join(log.Sync(), dir.Sync(), dir.Close()); err != nil {
+		t.Fatal("ledger directory not durable", err)
+	}
+	c, err := New(v115TokenSource{replacementCrashToken})
+	if err != nil {
+		t.Fatal("replacement crash client unavailable", err)
+	}
+	g := &replacementCrashGate{log: log, counts: make(map[string]int), last: initial, readOnly: actor == "observer"}
+	c.httpClient.Transport = g.wrap(c.httpClient.Transport)
+	c.uploadHTTPClient.Transport = g.wrap(c.uploadHTTPClient.Transport)
+	return c, g
+}
+
+type replacementCrashBoundary struct {
+	Record  replacementRecord
+	Attempt replacementCrashAttempt
+}
+
+func TestRealReplacementSIGKILLAfterPublication(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_REPLACEMENT_CRASH") != "1" {
+		t.Skip("explicit live replacement crash test")
+	}
+	root := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	base := os.Getenv("SBERDISK_LIVE_REPLACEMENT_CRASH_DIR")
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" ||
+		!regexp.MustCompile(`^/_go_sberdisk_rwtest_v1replacecrash_[a-f0-9]{16}$`).MatchString(root) || !filepath.IsAbs(base) ||
+		filepath.Base(base) != strings.TrimPrefix(root, "/_go_sberdisk_rwtest_") {
+		t.Fatal("fresh dedicated replacement crash scope required")
+	}
+	var fs syscall.Statfs_t
+	const tmpfsMagic = 0x01021994
+	if syscall.Statfs(replacementCrashToken, &fs) != nil || fs.Type != tmpfsMagic {
+		t.Fatal("live replacement crash requires the native tmpfs credential")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	defer cancel()
+	old := bytes.Repeat([]byte{0x65, 0x8a, 0x16}, 5467)
+	newBody := bytes.Repeat([]byte{0x1a, 0xb0, 0x03}, 21904)
+	journal, target := filepath.Join(base, "journal"), root+"/payload.bin"
+	switch os.Getenv("SBERDISK_REPLACEMENT_CRASH_HELPER") {
+	case "writer":
+		c, gate := replacementCrashClient(t, base, "writer", replacementCrashAttempt{})
+		w, err := NewSandboxWriterWithJournal(c, root, journal)
+		if err != nil {
+			t.Fatal("replacement crash writer unavailable", err)
+		}
+		gate.cut = func(req *http.Request, response *http.Response) error {
+			var receipt MutationReceipt
+			err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&receipt)
+			closeErr := response.Body.Close()
+			r, loadErr := w.loadReplacement(target)
+			gate.mu.Lock()
+			countsMatch := gate.counts["root"] == 1 && gate.counts["session"] == 2 && gate.counts["multipart"] == 2
+			last := gate.last
+			gate.mu.Unlock()
+			if response.StatusCode != http.StatusOK || err != nil || closeErr != nil || receipt.OperationID == "" || loadErr != nil ||
+				r.Phase != "publish_rename_intent" || req.URL.Path != "/files/rename/"+strconv.FormatInt(r.CandidateID, 10) ||
+				!countsMatch {
+				return errors.New("exact successful publication receipt and durable intent required")
+			}
+			if err := replacementCrashWrite(base, "boundary.json", replacementCrashBoundary{r, last}); err != nil {
+				return err
+			}
+			if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+				return err
+			}
+			select {}
+		}
+		if err = c.ProfileReachable(ctx); err != nil {
+			t.Fatal("replacement crash profile preflight failed", err)
+		}
+		if _, err = w.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("scope create stopped", err)
+		}
+		e, err := w.Upload(ctx, target, "application/octet-stream", int64(len(old)), bytes.NewReader(old))
+		if err != nil {
+			t.Fatal("original fixture upload stopped", err)
+		}
+		_, err = w.ReplaceWithBackup(ctx, target, e.ID, "application/octet-stream", int64(len(newBody)), bytes.NewReader(newBody))
+		t.Fatal("writer returned before expected SIGKILL", err)
+	case "":
+	default:
+		t.Fatal("invalid replacement crash helper mode")
+	}
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal("one-use crash directory unavailable", err)
+	}
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal("private replacement journal unavailable", err)
+	}
+	if err := replacementCrashWrite(base, "admitted.json", map[string]any{
+		"root": root, "payload_ceiling": replacementCrashBytes, "attempts_ceiling": replacementCrashOps,
+		"root_posts": 1, "session_posts": 2, "multipart_posts": 2, "rename_posts": 2,
+	}); err != nil {
+		t.Fatal("exact replacement crash plan unavailable", err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := exec.CommandContext(ctx, exe, "-test.run=^TestRealReplacementSIGKILLAfterPublication$", "-test.v", "-test.timeout=10m")
+	writer.Env = append(os.Environ(), "SBERDISK_REPLACEMENT_CRASH_HELPER=writer")
+	log, err := os.OpenFile(filepath.Join(base, "writer.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer.Stdout, writer.Stderr = log, log
+	err = writer.Run()
+	closeErr := log.Close()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || closeErr != nil || ctx.Err() != nil {
+		t.Fatal("replacement writer did not reach its crash boundary", err)
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatal("replacement writer did not terminate by SIGKILL", err)
+	}
+	boundaryBytes, err := os.ReadFile(filepath.Join(base, "boundary.json"))
+	var boundary replacementCrashBoundary
+	oldDigest, newDigest := sha256.Sum256(old), sha256.Sum256(newBody)
+	if err != nil || json.Unmarshal(boundaryBytes, &boundary) != nil || boundary.Record.Target != target ||
+		boundary.Record.PreviousSize != int64(len(old)) || boundary.Record.Size != int64(len(newBody)) ||
+		boundary.Record.PreviousSHA256 != hex.EncodeToString(oldDigest[:]) || boundary.Record.SHA256 != hex.EncodeToString(newDigest[:]) {
+		t.Fatal("durable crash boundary or original content evidence differs", err)
+	}
+	replacementCrashObserve(t, ctx, root, journal, base, boundary)
+}
+
+func replacementCrashObserve(t *testing.T, ctx context.Context, root, journal, base string, boundary replacementCrashBoundary) {
+	t.Helper()
+	c, observer := replacementCrashClient(t, base, "observer", boundary.Attempt)
+	w, err := NewSandboxWriterWithJournal(c, root, journal)
+	if err != nil {
+		t.Fatal("read-only replacement observer unavailable", err)
+	}
+	r := boundary.Record
+	local, err := w.loadReplacement(r.Target)
+	if err != nil || local != r || local.Phase != "publish_rename_intent" {
+		t.Fatal("publication intent did not survive the kill", err)
+	}
+	if reservations, err := w.replacementReservations(r); err != nil || len(reservations) != 3 {
+		t.Fatal("publication reservations did not survive the kill", err)
+	}
+	if _, err = w.awaitObject(ctx, r.Target, true); err != nil {
+		t.Fatal("published target was not visible after the kill", err)
+	}
+	receipt, err := w.RecoverPublishedReplacement(ctx, r.Target, r.Transaction)
+	if err != nil || receipt.Current.ID != r.CandidateID || receipt.Backup.ID != r.PreviousID {
+		t.Fatal("read-only replacement recovery stopped", err)
+	}
+	state, err := w.loadReplacement(r.Target)
+	pending, pendingErr := w.journal.hasAnyPending()
+	if err != nil || state.Phase != "complete" || pending || pendingErr != nil || observer.counts["rename"] != 0 {
+		t.Fatal("replacement journal did not settle exactly", err, pendingErr)
+	}
+	if err = replacementCrashWrite(base, "result.json", map[string]any{
+		"writer_sigkill": true, "verified_publication_response": true, "read_only_recovery": true,
+		"previous_id": r.PreviousID, "current_id": r.CandidateID, "previous_sha256": r.PreviousSHA256,
+		"current_sha256": r.SHA256, "total_reserved_bytes": observer.last.ReservedBytes, "total_attempts": observer.last.AttemptedOps,
+	}); err != nil {
+		t.Fatal("exact replacement crash result unavailable", err)
+	}
+	t.Logf("REPLACEMENT_SIGKILL_GET_RECOVERY_PASS bytes=%d attempts=%d", observer.last.ReservedBytes, observer.last.AttemptedOps)
+}
+
+func TestReplacementCrashGateKeepsItsBudgetAcrossRoles(t *testing.T) {
+	log, err := os.CreateTemp(t.TempDir(), "attempts-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	gate := &replacementCrashGate{readOnly: true, log: log, counts: make(map[string]int),
+		last: replacementCrashAttempt{"rename", replacementCrashOps - 2, replacementCrashBytes - replacementCrashChunk}}
+	post, err := http.NewRequest(http.MethodPost, "https://apigw.sberdisk.ru/files/rename/10", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gate.reserve(post); !errors.Is(err, ErrWriteContractUnverified) {
+		t.Fatal("observer admitted a provider mutation", err)
+	}
+	get, err := http.NewRequest(http.MethodGet, "https://apigw.sberdisk.ru/download/file/10", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := gate.reserve(get); err != nil || kind != "download" {
+		t.Fatal("last budgeted read refused", kind, err)
+	}
+	if _, err := gate.reserve(get); err == nil {
+		t.Fatal("observer exceeded the counted writer budget")
+	}
+	data, err := os.ReadFile(log.Name())
+	var entry replacementCrashAttempt
+	if err != nil || json.Unmarshal(data, &entry) != nil || entry.ReservedBytes != replacementCrashBytes || entry.AttemptedOps != replacementCrashOps-1 {
+		t.Fatal("observer failed to persist cumulative admission", err)
+	}
+}

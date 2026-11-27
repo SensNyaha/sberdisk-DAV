@@ -312,6 +312,12 @@ Use `scripts/audit_completed_large_tiers.py --native-endurance ACTION TERMINAL`
 with the saved plan and complete controller transcript to verify the
 two fixture hashes, overlap, staging limits and cgroup OOM evidence.
 
+The full local ChunkFUSE race run pinned to `e023ecb` passed in 1191.504s
+with 253 top-level passes and 88 gated skips, followed by vet and CLI
+build. It used a network-isolated Docker container with real `/dev/fuse`,
+2 vCPU and 2 GiB. The retained race log has SHA-256
+`f249038f0d96cd7fb0d7c5e8ddcdace76f38e1ed5fe1e5ad9ff903ff69d009e`.
+
 ## Native large-file fixture
 
 The same prebuilt owner and Linux test executable can run

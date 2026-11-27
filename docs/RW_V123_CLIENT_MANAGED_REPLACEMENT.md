@@ -221,3 +221,14 @@ intact. Offline tests cover a lost first response followed by a single
 publication, both outcomes of a lost second response and refusal cases.
 The original-to-backup dispatch from earlier phases still requires
 operator review. Real process-crash acceptance remains open.
+
+The native VPS test `TestRealReplacementSIGKILLAfterPublication` exercises
+the cut after the second verified-TLS response has arrived and before the
+SDK can receive it. The child durably records that response boundary and
+its intent before killing its own process. The parent requires SIGKILL,
+reopens the original private journal, independently proves both files and
+uses a GET-only transport for recovery. Its application-payload and request
+reservations start from the child's final totals. The test is one-use and
+retains the exact attempts, boundary, journal and original cloud versions.
+The fixture and its budget test compile and pass the focused offline race
+and vet checks. The real-provider test has a separate explicit opt-in.
