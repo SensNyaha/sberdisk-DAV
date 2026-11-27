@@ -192,6 +192,7 @@ func finalizeBatch(ctx context.Context, ns *namespace, entries []finalBatchEntry
 			go func() {
 				err := j.volume.Finalize(ctx, j.key, j.entry.Size, j.entry.SHA256)
 				if err != nil {
+					logFinalSourceFailure(err)
 					err = fmt.Errorf("batch item %d: %w", index, err)
 				}
 				done <- err

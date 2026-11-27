@@ -103,6 +103,34 @@ func TestMultipartLogsLocalSourceProgressWithoutChangingQuarantine(t *testing.T)
 	}
 }
 
+func TestProviderDiagnosticsIdentifyFinalSourcePhase(t *testing.T) {
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	for _, tc := range []struct {
+		phase error
+		label string
+	}{
+		{chunkfs.ErrFinalSourceVerification, "verify"},
+		{chunkfs.ErrFinalBodyPreparation, "prepare_body"},
+	} {
+		output.Reset()
+		logFinalSourceFailure(errors.Join(tc.phase, chunkfs.ErrSignedBlockReadTimeout,
+			&url.Error{Op: "GET", URL: "https://private-host/path?token=secret-value", Err: context.DeadlineExceeded}))
+		got := output.String()
+		if !strings.Contains(got, "CHUNKFS_FINAL_SOURCE_FAILURE phase="+tc.label+" cause=deadline") ||
+			strings.Contains(got, "private") || strings.Contains(got, "secret") {
+			t.Fatalf("missing or unsafe final-source diagnostic: %s", got)
+		}
+	}
+	output.Reset()
+	logFinalSourceFailure(errors.Join(chunkfs.ErrPending, context.DeadlineExceeded))
+	if output.Len() != 0 {
+		t.Fatal("an uncertain upload was labelled as source preparation")
+	}
+}
+
 func TestFUSEIOErrorReportsSanitizedOperation(t *testing.T) {
 	var logOutput bytes.Buffer
 	old := log.Writer()

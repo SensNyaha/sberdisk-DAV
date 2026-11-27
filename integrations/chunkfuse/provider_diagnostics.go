@@ -30,6 +30,21 @@ func safeProviderLabel(s string) string {
 	}
 }
 
+// Record the phase on the individual finalizer error before the batch joins
+// errors from different volumes. The joined error still drives quarantine.
+func logFinalSourceFailure(err error) {
+	var phase string
+	switch {
+	case errors.Is(err, chunkfs.ErrFinalSourceVerification):
+		phase = "verify"
+	case errors.Is(err, chunkfs.ErrFinalBodyPreparation):
+		phase = "prepare_body"
+	default:
+		return
+	}
+	log.Printf("CHUNKFS_FINAL_SOURCE_FAILURE phase=%s cause=%s", phase, safeProviderLabel(sdk.TransportFailureKind(err)))
+}
+
 func logProviderFailure(err error) {
 	var api *sdk.APIError
 	var transport *sdk.UploadTransportError

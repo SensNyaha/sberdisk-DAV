@@ -61,6 +61,16 @@ diagnostics SHA-256 values are
 `e388ca4fd4bfa6d1e9d76c57ca1e08ca45b57f82e68e327505bb45a0a62591c2`
 and `759ff99a32b732eaacdf3c23d19d9fedcd8cb226e87a4268e884ee8656107485`.
 
+Finalizers now emit a fixed phase label for a failure during the full
+source digest or during upload-body preparation. Each volume emits its
+phase before the batch aggregates errors, so parallel failures retain
+their own phase. Injected failures in each phase preserved the cause and
+produced zero upload attempts and zero final intents. An unknown upload
+outcome stayed outside this diagnostic. ChunkFS race passed in 48.285s,
+and focused ChunkFUSE race, including the 112 MiB stock kernel scenario,
+passed in 149.846s. Vet and the owner build passed. The Linux log SHA-256
+is `c72295f6eb675a651d8c91dae44abb9dd20ace24ed51cdaefd69620288567720`.
+
 ## 2026-11-26 — live FUSE staging at the 2 GiB disk reserve
 
 The guarded SberDisk mount reopened the retained staging fixture on an

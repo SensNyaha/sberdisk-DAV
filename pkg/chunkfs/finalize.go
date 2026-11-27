@@ -66,6 +66,12 @@ func (v *Volume) FinalState() (FinalRecord, bool) {
 
 var errFinalReadInterrupted = errors.New("final read interrupted")
 
+// ErrFinalSourceVerification marks an error while hashing the complete source before the final intent.
+var ErrFinalSourceVerification = errors.New("verify final source")
+
+// ErrFinalBodyPreparation marks an error while buffering the upload body before the final intent.
+var ErrFinalBodyPreparation = errors.New("prepare final upload body")
+
 func finalReadEOF(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
@@ -219,7 +225,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	// Join the read-ahead workers before starting the next source, so both
 	// phases can reuse the same fixed finalizer memory reservation.
 	if err = errors.Join(err, source.Close()); err != nil {
-		return err
+		return errors.Join(ErrFinalSourceVerification, err)
 	}
 	if count != size || sha != expectedSHA {
 		return ErrCorrupt
@@ -243,7 +249,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		}
 		spool, cleanup, e := SpoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA)
 		if e != nil {
-			return e
+			return errors.Join(ErrFinalBodyPreparation, e)
 		}
 		uploadSource = spool
 		finish = cleanup
@@ -273,7 +279,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		if e = prefetched.Warm(ctx); e != nil {
 			prefetchCancel()
 			_ = prefetched.Close()
-			return e
+			return errors.Join(ErrFinalBodyPreparation, e)
 		}
 		uploadSource = prefetched
 		consumed = func() bool { return counted.count.Load() == size }

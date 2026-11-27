@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB
+stock test passed on native ext4, including 1194 exact source proofs
+and the full final readback. The measured projection is 35.27 GB
+before retries against the 64 GB ceiling. The fresh real 3 GiB stock
+run is active. The retained 1 GiB final and all 598 sources passed
+independent real GET and cold FUSE checks. A separate from-empty
+1 GiB run stopped on a signed source GET timeout. The frozen fixture
+has no final intent and passed local receipt and staging checks.
+Its nil-writer full piece review is active. From-empty 1 GiB and full
+real 3 GiB acceptance remain open. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
+
 P0 real 130-source two-stock cleanup and quota, 2026-11-26 **ACCEPTED**.
 The independent verified-TLS ext4 review matched both original final
 hashes and all 130 source IDs, sizes and hashes. The carried 6 GB

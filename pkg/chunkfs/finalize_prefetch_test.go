@@ -93,25 +93,34 @@ func TestV105FinalizePrimesCloudGETBeforeStartingMultipartPOST(t *testing.T) {
 	}
 	t.Logf("V105_SLOW_CLOUD_GET_PREFETCH_FAST_MULTIPART_START_PASS get_calls=%d initial_read=%s", delayed.reads.Load(), simulated.firstRead)
 }
-func TestV105RemoteGETFailureDuringWarmDoesNotCreateFinalIntent(t *testing.T) {
-	v, offline, expected, _ := finalFixture(t)
-	defer v.Close()
-	// 4 cloud chunks are read by the independently verified pre-pass.
-	// The fifth GET belongs to the PREFETCH pass, before any final POST.
-	delayed := &v105LatencySource{OfflineStore: offline, failAt: 5}
-	v.store = delayed
-	simulated := &v105SensitiveFinalStore{FinalStore: offline, initialLimit: time.Second}
-	v.finalStore = simulated
-	key := fmt.Sprintf("final/%s/no-post-on-prefetch-error.bin", v.m.VolumeID)
-	err := v.Finalize(context.Background(), key, int64(len(expected)), digest(expected))
-	if err == nil {
-		t.Fatal("prefetch failure incorrectly published final")
+func TestV105RemoteGETFailureBeforeFinalIntent(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		afterCompleteDigest bool
+		phase               error
+	}{
+		{name: "verify", phase: ErrFinalSourceVerification},
+		{name: "prepare_body", afterCompleteDigest: true, phase: ErrFinalBodyPreparation},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, offline, expected, _ := finalFixture(t)
+			defer v.Close()
+			failAt := int64(1)
+			if tc.afterCompleteDigest {
+				failAt += int64(len(v.RemoteBlocks()))
+			}
+			delayed := &v105LatencySource{OfflineStore: offline, failAt: failAt}
+			v.store = delayed
+			simulated := &v105SensitiveFinalStore{FinalStore: offline, initialLimit: time.Second}
+			v.finalStore = simulated
+			key := fmt.Sprintf("final/%s/no-post-on-source-error.bin", v.m.VolumeID)
+			err := v.Finalize(t.Context(), key, int64(len(expected)), digest(expected))
+			if !errors.Is(err, tc.phase) || errors.Is(err, ErrPending) {
+				t.Fatalf("failed remote GET lost its pre-intent phase: %v", err)
+			}
+			if _, exists := v.FinalState(); exists || simulated.uploads.Load() != 0 {
+				t.Fatal("failed remote GET created a final intent or sent an upload")
+			}
+		})
 	}
-	if _, exists := v.FinalState(); exists {
-		t.Fatal("failed remote GET created an uncertain final upload intent")
-	}
-	if simulated.uploads.Load() != 0 {
-		t.Fatal("multipart POST sent before GET prefetch passed")
-	}
-	t.Log("V105_REMOTE_GET_FAIL_BEFORE_FINAL_INTENT_NO_POST_PASS")
 }
