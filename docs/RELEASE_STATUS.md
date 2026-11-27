@@ -1,5 +1,37 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-27 — Linux candidate `ffb6a2e` on the VPS
+
+The offline builder produced six Linux amd64 binaries from
+`ffb6a2e3d3798b793ed9f0c0de8f80a4e26e05b0` with Go 1.26.10 and
+rclone v1.75.2. Root and rclone race tests and vet passed, along with
+190 Python tests. The Windows amd64 cross-build produced the auth and
+chunkmerge executables and the chunkmerge test executable.
+The Linux artifact audit and archive
+verification passed. The 57928918-byte ZIP has SHA-256
+`26d0aeb52736c8a56dd5eb350a3a9d6d608957791e16be667dc8fc30d79e1d71`.
+
+On Ubuntu 24.04, an unprivileged transient service with loopback-only
+networking extracted and verified all six binaries from the ZIP.
+The rclone host without plugins registered neither SberDisk backend.
+Its read-only plugin registered only the read-only SberDisk backend,
+and the separate experimental plugin registered the test RW backend.
+The extracted ChunkFUSE CLI reported its GC and purge flags.
+The first smoke attempts caught mistakes in the probe's ZIP member
+name, private-path assertion and help-text assertion. The final
+probe passed with the same archive. The installed read-only service
+remained active. The VPS probe log SHA-256 is
+`c9238b436e08067bc2bd201af77bacbf74a67674d8486ca4f392747ece9d3aba`.
+
+| v1 milestone | Current evidence | Open acceptance |
+| --- | --- | --- |
+| M0 Go starter and regression | Root race, vet and Linux build passed on this candidate | Complete ChunkFUSE race gate |
+| M1 SDK | File API, immutable block and ordinary final fixtures with real-provider checks | GiB-tier continuous publication and remaining fault/endurance checks |
+| M2 auth | Manual VPS tmpfs credentials, existing-profile SSO rehearsal and mTLS handoff | Fresh attended bootstrap, expiry cycle and real outbound-only overlay |
+| M3 rclone | Native read-only listing, direct copy and FUSE. Guarded RW test plugin and separate ChunkFUSE live publication | Ordinary production RW and rollback acceptance |
+| M4 deployment | Reproducible native VPS test procedures, systemd isolation and Windows cross-build | Complete service installation/upgrade/reboot acceptance and hosted CI |
+| M5 release | Audited internal ZIP and native loader smoke | Remaining A/B release gates and public licensing review |
+
 ## 2026-11-27 — native VPS read-only deployment
 
 The installed `d4a45c9` Linux host and read-only rclone plugin ran under
@@ -22,8 +54,10 @@ then published three small finals with four retained sources. Cold FUSE
 and independent rclone ID/SHA readback passed. A separate VPS run
 confirmed all four soft-deletes and purges. The provider returned
 262144 bytes of quota and the nil-writer recovery and three final-only
-cold reads passed. VPS large-file and endurance runs and credential
-renewal after reboot remain open.
+cold reads passed. The native [112 MiB live tier](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-112-mib-result)
+passed publication, independent source and final proofs and installed
+rclone readback. Higher native tiers, endurance and credential renewal
+after reboot remain open.
 
 ## 2026-11-27 — verified offline Linux candidate `096b4e2`
 

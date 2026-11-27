@@ -1,5 +1,16 @@
 # Ordinary large-file tiers
 
+## 2026-11-27 — real 112 MiB publication on the native VPS
+
+Stock Transmission on the Ubuntu 24.04 VPS published the 117440549-byte
+file from an empty scope in 402.05s. The independent SDK plan verified
+the entire final and all 53 records of owned source objects. Cold FUSE
+checked three ranges and `EROFS`. The installed rclone plugin separately
+matched the final ID and SHA-256. The owner used 1019314287 reserved
+bytes in 434 operations, the service peaked at 173314048 bytes with
+zero OOM events, and the namespace retained all source objects.
+[Native VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-112-mib-result).
+
 ## 2026-11-27 — delayed DNS retry for a confirmed immutable block
 
 After a successful immutable PUT, two independently classified transient

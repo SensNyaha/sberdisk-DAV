@@ -11,7 +11,9 @@ ordinary finals and four retained source proofs in 60.71s. Cold FUSE and
 independent rclone ID/SHA readback passed. The later two GC passes moved
 all four exact sources to Trash. Approved purge returned exactly 262144
 bytes of quota. GET-only recovery and final-only cold FUSE passed.
-VPS larger tiers and endurance remain open.
+The native live 112 MiB tier passed automatic publication, the full
+final SHA, 53 source proofs, cold FUSE and independent rclone readback.
+The larger native tiers and endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
 and [VPS release evidence](docs/RELEASE_STATUS.md).
 

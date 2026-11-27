@@ -317,3 +317,29 @@ same one-vCPU, 2 GiB unit also passed the small full-lifecycle race
 test. It peaked at 405499904 bytes with zero memory-limit and OOM
 events. The large case's sampled namespace allocation peaked at
 16904192 bytes on ext4.
+
+### 2026-11-27 live 112 MiB result
+
+The native live fixture passed in 402.05s on the same one-vCPU VPS
+with a 2 GiB service limit. Stock Transmission, the production owner
+and the real SberDisk backend completed 117440549 bytes. The
+independent final and source review matched all 53 source objects
+and the full final SHA-256. Three cold FUSE ranges and `EROFS`
+passed. The test mount was absent at exit and the existing
+`sberdav-mount.service` kept the same PID.
+
+The service peaked at 173314048 bytes, with zero memory-limit and OOM
+events. The sampled namespace allocation peaked at 16908288 bytes.
+Used quota grew by 228589605 bytes, the sum of the final and its
+53 retained 2 MiB source objects. The ledger reached 1019314287 of
+2000000000 reserved bytes in 434 operations. SDK pending uploads
+were zero.
+
+A separate copy through the installed rclone plugin matched the
+same provider ID, size and SHA-256
+`22283f48d8bb71fd4b8abe38e53ac0a0fb916c81248a908631dc60889994a4e0`.
+The observer reserved 117440549 bytes separately, removed its temporary
+copy and left the native ledger byte-identical. The native runner and
+observer log hashes are
+`9419bb22ac6d5b758b63bb81d2b1276d0d5351c51b9efbadb1883908a26b13e1`
+and `d44c0b23113cf121d67724e441071fcbe34cfbdc10f2a85e3bcfa1e678b3bd59`.
