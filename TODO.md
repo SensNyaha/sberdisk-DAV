@@ -4,10 +4,12 @@ P0-05 native VPS checkpoint, 2026-11-27. The Ubuntu 24.04 VPS has one
 vCPU and 4 GB RAM. The six mandatory stock Transmission and kernel
 FUSE race tests passed with a 2 GiB service limit, ext4 work files
 and a 138522624-byte memory peak. The same runner passed the two-vCPU
-Docker profile. The separate
-read-only rclone deployment matched the full 1 GiB test object's SHA
-through both direct copy and kernel FUSE. Live writable VPS acceptance,
-quota and endurance remain open. See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
+Docker profile. The separate read-only rclone deployment matched the full
+1 GiB test object's SHA through both direct copy and kernel FUSE.
+The native VPS stock write fixture completed two jobs, three automatic
+ordinary finals and four retained source proofs in 60.71s. Cold FUSE and
+independent rclone ID/SHA readback passed. VPS cleanup, quota recovery,
+larger tiers and endurance remain open. See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
 and [VPS release evidence](docs/RELEASE_STATUS.md).
 
 P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB

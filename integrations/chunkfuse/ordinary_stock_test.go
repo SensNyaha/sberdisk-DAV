@@ -79,6 +79,8 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	defer cancel()
 	base := t.TempDir()
 	root := "/_go_sberdisk_rwtest_v96mockonly"
+	const dockerToken = "/run/sberdisk/token.json"
+	token := dockerToken
 	if live {
 		root = os.Getenv("SBERDISK_ORDINARY_STOCK_ROOT")
 		scope := `^/_go_sberdisk_rwtest_v135ordinary_[a-f0-9]{16}$`
@@ -88,7 +90,21 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 		if !regexp.MustCompile(scope).MatchString(root) {
 			t.Fatal("fresh exact disposable root required")
 		}
-		base = "/data/ordinary-stock"
+		parent := "/data"
+		if nativeParent, nativeToken := os.Getenv("SBERDISK_ORDINARY_STOCK_PARENT"), os.Getenv("SBERDISK_ORDINARY_STOCK_TOKEN"); nativeParent != "" || nativeToken != "" {
+			if err := privateDir(nativeParent); err != nil {
+				t.Fatal("native stock test requires an absolute private state parent")
+			}
+			if _, err := privateFile(nativeToken); err != nil {
+				t.Fatal("native stock test requires a private token file")
+			}
+			var fs unix.Statfs_t
+			if err := unix.Statfs(nativeToken, &fs); err != nil || fs.Type != unix.TMPFS_MAGIC || containedPath(nativeToken, nativeParent) {
+				t.Fatal("native stock test requires a tmpfs token outside the state parent")
+			}
+			parent, token = nativeParent, nativeToken
+		}
+		base = filepath.Join(parent, "ordinary-stock")
 		if err := os.Mkdir(base, 0700); err != nil {
 			t.Fatal("one-use scope exists; no replay", err)
 		}
@@ -103,7 +119,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	var cloud *v96Cloud
 	if live {
 		var err error
-		client, err = sdk.New(privateJSONCredentials{path: "/run/sberdisk/token.json"})
+		client, err = sdk.New(privateJSONCredentials{path: token})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +218,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 		out := make(chan error, 1)
 		done = out
 		if live {
-			args := []string{"-multi", "-backend=sberdisk", "-state=" + state, "-mountpoint=" + mnt, "-completion-queue=" + queue, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=/run/sberdisk/token.json", "-block-bytes=65536", fmt.Sprintf("-stage-max-bytes=%d", stageMax), fmt.Sprintf("-total-stage-max-bytes=%d", stageTotal), "-max-live-file-bytes=1048576", "-max-live-transfer-bytes=20000000", "-network-max-requests=4", "-network-rate-mibps=4"}
+			args := []string{"-multi", "-backend=sberdisk", "-state=" + state, "-mountpoint=" + mnt, "-completion-queue=" + queue, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=" + token, "-block-bytes=65536", fmt.Sprintf("-stage-max-bytes=%d", stageMax), fmt.Sprintf("-total-stage-max-bytes=%d", stageTotal), "-max-live-file-bytes=1048576", "-max-live-transfer-bytes=20000000", "-network-max-requests=4", "-network-rate-mibps=4"}
 			if ro {
 				args = append(args, "-read-only")
 			} else {
@@ -393,7 +409,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	}
 	if !cleanup {
 		unmount()
-		ordinaryRetainedReview(t, ctx, live, cli, base, root, client, q, hashes, expected, mount, unmount)
+		ordinaryRetainedReview(t, ctx, live, cli, base, root, token, client, q, hashes, expected, mount, unmount)
 		if cloud != nil && (cloud.deletes != 0 || cloud.purges != 0) {
 			t.Fatal("preparation performed a destructive effect")
 		}
@@ -642,7 +658,7 @@ func ordinaryProveDisjointStaging(t *testing.T, ctx context.Context, base, relea
 
 // Preparation never supplies a cleanup policy or destructive flag. Plans and
 // independent GET proofs are retained for a later, separately reviewed action.
-func ordinaryRetainedReview(t *testing.T, ctx context.Context, live bool, cli, base, root string, client *sdk.Client, q *completionQueue, hashes []string, expected map[string][]byte, mount func(bool), unmount func()) {
+func ordinaryRetainedReview(t *testing.T, ctx context.Context, live bool, cli, base, root, token string, client *sdk.Client, q *completionQueue, hashes []string, expected map[string][]byte, mount func(bool), unmount func()) {
 	t.Helper()
 	state, journal, queue, mnt := base+"/state", base+"/journal", base+"/queue", base+"/mnt"
 	const block int64 = 65536
@@ -654,7 +670,7 @@ func ordinaryRetainedReview(t *testing.T, ctx context.Context, live bool, cli, b
 	for index, hash := range hashes {
 		output := fmt.Sprintf("%s/plan-%d.json", plansDir, index)
 		if live {
-			args := []string{"-action=plan-completion-gc", "-multi", "-backend=sberdisk", "-state=" + state, "-mountpoint=" + mnt, "-completion-queue=" + queue, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=/run/sberdisk/token.json", "-completion-infohash=" + hash, "-gc-plan-output=" + output, "-block-bytes=65536", "-stage-max-bytes=131072", "-total-stage-max-bytes=262144", "-max-live-file-bytes=1048576", "-max-live-transfer-bytes=20000000", "-network-max-requests=4", "-network-rate-mibps=4"}
+			args := []string{"-action=plan-completion-gc", "-multi", "-backend=sberdisk", "-state=" + state, "-mountpoint=" + mnt, "-completion-queue=" + queue, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=" + token, "-completion-infohash=" + hash, "-gc-plan-output=" + output, "-block-bytes=65536", "-stage-max-bytes=131072", "-total-stage-max-bytes=262144", "-max-live-file-bytes=1048576", "-max-live-transfer-bytes=20000000", "-network-max-requests=4", "-network-rate-mibps=4"}
 			log, err := exec.CommandContext(ctx, cli, args...).CombinedOutput()
 			ordinaryExclusiveBytes(t, fmt.Sprintf("%s/retained-planner-%d.log", base, index), log)
 			if err != nil {

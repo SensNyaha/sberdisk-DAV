@@ -190,5 +190,71 @@ ChunkFUSE vet and CLI build passed.
 | VPS `memory-after.txt` | `28fe05a1d7b8467a03fb54454f7b6a130fab752864d0454f5f6c4a4b6ce307f2` |
 
 The VPS live read-only rclone checkpoint is recorded separately in the
-[release audit](RELEASE_STATUS.md). Live Torrent Storage publication,
-cleanup and endurance on the VPS remain open.
+[release audit](RELEASE_STATUS.md). The live publication result follows.
+
+## Native live publication fixture
+
+The Linux integration suite includes
+`TestOrdinaryStockRealRetainedPreparation`. It runs the production
+ChunkFUSE CLI with stock Transmission, publishes one single-file torrent
+and one multifile torrent, and independently checks all three finals,
+the retained source receipts and a cold read-only FUSE mount.
+
+Build a matched owner and test executable from one reviewed source tree
+with `go build -trimpath` and `go test -trimpath -c`. The live test
+requires `SBERDISK_COMPLETION_CLI` to name that owner and a fresh
+`SBERDISK_ORDINARY_STOCK_ROOT` named
+`/_go_sberdisk_rwtest_v135ordinary_<16 lowercase hex digits>`.
+Set `SBERDISK_LIVE_ORDINARY_STOCK_PREPARE=1` and
+`SBERDISK_APPROVE_LIVE_WRITES=1` to run this specific test. Leave cleanup
+and purge opt-ins unset. The fixture caps cumulative application payload
+at 20,000,000 bytes and retains its receipts and ledger under
+`ordinary-stock/`.
+
+For a native service, set `SBERDISK_ORDINARY_STOCK_PARENT` to a fresh
+private directory on the VPS data disk and
+`SBERDISK_ORDINARY_STOCK_TOKEN` to the existing private file on tmpfs
+outside that directory. Run as the mount service user under a separate
+transient unit and mount namespace. Limit CPU, memory and runtime, hide
+the deployed mount and its rclone configuration, and expose the
+credential directory read-only inside the test unit. This fixture
+requires outbound access to the verified SberDisk HTTPS endpoints.
+Retain the test directory and its checks if the fixture stops early.
+
+### 2026-11-27 live result
+
+The production owner built from `d16843d` and the native test fixture
+passed on the one-vCPU VPS in 60.71s. The separate `sberdav` service
+had a 2 GiB cgroup memory limit. Its ext4 state and SDK journals were
+private. The test read the existing tmpfs credential through a
+read-only view and used verified TLS. The transient service peaked at
+20688896 bytes with no memory-limit or OOM events.
+
+Stock Transmission completed two jobs and published three ordinary
+files totalling 184021 bytes. The test verified the original open file
+descriptor, the two dry-run source plans, complete final bytes through
+a nil-writer SDK, and a cold kernel FUSE mount with `EROFS`. All four
+65536-byte source objects and their receipts remain present. SDK
+pending uploads and cleanup transactions were zero. The carried
+test ledger ended at 1784660 of 20000000 bytes and 48 operations.
+
+A separate read-only rclone process matched the exact ordinary tree,
+all three provider IDs, sizes and full SHA-256 values against the
+original seeds and plans, then removed its temporary ext4 copies.
+The read reserved another 184021 bytes separately. The ledger and
+native report stayed byte-identical. The transient writer and cold
+owner exited, the test mount was absent, and the deployed read-only
+service kept the same PID with zero restarts.
+
+The fixture change also passed the retained and full-lifecycle race
+tests in the loopback Docker setup. The retained loopback test ran
+under the same unprivileged VPS account in 10.11s. The actual VPS
+fixture retained its sources. Live deletion, quota recovery, large
+files and endurance on the VPS remain open.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Owner CLI | `bbce0921efa934997ab0976a31ad86edb376f07a811ae5d7c17343f9f3b8a3a3` |
+| Native test executable | `6a4489dbd9c624cb0163c2a244952041b2d33841a0728236baff75114bd3195b` |
+| Native terminal log | `817dc6e1bfc25e09440f408404c33a0bfd5f482fdb84c81dc35eba5fef23242d` |
+| Native retained-source report | `b5abe7fae83ec4f783410c8ac464a29b60e4fc25733314642561f8a3066dd04a` |

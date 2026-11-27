@@ -16,9 +16,12 @@ temporary copy was removed and the service remained active without a
 restart. The current manual credential lives in a private tmpfs.
 
 The separate [native kernel preflight](VPS_KERNEL_PREFLIGHT.md#2026-11-27--native-ubuntu-2404-vps-checkpoint)
-passed the six offline ChunkFUSE race tests at one vCPU and 2 GiB.
-Live writable Torrent Storage on the VPS, credential renewal after
-reboot and soak testing remain open.
+passed the six offline ChunkFUSE race tests at one vCPU with a 2 GiB
+service limit on the 4 GB VPS. A [live stock Transmission run](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-result)
+then published three small finals with four retained sources. Cold FUSE
+and independent rclone ID/SHA readback passed. Live VPS deletion, quota
+recovery, large-file and endurance runs, and credential renewal after
+reboot remain open.
 
 ## 2026-11-27 — verified offline Linux candidate `096b4e2`
 
