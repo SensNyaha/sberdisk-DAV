@@ -211,6 +211,26 @@ class NativeLiveEvidenceTest(unittest.TestCase):
                 self.assertEqual(report["source_objects"], 253)
                 self.assertEqual(report["terminal_sha256"], a.sha(self.log.read_bytes()))
 
+    def test_native_512_tier_rejects_smaller_profile_or_wrong_payload_cap(self):
+        plan = json.loads(self.action.read_text(encoding="utf-8"))
+        plan.update(phase="native-real-stock-512MiB", scope="/_go_sberdisk_rwtest_v145large_" + "a" * 16,
+                    unit="sberdav-v1-stock512-" + "a" * 16 + "-live",
+                    file_bytes=536870875, stage_bytes=67108864, total_stage_bytes=69206016,
+                    max_application_payload_bytes=12000000000, runtime_seconds=20040)
+        self.action.write_text(json.dumps(plan), encoding="utf-8")
+        self.log.write_text(self.footer, encoding="utf-8")
+        with self.assertRaises(ValueError):
+            a.audit_native_live(self.action, self.log)
+
+        footer = (self.footer.replace("268435419", "536870875").replace("799014875", "1067450331")
+                  .replace("256MiBRealProvider", "512MiBRealProvider").replace(" 6000000000 ", " 12000000000 "))
+        self.log.write_text(footer, encoding="utf-8")
+        self.assertEqual(a.audit_native_live(self.action, self.log)["final_bytes"], 536870875)
+
+        self.log.write_text(footer.replace(" 12000000000 ", " 6000000000 "), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "ledger summary"):
+            a.audit_native_live(self.action, self.log)
+
     def test_native_terminal_rejects_incomplete_or_contradictory_evidence(self):
         for old, replacement in (
             ("LARGE_LIVE_MOUNT_ABSENT\n", ""), ("oom 0", "oom 1"),

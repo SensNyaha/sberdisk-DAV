@@ -268,6 +268,10 @@ NATIVE_TIERS = {
         (256 << 20) - 37, 32 << 20, 6_000_000_000, 11040, "v142", "stock256",
         "TestLargeOrdinaryStock256MiBRealProvider",
     ),
+    "native-real-stock-512MiB": (
+        (512 << 20) - 37, 64 << 20, 12_000_000_000, 20040, "v145", "stock512",
+        "TestLargeOrdinaryStock512MiBRealProvider",
+    ),
 }
 
 
