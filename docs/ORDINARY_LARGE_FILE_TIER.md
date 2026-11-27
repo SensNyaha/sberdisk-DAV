@@ -8,7 +8,9 @@ SHA-256, all 253 source objects, three cold FUSE ranges and `EROFS`.
 At one vCPU and a 2 GiB service cap, peak memory was 194596864 bytes
 with zero OOM events. Peak sampled state was 34156544 bytes, and
 the ledger ended at 3456204689 of 6000000000 bytes in 1846 operations.
-All source objects were retained.
+All source objects were retained. A separate native rclone read
+verified the same provider ID and full SHA-256 with the ledger
+unchanged.
 [Native VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-256-mib-result).
 
 ## 2026-11-27 — real 112 MiB publication on the native VPS

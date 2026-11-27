@@ -374,5 +374,11 @@ retained evidence. It makes no requests to the provider.
 | --- | --- |
 | 256 MiB action | `c954a87b58d33720d72bd990f1440f198c7b794af4b01e6f3727b533d5235113` |
 | 256 MiB terminal | `eb20b7e8007d86b395c1d141c1941643662d5d76dd2606902daa4940ccb21e9b` |
+| 256 MiB rclone readback | `d86a896a8f205554c642289cc8c99becf03ae17c8a136f5f1c4f7c60bb83db41` |
 
-Separate post-run rclone readback of this final remains open.
+The installed rclone host and plugin separately checked the final's
+provider ID and copied and hashed all 268435419 bytes. The hash
+matched the SDK proof. The observer reserved the full file size
+separately, left the owner's ledger byte-identical and discarded its
+temporary ext4 copy. The installed mount remained active at its
+original PID with zero restarts.

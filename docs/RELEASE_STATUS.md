@@ -148,9 +148,9 @@ confirmed all four soft-deletes and purges. The provider returned
 cold reads passed. The native [112 MiB live tier](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-112-mib-result)
 passed publication, independent source and final proofs and installed
 rclone readback. The [256 MiB live tier](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-256-mib-result)
-passed native publication, full SDK verification and cold FUSE.
-Its separate rclone readback, higher native tiers, endurance and
-credential renewal after reboot remain open.
+passed native publication, full SDK verification, cold FUSE and
+separate installed rclone ID/SHA readback. Higher native tiers,
+endurance and credential renewal after reboot remain open.
 
 ## 2026-11-27 — verified offline Linux candidate `096b4e2`
 
