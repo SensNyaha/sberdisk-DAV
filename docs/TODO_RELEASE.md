@@ -21,8 +21,9 @@
 - Журнал v2 фиксирует отдельное намерение перед каждым rename и связывает
   три резервации путей с ID транзакции. Race-тесты двух applied-then-503
   границ подтверждают сохранение evidence и отсутствие повторных POST.
-- Действия: process guard;
-  explicit inspect/resume с expected transaction; GET proof ID/size/hash
+- Процессы замены с общим локальным журналом используют один OS-lock
+  целевого пути до первого запроса. Linux и Windows проверены.
+- Действия: explicit inspect/resume с expected transaction; GET proof ID/size/hash
   и layout; неизвестный rename не повторять. Исследовать server rename/move
   гарантии только по primary/real evidence; документировать gap отсутствия
   имени. Backup lifecycle/dry-run отдельно от удаления, stale generations

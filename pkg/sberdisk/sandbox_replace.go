@@ -11,6 +11,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+
+	"example.com/go-sberdisk/internal/filelock"
 )
 
 // ErrReplacementPending forbids restarting a multi-step replacement.
@@ -171,6 +173,11 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 		return receipt, err
 	}
 	defer release()
+	lock, err := filelock.Acquire(w.replacementPath(full) + ".guard")
+	if err != nil {
+		return receipt, ErrReplacementPending
+	}
+	defer lock.Close()
 	if pending, e := w.journal.hasAnyPending(); e != nil || pending {
 		return receipt, ErrReplacementPending
 	}

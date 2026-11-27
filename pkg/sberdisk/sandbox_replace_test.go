@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"example.com/go-sberdisk/internal/filelock"
 )
 
 type replaceFixture struct {
@@ -33,6 +35,7 @@ type replaceFixture struct {
 	corrupt                   bool
 	changeOriginalRevision    bool
 	onRename                  func(int)
+	requests                  int
 }
 
 func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
@@ -45,6 +48,7 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		f.requests++
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/files":
@@ -180,7 +184,15 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 		t.Fatal(err)
 	}
 	c.endpoint, c.uploadEndpoint = s.URL, s.URL
-	w := &SandboxWriter{c: c, root: root, offlineTest: true, journal: &sandboxUploadJournal{dir: t.TempDir(), root: root}}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openSandboxUploadJournal(root, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &SandboxWriter{c: c, root: root, offlineTest: true, journal: journal}
 	return w, f
 }
 
@@ -297,6 +309,31 @@ func TestReplacementRejectsRevisionChangeDuringOriginalReadback(t *testing.T) {
 	}
 	if _, err := os.Stat(w.replacementPath(full)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("revision check created a replacement record", err)
+	}
+}
+
+func TestReplacementRefusesSecondJournalOwnerBeforeLookup(t *testing.T) {
+	w, f := newReplaceFixture(t, 0, false)
+	full := f.root + "/file.bin"
+	guard, err := filelock.Acquire(w.replacementPath(full) + ".guard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Close()
+	if _, err := w.ReplaceWithBackup(t.Context(), full, 10, "application/octet-stream", 1, strings.NewReader("x")); !errors.Is(err, ErrReplacementPending) {
+		t.Fatal("accepted a second owner", err)
+	}
+	if f.requests != 0 {
+		t.Fatal("busy replacement contacted the provider")
+	}
+	if _, err := os.Stat(w.replacementPath(full)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("busy replacement created a record", err)
+	}
+	if err := guard.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.ReplaceWithBackup(t.Context(), full, 10, "application/octet-stream", 1, strings.NewReader("x")); err != nil {
+		t.Fatal("replacement failed after lock release", err)
 	}
 }
 

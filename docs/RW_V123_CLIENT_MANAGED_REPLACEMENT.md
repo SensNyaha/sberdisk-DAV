@@ -130,3 +130,22 @@ suite passed in 30.941s. Both rclone backend race suites, vet for all three
 packages, and the focused native Windows replacement tests passed. This
 checkpoint used loopback fixtures. Cross-process exclusion, explicit
 recovery and actual provider crash acceptance remain open.
+
+## Local replacement guard, 2026-11-27
+
+Independent replacement writers sharing the same private local journal
+must lock the same target sidecar before checking the provider or reading,
+archiving or creating the transaction record. A busy guard rejects the
+operation before the first request. OS locking releases the guard on
+process exit and preserves the sidecar inode across transactions. The
+guard covers replacement owners using the shared journal. Independent
+provider clients and operations with separate journals still require
+exclusive access during replacement.
+
+The regression failed against the intent-only SDK because the blocked
+writer reached the provider. The root-module race suite, vet and command
+builds passed with the guard. The reusable manifest-lock tests verified
+exclusion between processes and release after process exit on Linux and
+Windows. Focused Windows replacement tests and the Darwin ARM64
+cross-build passed. Both rclone backend race suites and vet passed.
+Explicit recovery and mid-rename crash acceptance on SberDisk remain open.

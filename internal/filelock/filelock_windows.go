@@ -1,6 +1,6 @@
 //go:build windows
 
-package chunkmerge
+package filelock
 
 import (
 	"errors"
@@ -19,23 +19,21 @@ var (
 )
 
 // Windows FileMode permission bits do not expose effective NTFS ACLs.
-// The sidecar contains no credentials; ACL enforcement for the enclosing
-// manifest and token remains an independent deployment requirement.
-func manifestLockPrivateDir(info os.FileInfo) bool  { return info.IsDir() }
-func manifestLockPrivateFile(info os.FileInfo) bool { return info.Mode().IsRegular() }
+// The caller provisions a private directory with appropriate ACLs.
+func privateMode(os.FileInfo) bool { return true }
 
-func lockManifestFile(f *os.File) error {
+func acquire(f *os.File) error {
 	var overlapped syscall.Overlapped
 	r, _, err := procLockFileEx.Call(f.Fd(), lockfileExclusiveLock|lockfileFailImmediately, 0, 1, 0, uintptr(unsafe.Pointer(&overlapped)))
 	if r != 0 {
 		return nil
 	}
 	if errors.Is(err, syscall.Errno(33)) { // ERROR_LOCK_VIOLATION
-		return ErrManifestBusy
+		return ErrBusy
 	}
 	return err
 }
-func unlockManifestFile(f *os.File) error {
+func release(f *os.File) error {
 	var overlapped syscall.Overlapped
 	r, _, err := procUnlockFileEx.Call(f.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(&overlapped)))
 	if r != 0 {
