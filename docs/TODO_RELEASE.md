@@ -30,8 +30,10 @@
 - `sberdisk replacement resume` публикует проверенный candidate из v2,
   когда первый rename доказан, целевой путь свободен, а второго intent
   ещё нет. Offline fault-тесты проверяют отказ в повторной отправке.
+- На VPS принят SIGKILL после второго ответа rename. Независимый GET-only
+  observer доказал оба объекта целиком и завершил исходную транзакцию.
 - Действия: согласование стадий до подтверждения первого rename и provider
-  crash acceptance.
+  crash acceptance на оставшихся границах.
   Исследовать server rename/move
   гарантии только по primary/real evidence; документировать gap отсутствия
   имени. Backup lifecycle/dry-run отдельно от удаления, stale generations

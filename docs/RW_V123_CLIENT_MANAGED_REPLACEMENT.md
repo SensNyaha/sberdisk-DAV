@@ -232,3 +232,30 @@ reservations start from the child's final totals. The test is one-use and
 retains the exact attempts, boundary, journal and original cloud versions.
 The fixture and its budget test compile and pass the focused offline race
 and vet checks. The real-provider test has a separate explicit opt-in.
+
+### Native real-provider acceptance after the second rename
+
+Commit `555226a` passed `TestRealReplacementSIGKILLAfterPublication` in
+16.74s on the one-vCPU VPS. The writer received a valid second rename
+response over verified TLS and died by SIGKILL before returning it to the
+SDK. The new observer found the original `publish_rename_intent` and all
+three reservations. It verified the original 16401-byte backup and the
+65712-byte target by exact provider ID and full SHA-256, confirmed the
+candidate name was absent, and settled the same transaction. The cloud
+retains both files and the local journal retains the completed record.
+
+The independently audited writer ledger contained 29 attempts and
+1132258 reserved bytes with one folder create, two sessions, two multipart
+uploads and two renames. The observer made eight GETs, including two
+payload reads. Cumulative reservation reached 1656546 of 8388608 bytes
+in 37 of 128 attempts. The service exited zero, peaked at 49876992 bytes,
+and recorded zero memory-limit and OOM events. The installed read-only
+mount kept its PID and zero restarts. This fixture scope is consumed.
+
+The private action hash is
+`d6da8d6de84839caf3500d70503e7d90dd915597b7cce59022a865345a43d7d5`.
+The transcript hash is
+`21bef0587fa7557e25cbea30dfa456975719eebf23ba3290f28de3675d4389de`.
+The independent audit hash is
+`33b77db32b21509bb7422468f828ff28936aa203f43bc9a431cf794c7513c3d8`.
+The independent provider cut after the first rename remains open.
