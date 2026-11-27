@@ -23,13 +23,25 @@ probe passed with the same archive. The installed read-only service
 remained active. The VPS probe log SHA-256 is
 `c9238b436e08067bc2bd201af77bacbf74a67674d8486ca4f392747ece9d3aba`.
 
+The Linux staging command then installed the verified read-only pair
+into a separate versioned directory on the VPS. Five package tests
+passed under `umask 077`, including rejection of a wrong ZIP digest
+and cleanup after an injected intermediate failure. A credential-free
+unprivileged service loaded the staged plugin. The installed service
+kept its original PID. A separate transient mount then read the same
+70001-byte test final with the previous pair, the staged pair and
+the previous pair again. All three runs matched SHA-256, returned
+`EROFS` and exited after unmounting. The deployment has the same
+binary hashes under both release paths. This rehearsed selecting and
+restoring paths in the isolated service. See [staging and rollback](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
+
 | v1 milestone | Current evidence | Open acceptance |
 | --- | --- | --- |
 | M0 Go starter and regression | Root race, vet and Linux build passed on this candidate | Complete ChunkFUSE race gate |
 | M1 SDK | File API, immutable block and ordinary final fixtures with real-provider checks | GiB-tier continuous publication and remaining fault/endurance checks |
 | M2 auth | Manual VPS tmpfs credentials, existing-profile SSO rehearsal and mTLS handoff | Fresh attended bootstrap, expiry cycle and real outbound-only overlay |
 | M3 rclone | Native read-only listing, direct copy and FUSE. Guarded RW test plugin and separate ChunkFUSE live publication | Ordinary production RW and rollback acceptance |
-| M4 deployment | Reproducible native VPS test procedures, systemd isolation and Windows cross-build | Complete service installation/upgrade/reboot acceptance and hosted CI |
+| M4 deployment | Verified RO staging and version switching in an isolated VPS service, Windows cross-build | Upgrade and reboot acceptance on the persistent service and hosted CI |
 | M5 release | Audited internal ZIP and native loader smoke | Remaining A/B release gates and public licensing review |
 
 ## 2026-11-27 — native VPS read-only deployment

@@ -1,4 +1,4 @@
-"""Package and verify the internal Linux RC without network or runtime state."""
+"""Package, verify and stage the internal Linux RC without network or credentials."""
 import argparse
 import hashlib
 import json
@@ -20,6 +20,7 @@ BUILDER = "build_offline_rc.sh"
 README = "README.txt"
 MANIFEST = "manifest.json"
 PAYLOAD = EXPECTED | {SOURCE, BUILDER, README}
+RO_PAYLOAD = {"bin/rclone", "plugins-ro/librcloneplugin_backend_sberdisk.so"}
 READ_ME = b"""go-sberdisk-DAV internal Linux/amd64 release candidate
 
 The source archive is a sealed Git snapshot. The separate build script
@@ -88,29 +89,92 @@ def hash_stream(stream):
     return sha.hexdigest()
 
 
+def verify_members(archive):
+    entries = archive.infolist()
+    require(len(entries) == len(PAYLOAD) + 1 and {e.filename for e in entries} == PAYLOAD | {MANIFEST},
+            "unexpected, duplicate or missing ZIP member")
+    for info in entries:
+        require(info.create_system == 3 and info.external_attr >> 16 == mode(info.filename),
+                "unexpected ZIP file type or permissions")
+    require(archive.getinfo(MANIFEST).file_size <= 16384, "oversized ZIP manifest")
+    manifest = json.loads(archive.read(MANIFEST))
+    require(manifest["version"] == 1 and manifest["target"] == "linux/amd64" and
+            manifest["production_accepted"] is False and set(manifest["files"]) == PAYLOAD,
+            "unexpected ZIP manifest contract")
+    for name, sha in manifest["files"].items():
+        require(is_hex(sha, 64), "malformed ZIP checksum")
+        with archive.open(name) as stream:
+            require(hash_stream(stream) == sha, "ZIP checksum mismatch: " + name)
+    with archive.open(SOURCE) as stream:
+        commit, source_files = inspect_source(stream)
+    require(commit == manifest["source_commit"] and source_files == manifest["source_files"],
+            "ZIP source identity differs from manifest")
+    require(archive.read(README) == READ_ME, "unexpected package instructions")
+    return manifest
+
+
 def verify(package):
-    with zipfile.ZipFile(package) as archive:
-        entries = archive.infolist()
-        require(len(entries) == len(PAYLOAD) + 1 and {e.filename for e in entries} == PAYLOAD | {MANIFEST},
-                "unexpected, duplicate or missing ZIP member")
-        for info in entries:
-            require(info.create_system == 3 and info.external_attr >> 16 == mode(info.filename),
-                    "unexpected ZIP file type or permissions")
-        require(archive.getinfo(MANIFEST).file_size <= 16384, "oversized ZIP manifest")
-        manifest = json.loads(archive.read(MANIFEST))
-        require(manifest["version"] == 1 and manifest["target"] == "linux/amd64" and
-                manifest["production_accepted"] is False and set(manifest["files"]) == PAYLOAD,
-                "unexpected ZIP manifest contract")
-        for name, sha in manifest["files"].items():
-            require(is_hex(sha, 64), "malformed ZIP checksum")
-            with archive.open(name) as stream:
-                require(hash_stream(stream) == sha, "ZIP checksum mismatch: " + name)
-        with archive.open(SOURCE) as stream:
-            commit, source_files = inspect_source(stream)
-        require(commit == manifest["source_commit"] and source_files == manifest["source_files"],
-                "ZIP source identity differs from manifest")
-        require(archive.read(README) == READ_ME, "unexpected package instructions")
-    return {"passed": True, "archive_sha256": digest(package), "manifest": manifest}
+    with package.open("rb") as source, zipfile.ZipFile(source) as archive:
+        manifest = verify_members(archive)
+        source.seek(0)
+        return {"passed": True, "archive_sha256": hash_stream(source), "manifest": manifest}
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def stage_ro(package, archive_sha, releases):
+    require(sys.platform == "linux", "stage-ro requires Linux")
+    import fcntl
+
+    require(is_hex(archive_sha, 64), "malformed expected ZIP checksum")
+    require(releases.is_absolute() and releases == releases.resolve(), "releases directory must be an absolute real path")
+    fd = os.open(releases, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        info = os.fstat(fd)
+        require(info.st_uid == os.geteuid() and not info.st_mode & 0o022,
+                "releases directory must be owned by the installer and private to writes")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with package.open("rb") as source:
+            require(hash_stream(source) == archive_sha, "ZIP checksum differs")
+            with zipfile.ZipFile(source) as archive:
+                manifest = verify_members(archive)
+                commit = manifest["source_commit"]
+                target = releases / commit
+                require(not os.path.lexists(target), "release already staged")
+                files = {name: manifest["files"][name] for name in sorted(RO_PAYLOAD)}
+                proof = {"source_commit": commit, "archive_sha256": archive_sha, "files": files}
+                with tempfile.TemporaryDirectory(prefix=".stage-ro-", dir=releases) as work:
+                    staged = Path(work)
+                    for name, expected in files.items():
+                        path = staged / name
+                        path.parent.mkdir(mode=0o755)
+                        path.parent.chmod(0o755)
+                        with archive.open(name) as src, path.open("xb") as dst:
+                            shutil.copyfileobj(src, dst, length=1 << 20)
+                            os.fchmod(dst.fileno(), mode(name) & 0o777)
+                            dst.flush()
+                            os.fsync(dst.fileno())
+                        require(digest(path) == expected, "staged file checksum differs: " + name)
+                        sync_directory(path.parent)
+                    with (staged / "release.json").open("x", encoding="utf-8") as dst:
+                        json.dump(proof, dst, indent=2, sort_keys=True)
+                        dst.write("\n")
+                        os.fchmod(dst.fileno(), 0o644)
+                        dst.flush()
+                        os.fsync(dst.fileno())
+                    staged.chmod(0o755)
+                    sync_directory(staged)
+                    os.rename(staged, target)
+                    os.fsync(fd)
+                return {"passed": True, "release": str(target), **proof}
+    finally:
+        os.close(fd)
 
 
 def build(root, source, source_sha, builder, builder_sha, commit, output):
@@ -155,13 +219,19 @@ def main():
     for option in ("source-sha256", "builder-sha256", "commit"):
         create.add_argument("--" + option, required=True)
     commands.add_parser("verify").add_argument("archive", type=Path)
+    stage = commands.add_parser("stage-ro", help="stage the verified rclone host and RO plugin in a new Linux release directory")
+    stage.add_argument("archive", type=Path)
+    stage.add_argument("--archive-sha256", required=True)
+    stage.add_argument("--releases-dir", required=True, type=Path)
     args = parser.parse_args()
     try:
         if args.command == "build":
             report = build(args.root, args.source, args.source_sha256, args.builder,
                            args.builder_sha256, args.commit, args.output)
-        else:
+        elif args.command == "verify":
             report = verify(args.archive)
+        else:
+            report = stage_ro(args.archive, args.archive_sha256, args.releases_dir)
     except (OSError, ValueError, KeyError, TypeError, IndexError, tarfile.TarError, zipfile.BadZipFile) as exc:
         print("OFFLINE_RC_PACKAGE_FAILED " + str(exc), file=sys.stderr)
         return 1

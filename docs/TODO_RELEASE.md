@@ -99,6 +99,13 @@
   и шести проверенных бинарников. Повторная упаковка дала тот же SHA-256,
   распаковка и загрузка rclone-плагинов прошли в Linux Docker без сети.
   [Сборка и проверка](OFFLINE_RC_BUILD.md#2026-11-25-internal-zip).
+- 27.11.2026: `stage-ro` атомарно размещает проверенную read-only пару
+  в каталоге версии. На VPS прошли staging, загрузка плагина и три
+  временных FUSE-монта со старым путём, новым путём и возвратом к старому.
+  Проверено полное чтение контрольного файла и `EROFS` в каждом прогоне.
+  Развёртывание с перезапуском штатной службы и восстановление после
+  перезагрузки VPS остаются отдельными проверками.
+  [Инструкции](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
 - DoD: fresh checkout воспроизводит artifacts; missing plugin/ABI mismatch
   fail closed; go test/race/vet/gofmt во всех modules, RO регрессия; CI run
   и source archive audited; A и B приняты, recovery instructions выполнены.

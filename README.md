@@ -320,6 +320,10 @@ Go-плагин и FUSE прошли листинг, чтение первых 4
 
 ## Как собрать настоящий Go-плагин rclone
 
+Для Linux VPS доступна [установка read-only пары из проверенного ZIP](docs/OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
+Команда `stage-ro` размещает rclone и плагин в каталоге версии,
+который можно выбрать в конфигурации systemd.
+
 Требуются Go 1.26.x, GCC, Linux amd64 и исходники проекта.
 
 ```bash

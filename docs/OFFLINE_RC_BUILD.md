@@ -125,3 +125,41 @@ the network disabled. rclone retained the known provider-overview
 warnings. All 151 Python tests passed. This is an internal candidate
 for offline testing. Production acceptance still requires the live
 provider and target-host gates.
+
+## Stage the read-only pair on Linux
+
+The packager can stage an immutable rclone host and read-only plugin
+from an independently verified ZIP. Use the stage tool from the reviewed
+source tree and the expected archive checksum from the release record.
+
+```sh
+sudo install -d -m 0755 /opt/sberdav/releases
+sudo python3 scripts/package_offline_rc.py stage-ro "$archive" \
+  --archive-sha256 "$expected_sha256" --releases-dir /opt/sberdav/releases
+```
+
+The `releases` directory must be owned by the installer and writable
+only by that owner. The command creates a directory named by the full
+Git commit. It verifies the ZIP and each staged file before publishing
+the pair, and records their checksums in `release.json`. An existing
+version causes an error. The directory's only loadable plugin is the
+read-only backend. After an interrupted command, check the existing
+version and its two checksums before selecting it.
+
+Check the staged pair as the service user before selecting it.
+
+```sh
+release="/opt/sberdav/releases/$commit"
+sudo -u sberdav env RCLONE_CONFIG=/dev/null \
+  RCLONE_PLUGIN_PATH="$release/plugins-ro" "$release/bin/rclone" config providers
+```
+
+The output should include `sberdisk`. For a systemd upgrade, save the
+current service configuration, then set the rclone executable and
+`RCLONE_PLUGIN_PATH` to the same versioned directory in the service
+configuration. Run `systemctl daemon-reload`, restart during the
+maintenance window, and check service status and an actual mount read.
+To roll back, restore both paths and repeat the reload, restart and
+read. Keep the previous version directory until the new mount has
+passed. The staging command leaves service configuration, credentials
+and mount directories outside the release tree.

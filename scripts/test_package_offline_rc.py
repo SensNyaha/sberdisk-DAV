@@ -1,6 +1,8 @@
 """Exercise the RC archive boundary without building or loading binaries."""
 import io
 from pathlib import Path
+import stat
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -84,6 +86,44 @@ class OfflineRCPackageTests(unittest.TestCase):
             archive.writestr("home/token.json", "synthetic runtime file")
         with self.assertRaisesRegex(ValueError, "unexpected, duplicate or missing ZIP member"):
             p.verify(self.output)
+
+    @unittest.skipUnless(sys.platform == "linux", "native Linux release staging")
+    def test_stage_ro_keeps_the_release_pair_and_existing_installation(self):
+        report = self.build()
+        releases = self.root / "releases"
+        releases.mkdir(mode=0o700)
+        previous = releases / ("b" * 40)
+        previous.mkdir()
+        current = releases / "current"
+        current.symlink_to(previous)
+        candidate = releases / COMMIT
+
+        with self.assertRaisesRegex(ValueError, "ZIP checksum differs"):
+            p.stage_ro(self.output, "b" * 64, releases)
+        self.assertFalse(candidate.exists())
+        staged = p.stage_ro(self.output, report["archive_sha256"], releases)
+        self.assertEqual(staged["release"], str(candidate))
+        self.assertEqual(set(staged["files"]), p.RO_PAYLOAD)
+        self.assertEqual({item.relative_to(candidate).as_posix() for item in candidate.rglob("*")
+                          if item.is_file()}, p.RO_PAYLOAD | {"release.json"})
+        for name in p.RO_PAYLOAD:
+            path = candidate / name
+            self.assertEqual(p.digest(path), self.artifacts[name])
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), p.mode(name) & 0o777)
+        with self.assertRaisesRegex(ValueError, "already staged"):
+            p.stage_ro(self.output, report["archive_sha256"], releases)
+        self.assertEqual(current.resolve(), previous)
+        self.assertEqual(set(releases.iterdir()), {previous, current, candidate})
+
+    @unittest.skipUnless(sys.platform == "linux", "native Linux release staging")
+    def test_stage_ro_does_not_publish_a_partial_pair(self):
+        report = self.build()
+        releases = self.root / "releases"
+        releases.mkdir(mode=0o700)
+        with patch.object(p.os, "fchmod", side_effect=OSError("injected staging failure")):
+            with self.assertRaisesRegex(OSError, "injected staging failure"):
+                p.stage_ro(self.output, report["archive_sha256"], releases)
+        self.assertEqual(list(releases.iterdir()), [])
 
 
 if __name__ == "__main__":
