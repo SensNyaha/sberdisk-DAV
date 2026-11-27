@@ -262,12 +262,15 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	defer cancel()
 	cli := currentCompletionCLI(t, live)
 	base, root := "", ""
+	token := stockDockerToken
 	if live {
-		base = "/data/large-ordinary"
 		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
 		if !regexp.MustCompile(tier.scopePattern).MatchString(root) {
 			t.Fatal("fresh disposable scope required")
 		}
+		var parent string
+		parent, token = stockLivePaths(t, "SBERDISK_LARGE_STOCK")
+		base = filepath.Join(parent, "large-ordinary")
 	} else {
 		base = largeStockBase(t, "large-ordinary")
 	}
@@ -281,7 +284,6 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 			t.Fatal(err)
 		}
 	}
-	const token = "/run/sberdisk/token.json"
 	common := []string{
 		"-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mnt,
 		fmt.Sprintf("-block-bytes=%d", tier.block), fmt.Sprintf("-stage-max-bytes=%d", tier.stage), fmt.Sprintf("-total-stage-max-bytes=%d", tier.stage+tier.block),
@@ -505,14 +507,13 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	}
 	stop()
 	sampleDisk()
-	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
 	result := map[string]any{
 		"real_provider": live, "stock": true, "size": seed.size, "source_objects": plan.SourceObjects,
 		"source_bytes": plan.SourceBytes, "automatic_final": true, "independent_full_final_sha": true,
 		"cold_ro_ranges": 3, "seed_disk_bytes": 0, "sampled_state_peak_allocated": peakLocal,
 		"staged_records_at_hook": stagedAtHook, "final_manifest_version": version,
 		"per_file_stage_ceiling_bytes": tier.stage, "total_stage_ceiling_bytes": tier.stage + tier.block,
-		"memory_peak_bytes": strings.TrimSpace(string(peak)), "metadata_sha256": wantSHA,
+		"memory_peak_bytes": stockCgroupMemoryPeak(), "metadata_sha256": wantSHA,
 	}
 	if live {
 		quota, err := adapter.ReadQuota(ctx)

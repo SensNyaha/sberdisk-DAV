@@ -248,9 +248,8 @@ service kept the same PID with zero restarts.
 
 The fixture change also passed the retained and full-lifecycle race
 tests in the loopback Docker setup. The retained loopback test ran
-under the same unprivileged VPS account in 10.11s. The actual VPS
-fixture retained its sources. Live deletion, quota recovery, large
-files and endurance on the VPS remain open.
+under the same unprivileged VPS account in 10.11s. The live publication
+run retained its sources for the later GC and quota checks below.
 
 | Evidence | SHA-256 |
 | --- | --- |
@@ -258,3 +257,63 @@ files and endurance on the VPS remain open.
 | Native test executable | `6a4489dbd9c624cb0163c2a244952041b2d33841a0728236baff75114bd3195b` |
 | Native terminal log | `817dc6e1bfc25e09440f408404c33a0bfd5f482fdb84c81dc35eba5fef23242d` |
 | Native retained-source report | `b5abe7fae83ec4f783410c8ac464a29b60e4fc25733314642561f8a3066dd04a` |
+
+### 2026-11-27 live source reclamation
+
+Two bounded GC passes on the same VPS soft-deleted the four original
+65536-byte source objects. Each pass confirmed exactly two POSTs in its
+durable receipt. The second plan was refreshed after the first commit
+and matched the original provider IDs, keys, sizes, SHA-256 values and
+selected manifests before execution. A separate GET-only whole-list
+review matched all four original IDs in Trash, zero retained source
+references and all three original final IDs and digests.
+
+An independent final-only cold mount read all 184021 bytes and returned
+`EROFS` on all three write opens. The same owner exited successfully and
+the mount was absent. The cold service used 13361152 bytes at peak with
+zero OOM events. The same ledger reached 3474145 of 20000000 bytes in
+127 operations.
+
+The private Trash review has SHA-256
+`fef995b2d8d8b168db9dff99af28ef6b37f3b2676f8724c0b6edce7d8d9b75bf`.
+Automatic review initially declined permanent purge and requested
+consent for this scope. After explicit approval, the same VPS owner
+confirmed four address-specific purge POSTs. Provider used quota fell
+and available quota rose by exactly 262144 bytes. A separate nil-writer
+recovery verified the absence of the four original IDs and rechecked
+all final identities and content. The plan has been consumed.
+
+One more cold final-only FUSE mount matched every byte and all three
+`EROFS` guards. The state, queue and SDK records matched their
+pre-mount digest with the transfer ledger excluded. The cumulative
+ledger reached 4210229 of 20000000 bytes and 170 operations. The same
+owner exited and unmounted, with a service peak of 13406208 bytes and
+zero OOM events. This closes the small fixture's VPS cleanup and quota
+check. The large-file and sustained-load checks remain open.
+
+## Native large-file fixture
+
+The same prebuilt owner and Linux test executable can run
+`TestLargeOrdinaryStockKernelOffline` in a loopback-only transient
+service. Point `SBERDISK_LARGE_STOCK_ARTIFACT_PARENT` at a private ext4
+directory to place the test files on the data disk. The fixture uses
+stock Transmission and a generated webseed, publishes a 117440549-byte
+file, verifies the full final and its source objects, then checks three
+cold kernel ranges and `EROFS`.
+
+`TestLargeOrdinaryStockRealProvider` runs this tier against SberDisk.
+It uses `SBERDISK_LIVE_LARGE_ORDINARY_STOCK=1`,
+`SBERDISK_APPROVE_LIVE_WRITES=1` and
+`SBERDISK_LIVE_TEST_ROOT=/_go_sberdisk_rwtest_v137large_<16 lowercase hex digits>`.
+For a native run, pass both `SBERDISK_LARGE_STOCK_PARENT` and
+`SBERDISK_LARGE_STOCK_TOKEN` with the same private-directory and tmpfs
+rules as the small fixture. The fresh `large-ordinary/` child holds the
+original receipts and the 2 GB cumulative ledger. The test records the
+peak for its own cgroup v2 service and retains all sources.
+
+The native 112 MiB loopback test passed under race in 152.71s with
+53 source proofs, the full final SHA-256 and three cold ranges. The
+same one-vCPU, 2 GiB unit also passed the small full-lifecycle race
+test. It peaked at 405499904 bytes with zero memory-limit and OOM
+events. The large case's sampled namespace allocation peaked at
+16904192 bytes on ext4.

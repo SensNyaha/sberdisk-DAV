@@ -64,6 +64,41 @@ func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 	ordinaryStockLifecycle(t, true, true, false)
 }
 
+const stockDockerToken = "/run/sberdisk/token.json"
+
+func stockLivePaths(t *testing.T, envPrefix string) (parent, token string) {
+	t.Helper()
+	parent, token = os.Getenv(envPrefix+"_PARENT"), os.Getenv(envPrefix+"_TOKEN")
+	if parent == "" && token == "" {
+		return "/data", stockDockerToken
+	}
+	if err := privateDir(parent); err != nil {
+		t.Fatal("native stock test requires an absolute private state parent")
+	}
+	if _, err := privateFile(token); err != nil {
+		t.Fatal("native stock test requires a private token file")
+	}
+	var fs unix.Statfs_t
+	if err := unix.Statfs(token, &fs); err != nil || fs.Type != unix.TMPFS_MAGIC || containedPath(token, parent) {
+		t.Fatal("native stock test requires a tmpfs token outside the state parent")
+	}
+	return parent, token
+}
+
+func stockCgroupMemoryPeak() string {
+	membership, err := os.ReadFile("/proc/self/cgroup")
+	if err != nil {
+		return ""
+	}
+	for line := range strings.SplitSeq(string(membership), "\n") {
+		if group, ok := strings.CutPrefix(line, "0::/"); ok {
+			peak, _ := os.ReadFile(filepath.Join("/sys/fs/cgroup", group, "memory.peak"))
+			return strings.TrimSpace(string(peak))
+		}
+	}
+	return ""
+}
+
 func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	t.Helper()
 	for _, bin := range []string{"transmission-cli", "transmission-create", "fusermount3", "mountpoint"} {
@@ -79,8 +114,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	defer cancel()
 	base := t.TempDir()
 	root := "/_go_sberdisk_rwtest_v96mockonly"
-	const dockerToken = "/run/sberdisk/token.json"
-	token := dockerToken
+	token := stockDockerToken
 	if live {
 		root = os.Getenv("SBERDISK_ORDINARY_STOCK_ROOT")
 		scope := `^/_go_sberdisk_rwtest_v135ordinary_[a-f0-9]{16}$`
@@ -90,20 +124,8 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 		if !regexp.MustCompile(scope).MatchString(root) {
 			t.Fatal("fresh exact disposable root required")
 		}
-		parent := "/data"
-		if nativeParent, nativeToken := os.Getenv("SBERDISK_ORDINARY_STOCK_PARENT"), os.Getenv("SBERDISK_ORDINARY_STOCK_TOKEN"); nativeParent != "" || nativeToken != "" {
-			if err := privateDir(nativeParent); err != nil {
-				t.Fatal("native stock test requires an absolute private state parent")
-			}
-			if _, err := privateFile(nativeToken); err != nil {
-				t.Fatal("native stock test requires a private token file")
-			}
-			var fs unix.Statfs_t
-			if err := unix.Statfs(nativeToken, &fs); err != nil || fs.Type != unix.TMPFS_MAGIC || containedPath(nativeToken, nativeParent) {
-				t.Fatal("native stock test requires a tmpfs token outside the state parent")
-			}
-			parent, token = nativeParent, nativeToken
-		}
+		var parent string
+		parent, token = stockLivePaths(t, "SBERDISK_ORDINARY_STOCK")
 		base = filepath.Join(parent, "ordinary-stock")
 		if err := os.Mkdir(base, 0700); err != nil {
 			t.Fatal("one-use scope exists; no replay", err)
@@ -573,8 +595,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peak, _ := os.ReadFile("/sys/fs/cgroup/memory.peak")
-	if err = completionCrashWrite(base+"/ordinary-result.json", map[string]any{"live": live, "ordinary_namespace": true, "files": 3, "stock_jobs": 2, "automatic_final_gc_purge": true, "source_objects": objects, "source_bytes": sourceBytes, "all_sources_purged": true, "nil_writer_final_bytes": true, "cold_ro": true, "same_owner_terminal": terminal, "same_fd_erofs": true, "non_budget_evidence_unchanged": true, "quota_net_delta": quotaBefore.AvailableBytes - quotaAfter.AvailableBytes, "ledger": json.RawMessage(ledger), "memory_peak": strings.TrimSpace(string(peak))}); err != nil {
+	if err = completionCrashWrite(base+"/ordinary-result.json", map[string]any{"live": live, "ordinary_namespace": true, "files": 3, "stock_jobs": 2, "automatic_final_gc_purge": true, "source_objects": objects, "source_bytes": sourceBytes, "all_sources_purged": true, "nil_writer_final_bytes": true, "cold_ro": true, "same_owner_terminal": terminal, "same_fd_erofs": true, "non_budget_evidence_unchanged": true, "quota_net_delta": quotaBefore.AvailableBytes - quotaAfter.AvailableBytes, "ledger": json.RawMessage(ledger), "memory_peak": stockCgroupMemoryPeak()}); err != nil {
 		t.Fatal(err)
 	}
 	if cloud != nil && (cloud.deletes != objects || cloud.purges != objects) {

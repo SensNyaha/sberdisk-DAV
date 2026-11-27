@@ -19,9 +19,11 @@ The separate [native kernel preflight](VPS_KERNEL_PREFLIGHT.md#2026-11-27--nativ
 passed the six offline ChunkFUSE race tests at one vCPU with a 2 GiB
 service limit on the 4 GB VPS. A [live stock Transmission run](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-result)
 then published three small finals with four retained sources. Cold FUSE
-and independent rclone ID/SHA readback passed. Live VPS deletion, quota
-recovery, large-file and endurance runs, and credential renewal after
-reboot remain open.
+and independent rclone ID/SHA readback passed. A separate VPS run
+confirmed all four soft-deletes and purges. The provider returned
+262144 bytes of quota and the nil-writer recovery and three final-only
+cold reads passed. VPS large-file and endurance runs and credential
+renewal after reboot remain open.
 
 ## 2026-11-27 — verified offline Linux candidate `096b4e2`
 
