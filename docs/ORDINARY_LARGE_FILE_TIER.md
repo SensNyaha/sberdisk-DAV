@@ -1,5 +1,33 @@
 # Ordinary large-file tiers
 
+## 2026-11-27 — stopped fresh stock runs, local audit
+
+The separate from-empty 3 GiB run stopped at 24.6% in 1862.31s. The
+initial owner diagnostic was a DNS failure during immutable block
+verification. Subsequent FUSE writes returned I/O errors while the block
+intent remained pending. The inner test exited 1. The outer runtime
+exited 137 with `OOMKilled=false`; the saved controller records do not
+prove mount-path absence before exit.
+
+A network-disabled observer with the original ext4 volumes mounted
+read-only matched all 72 source receipts and all 6144 staged records
+(543145985 bytes) against the manifest. The staged payload matched the
+deterministic seed apart from the original one-byte preallocation.
+The staged bytes reconstructed the pending block exactly and matched its
+SDK receipt by path digest, size and source SHA-256. The SDK has no
+pending marker. The registered job holds no seal or final. The ledger
+remains 616562688 of 64000000000 bytes in 147 operations. This checkpoint
+supports an exact GET-only verification of the existing block.
+
+A later fresh 1 GiB run on the sealed publication-timeout build ended
+with outer exit 255 at a last recorded 57.6%, without an inner terminal
+report. The observer verified 147 current and four retired source
+receipts plus all 2244 staged records (201261057 bytes). The pending
+block has a predecessor and no matching SDK
+receipt, with one SDK pending marker. The job remains registered without
+a seal or final. The ledger remains 1291845632 of 24000000000 bytes in
+308 operations. The recorded evidence leaves the upload outcome open.
+
 ## 2026-11-27 — 3 GiB ext4 comparison and full retained 1 GiB readback
 
 The stock 3 GiB comparison on `84306fa` passed in 5377.95s on native
@@ -17,10 +45,10 @@ memory-limit events, with zero OOM. Peak sampled state was 591298560 bytes.
 | Projected payload before retries, bytes | 84062338963 | 35265806227 |
 
 The current estimate leaves 28734193773 bytes under the 64 GB live
-ledger. The separately sealed test uses the same current binaries,
-a new SberDisk scope, 4 MiB blocks, a 768 MiB per-file staging ceiling,
-50000 cumulative operations and verified TLS. The live run is in
-progress. Its action SHA-256 is
+ledger. The separately sealed test used the same binaries, a new
+SberDisk scope, 4 MiB blocks, a 768 MiB per-file staging ceiling,
+50000 cumulative operations and verified TLS. The live run stopped as
+recorded above. Its action SHA-256 is
 `6bff32b0788cce0764b169ac6fc8dfcfba17994d7af0501f73610b93aaf9af4e`.
 
 The separate retained 1 GiB GET-only observer passed in 3834.16s.
@@ -49,9 +77,10 @@ the original deterministic seed, covering 197328875 staged bytes. The
 saved queue, journal, manifest and ledger matched byte for byte. The
 local result SHA-256 is
 `46b9038cedcd77d51b5373899d3f3be75d556ab39ab82f3dddaf9bc2229de30f`.
-The separate nil-writer FUSE readback uses the frozen source read-only
-and carries the cumulative ledger into its own ext4 clone. It is in
-progress with one network slot and a 1920991232-byte proof allowance.
+The separate nil-writer FUSE readback used the frozen source read-only
+and carried the cumulative ledger into its own ext4 clone, with one
+network slot and a 1920991232-byte proof allowance. Its outer runtime
+exited 137 with `OOMKilled=false`; the inner result is unverified.
 The action SHA-256 is
 `c60cf12c45f82229263d973f06c74abd0e708172d30f4bedf7e9d337a4ac51e6`.
 

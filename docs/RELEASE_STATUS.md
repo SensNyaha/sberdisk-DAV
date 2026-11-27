@@ -58,7 +58,9 @@ SberDisk readback, with three cold kernel ranges and `EROFS`. A fresh
 on a signed GET timeout. The current offline stock 3 GiB scenario passed
 on ext4. Its estimated owner and review transfer is 35.27 GB before
 retries, leaving 28.73 GB under the 64 GB live ceiling. The fresh stock
-3 GiB verified-TLS run is in progress in a separate sandbox.
+3 GiB verified-TLS run stopped at 24.6% after DNS failed during
+immutable block verification. The local audit matched the pending block
+to its original upload receipt.
 [Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-27--3-gib-ext4-comparison-and-full-retained-1-gib-readback).
 
 ## 2026-11-26 — rclone whole and open-ended read integrity
