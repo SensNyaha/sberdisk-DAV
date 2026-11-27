@@ -17,8 +17,8 @@ import (
 )
 
 func runReplacement(args []string) error {
-	if len(args) == 0 || (args[0] != "inspect" && args[0] != "recover") {
-		return errors.New("use: replacement inspect|recover")
+	if len(args) == 0 || (args[0] != "inspect" && args[0] != "recover" && args[0] != "resume") {
+		return errors.New("use: replacement inspect|recover|resume")
 	}
 	fs := flag.NewFlagSet("replacement "+args[0], flag.ContinueOnError)
 	token := fs.String("token-file", os.Getenv("SBERDISK_TOKEN_FILE"), "protected token JSON")
@@ -27,7 +27,7 @@ func runReplacement(args []string) error {
 	target := fs.String("target", "", "exact original target path in the sandbox")
 	timeout := fs.Duration("timeout", 10*time.Minute, "deadline for complete object verification")
 	var transaction *string
-	if args[0] == "recover" {
+	if args[0] != "inspect" {
 		transaction = fs.String("transaction", "", "exact transaction ID returned by inspect")
 	}
 	if err := fs.Parse(args[1:]); err != nil {
@@ -37,7 +37,7 @@ func runReplacement(args []string) error {
 		return errors.New("token-file, sandbox-root, target, absolute journal-dir and positive timeout required")
 	}
 	if transaction != nil && *transaction == "" {
-		return errors.New("recovery requires --transaction from replacement inspect")
+		return fmt.Errorf("%s requires --transaction from replacement inspect", args[0])
 	}
 	client, err := sberdisk.New(auth.FileSource{Path: *token})
 	if err != nil {
@@ -58,7 +58,11 @@ func runReplacement(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(result)
 	}
-	result, err := writer.RecoverPublishedReplacement(ctx, *target, *transaction)
+	finish := writer.RecoverPublishedReplacement
+	if args[0] == "resume" {
+		finish = writer.ResumeReplacement
+	}
+	result, err := finish(ctx, *target, *transaction)
 	if err != nil {
 		return err
 	}

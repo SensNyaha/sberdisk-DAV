@@ -48,6 +48,19 @@ func (w *SandboxWriter) replacementPath(full string) string {
 	return filepath.Join(w.journal.dir, w.journal.digest(full)+".replacement")
 }
 
+func (w *SandboxWriter) lockReplacementTarget(full string) (func(), error) {
+	release, err := w.claimUpload(full)
+	if err != nil {
+		return nil, err
+	}
+	lock, err := filelock.Acquire(w.replacementPath(full) + ".guard")
+	if err != nil {
+		release()
+		return nil, ErrReplacementPending
+	}
+	return func() { _ = lock.Close(); release() }, nil
+}
+
 func (w *SandboxWriter) saveReplacement(r replacementRecord, exclusive bool) error {
 	data, err := json.Marshal(r)
 	if err != nil {
@@ -210,16 +223,11 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if err = ctx.Err(); err != nil {
 		return receipt, err
 	}
-	release, err := w.claimUpload(full)
+	release, err := w.lockReplacementTarget(full)
 	if err != nil {
 		return receipt, err
 	}
 	defer release()
-	lock, err := filelock.Acquire(w.replacementPath(full) + ".guard")
-	if err != nil {
-		return receipt, ErrReplacementPending
-	}
-	defer lock.Close()
 	if pending, e := w.journal.hasAnyPending(); e != nil || pending {
 		return receipt, ErrReplacementPending
 	}
@@ -327,7 +335,17 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
-	mutation, err = BuildRenameMutation(candidate.ID, path.Base(full), false)
+	return w.publishReplacement(ctx, r, []string{r.Candidate, r.Backup, full})
+}
+
+// The caller holds the target guard and has proved that publication was
+// never attempted. Saving its intent closes that dispatch slot for restart.
+func (w *SandboxWriter) publishReplacement(ctx context.Context, r replacementRecord, owned []string) (ReplacementReceipt, error) {
+	var receipt ReplacementReceipt
+	if err := ctx.Err(); err != nil {
+		return receipt, err
+	}
+	mutation, err := BuildRenameMutation(r.CandidateID, path.Base(r.Target), false)
 	if err != nil {
 		return receipt, err
 	}
@@ -341,28 +359,21 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if _, err = w.awaitObject(ctx, r.Candidate, false); err != nil {
 		return receipt, err
 	}
-	if _, err = w.awaitObject(ctx, full, true); err != nil {
+	if _, err = w.awaitObject(ctx, r.Target, true); err != nil {
 		return receipt, err
 	}
 	r.Phase = "published"
 	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
-	verified, err := w.verifyReplacementContents(ctx, r)
+	verified, err := w.verifyReplacementContents(ctx, r, r.Target)
 	if err != nil {
 		return receipt, err
 	}
-	r.Phase = "verified"
-	if err = w.saveReplacement(r, false); err != nil {
+	if err = w.confirmReplacementLayout(ctx, r, r.Target, r.Candidate, verified); err != nil {
 		return receipt, err
 	}
-	for _, name := range []string{r.Candidate, r.Backup, full} {
-		if err = w.journal.release(name); err != nil {
-			return receipt, err
-		}
-	}
-	r.Phase = "complete"
-	if err = w.saveReplacement(r, false); err != nil {
+	if err = w.completeReplacement(r, owned); err != nil {
 		return receipt, err
 	}
 	return verified, nil

@@ -21,14 +21,18 @@ func TestReplacementCommandsRequireExactJournalAndTransaction(t *testing.T) {
 	if err := run(append([]string{"replacement", "inspect"}, common...)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("inspect did not reach the original journal", err)
 	}
-	recoverArgs := append([]string{"replacement", "recover"}, common...)
-	if err := run(recoverArgs); err == nil || !strings.Contains(err.Error(), "--transaction") {
-		t.Fatal("recovery accepted an omitted transaction argument", err)
-	}
-	if err := run(append(recoverArgs, "--transaction", "invalid")); !errors.Is(err, sberdisk.ErrWriteContractUnverified) {
-		t.Fatal("recovery accepted an invalid transaction ID", err)
-	}
-	if err := run(append(recoverArgs, "--transaction", strings.Repeat("a", 64))); !errors.Is(err, sberdisk.ErrReplacementPending) {
-		t.Fatal("recovery accepted a transaction missing from the journal", err)
+	for _, command := range []string{"recover", "resume"} {
+		t.Run(command, func(t *testing.T) {
+			args := append([]string{"replacement", command}, common...)
+			if err := run(args); err == nil || !strings.Contains(err.Error(), "--transaction") {
+				t.Fatal("accepted an omitted transaction argument", err)
+			}
+			if err := run(append(args, "--transaction", "invalid")); !errors.Is(err, sberdisk.ErrWriteContractUnverified) {
+				t.Fatal("accepted an invalid transaction ID", err)
+			}
+			if err := run(append(args, "--transaction", strings.Repeat("a", 64))); !errors.Is(err, sberdisk.ErrReplacementPending) {
+				t.Fatal("accepted a transaction missing from the journal", err)
+			}
+		})
 	}
 }

@@ -31,6 +31,7 @@ Commands:
   sberdisk list --token-file PATH [--parent /] [--page 1] [--count 50]
   sberdisk replacement inspect --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE
   sberdisk replacement recover --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE --transaction ID
+  sberdisk replacement resume --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE --transaction ID
   sberdisk auth-agent serve --listen PRIVATE_IP:PORT --ca CA --cert CERT --key KEY --token-file PATH
   sberdisk auth remote-pull --endpoint https://PRIVATE_IP:PORT --server-name TLS_NAME --ca CA --cert CERT --key KEY --token-file PATH
   sberdisk auth remote-watch [remote-pull options] --interval 5m --attempt-timeout 45s

@@ -9,6 +9,119 @@ import (
 	"testing"
 )
 
+func TestResumeReplacementPublishesOnlyTheUnattemptedRename(t *testing.T) {
+	for _, phase := range []string{"old_rename_intent", "old_renamed"} {
+		t.Run(phase, func(t *testing.T) {
+			w, f, r := uncertainReplacementFixture(t, 1, 0)
+			r.Phase = phase
+			if err := w.saveReplacement(r, false); err != nil {
+				t.Fatal(err)
+			}
+			f.onRename = func(step int) {
+				intent, err := w.loadReplacement(r.Target)
+				if err != nil || step != 2 || intent.Transaction != r.Transaction || intent.Phase != "publish_rename_intent" {
+					t.Error("publication received before the matching intent", step, err)
+				}
+			}
+			fresh := &SandboxWriter{c: w.c, root: w.root, offlineTest: true, journal: w.journal}
+			got, err := fresh.ResumeReplacement(t.Context(), r.Target, r.Transaction)
+			if err != nil || got.Transaction != r.Transaction || got.Current.ID != r.CandidateID || got.Backup.ID != r.PreviousID {
+				t.Fatal("resume did not publish the original candidate and retain its backup", err)
+			}
+			if _, err = fresh.ResumeReplacement(t.Context(), r.Target, r.Transaction); !errors.Is(err, ErrReplacementPending) {
+				t.Fatal("resume accepted a complete generation", err)
+			}
+			got, err = fresh.RecoverPublishedReplacement(t.Context(), r.Target, r.Transaction)
+			if err != nil || got.Current.ID != r.CandidateID || got.Backup.ID != r.PreviousID {
+				t.Fatal("fresh verification of resumed publication failed", err)
+			}
+			pending, err := w.journal.hasAnyPending()
+			if err != nil || pending || f.renames != 2 || f.uploads != 1 || f.deletes != 0 {
+				t.Fatal("resume sent an extra mutation or retained its reservations", err)
+			}
+		})
+	}
+}
+
+func TestResumeReplacementNeverReplaysAnUncertainPublication(t *testing.T) {
+	for _, applied := range []bool{true, false} {
+		name := "unapplied"
+		if applied {
+			name = "applied"
+		}
+		t.Run(name, func(t *testing.T) {
+			w, f, r := uncertainReplacementFixture(t, 1, 0)
+			if applied {
+				f.failRename = 2
+			} else {
+				f.rejectRename = 2
+			}
+			_, err := w.ResumeReplacement(t.Context(), r.Target, r.Transaction)
+			if !errors.Is(err, ErrReplacementPending) || !IsStatus(err, 503) {
+				t.Fatal("first publication outcome was not retained", err)
+			}
+			before, err := w.loadReplacement(r.Target)
+			if err != nil || before.Phase != "publish_rename_intent" {
+				t.Fatal("publication intent was not kept", err)
+			}
+			fresh := &SandboxWriter{c: w.c, root: w.root, offlineTest: true, journal: w.journal}
+			if _, err = fresh.ResumeReplacement(t.Context(), r.Target, r.Transaction); !errors.Is(err, ErrReplacementPending) {
+				t.Fatal("resume accepted an already attempted publication", err)
+			}
+			after, err := w.loadReplacement(r.Target)
+			if err != nil || after != before || f.renames != 2 || f.uploads != 1 || f.deletes != 0 {
+				t.Fatal("resume modified evidence or replayed an uncertain POST", err)
+			}
+			_, err = fresh.RecoverPublishedReplacement(t.Context(), r.Target, r.Transaction)
+			if (applied && err != nil) || (!applied && !errors.Is(err, ErrReplacementPending)) || f.renames != 2 {
+				t.Fatal("read-only recovery accepted an unproved outcome or replayed the rename", err)
+			}
+		})
+	}
+}
+
+func TestResumeReplacementRefusesUnprovedBackupOrVacancy(t *testing.T) {
+	for _, condition := range []string{"first rename unapplied", "foreign target", "changed candidate", "missing reservation", "legacy intent"} {
+		t.Run(condition, func(t *testing.T) {
+			reject := 0
+			if condition == "first rename unapplied" {
+				reject = 1
+			}
+			w, f, r := uncertainReplacementFixture(t, 1, reject)
+			switch condition {
+			case "foreign target":
+				f.mu.Lock()
+				f.entries[r.Target] = Entry{ID: 50, Name: path.Base(r.Target), FilePath: f.root, Bytes: 1}
+				f.mu.Unlock()
+			case "changed candidate":
+				f.mu.Lock()
+				f.bytes[r.CandidateID] = []byte("y")
+				f.mu.Unlock()
+			case "missing reservation":
+				if err := w.journal.release(r.Candidate); err != nil {
+					t.Fatal(err)
+				}
+			case "legacy intent":
+				r.Version, r.Phase = 1, "old_renamed"
+				if err := w.saveReplacement(r, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(w.replacementPath(r.Target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = w.ResumeReplacement(t.Context(), r.Target, r.Transaction); !errors.Is(err, ErrReplacementPending) {
+				t.Fatal("resume accepted unproved evidence", err)
+			}
+			after, err := os.ReadFile(w.replacementPath(r.Target))
+			if err != nil || !bytes.Equal(before, after) || f.uploads != 1 || f.renames != 1 || f.deletes != 0 {
+				t.Fatal("refusal changed evidence or sent a mutation", err)
+			}
+		})
+	}
+}
+
 func TestRecoverPublishedReplacementSettlesOnlyAfterExactProof(t *testing.T) {
 	for _, phase := range []string{"publish_rename_intent", "published", "verified"} {
 		t.Run(phase, func(t *testing.T) {

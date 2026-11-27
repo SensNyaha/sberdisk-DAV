@@ -200,3 +200,24 @@ retiring the active record. A different archive preserves both files and
 blocks cloud mutation. The fault regression failed against the previous
 SDK. The corrected SDK and CLI race/vet checks and five focused Windows
 runs with workspace temporary files passed.
+
+## Resume after the original became the backup
+
+`sberdisk replacement resume` can dispatch the candidate's first rename
+to the final name from `old_rename_intent` or `old_renamed` in a v2
+journal. Use the same token, root, journal, target and transaction options
+as for `recover`. Keep exclusive access to the affected provider names
+during the operation. The SDK takes the local target guard, checks all
+three original reservations, verifies the backup and candidate in full,
+then requires a fresh parent listing with both exact identities and a
+vacant target. It saves the second intent before dispatch and checks the
+full published layout before releasing the reservations.
+
+If the second dispatch may already have happened, `resume` refuses it.
+Use `recover` to recognize a fully published result through GET. An
+unconfirmed first rename, an occupied target, changed content, missing
+ownership proof or an older journal stops the operation with its evidence
+intact. Offline tests cover a lost first response followed by a single
+publication, both outcomes of a lost second response and refusal cases.
+The original-to-backup dispatch from earlier phases still requires
+operator review. Real process-crash acceptance remains open.

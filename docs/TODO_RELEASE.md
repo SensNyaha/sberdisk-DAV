@@ -27,7 +27,11 @@
   ID после полного GET-доказательства обоих объектов и итогового каталога.
   Команды `sberdisk replacement inspect|recover` используют исходный журнал
   и выполняют полную сверку без повторного POST.
-- Действия: согласование ранних стадий и provider crash acceptance.
+- `sberdisk replacement resume` публикует проверенный candidate из v2,
+  когда первый rename доказан, целевой путь свободен, а второго intent
+  ещё нет. Offline fault-тесты проверяют отказ в повторной отправке.
+- Действия: согласование стадий до подтверждения первого rename и provider
+  crash acceptance.
   Исследовать server rename/move
   гарантии только по primary/real evidence; документировать gap отсутствия
   имени. Backup lifecycle/dry-run отдельно от удаления, stale generations
