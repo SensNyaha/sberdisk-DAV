@@ -103,6 +103,30 @@ func TestMultipartLogsLocalSourceProgressWithoutChangingQuarantine(t *testing.T)
 	}
 }
 
+func TestUndispatchedUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(old)
+	preflight := errors.Join(sdk.ErrSandboxUploadNotDispatched, &url.Error{
+		Op: "GET", URL: "https://private-host/chunks?signature=fixture-secret", Err: context.DeadlineExceeded,
+	})
+	if treeIOErr("write", preflight) != syscall.EIO {
+		t.Fatal("preflight diagnostic changed the write error")
+	}
+	got := buf.String()
+	if !strings.Contains(got, "http=0 uncertain=false stage=upload_preflight cause=deadline") ||
+		strings.Contains(got, "private") || strings.Contains(got, "secret") {
+		t.Fatal("preflight cause missing or not sanitized")
+	}
+	buf.Reset()
+	if treeIOErr("write", errors.Join(chunkfs.ErrPending, preflight)) != syscall.EIO ||
+		!strings.Contains(buf.String(), "uncertain=true stage=provider cause=deadline") ||
+		strings.Contains(buf.String(), "stage=upload_preflight") {
+		t.Fatal("quarantined intent was described as undispatched")
+	}
+}
+
 func TestProviderDiagnosticsIdentifyFinalSourcePhase(t *testing.T) {
 	var output bytes.Buffer
 	old := log.Writer()

@@ -55,7 +55,8 @@ func logProviderFailure(err error) {
 	signedTimeout := errors.Is(err, chunkfs.ErrSignedBlockReadTimeout)
 	blockInterrupted := errors.Is(err, chunkfs.ErrBlockReadInterrupted)
 	uncertain := errors.Is(err, chunkfs.ErrPending) || errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain)
-	if !httpFound && !transportFound && !protocolFound && !signedTimeout && !blockInterrupted && !uncertain {
+	undispatched := !uncertain && errors.Is(err, sdk.ErrSandboxUploadNotDispatched)
+	if !httpFound && !transportFound && !protocolFound && !signedTimeout && !blockInterrupted && !uncertain && !undispatched {
 		return
 	}
 	status, stage, kind := 0, "provider", safeProviderLabel(sdk.TransportFailureKind(err))
@@ -63,6 +64,8 @@ func logProviderFailure(err error) {
 		stage = "signed_download"
 	} else if blockInterrupted {
 		stage = "block_read"
+	} else if undispatched {
+		stage = "upload_preflight"
 	}
 	if httpFound {
 		kind = "http"
