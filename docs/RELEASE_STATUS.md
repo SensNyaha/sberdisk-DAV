@@ -35,6 +35,14 @@ the previous pair again. All three runs matched SHA-256, returned
 binary hashes under both release paths. This rehearsed selecting and
 restoring paths in the isolated service. See [staging and rollback](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
 
+The follow-up source candidate `a6576e8` packages the staging tool and
+instructions in its Git source archive. All six binaries rebuilt with
+the exact hashes above. The verified 57933031-byte Linux amd64 ZIP
+has SHA-256
+`b767e17453de7ca4a3a25421a61b1adbdc9c4d53dfc48a074f137ee62be45295`.
+rclone still reports missing embedded overview text for the custom
+providers. Dynamic loading checks passed.
+
 | v1 milestone | Current evidence | Open acceptance |
 | --- | --- | --- |
 | M0 Go starter and regression | Root race, vet and Linux build passed on this candidate | Complete ChunkFUSE race gate |
