@@ -1,5 +1,53 @@
 # Ordinary large-file tiers
 
+## 2026-11-27 — 3 GiB ext4 comparison and full retained 1 GiB readback
+
+The stock 3 GiB comparison on `84306fa` passed in 5377.95s on native
+ext4 with 2 vCPU and 2 GiB. Transmission completed the callback and the
+FUSE owner published 3221225435 bytes. The independent review matched
+the full final SHA-256 and all 1194 source proofs. A cold read-only
+kernel mount passed three ranges and `EROFS`. The cgroup recorded 214678
+memory-limit events, with zero OOM. Peak sampled state was 591298560 bytes.
+
+| Standard 3 GiB offline profile | Earlier `b3d8c0f` | Current `84306fa` |
+| --- | ---: | ---: |
+| Source objects | 3098 | 1194 |
+| Owner application payload, bytes | 67847061432 | 27036483512 |
+| Minimum independent readback, bytes | 16215277531 | 8229322715 |
+| Projected payload before retries, bytes | 84062338963 | 35265806227 |
+
+The current estimate leaves 28734193773 bytes under the 64 GB live
+ledger. The separately sealed test uses the same current binaries,
+a new SberDisk scope, 4 MiB blocks, a 768 MiB per-file staging ceiling,
+50000 cumulative operations and verified TLS. The live run is in
+progress. Its action SHA-256 is
+`6bff32b0788cce0764b169ac6fc8dfcfba17994d7af0501f73610b93aaf9af4e`.
+
+The separate retained 1 GiB GET-only observer passed in 3834.16s.
+It matched the same provider ID, all 1073741787 final bytes, all 598
+source IDs, sizes and SHA-256 values, and the 269 original source
+receipts. Three cold read-only kernel ranges and `EROFS` passed. The
+carried ledger ended at 23484006289 of 30000000000 bytes and 6295
+operations. There were zero provider mutations. The mount was removed,
+the runtime exited without OOM, and the temporary credential was discarded.
+
+The separate from-empty 1 GiB trial reached the stock callback and
+sealed the expected entry. It stopped in the publication pass after
+9770.42s. The owner reported a signed download timeout. The blocked job
+has one sealed entry and zero failed verification attempts. The manifest
+retains 229 current blocks, 185 retired blocks and 1995 staged records,
+with no final intent or pending block. The journal carries 414 owned
+upload receipts and no pending marker. The ledger retains 5746196480
+of 24000000000 bytes and 1372 operations. The stock and FUSE helpers
+stopped, the mount was removed, and the temporary credential was
+discarded. From-empty 1 GiB acceptance remains open.
+
+The offline comparison log, retained observer result and stopped 1 GiB
+diagnostics SHA-256 values are
+`fcc624b6ce3420d112195179484d7d0deea18850e56db3336653db9e356e1ece`,
+`e388ca4fd4bfa6d1e9d76c57ca1e08ca45b57f82e68e327505bb45a0a62591c2`
+and `759ff99a32b732eaacdf3c23d19d9fedcd8cb226e87a4268e884ee8656107485`.
+
 ## 2026-11-26 — live FUSE staging at the 2 GiB disk reserve
 
 The guarded SberDisk mount reopened the retained staging fixture on an

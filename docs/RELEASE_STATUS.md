@@ -1,5 +1,46 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-27 — verified offline Linux candidate `096b4e2`
+
+Root and rclone race tests and vet passed in a network-disabled native
+ext4 builder. The earlier ChunkFUSE race baseline passed in 1057.690s
+and used identical ChunkFUSE and runtime package sources. Its wrapper
+failed after those checks when it attempted to link Go plugins as
+executables. The next root rerun found two permission fixtures that
+inherited `umask 077` and accidentally created private test objects.
+`096b4e2` sets the intended weak modes explicitly in the fixtures. Both
+focused race tests and the full root rerun then passed under `umask 077`.
+
+The repository builder produced the matched Linux host and plugins. The
+artifact auditor, packager and archive verifier passed. The internal
+Linux amd64 ZIP has SHA-256
+`0394c0e407264c95408b326c41d6645220b242f372855eaa5c4bba2b37fffd99`.
+The native regression and build log has SHA-256
+`a8c4dcbeab9f35271941c630bc1c7d8c4886d3e7f1fcdf1ff27a416269cf9b5b`.
+Actual VPS deployment, operational authentication, soak testing and the
+remaining live acceptance gates are open.
+
+## 2026-11-27 — independent readback and large-file acceptance
+
+The separate sealed read-only rclone plugin copied a previously uploaded
+3221225435-byte ordinary SberDisk object to native ext4 in 827.74s.
+Metadata before and after matched the original provider ID and size.
+A network-disabled observer confirmed the exact on-disk length and full
+SHA-256 `68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+The verified-TLS actor used three cloud commands and zero provider
+mutations. It exited without OOM and discarded its temporary credential.
+The result SHA-256 is
+`a8ddd9ee09b9e508694fa3432e791548c52ab7a346ac4a28f8f2653998bd768e`.
+
+The retained stock 1 GiB output and all 598 sources passed an independent
+SberDisk readback, with three cold kernel ranges and `EROFS`. A fresh
+1 GiB stock run reached the sealed callback and stopped in publication
+on a signed GET timeout. The current offline stock 3 GiB scenario passed
+on ext4. Its estimated owner and review transfer is 35.27 GB before
+retries, leaving 28.73 GB under the 64 GB live ceiling. The fresh stock
+3 GiB verified-TLS run is in progress in a separate sandbox.
+[Large-file evidence](ORDINARY_LARGE_FILE_TIER.md#2026-11-27--3-gib-ext4-comparison-and-full-retained-1-gib-readback).
+
 ## 2026-11-26 — rclone whole and open-ended read integrity
 
 When the object has a known size, the read-only backend verifies the
