@@ -82,15 +82,10 @@ func run(args []string) error {
 		}
 		switch args[1] {
 		case "import":
-			data, err := io.ReadAll(io.LimitReader(os.Stdin, 16384))
-			if err != nil {
-				return err
+			if fs.NArg() != 0 {
+				return errors.New("read JWT on stdin; positional arguments are not supported")
 			}
-			token := strings.TrimSpace(string(data))
-			if token == "" {
-				return errors.New("read JWT on stdin; empty input")
-			}
-			if err := auth.Save(*file, sberdisk.Credentials{Authorization: token}); err != nil {
+			if err := importToken(os.Stdin, *file); err != nil {
 				return err
 			}
 			fmt.Println("Credential saved securely; no token printed")
@@ -152,4 +147,20 @@ func run(args []string) error {
 		help()
 		return fmt.Errorf("unknown command %q", args[0])
 	}
+}
+
+func importToken(input io.Reader, file string) error {
+	const maxInput = 16 << 10
+	data, err := io.ReadAll(io.LimitReader(input, maxInput+1))
+	if err != nil {
+		return errors.New("cannot read JWT from stdin")
+	}
+	if len(data) > maxInput {
+		return errors.New("JWT input exceeds 16 KiB")
+	}
+	token := strings.TrimSpace(string(data))
+	if token == "" || strings.ContainsAny(token, "\x00\r\n \t") {
+		return errors.New("expected a single nonempty JWT on stdin")
+	}
+	return auth.Save(file, sberdisk.Credentials{Authorization: token})
 }

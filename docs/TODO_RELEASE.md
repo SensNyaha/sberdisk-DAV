@@ -56,6 +56,12 @@
 - DoD: fresh login и documented user action, reauth не петляет; сеть/403/
   429/5xx не запускают лишний browser; mount читает после rotation; service
   reboot и реальная outbound-only связь доказаны без SSO на VPS.
+- 27.11.2026: на VPS проверен запуск временного read-only сервиса после
+  появления синтетического файла готовности в tmpfs, замена файла без
+  перезапуска и повторный запуск после удаления файла. Три чтения с
+  реальным API прошли по SHA-256 и `EROFS` с исходным credential.
+  Настоящая перезагрузка и перевыпуск JWT по overlay остаются открыты.
+  [Инструкции](OFFLINE_RC_BUILD.md#start-when-the-tmpfs-credential-arrives).
 - Тесты: auth/DOM/mTLS unit/race, service integration, injected transport/
   wrong TLS identity, live renewed JWT/revoked/expired cases и NAT; долгий
   expiry soak. Не запрашивать OTP/SSO cookie в чате.

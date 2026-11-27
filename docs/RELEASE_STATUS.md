@@ -4,8 +4,10 @@
 
 The offline builder produced six Linux amd64 binaries from
 `ffb6a2e3d3798b793ed9f0c0de8f80a4e26e05b0` with Go 1.26.10 and
-rclone v1.75.2. Root and rclone race tests and vet passed, along with
-190 Python tests. The Windows amd64 cross-build produced the auth and
+rclone v1.75.2. Root, rclone and ChunkFUSE race tests and vet passed,
+along with 190 Python tests. The full ChunkFUSE run took 1173.849s.
+The regression container exited 0 without an OOM kill. The Windows
+amd64 cross-build produced the auth and
 chunkmerge executables and the chunkmerge test executable.
 The Linux artifact audit and archive
 verification passed. The 57928918-byte ZIP has SHA-256
@@ -45,12 +47,39 @@ providers. Dynamic loading checks passed.
 
 | v1 milestone | Current evidence | Open acceptance |
 | --- | --- | --- |
-| M0 Go starter and regression | Root race, vet and Linux build passed on this candidate | Complete ChunkFUSE race gate |
+| M0 Go starter and regression | Root, rclone and ChunkFUSE race, vet and Linux build passed on this candidate | Hosted CI run |
 | M1 SDK | File API, immutable block and ordinary final fixtures with real-provider checks | GiB-tier continuous publication and remaining fault/endurance checks |
 | M2 auth | Manual VPS tmpfs credentials, existing-profile SSO rehearsal and mTLS handoff | Fresh attended bootstrap, expiry cycle and real outbound-only overlay |
 | M3 rclone | Native read-only listing, direct copy and FUSE. Guarded RW test plugin and separate ChunkFUSE live publication | Ordinary production RW and rollback acceptance |
 | M4 deployment | Verified RO staging and version switching in an isolated VPS service, Windows cross-build | Upgrade and reboot acceptance on the persistent service and hosted CI |
 | M5 release | Audited internal ZIP and native loader smoke | Remaining A/B release gates and public licensing review |
+
+### VPS startup when a credential becomes available
+
+The companion `sberdav-mount.path` starts the native read-only service
+when the private credential file is published in tmpfs. In the isolated
+VPS rehearsal, the normal service condition skipped startup before the
+file appeared, and an atomic import triggered the mount. Another import
+kept the same PID and zero restarts. Removing the synthetic readiness
+file and stopping the test service reproduced the missing-file state.
+The next import started a new mount.
+
+All three readbacks matched the SHA-256 of the 70001-byte test file
+and returned `EROFS` on write-open. The readiness path used synthetic
+input. The isolated rclone process read the existing verified-TLS
+credential from its original read-only path. The installed service
+retained its PID and the temporary units and mount were removed. The
+first trial started rclone but its observer could not see the mount.
+The repeat checked mountinfo in the service namespace and read as the
+service user. A real VPS reboot and remote credential re-issuance
+remain open.
+
+The importer now rejects oversized, multiline or empty stdin before
+replacing the credential. Focused SDK/auth and CLI race and vet passed,
+and the Linux and Windows binaries built. The successful VPS rehearsal
+log SHA-256 is
+`56d44282a782b988e01d8db91258ee30075346fca6bd66ba334ce4d62fb89d5c`.
+[Native credential startup instructions](OFFLINE_RC_BUILD.md#start-when-the-tmpfs-credential-arrives).
 
 ## 2026-11-27 — native VPS read-only deployment
 

@@ -1,0 +1,8 @@
+[Unit]
+Description=Start the native SberDisk mount when its tmpfs credential appears
+
+[Path]
+PathChanged=/run/sberdav-credentials/token.json
+
+[Install]
+WantedBy=multi-user.target

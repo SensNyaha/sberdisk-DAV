@@ -163,3 +163,40 @@ To roll back, restore both paths and repeat the reload, restart and
 read. Keep the previous version directory until the new mount has
 passed. The staging command leaves service configuration, credentials
 and mount directories outside the release tree.
+
+### Start when the tmpfs credential arrives
+
+For the native `sberdav-mount.service` profile, the service should have
+`ConditionPathExists=/run/sberdav-credentials/token.json` and use that
+same credential path in the rclone configuration. Install the companion
+path unit and enable both units.
+
+```sh
+sudo install -m 0644 deploy/systemd/sberdav-mount.path /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sberdav-mount.path sberdav-mount.service
+```
+
+At boot, systemd can start the service if the token already exists.
+When the token is restored later, the path unit starts the service
+after the credential is atomically published. Updates to the token
+leave a running mount available. The credential source reads the
+current file for each new authenticated request.
+
+For a manual recovery, create the private credential directory if
+needed and pipe one JWT from a trusted source into the CLI on stdin.
+Run the importer as the service user. For example, with an installed
+auth CLI and a protected input file selected by the operator,
+
+```sh
+sudo install -d -m 0700 -o sberdav -g sberdav /run/sberdav-credentials
+sudo -u sberdav sberdisk-auth token import \
+  --file /run/sberdav-credentials/token.json < "$protected_input"
+systemctl is-active sberdav-mount.path sberdav-mount.service
+```
+
+The importer refuses empty, multiline or oversized input before
+changing the credential store. The file is lost on reboot because it
+lives on tmpfs. The path unit starts the mount once a manual import or
+auth watcher restores the file. For maintenance, stop the path unit
+before stopping the mount service so token publication cannot start it.
