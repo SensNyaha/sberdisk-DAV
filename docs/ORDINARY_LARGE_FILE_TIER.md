@@ -42,6 +42,19 @@ of 24000000000 bytes and 1372 operations. The stock and FUSE helpers
 stopped, the mount was removed, and the temporary credential was
 discarded. From-empty 1 GiB acceptance remains open.
 
+An offline read-only ext4 observer verified all 414 receipt path digests,
+provider IDs, sizes and source hashes against the manifest. It also
+verified each of the 1995 staged records against its stored SHA-256 and
+the original deterministic seed, covering 197328875 staged bytes. The
+saved queue, journal, manifest and ledger matched byte for byte. The
+local result SHA-256 is
+`46b9038cedcd77d51b5373899d3f3be75d556ab39ab82f3dddaf9bc2229de30f`.
+The separate nil-writer FUSE readback uses the frozen source read-only
+and carries the cumulative ledger into its own ext4 clone. It is in
+progress with one network slot and a 1920991232-byte proof allowance.
+The action SHA-256 is
+`c60cf12c45f82229263d973f06c74abd0e708172d30f4bedf7e9d337a4ac51e6`.
+
 The offline comparison log, retained observer result and stopped 1 GiB
 diagnostics SHA-256 values are
 `fcc624b6ce3420d112195179484d7d0deea18850e56db3336653db9e356e1ece`,
