@@ -174,5 +174,56 @@ class StandardThreeGiBEvidenceTest(unittest.TestCase):
                     a.audit_standard_three_gib(self.fixture(**{change: True}))
 
 
+class NativeLiveEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.action = Path(scratch.name) / "action.json"
+        self.log = Path(scratch.name) / "terminal.log"
+        plan = dict(phase="native-real-stock-256MiB", scope="/_go_sberdisk_rwtest_v142large_" + "a" * 16,
+                    unit="sberdav-v1-stock256-" + "a" * 16 + "-live",
+                    source_commit="b" * 40, owner_sha256="c" * 64, test_sha256="d" * 64,
+                    file_bytes=268435419, block_bytes=2097152, stage_bytes=33554432, total_stage_bytes=35651584,
+                    max_application_payload_bytes=6000000000, cpu=1, memory_limit_bytes=2147483648,
+                    runtime_seconds=11040, delete_posts=0, purge_posts=0)
+        self.action.write_text(json.dumps(plan), encoding="utf-8")
+        result = dict(size=268435419, source_objects=253, source_bytes=530579456, cold_ro_ranges=3,
+                      sampled_state_peak_allocated=34156544, quota_used_delta=799014875,
+                      metadata_sha256="e" * 64, memory_peak_bytes="194596864")
+        self.footer = (
+            "TEST_EXIT=0\n"
+            "    backend_large_ordinary_test.go:205: LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS "
+            "bytes=268435419 sources=253 staged_at_hook=358 manifest_version=4 peak_sampled_state=34156544 real=true\n"
+            "--- PASS: TestLargeOrdinaryStock256MiBRealProvider (2213.50s)\n"
+            "LARGE_LIVE_MOUNT_ABSENT\nSERVICE_CGROUP_PEAK_BYTES=194596864\n"
+            "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+            f"{json.dumps(result)}\nLEDGER 3456204689 6000000000 1846\n"
+            "NATIVE_LARGE_STOCK_LIVE_OK\nUNIT_EXIT=0\nMainPID=123456\n"
+            "NRestarts=0\nActiveState=active\n/mnt/sberdisk sber: fuse.rclone ro,nosuid,nodev\n"
+        )
+
+    def test_native_terminal_accepts_both_shell_encodings(self):
+        for encoding in ("utf-8", "utf-16"):
+            with self.subTest(encoding=encoding):
+                self.log.write_bytes(self.footer.replace("\n", "\r\n").encode(encoding))
+                report = a.audit_native_live(self.action, self.log)
+                self.assertEqual(report["final_bytes"], 268435419)
+                self.assertEqual(report["source_objects"], 253)
+                self.assertEqual(report["terminal_sha256"], a.sha(self.log.read_bytes()))
+
+    def test_native_terminal_rejects_incomplete_or_contradictory_evidence(self):
+        for old, replacement in (
+            ("LARGE_LIVE_MOUNT_ABSENT\n", ""), ("oom 0", "oom 1"),
+            ("UNIT_EXIT=0", "UNIT_EXIT=1"), ("--- PASS:", "--- FAIL:"),
+            ("fuse.rclone ro,", "fuse.rclone rw,"), ("1846\n", "50001\n"),
+            ('"source_objects": 253', '"source_objects": 252'),
+            ('"quota_used_delta": 799014875', '"quota_used_delta": 799014876'),
+        ):
+            with self.subTest(old=old):
+                self.log.write_text(self.footer.replace(old, replacement), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    a.audit_native_live(self.action, self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,16 @@
 # Ordinary large-file tiers
 
+## 2026-11-27 — real 256 MiB publication on the native VPS
+
+Stock Transmission completed a fresh 268435419-byte publication on
+Ubuntu 24.04 in 2213.50s. The VPS SDK review checked the complete final
+SHA-256, all 253 source objects, three cold FUSE ranges and `EROFS`.
+At one vCPU and a 2 GiB service cap, peak memory was 194596864 bytes
+with zero OOM events. Peak sampled state was 34156544 bytes, and
+the ledger ended at 3456204689 of 6000000000 bytes in 1846 operations.
+All source objects were retained.
+[Native VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-27-live-256-mib-result).
+
 ## 2026-11-27 — real 112 MiB publication on the native VPS
 
 Stock Transmission on the Ubuntu 24.04 VPS published the 117440549-byte

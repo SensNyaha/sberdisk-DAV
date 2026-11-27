@@ -343,3 +343,36 @@ copy and left the native ledger byte-identical. The native runner and
 observer log hashes are
 `9419bb22ac6d5b758b63bb81d2b1276d0d5351c51b9efbadb1883908a26b13e1`
 and `d44c0b23113cf121d67724e441071fcbe34cfbdc10f2a85e3bcfa1e678b3bd59`.
+
+### 2026-11-27 live 256 MiB result
+
+The native 256 MiB run passed in 2213.50s from a fresh SberDisk scope
+on the same one-vCPU VPS with a 2 GiB service limit. Transmission
+and the production ChunkFUSE owner published 268435419 bytes.
+The independent SDK review matched the full SHA-256 and all 253
+source objects. Three cold kernel FUSE reads and `EROFS` passed.
+The test service exited zero and the temporary mount was absent.
+The installed read-only mount reported its original PID and zero
+restarts.
+
+The service peaked at 194596864 bytes, with zero memory-limit and
+OOM events. Sampled namespace allocation peaked at 34156544 bytes.
+Observed used quota rose by 799014875 bytes, equal to the final
+and the 253 retained 2 MiB source objects. The cumulative ledger
+reached 3456204689 of 6000000000 bytes in 1846 operations.
+The final SHA-256 is
+`7e4872f51f25cc8c0e7827e621453da477a281386fd56a80073c8dccc79d5775`.
+
+The saved plan and terminal logs can be checked locally with
+`scripts/audit_completed_large_tiers.py --native-live ACTION TERMINAL`.
+It checks the supported profile, completion and cleanup markers,
+full-checksum result, memory, quota and payload consistency. The
+output includes the hashes of both files for comparison with the
+retained evidence. It makes no requests to the provider.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| 256 MiB action | `c954a87b58d33720d72bd990f1440f198c7b794af4b01e6f3727b533d5235113` |
+| 256 MiB terminal | `eb20b7e8007d86b395c1d141c1941643662d5d76dd2606902daa4940ccb21e9b` |
+
+Separate post-run rclone readback of this final remains open.

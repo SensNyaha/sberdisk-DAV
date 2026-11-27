@@ -13,7 +13,9 @@ all four exact sources to Trash. Approved purge returned exactly 262144
 bytes of quota. GET-only recovery and final-only cold FUSE passed.
 The native live 112 MiB tier passed automatic publication, the full
 final SHA, 53 source proofs, cold FUSE and independent rclone readback.
-The larger native tiers and endurance remain open.
+The native 256 MiB run passed publication, full SDK review of the
+final and 253 sources, and cold FUSE. Post-run rclone readback of that
+final, higher native tiers and endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
 and [VPS release evidence](docs/RELEASE_STATUS.md).
 

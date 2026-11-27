@@ -4,6 +4,7 @@ Never contacts SberDisk or Docker, never modifies original trial evidence.
 Historical original sha/content is checked against immutable receipt bindings.
 """
 import argparse
+import codecs
 import hashlib
 import json
 from pathlib import Path
@@ -258,20 +259,90 @@ def audit_standard_three_gib(directory):
                 log_sha256=log_hash)
 
 
+NATIVE_TIERS = {
+    "native-real-stock-112MiB": (
+        (112 << 20) + 37, 16 << 20, 2_000_000_000, 4140, "v137", "large",
+        "TestLargeOrdinaryStockRealProvider",
+    ),
+    "native-real-stock-256MiB": (
+        (256 << 20) - 37, 32 << 20, 6_000_000_000, 11040, "v142", "stock256",
+        "TestLargeOrdinaryStock256MiBRealProvider",
+    ),
+}
+
+
+def audit_native_live(action_path, terminal_path):
+    action_bytes = action_path.read_bytes()
+    log_bytes = terminal_path.read_bytes()
+    action = json.loads(action_bytes)
+    size, stage, limit, deadline, scope_tag, unit_tag, test = NATIVE_TIERS[action["phase"]]
+    block = 2 << 20
+    scope = re.fullmatch(rf"/_go_sberdisk_rwtest_{scope_tag}large_([0-9a-f]{{16}})", action["scope"])
+    require(scope and action["unit"] == f"sberdav-v1-{unit_tag}-{scope[1]}-live"
+            and re.fullmatch(r"[0-9a-f]{40}", action["source_commit"])
+            and all(HEX.fullmatch(action[field]) for field in ("owner_sha256", "test_sha256"))
+            and action["file_bytes"] == size and action["runtime_seconds"] == deadline
+            and action["stage_bytes"] == stage and action["total_stage_bytes"] == stage + block
+            and action["block_bytes"] == block and action["max_application_payload_bytes"] == limit
+            and action["cpu"] == 1 and action["memory_limit_bytes"] == (2 << 30)
+            and action["delete_posts"] == 0 and action["purge_posts"] == 0,
+            "unexpected native test plan")
+    encoding = "utf-16" if log_bytes.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
+    # Match the controller's complete, ordered footer. The controller emits
+    # this summary only after the stock, ownership and cold FUSE checks.
+    log = "\n".join(log_bytes.decode(encoding).splitlines())
+    footer = re.search(
+        r"(?m)^TEST_EXIT=0\n[ \t]+backend_large_ordinary_test\.go:\d+: "
+        r"LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=(?P<size>\d+) sources=(?P<sources>\d+) "
+        r"staged_at_hook=(?P<staged>\d+) manifest_version=4 peak_sampled_state=(?P<disk>\d+) real=true\n"
+        rf"--- PASS: {test} \((?P<seconds>\d+\.\d+)s\)\n"
+        r"LARGE_LIVE_MOUNT_ABSENT\nSERVICE_CGROUP_PEAK_BYTES=(?P<peak>\d+)\n"
+        r"low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+        r"(?P<result>\{[^\n]+\})\nLEDGER (?P<reserved>\d+) (?P<ceiling>\d+) (?P<ops>\d+)\n"
+        r"NATIVE_LARGE_STOCK_LIVE_OK\nUNIT_EXIT=0\nMainPID=[1-9]\d*\n"
+        r"NRestarts=0\nActiveState=active\n/mnt/sberdisk[ \t]+\S+[ \t]+fuse\.rclone[ \t]+(?P<options>[^\n]+)\Z",
+        log,
+    )
+    require(footer and log.count("TEST_EXIT=") == 1 and log.count("UNIT_EXIT=") == 1
+            and "ro" in footer["options"].split(","), "native test did not reach a clean terminal state")
+    final_bytes, sources, staged, disk = map(int, footer.group("size", "sources", "staged", "disk"))
+    seconds, peak = float(footer["seconds"]), int(footer["peak"])
+    result = json.loads(footer["result"])
+    reserved, ceiling, ops = map(int, footer.group("reserved", "ceiling", "ops"))
+    source_bytes = sources * block
+    require(final_bytes == result["size"] == size
+            and 0 < sources <= 8192 and 0 < staged <= 6144 and result["source_objects"] == sources
+            and result["source_bytes"] == source_bytes and result["cold_ro_ranges"] == 3
+            and HEX.fullmatch(result["metadata_sha256"])
+            and result["quota_used_delta"] == size + source_bytes
+            and 0 < disk <= 2 * stage and disk == result["sampled_state_peak_allocated"]
+            and 0 < peak <= action["memory_limit_bytes"] and 0 < int(result["memory_peak_bytes"]) <= peak
+            and 0 < seconds <= deadline and size + source_bytes <= reserved <= ceiling == limit
+            and 0 < ops <= 50000, "native final, resource or ledger summary differs from plan")
+    return dict(verified_terminal_evidence=True, final_bytes=size, final_sha256=result["metadata_sha256"],
+                source_objects=sources, source_bytes=source_bytes, cold_ro_ranges=3,
+                peak_memory_bytes=peak, peak_sampled_state_bytes=disk, reserved_payload_bytes=reserved,
+                max_payload_bytes=limit, attempted_ops=ops, test_seconds=seconds,
+                action_sha256=sha(action_bytes), terminal_sha256=sha(log_bytes))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", type=Path)
     parser.add_argument("--offline", type=Path)
     parser.add_argument("--standard-three-gib", type=Path)
+    parser.add_argument("--native-live", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
     args = parser.parse_args()
-    if bool(args.live) != bool(args.offline) or not (args.live or args.standard_three_gib):
-        parser.error("provide both --live and --offline, or --standard-three-gib")
+    if bool(args.live) != bool(args.offline) or not (args.live or args.standard_three_gib or args.native_live):
+        parser.error("provide --live with --offline, --standard-three-gib, or --native-live ACTION TERMINAL")
     try:
         out = {}
         if args.live:
             out.update(multifile=audit_live(args.live), one_gib_four_mib=audit_offline(args.offline))
         if args.standard_three_gib:
             out["three_gib_four_mib"] = audit_standard_three_gib(args.standard_three_gib)
+        if args.native_live:
+            out["native_live"] = audit_native_live(*args.native_live)
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as e:
         print("TIER_EVIDENCE_AUDIT_STOP " + type(e).__name__)
         raise SystemExit(1)
