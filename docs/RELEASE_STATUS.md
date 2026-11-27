@@ -81,6 +81,13 @@ log SHA-256 is
 `56d44282a782b988e01d8db91258ee30075346fca6bd66ba334ce4d62fb89d5c`.
 [Native credential startup instructions](OFFLINE_RC_BUILD.md#start-when-the-tmpfs-credential-arrives).
 
+The audited internal Linux amd64 ZIP for `e47ba12` is 57935912 bytes
+with SHA-256
+`ab8a17bf87bc16f114a731620691c398401f75c74614b7f97d417667954fb028`.
+Its auth CLI matches the native test binary, and the other five
+binaries match the previous candidate. The source archive includes
+the companion path unit.
+
 ## 2026-11-27 — native VPS read-only deployment
 
 The installed `d4a45c9` Linux host and read-only rclone plugin ran under
