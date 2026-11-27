@@ -246,8 +246,27 @@ func TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration(t *tes
 	if !bytes.Equal(completedBefore, completedAfter) {
 		t.Fatal("stale update rotated the completed receipt")
 	}
-	if _, err = w.ReplaceWithBackup(context.Background(), full, r.Current.ID, "application/octet-stream", int64(len(third)), bytes.NewReader(third)); err != nil {
+	archive := filepath.Join(w.journal.dir, w.journal.digest(full)+"."+completed.Transaction+".completed-replacement")
+	different := bytes.Clone(completedBefore)
+	different[0] = '['
+	if err = os.WriteFile(archive, different, 0600); err != nil {
 		t.Fatal(err)
+	}
+	if _, err = w.ReplaceWithBackup(t.Context(), full, r.Current.ID, "application/octet-stream", int64(len(third)), bytes.NewReader(third)); !errors.Is(err, ErrReplacementPending) {
+		t.Fatal("conflicting archive accepted", err)
+	}
+	active, activeErr := os.ReadFile(w.replacementPath(full))
+	retained, archiveErr := os.ReadFile(archive)
+	if activeErr != nil || archiveErr != nil || !bytes.Equal(active, completedBefore) || !bytes.Equal(retained, different) || f.uploads != 1 || f.renames != 2 {
+		t.Fatal("conflicting archive or active journal changed", activeErr, archiveErr)
+	}
+	// The exact archive exists but the previous process never removed the
+	// completed active record. A later generation can continue safely.
+	if err = os.WriteFile(archive, completedBefore, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.ReplaceWithBackup(context.Background(), full, r.Current.ID, "application/octet-stream", int64(len(third)), bytes.NewReader(third)); err != nil {
+		t.Fatal("identical archive prevented next generation", err)
 	}
 	history, _ := filepath.Glob(filepath.Join(w.journal.dir, "*.completed-replacement"))
 	if len(history) != 1 || f.uploads != 2 || f.renames != 4 || f.deletes != 0 {

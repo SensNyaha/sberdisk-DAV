@@ -191,3 +191,12 @@ vet checks. The Linux command build and native Windows CLI test passed.
 Windows SDK runs in the default profile temp directory intermittently
 returned `ERROR_DIR_NOT_EMPTY` during test cleanup. Ten focused runs with
 temporary fixtures on the workspace volume passed with all fixtures removed.
+
+A later generation now archives the preceding completed receipt after
+checking the expected provider object and its stable readback. A crash
+can leave both the archive and active record. The next writer compares
+their exact bytes under the target guard and syncs the archive before
+retiring the active record. A different archive preserves both files and
+blocks cloud mutation. The fault regression failed against the previous
+SDK. The corrected SDK and CLI race/vet checks and five focused Windows
+runs with workspace temporary files passed.

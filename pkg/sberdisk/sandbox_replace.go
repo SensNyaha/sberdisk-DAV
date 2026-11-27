@@ -1,6 +1,7 @@
 package sberdisk
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -120,6 +121,47 @@ func (w *SandboxWriter) loadReplacement(full string) (replacementRecord, error) 
 	return r, nil
 }
 
+func (w *SandboxWriter) archiveCompletedReplacement(r replacementRecord) error {
+	archive := filepath.Join(w.journal.dir, w.journal.digest(r.Target)+"."+r.Transaction+".completed-replacement")
+	data, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if errors.Is(err, os.ErrExist) {
+		// A crash after archiving may leave the active completed record too.
+		// The target guard serializes writers while we prove the copy is exact.
+		info, inspectErr := os.Lstat(archive)
+		if inspectErr != nil || !info.Mode().IsRegular() || info.Size() != int64(len(data)) {
+			return ErrReplacementPending
+		}
+		existing, readErr := os.ReadFile(archive)
+		if readErr != nil || !bytes.Equal(existing, data) {
+			return ErrReplacementPending
+		}
+		f, err = os.OpenFile(archive, os.O_RDWR, 0)
+		if err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else {
+		if _, err := f.Write(data); err != nil {
+			return errors.Join(err, f.Close())
+		}
+	}
+	if err = errors.Join(f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	if err = w.journal.syncDirectory(); err != nil {
+		return err
+	}
+	if err = os.Remove(w.replacementPath(r.Target)); err != nil {
+		return err
+	}
+	return w.journal.syncDirectory()
+}
+
 // hashReplacementObject checks identity/size/path on both sides of a bounded
 // streaming download. No local whole-file buffer or raw response is retained.
 func (w *SandboxWriter) hashReplacementObject(ctx context.Context, full string, id, size int64) (Entry, string, error) {
@@ -181,38 +223,8 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if pending, e := w.journal.hasAnyPending(); e != nil || pending {
 		return receipt, ErrReplacementPending
 	}
-	if old, e := w.loadReplacement(full); e == nil {
-		if old.Phase != "complete" {
-			return receipt, ErrReplacementPending
-		}
-		current, e := w.c.Find(ctx, full)
-		if e != nil {
-			return receipt, e
-		}
-		if current.IsFolder || current.ID != expectedID {
-			return receipt, errors.New("replacement expected object differs")
-		}
-		// Completed receipts are archived locally before a later independent
-		// replacement. An O_EXCL archive prevents racing owners from clearing
-		// a newly created active transaction.
-		archive := filepath.Join(w.journal.dir, w.journal.digest(full)+"."+old.Transaction+".completed-replacement")
-		data, _ := json.Marshal(old)
-		f, e := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if e != nil {
-			return receipt, ErrReplacementPending
-		}
-		_, e = f.Write(data)
-		e = errors.Join(e, f.Sync(), f.Close())
-		if e != nil {
-			return receipt, e
-		}
-		if e = os.Remove(w.replacementPath(full)); e != nil {
-			return receipt, e
-		}
-		if e = w.journal.syncDirectory(); e != nil {
-			return receipt, e
-		}
-	} else if !errors.Is(e, os.ErrNotExist) {
+	previous, loadErr := w.loadReplacement(full)
+	if (loadErr == nil && previous.Phase != "complete") || (loadErr != nil && !errors.Is(loadErr, os.ErrNotExist)) {
 		return receipt, ErrReplacementPending
 	}
 	original, err := w.c.Find(ctx, full)
@@ -233,6 +245,11 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	tx := hex.EncodeToString(nonce[:])
 	parent := path.Dir(full)
 	r := replacementRecord{Version: 2, Transaction: tx, Target: full, Candidate: path.Join(parent, ".go-sberdisk-new-"+tx+".bin"), Backup: path.Join(parent, ".go-sberdisk-previous-"+tx+".bin"), PreviousID: original.ID, PreviousSize: original.Bytes, PreviousSHA256: oldSHA, Size: size, Phase: "preparing"}
+	if loadErr == nil {
+		if err = w.archiveCompletedReplacement(previous); err != nil {
+			return receipt, err
+		}
+	}
 	if err = w.saveReplacement(r, true); err != nil {
 		return receipt, err
 	}
