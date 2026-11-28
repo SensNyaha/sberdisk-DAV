@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — fresh 512 MiB VPS actor remains unresolved
+
+A separate fresh stock Transmission actor stopped at 56.9% with repeated
+FUSE write errors and an uncertain provider transport outcome. A bounded
+nil-writer GET for its exact pending 2 MiB key returned 404. The upload POST
+outcome remains unknown, so neither replay nor resume is safe. No final was
+published and no cleanup ran. The cumulative ledger is 1040187392 of
+12000000000 bytes / 496 operations, including one conservative 2 MiB GET
+reservation. Manifest, tree, binding, job and pending marker stayed
+unchanged. The VPS production mount remains read-only. See
+[VPS kernel preflight](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-512-mib-actor-and-exact-pending-get).
+
 ## 2026-11-28 — native VPS shared-staging endurance and retained resume
 
 The sealed `e023ecb` native offline profile passed on the 1-vCPU / 4 GiB

@@ -39,6 +39,19 @@ production endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
 and [VPS release evidence](docs/RELEASE_STATUS.md).
 
+P0-05 update, 2026-11-28. A separate fresh 512 MiB VPS actor on
+`3cf63aa` failed at 56.9% with repeated FUSE write EIO and an uncertain
+provider transport error. Exact one-key nil-writer GET returned 404 for its
+2 MiB pending source. That proves no completed object currently exists at
+the key, but it does not settle whether the original upload session was
+created. Do not replay the POST or resume the actor. Its job is registered,
+has no final, and retains the one pending intent. The existing ledger is now
+1040187392 / 12000000000 bytes and 496 operations; this includes one
+conservative 2 MiB reservation for the 404 metadata read. Manifest, tree,
+binding, job and SDK marker hashes remain exact. The failed fixture and
+one-use GET-only plan are preserved; higher live tier acceptance remains
+open. See `docs/VPS_KERNEL_PREFLIGHT.md`.
+
 P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB
 stock test passed on native ext4, including 1194 exact source proofs
 and the full final readback. The measured projection is 35.27 GB

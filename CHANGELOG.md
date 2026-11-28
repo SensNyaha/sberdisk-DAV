@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-28 — pin exact GET-only review of an uncertain source upload
+
+- A one-use nil-writer audit binds a pending 512 MiB source object to its
+  manifest, marker and cumulative ledger, then permits one budgeted exact-key
+  GET. A 404 is recorded as an absent completed object without clearing the
+  marker or inferring the outcome of the original POST.
+- The VPS lookup returned 404, preserved the checkpoint and advanced the
+  existing ledger by one conservative 2 MiB reservation. The harness passed
+  its offline skip check and `go vet`; no write, retry, cleanup or purge ran.
+
 ## 2026-11-25 — return committed size during cloud publication
 
 - The Volume exposes its last committed manifest size without waiting

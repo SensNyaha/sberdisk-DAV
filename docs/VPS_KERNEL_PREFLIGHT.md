@@ -479,3 +479,37 @@ its carried ledger ended at 3642753024 of 12 GB and 1737 operations.
 The untouched original checkpoint was then audited read-only and exposed
 the earlier piece 57 mismatch. Do not replay either consumed actor. The
 plans and logs are retained under `dist/retained-stock-f3e7bfb/`.
+
+### 2026-11-28 fresh 512 MiB actor and exact pending GET
+
+The fresh actor on committed `3cf63aa` used a distinct root and one-use
+state. It stopped at 56.9% after repeated FUSE write EIO; the provider error
+was logged as `http=0 uncertain=true stage=provider cause=transport`. Do not
+restart or repeat its upload. The root is
+`/_go_sberdisk_rwtest_v145large_ee9a0999fa1747f1` and the retained state is
+`/var/lib/sberdav-v1-large-fresh512-ee9a0999fa1747f1/large-ordinary/`.
+The job remains registered with zero attempts, no final, 158 committed
+blocks and one pending 2 MiB block at index 60. Its SDK marker is version 2,
+size 2097152, and SHA-256
+`bcdb28e132582ed94ca166c89557293a1fc53b14a0eb8dc98756bd6073467580`.
+
+A separately built nil-writer audit used the existing cumulative ledger and
+made one exact metadata GET for that key. The provider returned 404; no
+payload was downloaded and no mutation was made. This proves there is no
+completed object at that key, but it does not identify whether the earlier
+upload POST reached an upload session. Preserve the uncertainty and marker;
+never retry the POST or resume Transmission. The read reservation advanced
+the ledger from 1038090240 bytes / 495 operations to 1040187392 bytes / 496
+operations (the ledger conservatively reserves a full 2 MiB even on 404).
+Manifest SHA
+`6fa5f8e87e3c294aab7d9c66a8f0f94e8ff2e5a590a4afd80869b6c6f990b324`,
+tree, binding, job and pending marker remained byte-identical. The test
+mount is absent, the service remains failed, and `/mnt/sberdisk` remains
+read-only. The failed service exited 1 with a 211095552-byte memory peak and
+no OOM event. The audit took 1.30s. Evidence and pinned plan are in ignored
+`dist/vps512fresh-ee9a0999fa1747f1/`.
+
+The first audit binary stopped before network access because it expected SDK
+marker version 3; the actual durable marker is v2. That preflight consumed no
+ledger or provider request. The corrected one-use audit had its exact binary
+SHA checked before transfer and execution. No live retry of the 404 was made.
