@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -240,7 +241,12 @@ func runLargeOrdinaryStockLive(t *testing.T, tier largeStockTier, env string) {
 
 func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	t.Helper()
-	requireStagedPublication := os.Getenv("SBERDISK_LARGE_STOCK_STAGED") == "1"
+	runLargeOrdinaryStockActor(t, tier, live, nil)
+}
+
+func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, retained *retainedStockPlan) {
+	t.Helper()
+	requireStagedPublication := retained == nil && os.Getenv("SBERDISK_LARGE_STOCK_STAGED") == "1"
 	if requireStagedPublication {
 		tier.stage = tier.directStage
 	}
@@ -274,14 +280,33 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	} else {
 		base = largeStockBase(t, "large-ordinary")
 	}
-	if err := os.Mkdir(base, 0700); err != nil {
-		t.Fatal("one-use scope already exists; inspect and never repeat", err)
-	}
 	state, queue, journal, mnt := base+"/state", base+"/queue", base+"/journal", base+"/mnt"
-	work := base + "/stock"
-	for _, dir := range []string{state, queue, journal, mnt, work} {
-		if err := os.Mkdir(dir, 0700); err != nil {
-			t.Fatal(err)
+	artifacts, work := base, base+"/stock"
+	var meta completionTorrent
+	var savedTorrent []byte
+	if retained == nil {
+		for _, dir := range []string{base, state, queue, journal, mnt, work} {
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal("one-use scope unavailable", err)
+			}
+		}
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retained != nil {
+		meta, savedTorrent = retainedStockVerify(t, q, base, root, tier, retained)
+		artifacts = filepath.Join(base, "retained-resume")
+		work = filepath.Join(artifacts, "stock")
+		for _, dir := range []string{artifacts, work} {
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal("retained continuation already consumed or unavailable", err)
+			}
+		}
+		mntInfo, err := os.Lstat(mnt)
+		if err != nil || !mntInfo.IsDir() || mntInfo.Mode()&os.ModeSymlink != 0 || exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			t.Fatal("retained mountpoint must be the saved, currently unmounted directory", err)
 		}
 	}
 	common := []string{
@@ -310,12 +335,14 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		if err != nil || beforeQuota.AvailableBytes < max(512<<20, 4*tier.size) {
 			t.Fatal("read-only quota preflight")
 		}
-		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
-			t.Fatal("one-use root setup failed; retain state", err)
+		if retained == nil {
+			writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+				t.Fatal("one-use root setup failed; retain state", err)
+			}
 		}
 		common = append(common, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+root, "-token-file="+token,
 			"-max-live-file-bytes="+strconv.FormatInt(tier.maxFile, 10), "-max-live-transfer-bytes="+strconv.FormatInt(tier.ledger, 10))
@@ -329,30 +356,50 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		} else if live {
 			args = append(args, "-approve-live-writes")
 		}
-		return startLargeStockOwner(t, ctx, cli, mnt, base+"/"+name+".log", args)
+		return startLargeStockOwner(t, ctx, cli, mnt, artifacts+"/"+name+".log", args)
 	}
 	seed := largeStockSeed{size: tier.size}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var seedReserved atomic.Int64
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/announce":
 			fmt.Fprint(w, "d8:intervali2e5:peers0:e")
 		case "/" + largeStockName:
+			if retained != nil {
+				w = retainedStockSeedWriter{w, &seedReserved}
+			}
 			http.ServeContent(w, r, largeStockName, time.Time{}, io.NewSectionReader(seed, 0, seed.size))
 		default:
 			http.NotFound(w, r)
 		}
-	}))
+	})
+	var server *httptest.Server
+	if retained == nil {
+		server = httptest.NewServer(handler)
+	} else {
+		server = startRetainedStockWebseed(t, savedTorrent, handler)
+	}
 	defer server.Close()
 	raw, wantSHA := largeStockMetainfo(t, server.URL, largeStockName, seed)
 	torrent := work + "/source.torrent"
-	ordinaryExclusiveBytes(t, torrent, raw)
+	if retained == nil {
+		ordinaryExclusiveBytes(t, torrent, raw)
+	} else {
+		if !bytes.Equal(raw, savedTorrent) {
+			t.Fatal("original torrent does not match the exact restored webseed")
+		}
+		torrent = filepath.Join(base, "stock/source.torrent")
+	}
 	ownerDone, stop := startOwner("owner", false)
 	defer stop()
-	q, err := openCompletionQueue(queue)
-	if err != nil {
-		t.Fatal(err)
+	var stock *fairnessClient
+	var entered, release string
+	if retained == nil {
+		stock, entered, release, meta = startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, 0, 32)
+	} else {
+		stock, entered, release = launchRegisteredStock(t, ctx, work, torrent, filepath.Join(base, "stock/client"), mnt, q, cli, 0)
+		t.Log("LARGE_ORDINARY_RETAINED_STOCK_RESUME_STARTED")
 	}
-	stock, entered, release, meta := startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, 0, 32)
 	defer stock.stop(t)
 	if len(meta.Files) != 1 || meta.Files[0].File != largeStockName || meta.Files[0].Size != seed.size {
 		t.Fatal("original torrent metainfo differs")
@@ -365,6 +412,9 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		}
 	}
 	wait := func(reason string) {
+		if seedReserved.Load() > retainedStockSeedLimit {
+			t.Fatal("retained Transmission exceeded the webseed allowance")
+		}
 		select {
 		case <-ownerDone:
 			t.Fatal("same owner stopped during " + reason)
@@ -426,20 +476,20 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 	stock.stop(t)
 	stop()
 	t.Log("LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE")
-	if raw, err := os.ReadFile(base + "/owner.log"); err == nil {
+	if raw, err := os.ReadFile(artifacts + "/owner.log"); err == nil {
 		for _, line := range strings.Split(string(raw), "\n") {
 			if strings.Contains(line, "CHUNKFS_NETWORK_ADMISSION_STATS") || strings.Contains(line, "CHUNKFS_READ_CACHE_STATS") || strings.Contains(line, "CHUNKFS_TRANSFER_BUDGET") {
 				t.Log(line)
 			}
 		}
 	}
-	planPath := base + "/retained-plan.json"
+	planPath := artifacts + "/retained-plan.json"
 	args := append(append([]string{}, common...), "-action=plan-completion-gc", "-completion-infohash="+meta.InfoHash, "-gc-plan-output="+planPath)
 	if tier.maxFile > chunkfs.LargePublicationThreshold {
 		args = append(args, "-gc-extended-review")
 	}
 	t.Log("LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN")
-	_, err = runLargeStockReviewWithLog(ctx, cli, args, base+"/retained-plan.log", func(elapsed time.Duration) {
+	_, err = runLargeStockReviewWithLog(ctx, cli, args, artifacts+"/retained-plan.log", func(elapsed time.Duration) {
 		t.Logf("LARGE_ORDINARY_INDEPENDENT_REVIEW_RUNNING elapsed=%s", elapsed.Round(time.Second))
 	})
 	if err != nil {
@@ -527,7 +577,16 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 		result["ledger"] = json.RawMessage(ledger)
 		result["quota_used_delta"] = quota.UsedBytes - beforeQuota.UsedBytes
 	}
-	if err = completionCrashWrite(base+"/result.json", result); err != nil {
+	if retained != nil {
+		if n := seedReserved.Load(); n <= 0 || n > retainedStockSeedLimit {
+			t.Fatal("retained stock webseed accounting differs", n)
+		}
+		result["retained_stock"] = true
+		result["carried_reserved_bytes"] = retained.ReservedBytes
+		result["carried_attempted_ops"] = retained.AttemptedOps
+		result["webseed_reserved_bytes"] = seedReserved.Load()
+	}
+	if err = completionCrashWrite(artifacts+"/result.json", result); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=%d sources=%d staged_at_hook=%d manifest_version=%d peak_sampled_state=%d real=%t", seed.size, plan.SourceObjects, stagedAtHook, version, peakLocal, live)

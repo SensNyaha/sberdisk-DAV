@@ -883,6 +883,12 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 	}
 	settings := fmt.Sprintf(`{"dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":%d}`, cacheMiB)
 	ordinaryExclusiveBytes(t, filepath.Join(clientDir, "settings.json"), []byte(settings))
+	stock, entered, release := launchRegisteredStock(t, ctx, work, torrent, clientDir, mnt, q, cli, index)
+	return stock, entered, release, meta
+}
+
+func launchRegisteredStock(t *testing.T, ctx context.Context, work, torrent, clientDir, mnt string, q *completionQueue, cli string, index int) (*fairnessClient, string, string) {
+	t.Helper()
 	hook, entered, release, abortHook := prepareRegisteredStockHook(t, work, cli, q.dir)
 	log, err := os.OpenFile(filepath.Join(work, "stock.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -901,7 +907,7 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 		stock.stop(t)
 		abortHook()
 	})
-	return stock, entered, release, meta
+	return stock, entered, release
 }
 
 func prepareRegisteredStockHook(t *testing.T, work, cli, queue string) (hook, entered, release string, abort func()) {
