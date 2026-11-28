@@ -297,7 +297,7 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 	}
 	if retained != nil {
 		meta, savedTorrent = retainedStockVerify(t, q, base, root, tier, retained)
-		artifacts = filepath.Join(base, "retained-resume")
+		artifacts = filepath.Join(base, "retained-resume-02")
 		work = filepath.Join(artifacts, "stock")
 		for _, dir := range []string{artifacts, work} {
 			if err := os.Mkdir(dir, 0700); err != nil {
@@ -308,6 +308,7 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 		if err != nil || !mntInfo.IsDir() || mntInfo.Mode()&os.ModeSymlink != 0 || exec.Command("mountpoint", "-q", mnt).Run() == nil {
 			t.Fatal("retained mountpoint must be the saved, currently unmounted directory", err)
 		}
+		t.Log("RETAINED_STOCK_CHECKPOINT_PROOF_MATCH")
 	}
 	common := []string{
 		"-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mnt,
