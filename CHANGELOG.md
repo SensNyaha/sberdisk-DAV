@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-29 — bounded upload target metadata recheck
+
+- Before any upload POST, the writer may repeat a failed full-parent
+  metadata lookup once while holding the same durable name reservation.
+  This covers a truncated GET body or malformed listing. A fresh 404 is
+  still required to proceed. Explicit HTTP errors, cancellation and
+  existing names do not authorize a retry or mutation.
+- A second lookup failure releases the provisional journal marker and
+  reports that no upload was dispatched. Once any session POST may have
+  been sent, the existing uncertainty fence still forbids replay.
+
 ## 2026-11-29 — full-list upload preflight rejects malformed pages
 
 - The whole-parent `Find` now validates page number, last-page bound and a

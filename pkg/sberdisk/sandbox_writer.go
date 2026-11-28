@@ -501,11 +501,28 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 			}
 		}()
 	}
-	if _, err := w.c.Find(ctx, full); err == nil {
-		return Entry{}, errors.New("refusing overwrite: target already exists")
-	} else if !IsStatus(err, 404) {
-		lookupFailed = true
-		return Entry{}, err
+	// A failed metadata GET or malformed listing cannot prove absence. Retry
+	// the whole read-only lookup once under the same durable name claim; a
+	// second failure releases the claim and never reaches the session POST.
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := w.c.Find(ctx, full); err == nil {
+			return Entry{}, errors.New("refusing overwrite: target already exists")
+		} else if IsStatus(err, 404) {
+			break
+		} else {
+			var api *APIError
+			if attempt == 0 && ctx.Err() == nil && !errors.As(err, &api) {
+				select {
+				case <-ctx.Done():
+					lookupFailed = true
+					return Entry{}, ctx.Err()
+				case <-time.After(200 * time.Millisecond):
+					continue
+				}
+			}
+			lookupFailed = true
+			return Entry{}, err
+		}
 	}
 	serial := w.uploadSerial.Add(1)
 	if serial > math.MaxInt32 {
