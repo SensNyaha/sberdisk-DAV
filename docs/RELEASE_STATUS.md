@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — fresh VPS 512 MiB trial on the GET pool fix is running
+
+The HTTP/2 regression passed native race in 0.92s on one vCPU; the new SDK
+then passed a separate verified-TLS real metadata canary in 3.72s with no
+file payload or mutation. A fresh independent 512 MiB stock trial on
+`70a012b` started at 10:12:09 UTC, using 64 MiB staging, one vCPU / 2 GiB
+and a new scope's durable 12 GB cap. No old actor or ledger was reset.
+Final/source full SHA, cold RO and separate normal rclone readback are
+still pending. This is not 512 MiB live or v1 production acceptance. Exact
+handle, hashes and bounds are in [VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-512-mib-stock-run-with-get-pool-retirement-started).
+
 ## 2026-11-28 — bounded repair running; source lookup metadata canary passed
 
 The separately prepared stock repair started once with all copied received

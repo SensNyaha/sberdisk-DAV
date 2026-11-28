@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Current P0-05 checkpoint, 2026-11-28: fresh independent VPS 512 MiB stock
+trial on `70a012b` started at 10:12:09 UTC after native HTTP/2 race and
+real metadata GET-only proof. One vCPU / 2 GiB, 64 MiB staging, new scope
+`v145large_947f2c1b38934d4f`, cumulative 12 GB ceiling, no GC/purge. Old
+failed actors and ledgers are retained. Observe this same unit, never replay
+it. Final/source SHA, cold RO, separate rclone and fresh-tier acceptance
+are pending. See `docs/VPS_KERNEL_PREFLIGHT.md` for the exact handle.
+
 P0-05 native VPS checkpoint, 2026-11-27. The Ubuntu 24.04 VPS has one
 vCPU and 4 GB RAM. The six mandatory stock Transmission and kernel
 FUSE race tests passed with a 2 GiB service limit, ext4 work files

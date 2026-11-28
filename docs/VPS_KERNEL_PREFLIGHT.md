@@ -964,3 +964,41 @@ Private clean logs and sealed native SDK binary are under
 `dist/retained-stock-f3e7bfb/metadata-http2-timeout-control.log`. This proves
 the SDK connection-reuse defect; it does not prove that HTTP/2 caused the
 historical VPS write timeouts. Fresh real large-file acceptance remains open.
+
+The HTTP/2 pool regression also passed as a native race test in 0.92s on
+the one-vCPU VPS, with external network disabled and credentials inaccessible.
+A separate real-provider metadata-only canary on the new SDK passed in 3.72s:
+same owned ID/size, seven verified-TLS GETs and zero file payload/mutations.
+
+### 2026-11-28 fresh 512 MiB stock run with GET pool retirement started
+
+Sealed `70a012bb83fb7ee30f68cf495aa04d33dd008efe` owner/test binaries started
+once at 10:12:09 UTC in unit
+`sberdav-v1-stock512-947f2c1b38934d4f-live` (invocation
+`0d7f81f8f6464b45ae172813cb5ffc71`). This is a new independent scope,
+`/_go_sberdisk_rwtest_v145large_947f2c1b38934d4f`, with an empty new state
+parent. No consumed actor or old ledger is reset, restarted or adopted.
+The failed repair's 4926210048 / 12 GB / 2349 ledger remains retained.
+
+File size is 536870875, blocks 2 MiB, per-file staging 64 MiB and shared
+staging 66 MiB. The new scope has a durable cumulative 12 GB / 50000-operation
+ceiling. CPU quota is one vCPU, memory cap 2 GiB, swap disabled and runtime
+cap 20040s. The actor is non-root `sberdav`; credentials remain in the
+existing tmpfs file, mounted read-only, and old production rclone paths are
+inaccessible inside the private mount namespace. Host `/mnt/sberdisk` stays
+RO. No delete, GC or purge is enabled. The controller now fails promptly on
+application EIO. Normal TLS and strict final/source SHA/cold RO gates remain.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Owner | `77e97140360f94410f92b9cfe96453c929dd39695ebc3b6203d09e8d753d49c8` |
+| Test | `8e6c23123afabd4ab5b9db48d03ca418552bad24e5c706c1d08abfd6fbc15e3c` |
+| Runner | `c2696a35c897f28f0c552068183693e6ce604065eac059df80765095ade618d4` |
+| Private action | `c41bb8ee6865cdd6facc193d63441683c0da2d0630e623f23b20cb55932a2b08` |
+
+Private action/binaries/runner are under `dist/vps-stock512-pool-70a012b/`;
+VPS tools are `/var/lib/sberdav-stock512-pool-tools-947f2c1b38934d4f` and
+state parent is `/var/lib/sberdav-v1-stock512-947f2c1b38934d4f-live`.
+The first observed checkpoint is active with no restart or terminal result.
+Fresh 512 MiB acceptance, independent normal rclone readback, higher tiers
+and v1 production readiness remain open.
