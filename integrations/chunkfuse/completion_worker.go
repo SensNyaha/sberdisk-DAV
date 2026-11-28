@@ -168,6 +168,7 @@ func (n *namespace) verifyCompletion(ctx context.Context, meta completionTorrent
 
 func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*chunkfs.Volume, entries []completionEntry, includeStaging bool) error {
 	piece, pieceBytes := 0, int64(0)
+	torrentOffset := int64(0)
 	ph := sha1.New()
 	buf := make([]byte, 128<<10)
 	for i, v := range vols {
@@ -199,7 +200,8 @@ func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*c
 					at += int(take)
 					if pieceBytes == meta.PieceLength {
 						if piece >= len(meta.Hashes) || !bytes.Equal(ph.Sum(nil), meta.Hashes[piece][:]) {
-							err = chunkfs.ErrCorrupt
+							offset := torrentOffset + count - int64(nr) + int64(at) - meta.PieceLength
+							err = &completionPieceMismatch{FileIndex: i, PieceIndex: piece, TorrentOffset: offset}
 							break
 						}
 						piece++
@@ -230,10 +232,11 @@ func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*c
 			return errors.Join(chunkfs.ErrCorrupt, err, closeErr)
 		}
 		entries[i].SHA256 = hex.EncodeToString(h.Sum(nil))
+		torrentOffset += count
 	}
 	if pieceBytes > 0 {
 		if piece >= len(meta.Hashes) || !bytes.Equal(ph.Sum(nil), meta.Hashes[piece][:]) {
-			return chunkfs.ErrCorrupt
+			return &completionPieceMismatch{FileIndex: len(vols) - 1, PieceIndex: piece, TorrentOffset: torrentOffset - pieceBytes}
 		}
 		piece++
 	}
@@ -242,6 +245,14 @@ func readCompletionPieces(ctx context.Context, meta completionTorrent, vols []*c
 	}
 	return nil
 }
+
+type completionPieceMismatch struct {
+	FileIndex, PieceIndex int
+	TorrentOffset         int64
+}
+
+func (*completionPieceMismatch) Error() string { return "torrent piece hash mismatch" }
+func (*completionPieceMismatch) Unwrap() error { return chunkfs.ErrCorrupt }
 
 // Called under n.mu. Sealing a file also prevents moving/unlinking a parent
 // directory or replacing a sealed destination while client FDs remain open.

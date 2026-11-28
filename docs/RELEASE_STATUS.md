@@ -1,5 +1,27 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — native VPS shared-staging endurance and retained resume
+
+The sealed `e023ecb` native offline profile passed on the 1-vCPU / 4 GiB
+VPS in 1908.99s: two Transmission jobs, 637534196 final bytes, 1280
+source references, 32 MiB shared staging, six cold reads and `EROFS`.
+The service exited 0, the loop/ext4 mount was released, and the existing
+read-only rclone mount stayed active. Its 2 GiB cgroup peak reached the
+configured maximum; `memory.events max=917`, while all OOM counters stayed
+zero. This confirms fixture correctness and exposes memory pressure, not
+production headroom. See [VPS kernel preflight](VPS_KERNEL_PREFLIGHT.md).
+
+The failed native 512 MiB writer remains preserved at 85.9%. A continuation
+reached 100% but the owner blocked publication on a torrent-piece mismatch
+at piece 745. A full GET-only pre-resume audit of the untouched original
+checkpoint found an earlier mismatch at piece 57, offset 14942208. The
+original torrent piece SHA matches the deterministic seed, while source
+block 7's manifest SHA does not. Original manifest, job and binding hashes
+remain exact; only the cumulative ledger advanced to 2306867200 bytes and
+1100 operations from GET reads. No final, upload retry, delete, GC or purge
+occurred. Keep both actors and do not resume them. A full piece audit is now
+required before any retained stock continuation.
+
 ## 2026-11-27 — Linux candidate `ffb6a2e` on the VPS
 
 The offline builder produced six Linux amd64 binaries from

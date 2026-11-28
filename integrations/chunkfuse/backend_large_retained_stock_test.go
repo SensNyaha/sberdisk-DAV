@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,12 +16,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
@@ -42,6 +47,11 @@ func TestRetainedLargeOrdinaryStock512MiBRealProvider(t *testing.T) {
 	parent, _ := stockLivePaths(t, "SBERDISK_LARGE_STOCK")
 	base := filepath.Join(parent, "large-ordinary")
 	plan := readRetainedStockPlan(t, base)
+	// Refuse to start Transmission until the entire retained source matches
+	// the original torrent and deterministic fixture. The audit is nil-writer
+	// and read-only; carry its exact GET spend forward without resetting it.
+	retainedLargeOrdinaryReadOnlyAudit(t, true)
+	retainedStockAdvancePlanLedger(t, base, &plan)
 	runLargeOrdinaryStockActor(t, largeStock512MiB, true, &plan)
 }
 
@@ -63,7 +73,275 @@ func TestNativeRetainedStockCheckpointPreflight(t *testing.T) {
 	if _, err := retainedStockSeedAddress(raw); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("RETAINED_STOCK_CHECKPOINT_PASS spent=%d attempts=%d", plan.ReservedBytes, plan.AttemptedOps)
+	retainedLargeOrdinaryReadOnlyAudit(t, true)
+	var ledger struct {
+		ReservedBytes int64
+		AttemptedOps  uint64
+	}
+	if completionRead(filepath.Join(base, "state", "transfer-budget.json"), &ledger) != nil {
+		t.Fatal("retained transfer ledger unavailable after read-only source audit")
+	}
+	t.Logf("RETAINED_STOCK_CHECKPOINT_PASS full_piece_audit=true ledger_bytes=%d attempts=%d", ledger.ReservedBytes, ledger.AttemptedOps)
+}
+
+// TestRetainedLargeOrdinaryReadOnlyCorruptionAudit is a separate nil-writer
+// audit for a consumed retained actor. It never enqueues or retries the job.
+func TestRetainedLargeOrdinaryReadOnlyCorruptionAudit(t *testing.T) {
+	if os.Getenv("SBERDISK_RETAINED_STOCK_READONLY_AUDIT") != "1" {
+		t.Skip("explicit read-only retained stock corruption audit")
+	}
+	retainedLargeOrdinaryReadOnlyAudit(t, false)
+}
+
+func TestRetainedLargeOrdinaryReadOnlyPreResumeAudit(t *testing.T) {
+	if os.Getenv("SBERDISK_RETAINED_STOCK_PRERESUME_AUDIT") != "1" {
+		t.Skip("explicit read-only retained stock pre-resume audit")
+	}
+	retainedLargeOrdinaryReadOnlyAudit(t, true)
+}
+
+func retainedLargeOrdinaryReadOnlyAudit(t *testing.T, preResume bool) {
+	t.Helper()
+	parent, token := stockLivePaths(t, "SBERDISK_LARGE_STOCK")
+	base := filepath.Join(parent, "large-ordinary")
+	root := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	plan := readRetainedStockPlan(t, base)
+	if plan.Scope != root || plan.Base != base || !regexp.MustCompile(largeStock512MiB.scopePattern).MatchString(root) {
+		t.Fatal("exact retained stock scope required")
+	}
+	queue, state, journal, mount := base+"/queue", base+"/state", base+"/journal", base+"/mnt"
+	if err := privateDir(base); err != nil {
+		t.Fatal("private retained scope required", err)
+	}
+	if mountInfo, err := os.Stat(mount); err != nil || !mountInfo.IsDir() || exec.Command("mountpoint", "-q", mount).Run() == nil {
+		t.Fatal("saved mountpoint must exist and be unmounted", err)
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal("open retained queue", err)
+	}
+	expectedManifest := os.Getenv("SBERDISK_RETAINED_STOCK_AUDIT_MANIFEST_SHA256")
+	expectedJobState, expectedJobAttempts := "blocked", 3
+	expectedLedgerBytes, expectedLedgerOps := int64(3_642_753_024), uint64(1737)
+	if preResume {
+		expectedManifest = plan.ManifestSHA256
+		expectedJobState, expectedJobAttempts = "registered", 0
+		expectedLedgerBytes, expectedLedgerOps = plan.ReservedBytes, plan.AttemptedOps
+		retainedStockVerify(t, q, base, root, largeStock512MiB, &plan)
+	}
+	if len(expectedManifest) != 64 || errStringHex(expectedManifest) {
+		t.Fatal("exact retained manifest SHA-256 required")
+	}
+	meta := retainedAuditCheckpoint(t, q, base, root, &plan, expectedManifest, expectedJobState, expectedJobAttempts)
+	jobPath := filepath.Join(queue, meta.InfoHash+".job")
+	startJob := stockSHA256(t, jobPath, 1<<20)
+	treePath, bindingPath := filepath.Join(state, "tree.json"), filepath.Join(queue, "binding.json")
+	startTree, startBinding := stockSHA256(t, treePath, 1<<20), stockSHA256(t, bindingPath, 4096)
+	readClient, err := sdk.New(privateJSONCredentials{path: token})
+	if err != nil {
+		t.Fatal("construct local no-writer SDK adapter", err)
+	}
+	readStore, err := chunkfs.NewSberDiskPublicationAdapter(readClient, nil, root, journal, largeStock512MiB.block, largeStock512MiB.maxFile)
+	if err != nil {
+		t.Fatal("construct local no-writer store", err)
+	}
+	localNS, err := openNamespaceWithLayout(state, readStore, largeStock512MiB.block, largeStock512MiB.stage,
+		largeStock512MiB.stage+largeStock512MiB.block, largeStock512MiB.maxFile,
+		namespaceReadOnlyMount, queue, networkPolicy{MaxRequests: 4, BytesPerSecond: 8 << 20})
+	if err != nil {
+		t.Fatalf("offline local namespace validation failed before API: %v", err)
+	}
+	if err = q.prepare(context.Background(), localNS, mount); err != nil {
+		localNS.close()
+		t.Fatalf("offline queue and seal binding validation failed before API: %v", err)
+	}
+	localNS.close()
+	if stockSHA256(t, treePath, 1<<20) != startTree || stockSHA256(t, bindingPath, 4096) != startBinding {
+		t.Fatal("offline namespace/queue binding validation changed durable evidence")
+	}
+	if os.Getenv("SBERDISK_RETAINED_STOCK_LOCAL_ONLY") == "1" {
+		t.Log("RETAINED_OFFLINE_NAMESPACE_AND_QUEUE_OPEN_PASS; no provider request made")
+		return
+	}
+	ledgerPath := filepath.Join(state, "transfer-budget.json")
+	var ledger struct {
+		Version                     int
+		Scope                       string
+		MaximumBytes, ReservedBytes int64
+		AttemptedOps                uint64
+	}
+	if completionRead(ledgerPath, &ledger) != nil || ledger.Version != 1 || ledger.Scope != root || ledger.MaximumBytes != largeStock512MiB.ledger ||
+		ledger.ReservedBytes != expectedLedgerBytes || ledger.AttemptedOps != expectedLedgerOps {
+		t.Fatal("retained cumulative ledger changed; refusing audit")
+	}
+	startReserved, startOps := ledger.ReservedBytes, ledger.AttemptedOps
+	manifests, err := filepath.Glob(filepath.Join(state, "volumes", "*", "manifest.json"))
+	if err != nil || len(manifests) != 1 {
+		t.Fatal("retained manifest unavailable", err)
+	}
+	startManifest := stockSHA256(t, manifests[0], 8<<20)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	if err = readClient.ProfileReachable(ctx); err != nil {
+		t.Fatal("verified TLS profile preflight failed", err)
+	}
+	rootEntry, err := readClient.Find(ctx, root)
+	if err != nil || !rootEntry.IsFolder {
+		t.Fatal("retained sandbox root not verified as folder", err)
+	}
+	budgetedStore, err := chunkfs.NewTransferBudget(readStore, state, root, largeStock512MiB.ledger, largeStock512MiB.block, largeStock512MiB.maxFile)
+	if err != nil {
+		t.Fatal("open retained transfer ledger", err)
+	}
+	budgetClosed := false
+	defer func() {
+		if !budgetClosed {
+			_ = budgetedStore.Close()
+		}
+	}()
+	mountDone := make(chan error, 1)
+	go func() {
+		mountDone <- runMultiMountLifecycleLayout(mount, state, budgetedStore, largeStock512MiB.block,
+			largeStock512MiB.stage, largeStock512MiB.stage+largeStock512MiB.block, largeStock512MiB.maxFile,
+			true, queue, nil, nil, queue, networkPolicy{MaxRequests: 4, BytesPerSecond: 8 << 20})
+	}()
+	mountDeadline := time.NewTimer(90 * time.Second)
+	for exec.Command("mountpoint", "-q", mount).Run() != nil {
+		select {
+		case mountErr := <-mountDone:
+			t.Fatalf("read-only kernel FUSE mount failed: %v", mountErr)
+		case <-mountDeadline.C:
+			t.Fatal("read-only kernel FUSE mount readiness timed out")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	mountDeadline.Stop()
+	mounted := true
+	stopMount := func() {
+		if !mounted {
+			return
+		}
+		mounted = false
+		if err := exec.Command("fusermount3", "-u", mount).Run(); err != nil {
+			t.Fatal("unmount read-only retained FUSE", err)
+		}
+		select {
+		case err := <-mountDone:
+			if err != nil {
+				t.Fatal("read-only retained FUSE shutdown", err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("read-only retained FUSE shutdown timed out")
+		}
+	}
+	defer stopMount()
+	seed := largeStockSeed{size: largeStock512MiB.size}
+	wantSHA := sha256.New()
+	if n, err := io.CopyBuffer(wantSHA, io.NewSectionReader(seed, 0, seed.size), make([]byte, 2<<20)); err != nil || n != seed.size {
+		stopMount()
+		t.Fatal("compute original deterministic seed", err)
+	}
+	fd, err := os.Open(filepath.Join(mount, largeStockName))
+	if err != nil {
+		stopMount()
+		t.Fatal("open retained final through read-only FUSE", err)
+	}
+	fullSHA := sha256.New()
+	var offset int64
+	pieceBuf := make([]byte, meta.PieceLength)
+	for index := 0; offset < meta.Files[0].Size; index++ {
+		want := min(int64(len(pieceBuf)), meta.Files[0].Size-offset)
+		if _, err = io.ReadFull(fd, pieceBuf[:want]); err != nil {
+			fd.Close()
+			stopMount()
+			t.Fatalf("read-only source stream stopped at offset=%d: %v", offset, err)
+		}
+		fullSHA.Write(pieceBuf[:want])
+		gotPiece := sha1.Sum(pieceBuf[:want])
+		if index >= len(meta.Hashes) || !bytes.Equal(gotPiece[:], meta.Hashes[index][:]) {
+			fd.Close()
+			stopMount()
+			t.Fatalf("read-only torrent piece mismatch index=%d offset=%d", index, offset)
+		}
+		offset += want
+	}
+	var extra [1]byte
+	if n, readErr := fd.Read(extra[:]); n != 0 || !errors.Is(readErr, io.EOF) {
+		fd.Close()
+		stopMount()
+		t.Fatal("read-only final has unexpected trailing bytes", n, readErr)
+	}
+	if err = fd.Close(); err != nil {
+		stopMount()
+		t.Fatal("close read-only final", err)
+	}
+	gotSHA := hex.EncodeToString(fullSHA.Sum(nil))
+	wantDigest := hex.EncodeToString(wantSHA.Sum(nil))
+	if gotSHA != wantDigest {
+		stopMount()
+		t.Fatalf("read-only full SHA differs from deterministic seed: got=%s want=%s", gotSHA, wantDigest)
+	}
+	stopMount()
+	if err = budgetedStore.Close(); err != nil {
+		t.Fatal("close retained transfer ledger", err)
+	}
+	budgetClosed = true
+	if stockSHA256(t, manifests[0], 8<<20) != startManifest || stockSHA256(t, jobPath, 1<<20) != startJob {
+		t.Fatal("read-only verification changed durable manifest or completion job")
+	}
+	if err := exec.Command("mountpoint", "-q", mount).Run(); err == nil {
+		t.Fatal("read-only FUSE mount remained active")
+	}
+	if completionRead(ledgerPath, &ledger) != nil || ledger.Version != 1 || ledger.Scope != root || ledger.MaximumBytes != largeStock512MiB.ledger ||
+		ledger.ReservedBytes < startReserved || ledger.AttemptedOps < startOps || ledger.ReservedBytes > ledger.MaximumBytes {
+		t.Fatal("read-only ledger reconciliation differs")
+	}
+	t.Logf("RETAINED_READONLY_FULL_PIECE_AUDIT_PASS bytes=%d pieces=%d sha256=%s ledger_bytes=%d ledger_ops=%d", offset, len(meta.Hashes), gotSHA, ledger.ReservedBytes, ledger.AttemptedOps)
+}
+
+func retainedAuditCheckpoint(t *testing.T, q *completionQueue, base, scope string, plan *retainedStockPlan,
+	expectedManifest, expectedJobState string, expectedJobAttempts int) completionTorrent {
+	t.Helper()
+	if plan.Base != base || plan.Scope != scope || plan.WorkingCopy == base || privateDir(plan.WorkingCopy) != nil {
+		t.Fatal("retained actor binding differs")
+	}
+	torrentPath := filepath.Join(base, "stock/source.torrent")
+	if stockSHA256(t, torrentPath, 1<<20) != plan.TorrentSHA256 {
+		t.Fatal("retained torrent changed")
+	}
+	raw, err := os.ReadFile(torrentPath)
+	if err != nil {
+		t.Fatal("read retained torrent", err)
+	}
+	meta, err := parseCompletionTorrent(raw)
+	if err != nil || len(meta.Files) != 1 || meta.Files[0] != (completionFile{largeStockName, largeStock512MiB.size}) || meta.PieceLength != 256<<10 {
+		t.Fatal("retained torrent metadata differs", err)
+	}
+	jobPath := filepath.Join(q.dir, meta.InfoHash+".job")
+	var job completionJob
+	jobErr := completionRead(jobPath, &job)
+	if jobErr != nil || job.InfoHash != meta.InfoHash || job.State != expectedJobState || job.Attempts != expectedJobAttempts ||
+		len(job.Entries) != 0 || !bytes.Equal(job.Metainfo, raw) {
+		t.Fatalf("retained job preflight differs: decode=%t infohash=%t state=%s attempts=%d entries=%d metainfo=%t",
+			jobErr == nil, job.InfoHash == meta.InfoHash, job.State, job.Attempts, len(job.Entries), bytes.Equal(job.Metainfo, raw))
+	}
+	manifestPaths, err := filepath.Glob(filepath.Join(base, "state", "volumes", "*", "manifest.json"))
+	if err != nil || len(manifestPaths) != 1 || stockSHA256(t, manifestPaths[0], 8<<20) != expectedManifest {
+		t.Fatal("retained manifest differs from the exact postrun read-only audit")
+	}
+	var manifest struct {
+		Size           int64
+		Pending, Final json.RawMessage
+	}
+	manifestBytes, manifestErr := os.ReadFile(manifestPaths[0])
+	if manifestErr != nil || json.Unmarshal(manifestBytes, &manifest) != nil || manifest.Size != largeStock512MiB.size ||
+		string(manifest.Pending) != "null" || string(manifest.Final) != "null" {
+		t.Fatalf("retained manifest preflight differs: size=%d pending=%q final=%q", manifest.Size, string(manifest.Pending), string(manifest.Final))
+	}
+	if pending, err := sdk.ListSandboxPendingUploads(scope, filepath.Join(base, "journal")); err != nil || len(pending) != 0 {
+		t.Fatal("retained SDK journal has pending uploads", err)
+	}
+	return meta
 }
 
 func readRetainedStockPlan(t *testing.T, base string) retainedStockPlan {
@@ -76,6 +354,52 @@ func readRetainedStockPlan(t *testing.T, base string) retainedStockPlan {
 		t.Fatal("exact retained stock plan required", err)
 	}
 	return plan
+}
+
+func retainedStockAdvancePlanLedger(t *testing.T, base string, plan *retainedStockPlan) {
+	t.Helper()
+	var ledger struct {
+		Version                     int
+		Scope                       string
+		MaximumBytes, ReservedBytes int64
+		AttemptedOps                uint64
+	}
+	path := filepath.Join(base, "state", "transfer-budget.json")
+	if completionRead(path, &ledger) != nil || ledger.Version != 1 || ledger.Scope != plan.Scope ||
+		ledger.MaximumBytes != largeStock512MiB.ledger || ledger.ReservedBytes < plan.ReservedBytes || ledger.AttemptedOps < plan.AttemptedOps {
+		t.Fatal("read-only retained audit ledger cannot be carried forward")
+	}
+	plan.LedgerSHA256 = stockSHA256(t, path, 4096)
+	plan.ReservedBytes = ledger.ReservedBytes
+	plan.AttemptedOps = ledger.AttemptedOps
+}
+
+func TestRetainedStockAdvancePlanLedgerCarriesReadOnlySpend(t *testing.T) {
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const scope = "/_go_sberdisk_rwtest_v145large_0123456789abcdef"
+	ledger := struct {
+		Version                     int
+		Scope                       string
+		MaximumBytes, ReservedBytes int64
+		AttemptedOps                uint64
+	}{Version: 1, Scope: scope, MaximumBytes: largeStock512MiB.ledger, ReservedBytes: 1234, AttemptedOps: 7}
+	raw, err := json.Marshal(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(state, "transfer-budget.json")
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	plan := retainedStockPlan{Scope: scope, ReservedBytes: 1000, AttemptedOps: 5}
+	retainedStockAdvancePlanLedger(t, base, &plan)
+	if plan.LedgerSHA256 != stockSHA256(t, path, 4096) || plan.ReservedBytes != ledger.ReservedBytes || plan.AttemptedOps != ledger.AttemptedOps {
+		t.Fatal("read-only cumulative spend was not carried into the continuation plan")
+	}
 }
 
 func errStringHex(value string) bool {

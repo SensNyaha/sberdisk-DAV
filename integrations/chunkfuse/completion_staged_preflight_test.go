@@ -135,6 +135,10 @@ func TestStagedCompletionPieceReaderDispatchesNoPUT(t *testing.T) {
 	if err = readCompletionPieces(ctx, wrong, []*chunkfs.Volume{v}, entries, true); !errors.Is(err, chunkfs.ErrCorrupt) {
 		t.Fatalf("incorrect torrent piece was accepted: %v", err)
 	}
+	var mismatch *completionPieceMismatch
+	if !errors.As(err, &mismatch) || mismatch.FileIndex != 0 || mismatch.PieceIndex != 1 || mismatch.TorrentOffset != 16384 {
+		t.Fatalf("piece mismatch location was not retained: %#v", mismatch)
+	}
 	if got := store.putCalls.Load(); got != 0 {
 		t.Fatalf("verification dispatched %d immutable uploads", got)
 	}

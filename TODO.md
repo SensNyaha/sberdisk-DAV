@@ -16,11 +16,26 @@ final SHA, 53 source proofs, cold FUSE and independent rclone readback.
 The native 256 MiB run passed publication, full SDK review of the
 final and 253 sources, cold FUSE and separate rclone readback.
 The native 512 MiB actor stopped on repeated FUSE write timeout errors
-at 85.9%. Its stopped checkpoint has 432 verified ownership receipts,
-676 checksum-verified staged records, the stock resume and zero pending
-markers. The original failure and cumulative ledger are retained. The
-separate native 608 MiB offline endurance profile is running.
-Higher native live tiers and endurance remain open.
+at 85.9%. A separately bounded continuation reached 100%, but automatic
+publication was refused after piece 745 mismatched; its job is blocked,
+with no final and no pending SDK markers. A GET-only full pre-resume audit
+of the untouched original checkpoint found an earlier mismatch at piece 57
+(offset 14942208). The original torrent piece SHA matches the deterministic
+seed, but source block 7's manifest SHA does not. The pre-resume manifest,
+job and binding hashes still match their initial plan. Its only change is
+the cumulative GET ledger: 2306867200 of 12000000000 bytes and 1100
+operations. No upload, retry, delete, GC or purge was performed. Preserve
+both failed actors; neither is safe to resume. The original failure and
+cumulative ledger are retained. The
+608 MiB native offline two-stock endurance fixture then passed in
+1908.99s on one vCPU / 2 GiB: 637534196 final bytes, 1280 source
+references, 32 MiB payload staging and 34635776 bytes physical peak.
+There were no OOM events, but its cgroup `memory.events max` counter
+reached 917 and peak reached 2 GiB; this is not production memory
+headroom acceptance. The retained 512 MiB source is corrupt relative to
+its original torrent before continuation. A piece-by-piece read-only gate
+now precedes any future retained stock run. Higher native live tiers and
+production endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)
 and [VPS release evidence](docs/RELEASE_STATUS.md).
 

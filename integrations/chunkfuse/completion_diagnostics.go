@@ -17,6 +17,11 @@ import (
 // Emit only fixed labels, even when the error has no structured SDK type.
 func logCompletionVerificationFailure(err error) {
 	cause := sdk.TransportFailureKind(err)
+	var pieceMismatch *completionPieceMismatch
+	if errors.As(err, &pieceMismatch) {
+		log.Printf("CHUNKFS_COMPLETION_PIECE_MISMATCH file_index=%d piece_index=%d torrent_offset=%d",
+			pieceMismatch.FileIndex, pieceMismatch.PieceIndex, pieceMismatch.TorrentOffset)
+	}
 	var api *sdk.APIError
 	switch {
 	case errors.Is(err, chunkfs.ErrPending):

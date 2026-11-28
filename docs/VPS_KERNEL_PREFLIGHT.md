@@ -437,17 +437,45 @@ continuation can use the exact saved state and original spend.
 | Stopped state audit | `dc4c3f01f3a8094e2472ecf1d7acaa526aee6e66399e648e054f5dadbe2e1da7` |
 | Inventory of 1127 retained files | `71e88cc3fa38fbe14e8b798f0f180ddab7a7cd5fef628b58c69a8f3a68c457da` |
 
-A separate private ext4 working copy matches all 1127 files and
-68814549 bytes before and after copying. The original snapshot and
-cumulative ledger are byte-identical. This preparation made zero
-provider calls. The copy proof hash is
+A separate private ext4 working copy matched all 1127 files and
+68814549 bytes before the continuation. The first continuation advanced
+the copy to 100% but blocked publication on torrent piece 745; no final
+or pending SDK marker was created. A separate GET-only pre-resume audit
+of the untouched original checkpoint then stopped at piece 57, offset
+14942208. The torrent piece SHA matches the deterministic seed; manifest
+block 7 SHA-256 differs from the expected seed block. The original
+manifest, job and binding still match their checkpoint hashes. The only
+durable change was the cumulative read ledger, now 2306867200 of 12 GB
+and 1100 operations. Both actors remain preserved and must not be resumed.
+No upload, retry, cleanup, GC or purge occurred. The copy proof hash is
 `10393ed348f4241fabb48aa1abd2817933e4ef3e0af9b93fe37155af2f69e1a8`.
-The retained continuation remains unstarted.
 
 The older owner log identifies a write timeout. Its stage remains
 unproved. Commit `29d3509` now emits `upload_preflight` when the SDK
 explicitly reports that it never dispatched an upload POST. A race
 regression checks the FUSE error, redaction and precedence of quarantine.
 
-The 608 MiB offline endurance service started once the 512 MiB unit
-was terminal. Its acceptance is still in progress.
+### 2026-11-27 — native VPS 608 MiB offline two-stock endurance
+
+The sealed `e023ecb` profile passed
+`TestOrdinaryStockEnduranceSharedStagingOnNativeExt4` in 1908.99s on
+the one-vCPU / 4 GiB VPS, under a 2 GiB service cap with swap disabled.
+Two stock Transmission clients published 637534196 bytes through a
+shared 32 MiB staging ceiling. The test verified 1280 source references,
+the exact SHA of both final files, six cold kernel ranges, `EROFS`, and
+released the loop and ext4 mount. systemd exited 0 with no restart or
+OOM; the read-only rclone mount remained active.
+
+The cgroup peak reached 2147483648 bytes and `memory.events max` reached
+917 while `oom`, `oom_kill`, and `oom_group_kill` remained zero. The
+correctness fixture passed, but hitting the memory cap is a resource
+pressure signal and does not establish production memory headroom.
+Final SHA-256 values were `188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11`
+and `3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f`.
+
+The native 512 MiB live actor remains failed at 85.9%. The separate
+continuation reached 100% but was blocked at a torrent piece mismatch;
+its carried ledger ended at 3642753024 of 12 GB and 1737 operations.
+The untouched original checkpoint was then audited read-only and exposed
+the earlier piece 57 mismatch. Do not replay either consumed actor. The
+plans and logs are retained under `dist/retained-stock-f3e7bfb/`.

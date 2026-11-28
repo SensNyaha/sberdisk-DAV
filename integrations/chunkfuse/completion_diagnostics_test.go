@@ -43,3 +43,27 @@ func TestCompletionVerificationDiagnosticsKeepPrivateValuesOut(t *testing.T) {
 		}
 	}
 }
+
+func TestCompletionPieceMismatchDiagnosticIsStructuredAndRedacted(t *testing.T) {
+	err := &completionPieceMismatch{FileIndex: 2, PieceIndex: 745, TorrentOffset: 195297280}
+	if !errors.Is(err, chunkfs.ErrCorrupt) {
+		t.Fatal("piece mismatch must retain corruption classification")
+	}
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	logCompletionVerificationFailure(err)
+	got := output.String()
+	for _, want := range []string{
+		"CHUNKFS_COMPLETION_PIECE_MISMATCH file_index=2 piece_index=745 torrent_offset=195297280",
+		"CHUNKFS_COMPLETION_VERIFICATION_FAILURE cause=corrupt",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing structured corruption diagnostic %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "private") || strings.Contains(got, "https://") {
+		t.Fatalf("piece mismatch diagnostic leaked private context: %q", got)
+	}
+}

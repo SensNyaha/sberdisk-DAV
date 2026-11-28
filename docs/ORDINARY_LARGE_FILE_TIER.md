@@ -3904,3 +3904,50 @@ suites, ChunkFUSE tier and deadline checks, vet and the Linux owner build.
 The sealed `0987bb4` full regression passed ChunkFUSE, rclone and root
 race and vet in 1077.16s. ChunkFUSE reported 396 named passes and 78
 gated skips. The sealed owner hash matched the focused candidate.
+
+### 2026-11-28 retained 512 MiB pre-resume audit
+
+The first continuation of the stopped 512 MiB job reached 100% in
+Transmission but publication was blocked after torrent piece 745 failed
+verification. The job remains blocked with three attempts, no final and
+zero SDK pending markers. The retained copy's ledger reached
+3642753024/12000000000 bytes and 1737 operations. That consumed actor is
+preserved and must not be resumed.
+
+A separate read-only preflight then checked the untouched original
+checkpoint before any further stock-client run. It mounted the saved
+namespace read-only and stopped at torrent piece 57, offset 14942208,
+after 46.50 seconds. The verified torrent piece SHA-1 and deterministic
+seed piece SHA-1 are both
+`6e2d4c52fbd8515cec58b45785e414a25a1a009c`. The corresponding 2 MiB
+source block 7 has manifest SHA-256
+`bf65246bc86311c2cbcecfe66bfe881510f2532d978533ed640555e2532a6b5e`,
+while the expected deterministic block SHA-256 is
+`56f18e594b45aeb7dd874a16e671172b6705c1b16ed329aae9afe3d5ed3404e3`.
+The manifest hash still matches the original checkpoint plan, so this
+content mismatch predates the continuation. The source object passed its
+manifest integrity check but is not the torrent's expected content.
+
+The original registered job remains at zero attempts with no final or
+pending SDK markers. No POST, retry, enqueue, cleanup, GC or purge ran.
+The read-only audit reserved exactly 16777216 additional payload bytes
+and eight operations, carrying the original 12 GB ceiling forward to
+2306867200 bytes and 1100 operations. The test mount was absent at exit;
+the installed SberDisk mount remained read-only. Keep both actors and
+their evidence. Do not repair or replay this consumed fixture.
+
+The retained stock test now runs a full nil-writer torrent-piece audit
+before it can start Transmission, then carries the resulting ledger
+forward without reset. A focused race test covers that ledger handoff.
+The focused race regressions for the handoff, structured mismatch
+diagnostics and no-PUT preflight passed, as did `go vet`.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Original pre-resume plan | `724dea462c54d894c0d1d53b5ff8d7c682d3d4f5f3e1ed63b664e68bed260145` |
+| Read-only action | `b71cd3b0b17d4adb8f21a9c98c5d82714e506ed27c57995e952f714af3c0dcb5` |
+| Read-only audit log | `884cb840a9446a3bb27955c6c7ff31c433c72246987c708632074764fcf83422` |
+| Original manifest | `46b10976a11930df8419cd0f612b667ff9171fbb249b9ffedf1953c568e9668f` |
+| Post-audit ledger | `6aee2455416310f801f4173902450f1a43ee338f7dcfec8c2082f18b81f60010` |
+| Updated retained gate test binary | `d717c054e84a43bd8fa8402770b7266e81c29a1c3c4aea8a6ca84b98ba530d3c` |
+| Linux owner build with pre-resume gate | `96cb160aa9d880f14994f9fde4d69289971137a042abe43e742c64df22db729d` |
