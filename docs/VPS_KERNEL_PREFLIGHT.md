@@ -1103,3 +1103,58 @@ flag; the corrected role omitted it. Both results are retained. The original
 ledger remains 7419821932 / 12 GB / 3669, without reset. Real large automatic
 GC/purge, exact quota return and post-reclamation cold/rclone proof remain
 the next independent one-use gate; these offline results do not claim it.
+
+### 2026-11-28 large automatic retained-source reclamation started
+
+Sealed owner `576c3f7` started a separate retained-job consumer once at
+15:02:41 UTC, unit `sberdav-large-owned-947f2c1b38934d4f.service`, invocation
+`cace7de544d6463e9f74994e3277c00b`, initial controller PID 2374423.
+The original stock actor stays completed and is not restarted. This gate
+tests automatic consumption of its already completed job on a new mount;
+it is not an uninterrupted stock-to-cleanup run on the original mount.
+
+The exact private plan binds 507 original IDs/paths/sizes/SHA, totaling
+1063256064 bytes, and protects the original 536870875-byte ordinary final.
+At most 507 first soft-delete and 507 first selective permanent-purge POSTs
+are allowed. Unknown outcomes stop the owner without replay. No uploads,
+Transmission restart or ledger reset are part of this actor. The actual
+policies have one lifetime job, 507 objects and exactly 1063256064 bytes;
+they do not grant the full technical 16 GiB ceiling. The local-only
+IncreaseLimit changed 12→20 GB with exactly 7419821932 reserved bytes and
+3669 attempts retained. Existing source upload receipts remain immutable.
+
+The nonroot unit has one vCPU, 2 GiB RAM, no swap, private mounts/tmp,
+ProtectSystem=strict, production paths hidden and only its original state
+and separate tools directory writable. Credentials remain solely in the
+original read-only tmpfs file. Each large worker pass is bounded to two
+hours, controller to 15000s and unit to 15540s. A fresh local FUSE probe
+under this exact filesystem profile passed write/fsync/read/unmount in
+211ms with networking and credentials inaccessible. Its original probe
+had already completed IO/unmount but used an incorrect final assertion:
+InaccessiblePaths hides access, not directory existence. That failure is
+retained; a fresh local directory/unit used an access check and passed.
+
+The final private-network preflight (invocation
+`5235f20928e0414e9c57897624bb9e35`) verified all 519 original evidence files,
+all executable/config hashes and the bounded scope, with zero cloud calls.
+Actual service startup then mounted successfully and began metadata/origin
+proof. Initial live observation had all 507 refs and 508 original upload
+receipts, no SDK/Volume pending and no GC/purge txs. Memory events were zero;
+production RO retained PID 2123201 with zero restarts. Active `Result=success`
+is not a terminal test result. Exact quota return, cold nil-writer full
+FUSE SHA/EROFS, old FD and a separate ordinary rclone full SHA remain pending.
+The latter read reserves all 536870875 bytes plus one operation before IO,
+without refund, and streams through a bounded buffer without a full local copy.
+
+| Private sealed action | SHA-256 |
+| --- | --- |
+| Exact scope review | `b494d82d09ccff40ddc87576e54e1f4cc6f6c21232367407b89778499c412664` |
+| Launch action | `1de43bcb2b7d42237bdb33ab033811d1efff03de5d526e72b905ad1d49a00771` |
+| Controller | `f705ae006f74b5fe55b25c0ee985b86cb7c6ad2bd58cef5f27dc113296894abe` |
+| Runner | `b007d74dcc7e99a7a58e3734c053303b54084457043b3046b8b5093fd6e981bd` |
+
+Private artifacts are under `dist/large-owned-cleanup-v4/` and
+`/var/lib/sberdav-large-owned-tools-947f2c1b38934d4f`. The consumed marker
+forbids replay. Do not change sealed runtime files or regenerate this plan
+while observing the actor. Prior preflight versions, failed local probes
+and the source inventory are retained separately. Full v1 stays open.

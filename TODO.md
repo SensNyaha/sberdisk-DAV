@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+Active P0-03 VPS gate, 2026-11-28: automatic owned reclamation of the fresh
+512 MiB fixture's 507 sources started once at 15:02:41 UTC on `576c3f7`.
+Same unit `sberdav-large-owned-947f2c1b38934d4f.service`, invocation
+`cace7de544d6463e9f74994e3277c00b`; do not replay or restart it. Exact bounded
+plan preserves the final and allows at most 507 soft-delete + 507 selective
+purge POSTs. Local IncreaseLimit 12→20 GB preserved 7419821932 bytes / 3669
+operations. Initial observer: source refs507, receipts508, no pending or
+GC/purge txs; independent proof is running. Quota return, cold full FUSE
+SHA/EROFS and ordinary rclone full SHA after reclamation are pending.
+See [active gate](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-large-automatic-retained-source-reclamation-started).
+
 Current P0-05 checkpoint, 2026-11-28: fresh independent VPS 512 MiB stock
 trial on `70a012b` **PASS 4498.73s** on one vCPU / 2 GiB with 64 MiB
 staging. Automatic ordinary final, full independent SHA of the final and
