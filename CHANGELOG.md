@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-28 — large stock lifecycle on one unchanged RW owner
+
+- A new kernel/stock fixture holds the original callback for independent
+  full source GET/SHA and kernel byte checks, then requires the same owner
+  to publish, GC and selectively purge the exact original source set.
+  It verifies exact quota, old FD, normal SDK full final SHA and a cold RO
+  full kernel read with EROFS. External observations are prepaid once in
+  the original cumulative ledger; unused allowance is never refunded.
+- The streaming 33 MiB profile passed race in 242.77s with 13 sources; the
+  explicit 112 MiB local TLS profile passed in 832.50s with 101 sources.
+  Vet and ordinary small-file lifecycle regressions passed. The emulator's
+  larger upload ceiling is opt-in; its legacy limit is unchanged.
+- A separate fresh real 1 GiB profile has finite 1024-source / 4 GiB source
+  and 64 GB payload caps. It is not yet run or accepted. See
+  [fixture and limits](docs/LARGE_AUTOMATIC_LIFECYCLE.md).
+
 ## 2026-11-28 — explicit large owned source cleanup policies
 
 - GC policy version 4 (`owned-soft-delete-scoped-large`) and separate purge

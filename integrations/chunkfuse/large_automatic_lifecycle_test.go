@@ -1,0 +1,642 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
+)
+
+type largeLifecycleProfile struct {
+	tier       largeStockTier
+	maxSources int
+}
+
+func TestLargeOrdinaryAutomaticLifecycleSDKKernel(t *testing.T) {
+	runLargeAutomaticLifecycle(t, largeLifecycleProfile{largeStockTier{size: chunkfs.FinalDiskSpoolMaxBytes + 37, maxFile: 64 << 20, block: 2 << 20, stage: 8 << 20, ledger: 4_000_000_000, timeout: 15 * time.Minute}, 128}, false)
+}
+
+func TestLargeOrdinaryAutomaticLifecycle112MiBSDKKernel(t *testing.T) {
+	if os.Getenv("SBERDISK_LARGE_LIFECYCLE_112") != "1" {
+		t.Skip("explicit large local TLS lifecycle profile")
+	}
+	tier := largeStock112MiB
+	tier.ledger = 8_000_000_000
+	tier.timeout = 35 * time.Minute
+	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier, 256}, false)
+}
+
+func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
+	if os.Getenv("SBERDISK_LARGE_LIFECYCLE_1G") != "1" {
+		t.Skip("explicit fresh one-owner large provider lifecycle")
+	}
+	for _, name := range []string{"SBERDISK_APPROVE_LIVE_WRITES", "SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_OWNED_PURGE"} {
+		if os.Getenv(name) != "1" {
+			t.Fatal("independent owned lifecycle approvals required")
+		}
+	}
+	tier := largeStock1GiBFourMiB
+	tier.scopePattern = `^/_go_sberdisk_rwtest_v151lifecycle_[a-f0-9]{16}$`
+	tier.ledger = chunkfs.MaxLiveTransferBudget
+	tier.timeout = 12 * time.Hour
+	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier, 1024}, true)
+}
+
+// Observe all original sources while stock's callback is held, before any
+// final exists. A separate nil-writer/network wrapper performs full GETs.
+// Its maximum two source attempts plus one later ordinary final read are
+// prepaid before mounting, so the live owner's ledger never needs bypassing.
+func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, live bool) {
+	t.Helper()
+	tier := profile.tier
+	maxSourceBytes := int64(profile.maxSources) * tier.block
+	reserveBytes := 2*maxSourceBytes + tier.size
+	reserveOps := uint64(4*profile.maxSources + 3)
+	if profile.maxSources < 1 || profile.maxSources > chunkfs.MaxCleanupReviewReferences || maxSourceBytes > largeOwnedCleanupSourceBytes || reserveBytes >= tier.ledger {
+		t.Fatal("invalid bounded lifecycle profile")
+	}
+	for _, name := range []string{"transmission-cli", "fusermount3", "mountpoint"} {
+		if _, err := exec.LookPath(name); err != nil {
+			if live {
+				t.Fatal("native dependency missing", name)
+			}
+			t.Skip("kernel/stock dependency missing")
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		if live {
+			t.Fatal(err)
+		}
+		t.Skip("kernel FUSE unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), tier.timeout)
+	defer cancel()
+	cli := currentCompletionCLI(t, live)
+	base := t.TempDir()
+	root := "/_go_sberdisk_rwtest_v96mockonly"
+	token := stockDockerToken
+	if live {
+		root = os.Getenv("SBERDISK_LARGE_LIFECYCLE_ROOT")
+		if !regexp.MustCompile(tier.scopePattern).MatchString(root) {
+			t.Fatal("fresh lifecycle scope required")
+		}
+		parent, credential := stockLivePaths(t, "SBERDISK_LARGE_LIFECYCLE")
+		token = credential
+		base = filepath.Join(parent, "large-automatic-lifecycle")
+		if err := os.Mkdir(base, 0700); err != nil {
+			t.Fatal("one-use lifecycle already consumed", err)
+		}
+	}
+	state, queue, journal, mnt, work := base+"/state", base+"/queue", base+"/journal", base+"/mnt", base+"/stock"
+	for _, dir := range []string{state, queue, journal, mnt, work} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var client *sdk.Client
+	var cloud *v96Cloud
+	if live {
+		if err := validateCloudDNS(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		client, err = sdk.New(privateJSONCredentials{path: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = client.ProfileReachable(ctx); err != nil {
+			t.Fatal("normal TLS authority", err)
+		}
+		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("fresh root, preserve uncertain evidence", err)
+		}
+	} else {
+		cloud = newV96Cloud()
+		cloud.maxUploadBytes = tier.maxFile
+		server := httptest.NewTLSServer(cloud)
+		defer server.Close()
+		gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
+		restore := gate.transport(server)
+		defer restore()
+		var err error
+		client, err = sdk.New(v96Creds{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, tier.block, tier.maxFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeQuota, err := reader.ReadQuota(ctx)
+	if err != nil || beforeQuota.AvailableBytes < maxSourceBytes+tier.size {
+		t.Fatal("quota preflight", err)
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget, err := chunkfs.NewTransferBudget(reader, state, root, tier.ledger, tier.block, tier.maxFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	// Establish the empty local namespace/binding together. Creating a queue
+	// identity without its binding is correctly rejected as orphaned evidence.
+	bootstrap, err := openNamespaceWithLayout(state, budget, tier.block, tier.stage, tier.stage+tier.block, tier.maxFile, namespaceMount, queue, networkPolicy{MaxRequests: 4, BytesPerSecond: 8 << 20})
+	if err != nil {
+		budget.Close()
+		t.Fatal("empty local namespace bootstrap", err)
+	}
+	err = q.prepare(ctx, bootstrap, mnt)
+	bootstrap.close()
+	if err != nil {
+		budget.Close()
+		t.Fatal("empty local completion binding", err)
+	}
+	var queueID string
+	if err = q.locked(ctx, func() error { var e error; queueID, e = q.identityLocked(false); return e }); err != nil {
+		budget.Close()
+		t.Fatal(err)
+	}
+	owned := completionCleanupOwnedPolicy{State: state, Queue: queue, Scope: root, QueueID: queueID, MaxJobs: 1, MaxSourceObjects: profile.maxSources, MaxSourceBytes: maxSourceBytes}
+	gc := completionCleanupPolicy{Version: 4, Mode: "owned-soft-delete-scoped-large", Owned: &owned}
+	gcRaw, err := cleanupPolicyBytes(gc)
+	if err != nil || !gc.valid() {
+		t.Fatal("large GC policy", err)
+	}
+	gcSHA := policySHA(gc)
+	purge := completionOwnerPurgePolicy{Version: 2, Mode: "owned-scoped-purge-large", GCPolicySHA256: gcSHA, Owned: owned}
+	purgeRaw, err := ownerPurgePolicyBytes(purge)
+	if err != nil || !purge.valid() {
+		t.Fatal("large purge policy", err)
+	}
+	purgeSHA := ownerPolicySHA(purge)
+	ordinaryExclusiveBytes(t, base+"/gc-policy.json", gcRaw)
+	ordinaryExclusiveBytes(t, base+"/purge-policy.json", purgeRaw)
+	raw, err := os.ReadFile(state + "/transfer-budget.json")
+	if err != nil {
+		budget.Close()
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	err = budget.CarryForwardSpend(ctx, hex.EncodeToString(h[:]), reserveBytes, reserveOps)
+	closed := budget.Close()
+	if err != nil || closed != nil {
+		t.Fatal("one-use conservative observer prepayment", err, closed)
+	}
+	if err = completionCrashWrite(base+"/observer-reservation.json", map[string]any{"maximum_source_bytes": maxSourceBytes, "source_attempts": 2, "ordinary_final_bytes": tier.size, "reserved_bytes": reserveBytes, "reserved_ops": reserveOps, "refund": false}); err != nil {
+		t.Fatal(err)
+	}
+	logSpend := func(phase string) {
+		var v struct {
+			Version       int
+			Scope         string
+			MaximumBytes  int64
+			ReservedBytes int64
+			AttemptedOps  uint64
+		}
+		if e := completionRead(state+"/transfer-budget.json", &v); e != nil {
+			t.Fatal("spend checkpoint", e)
+		}
+		t.Logf("LARGE_LIFECYCLE_SPEND phase=%s reserved=%d attempts=%d", phase, v.ReservedBytes, v.AttemptedOps)
+	}
+	common := []string{"-backend=sberdisk", "-multi", "-state=" + state, "-completion-queue=" + queue, "-mountpoint=" + mnt, "-sandbox-root=" + root, "-sdk-journal-dir=" + journal, "-token-file=" + token,
+		fmt.Sprintf("-block-bytes=%d", tier.block), fmt.Sprintf("-stage-max-bytes=%d", tier.stage), fmt.Sprintf("-total-stage-max-bytes=%d", tier.stage+tier.block), fmt.Sprintf("-max-live-file-bytes=%d", tier.maxFile), fmt.Sprintf("-max-live-transfer-bytes=%d", tier.ledger), "-network-max-requests=4", "-network-rate-mibps=8"}
+	gcCfg := completionCleanupConfig{Policy: gc, SHA256: gcSHA, Journal: journal}
+	purgeCfg := completionOwnerPurgeConfig{Policy: purge, SHA256: purgeSHA, Journal: journal}
+	var ownerDone chan error
+	running := false
+	mounts := 0
+	var held *os.File
+	stop := func() {
+		if held != nil {
+			held.Close()
+			held = nil
+		}
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			if e := exec.Command("fusermount3", "-u", mnt).Run(); e != nil {
+				t.Fatal("same lifecycle owner unmount", e)
+			}
+		}
+		if !running {
+			return
+		}
+		select {
+		case e := <-ownerDone:
+			running = false
+			if e != nil {
+				t.Fatal("same lifecycle owner terminal", e)
+			}
+		case <-time.After(60 * time.Second):
+			t.Fatal("same lifecycle owner terminal unproven")
+		}
+	}
+	defer stop()
+	mount := func(ro bool) {
+		if running {
+			t.Fatal("concurrent owner")
+		}
+		mounts++
+		ownerDone = make(chan error, 1)
+		log, err := os.OpenFile(fmt.Sprintf("%s/owner-%d.log", base, mounts), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if live {
+			args := append([]string{}, common...)
+			if ro {
+				args = append(args, "-read-only")
+			} else {
+				args = append(args, "-approve-live-writes", "-approve-live-cleanup", "-approve-chunk-delete", "-approve-trash-purge", "-completion-cleanup-policy="+base+"/gc-policy.json", "-completion-cleanup-policy-sha256="+gcSHA, "-completion-purge-policy="+base+"/purge-policy.json", "-completion-purge-policy-sha256="+purgeSHA)
+			}
+			cmd := exec.CommandContext(ctx, cli, args...)
+			cmd.Stdout, cmd.Stderr = log, log
+			if err = cmd.Start(); err != nil {
+				log.Close()
+				t.Fatal(err)
+			}
+			go func() { ownerDone <- errors.Join(cmd.Wait(), log.Close()) }()
+		} else {
+			var writer *sdk.SandboxWriter
+			if !ro {
+				writer, err = sdk.NewSandboxWriterWithJournal(client, root, journal)
+				if err != nil {
+					log.Close()
+					t.Fatal(err)
+				}
+			}
+			adapter, e := chunkfs.NewSberDiskPublicationAdapter(client, writer, root, journal, tier.block, tier.maxFile)
+			if e != nil {
+				log.Close()
+				t.Fatal(e)
+			}
+			b, e := chunkfs.NewTransferBudget(adapter, state, root, tier.ledger, tier.block, tier.maxFile)
+			if e != nil {
+				log.Close()
+				t.Fatal(e)
+			}
+			var cleaning *completionCleanupConfig
+			var purging *completionOwnerPurgeConfig
+			if !ro {
+				cleaning = &gcCfg
+				purging = &purgeCfg
+			}
+			go func() {
+				e := runMultiMountLifecycleLayout(mnt, state, b, tier.block, tier.stage, tier.stage+tier.block, tier.maxFile, ro, queue, cleaning, purging, queue, networkPolicy{MaxRequests: 4, BytesPerSecond: 8 << 20})
+				ownerDone <- errors.Join(e, b.Close(), log.Close())
+			}()
+		}
+		running = true
+		until := time.NewTimer(90 * time.Second)
+		defer until.Stop()
+		for exec.Command("mountpoint", "-q", mnt).Run() != nil {
+			select {
+			case e := <-ownerDone:
+				running = false
+				t.Fatal("same lifecycle owner ended before readiness", e)
+			case <-ctx.Done():
+				t.Fatal("owner readiness deadline")
+			case <-until.C:
+				t.Fatal("same owner mount unproven")
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}
+	seed := largeStockSeed{size: tier.size}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/announce" {
+			fmt.Fprint(w, "d8:intervali2e5:peers0:e")
+			return
+		}
+		if r.URL.Path != "/"+largeStockName {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, largeStockName, time.Time{}, io.NewSectionReader(seed, 0, seed.size))
+	}))
+	defer web.Close()
+	torrent, wantSHA := largeStockMetainfo(t, web.URL, largeStockName, seed)
+	ordinaryExclusiveBytes(t, work+"/source.torrent", torrent)
+	mount(false)
+	logSpend("owner_started")
+	stock, entered, release, meta := startRegisteredStock(t, ctx, work, work+"/source.torrent", mnt, q, cli, 0, 0)
+	defer stock.stop(t)
+	if len(meta.Files) != 1 || meta.Files[0].File != largeStockName || meta.Files[0].Size != tier.size {
+		t.Fatal("original producer metadata differs")
+	}
+	peakState := int64(0)
+	sample := func() {
+		peakState = max(peakState, largeStockAllocatedState(t, state))
+		if peakState > 2*tier.stage {
+			t.Fatal("bounded local state exceeded")
+		}
+	}
+	wait := func(phase string) {
+		if bad, e := stockApplicationIOFailure(stock.log.Name()); e != nil || bad {
+			t.Fatal("stock EIO during "+phase, e)
+		}
+		if live {
+			raw, _ := os.ReadFile(base + "/owner-1.log")
+			if strings.Contains(string(raw), "STOPPED") {
+				t.Fatal("same owner stopped; preserve evidence")
+			}
+		}
+		if e := q.locked(ctx, func() error {
+			job, e := q.readJob(meta.InfoHash)
+			if e != nil {
+				return e
+			}
+			if job.State == "blocked" {
+				return errors.New("original completion blocked")
+			}
+			return nil
+		}); e != nil {
+			t.Fatal("original job retained during "+phase, e)
+		}
+		select {
+		case e := <-ownerDone:
+			running = false
+			t.Fatal("same owner ended during "+phase, e)
+		case <-stock.done:
+			t.Fatal("same stock ended during " + phase)
+		case <-ctx.Done():
+			t.Fatal("deadline during " + phase)
+		case <-time.After(time.Second):
+			sample()
+		}
+	}
+	for {
+		if _, e := os.Stat(entered); e == nil {
+			break
+		}
+		wait("stock transfer")
+	}
+	t.Log("LARGE_LIFECYCLE_CALLBACK_HELD_FOR_INDEPENDENT_SOURCE_GET")
+	logSpend("callback_held")
+	snapshot, err := largeStockManifestBytes(ctx, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before struct {
+		VolumeID string
+		Blocks   map[string]chunkfs.BlockRef
+		Retired  []chunkfs.BlockRef
+		Records  []chunkfs.Record
+		Pending  json.RawMessage
+	}
+	if json.Unmarshal(snapshot, &before) != nil || string(before.Pending) != "null" && len(before.Pending) != 0 {
+		t.Fatal("unresolved callback source manifest")
+	}
+	sourceSHA := map[string]string{}
+	for _, r := range before.Blocks {
+		sourceSHA[r.Key] = r.SHA256
+	}
+	for _, r := range before.Retired {
+		sourceSHA[r.Key] = r.SHA256
+	}
+	if len(sourceSHA) == 0 || len(sourceSHA) > profile.maxSources {
+		t.Fatal("source count exceeds prepaid scope")
+	}
+	sources := make([]completionGCObject, 0, len(sourceSHA))
+	for key, sha := range sourceSHA {
+		if !reviewSourceKey(key, before.VolumeID) {
+			t.Fatal("foreign source namespace")
+		}
+		sources = append(sources, completionGCObject{Key: key, SHA256: sha, Identity: chunkfs.ObjectIdentity{Size: tier.block}})
+	}
+	sort.Slice(sources, func(i, j int) bool { return sources[i].Key < sources[j].Key })
+	proofBudget, e := chunkfs.NewNetworkBudget(4, 8<<20)
+	if e != nil {
+		t.Fatal(e)
+	}
+	proof, e := chunkfs.NewNetworkStore(reader, proofBudget, tier.block)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = proveCompletionGCSources(ctx, completionGCPlan{Scope: root, Backend: "sberdisk"}, sources, proof, proof, min(4, int((8<<20)/tier.block)), false); e != nil {
+		t.Fatal("independent prepublication full source GET", e)
+	}
+	identities := map[int64]bool{}
+	for _, s := range sources {
+		r, e := sdk.ReadSandboxOwnedUpload(root, journal, root+"/"+s.Key, s.Identity.ID)
+		if e != nil || r.SourceSHA256 != s.SHA256 || r.FileBytes != s.Identity.Size || identities[s.Identity.ID] {
+			t.Fatal("source ID/receipt proof", e)
+		}
+		identities[s.Identity.ID] = true
+	}
+	if fresh, e := largeStockManifestBytes(ctx, state); e != nil || !reflect.DeepEqual(fresh, snapshot) {
+		t.Fatal("callback source snapshot changed", e)
+	}
+	verifyKernel := func() {
+		f, e := os.Open(mnt + "/" + largeStockName)
+		if e != nil {
+			t.Fatal(e)
+		}
+		h := sha256.New()
+		n, e := io.CopyBuffer(h, io.LimitReader(f, tier.size+1), make([]byte, 256<<10))
+		closed := f.Close()
+		if e != nil || closed != nil || n != tier.size || hex.EncodeToString(h.Sum(nil)) != wantSHA {
+			t.Fatal("full kernel bytes differ", e, closed)
+		}
+	}
+	verifyKernel()
+	logSpend("independent_sources_and_kernel_verified")
+	if err = completionCrashWrite(base+"/prepublication-sources.json", map[string]any{"sources": sources, "source_bytes": int64(len(sources)) * tier.block, "sha256": wantSHA, "source_manifest_sha256": fmt.Sprintf("%x", sha256.Sum256(snapshot)), "staged_records": len(before.Records)}); err != nil {
+		t.Fatal(err)
+	}
+	held, err = os.Open(mnt + "/" + largeStockName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldFD := make([]byte, 32768)
+	if _, err = held.ReadAt(oldFD, 0); err != nil {
+		t.Fatal(err)
+	}
+	ordinaryExclusiveBytes(t, release, []byte("release"))
+	var gcTx completionGCTx
+	var purgeTx completionPurgeTx
+	lastGC, lastPurge := "", ""
+	for {
+		gcs, err := filepath.Glob(queue + "/gc-tx-*.json")
+		if err != nil || len(gcs) > 1 {
+			t.Fatal("GC tx scope", err)
+		}
+		pts, err := filepath.Glob(queue + "/purge-tx-*.json")
+		if err != nil || len(pts) > 1 {
+			t.Fatal("purge tx scope", err)
+		}
+		if len(gcs) == 1 {
+			if e := completionRead(gcs[0], &gcTx); e != nil {
+				t.Fatal(e)
+			}
+			if len(gcTx.Plan.Files) != 1 || !sameLargeLifecycleSources(gcTx.Plan.Files[0].Sources, sources) || gcTx.Plan.SourceBytes != int64(len(sources))*tier.block || gcTx.OwnedPolicySHA256 != gcSHA {
+				t.Fatalf("automatic GC differs from independent sources: before=%d after=%d files=%d bytes_before=%d bytes_after=%d", len(sources), gcTx.Plan.SourceObjects, len(gcTx.Plan.Files), int64(len(sources))*tier.block, gcTx.Plan.SourceBytes)
+			}
+		}
+		if len(pts) == 1 {
+			if e := completionRead(pts[0], &purgeTx); e != nil {
+				t.Fatal(e)
+			}
+			if !sameLargeLifecycleSources(purgeTx.Plan.Sources, sources) {
+				t.Fatal("purge escaped original sources")
+			}
+		}
+		if gcTx.Phase != "" && gcTx.Phase != lastGC {
+			lastGC = gcTx.Phase
+			logSpend("gc_" + lastGC)
+		}
+		if purgeTx.Phase != "" && purgeTx.Phase != lastPurge {
+			lastPurge = purgeTx.Phase
+			logSpend("purge_" + lastPurge)
+		}
+		if gcTx.Phase == "complete" && purgeTx.Phase == "complete" && q.gcFence(ctx) == nil {
+			break
+		}
+		wait("automatic final/GC/purge")
+	}
+	if len(gcTx.Attempts) != len(sources) || len(purgeTx.Attempts) != len(sources) || !purgeTx.QuotaObserved || purgeTx.QuotaAfter.AvailableBytes-purgeTx.QuotaBefore.AvailableBytes != gcTx.Plan.SourceBytes {
+		t.Fatal("exact automatic quota/effects proof")
+	}
+	for _, states := range []map[string]string{gcTx.Attempts, purgeTx.Attempts} {
+		for _, state := range states {
+			if state != "confirmed" {
+				t.Fatal("unknown POST retained")
+			}
+		}
+	}
+	currentFD := make([]byte, len(oldFD))
+	if _, err = held.ReadAt(currentFD, 0); err != nil || !reflect.DeepEqual(currentFD, oldFD) {
+		t.Fatal("old FD changed", err)
+	}
+	stock.stop(t)
+	stop()
+	if mounts != 1 {
+		t.Fatal("RW owner was replaced")
+	}
+	final := gcTx.Plan.Files[0].Final
+	if final.Key != "files/"+largeStockName || final.SHA256 != wantSHA || final.Identity.Size != tier.size || final.Identity.ID <= 0 || identities[final.Identity.ID] {
+		t.Fatal("ordinary final binding differs")
+	}
+	pending, e := sdk.ListSandboxPendingUploads(root, journal)
+	if e != nil || len(pending) != 0 {
+		t.Fatal("pending upload evidence", e)
+	}
+	ordinary, e := client.Find(ctx, root+"/"+final.Key)
+	if e != nil || ordinary.ID != final.Identity.ID || ordinary.Bytes != tier.size {
+		t.Fatal("ordinary SDK final identity", e)
+	}
+	var download sdk.DownloadResponse
+	if ordinary.DownloadURL != "" {
+		download, e = client.DownloadURL(ctx, ordinary.DownloadURL, 0)
+	} else {
+		download, e = client.Download(ctx, ordinary.ID, 0)
+	}
+	if e != nil {
+		t.Fatal(e)
+	}
+	full := sha256.New()
+	n, e := io.CopyBuffer(full, io.LimitReader(download.Body, tier.size+1), make([]byte, 256<<10))
+	closed = download.Body.Close()
+	if e != nil || closed != nil || n != tier.size || hex.EncodeToString(full.Sum(nil)) != wantSHA {
+		t.Fatal("normal SDK final full SHA", e, closed)
+	}
+	fresh, e := client.Find(ctx, root+"/"+final.Key)
+	if e != nil || fresh.ID != ordinary.ID || fresh.Bytes != ordinary.Bytes || !sameLifecycleRevision(ordinary, fresh) {
+		t.Fatal("ordinary SDK final changed on close", e)
+	}
+	mount(true)
+	verifyKernel()
+	write, e := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
+	if write != nil {
+		write.Close()
+	}
+	if !errors.Is(e, syscall.EROFS) {
+		t.Fatal("cold EROFS", e)
+	}
+	stop()
+	sample()
+	logSpend("cold_complete")
+	afterQuota, e := reader.ReadQuota(ctx)
+	if e != nil || afterQuota.UsedBytes-beforeQuota.UsedBytes != tier.size {
+		t.Fatal("whole lifecycle quota must retain only final", e)
+	}
+	var after struct {
+		Blocks  map[string]chunkfs.BlockRef
+		Retired []chunkfs.BlockRef
+		Records []chunkfs.Record
+		Pending json.RawMessage
+		Final   *chunkfs.FinalRecord
+	}
+	raw, e = largeStockManifestBytes(ctx, state)
+	if e != nil || json.Unmarshal(raw, &after) != nil || len(after.Blocks)+len(after.Retired)+len(after.Records) != 0 || after.Final == nil || !after.Final.GCDone {
+		t.Fatal("cold final-only manifest", e)
+	}
+	ledger, e := os.ReadFile(state + "/transfer-budget.json")
+	if e != nil {
+		t.Fatal(e)
+	}
+	var account struct {
+		Version                     int
+		Scope                       string
+		MaximumBytes, ReservedBytes int64
+		AttemptedOps                uint64
+	}
+	if json.Unmarshal(ledger, &account) != nil || account.Version != 1 || account.Scope != root || account.MaximumBytes != tier.ledger || account.ReservedBytes < reserveBytes || account.ReservedBytes > tier.ledger || account.AttemptedOps < reserveOps || account.AttemptedOps > chunkfs.MaxLiveTransferOps {
+		t.Fatal("observer prepayment or cumulative ledger lost")
+	}
+	if cloud != nil {
+		cloud.mu.Lock()
+		correct := cloud.deletes == len(sources) && cloud.purges == len(sources)
+		cloud.mu.Unlock()
+		if !correct {
+			t.Fatal("mock effect counts differ")
+		}
+	}
+	if e = completionCrashWrite(base+"/result.json", map[string]any{"real_provider": live, "stock": true, "uninterrupted_rw_owners": 1, "file_bytes": tier.size, "sha256": wantSHA, "source_objects": len(sources), "source_bytes": gcTx.Plan.SourceBytes, "gc_confirmed": len(gcTx.Attempts), "purge_confirmed": len(purgeTx.Attempts), "quota_net_used_bytes": afterQuota.UsedBytes - beforeQuota.UsedBytes, "normal_sdk_full_sha": true, "cold_full_kernel_sha": true, "cold_erofs": true, "old_fd": true, "seed_disk_bytes": 0, "prepaid_observer_bytes": reserveBytes, "prepaid_observer_ops": reserveOps, "ledger": json.RawMessage(ledger), "sampled_state_peak": peakState, "memory_peak_bytes": stockCgroupMemoryPeak()}); e != nil {
+		t.Fatal(e)
+	}
+	t.Logf("LARGE_ONE_OWNER_STOCK_FINAL_GC_PURGE_COLD_PASS bytes=%d sources=%d real=%t", tier.size, len(sources), live)
+}
+
+func sameLifecycleRevision(a, b sdk.Entry) bool {
+	return (a.ChangedAt == "" || a.ChangedAt == b.ChangedAt) && (a.CreatedAt == "" || a.CreatedAt == b.CreatedAt)
+}
+
+func sameLargeLifecycleSources(a, b []completionGCObject) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	left, right := map[string]completionGCObject{}, map[string]completionGCObject{}
+	for _, s := range a {
+		left[s.Key] = s
+	}
+	for _, s := range b {
+		right[s.Key] = s
+	}
+	return len(left) == len(a) && len(right) == len(b) && reflect.DeepEqual(left, right)
+}

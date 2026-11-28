@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/03 test checkpoint, 2026-11-28: a new uninterrupted one-RW-owner
+stock → ordinary final → GC → selective purge fixture passed local kernel
+race at 33 MiB (242.77s, 13 sources) and explicit local TLS at 112 MiB
+(832.50s, 101 sources). Both require exact quota, original source identities,
+normal SDK full final SHA and cold full FUSE SHA/EROFS. A fresh real 1 GiB
+gate is prepared in code but unrun; v1 acceptance stays open. See
+[one-owner lifecycle](docs/LARGE_AUTOMATIC_LIFECYCLE.md).
+
 Active P0-03 VPS gate, 2026-11-28: automatic owned reclamation of the fresh
 512 MiB fixture's 507 sources started once at 15:02:41 UTC on `576c3f7`.
 Same unit `sberdav-large-owned-947f2c1b38934d4f.service`, invocation

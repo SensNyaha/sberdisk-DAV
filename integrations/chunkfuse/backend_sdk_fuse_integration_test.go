@@ -45,6 +45,8 @@ type v96Cloud struct {
 	deletes  int
 	purges   int
 	trash    map[int64]sdk.Entry
+	// Configured before serving; large loopback profiles explicitly opt in.
+	maxUploadBytes int64
 }
 
 func newV96Cloud() *v96Cloud {
@@ -266,7 +268,11 @@ func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(part, 100_000_001))
+	limit := m.maxUploadBytes
+	if limit == 0 {
+		limit = 100_000_000
+	}
+	data, err := io.ReadAll(io.LimitReader(part, limit+1))
 	if err != nil || int64(len(data)) != size {
 		w.WriteHeader(400)
 		return

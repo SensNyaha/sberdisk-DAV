@@ -1,0 +1,104 @@
+# Large stock torrent lifecycle on one RW owner
+
+This gated fixture closes a gap between the retained-source large-file
+tests and the small automatic cleanup tests. One RW owner runs from stock
+Transmission registration/download through ordinary publication, source GC
+and selective permanent purge. A cold RO owner is started only after the
+first owner exits successfully. It never repairs or replaces a failed writer.
+
+The existing retained-job VPS consumer remains a separate acceptance: it
+starts a new owner after stock has already completed. Do not describe that
+as uninterrupted stock-to-cleanup operation on the original mount.
+
+| Profile | Logical bytes | Cloud block | Per-file stage | Max owned sources | Source-byte cap | Payload cap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Streaming smoke | 33554469 | 2 MiB | 8 MiB | 128 | 256 MiB | 4 GB |
+| Explicit local large | 117440549 | 2 MiB | 16 MiB | 256 | 512 MiB | 8 GB |
+| Explicit real large | 1073741787 | 4 MiB | 192 MiB | 1024 | 4 GiB | 64 GB |
+
+Caps are bounds, not expected spend or permission to use a live account.
+All profiles use one lifetime job and explicit large GC v4 / purge v2
+policies. Existing CLI approvals, strict TLS, scope/owner fences, cumulative
+accounting and no-replay rules remain. The live profile requires a fresh
+`/_go_sberdisk_rwtest_v151lifecycle_<16 lowercase hex digits>` root. A used
+base directory must never be removed to replay the actor.
+
+The fixture initializes the empty local namespace/queue binding without
+mounting or creating data files. This avoids an orphaned queue identity and
+does not count as another RW owner. Separate existing tests cover CLI default
+namespace initialization. The real data lifecycle uses the explicitly supplied
+current production CLI; the offline SDK/FUSE owner uses that CLI's shared
+mount entry point. Local producer registration/enqueue use the current CLI.
+
+Before mounting, the fixture conservatively reserves twice the maximum source
+bytes plus one whole ordinary final, and `4 * MaxSources + 3` operations in
+the original transfer ledger. These reservations cover independent observers
+which cannot acquire a second copy of the live owner's exclusive budget lock.
+Unused allowance is never refunded. The rest of the owner's IO uses the same
+ledger normally. Final checks require the exact scope/ceiling and at least
+the original reservation/spend/operation prefix.
+
+The webseed generates deterministic ranges and metainfo without a full seed
+file. Stock's normal completion callback is held before enqueue. During that
+hold a separate nil-writer adapter performs full GET/SHA and before/after
+provider identity proofs for every original current/retired source. Original
+SDK ownership receipts must agree. A full kernel read also proves ACKed data,
+including staging, against the independent virtual seed. The immutable source
+snapshot is checked again before the original callback is released.
+
+After release, one unchanged RW owner must publish and automatically consume
+that completed job. Both GC and purge must select exactly the independently
+observed source set. Every effect must be confirmed; unknown outcomes fail
+and preserve evidence. An old FD must still read the original bytes. Quota
+must return exactly the source bytes, and the whole new scope must retain
+only the ordinary final's quota usage. No source refs, records or pending
+uploads may remain.
+
+A normal SDK download after purge verifies the same ordinary provider ID,
+full size and SHA without a namespace/journal dependency. The cold nil-writer
+kernel mount then verifies the entire file and EROFS. Local allocated state
+must stay below twice the stage ceiling, and both owners must exit after
+their own unmount. No full local torrent or seed file is used.
+
+The default profile is deliberately above the 32 MiB streaming boundary.
+Small-file publication can first flush staging into new immutable sources;
+it cannot reuse this prepublication source-set assertion. The separate
+ordinary small-file lifecycle tests continue to cover that path.
+
+Run offline in the existing Linux FUSE/stock test image with networking
+disabled. Select `TestLargeOrdinaryAutomaticLifecycleSDKKernel` for race.
+Set `SBERDISK_LARGE_LIFECYCLE_112=1` and select
+`TestLargeOrdinaryAutomaticLifecycle112MiBSDKKernel` for the larger local
+TLS profile; its in-memory cloud emulator explicitly permits 128 MiB uploads.
+Legacy emulator limits remain unchanged. The large emulator run is separate
+from the race smoke to stay inside the 2 GiB memory profile.
+
+The real test remains opt-in: `SBERDISK_LARGE_LIFECYCLE_1G=1`, separate live
+write/cleanup/owned-purge approvals, `SBERDISK_COMPLETION_CLI` pointing at the
+sealed current owner, and `SBERDISK_LARGE_LIFECYCLE_{ROOT,PARENT,TOKEN}`.
+The token must be the original private tmpfs file outside the state parent.
+Do not invoke it without a concrete bounded action plan and a fresh scope.
+
+The final streaming smoke passed race in 242.77s (package 243.826s), with
+13 original owned sources, 13 confirmed GC and 13 purge effects. An earlier
+run passed in 249.82s with 15 sources; stock write scheduling can change the
+count. Both prove the exact observed set rather than a fixed expected count.
+
+The explicit 112 MiB profile passed in 832.50s, with 101 original sources /
+211812352 source bytes and 101 confirmed effects of each kind. Exact quota,
+normal SDK full final SHA, old FD and cold full kernel SHA/EROFS passed.
+Its final cumulative ledger is 3621814642 / 8 GB / 3516 operations, including
+the conservative observer prepayment without refund. Both runs passed vet
+and used the 2 GiB Linux Docker profile with external networking disabled.
+The ordinary small-file lifecycle regression also passed separately.
+
+Two early fixture failures are retained privately: creating a queue identity
+without its namespace binding correctly refused startup; a small-file trial
+incorrectly assumed publication could not add staging-flush sources. The
+empty local bootstrap and streaming profile fix those assumptions. A later
+112 MiB diagnostic failed strict JSON decoding before stock startup because
+its ledger struct was incomplete; the diagnostic now reads every field.
+These failed fixtures are not acceptance results.
+
+The real 1 GiB gate remains unrun. Local results do not establish its API,
+native resource, fault/endurance or full v1 acceptance.
