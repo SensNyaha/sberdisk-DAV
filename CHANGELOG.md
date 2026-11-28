@@ -20,6 +20,9 @@
 - Durable 3072-record restart and readback, the hard tiny-record ceiling,
   and old-reader compatibility passed focused race tests. The full root
   module race suite and vet/build passed in a clean Linux source snapshot.
+  The committed race binary passed the same three tests on the 1-CPU VPS
+  under a private-network 1 GiB systemd limit in 24.043s; the production
+  read-only mount retained its PID and zero restarts.
   This addresses one source of premature flushes; the cause of the retained
   failed real 1 GiB upload preflight remains unproven.
 

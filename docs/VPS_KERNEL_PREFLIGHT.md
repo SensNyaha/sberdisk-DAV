@@ -1338,6 +1338,15 @@ fix does not change the consumed actor or establish the cause of its failed
 upload lookup. Metadata lookup resilience and diagnostics need separate
 review; mutation retries remain forbidden for unknown outcomes.
 
+The committed `379d15d` snapshot's race test binary
+`472cc4988720a754f358f28ad3a472428f7216df899d73ee84c47165a2823e13`
+passed all three fragmented-stage cases on the native VPS in 24.043s.
+Unit `sberdav-stage-headroom-379d15d.service` ran as `sberdav` with one
+CPU, 1 GiB memory ceiling, no swap, private network and inaccessible
+credentials. It exited 0, became inactive, and recorded zero restarts.
+The production read-only FUSE mount remained mounted at `/mnt/sberdisk`,
+PID 2123201, zero restarts. No real API call or mutation was used.
+
 ### 2026-11-29 revision-backed real read-only kernel canary passed
 
 After full root/FUSE race/vet/build and native isolated SDK/kernel checks,
