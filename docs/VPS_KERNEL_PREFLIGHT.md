@@ -762,3 +762,34 @@ itself. The cloned checkpoint still contains the known received-data
 mismatch; complete bounded repair review and a separate stock forced-verify
 run remain open. No real cloud upload, deletion, purge or actor restart
 occurred in this preparation.
+
+### 2026-11-28 bounded stock full-verification repair started
+
+After preparation, the new copy's original resume was archived verbatim in
+`repair-verify-review/original.resume`. Only its `progress.blocks` and
+`progress.pieces` fields were changed to `none`: all cached claims are now
+explicitly untrusted. Destination, metainfo, mtimes, file bytes, manifest
+and joined ledger remained intact. The old resume SHA is
+`8704deead47a2bc9be31ec6a1c2fe3ed40b59bf5b18920a9c757f3282fb3fa95`;
+the copy's invalidated-claims resume SHA is
+`d338679f8d34902c875f0fd2ab98b78cf71c260ff3d590e9cef435e205f6cf87`.
+The initial preparation plan is preserved. The new exact start plan SHA is
+`4598c31a5f3d9cad3139401f04f800f093ee73996ceb0f804eb1b538c0f5055a`.
+
+Service `sberdav-repair-stock-aa6bd4c53b2b401e` started once at 08:56:50 UTC.
+It uses a private mount namespace and non-root `sberdav` actor, 1 vCPU,
+2 GiB RAM, no swap and a 20040s runtime ceiling. The shared ledger starts
+at 3856662528 bytes / 1839 operations under the unchanged 12 GB / 50000
+operation cap. Local webseed payload is capped at 150 MiB. Only unused
+source generations from 5317 onward may be created. No GC, delete, purge
+or replay of an unknown POST is enabled; both old actors are retained.
+
+The initial nil-writer gate correctly reported zero verified data bytes
+because it had zero received claims. This is not a source-integrity PASS.
+Stock then started with `forced_disk_verify=true`; its actual log reached
+`Verifying local files (7.03%, 6.88% valid)` at the observed live checkpoint.
+The existing `/mnt/sberdisk` mount stayed read-only. The test will only
+accept repair after complete stock download/callback, strict full final
+SHA and an independent real-provider final/source GET review plus cold RO.
+No repair result is yet claimed. Its private action is
+`dist/retained-stock-f3e7bfb/repair-verify-live-action.json`.
