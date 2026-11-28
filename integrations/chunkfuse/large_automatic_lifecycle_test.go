@@ -28,12 +28,26 @@ import (
 )
 
 type largeLifecycleProfile struct {
-	tier       largeStockTier
-	maxSources int
+	tier          largeStockTier
+	maxSources    int
+	revisionCache bool
+}
+
+func largeLifecycleSmokeProfile() largeLifecycleProfile {
+	return largeLifecycleProfile{tier: largeStockTier{size: chunkfs.FinalDiskSpoolMaxBytes + 37, maxFile: 64 << 20, block: 2 << 20, stage: 8 << 20, ledger: 4_000_000_000, timeout: 15 * time.Minute}, maxSources: 128}
 }
 
 func TestLargeOrdinaryAutomaticLifecycleSDKKernel(t *testing.T) {
-	runLargeAutomaticLifecycle(t, largeLifecycleProfile{largeStockTier{size: chunkfs.FinalDiskSpoolMaxBytes + 37, maxFile: 64 << 20, block: 2 << 20, stage: 8 << 20, ledger: 4_000_000_000, timeout: 15 * time.Minute}, 128}, false)
+	runLargeAutomaticLifecycle(t, largeLifecycleSmokeProfile(), false)
+}
+
+func TestLargeOrdinaryAutomaticLifecycleRevisionCacheSDKKernel(t *testing.T) {
+	if os.Getenv("SBERDISK_PUBLICATION_KERNEL_WINDOW") != "1" {
+		t.Skip("explicit revision-backed kernel cache profile")
+	}
+	profile := largeLifecycleSmokeProfile()
+	profile.revisionCache = true
+	runLargeAutomaticLifecycle(t, profile, false)
 }
 
 func TestLargeOrdinaryAutomaticLifecycle112MiBSDKKernel(t *testing.T) {
@@ -43,7 +57,7 @@ func TestLargeOrdinaryAutomaticLifecycle112MiBSDKKernel(t *testing.T) {
 	tier := largeStock112MiB
 	tier.ledger = 8_000_000_000
 	tier.timeout = 35 * time.Minute
-	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier, 256}, false)
+	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier: tier, maxSources: 256}, false)
 }
 
 func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
@@ -59,7 +73,7 @@ func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
 	tier.scopePattern = `^/_go_sberdisk_rwtest_v151lifecycle_[a-f0-9]{16}$`
 	tier.ledger = chunkfs.MaxLiveTransferBudget
 	tier.timeout = 12 * time.Hour
-	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier, 1024}, true)
+	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier: tier, maxSources: 1024}, true)
 }
 
 // Observe all original sources while stock's callback is held, before any
@@ -137,6 +151,9 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	} else {
 		cloud = newV96Cloud()
 		cloud.maxUploadBytes = tier.maxFile
+		if profile.revisionCache {
+			cloud.createdAt = "2026-11-28T00:00:00Z"
+		}
 		server := httptest.NewTLSServer(cloud)
 		defer server.Close()
 		gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
@@ -569,6 +586,12 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if e != nil || fresh.ID != ordinary.ID || fresh.Bytes != ordinary.Bytes || !sameLifecycleRevision(ordinary, fresh) {
 		t.Fatal("ordinary SDK final changed on close", e)
 	}
+	coldReadStart := 0
+	if cloud != nil {
+		cloud.mu.Lock()
+		coldReadStart = cloud.finalReads
+		cloud.mu.Unlock()
+	}
 	mount(true)
 	verifyKernel()
 	write, e := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
@@ -579,6 +602,15 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		t.Fatal("cold EROFS", e)
 	}
 	stop()
+	if profile.revisionCache && cloud != nil {
+		cloud.mu.Lock()
+		coldGETs := cloud.finalReads - coldReadStart
+		cloud.mu.Unlock()
+		if coldGETs < 1 || coldGETs > int(tier.size/(1<<20))*3+8 {
+			t.Fatal("cold kernel did not share revision-backed payload windows", coldGETs)
+		}
+		t.Logf("LARGE_LIFECYCLE_COLD_REVISION_CACHE_PASS bytes=%d payload_gets=%d", tier.size, coldGETs)
+	}
 	sample()
 	logSpend("cold_complete")
 	afterQuota, e := reader.ReadQuota(ctx)

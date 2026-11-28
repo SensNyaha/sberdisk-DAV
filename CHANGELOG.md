@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-29 — bounded sequential ordinary final payload windows
+
+- Consecutive successful 16–128 KiB reads of files above 32 MiB can share
+  a 1 MiB payload window inside the existing namespace RAM cache. Every hit
+  still freshly checks provider ID/revision and the original ownership
+  receipt. First/random reads keep exact ranges; unversioned data is not
+  cached, and denied prefetch can fall back to the admitted exact read.
+  Full window reservations and metadata operations are never refunded.
+- SDK/TLS race proved five payload GETs for 32 consecutive 128 KiB reads;
+  the original code made 32. Revision/ownership refusal, mixed concurrent
+  windows, shared capacity and cumulative limits passed. Native isolated SDK
+  race passed in 6.578s; root ChunkFS race in 59.649s, with vet/build.
+- The revision-backed kernel stock/final/GC/purge/cold fixture passed race
+  in 224.48s on Docker and 265.79s on the 1-vCPU / 2 GiB VPS. Cold full
+  33554469-byte SHA/EROFS required 34 payload GETs, within the unchanged
+  16 MiB cache. Native memory events were zero. Final full FUSE race passed
+  in 1417.772s (270 top-level passes / 100 opt-in skips), vet/build passed.
+- Real-provider throughput still needs a separate bounded read-only canary.
+  The earlier real 1 GiB actor stayed on its sealed old binary and failed
+  in upload preflight; this optimization does not turn it into acceptance.
+  See [behavior, evidence and limits](docs/PUBLISHED_SEQUENTIAL_READS.md).
+
 ## 2026-11-29 — make interrupted GC negative approval test distinct
 
 - The CLI-core negative test now supplies a guaranteed different well-formed
@@ -9,7 +31,8 @@
 - The candidate full FUSE race retained its original FAIL in 1418.192s:
   269 top-level passes, 99 gated skips and this one test failure. The fixed
   test passed 64 race repetitions in 39.605s, including five zero-prefixed
-  original hashes; vet passed. A full-suite rerun remains pending.
+  original hashes; vet passed. The subsequent full-suite rerun passed as
+  recorded in the sequential publication window block above.
 
 ## 2026-11-28 — large stock lifecycle on one unchanged RW owner
 

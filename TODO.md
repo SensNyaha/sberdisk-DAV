@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05 read checkpoint, 2026-11-29: sequential ordinary finals now share
+bounded 1 MiB payload windows while each hit freshly proves provider
+identity/revision and original receipt. Full root and FUSE race/vet/build
+passed (FUSE 1417.772s, 270 pass / 100 opt-in skip). A revision-backed
+33 MiB stock/full cleanup/cold fixture passed Docker race224.48s and
+native one-vCPU race265.79s with 34 cold GETs/full SHA/EROFS and zero
+memory events. Real throughput canary remains pending; the old failed
+1 GiB actor is not restarted. See [read behavior](docs/PUBLISHED_SEQUENTIAL_READS.md).
+
 P0-01/03 test checkpoint, 2026-11-28: a new uninterrupted one-RW-owner
 stock → ordinary final → GC → selective purge fixture passed local kernel
 race at 33 MiB (242.77s, 13 sources) and explicit local TLS at 112 MiB

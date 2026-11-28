@@ -61,6 +61,22 @@ ProductionRO unchanged. Preserve this failed actor; never replay/restart it.
 Observer: /var/lib/sberdav-v1-lifecycle1g-b98a4623c0668c95-live/observe.py.
 Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
 
+New 2026-11-29 candidate: sequential publication reads >32MiB now use
+bounded1MiB windows after successful adjacent16–128KiB reads; every hit
+fresh ID/revision/originalreceipt, sharedRAM16MiB default unchanged, no disk
+cache/provenanceTTL or mutationretry. SDK/TLS negativecontrol old32GETvsnew5;
+native SDK race6.578s/peak559255552/events0. Actual revision-backed kernel
+stock→final→GC/purge→cold Docker224.48s, native265.79s/inv270b94f385604040a994c28b16addcc6,
+cold33554469B/fullSHA/EROFS/34GET,peak773169152/events0/mountsabsent.
+Final root ChunkFS race59.649s; final FUSE fullrace1417.772s/270pass100skip,
+vet/buildPASS. Firstfull1418.192s had one flaky negativeSHAfixture ("0"+sha[1:]
+can be unchanged); test-only2a61986 fixesit,64race39.605s/fivezero-prefixcases.
+All original FAILs retained. Candidateowner SHA fb6948c25427e7bfc4f567ec6d7cbd8bdfa60ce5d7086f750f5488b9c2d18f21.
+RealAPI throughput acceptance remains pending; failed1GiB remains untouched.
+Private artifacts dist/published-sequential-window-wip/; next bounded nilwriter
+real read canary, then separately review fragmented-stage headroom and
+upload-preflight diagnostics/resilience. See docs/PUBLISHED_SEQUENTIAL_READS.md.
+
 Implemented (updated 2026-11-20; historical notes below are not the current API inventory):
 - Real two-stock staging fairness on c27cb19: write/fsync/read of the second
   file with20 staged records on the first, three automatic finals. Initial

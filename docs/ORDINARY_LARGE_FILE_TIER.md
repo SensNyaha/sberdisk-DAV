@@ -919,6 +919,11 @@ separate and non-mutating until the stock acceptance concludes.
 
 ### Shared 32 KiB windows for small reads of an ordinary final
 
+The later [bounded sequential publication windows](PUBLISHED_SEQUENTIAL_READS.md)
+extend payload reuse to consecutive kernel-sized reads of files above
+32 MiB, retaining a fresh provider/receipt check on every cache hit.
+That separate report records its validation and live-throughput limits.
+
 Small reads within one published window now share a 32 KiB range in the
 namespace LRU. The cache counts both stored data and in-flight window
 buffers against its existing capacity. Each hit checks the original

@@ -47,6 +47,8 @@ type v96Cloud struct {
 	trash    map[int64]sdk.Entry
 	// Configured before serving; large loopback profiles explicitly opt in.
 	maxUploadBytes int64
+	createdAt      string
+	finalReads     int
 }
 
 func newV96Cloud() *v96Cloud {
@@ -133,7 +135,7 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for name, content := range m.files {
 			if filepath.Dir(name) == parent {
 				data = append(data, sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
-					FilePath: parent, Bytes: int64(len(content)), IsFolder: false})
+					FilePath: parent, Bytes: int64(len(content)), IsFolder: false, CreatedAt: m.createdAt})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data,
@@ -170,6 +172,9 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		found := false
 		for name, n := range m.ids {
 			if n == id {
+				if strings.Contains(name, "/files/") {
+					m.finalReads++
+				}
 				body = m.files[name]
 				found = true
 				break
