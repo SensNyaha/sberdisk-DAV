@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-28 — audit received blocks before partial torrent resume
+
+- Replaced the full-file pre-resume comparison with a check of every received
+  16-KiB block, including partial pieces, against the independently
+  torrent-verified fixture seed. Missing bytes are counted separately. The
+  post-completion full-file gate remains strict.
+- Added bounded Transmission 4.x resume parsing using the existing strict
+  bencode parser. `progress.blocks` records received data; `progress.pieces`
+  records checks and must not stand in for presence.
+- Native VPS race passed for sparse partial files through read-only kernel
+  FUSE, EROFS, and corruption of claimed bytes. The exact original resume
+  showed 28175 received / 4593 missing blocks and no received block in piece
+  57. The earlier conclusion of source corruption from piece 57 is withdrawn;
+  the later post-completion piece 745 failure remains unresolved. No cloud
+  requests or resumed writer were used for this correction.
+
 ## 2026-11-28 — verify predecessor GET and copied-state CLI rotation on VPS
 
 - A one-use nil-writer observer verified the actual 2 MiB predecessor's

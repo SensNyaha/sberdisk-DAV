@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	"example.com/go-sberdisk/pkg/chunkmerge"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
@@ -47,7 +48,7 @@ func TestRetainedLargeOrdinaryStock512MiBRealProvider(t *testing.T) {
 	parent, _ := stockLivePaths(t, "SBERDISK_LARGE_STOCK")
 	base := filepath.Join(parent, "large-ordinary")
 	plan := readRetainedStockPlan(t, base)
-	// Refuse to start Transmission until the entire retained source matches
+	// Refuse to start Transmission until every received-block claim matches
 	// the original torrent and deterministic fixture. The audit is nil-writer
 	// and read-only; carry its exact GET spend forward without resetting it.
 	retainedLargeOrdinaryReadOnlyAudit(t, true)
@@ -81,7 +82,7 @@ func TestNativeRetainedStockCheckpointPreflight(t *testing.T) {
 	if completionRead(filepath.Join(base, "state", "transfer-budget.json"), &ledger) != nil {
 		t.Fatal("retained transfer ledger unavailable after read-only source audit")
 	}
-	t.Logf("RETAINED_STOCK_CHECKPOINT_PASS full_piece_audit=true ledger_bytes=%d attempts=%d", ledger.ReservedBytes, ledger.AttemptedOps)
+	t.Logf("RETAINED_STOCK_CHECKPOINT_PASS received_block_audit=true ledger_bytes=%d attempts=%d", ledger.ReservedBytes, ledger.AttemptedOps)
 }
 
 // TestRetainedLargeOrdinaryReadOnlyCorruptionAudit is a separate nil-writer
@@ -237,19 +238,42 @@ func retainedLargeOrdinaryReadOnlyAudit(t *testing.T, preResume bool) {
 	defer stopMount()
 	seed := largeStockSeed{size: largeStock512MiB.size}
 	wantSHA := sha256.New()
-	if n, err := io.CopyBuffer(wantSHA, io.NewSectionReader(seed, 0, seed.size), make([]byte, 2<<20)); err != nil || n != seed.size {
-		stopMount()
-		t.Fatal("compute original deterministic seed", err)
+	if !preResume {
+		if n, err := io.CopyBuffer(wantSHA, io.NewSectionReader(seed, 0, seed.size), make([]byte, 2<<20)); err != nil || n != seed.size {
+			stopMount()
+			t.Fatal("compute original deterministic seed", err)
+		}
 	}
 	fd, err := os.Open(filepath.Join(mount, largeStockName))
 	if err != nil {
 		stopMount()
 		t.Fatal("open retained final through read-only FUSE", err)
 	}
+	defer fd.Close()
+	var received retainedReceivedAudit
+	if preResume {
+		resumePath := filepath.Join(base, "stock/client/resume", meta.InfoHash+".resume")
+		if stockSHA256(t, resumePath, 1<<20) != plan.ResumeSHA256 {
+			t.Fatal("pinned received-block claims changed")
+		}
+		raw, readErr := os.ReadFile(resumePath)
+		claims, parseErr := chunkmerge.ParseTransmission4ResumeBlocks(raw, meta.Files[0].Size)
+		if readErr != nil || parseErr != nil {
+			fd.Close()
+			stopMount()
+			t.Fatal("parse pinned Transmission received blocks", errors.Join(readErr, parseErr))
+		}
+		received, err = auditRetainedReceivedBlocks(ctx, fd, seed, meta, claims)
+		if err != nil {
+			fd.Close()
+			stopMount()
+			t.Fatal("received-block pre-resume audit failed", err)
+		}
+	}
 	fullSHA := sha256.New()
 	var offset int64
 	pieceBuf := make([]byte, meta.PieceLength)
-	for index := 0; offset < meta.Files[0].Size; index++ {
+	for index := 0; !preResume && offset < meta.Files[0].Size; index++ {
 		want := min(int64(len(pieceBuf)), meta.Files[0].Size-offset)
 		if _, err = io.ReadFull(fd, pieceBuf[:want]); err != nil {
 			fd.Close()
@@ -266,10 +290,12 @@ func retainedLargeOrdinaryReadOnlyAudit(t *testing.T, preResume bool) {
 		offset += want
 	}
 	var extra [1]byte
-	if n, readErr := fd.Read(extra[:]); n != 0 || !errors.Is(readErr, io.EOF) {
-		fd.Close()
-		stopMount()
-		t.Fatal("read-only final has unexpected trailing bytes", n, readErr)
+	if !preResume {
+		if n, readErr := fd.Read(extra[:]); n != 0 || !errors.Is(readErr, io.EOF) {
+			fd.Close()
+			stopMount()
+			t.Fatal("read-only final has unexpected trailing bytes", n, readErr)
+		}
 	}
 	if err = fd.Close(); err != nil {
 		stopMount()
@@ -277,7 +303,7 @@ func retainedLargeOrdinaryReadOnlyAudit(t *testing.T, preResume bool) {
 	}
 	gotSHA := hex.EncodeToString(fullSHA.Sum(nil))
 	wantDigest := hex.EncodeToString(wantSHA.Sum(nil))
-	if gotSHA != wantDigest {
+	if !preResume && gotSHA != wantDigest {
 		stopMount()
 		t.Fatalf("read-only full SHA differs from deterministic seed: got=%s want=%s", gotSHA, wantDigest)
 	}
@@ -296,7 +322,11 @@ func retainedLargeOrdinaryReadOnlyAudit(t *testing.T, preResume bool) {
 		ledger.ReservedBytes < startReserved || ledger.AttemptedOps < startOps || ledger.ReservedBytes > ledger.MaximumBytes {
 		t.Fatal("read-only ledger reconciliation differs")
 	}
-	t.Logf("RETAINED_READONLY_FULL_PIECE_AUDIT_PASS bytes=%d pieces=%d sha256=%s ledger_bytes=%d ledger_ops=%d", offset, len(meta.Hashes), gotSHA, ledger.ReservedBytes, ledger.AttemptedOps)
+	if preResume {
+		t.Logf("RETAINED_READONLY_RECEIVED_BLOCK_AUDIT_PASS received=%d missing=%d verified_bytes=%d ledger_bytes=%d ledger_ops=%d", received.ReceivedBlocks, received.MissingBlocks, received.VerifiedBytes, ledger.ReservedBytes, ledger.AttemptedOps)
+	} else {
+		t.Logf("RETAINED_READONLY_FULL_PIECE_AUDIT_PASS bytes=%d pieces=%d sha256=%s ledger_bytes=%d ledger_ops=%d", offset, len(meta.Hashes), gotSHA, ledger.ReservedBytes, ledger.AttemptedOps)
+	}
 }
 
 func retainedAuditCheckpoint(t *testing.T, q *completionQueue, base, scope string, plan *retainedStockPlan,

@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — correct partial-torrent pre-resume audit
+
+The pinned original Transmission resume proves none of piece 57's sixteen
+blocks was received. The earlier mismatch at that piece does not prove
+corruption of downloaded data. Transmission's checked-piece bitmap and its
+received-block bitmap have different meanings, as shown in the
+[4.0.5 resume source](https://github.com/transmission/transmission/blob/4.0.5/libtransmission/resume.cc).
+
+The pre-resume fixture gate now verifies received block claims, including
+partial pieces, against the torrent-verified seed, and counts missing blocks
+separately. The final full-file gate remains strict. Race tests passed on
+the VPS through read-only kernel FUSE with sparse holes, tail bytes, EROFS
+and a negative claimed-corruption check. Direct read-only inspection of the
+unchanged original resume found 28175 received and 4593 missing blocks.
+This does not prove the integrity of all received cloud bytes; their full
+independent audit and the later piece 745 failure remain open.
+
 ## 2026-11-28 — real predecessor and exact-copy CLI recovery proof
 
 A verified-TLS nil-writer GET matched the retained 512 MiB fixture's actual
@@ -67,8 +84,11 @@ original torrent piece SHA matches the deterministic seed, while source
 block 7's manifest SHA does not. Original manifest, job and binding hashes
 remain exact; only the cumulative ledger advanced to 2306867200 bytes and
 1100 operations from GET reads. No final, upload retry, delete, GC or purge
-occurred. Keep both actors and do not resume them. A full piece audit is now
-required before any retained stock continuation.
+occurred. Correction: the pinned original resume marks all sixteen blocks
+of piece 57 as missing. That mismatch cannot establish corruption of
+received data. The pre-resume gate now audits received blocks, including
+partial pieces, while post-completion verification still requires the full
+file. Preserve both actors; the later piece 745 failure remains unresolved.
 
 ## 2026-11-27 — Linux candidate `ffb6a2e` on the VPS
 

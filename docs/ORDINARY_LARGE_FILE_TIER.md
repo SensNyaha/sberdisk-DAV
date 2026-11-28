@@ -3934,8 +3934,11 @@ source block 7 has manifest SHA-256
 while the expected deterministic block SHA-256 is
 `56f18e594b45aeb7dd874a16e671172b6705c1b16ed329aae9afe3d5ed3404e3`.
 The manifest hash still matches the original checkpoint plan, so this
-content mismatch predates the continuation. The source object passed its
-manifest integrity check but is not the torrent's expected content.
+content mismatch predates the continuation. Correction: the pinned resume
+SHA `8704deead47a2bc9be31ec6a1c2fe3ed40b59bf5b18920a9c757f3282fb3fa95`
+marks none of piece 57's sixteen blocks as received. Comparing those missing
+bytes with the completed torrent cannot prove source corruption. The later
+post-completion piece 745 failure still requires investigation.
 
 The original registered job remains at zero attempts with no final or
 pending SDK markers. No POST, retry, enqueue, cleanup, GC or purge ran.
@@ -3945,9 +3948,12 @@ and eight operations, carrying the original 12 GB ceiling forward to
 the installed SberDisk mount remained read-only. Keep both actors and
 their evidence. Do not repair or replay this consumed fixture.
 
-The retained stock test now runs a full nil-writer torrent-piece audit
-before it can start Transmission, then carries the resulting ledger
-forward without reset. A focused race test covers that ledger handoff.
+The initial full nil-writer torrent-piece pre-resume gate was too strict for
+partial downloads. It now verifies every received block claim against the
+fixture seed after checking seed hashes against the original torrent,
+counts missing blocks separately, and carries GET spend forward without
+reset. Full file verification remains required after completion. A focused
+race test covers that ledger handoff.
 The focused race regressions for the handoff, structured mismatch
 diagnostics and no-PUT preflight passed, as did `go vet`.
 

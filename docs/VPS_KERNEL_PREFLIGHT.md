@@ -444,7 +444,10 @@ or pending SDK marker was created. A separate GET-only pre-resume audit
 of the untouched original checkpoint then stopped at piece 57, offset
 14942208. The torrent piece SHA matches the deterministic seed; manifest
 block 7 SHA-256 differs from the expected seed block. The original
-manifest, job and binding still match their checkpoint hashes. The only
+saved Transmission resume later showed all sixteen blocks of piece 57
+missing; that partial-file mismatch does not prove corruption of received
+data. The later post-completion piece 745 mismatch remains unresolved. The
+original manifest, job and binding still match their checkpoint hashes. The only
 durable change was the cumulative read ledger, now 2306867200 of 12 GB
 and 1100 operations. Both actors remain preserved and must not be resumed.
 No upload, retry, cleanup, GC or purge occurred. The copy proof hash is
@@ -611,3 +614,38 @@ A separate new copy with the corrected check passed. The first review is
 retained; no GET was repeated. Private plans/results are in ignored
 `dist/vps512fresh-ee9a0999fa1747f1/`. Live continuation and uninterrupted
 512 MiB acceptance remain open.
+
+### 2026-11-28 correction: missing blocks are not corrupt received data
+
+The exact original resume still hashes to
+`8704deead47a2bc9be31ec6a1c2fe3ed40b59bf5b18920a9c757f3282fb3fa95`.
+Independent local decoding and the new Go parser both found 28175 received
+16-KiB blocks and 4593 missing blocks. All sixteen blocks in piece 57 are
+missing, even though the checked-piece mask says it was checked. Therefore
+the earlier piece 57 mismatch cannot establish corruption of received data.
+Its observation is retained; the earlier corruption conclusion is withdrawn.
+The separate post-completion piece 745 failure remains unresolved.
+
+The parser follows the installed Transmission 4.0.5
+[resume schema](https://github.com/transmission/transmission/blob/4.0.5/libtransmission/resume.cc),
+[bitfield ordering and short-mask behavior](https://github.com/transmission/transmission/blob/4.0.5/libtransmission/bitfield.h),
+and [16-KiB block size](https://github.com/transmission/transmission/blob/4.0.5/libtransmission/block-info.h).
+It requires bounded canonical bencoding and a received-block field, accepts
+`all`, `none`, empty and trimmed false-tail masks, and rejects duplicate,
+oversized, malformed and out-of-range claims. The pre-resume fixture gate
+verifies every received block against the original seed, independently
+checks all seed piece hashes against the original torrent, and counts
+missing blocks without demanding completed-file bytes. The post-completion
+full-file verification remains strict. Audit reservations still carry
+forward without reset; the audit creates no SDK writer.
+
+With networking disabled, native one-vCPU VPS race passed the partial kernel
+FUSE audit in 0.08s and the negative claimed-corruption audit in 0.02s.
+The kernel file contains sparse missing ranges and a partial final block;
+only two claimed blocks are verified, all seven missing blocks are counted,
+and writes return EROFS. The private mount unit exited 0 in 1.175s. A separate
+read-only pinned-resume test passed at 0.00s and its unit exited 0 in 1.061s.
+The existing production mount stayed read-only. No provider request, ledger
+reservation or writer resume occurred during these checks. Binary SHA:
+`c0cf26ee8d32b4427f2a7bc306e1202ffa77a75f189a117f9ca9b44e310054ce`.
+Focused parser/helper race, vet of both modules and Linux owner build passed.
