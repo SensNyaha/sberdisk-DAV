@@ -10,9 +10,16 @@ and a new scope's durable 12 GB cap. Automatic final, independent full SHA
 of the 536870875-byte final and all 507 sources, and cold RO/EROFS passed.
 Native RO rclone separately matched the provider ID and full final SHA
 in 61s. No old actor or ledger was reset. Peak memory was 206229504 bytes,
-all memory events zero. The cumulative ledger after rclone is 7419821932 /
-12 GB / 3669 operations. Sources are retained; large automatic GC/purge,
-fresh uninterrupted 1 GiB, several GiB and broader endurance/fault gates
+all memory events zero. The cumulative ledger after rclone was 7419821932 /
+12 GB / 3669 operations. A separate retained-job owner subsequently confirmed
+507 GC + 507 purge effects and exact 1063256064-byte quota return; old FD
+and full cold FUSE SHA/EROFS passed. Its overall actor remains FAIL because
+the subsequent observer called an unregistered rclone `cat` verb. A separate
+GET-only `copyto` observer passed the same final ID/full SHA in 61.74s,
+leaving all non-budget evidence exact. Latest ledger is 14393159199 / 20 GB /
+15306 operations, with both external reservations preserved. Production RO
+stayed unchanged. Fresh uninterrupted stock-to-GC/purge at 1 GiB, several GiB
+and broader endurance/fault gates
 remain open. This is not full v1 production acceptance. Exact evidence and
 the transient-unit journal normalization limits are in
 [VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-native-512-mib-stock-and-independent-rclone-pass).

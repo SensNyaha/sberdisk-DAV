@@ -1158,3 +1158,65 @@ Private artifacts are under `dist/large-owned-cleanup-v4/` and
 forbids replay. Do not change sealed runtime files or regenerate this plan
 while observing the actor. Prior preflight versions, failed local probes
 and the source inventory are retained separately. Full v1 stays open.
+
+### 2026-11-28 large retained reclamation and post-purge final proven
+
+The same sealed retained-job owner completed soft-delete at 16:46:41 UTC
+and purge at 17:51:01. Each of the 507 exact source IDs has one confirmed
+effect of each kind; there are no unknown attempts. Provider quota returned
+exactly 1063256064 bytes. The held FD still matched, source refs/records/
+pending are zero, the ordinary final remains verified/GCDone, and all 508
+original upload receipt bytes remain exact. There were no uploads or stock
+restarts. Both RW and cold RO owners exited 0 after their own unmount.
+
+Cold kernel FUSE verified every one of the final's 536870875 bytes against
+the original SHA and enforced EROFS. This serial cold read took about
+82 minutes; it is a correctness result, not production read throughput
+acceptance. The controller finished in 15059.60s, memory peak 66347008 bytes,
+every memory event zero. Independent root review pinned the original
+invocation, terminal exit, absent cgroup/mount and unchanged production RO
+PID 2123201 / zero restarts.
+
+**The overall original actor remains FAIL.** After cold success its ordinary
+reader invoked `cat`, but the sealed minimal rclone host does not register
+that verb. The error occurred before a file download. The original
+controller, result, stderr and 536870875-byte observer reservation remain
+unchanged; do not rerun its consumed action. The planned streaming reader
+was not successful and must not be described as a passing result.
+
+A fresh separate GET-only observer used the host's already tested `copyto`.
+Unit `sberdav-large-owned-postpurge-rclone-v3-947f2c1b38934d4f.service`,
+invocation `241bc84af4b645c1a13e27672b242629`, passed in 61.74s. Before/after
+ordinary metadata proved the same provider ID, size and full SHA:
+
+| Final proof | Value |
+| --- | --- |
+| Provider ID | `1513647636` |
+| Bytes | `536870875` |
+| SHA-256 | `f2b824e690fb8a51825232f70344c92663ae0bd1bbe330894dcdf0d33789a6a3` |
+| Latest ledger | `14393159199 / 20000000000`, `15306` operations |
+
+This observer conservatively reserved another full final and one operation
+before IO, with no refund. It made no mutations and used one temporary
+512 MiB readback file outside owner state, removed after hashing. All 2046
+state/queue/journal files except the ledger stayed byte-identical. A second
+root review verified terminal journal, absent cgroup/mount/scratch and
+unchanged production RO. The initial reader service failed before execution
+with 226/NAMESPACE when hiding the live production mount directly; its
+corrected launcher uses the previously validated read-only `/mnt` tmpfs.
+A Windows-CRLF launcher also stopped before program execution. Neither
+started the reader or changed the ledger; those failures are preserved.
+
+| Private terminal artifact | SHA-256 |
+| --- | --- |
+| Original actor root review | `3f7d1e41e0e354940a6cb1ca8e884bbe0446c25b76f7295b10ac70aac6f1d6a4` |
+| Original actor raw journal | `694711a2d8f7418c085628034cfc7941c3239427deb8cdc31a6eb2ba40270d46` |
+| Fresh reader action | `6c17384afe8eeadefd6ff0a6723f86ecc69f5cdf09997c33bcf63704654df45e` |
+| Fresh reader root review | `8188807165bc029a77f559148c9c3f62a41e14f78e9fa0ff4ad870f5571a342c` |
+| Fresh reader raw journal | `54269bbe713ab0cee4f6e081668fe0e21c6eb71461df57000357bdf1fe9b6c98` |
+
+This proves bounded large retained-source reclamation plus final durability.
+It does not convert the original actor to PASS, prove uninterrupted stock
+through cleanup on its original owner, or close larger/fault/endurance/v1
+gates. New one-owner fixtures and their separate local results are described
+in [large automatic lifecycle](LARGE_AUTOMATIC_LIFECYCLE.md).

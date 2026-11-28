@@ -8,16 +8,18 @@ normal SDK full final SHA and cold full FUSE SHA/EROFS. A fresh real 1 GiB
 gate is prepared in code but unrun; v1 acceptance stays open. See
 [one-owner lifecycle](docs/LARGE_AUTOMATIC_LIFECYCLE.md).
 
-Active P0-03 VPS gate, 2026-11-28: automatic owned reclamation of the fresh
-512 MiB fixture's 507 sources started once at 15:02:41 UTC on `576c3f7`.
-Same unit `sberdav-large-owned-947f2c1b38934d4f.service`, invocation
-`cace7de544d6463e9f74994e3277c00b`; do not replay or restart it. Exact bounded
-plan preserves the final and allows at most 507 soft-delete + 507 selective
-purge POSTs. Local IncreaseLimit 12→20 GB preserved 7419821932 bytes / 3669
-operations. Initial observer: source refs507, receipts508, no pending or
-GC/purge txs; independent proof is running. Quota return, cold full FUSE
-SHA/EROFS and ordinary rclone full SHA after reclamation are pending.
-See [active gate](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-large-automatic-retained-source-reclamation-started).
+P0-03 VPS checkpoint, 2026-11-28: the separate automatic retained-job owner
+confirmed all 507 soft-delete and 507 selective purge effects, returning
+exactly 1063256064 bytes of quota. Old FD, full cold 536870875-byte FUSE SHA
+and EROFS passed; source refs/records/pending are zero, 508 original upload
+receipts remain exact. The original actor is FAIL because its later reader
+script invoked an unregistered rclone `cat` command. A separate GET-only
+`copyto` observer then passed the same final ID/full SHA in 61.74s, preserving
+all 2046 evidence files except the cumulative budget. Latest ledger:
+14393159199 / 20 GB / 15306 operations, no refund/reset. Both original
+owners exited 0, mounts/cgroups absent, memory events zero, production RO
+unchanged. This is a retained-job consumer, not uninterrupted stock-to-GC
+on the first writer. See [result and limits](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-large-retained-reclamation-and-post-purge-final-proven).
 
 Current P0-05 checkpoint, 2026-11-28: fresh independent VPS 512 MiB stock
 trial on `70a012b` **PASS 4498.73s** on one vCPU / 2 GiB with 64 MiB
@@ -26,8 +28,8 @@ all 507 current/retired sources, cold kernel RO ranges and EROFS passed.
 A separate native RO rclone host/plugin pair verified the same provider ID,
 536870875 bytes and full SHA in 61s. Peak cgroup memory was 206229504 bytes;
 all memory events were zero. Cumulative ledger after rclone: 7419821932 /
-12 GB / 3669 operations, without reset. Sources remain: automatic GC/purge
-above the legacy 1 GB source-policy cap is the next checkpoint. Old failed
+12 GB / 3669 operations, without reset. Its sources were later reclaimed
+by the separate bounded owner above. Old failed
 actors remain failed and retained. Full v1 acceptance stays open. See
 [VPS evidence](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-native-512-mib-stock-and-independent-rclone-pass).
 

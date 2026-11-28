@@ -32,13 +32,20 @@ Maintainer workflow:
 Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
 PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.
 Separate normal rclone full536870875B/SHA PASS61s; ledger7419821932/12GB/3669,
-no reset. Actor terminal, production RO PID2123201 unchanged. All507 sources
-are retained (1063256064B exceeds legacy dynamic cleanup1GB). Explicit large
+no reset. Actor terminal, production RO PID2123201 unchanged. Explicit large
 GCv4/purgev2 modes support reviewed caps up to16GiB, legacy limits unchanged.
 Full ChunkFUSE race269pass/97opt-in skips PASS1488.683s/vet/build, native
 focused unit PASS6.690s, old70a parser refusal racePASS1.061s. Normal and
-GET-recovered startup windows2h for large modes/10m legacy. Live reclamation
-is still a separate gate. Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
+GET-recovered startup windows2h for large modes/10m legacy. Separate original
+retained consumer cace7de544d6463e9f74994e3277c00b confirmed507GC+507purge,
+quota+1063256064, oldFD/fullcold536870875B/SHA/EROFS, receipts508exact,
+no refs/records/pending, bothowners exit0/mountabsent/OOM0/peak66347008.
+Whole actor remains FAIL: controller used unregistered rclone cat. Never
+rerun it. Separate fresh GET-only copyto241bc84af4b645c1a13e27672b242629
+PASS61.74s, same finalID1513647636/fullSHA, all2046files exceptbudget exact.
+Latest ledger14393159199/20GB/15306, both reservations retained. New local
+one-owner lifecycle1373ac6 passes33MiB race242.77s/112MiB832.50s/vet;
+fresh real1GiB unrun. Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
 
 Implemented (updated 2026-11-20; historical notes below are not the current API inventory):
 - Real two-stock staging fairness on c27cb19: write/fsync/read of the second
