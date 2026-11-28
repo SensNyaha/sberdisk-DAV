@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-28 — retain received-block failure and force stock recheck
+
+- The corrected real pre-resume audit stopped at received block 11920,
+  piece 745, offset 195297280 in 380.18s. All 1127 original checkpoint files
+  stayed exact except the ledger, which recorded 94 GET reservations. This
+  establishes that the received-claim mismatch preceded the continuation;
+  the I/O mechanism behind the mismatch is still unknown.
+- Retained stock launches now pass the stock `--verify` flag. The preflight
+  remains strict and never starts a writer on an audit mismatch. Recovery
+  of a known bad checkpoint still requires a separately reviewed plan.
+- Native VPS stock race control passed in 6.88s: a matching-mtime stale
+  resume without `--verify` reached callback with bad bytes; with `--verify`
+  it fetched the damaged piece and matched the full original file. No
+  provider requests were used. Focused retained race, vet and build passed.
+
 ## 2026-11-28 — audit received blocks before partial torrent resume
 
 - Replaced the full-file pre-resume comparison with a check of every received

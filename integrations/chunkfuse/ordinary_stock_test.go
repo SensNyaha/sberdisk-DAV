@@ -887,14 +887,22 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 	return stock, entered, release, meta
 }
 
-func launchRegisteredStock(t *testing.T, ctx context.Context, work, torrent, clientDir, mnt string, q *completionQueue, cli string, index int) (*fairnessClient, string, string) {
+func launchRegisteredStock(t *testing.T, ctx context.Context, work, torrent, clientDir, mnt string, q *completionQueue, cli string, index int, verify ...bool) (*fairnessClient, string, string) {
 	t.Helper()
+	if len(verify) > 1 {
+		t.Fatal("one explicit stock recheck mode required")
+	}
 	hook, entered, release, abortHook := prepareRegisteredStockHook(t, work, cli, q.dir)
 	log, err := os.OpenFile(filepath.Join(work, "stock.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "transmission-cli", "-M", "-g", clientDir, "-w", mnt, "-p", fmt.Sprint(53830+index), "-f", hook, torrent)
+	args := []string{"-M", "-g", clientDir, "-w", mnt, "-p", fmt.Sprint(53830 + index), "-f", hook}
+	if len(verify) == 1 && verify[0] {
+		args = append(args, "--verify")
+	}
+	args = append(args, torrent)
+	cmd := exec.CommandContext(ctx, "transmission-cli", args...)
 	cmd.Env = append(os.Environ(), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost")
 	cmd.Stdout, cmd.Stderr = log, log
 	if err = cmd.Start(); err != nil {

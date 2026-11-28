@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — received-block audit isolates the earlier piece 745 failure
+
+The corrected nil-writer cloud audit stopped at received block 11920,
+piece 745, offset 195297280 in 380.18s. The original pinned resume claims
+that block as received, yet its cloud-backed bytes differ from the original
+torrent seed. Block 93 has no staged overlays, and its original manifest
+reference stayed exact. This isolates the mismatch to the checkpoint before
+the previous continuation. The original I/O mechanism is not established.
+All 1127 original files remained exact apart from the cumulative GET ledger,
+now 2503999488 bytes / 1194 operations. The mount exited and no writer ran.
+
+Retained launches now force stock Transmission disk verification after a
+successful preflight. The failed preflight remains a fence. Any separately
+reviewed repair must account for both same-scope ledgers and the previous
+copy's used source generations; simply starting another copy can repeat
+already consumed keys. See [VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-received-block-cloud-audit-result).
+
 ## 2026-11-28 — correct partial-torrent pre-resume audit
 
 The pinned original Transmission resume proves none of piece 57's sixteen

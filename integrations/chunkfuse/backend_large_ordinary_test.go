@@ -398,8 +398,8 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 	if retained == nil {
 		stock, entered, release, meta = startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, 0, 32)
 	} else {
-		stock, entered, release = launchRegisteredStock(t, ctx, work, torrent, filepath.Join(base, "stock/client"), mnt, q, cli, 0)
-		t.Log("LARGE_ORDINARY_RETAINED_STOCK_RESUME_STARTED")
+		stock, entered, release = launchRegisteredStock(t, ctx, work, torrent, filepath.Join(base, "stock/client"), mnt, q, cli, 0, true)
+		t.Log("LARGE_ORDINARY_RETAINED_STOCK_RESUME_STARTED forced_disk_verify=true")
 	}
 	defer stock.stop(t)
 	if len(meta.Files) != 1 || meta.Files[0].File != largeStockName || meta.Files[0].Size != seed.size {

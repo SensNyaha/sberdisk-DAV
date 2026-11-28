@@ -37,7 +37,15 @@ claims none of piece 57's sixteen blocks as received. Its mismatch does not
 prove source corruption. The earlier full-file pre-resume gate was incorrect
 for incomplete downloads; it now checks every received 16-KiB block against
 the independently torrent-verified fixture seed. Missing blocks are counted
-separately. The later post-completion piece 745 mismatch remains unresolved.
+separately. The corrected real audit then stopped in 380.18s at received
+block 11920, piece 745, offset 195297280. That mismatch predates the earlier
+continuation; its I/O cause remains unknown. All 1127 original files stayed
+exact except 94 GET reservations on the original ledger (now 2503999488
+bytes / 1194 operations). Known same-scope fork spend joins to 3856662528
+bytes / 1839 operations after removing the shared initial prefix; neither
+original ledger was reset. Retained stock launches now force disk verification.
+Any repair continuation needs a separate reviewed copy, joined spend and
+fresh source generations above the previous continuation's sequence 5315.
 Higher native live tiers and
 production endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)

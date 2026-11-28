@@ -3966,3 +3966,26 @@ diagnostics and no-PUT preflight passed, as did `go vet`.
 | Post-audit ledger | `6aee2455416310f801f4173902450f1a43ee338f7dcfec8c2082f18b81f60010` |
 | Updated retained gate test binary | `d717c054e84a43bd8fa8402770b7266e81c29a1c3c4aea8a6ca84b98ba530d3c` |
 | Linux owner build with pre-resume gate | `96cb160aa9d880f14994f9fde4d69289971137a042abe43e742c64df22db729d` |
+
+### 2026-11-28 corrected real received-block audit and stock recheck
+
+The corrected pre-resume audit of the untouched checkpoint failed in
+380.18s at received block 11920, piece 745, offset 195297280. Its bytes came
+from committed block 93, generation 4311, with no staged overlay. This
+establishes the same mismatch before the earlier continuation; piece 57
+remains a missing-data observation and is not evidence of received-data
+corruption. All 1127 original files except the GET ledger stayed exact.
+The ledger now holds 2503999488 / 12 GB / 1194 operations, after 94 GETs.
+Combining the original and prior copy while removing their common prefix
+gives known same-scope spend 3856662528 bytes / 1839 operations. Neither
+old ledger was reset. A future copy also needs unused generations above
+the prior copy's sequence 5315, rather than restarting from original 4569.
+
+Retained stock starts now force `--verify` after the strict independent
+preflight. A network-disabled native VPS race control reproduced callback
+with bad bytes from stale received/checked claims and matching mtime when
+the flag was absent. With it, stock Transmission repaired the piece and
+the entire 64 KiB file matched before callback. Combined race PASS6.88s;
+focused retained race, vet and build passed. The real actors remain
+stopped; no repair or live continuation was performed. See
+[VPS audit and control](VPS_KERNEL_PREFLIGHT.md#2026-11-28-received-block-cloud-audit-result).

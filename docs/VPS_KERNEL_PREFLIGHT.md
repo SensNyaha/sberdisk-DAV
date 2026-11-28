@@ -649,3 +649,70 @@ The existing production mount stayed read-only. No provider request, ledger
 reservation or writer resume occurred during these checks. Binary SHA:
 `c0cf26ee8d32b4427f2a7bc306e1202ffa77a75f189a117f9ca9b44e310054ce`.
 Focused parser/helper race, vet of both modules and Linux owner build passed.
+
+### 2026-11-28 received-block cloud audit result
+
+The one-use nil-writer `sberdav-received-cloud-audit-54e6076` completed with
+exit 1 in 380.18s. The corrected gate first stopped at received block 11920,
+piece 745, offset 195297280. Unlike piece 57, this block is claimed received
+in the exact saved Transmission resume. Source block 93 has no staged
+records; its committed reference is generation 4311 with SHA-256
+`1ff7c3bcda2db9b2156412f4c65d756e58abeb985c4e4805caa8ce50d986097f`.
+The original manifest SHA is still
+`46b10976a11930df8419cd0f612b667ff9171fbb249b9ffedf1953c568e9668f`.
+Thus the received-claim mismatch at the same piece that later blocked
+publication predates the continuation. This does not identify the original
+I/O mechanism or prove the integrity of the unread remainder.
+
+The audit reserved 94 exact block GETs / 197132288 bytes, carrying the
+original ledger from 2306867200 / 1100 operations to 2503999488 / 1194
+operations under the unchanged 12 GB ceiling. Cache statistics were 1336
+hits, 94 misses and a 16 MiB capacity; network peak concurrency was one.
+The unit is terminal with no OOM, a 236048384-byte peak and no swap. The
+private FUSE mount exited. No POST, writer, Transmission process, GC or
+purge was admitted. An independent read-only postcheck normalized only the
+ledger's old inventory entry and reproduced the exact original inventory
+SHA `71e88cc3fa38fbe14e8b798f0f180ddab7a7cd5fef628b58c69a8f3a68c457da`:
+all 1127 checkpoint files except the ledger remain exact.
+
+The prior copy in the same cloud scope retains a separate forked ledger of
+3642753024 bytes / 1737 operations, sharing the initial prefix 2290089984
+bytes / 1092 operations. The known joined spend is therefore 3856662528
+bytes / 1839 operations. This is an accounting observation; neither old
+ledger was changed. Future same-scope work must carry that joined spend,
+not select the smaller branch. The copy's last sequence is 5315 versus
+4569 in the original; replaying the original source generation range risks
+already consumed names. Both actors remain retained; repair needs a new
+bounded copy plan under the existing user authorization. No repair ran here.
+
+Private evidence: `dist/retained-stock-f3e7bfb/received-block-terminal-54e6076.log`
+SHA `d71bf6ef8faac2926f2bf978a91288a238bcbaaf379aa061aadb5a24e57de067`;
+`post-received-audit-result.json` SHA
+`ee9155c18ed95d713216deabcb44dd3436e7df92a14b226eb435a429586c1ff2`.
+
+### 2026-11-28 stock disk verification control
+
+Retained stock launches now explicitly request `transmission-cli --verify`.
+The existing independent preflight remains mandatory and still rejects a
+known mismatch; this flag does not bypass it. After a separately reviewed
+repair plan, the stock client must hash actual disk data rather than trust
+resume claims after an I/O error. The installed CLI's behavior matches the
+[4.0.5 source](https://github.com/transmission/transmission/blob/4.0.5/cli/cli.cc).
+
+An offline native VPS control used a real four-piece stock torrent with two
+pieces marked received, all marked checked, and an unchanged saved mtime.
+One received piece was corrupted on disk. Without the flag Transmission
+reached its completion callback with the bad bytes still present (3.86s).
+With the flag it repaired the bytes from the bounded loopback webseed and
+the full 65536-byte file matched before callback release (3.02s). Both
+callbacks were held before queue enqueue. The combined race test passed in
+6.88s under a network-isolated one-vCPU / 1 GiB unit, which exited 0 in
+7.951s. No SberDisk requests, credentials, writer or real-scope mutations
+were involved. Focused retained helpers passed race in 1.036s; vet and the
+Linux owner build passed. Binary SHA-256:
+`3675a175ab1c63025f7861f4698d9ad0a59c31c280442720da5098a8480fdbca`.
+
+This demonstrates the stale-resume hazard and the stock recheck behavior.
+It does not repair or resume either retained real actor. A bounded repair
+still needs an exact copy, joined spend and unused generations; healthy
+fresh 512 MiB live acceptance and the original I/O cause remain open.
