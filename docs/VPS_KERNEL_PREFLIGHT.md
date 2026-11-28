@@ -1327,14 +1327,16 @@ this terminal audit.
 
 The live manifest also exposed early fragmented-record pressure: 3072
 records held 50315265 bytes despite a 192 MiB stage ceiling. Almost every
-record was 16 KiB. The current profile computes its record ceiling using
-64 KiB per record; this can flush incomplete blocks before the byte budget
-is full. A separate offline experiment reproduces an unnecessary 4 MiB PUT
-with 144 MiB staging headroom. A private 16 KiB calculation passed ACK/reopen
-and the unchanged absolute 6144-record ceiling in 39.906s; it is not applied
-to this failed actor or yet accepted as production code. Upload lookup
-resilience and diagnostics need separate review; mutation retries remain
-forbidden for unknown outcomes.
+record was 16 KiB. The old profile computed its record ceiling using
+64 KiB per record; this could flush incomplete blocks before the byte budget
+was full. A separate offline control reproduced an unnecessary 4 MiB PUT
+with 144 MiB staging headroom. The production admission now uses 16 KiB per
+record, retaining the 6144-record and byte ceilings. Durable ACK/reopen,
+old-reader compatibility and the tiny-record hard ceiling passed focused
+race tests in 29.829s; full clean root race passed, as did vet/build. This
+fix does not change the consumed actor or establish the cause of its failed
+upload lookup. Metadata lookup resilience and diagnostics need separate
+review; mutation retries remain forbidden for unknown outcomes.
 
 ### 2026-11-29 revision-backed real read-only kernel canary passed
 

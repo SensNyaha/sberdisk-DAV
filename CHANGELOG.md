@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-29 — fragmented staging record headroom
+
+- A 1 GiB file with a 192 MiB staging allowance previously reached its
+  3072-record limit after only 48 MiB of 16 KiB stock writes, forcing an
+  incomplete 4 MiB block upload. Admission now budgets one record per
+  16 KiB while retaining the 6144-record absolute ceiling and existing
+  staging byte limits.
+- Durable 3072-record restart and readback, the hard tiny-record ceiling,
+  and old-reader compatibility passed focused race tests. The full root
+  module race suite and vet/build passed in a clean Linux source snapshot.
+  This addresses one source of premature flushes; the cause of the retained
+  failed real 1 GiB upload preflight remains unproven.
+
 ## 2026-11-29 — bounded sequential ordinary final payload windows
 
 - Consecutive successful 16–128 KiB reads of files above 32 MiB can share

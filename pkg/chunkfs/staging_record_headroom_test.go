@@ -1,0 +1,126 @@
+package chunkfs
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+type headroomStore struct {
+	OfflineStore
+	puts int
+}
+
+func (s *headroomStore) PutOnce(ctx context.Context, key string, data []byte) error {
+	s.puts++
+	return s.OfflineStore.PutOnce(ctx, key, data)
+}
+
+// Prepare already durable acknowledged records without repeatedly rewriting
+// thousands of identical prefixes of the fixture manifest.
+func fragmentedHeadroomVolume(t *testing.T, count, length int) (*Volume, *headroomStore, Options) {
+	t.Helper()
+	s := &headroomStore{OfflineStore: OfflineStore{Root: t.TempDir()}}
+	o := Options{Dir: filepath.Join(t.TempDir(), "volume"), Store: s, BlockBytes: 4 << 20, MaxStageBytes: 192 << 20, MaxSizeBytes: 1 << 30}
+	v, err := Open(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := v.m
+	m.Size = 1 << 30
+	for i := 0; i < count; i++ {
+		m.Seq++
+		data := bytes.Repeat([]byte{byte(i % 251)}, length)
+		r := Record{Seq: m.Seq, Block: int64(i % 128), Offset: int64(i / 128 * length), Length: int64(length), SHA256: digest(data)}
+		f, err := os.OpenFile(v.recPath(r.Seq), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			v.Close()
+			t.Fatal(err)
+		}
+		_, err = f.Write(data)
+		syncErr := f.Sync()
+		closeErr := f.Close()
+		if err != nil || syncErr != nil || closeErr != nil {
+			v.Close()
+			t.Fatal(err, syncErr, closeErr)
+		}
+		m.Records = append(m.Records, r)
+	}
+	if err := syncDir(v.stage); err != nil {
+		v.Close()
+		t.Fatal(err)
+	}
+	if err := v.save(m); err != nil {
+		v.Close()
+		t.Fatal(err)
+	}
+	return v, s, o
+}
+
+func TestFragmentedStageKeepsAdmittedPayloadHeadroom(t *testing.T) {
+	v, store, o := fragmentedHeadroomVolume(t, 3072, 16<<10)
+	want := bytes.Repeat([]byte{253}, 16<<10)
+	if n, err := v.WriteAt(t.Context(), want, 24*(16<<10)); err != nil || n != len(want) {
+		v.Close()
+		t.Fatal(n, err)
+	}
+	if store.puts != 0 {
+		v.Close()
+		t.Fatalf("uploaded an incomplete 4MiB block with 144MiB staging headroom: puts=%d", store.puts)
+	}
+	if v.StageBytes() != 3073*(16<<10) {
+		v.Close()
+		t.Fatal("staged ACK bytes lost", v.StageBytes())
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err := OpenExisting(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	for _, at := range []int64{4 << 20, 12*(4<<20) + 4*(16<<10)} {
+		out := make([]byte, 16<<10)
+		index := int(at/(4<<20)) + int(at%(4<<20)/(16<<10))*128
+		if n, err := v.ReadAt(t.Context(), out, at); n != len(out) || err != nil || !bytes.Equal(out, bytes.Repeat([]byte{byte(index % 251)}, len(out))) {
+			t.Fatal("original ACK lost after reopen", at, n, err)
+		}
+	}
+	out := make([]byte, len(want))
+	if n, err := v.ReadAt(t.Context(), out, 24*(16<<10)); n != len(out) || err != nil || !bytes.Equal(out, want) {
+		t.Fatal("new ACK lost after reopen", n, err)
+	}
+}
+
+func TestFragmentedStageKeepsAbsoluteTinyRecordCeiling(t *testing.T) {
+	v, store, _ := fragmentedHeadroomVolume(t, 6144, 1)
+	defer v.Close()
+	if n, err := v.WriteAt(t.Context(), []byte{17}, 48); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	if store.puts != 1 || len(v.m.Records) >= 6144 {
+		t.Fatal("6144-record cap bypassed", store.puts, len(v.m.Records))
+	}
+}
+
+func TestFragmentedStageOldReaderReopensLargerRecordSet(t *testing.T) {
+	v, store, o := fragmentedHeadroomVolume(t, 3073, 16<<10)
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err := OpenExisting(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	out := make([]byte, 16<<10)
+	if n, err := v.ReadAt(t.Context(), out, 4<<20); n != len(out) || err != nil || !bytes.Equal(out, bytes.Repeat([]byte{1}, len(out))) {
+		t.Fatal("old reader refused acknowledged records", n, err)
+	}
+	if store.puts != 0 {
+		t.Fatal("read-only reopen uploaded a block")
+	}
+}
