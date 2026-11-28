@@ -79,6 +79,14 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 			retryTimeout := errors.Is(err, context.DeadlineExceeded) ||
 				(errors.As(err, &netErr) && netErr.Timeout())
 			retryEOF := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+			if retryTimeout && ctx.Err() == nil {
+				// HTTP/2 can retain a live connection whose streams no
+				// longer receive headers. A second GET on that same idle
+				// connection merely repeats the timeout. Retire idle GET
+				// connections before retry/return; active response bodies
+				// and the separate non-replayable upload pool stay intact.
+				c.httpClient.CloseIdleConnections()
+			}
 			if !(retryTimeout || retryEOF) || transportRetries >= 1 || attempt == 3 || ctx.Err() != nil {
 				// net/http wraps transport failures in *url.Error, whose
 				// Error() contains the full private cloud path and query.

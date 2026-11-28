@@ -19,6 +19,13 @@ Normal immutable source reads now have a separately tested one-retry policy
 for a classified signed timeout before headers, with a fresh Store payload
 reservation. Full ChunkFS race/vet and owner build passed. This has not
 turned the retained failed repair into live acceptance.
+The subsequent RO received-block audit stopped at block 17384 / piece 1086
+after 309.42s. All 1165 files except its cumulative GET ledger stayed exact;
+ledger is now 4926210048 / 12 GB / 2349 operations. No final or pending marker
+exists. A separate TLS/HTTP2 regression reproduced a stalled connection
+being reused by both metadata GET attempts; idle GET pool retirement fixes
+that case, with bounded retries and clean root race/vet passing. Its link
+to the original provider timeout is still unestablished.
 
 A separate GET-only canary on the retained source compared `FindFirst` with
 the original `Find`: one page versus six, same original receipt ID/size,

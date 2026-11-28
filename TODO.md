@@ -57,6 +57,13 @@ required; fresh 512 MiB live acceptance remains open.
 A separate verified-TLS GET-only metadata canary passed: early source
 presence used one page rather than six, with the same ID and size and no
 file payload or mutations. The active repair keeps its original binary.
+That repair is now stopped. Its next pressure source passed a 2 MiB GET and
+full SHA, but RO received-block audit then stopped at block 17384 / piece
+1086. All 1165 files except ledger remained exact; cumulative spend is
+4926210048 / 12 GB / 2349 operations. Preserve the bad cached claims and
+require a separately reviewed forced-verification repair. SDK idle GET pool
+retirement fixes a locally reproduced HTTP/2 repeated-timeout case; it is
+not yet a proven cause or fresh 512 MiB live acceptance.
 See `docs/VPS_KERNEL_PREFLIGHT.md`.
 Higher native live tiers and
 production endurance remain open.

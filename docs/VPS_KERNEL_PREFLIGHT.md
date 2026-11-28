@@ -924,3 +924,43 @@ tail of its owned stock log for the actual save/EIO diagnostic. It fails
 and uses the existing owned-child teardown instead of waiting for a paused
 client to exit. Log contents are not emitted. Focused race passed in 1.064s
 and FUSE vet passed; the consumed real stock repair is not restarted.
+
+The healthy 112 MiB offline stock/kernel test on `d623c81` then passed in
+190.15s: 117440549 exact final bytes, 55 source proofs, automatic ordinary
+publication, cold RO ranges and EROFS. Cgroup peak was 258957312 bytes,
+all memory event counters were zero, and the container exited 0 with no OOM.
+Private log/result are retained under `dist/healthy-large-stock-d623c81/`.
+
+The received-block audit itself failed after 309.42s at claimed block 17384,
+piece 1086, offset 284819456. The associated source is logical block 135,
+generation 4178, with no overlapping staged record at that range. This
+establishes a bad received claim after the client's write errors, not which
+layer caused the original timeout or whether that client ever durably saved
+the claimed bytes. No final was admitted. A post-audit inventory matched all
+1165 files except the GET ledger. It advanced by exactly 136 reads /
+285212672 reserved bytes to 4926210048 / 12 GB / 2349 operations. No Volume
+pending, SDK pending or final exists; test mounts are absent and production
+mount stays RO. Both failed actors and this consumed repair remain retained.
+Do not resume them from cached claims. Private terminal and independent
+postcheck are `dist/retained-stock-f3e7bfb/repair-received-audit-*`.
+
+### 2026-11-28 idle HTTP/2 metadata connection timeout regression
+
+A local verified-TLS HTTP/2 server reproduced a live connection that stopped
+returning response headers. The SDK's existing retry sent both GETs on that
+same connection and failed in 0.42s (two requests / one connection). On a
+transport timeout with a still-live caller context, the SDK now closes idle
+GET connections before retry/return. An active body is not interrupted and
+the separate upload transport is unchanged. The operation still has at most
+one transport retry and retains its original overall deadline.
+
+Fixed race tests passed in 1.955s: a fresh second connection recovers, while
+two stalled connections give exactly two GETs and fail. Clean root race/vet
+passed with valid cached package results. A first broad workspace invocation
+mistakenly included ignored Go experiments under `dist`; it failed setup,
+then a clean archived source snapshot excluded runtime evidence and passed.
+Private clean logs and sealed native SDK binary are under
+`dist/http2-pool-check-d623c81/`. The control is retained in
+`dist/retained-stock-f3e7bfb/metadata-http2-timeout-control.log`. This proves
+the SDK connection-reuse defect; it does not prove that HTTP/2 caused the
+historical VPS write timeouts. Fresh real large-file acceptance remains open.

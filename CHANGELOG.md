@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-28 — retire idle GET connections after transport timeout
+
+- A real TLS/HTTP2 regression reproduced two header timeouts on the same
+  still-live connection. The SDK now closes idle GET connections on a
+  transport timeout while the caller context remains live, allowing its
+  existing bounded retry to reconnect. Active bodies and the separate
+  upload transport are unaffected; retry counts and POST policy are unchanged.
+- Control failed with two requests / one connection. Fixed focused race
+  passed in 1.955s: one stalled connection recovers on a second; two stalled
+  connections stop after two GETs. Clean root race/vet passed (cached valid
+  package results). The earlier VPS timeout mechanism remains unproven.
+
 ## 2026-11-28 — stop large stock acceptance on application write EIO
 
 - The large-file stock controller inspects only the last 64 KiB of its
