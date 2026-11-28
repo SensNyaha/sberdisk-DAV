@@ -5,10 +5,14 @@ stock → ordinary final → GC → selective purge fixture passed local kernel
 race at 33 MiB (242.77s, 13 sources) and explicit local TLS at 112 MiB
 (832.50s, 101 sources). Both require exact quota, original source identities,
 normal SDK full final SHA and cold full FUSE SHA/EROFS. A fresh real 1 GiB
-gate has since started once on the VPS, invocation
-`a805268248954b70a3b7a4d85aa73213`, and remains pending. Native offline
+gate started once on the VPS, invocation
+`a805268248954b70a3b7a4d85aa73213`, and failed in 2904.52s at 27.5% on
+an undispatched upload target lookup error. Exact underlying cause remains
+unproven. Preserve its 375 source refs/receipts and 3037 SHA-verified staged
+records; no final/GC/purge/pending, no OOM, mount/cgroup absent. Ledger
+13572767707 / 64 GB / 5031 retains all prepayment. Native offline
 one-vCPU race passed in 256.16s with zero memory events. Do not restart or
-replay the active actor; v1 acceptance stays open. See
+replay the consumed actor; v1 acceptance stays open. See
 [one-owner lifecycle](docs/LARGE_AUTOMATIC_LIFECYCLE.md).
 
 P0-03 VPS checkpoint, 2026-11-28: the separate automatic retained-job owner

@@ -1283,3 +1283,55 @@ Use only the read-only `observe.py` under that new state parent while it runs;
 do not restart it, alter its sealed assets, rerun root creation or replay a
 POST because an observation expires. Final quota, source reclamation,
 full normal SDK/cold kernel SHA, resources and terminal proofs remain pending.
+
+### 2026-11-28 fresh one-owner 1 GiB failed during upload target lookup
+
+The original actor stopped at **27.5% / 2904.52s**, without reaching its
+callback or publishing a final. Its owner reported at 20:37:04 UTC:
+`http=0 uncertain=false stage=upload_preflight cause=transport`, followed
+by application write EIO. The SDK's failed target lookup had not dispatched
+a mutating POST and released its provisional journal marker. The precise
+underlying error was not retained: `transport` is the fallback category,
+not proof of DNS, TLS, timeout or any particular network mechanism.
+Do not restart this consumed actor or infer healthy 1 GiB acceptance.
+
+Independent root local audit pinned the same invocation, one startup and
+terminal exit 1. All helpers and the cgroup are gone, and its mount is absent.
+The job remains registered; no final, GC or purge transaction exists.
+All **375 current/retired source refs** match the original 375 SDK receipt
+IDs, sizes and SHA, totaling 1572864000 source bytes. This local receipt
+audit is not a new independent provider full-GET audit. All **3037 staged
+records / 49741825 bytes** match their durable record SHA. SDK and Volume
+pending are both zero. The 3424-file checkpoint is inventoried and retained.
+
+The ledger remains **13572767707 / 64000000000 / 5031**. It includes the
+original conservative 9663676379 bytes / 4099 observer-operation prepayment,
+although those observers never ran. Owner IO added 3909091328 bytes / 932
+operations. No unused allowance or failed attempt was refunded or reset.
+Peak cgroup memory was 174264320 bytes, with every memory event zero.
+Production RO retained PID 2123201 and zero restarts. Separate isolated
+offline native SDK/kernel tests also ran during the download; they had no
+real credentials or external network access.
+
+| Private terminal evidence | SHA-256 |
+| --- | --- |
+| Root failed-actor review | `ebbe31c9f45ab5dfe04ac05270839a7815e695e7c7a43ff164b518dc87097df2` |
+| 3424-file inventory | `07f5f7fb06e6cde32312aeac458e92303e055a147645a69a6a1066a4681e420c` |
+| Original raw unit journal | `58dc1d3d71c79a324987e29eabfb9d0a3c7601762486d02f37720dd28cde2ecc` |
+
+The first local collector used an incorrect job glob; it wrote no review
+outputs or original state. Its corrected separate version reads the actual
+`*.job` schema and passed. Both collector versions and original logs are
+preserved privately. No new API call, upload, delete or purge was used for
+this terminal audit.
+
+The live manifest also exposed early fragmented-record pressure: 3072
+records held 50315265 bytes despite a 192 MiB stage ceiling. Almost every
+record was 16 KiB. The current profile computes its record ceiling using
+64 KiB per record; this can flush incomplete blocks before the byte budget
+is full. A separate offline experiment reproduces an unnecessary 4 MiB PUT
+with 144 MiB staging headroom. A private 16 KiB calculation passed ACK/reopen
+and the unchanged absolute 6144-record ceiling in 39.906s; it is not applied
+to this failed actor or yet accepted as production code. Upload lookup
+resilience and diagnostics need separate review; mutation retries remain
+forbidden for unknown outcomes.

@@ -46,13 +46,18 @@ PASS61.74s, same finalID1513647636/fullSHA, all2046files exceptbudget exact.
 Latest ledger14393159199/20GB/15306, both reservations retained. New local
 one-owner lifecycle1373ac6 passes33MiB race242.77s/112MiB832.50s/vet;
 native offline race256.16s,1CPU/2GiB,peak777957376/events0,credentials hidden.
-Fresh real1GiB started19:48:45UTC, unit
+Fresh real1GiB started19:48:45UTC and FAILED2904.52s at27.5%, unit
 sberdav-one-owner-live1g-b98a4623c0668c95.service / invocation
 a805268248954b70a3b7a4d85aa73213 / initialPID2424194. Scopev151lifecycle_b98…,
 one originalRWowner,4MiBblocks/192MiBstage,1job/1024sources/4GiBsourcecap,
 64GB cumulativeledger,prepaid9663676379B/4099ops (no refund),1CPU/2GiB.
-Initial4.6%/memory117714944/events0, pending normal in-flight Volume/SDK0;
-no final/GC/purge yet. DO NOT replay/restart or change sealed runtime.
+Failure20:37:04UTC: upload_preflight/http0/uncertainfalse/cause transport;
+exact underlying type unknown. SDK no-dispatch marker released correctly;
+jobregistered/no final/GC/purge,375refs/375matchingreceipts, pending0.
+Independent root local audit:3424files,3037stagedSHA/49741825bytes,
+ledger13572767707/64GB/5031 incl9663676379/4099unusedobserverprepay,
+no refund/reset, mount/cgroup absent/allhelpers terminal,peak174264320/events0.
+ProductionRO unchanged. Preserve this failed actor; never replay/restart it.
 Observer: /var/lib/sberdav-v1-lifecycle1g-b98a4623c0668c95-live/observe.py.
 Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
 

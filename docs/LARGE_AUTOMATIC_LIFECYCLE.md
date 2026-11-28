@@ -107,8 +107,11 @@ emulator. Credentials and external networking were inaccessible. Invocation:
 `c5bb98dd01c34613b317fa7d5f50cb48`.
 
 A fresh real 1 GiB actor started once at 19:48:45 UTC on 2026-11-28,
-invocation `a805268248954b70a3b7a4d85aa73213`. It is still running, not
-accepted. Its scope, exact bounds, sealed hashes and no-replay handle are
+invocation `a805268248954b70a3b7a4d85aa73213`. It failed in 2904.52s at
+27.5% on upload target metadata lookup before a mutating request. The exact
+underlying cause is unproven. Original source refs/receipts, staged SHA,
+cumulative prepayment and failure are retained; no final/GC/purge occurred.
+Its scope, exact bounds, sealed hashes and no-replay handle are
 in [VPS launch evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-one-owner-1-gib-lifecycle-started).
-Local results and early live progress do not establish native large-file,
+Local results and the failed live actor do not establish native large-file,
 fault/endurance or full v1 acceptance.
