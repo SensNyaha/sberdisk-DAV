@@ -191,8 +191,13 @@ func TestInterruptedGCReviewCLIExactApprovalAndNoDelete(t *testing.T) {
 	if len(store.deletes) != 5 {
 		t.Fatal("review replayed deletions")
 	}
+	wrongSHA := strings.Repeat("0", 64)
+	if wrongSHA == sha {
+		wrongSHA = strings.Repeat("1", 64)
+	}
+	t.Logf("INTERRUPTED_GC_DISTINCT_APPROVAL original_starts_zero=%t", strings.HasPrefix(sha, "0"))
 	if e := runGCInterruptedReviewAction(context.Background(), dir, q.dir,
-		filepath.Join(filepath.Dir(dir), "mnt"), "", out, "0"+sha[1:],
+		filepath.Join(filepath.Dir(dir), "mnt"), "", out, wrongSHA,
 		chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0,
 		defaultNetworkPolicy()); e == nil {
 		t.Fatal("wrong approved plan SHA admitted")

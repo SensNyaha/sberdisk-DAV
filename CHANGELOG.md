@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-29 — make interrupted GC negative approval test distinct
+
+- The CLI-core negative test now supplies a guaranteed different well-formed
+  digest. Replacing only the first nibble with `0` previously left an already
+  zero-prefixed valid SHA unchanged and caused a spurious approval failure.
+  Production approval checks are unchanged.
+- The candidate full FUSE race retained its original FAIL in 1418.192s:
+  269 top-level passes, 99 gated skips and this one test failure. The fixed
+  test passed 64 race repetitions in 39.605s, including five zero-prefixed
+  original hashes; vet passed. A full-suite rerun remains pending.
+
 ## 2026-11-28 — large stock lifecycle on one unchanged RW owner
 
 - A new kernel/stock fixture holds the original callback for independent
