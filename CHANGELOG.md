@@ -10,6 +10,11 @@
 - A second lookup failure releases the provisional journal marker and
   reports that no upload was dispatched. Once any session POST may have
   been sent, the existing uncertainty fence still forbids replay.
+- Malformed final/middle pages, cut GET bodies, changing presence and
+  exhausted retries passed focused race tests. Full root and rclone race,
+  vet/build, and a stock Transmission/FUSE/SDK kernel smoke test passed.
+  Native VPS race passed in 2.129s under 1 CPU / 1 GiB with private network;
+  the production read-only mount retained its PID and zero restarts.
 
 ## 2026-11-29 — full-list upload preflight rejects malformed pages
 

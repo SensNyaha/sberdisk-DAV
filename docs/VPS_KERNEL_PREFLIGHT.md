@@ -1347,6 +1347,21 @@ credentials. It exited 0, became inactive, and recorded zero restarts.
 The production read-only FUSE mount remained mounted at `/mnt/sberdisk`,
 PID 2123201, zero restarts. No real API call or mutation was used.
 
+Commit `5d9e023` also bounds an upload target metadata recheck to one
+additional complete GET-only lookup under the same durable name claim.
+Malformed or truncated pages cannot become a false absence; a second
+failure exits before POST. Explicit HTTP failures do not get this extra
+lookup, and unknown POST outcomes remain quarantined. Full root and rclone
+race/vet/build and a stock Transmission/FUSE/SDK smoke test passed. Native
+VPS SDK race binary
+`1ac4ea991a6d6ec1853dfe0eadab0aef7c028457717ffd4de9bcf0f55a62f645`
+passed the lookup/journal cases in 2.129s under one CPU, 1 GiB, private
+network and inaccessible credentials. Unit
+`sberdav-lookup-preflight-5d9e023.service` exited 0 and is inactive;
+production RO remained PID 2123201 with zero restarts. This tests the
+preflight behavior, not a new real 1 GiB upload. The original failed actor
+and its ledger remain unchanged.
+
 ### 2026-11-29 revision-backed real read-only kernel canary passed
 
 After full root/FUSE race/vet/build and native isolated SDK/kernel checks,
