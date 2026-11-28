@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-29 — sequential publication windows validated; fresh 1 GiB failed
+
+Bounded 1 MiB payload windows retain fresh provider/receipt checks per hit
+inside the existing 16 MiB cache. Full root and FUSE race/vet/build passed
+(FUSE1417.772s,270pass/100opt-in skip). Native revision-backed stock/final/
+GC/purge/cold race passed265.79s with full33MiB SHA/EROFS and34coldGETs.
+A separate actualAPI nil-writer kernel canary passed70.31s, checking16MiB
+plus two32KiB ranges,111cachehits/16misses and unchanged non-budget evidence.
+It made no mutations; productionRO retained its original PID. This is not
+a full512MiB recheck or a same-condition throughput comparison. See
+[cache evidence](PUBLISHED_SEQUENTIAL_READS.md).
+
+The fresh original1GiB actor on1373ac6 failed at27.5%/2904.52s in upload
+target lookup, before a mutating request. Exact underlying cause is unknown.
+Its375source refs/receipts and3037stagedSHA records remain, pending/final/
+GC/purge zero, ledger13572767707/64GB/5031 including unused observer prepay.
+Root terminal/mount/resource evidence is preserved; never replay this actor.
+Fresh uninterrupted1GiB, larger/fault/endurance and fullv1 remain unaccepted.
+
 ## 2026-11-28 — fresh VPS 512 MiB and independent rclone passed
 
 The HTTP/2 regression passed native race in 0.92s on one vCPU; the new SDK

@@ -1335,3 +1335,38 @@ and the unchanged absolute 6144-record ceiling in 39.906s; it is not applied
 to this failed actor or yet accepted as production code. Upload lookup
 resilience and diagnostics need separate review; mutation retries remain
 forbidden for unknown outcomes.
+
+### 2026-11-29 revision-backed real read-only kernel canary passed
+
+After full root/FUSE race/vet/build and native isolated SDK/kernel checks,
+owner `648a03f` passed a new real read-only canary in **70.31s** on one
+vCPU / 2 GiB. Unit `sberdav-published-window-real-prefix-648a03f.service`,
+invocation `277adb602872451e9019b8f958cb9d00`, used only the original tmpfs
+credential read-only and the already proven final ID1513647636. It did not
+resume any consumed writer or make a cloud mutation.
+
+The first16MiB and two32KiB ranges at268435437 and536838107 matched the
+independent original seed, and write-open failed withEROFS. Actual cache
+statistics were111hits/16misses/16entries/16777216bytes, with fresh provider
+identity/revision/original receipt checks on every hit. Admitted payload
+16973824bytes covered16842752 logical bytes. Peak memory38006784bytes,
+all memory events0. Both real TLS and current authorization worked.
+
+The original512MiB scope ledger advanced16973824bytes/162operations to
+14410133023/20000000000/15468, without refund or reset. Independent root
+review pinned the successful terminal invocation, owner exit0 and absent
+helper/cgroup/mount. All2046 state/queue/journal files except the ledger
+stayed byte-identical. ProductionRO retainedPID2123201 with zero restarts.
+
+| Private proof | SHA-256 |
+| --- | --- |
+| Reviewed action | `fee73f9321530ca26c4f3afce23437e9b93997bd2288346891e0be96cda15c0c` |
+| Root terminal review | `24fe29b8bc10ee0480595b9b85f986de72df796508a2a62c7e6a4f080a49686a` |
+| Raw terminal journal | `52168f6038d5d31bf3f2f177fa5012f2cb3b3502934c1ac0f2ff418dbddcbf04` |
+
+This proves actual-API cache activation and the three bounded byte ranges.
+It is not a full512MiB recheck or a controlled before/after speedup result.
+The original1GiB failure above remains unchanged and its cause unproven.
+All actors are terminal/consumed; fresh1GiB, larger/fault/endurance and full
+v1 stay open. Implementation and local/native coverage are documented in
+[sequential publication reads](PUBLISHED_SEQUENTIAL_READS.md).

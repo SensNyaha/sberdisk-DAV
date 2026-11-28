@@ -92,10 +92,28 @@ the final broad-suite race binary is
 `be2b312c12aaaf3870f7a6dc4e88d58e35242e73de87a9159048c0cb8e77236f`.
 Root, dedicated kernel and final broad-suite builds produced the same owner.
 
-No real-provider speedup or full v1 acceptance is claimed yet. The active
-fresh 1 GiB actor keeps its original sealed `1373ac6` binaries; its eventual
-result cannot validate this later optimization. A separate bounded GET-only
-native canary against an already proven final is required after the full
-regressions pass. Private snapshots, negative controls and the initial
-test-fixture root failure are retained under
-`dist/published-sequential-window-wip/`.
+The separate real-provider read-only canary then passed in **70.31s** on the
+VPS, invocation `277adb602872451e9019b8f958cb9d00`. It read 16 MiB at zero
+and two 32 KiB ranges at the midpoint/tail of the already proven 512 MiB
+final, checked each against the independent original seed, and enforced
+EROFS. Actual cache statistics were 111 hits / 16 misses, exactly 16 MiB RAM;
+admitted payload was 16973824 bytes for 16842752 logical bytes. Every hit
+still performed its normal fresh proof. Peak process-group memory was
+38006784 bytes, every memory event zero. Ordinary TLS and authorization
+worked; there were no cloud mutations.
+
+The same original 20 GB ledger advanced normally by 16973824 bytes and
+162 operations to **14410133023 / 20000000000 / 15468**. No limit/spend was
+reset or refunded. Independent root review proved successful terminal
+journal, absent helper/cgroup/mount and all 2046 original evidence files
+except that ledger byte-identical. Production RO stayed unchanged.
+Action SHA-256: `fee73f9321530ca26c4f3afce23437e9b93997bd2288346891e0be96cda15c0c`;
+root review: `24fe29b8bc10ee0480595b9b85f986de72df796508a2a62c7e6a4f080a49686a`.
+
+This canary proves bounded real cache activation and sampled byte correctness.
+It does not reverify every 512 MiB byte with this binary or provide a
+same-condition before/after throughput comparison. The earlier 1 GiB actor
+kept its original sealed `1373ac6` binaries and failed in upload preflight;
+it cannot validate this later optimization or full v1. Private snapshots,
+negative controls and initial fixture failures remain in
+`dist/published-sequential-window-wip/`. All these actors are consumed.

@@ -17,7 +17,11 @@
   33554469-byte SHA/EROFS required 34 payload GETs, within the unchanged
   16 MiB cache. Native memory events were zero. Final full FUSE race passed
   in 1417.772s (270 top-level passes / 100 opt-in skips), vet/build passed.
-- Real-provider throughput still needs a separate bounded read-only canary.
+- A separate actual-API read-only canary passed in 70.31s: 16 MiB plus
+  two 32 KiB seed-verified ranges/EROFS, 111 real cache hits / 16 misses,
+  peak 38006784 bytes and zero memory events. Original evidence except
+  the cumulative ledger stayed exact; production RO was unchanged.
+  This is sampled readback, not a full-file throughput comparison.
   The earlier real 1 GiB actor stayed on its sealed old binary and failed
   in upload preflight; this optimization does not turn it into acceptance.
   See [behavior, evidence and limits](docs/PUBLISHED_SEQUENTIAL_READS.md).

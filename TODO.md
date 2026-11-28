@@ -6,7 +6,10 @@ identity/revision and original receipt. Full root and FUSE race/vet/build
 passed (FUSE 1417.772s, 270 pass / 100 opt-in skip). A revision-backed
 33 MiB stock/full cleanup/cold fixture passed Docker race224.48s and
 native one-vCPU race265.79s with 34 cold GETs/full SHA/EROFS and zero
-memory events. Real throughput canary remains pending; the old failed
+memory events. The separate actualAPI readonly canary passed70.31s:
+16MiB+two32KiB/seedSHA/EROFS/111hits16misses, no mutations and all2046
+evidence files except budget exact. Old512 ledger14410133023/20GB/15468;
+same-condition full throughput and v1 acceptance remain open. The old failed
 1 GiB actor is not restarted. See [read behavior](docs/PUBLISHED_SEQUENTIAL_READS.md).
 
 P0-01/03 test checkpoint, 2026-11-28: a new uninterrupted one-RW-owner

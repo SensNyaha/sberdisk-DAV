@@ -72,9 +72,13 @@ Final root ChunkFS race59.649s; final FUSE fullrace1417.772s/270pass100skip,
 vet/buildPASS. Firstfull1418.192s had one flaky negativeSHAfixture ("0"+sha[1:]
 can be unchanged); test-only2a61986 fixesit,64race39.605s/fivezero-prefixcases.
 All original FAILs retained. Candidateowner SHA fb6948c25427e7bfc4f567ec6d7cbd8bdfa60ce5d7086f750f5488b9c2d18f21.
-RealAPI throughput acceptance remains pending; failed1GiB remains untouched.
-Private artifacts dist/published-sequential-window-wip/; next bounded nilwriter
-real read canary, then separately review fragmented-stage headroom and
+Separate actualAPI nilwriter kernel prefix canary PASS70.31s/inv277adb602872451e9019b8f958cb9d00:
+16MiB+2x32KiB/seedSHA/EROFS,111hits16misses,16973824payloadB/162ops,
+peak38006784/events0/ownerexit0/mount+cgroupabsent/all2046filesexceptbudgetexact.
+Old512 scope latestledger14410133023/20GB/15468, no reset/refund; productionRO
+unchanged. Not full512 recheck or before/after speedup proof; failed1GiB untouched.
+All runtimes terminal, actions consumed. Private artifacts dist/published-sequential-window-wip/;
+next separately review fragmented-stage headroom and
 upload-preflight diagnostics/resilience. See docs/PUBLISHED_SEQUENTIAL_READS.md.
 
 Implemented (updated 2026-11-20; historical notes below are not the current API inventory):
