@@ -15,6 +15,10 @@ The next pressure source subsequently passed one nil-writer full 2 MiB GET
 with fresh before/after ID/size in 7.77s. No writer was restarted; the same
 ledger now holds 4640997376 / 12 GB / 2213 operations. This later success
 does not establish the earlier timeout mechanism.
+Normal immutable source reads now have a separately tested one-retry policy
+for a classified signed timeout before headers, with a fresh Store payload
+reservation. Full ChunkFS race/vet and owner build passed. This has not
+turned the retained failed repair into live acceptance.
 
 A separate GET-only canary on the retained source compared `FindFirst` with
 the original `Find`: one page versus six, same original receipt ID/size,

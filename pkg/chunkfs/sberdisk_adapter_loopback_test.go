@@ -550,15 +550,19 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 		name                  string
 		interruptions         int32
 		metadataInterruptions int32
+		headerTimeouts        int32
 		limit                 int64
 		wantReads, wantBodies int32
 		wantOK                bool
 	}{
-		{"one interrupted download", 1, 0, 2 * block, 2, 2, true},
-		{"interrupted metadata document", 0, 1, 2 * block, 2, 1, true},
-		{"both metadata documents interrupted", 0, 2, 2 * block, 2, 0, false},
-		{"both downloads interrupted", 2, 0, 2 * block, 2, 2, false},
-		{"retry admission denied", 1, 0, block, 1, 1, false},
+		{"one interrupted download", 1, 0, 0, 2 * block, 2, 2, true},
+		{"interrupted metadata document", 0, 1, 0, 2 * block, 2, 1, true},
+		{"both metadata documents interrupted", 0, 2, 0, 2 * block, 2, 0, false},
+		{"both downloads interrupted", 2, 0, 0, 2 * block, 2, 2, false},
+		{"retry admission denied", 1, 0, 0, block, 1, 1, false},
+		{"signed connection timeout", 0, 0, 1, 2 * block, 2, 1, true},
+		{"both signed connections timeout", 0, 0, 2, 2 * block, 2, 0, false},
+		{"connection retry admission denied", 0, 0, 1, block, 1, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newLocalLoopbackCloud()
@@ -586,9 +590,18 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 			transport := original.(*http.Transport).Clone()
 			transport.Proxy = nil
 			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
+			var downloadDials atomic.Int32
+			if tc.headerTimeouts > 0 {
+				transport.TLSHandshakeTimeout = 250 * time.Millisecond
+			}
 			transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
 				if endpoint != "apigw.sberdisk.ru:443" && endpoint != "download.sberdisk.ru:443" {
 					return nil, errors.New("test denies external network destination")
+				}
+				if endpoint == "download.sberdisk.ru:443" && downloadDials.Add(1) <= tc.headerTimeouts {
+					client, stalledPeer := net.Pipe()
+					go func() { defer stalledPeer.Close(); _, _ = io.Copy(io.Discard, stalledPeer) }()
+					return client, nil
 				}
 				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 			}
@@ -613,7 +626,11 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 					t.Fatal("retry did not deliver the complete block", err)
 				}
 			} else {
-				if got != nil || !errors.Is(err, ErrBlockReadInterrupted) || !errors.Is(err, io.ErrUnexpectedEOF) {
+				wantCause := ErrBlockReadInterrupted
+				if tc.headerTimeouts > 0 {
+					wantCause = ErrSignedBlockReadTimeout
+				}
+				if got != nil || !errors.Is(err, wantCause) || tc.headerTimeouts == 0 && !errors.Is(err, io.ErrUnexpectedEOF) {
 					t.Fatal("interrupted read accepted or lost the original cause", err)
 				}
 				if tc.wantReads == 1 && !errors.Is(err, ErrBudget) {
@@ -622,6 +639,8 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 				wantPhase := "download_body"
 				if tc.metadataInterruptions > 0 {
 					wantPhase = "metadata"
+				} else if tc.headerTimeouts > 0 {
+					wantPhase = "download_headers"
 				}
 				if BlockReadFailurePhase(err) != wantPhase {
 					t.Fatal("read failure lost its bounded diagnostic phase")

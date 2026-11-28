@@ -323,7 +323,39 @@ func TestBlockVerificationTimeoutRetryRequiresSignedGETAndLiveContext(t *testing
 	}
 }
 
+func TestStandardBlockTimeoutRetryRequiresSignedHeaderPhaseAndLiveContext(t *testing.T) {
+	expired, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, tc := range []struct {
+		name, phase string
+		signed      bool
+		ctx         context.Context
+	}{
+		{"unsigned headers", "download_headers", false, t.Context()},
+		{"signed body", "download_body", true, t.Context()},
+		{"metadata", "metadata", true, t.Context()},
+		{"cancelled headers", "download_headers", true, expired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failure := &blockReadPhaseError{tc.phase, providerBlockReadError(t.Context(), tc.signed, context.DeadlineExceeded)}
+			store := &immutableVerificationFault{response: failure, failGETs: 2}
+			if _, err := ReadImmutableBlock(tc.ctx, store, "block"); !errors.Is(err, context.DeadlineExceeded) || store.gets != 1 {
+				t.Fatal("ineligible normal source timeout repeated GET", store.gets, err)
+			}
+		})
+	}
+}
+
 func TestImmutableRewriteRetriesSigned502BeforePut(t *testing.T) {
+	immutableRewriteRetryBeforePut(t, &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway})
+}
+
+func TestImmutableRewriteRetriesSignedHeaderTimeoutBeforePut(t *testing.T) {
+	immutableRewriteRetryBeforePut(t, &blockReadPhaseError{"download_headers", providerBlockReadError(t.Context(), true, context.DeadlineExceeded)})
+}
+
+func immutableRewriteRetryBeforePut(t *testing.T, response error) {
+	t.Helper()
 	const block = 4096
 	for _, tc := range []struct {
 		name       string
@@ -341,7 +373,7 @@ func TestImmutableRewriteRetriesSigned502BeforePut(t *testing.T) {
 			base := t.TempDir()
 			store := &immutableVerificationFault{
 				OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")},
-				response:     &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway},
+				response:     response,
 			}
 			ledger, err := NewTransferBudget(store, filepath.Join(base, "budget"), "rewrite", tc.limit, block, block)
 			if err != nil {
@@ -378,7 +410,7 @@ func TestImmutableRewriteRetriesSigned502BeforePut(t *testing.T) {
 					t.Fatalf("committed bytes differ: %v", getErr)
 				}
 			} else {
-				if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) || v.HasPending() || v.StageBytes() != int64(len(patch)) || v.RemoteBlocks()[0] != oldKey {
+				if !errors.Is(err, response) || v.HasPending() || v.StageBytes() != int64(len(patch)) || v.RemoteBlocks()[0] != oldKey {
 					t.Fatalf("source read failure changed rewrite state: %v", err)
 				}
 				if tc.limit == 3*block && !errors.Is(err, ErrBudget) {

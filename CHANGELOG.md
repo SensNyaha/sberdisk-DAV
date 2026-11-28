@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-28 — retry one signed source GET timeout before response headers
+
+- Normal immutable reads/rewrite preparation can retry one classified signed
+  download timeout before headers. The retry uses the same allowance as EOF,
+  DNS and signed 502, re-enters the Store and reserves its own payload.
+  Source SHA checks still precede publication. Mutation requests are unchanged.
+- TLS loopback covers recovery, repeated failure and denied retry admission;
+  rewrite tests preserve acknowledged staging and start no PUT when the
+  predecessor cannot be verified. Unsigned, metadata, body and cancelled
+  standard timeout cases retain their prior behavior. Focused race passed
+  in 5.748s, full ChunkFS race in 58.207s, vet and owner build passed.
+  This change is not proof of the earlier VPS timeout mechanism.
+
 ## 2026-11-28 — retain failed VPS repair and classify source read failures
 
 - The separately reviewed stock repair passed forced disk verification but

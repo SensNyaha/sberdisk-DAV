@@ -879,3 +879,20 @@ and terminal/result are `dist/retained-stock-f3e7bfb/pressure-getonly-*`.
 The same sealed binary passed the actual native kernel corrupt-stage/EIO
 diagnostic test in 0.03s under non-root `sberdav`, with `PrivateNetwork=yes`
 and the credential directory inaccessible. No provider request was possible.
+
+### 2026-11-28 bounded retry of signed source timeouts before headers
+
+Normal immutable reads now admit one retry of a classified signed download
+timeout in the `download_headers` phase. It shares the existing one-retry
+allowance with EOF, transient DNS and signed 502, uses a live caller context,
+and re-enters the budgeted Store. An exhausted ledger prevents the next GET.
+Generic/unsigned, metadata or body timeouts in standard reads are not made
+eligible by this change. Existing broader final/confirmed-upload read retry
+semantics are preserved. No POST retry or new mutation permission is added.
+
+TLS loopback proves one stalled connection can recover, two failures stop,
+and denied admission sends no second download. Pre-upload rewrite tests
+prove SHA-exact publication on recovery and unchanged acknowledged staging,
+source key and zero new PUTs on failure. Focused race passed in 5.748s,
+full ChunkFS race in 58.207s, vet and owner build passed. The old real
+repair remains failed; its historical timeout phase is still unestablished.
