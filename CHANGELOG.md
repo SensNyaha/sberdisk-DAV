@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-28 — retain failed VPS repair and classify source read failures
+
+- The separately reviewed stock repair passed forced disk verification but
+  stopped at 93.5% on repeated FUSE write timeouts. The owned stock process
+  exited on TERM; the fixture failed in 1856.93s, with both test mounts absent.
+  No final or pending marker exists. The 1127 original files, 432 old receipts
+  and prior manifest/ledger stayed exact; 660 staged records passed local SHA.
+  This consumed repair is retained and must not be replayed.
+- Immutable source errors retain fixed `metadata`, `download_headers` or
+  `download_body` labels through wrapping/retry and into sanitized FUSE EIO
+  diagnostics. Errno, error identity, payload reservations and GET retry
+  policy are unchanged. TLS loopback regressions cover all three phases.
+
 ## 2026-11-28 — stop immutable-source metadata scans on exact presence
 
 - Added `FindFirst` for a fresh exact-name lookup that returns once the

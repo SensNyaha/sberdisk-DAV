@@ -829,3 +829,38 @@ counters were zero. The separate full root-module race suite and vet also
 passed. Both containers exited 0 with `OOMKilled=false`. Exact source tar
 SHA is `5998d4310f718a7ac089d9f8ae2da184050e98ea805aeafa9609ff83045df22f`;
 private logs are retained under `dist/kernel-preflight-c24b602/`.
+
+### 2026-11-28 stock repair stopped on FUSE write timeouts
+
+The repair completed stock forced disk verification and downloaded to 93.5%,
+then logged repeated `operation=write cause=timeout` from 09:22:14 UTC.
+Transmission paused after application EIO and remained in shutdown while
+repeating a failed save each minute. A guarded termination checked the exact
+PID, executable, cgroup, work path and process start time. The same stock
+process exited after TERM without forced kill; the fixture failed in 1856.93s.
+Service exit was 1 with no restart and a 178810880-byte cgroup memory peak.
+Do not replay this consumed repair, upload or callback.
+
+A local read-only audit proved all three test mountpoints absent and the
+production `/mnt/sberdisk` still RO. All 1127 original checkpoint files match
+their normalized inventory, all 432 original receipts are byte-identical,
+and the prior actor's manifest/ledger stay exact. The repair has 224 current
+and 262 retired sources, with 486 matching receipts (54 new sources, all
+using generations from 5317). Its 660 staged records / 66991409 payload
+bytes all match their local SHA. Job state is registered / attempts 0;
+there is no final, Volume pending or SDK pending marker. The ledger at
+termination is 4638900224 / 12 GB / 2212 operations, without reset.
+
+The exact timeout location was not logged by that sealed build. A separate
+metadata-only observer subsequently matched the old source ID/size through
+both lookup methods in 3.33s, seven verified-TLS GETs and zero file payload.
+This only establishes that the folder metadata responded at that later
+time. New source-read diagnostics preserve fixed metadata/header/body
+phase labels without private paths, signed URLs or error text; retry
+eligibility, errno and reservations stay unchanged. A separately bounded
+one-source GET observer is needed before choosing the next repair action.
+Full ChunkFS race passed in 55.386s; focused TLS phase/retry race passed in
+13.247s, FUSE diagnostic/privacy race in 1.076s, and FUSE vet passed.
+Private terminal/audit/action evidence remains under
+`dist/retained-stock-f3e7bfb/repair-failure-*` and
+`dist/retained-stock-f3e7bfb/metadata-after-failure-action.json`.

@@ -185,24 +185,48 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 	}
 	e, err := s.object(ctx, key)
 	if err != nil {
-		return nil, providerBlockReadError(ctx, false, err)
+		return nil, &blockReadPhaseError{"metadata", providerBlockReadError(ctx, false, err)}
 	}
 	if e.Bytes < 0 || e.Bytes > s.maxChunk {
 		return nil, ErrBudget
 	}
 	reader, err := s.download(ctx, e, 0)
 	if err != nil {
-		return nil, providerBlockReadError(ctx, e.DownloadURL != "", err)
+		return nil, &blockReadPhaseError{"download_headers", providerBlockReadError(ctx, e.DownloadURL != "", err)}
 	}
 	defer reader.Close()
 	p, err := io.ReadAll(io.LimitReader(reader, e.Bytes+1))
 	if err != nil {
-		return nil, providerBlockReadError(ctx, e.DownloadURL != "", err)
+		return nil, &blockReadPhaseError{"download_body", providerBlockReadError(ctx, e.DownloadURL != "", err)}
 	}
 	if int64(len(p)) != e.Bytes {
 		return nil, ErrCorrupt
 	}
 	return p, nil
+}
+
+type blockReadPhaseError struct {
+	phase string
+	err   error
+}
+
+func (e *blockReadPhaseError) Error() string {
+	return "immutable block " + e.phase + ": " + e.err.Error()
+}
+func (e *blockReadPhaseError) Unwrap() error { return e.err }
+
+// BlockReadFailurePhase returns a fixed diagnostic label without exposing
+// the immutable key, signed URL, provider response or credentials.
+// Existing error identity and retry classifications are preserved.
+func BlockReadFailurePhase(err error) string {
+	var phase *blockReadPhaseError
+	if errors.As(err, &phase) {
+		switch phase.phase {
+		case "metadata", "download_headers", "download_body":
+			return phase.phase
+		}
+	}
+	return ""
 }
 
 // ErrSignedBlockReadTimeout identifies a timeout inside a signed block GET

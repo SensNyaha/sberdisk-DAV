@@ -4,9 +4,13 @@
 
 The separately prepared stock repair started once with all copied received
 and checked claims cleared, fresh source generations and joined cumulative
-spend. Forced disk verification completed, and stock reached 90.7% during
-the observed download. Its full final/source GET review and cold RO result
-are still pending. This is recovery testing, not fresh 512 MiB or v1 acceptance.
+spend. Forced disk verification completed, but stock stopped at 93.5% on
+repeated FUSE write timeouts. The fixture failed in 1856.93s after the exact
+owned stock process exited on TERM; mounts are absent. There is no final
+or pending marker. All 1127 original files and 432 original receipts stayed
+exact, and 660 staged records passed local SHA. Preserve this failed repair.
+It is not fresh 512 MiB or v1 acceptance. The precise timeout phase remains
+unproven; source read errors now retain safe metadata/header/body labels.
 
 A separate GET-only canary on the retained source compared `FindFirst` with
 the original `Find`: one page versus six, same original receipt ID/size,

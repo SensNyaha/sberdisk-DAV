@@ -271,6 +271,38 @@ func TestFUSEIOErrorReportsSanitizedOperation(t *testing.T) {
 	}
 }
 
+type diagnosticCredentialFailure struct{}
+
+func (diagnosticCredentialFailure) Credentials(context.Context) (sdk.Credentials, error) {
+	return sdk.Credentials{}, errors.Join(context.DeadlineExceeded, errors.New("fixture-private-key?token=fixture-secret"))
+}
+
+func TestFUSEImmutableMetadataFailureReportsOnlySafePhase(t *testing.T) {
+	client, err := sdk.New(diagnosticCredentialFailure{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := chunkfs.NewSberDiskAdapter(client, nil, "/_go_sberdisk_rwtest_phasefixture", 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = adapter.Get(t.Context(), "chunkfs/0123456789abcdef0123456789abcdef/block-000000000000-gen-00000000000000000001")
+	if !errors.Is(err, context.DeadlineExceeded) || chunkfs.BlockReadFailurePhase(err) != "metadata" {
+		t.Fatal("metadata adapter error lost identity/phase")
+	}
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	if treeIOErr("write", errors.Join(chunkfs.ErrPending, err)) != syscall.EIO {
+		t.Fatal("diagnostic changed application errno")
+	}
+	got := output.String()
+	if !strings.Contains(got, "operation=write cause=uncertain read_phase=metadata") || strings.Contains(got, "fixture-private") || strings.Contains(got, "fixture-secret") || strings.Contains(got, "chunkfs/") {
+		t.Fatal("missing or unsafe immutable read diagnostic")
+	}
+}
+
 func TestKernelFUSEWritePressureReportsCorruptStage(t *testing.T) {
 	if _, err := os.Stat("/dev/fuse"); err != nil {
 		t.Skip("kernel FUSE unavailable")

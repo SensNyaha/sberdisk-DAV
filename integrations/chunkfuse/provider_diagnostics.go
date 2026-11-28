@@ -150,6 +150,10 @@ func treeIOErr(operation string, err error) syscall.Errno {
 			cause = kind
 		}
 	}
-	log.Printf("CHUNKFS_FUSE_IO_FAILURE operation=%s cause=%s", operation, cause)
+	readPhase := ""
+	if phase := chunkfs.BlockReadFailurePhase(err); phase != "" {
+		readPhase = " read_phase=" + phase
+	}
+	log.Printf("CHUNKFS_FUSE_IO_FAILURE operation=%s cause=%s%s", operation, cause, readPhase)
 	return status
 }

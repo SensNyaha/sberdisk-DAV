@@ -47,9 +47,13 @@ next generation 5317, joined spend 3856662528 bytes / 1839 operations, same
 exact; all 527 prior owned sources match SDK receipts. Only the new copy's
 manifest and ledger changed during preparation. A separately bounded stock
 repair has since started on that copy with all received/checked claims
-cleared and forced disk verification. After verification it reached 90.7%
-during download. Strict final SHA, independent final/source GET review and
-cold RO are still required; fresh 512 MiB live acceptance remains open.
+cleared and forced disk verification. After verification it reached 93.5%
+but stopped on repeated FUSE write timeouts. Its exact stock process exited
+after TERM, the fixture failed in 1856.93s and mounts are absent. No final or
+pending marker exists. All 1127 original files and 432 receipts stayed exact;
+660 staged records passed local SHA. Preserve this consumed repair too.
+Strict final SHA, independent final/source GET review and cold RO remain
+required; fresh 512 MiB live acceptance remains open.
 A separate verified-TLS GET-only metadata canary passed: early source
 presence used one page rather than six, with the same ID and size and no
 file payload or mutations. The active repair keeps its original binary.

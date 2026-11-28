@@ -518,6 +518,9 @@ func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {
 				if errors.Is(err, ErrBudget) != tc.wantBudget {
 					t.Fatalf("unexpected transfer-budget status: %v", err)
 				}
+				if BlockReadFailurePhase(err) != "download_headers" {
+					t.Fatal("download connection failure lost its read phase")
+				}
 				key = v.m.Pending.Key
 				if err := v.Sync(ctx); !errors.Is(err, ErrPending) {
 					t.Fatalf("pending retry repeated a mutation: %v", err)
@@ -546,15 +549,16 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 	for _, tc := range []struct {
 		name                  string
 		interruptions         int32
-		interruptMetadata     bool
+		metadataInterruptions int32
 		limit                 int64
 		wantReads, wantBodies int32
 		wantOK                bool
 	}{
-		{"one interrupted download", 1, false, 2 * block, 2, 2, true},
-		{"interrupted metadata document", 0, true, 2 * block, 2, 1, true},
-		{"both downloads interrupted", 2, false, 2 * block, 2, 2, false},
-		{"retry admission denied", 1, false, block, 1, 1, false},
+		{"one interrupted download", 1, 0, 2 * block, 2, 2, true},
+		{"interrupted metadata document", 0, 1, 2 * block, 2, 1, true},
+		{"both metadata documents interrupted", 0, 2, 2 * block, 2, 0, false},
+		{"both downloads interrupted", 2, 0, 2 * block, 2, 2, false},
+		{"retry admission denied", 1, 0, block, 1, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newLocalLoopbackCloud()
@@ -564,7 +568,7 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 			mock.dirs[path.Dir(root+"/"+key)] = 100
 			var signedReads, metadataReads atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodGet && r.URL.Path == "/files" && metadataReads.Add(1) == 1 && tc.interruptMetadata {
+				if r.Method == http.MethodGet && r.URL.Path == "/files" && metadataReads.Add(1) <= tc.metadataInterruptions {
 					_, _ = io.WriteString(w, `{"data":[`)
 					return
 				}
@@ -614,6 +618,13 @@ func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 				}
 				if tc.wantReads == 1 && !errors.Is(err, ErrBudget) {
 					t.Fatal("retry lost the budget refusal", err)
+				}
+				wantPhase := "download_body"
+				if tc.metadataInterruptions > 0 {
+					wantPhase = "metadata"
+				}
+				if BlockReadFailurePhase(err) != wantPhase {
+					t.Fatal("read failure lost its bounded diagnostic phase")
 				}
 			}
 			stats := ledger.Stats()
