@@ -29,6 +29,17 @@ Maintainer workflow:
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
+Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
+PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.
+Separate normal rclone full536870875B/SHA PASS61s; ledger7419821932/12GB/3669,
+no reset. Actor terminal, production RO PID2123201 unchanged. All507 sources
+are retained (1063256064B exceeds legacy dynamic cleanup1GB). Explicit large
+GCv4/purgev2 modes support reviewed caps up to16GiB, legacy limits unchanged.
+Full ChunkFUSE race269pass/97opt-in skips PASS1488.683s/vet/build, native
+focused unit PASS6.690s, old70a parser refusal racePASS1.061s. Normal and
+GET-recovered startup windows2h for large modes/10m legacy. Live reclamation
+is still a separate gate. Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
+
 Implemented (updated 2026-11-20; historical notes below are not the current API inventory):
 - Real two-stock staging fairness on c27cb19: write/fsync/read of the second
   file with20 staged records on the first, three automatic finals. Initial

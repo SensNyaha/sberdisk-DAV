@@ -5,6 +5,27 @@ separate irreversible policy/caps and actual production CLI quota/cold proof.
 The checkpoint below remains the original GC-only acceptance, with its
 original ledger values and limits.
 
+## Explicit large-source policy (2026-11-28)
+
+Version 4 with Mode `owned-soft-delete-scoped-large` explicitly opts into
+up to 16 GiB of cumulative owned source bytes. The actual reviewed policy
+must still set its concrete MaxJobs, MaxSourceObjects and MaxSourceBytes;
+the 64-job / 4096-reference ceilings, ownership receipts, final SHA proofs,
+live reference guards, transfer ledger and unknown-POST fences remain.
+Version 3 retains its 1000000000-byte ceiling. Mixed version/mode pairs are
+rejected. A new format cannot silently replace an existing policy ledger;
+old binaries reject it. The policy itself never grants permission to delete.
+
+Each version-4 job has a bounded two-hour proof/execution context, still
+cancelled immediately by its parent. Legacy jobs retain ten minutes. The
+larger window covers full independent source/final proof and serial scoped
+effects, not retries of unknown POSTs. No hard limit is expanded by a mount.
+See [large purge format](TORRENT_COMPLETION_OWNER_PURGE.md#explicit-large-source-policy-2026-11-28).
+The small loopback lifecycle validates this format and durable no-replay
+semantics; it does not stand in for the separate large real-provider gate.
+
+## Original version-3 checkpoint
+
 
 Version-3 `owned-soft-delete-scoped` policy selects future completed jobs from
 the original queue, rather than requiring an operator to enumerate provider

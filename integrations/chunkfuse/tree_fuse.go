@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
-	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	"github.com/hanwen/go-fuse/v2/fs"
@@ -340,7 +339,7 @@ func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store,
 			}
 		}
 		if cleanup.ResumeRecovered {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(context.Background(), cleanup.Policy.attemptTimeout())
 			err := queue.cleanup.resumeStartup(ctx, ns, queue)
 			cancel()
 			if err != nil {
@@ -366,7 +365,7 @@ func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store,
 			return e
 		}
 		if purge.ResumeRecovered {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(context.Background(), purge.Policy.attemptTimeout())
 			e = queue.ownerPurge.resumeStartup(ctx, ns, queue)
 			cancel()
 			if e != nil {

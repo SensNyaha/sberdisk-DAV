@@ -36,7 +36,11 @@ func (p completionCleanupPolicy) scoped() bool {
 
 func (p completionCleanupPolicy) valid() bool {
 	if p.owned() {
-		return p.Owned.valid() && len(p.Plans) == 0
+		ceiling := legacyOwnedCleanupSourceBytes
+		if p.largeOwned() {
+			ceiling = largeOwnedCleanupSourceBytes
+		}
+		return p.Owned.validWithSourceCeiling(ceiling) && len(p.Plans) == 0
 	}
 	if p.Owned != nil {
 		return false
@@ -583,7 +587,7 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 			w.stopped.Store(true)
 			return err
 		}
-		attempt, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		attempt, cancel := context.WithTimeout(ctx, w.cfg.Policy.attemptTimeout())
 		err = w.process(attempt, n, q, p)
 		cancel()
 		if errors.Is(err, errCleanupNotOwned) {

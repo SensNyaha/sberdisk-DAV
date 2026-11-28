@@ -1063,3 +1063,43 @@ GC/purge requires a separately versioned policy and live proof; this stock
 and rclone success does not establish source reclamation or full v1.
 Fresh uninterrupted 1 GiB, several GiB and broader fault/endurance gates
 remain open. Prior failed actors remain failed and must not be replayed.
+
+### 2026-11-28 explicit large owned cleanup formats validated
+
+The retained source set exceeds the legacy dynamic policy's 1 GB limit.
+New explicit GC version 4 / purge version 2 modes admit concrete cumulative
+limits up to 16 GiB while preserving the legacy ceiling, job/reference
+limits, ownership/final proofs, transfer accounting and no-replay fences.
+Normal and GET-recovered startup jobs use a bounded two-hour window for
+these large modes; legacy windows remain ten minutes. Existing ledgers
+cannot be silently replaced. See the [GC format](TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md#explicit-large-source-policy-2026-11-28)
+and [purge format](TORRENT_COMPLETION_OWNER_PURGE.md#explicit-large-source-policy-2026-11-28).
+
+Policy boundaries, local TLS automatic lifecycle, preservation of foreign
+Trash, nil-writer repeat and refusal to adopt a legacy ledger passed race.
+The native one-vCPU / 2 GiB focused unit passed in 6.690s, invocation
+`b5a17ff7086041d58125683a9225a0fd`, with PrivateNetwork and credentials
+inaccessible. The old `70a012b` parser refused both new formats under race
+in 1.061s. The final full Docker ChunkFUSE race passed in 1488.683s:
+269 top-level passes and 97 opt-in skips, with actual FUSE/stock tests;
+vet and owner build passed. All 494 Go/module files match the build snapshot.
+An earlier full run was stopped to include the startup-window correction;
+the resulting unused import was caught at compile time and removed before
+the final passing run. No live action was run from those intermediate builds.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| New owner | `c9b1f62f156d95ec5be9bd442da460a61d3a3259de11d64312f90a2ef81d3cd0` |
+| Native race binary | `4d6fb5649afdc71d9ea1da6f4779ecda72633eb996eefeac300ccc168e04b5f1` |
+| Final full race log | `c5268b2ec961d49ffc82fb7dfae922c56751e3c4ccee260a0d1785dae1fada91` |
+| Go/module input inventory | `0a0e8d8dab065de60f111db9aec21f7429b40548ec12ea77b884f623b351ed68` |
+
+A local-only private-network preflight verified all 519 original evidence
+files and the concrete 507-source scope with zero cloud requests. A separate
+GET-only CLI root/quota preflight then passed in 2.153s with ordinary TLS,
+read-only credentials/state and no SDK writer. Its first controller command
+was rejected before API access because the preflight role forbids the queue
+flag; the corrected role omitted it. Both results are retained. The original
+ledger remains 7419821932 / 12 GB / 3669, without reset. Real large automatic
+GC/purge, exact quota return and post-reclamation cold/rclone proof remain
+the next independent one-use gate; these offline results do not claim it.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-28 — explicit large owned source cleanup policies
+
+- GC policy version 4 (`owned-soft-delete-scoped-large`) and separate purge
+  policy version 2 (`owned-scoped-purge-large`) support concrete cumulative
+  source-byte limits up to 16 GiB. Legacy formats retain their 1 GB cap;
+  job/reference ceilings and all ownership, final SHA, live-reference,
+  cumulative accounting and unknown-POST guards remain unchanged.
+- Large normal and GET-recovered startup passes allow at most two hours;
+  legacy passes retain ten minutes. No existing ledger is silently adopted.
+  The explicit opt-in is needed by the fresh native 512 MiB fixture's
+  507 sources (1063256064 bytes); real reclamation is a separate gate.
+- Policy boundary, automatic local TLS lifecycle, foreign Trash preservation
+  and nil-writer durable repeat passed race on Docker and the one-vCPU VPS.
+  The old `70a012b` parser refused both new formats under race in 1.061s.
+  Final full ChunkFUSE race passed in 1488.683s (269 top-level passes,
+  97 opt-in skips); vet and owner build passed. Native focused unit passed
+  in 6.690s with real credentials and external networking inaccessible.
+  See [GC format](docs/TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md#explicit-large-source-policy-2026-11-28)
+  and [purge format](docs/TORRENT_COMPLETION_OWNER_PURGE.md#explicit-large-source-policy-2026-11-28).
+
 ## 2026-11-28 — retire idle GET connections after transport timeout
 
 - A real TLS/HTTP2 regression reproduced two header timeouts on the same

@@ -30,7 +30,20 @@ type completionOwnerPurgePolicy struct {
 }
 
 func (p completionOwnerPurgePolicy) valid() bool {
-	return p.Version == 1 && p.Mode == "owned-scoped-purge" && validGCSHA(p.GCPolicySHA256) && p.Owned.valid()
+	if !validGCSHA(p.GCPolicySHA256) {
+		return false
+	}
+	return p.Version == 1 && p.Mode == "owned-scoped-purge" && p.Owned.valid() ||
+		p.largeOwned() && p.Owned.validWithSourceCeiling(largeOwnedCleanupSourceBytes)
+}
+func (p completionOwnerPurgePolicy) largeOwned() bool {
+	return p.Version == 2 && p.Mode == "owned-scoped-purge-large"
+}
+func (p completionOwnerPurgePolicy) attemptTimeout() time.Duration {
+	if p.largeOwned() {
+		return largeOwnedCleanupPassTimeout
+	}
+	return 10 * time.Minute
 }
 func ownerPurgePolicyBytes(p completionOwnerPurgePolicy) ([]byte, error) {
 	b, e := json.MarshalIndent(p, "", "  ")
@@ -668,7 +681,7 @@ func (w *completionOwnerPurgeWorker) ready(ctx context.Context, n *namespace, q 
 		if time.Now().Before(w.reviews[gc.PlanSHA256].after) {
 			continue
 		}
-		attempt, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		attempt, cancel := context.WithTimeout(ctx, w.cfg.Policy.attemptTimeout())
 		e = w.process(attempt, n, q, gc, false)
 		cancel()
 		if errors.Is(e, errOwnerPurgeHistorical) {

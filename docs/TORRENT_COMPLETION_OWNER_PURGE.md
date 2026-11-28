@@ -6,6 +6,23 @@ permanent-attempt/completion records and writer-free GET recovery. It never
 scans a Trash folder for names and never treats soft-delete consent as purge
 authority. Historical/manual GC and foreign Trash are excluded.
 
+## Explicit large-source policy (2026-11-28)
+
+Version 2 with Mode `owned-scoped-purge-large` explicitly supports a concrete
+cumulative source-byte allowance up to 16 GiB, bound to the exact source-GC
+policy SHA and original ownership. The separate purge approval is required.
+Version 1 retains its 1000000000-byte cap; mixed version/mode pairs fail.
+The 64-job / 4096-source ceilings and all origin/Trash receipts, final proof,
+quota verification, cumulative spend and unknown-outcome fences remain.
+Each large-policy job gets at most two hours, bounded by parent cancellation;
+legacy jobs retain ten minutes. This does not replay unknown requests or
+implicitly replace an existing ledger. Use the matching
+[explicit source-GC format](TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md#explicit-large-source-policy-2026-11-28)
+for larger dynamic source sets. A small loopback policy lifecycle alone is
+not large real-provider acceptance.
+
+## Original version-1 checkpoint
+
 The separate private canonical policy has Version1, Mode
 `owned-scoped-purge`, GCPolicySHA256 (the exact persisted version3 source-GC
 policy) and Owned binding/limits:

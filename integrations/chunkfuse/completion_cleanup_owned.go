@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -26,11 +27,32 @@ type completionCleanupOwnedPolicy struct {
 	MaxSourceBytes               int64
 }
 
+const (
+	legacyOwnedCleanupSourceBytes int64 = 1_000_000_000
+	largeOwnedCleanupSourceBytes  int64 = 16 << 30
+	largeOwnedCleanupPassTimeout        = 2 * time.Hour
+)
+
+func (p completionCleanupPolicy) largeOwned() bool {
+	return p.Version == 4 && p.Mode == "owned-soft-delete-scoped-large" && p.Owned != nil
+}
+
 func (p completionCleanupPolicy) owned() bool {
-	return p.Version == 3 && p.Mode == "owned-soft-delete-scoped" && p.Owned != nil
+	return p.Version == 3 && p.Mode == "owned-soft-delete-scoped" && p.Owned != nil || p.largeOwned()
+}
+
+func (p completionCleanupPolicy) attemptTimeout() time.Duration {
+	if p.largeOwned() {
+		return largeOwnedCleanupPassTimeout
+	}
+	return 10 * time.Minute
 }
 
 func (p completionCleanupOwnedPolicy) valid() bool {
+	return p.validWithSourceCeiling(legacyOwnedCleanupSourceBytes)
+}
+
+func (p completionCleanupOwnedPolicy) validWithSourceCeiling(ceiling int64) bool {
 	if !filepath.IsAbs(p.State) || filepath.Clean(p.State) != p.State || !filepath.IsAbs(p.Queue) || filepath.Clean(p.Queue) != p.Queue || len(p.QueueID) != 32 || !isHexID(p.QueueID) {
 		return false
 	}
@@ -46,7 +68,7 @@ func (p completionCleanupOwnedPolicy) valid() bool {
 	if path.Clean(p.Scope) != p.Scope || path.Dir(p.Scope) != "/" || !strings.HasPrefix(path.Base(p.Scope), "_go_sberdisk_rwtest_") {
 		return false
 	}
-	return p.MaxJobs > 0 && p.MaxJobs <= 64 && p.MaxSourceObjects > 0 && p.MaxSourceObjects <= chunkfs.MaxCleanupReviewReferences && p.MaxSourceBytes > 0 && p.MaxSourceBytes <= 1_000_000_000
+	return p.MaxJobs > 0 && p.MaxJobs <= 64 && p.MaxSourceObjects > 0 && p.MaxSourceObjects <= chunkfs.MaxCleanupReviewReferences && p.MaxSourceBytes > 0 && p.MaxSourceBytes <= ceiling
 }
 
 func (p completionCleanupPolicy) binding() completionGCPlan {
