@@ -12,8 +12,10 @@ A separate GET-only canary on the retained source compared `FindFirst` with
 the original `Find`: one page versus six, same original receipt ID/size,
 seven verified-TLS requests and zero file payload/mutations. ChunkFS now
 uses early presence lookup for immutable reads while preserving manifest
-SHA checks and full-list mutation preflights. SDK/ChunkFS race and focused
-SDK/FUSE integration passed; actual kernel preflight is recorded separately.
+SHA checks and full-list mutation preflights. Full root race/vet, focused
+SDK/FUSE integration and all six mandatory actual kernel FUSE/Transmission
+race checks passed on `c24b602`. The offline cgroup peak was 653729792 bytes
+with zero memory-limit or OOM events; both containers exited 0.
 The current repair actor keeps its original sealed binary. See
 [VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-immutable-source-metadata-presence-canary).
 

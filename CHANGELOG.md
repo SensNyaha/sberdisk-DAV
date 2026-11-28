@@ -10,7 +10,9 @@
 - Real VPS GET-only metadata canary passed in 3.20s: the same owned source
   ID and size required one page instead of six. All seven GETs used verified
   TLS; no file payload, writer, cloud mutation or live ledger access.
-  Full SDK/ChunkFS race, focused SDK/FUSE integration and vet passed.
+  Full root race/vet, focused SDK/FUSE integration and all six mandatory
+  actual kernel FUSE/stock Transmission race checks passed. Offline kernel
+  cgroup peak was 653729792 bytes with zero memory-limit or OOM events.
   The running stock repair uses its original sealed build.
 
 ## 2026-11-28 — prepare an exact checkpoint fork without key reuse or refund

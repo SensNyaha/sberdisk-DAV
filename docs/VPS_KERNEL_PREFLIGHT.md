@@ -820,3 +820,12 @@ without `/dev/fuse` in that container); both package vets and FUSE vet passed.
 The live repair keeps its original sealed build and is not restarted for
 this optimization. At the observed checkpoint it was downloading at 90.7%,
 with publication and independent final/source GET/cold RO acceptance pending.
+
+The committed `c24b602` archive then passed all six mandatory kernel
+FUSE/stock Transmission race checks through the offline preflight runner.
+Go was 1.26.10; the container used two vCPUs / 2 GiB and no external network
+or credentials. Cgroup peak was 653729792 bytes and all memory event
+counters were zero. The separate full root-module race suite and vet also
+passed. Both containers exited 0 with `OOMKilled=false`. Exact source tar
+SHA is `5998d4310f718a7ac089d9f8ae2da184050e98ea805aeafa9609ff83045df22f`;
+private logs are retained under `dist/kernel-preflight-c24b602/`.
