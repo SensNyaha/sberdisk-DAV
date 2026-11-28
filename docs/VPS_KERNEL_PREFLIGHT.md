@@ -572,3 +572,42 @@ Full ChunkFS race passed in 63.360s; focused core/CLI race, vet and the
 Linux owner build passed. These are offline acceptance results. No actual
 predecessor download, rotation of the original state, cloud mutation or
 resumption of the failed VPS actor occurred in this block.
+
+### 2026-11-28 real predecessor GET and copied-state CLI rotation
+
+The separate nil-writer `TestFresh512ExactPredecessorGETOnlyProof` passed
+in 4.31s with verified TLS. The exact predecessor key from block 60's
+manifest matched original SDK receipt ID 1512979424 and size 2097152 before
+and after the full read. Its SHA-256 was
+`5249394f612471bb8a19bbe62c3779b724161c9ee8c4548e9822ed80f5b7c615`.
+Manifest, tree, binding, job, pending marker and original receipt hashes
+stayed exact. One conservative block reservation advanced the existing
+ledger from 1040187392 / 496 operations to 1042284544 / 497 operations of
+12 GB. The observer created no writer and made no mutation request.
+The private predecessor proof was synced before later use.
+
+An independent local review copied state, queue and SDK journal and verified
+all 945 files. A private mount namespace temporarily exposed only the copy
+at the original absolute paths to preserve queue/namespace binding. With
+`PrivateNetwork=yes`, production CLI `b83cf30` planned and applied the local
+rotation using the exact downloaded predecessor. Plan SHA-256:
+`b4cb7abe6651b4337b80cef32f65bda3f0cc6df5c09158f9dd20f10776720db5`.
+It reconstructed the exact pending SHA from twelve staged records with
+gaps, kept the old marker/intent unresolved and reserved generation 2943.
+Only the copied manifest changed, to raw SHA
+`65ca79cd8468b7edd5a42d1bdc9787984df98ec0944e85b8863047560c0a3988`.
+Its predecessor, records, current/retired references, queue, SDK journal
+and cumulative ledger remained exact. Consumed-plan apply was refused.
+After unmount all 945 original files matched the pre-copy inventory. The
+unit exited 0 in 2.777s. No upload, cleanup, FUSE client mount, writer or
+Transmission restart occurred.
+
+The first review stopped after planning, before apply, because the script
+compared a raw file SHA with the plan's canonical JSON digest. The pinned
+raw file hash is `6fa5f8e87e3c294aab7d9c66a8f0f94e8ff2e5a590a4afd80869b6c6f990b324`;
+its Go JSON encoding with newline hashes to
+`cbba54bd56e5586db007decd42e1db972386239a216ec7277f1461dcdfc5c8f9`.
+A separate new copy with the corrected check passed. The first review is
+retained; no GET was repeated. Private plans/results are in ignored
+`dist/vps512fresh-ee9a0999fa1747f1/`. Live continuation and uninterrupted
+512 MiB acceptance remain open.

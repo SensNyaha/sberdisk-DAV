@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-28 — verify predecessor GET and copied-state CLI rotation on VPS
+
+- A one-use nil-writer observer verified the actual 2 MiB predecessor's
+  original receipt ID, size and full SHA before supplying local recovery
+  proof. It reserved one block on the existing ledger without resetting it.
+- Current CLI plan/apply passed on an exact disposable copy with networking
+  disabled. Only the copied manifest changed; all 945 original checkpoint
+  files matched after unmount. The pending marker and unknown generation
+  stayed retained; repeating the consumed plan was refused. No writer,
+  Transmission restart or cloud mutation occurred.
+
 ## 2026-11-28 — rotate a pending rewrite with exact predecessor bytes
 
 - Local pending-block planning/apply accepts an explicit private predecessor

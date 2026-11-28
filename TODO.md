@@ -66,9 +66,20 @@ explicit predecessor bytes with exact manifest size/SHA binding, reassemble
 and verify the pending intent, and preserve unknown generations and their
 cleanup fence. Network-disabled native VPS race passed (three core tests,
 one proof-file guard). Full ChunkFS race/vet and CLI build passed. Obtaining
-the actual predecessor under a bounded GET plan, reviewing a disposable
-copy, and any separately bounded continuation remain open. The original
-VPS actor, marker and cumulative ledger have not been modified.
+the actual predecessor under a bounded GET plan and reviewing a disposable
+copy subsequently passed as recorded below. A separately bounded
+continuation remains open.
+
+P0-05 real recovery proof, 2026-11-28. A nil-writer predecessor GET passed
+in 4.31s: original ID 1512979424, exact 2097152 bytes and full source SHA.
+The original cumulative ledger advanced to 1042284544 / 12000000000 bytes
+and 497 operations. Current CLI plan/apply then passed on an exact copy in
+2.777s with network disabled. Only the copied manifest changed; all 945
+original files stayed exact after unmount. Old pending marker and unknown
+intent are retained, consumed plan repeat was refused, and no writer or
+Transmission actor was started. This proves copied-state local rotation,
+not completed torrent recovery or healthy fresh live acceptance. See
+`docs/VPS_KERNEL_PREFLIGHT.md`.
 
 P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB
 stock test passed on native ext4, including 1194 exact source proofs

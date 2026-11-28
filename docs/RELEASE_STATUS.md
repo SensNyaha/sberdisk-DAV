@@ -1,5 +1,18 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — real predecessor and exact-copy CLI recovery proof
+
+A verified-TLS nil-writer GET matched the retained 512 MiB fixture's actual
+predecessor ID 1512979424, size 2097152 and full source SHA in 4.31s. The
+existing ledger advanced by one block to 1042284544 bytes / 497 operations.
+Current CLI plan/apply passed on a disposable copy under private mounts
+with networking disabled. Only its manifest changed; all 945 original
+files, SDK marker and post-GET ledger matched the checkpoint afterward.
+The unknown key stays recorded as unresolved and a new generation is
+reserved. A consumed-plan repeat was refused. No cloud write, cleanup,
+Transmission restart or resumed live torrent acceptance occurred. See
+[VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-real-predecessor-get-and-copied-state-cli-rotation).
+
 ## 2026-11-28 — local recovery of an uncertain rewritten block
 
 Pending-block rotation now accepts a private full predecessor block and
