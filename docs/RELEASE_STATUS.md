@@ -1,15 +1,21 @@
 # Release candidate audit — 2026-10-30
 
-## 2026-11-28 — fresh VPS 512 MiB trial on the GET pool fix is running
+## 2026-11-28 — fresh VPS 512 MiB and independent rclone passed
 
 The HTTP/2 regression passed native race in 0.92s on one vCPU; the new SDK
 then passed a separate verified-TLS real metadata canary in 3.72s with no
 file payload or mutation. A fresh independent 512 MiB stock trial on
-`70a012b` started at 10:12:09 UTC, using 64 MiB staging, one vCPU / 2 GiB
-and a new scope's durable 12 GB cap. No old actor or ledger was reset.
-Final/source full SHA, cold RO and separate normal rclone readback are
-still pending. This is not 512 MiB live or v1 production acceptance. Exact
-handle, hashes and bounds are in [VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-512-mib-stock-run-with-get-pool-retirement-started).
+`70a012b` passed in 4498.73s using 64 MiB staging, one vCPU / 2 GiB
+and a new scope's durable 12 GB cap. Automatic final, independent full SHA
+of the 536870875-byte final and all 507 sources, and cold RO/EROFS passed.
+Native RO rclone separately matched the provider ID and full final SHA
+in 61s. No old actor or ledger was reset. Peak memory was 206229504 bytes,
+all memory events zero. The cumulative ledger after rclone is 7419821932 /
+12 GB / 3669 operations. Sources are retained; large automatic GC/purge,
+fresh uninterrupted 1 GiB, several GiB and broader endurance/fault gates
+remain open. This is not full v1 production acceptance. Exact evidence and
+the transient-unit journal normalization limits are in
+[VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-native-512-mib-stock-and-independent-rclone-pass).
 
 ## 2026-11-28 — bounded repair running; source lookup metadata canary passed
 

@@ -1,12 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
 Current P0-05 checkpoint, 2026-11-28: fresh independent VPS 512 MiB stock
-trial on `70a012b` started at 10:12:09 UTC after native HTTP/2 race and
-real metadata GET-only proof. One vCPU / 2 GiB, 64 MiB staging, new scope
-`v145large_947f2c1b38934d4f`, cumulative 12 GB ceiling, no GC/purge. Old
-failed actors and ledgers are retained. Observe this same unit, never replay
-it. Final/source SHA, cold RO, separate rclone and fresh-tier acceptance
-are pending. See `docs/VPS_KERNEL_PREFLIGHT.md` for the exact handle.
+trial on `70a012b` **PASS 4498.73s** on one vCPU / 2 GiB with 64 MiB
+staging. Automatic ordinary final, full independent SHA of the final and
+all 507 current/retired sources, cold kernel RO ranges and EROFS passed.
+A separate native RO rclone host/plugin pair verified the same provider ID,
+536870875 bytes and full SHA in 61s. Peak cgroup memory was 206229504 bytes;
+all memory events were zero. Cumulative ledger after rclone: 7419821932 /
+12 GB / 3669 operations, without reset. Sources remain: automatic GC/purge
+above the legacy 1 GB source-policy cap is the next checkpoint. Old failed
+actors remain failed and retained. Full v1 acceptance stays open. See
+[VPS evidence](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-native-512-mib-stock-and-independent-rclone-pass).
 
 P0-05 native VPS checkpoint, 2026-11-27. The Ubuntu 24.04 VPS has one
 vCPU and 4 GB RAM. The six mandatory stock Transmission and kernel

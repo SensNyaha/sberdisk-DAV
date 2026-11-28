@@ -1002,3 +1002,64 @@ state parent is `/var/lib/sberdav-v1-stock512-947f2c1b38934d4f-live`.
 The first observed checkpoint is active with no restart or terminal result.
 Fresh 512 MiB acceptance, independent normal rclone readback, higher tiers
 and v1 production readiness remain open.
+
+### 2026-11-28 fresh native 512 MiB stock and independent rclone PASS
+
+The same one-use `70a012b` actor above **passed in 4498.73s**. No repair,
+restart or second writer was used. Stock Transmission completed, the owner
+published the ordinary final automatically, and the independent reviewer
+proved all 536870875 final bytes and all 507 current/retired source objects
+by provider ID, size and full SHA. Cold nil-writer kernel reads covered
+three 32 KiB ranges and rejected writes with EROFS. The final SHA is
+`f2b824e690fb8a51825232f70344c92663ae0bd1bbe330894dcdf0d33789a6a3`.
+
+Peak cgroup memory was 206229504 bytes; every sampled memory.events value
+was zero. Allocated local state peaked at 68259840 bytes with a 64 MiB
+per-file stage limit. Quota used grew by 1600126939 bytes: exactly the final
+plus 1063256064 source bytes. At fixture completion the cumulative ledger
+was 6882951057 / 12000000000 bytes / 3668 logical operations. All helpers
+exited and the test mount/cgroup disappeared. Production RO rclone retained
+PID 2123201 with zero restarts.
+
+The transient systemd unit was garbage-collected after completion. Its
+empty current InvocationID and default exit fields alone are not proof.
+The separate root collector verified the pinned invocation in the raw
+journal, one start and successful deactivation, the controller footer,
+508 exact matching SDK receipts, manifest/reference equality, no pending
+markers and all terminal process/mount conditions. It saved a private
+519-file inventory before any observer accounting. The existing native
+auditor passed after a narrowly checked normalization: the journal split
+the controller's `SERVICE_CGROUP_PEAK_BYTES=` label and numeric value into
+two adjacent records; the normalizer joined only that pair and attached
+the separately proven terminal/production observations. Raw journal bytes
+remain alongside the normalized evidence; no source auditor was weakened.
+
+| Private evidence | SHA-256 |
+| --- | --- |
+| Root terminal review | `08122510f93ad13b1d099bb0cdf5297886d9c5f144f3027275e44e167c236ead` |
+| Canonical inventory | `44f5344045d4c79fdc5a66c3eb7dcd23eafbd9ded0f0ae941ad19349e13658d4` |
+| Raw journal copy | `9a5a0bc09685bacbd99ff1302ab8ab8c7e45dd5699ad05d926add72a1bc391f6` |
+| Normalized terminal | `bad24c08df0542604a66c687d5a2dc7c0611ed0387428940a394532ee5f853ce` |
+
+A newly built matching Go 1.26.10 / rclone 1.75.2 host and RO plugin passed
+backend race/vet, dynamic loading and host verbs offline. This pair then
+read the same native final independently in 61s under a separate nonroot
+one-vCPU / 1 GiB unit (invocation `cd26ec8f930d4f4694ba91ba65957851`).
+Fresh ID/size before and after, all bytes and full SHA matched. The read
+reserved 536870875 bytes and one logical operation in the original ledger
+before fetching, never refunded; latest spend is 7419821932 / 12 GB / 3669.
+All other state, queue and SDK evidence stayed byte-identical. There were
+zero cloud mutations. The temporary read file was removed and the unit
+exited successfully. Production release paths were not replaced.
+
+| Independent reader artifact | SHA-256 |
+| --- | --- |
+| rclone host | `575e9b8f47592f6ab821d2ccd75efc2ce20820cee5ba57bee8690c108e348793` |
+| RO plugin | `4a81e4dfb7618d69bca4d29c0c01e265d2aaf8d9ff50437ae71d01c292183225` |
+
+All 507 sources are still retained. Their 1063256064 bytes exceed the
+legacy dynamic cleanup policy's 1000000000-byte ceiling. Large automatic
+GC/purge requires a separately versioned policy and live proof; this stock
+and rclone success does not establish source reclamation or full v1.
+Fresh uninterrupted 1 GiB, several GiB and broader fault/endurance gates
+remain open. Prior failed actors remain failed and must not be replayed.
