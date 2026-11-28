@@ -416,6 +416,9 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 		if seedReserved.Load() > retainedStockSeedLimit {
 			t.Fatal("retained Transmission exceeded the webseed allowance")
 		}
+		if failed, err := stockApplicationIOFailure(stock.log.Name()); err != nil || failed {
+			t.Fatal("stock application write EIO or unavailable log during " + reason + "; preserve actor evidence")
+		}
 		select {
 		case <-ownerDone:
 			t.Fatal("same owner stopped during " + reason)

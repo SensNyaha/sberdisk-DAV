@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-28 — stop large stock acceptance on application write EIO
+
+- The large-file stock controller inspects only the last 64 KiB of its
+  owned client log and fails on Transmission's actual save/EIO diagnostic.
+  The existing owned-child and mount teardown then runs, rather than
+  waiting hours for a client that retries saves while shutting down.
+  Client output is not copied into the diagnostic. Focused race passed in
+  1.064s and FUSE vet passed; healthy kernel acceptance is checked separately.
+
 ## 2026-11-28 — retry one signed source GET timeout before response headers
 
 - Normal immutable reads/rewrite preparation can retry one classified signed

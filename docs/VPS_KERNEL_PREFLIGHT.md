@@ -896,3 +896,31 @@ prove SHA-exact publication on recovery and unchanged acknowledged staging,
 source key and zero new PUTs on failure. Focused race passed in 5.748s,
 full ChunkFS race in 58.207s, vet and owner build passed. The old real
 repair remains failed; its historical timeout phase is still unestablished.
+
+The same signed-header retry scenarios also passed as race tests on the
+one-vCPU VPS under a 512 MiB cap, non-root `sberdav`, `PrivateNetwork=yes`
+and inaccessible credentials. This included TLS interruption, bounded
+rewrite attempts, denied admission and negative phase/cancellation cases.
+Unit `sberdav-source-retry-102ed35` exited 0. No provider call was possible.
+
+### 2026-11-28 read-only received-block audit of the stopped repair
+
+Unit `sberdav-repair-received-b6cba01f` started once at 09:52:11 UTC using
+the sealed `102ed35` auditor. It bind-mounts the consumed repair at its
+original absolute paths inside a private namespace, then runs a non-root
+nil-writer kernel RO audit of pinned received-block claims. Original torrent,
+job, binding, manifest and resume are SHA-bound; all 1165 checkpoint files
+were inventoried first. It starts from 4640997376 / 12 GB / 2213 operations
+and retains all GET spend in that same ledger. CPU is 1, memory cap 2 GiB,
+swap disabled, runtime cap 1980s and audit deadline 30m. No Transmission,
+upload, cleanup, purge or unknown POST replay is enabled. Result is pending.
+Plan SHA is `7e83fdd39fefd0c4c793609cab88621d1a5bdb6480de10d5fc22a4e52dd44fee`;
+binary SHA is `8f115375bfa195d8b03f78d1cc10bd523c3d148695e9749ce63568e69aa26a36`.
+Private action, plan and runner are retained under
+`dist/retained-stock-f3e7bfb/repair-received-audit-*`.
+
+For future large stock acceptance, the controller now checks the bounded
+tail of its owned stock log for the actual save/EIO diagnostic. It fails
+and uses the existing owned-child teardown instead of waiting for a paused
+client to exit. Log contents are not emitted. Focused race passed in 1.064s
+and FUSE vet passed; the consumed real stock repair is not restarted.
