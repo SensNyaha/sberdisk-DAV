@@ -8,7 +8,136 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
+
+type rewriteRotationStore struct {
+	OfflineStore
+	keys     []string
+	gets     int
+	failures map[int]error
+}
+
+func (s *rewriteRotationStore) PutOnce(ctx context.Context, key string, p []byte) error {
+	s.keys = append(s.keys, key)
+	if err := s.OfflineStore.PutOnce(ctx, key, p); err != nil {
+		return err
+	}
+	return s.failures[len(s.keys)]
+}
+func (s *rewriteRotationStore) Get(ctx context.Context, key string) ([]byte, error) {
+	s.gets++
+	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestPendingBlockRotationWithExactPredecessorPreservesUnknownWrites(t *testing.T) {
+	const block = 4096
+	base := t.TempDir()
+	store := &rewriteRotationStore{OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")}, failures: map[int]error{
+		2: &sdk.APIError{Operation: "/upload/file/{sessionId}", StatusCode: 500},
+		3: &sdk.APIError{Operation: "/upload/file/{sessionId}", StatusCode: 503},
+	}}
+	budget, err := NewTransferBudget(store, filepath.Join(base, "budget"), "rewrite-rotation", 20*block, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	dir := filepath.Join(base, "volume")
+	v := createVolume(t, dir, budget, block, 2*block)
+	defer v.Close()
+	original := bytes.Repeat([]byte{31}, block)
+	want := bytes.Clone(original)
+	if n, err := v.WriteAt(t.Context(), original, 0); err != nil || n != block {
+		t.Fatal(n, err)
+	}
+	if err := v.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	predecessor := v.m.Blocks["0"]
+	for _, rec := range []struct {
+		offset int64
+		data   []byte
+	}{
+		{97, []byte("first overlapping rewrite")},
+		{105, []byte("latest bytes")},
+		{block - 9, []byte("tail data")},
+	} {
+		if n, err := v.WriteAt(t.Context(), rec.data, rec.offset); err != nil || n != len(rec.data) {
+			t.Fatal(n, err)
+		}
+		copy(want[rec.offset:], rec.data)
+	}
+	for _, status := range []int{500, 503} {
+		if err := v.Sync(t.Context()); !errors.Is(err, ErrPending) || !sdk.IsStatus(err, status) {
+			t.Fatal("expected uncertain rewrite", err)
+		}
+		if err := v.Sync(t.Context()); !sdk.IsStatus(err, status) || status == 503 && sdk.IsStatus(err, 500) {
+			t.Fatal("a later generation retained the earlier failure cause", err)
+		}
+		spend, calls, gets := budget.Stats(), len(store.keys), store.gets
+		before, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.ReviewPendingBlockRotation(); !errors.Is(err, ErrInvalid) {
+			t.Fatal("missing predecessor was accepted", err)
+		}
+		for _, proof := range [][]byte{original[:block-1], append(bytes.Clone(original), 1), bytes.Repeat([]byte{9}, block)} {
+			if _, err := v.ReviewPendingBlockRotation(proof); !errors.Is(err, ErrCorrupt) {
+				t.Fatal("wrong predecessor was accepted", err)
+			}
+		}
+		plan, err := v.ReviewPendingBlockRotation(original)
+		if err != nil || plan.PredecessorKey != predecessor.Key || plan.PredecessorSHA256 != predecessor.SHA256 || plan.Intent.SHA256 != digest(want) {
+			t.Fatal("reconstruction differs from intended bytes", err)
+		}
+		marker := digest([]byte("exact marker"))
+		stale := plan
+		stale.PredecessorSHA256 = digest([]byte("foreign"))
+		if err := v.ApplyPendingBlockRotation(t.Context(), stale, marker, original); !errors.Is(err, ErrPending) {
+			t.Fatal("stale predecessor binding accepted", err)
+		}
+		if err := v.ApplyPendingBlockRotation(t.Context(), plan, marker, bytes.Repeat([]byte{1}, block)); !errors.Is(err, ErrCorrupt) {
+			t.Fatal("apply did not recheck proof", err)
+		}
+		after, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("refused proof mutated manifest", err)
+		}
+		if err := v.ApplyPendingBlockRotation(t.Context(), plan, marker, original); err != nil || v.pendingCause != nil {
+			t.Fatal("rotation did not clear only the process-local cause", err)
+		}
+		if budget.Stats() != spend || len(store.keys) != calls || store.gets != gets {
+			t.Fatal("local proof or rotation reached Store or ledger")
+		}
+		if err := v.ApplyPendingBlockRotation(t.Context(), plan, marker, original); !errors.Is(err, ErrPending) {
+			t.Fatal("consumed rotation accepted", err)
+		}
+		if v.m.Blocks["0"] != predecessor {
+			t.Fatal("rotation replaced predecessor before verification")
+		}
+	}
+	if err := v.Sync(t.Context()); err != nil || len(store.keys) != 4 || store.gets != 5 || len(v.m.Superseded) != 2 || len(v.m.Retired) != 1 || v.m.Retired[0] != predecessor {
+		t.Fatalf("fresh generation did not commit with historical proofs retained: %v puts=%d gets=%d superseded=%d retired=%d", err, len(store.keys), store.gets, len(v.m.Superseded), len(v.m.Retired))
+	}
+	if got := readAll(t, v, block); !bytes.Equal(got, want) {
+		t.Fatal("rewrites or predecessor gaps lost")
+	}
+	for _, ref := range v.m.Superseded {
+		if data, err := store.OfflineStore.Get(t.Context(), ref.Key); err != nil || !bytes.Equal(data, want) {
+			t.Fatal("unknown generation was changed", err)
+		}
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := createVolume(t, dir, budget, block, 2*block)
+	defer reopened.Close()
+	if len(reopened.m.Superseded) != 2 || !bytes.Equal(readAll(t, reopened, block), want) {
+		t.Fatal("reopen lost rewritten bytes or unresolved intents")
+	}
+}
 
 type ambiguousRotationStore struct {
 	OfflineStore

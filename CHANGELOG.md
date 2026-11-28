@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-28 — rotate a pending rewrite with exact predecessor bytes
+
+- Local pending-block planning/apply accepts an explicit private predecessor
+  block. Both phases verify its full size/SHA against the manifest, overlay
+  staged records and require the pending block SHA before reserving a new
+  generation. Unknown intents and SDK markers stay retained; cleanup stays
+  fenced. The CLI exposes `-pending-block-predecessor` without credentials
+  or network access in that role.
+- Full ChunkFS race passed in 63.360s. Native VPS race tests passed with
+  networking disabled, covering two unknown rewrites, overlap/gaps, exact
+  ledger preservation during rotation, stale/corrupt proofs, restart, and
+  private proof-file guards. Vet and Linux owner build passed. No live
+  rotation or resumption of a failed actor was performed.
+
 ## 2026-11-28 — retain original block failure on rejected writes
 
 - A pending immutable block retains its original error chain in process

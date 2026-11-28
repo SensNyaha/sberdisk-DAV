@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — local recovery of an uncertain rewritten block
+
+Pending-block rotation now accepts a private full predecessor block and
+checks it against the manifest before overlaying staged records. Both
+planning and apply require the exact pending SHA; they make no Store calls
+and preserve the unknown key/SDK marker. The plan includes predecessor
+key/SHA and proof-file path. New writes use a fresh immutable generation;
+cleanup remains fenced by unresolved historical intents.
+
+Three core race tests and private proof-file guards passed on the native
+VPS under `PrivateNetwork=yes`, 1 vCPU and a 1 GiB limit. Full ChunkFS race
+passed in 63.360s, vet and the Linux owner build passed. This extends the
+local recovery tool; real predecessor download, copied-state application
+and fresh live acceptance remain unproven. See
+[VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-predecessor-proof-for-local-pending-rewrite-rotation).
+
 ## 2026-11-28 — fresh 512 MiB VPS actor remains unresolved
 
 A separate fresh stock Transmission actor stopped at 56.9% with repeated

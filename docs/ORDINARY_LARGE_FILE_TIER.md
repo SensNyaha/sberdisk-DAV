@@ -2469,8 +2469,17 @@ SDK marker under the original owner locks. The acknowledged local records
 must reconstruct the pending block and match the Volume intent SHA-256.
 The scoped version-2 SDK marker must agree on size and any recorded source
 hash. The SDK can leave this hash empty when a session or partial body
-fails before it has consumed the full source. The local action requires a
-block without a committed predecessor. Apply atomically records the old
+fails before it has consumed the full source. Without an explicit proof file,
+the local action requires a block without a committed predecessor. With
+`-pending-block-predecessor=/private/predecessor.bin`, it accepts a private
+regular file of exactly one block, rejects symlinks and public permissions,
+and verifies the full bytes against the predecessor SHA in the manifest.
+The proof file must be outside state, queue and SDK journal. The predecessor
+key/SHA and proof path are included in the exact plan. Both planning and
+apply overlay the acknowledged records in sequence and require the resulting
+full block to match the pending intent SHA. Neither action fetches a missing
+predecessor or calls the Store; obtain and budget any independent download
+separately before planning. Apply atomically records the old
 unresolved intent and marker fingerprint in manifest version 3, then
 advances the sequence.
 The SDK marker remains in place. A separate flush can use a different

@@ -25,6 +25,8 @@ type PendingBlockRotation struct {
 	Intent                   Intent
 	NextKey                  string
 	BlockBytes               int64
+	PredecessorKey           string `json:",omitempty"`
+	PredecessorSHA256        string `json:",omitempty"`
 }
 
 func immutableBlockKey(volumeID string, block int64, generation uint64) string {
@@ -67,16 +69,16 @@ func (v *Volume) validateSupersededBlocks() error {
 	return nil
 }
 
-// ReviewPendingBlockRotation checks that acknowledged staging alone
-// reconstructs the full pending block. A committed predecessor is outside
-// the local-only operation's proof and requires a separate recovery path.
-func (v *Volume) ReviewPendingBlockRotation() (PendingBlockRotation, error) {
+// ReviewPendingBlockRotation checks the reconstruction of the full pending
+// block from acknowledged staging. If a committed predecessor exists,
+// its exact full bytes must be supplied explicitly; no Store is contacted.
+func (v *Volume) ReviewPendingBlockRotation(predecessor ...[]byte) (PendingBlockRotation, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.reviewPendingBlockRotation()
+	return v.reviewPendingBlockRotation(predecessor...)
 }
 
-func (v *Volume) reviewPendingBlockRotation() (PendingBlockRotation, error) {
+func (v *Volume) reviewPendingBlockRotation(predecessor ...[]byte) (PendingBlockRotation, error) {
 	var plan PendingBlockRotation
 	if v.closed {
 		return plan, io.ErrClosedPipe
@@ -93,11 +95,30 @@ func (v *Volume) reviewPendingBlockRotation() (PendingBlockRotation, error) {
 	if len(v.m.Superseded) >= MaxCleanupReviewReferences || v.m.Seq >= ^uint64(0)-2 {
 		return plan, ErrBudget
 	}
-	if _, exists := v.m.Blocks[strconv.FormatInt(p.Block, 10)]; exists || p.Key != immutableBlockKey(v.m.VolumeID, p.Block, v.m.Seq+1) {
+	if len(predecessor) > 1 || p.Key != immutableBlockKey(v.m.VolumeID, p.Block, v.m.Seq+1) {
 		return plan, ErrInvalid
 	}
-	data, err := v.blockBytes(context.Background(), p.Block)
-	if err != nil || digest(data) != p.SHA256 {
+	ref, exists := v.m.Blocks[strconv.FormatInt(p.Block, 10)]
+	data := make([]byte, v.m.BlockBytes)
+	if exists {
+		if len(predecessor) != 1 {
+			return plan, ErrInvalid
+		}
+		if int64(len(predecessor[0])) != v.m.BlockBytes || digest(predecessor[0]) != ref.SHA256 {
+			return plan, ErrCorrupt
+		}
+		copy(data, predecessor[0])
+	} else if len(predecessor) != 0 {
+		return plan, ErrInvalid
+	}
+	for _, rec := range v.m.Records {
+		if rec.Block == p.Block {
+			if err := overlayRecord(v.stage, data, v.m.BlockBytes, 0, rec); err != nil {
+				return plan, err
+			}
+		}
+	}
+	if digest(data) != p.SHA256 {
 		return plan, ErrCorrupt
 	}
 	manifestSHA, err := v.manifestStateSHA()
@@ -119,18 +140,22 @@ func (v *Volume) reviewPendingBlockRotation() (PendingBlockRotation, error) {
 			return plan, ErrInvalid
 		}
 	}
-	return PendingBlockRotation{VolumeID: v.m.VolumeID, ManifestSHA256: manifestSHA, Intent: *p, NextKey: next, BlockBytes: v.m.BlockBytes}, nil
+	plan = PendingBlockRotation{VolumeID: v.m.VolumeID, ManifestSHA256: manifestSHA, Intent: *p, NextKey: next, BlockBytes: v.m.BlockBytes}
+	if exists {
+		plan.PredecessorKey, plan.PredecessorSHA256 = ref.Key, ref.SHA256
+	}
+	return plan, nil
 }
 
 // ApplyPendingBlockRotation durably retains the old intent and advances the
 // generation without changing the staged bytes or issuing any Store call.
-func (v *Volume) ApplyPendingBlockRotation(ctx context.Context, plan PendingBlockRotation, markerSHA256 string) error {
+func (v *Volume) ApplyPendingBlockRotation(ctx context.Context, plan PendingBlockRotation, markerSHA256 string, predecessor ...[]byte) error {
 	if ctx == nil || !validDigest(markerSHA256) {
 		return ErrInvalid
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	current, err := v.reviewPendingBlockRotation()
+	current, err := v.reviewPendingBlockRotation(predecessor...)
 	if err != nil {
 		return err
 	}
@@ -145,5 +170,9 @@ func (v *Volume) ApplyPendingBlockRotation(ctx context.Context, plan PendingBloc
 	m.Seq++
 	m.Superseded = append(append([]SupersededBlockIntent(nil), m.Superseded...), SupersededBlockIntent{Intent: plan.Intent, MarkerSHA256: markerSHA256})
 	m.Pending = nil
-	return v.save(m)
+	if err := v.save(m); err != nil {
+		return err
+	}
+	v.pendingCause = nil
+	return nil
 }

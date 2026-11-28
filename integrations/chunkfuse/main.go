@@ -213,9 +213,10 @@ func main() {
 	flag.StringVar(&rotationApproval, "lifecycle-rotation-sha256", "", "exact local rotation plan SHA256")
 	flag.BoolVar(&approveRotation, "approve-lifecycle-expansion", false, "explicitly authorize the reviewed cumulative policy ceilings without spend reset")
 	flag.BoolVar(&approveTransferIncrease, "approve-transfer-limit-increase", false, "separately authorize the exact reviewed transfer ceiling increase; spent bytes/ops preserved")
-	var blockPlanPath, blockPlanSHA string
+	var blockPlanPath, blockPlanSHA, blockPredecessorFile string
 	flag.StringVar(&blockPlanPath, "pending-block-plan", "", "private local plan path for one reviewed pending block generation")
 	flag.StringVar(&blockPlanSHA, "pending-block-plan-sha256", "", "exact approved plan SHA256 for a local pending block rotation")
+	flag.StringVar(&blockPredecessorFile, "pending-block-predecessor", "", "private exact predecessor block bytes for local pending block rotation; verified against manifest SHA")
 	flag.Parse()
 	if extendedGCReview && action != "plan-completion-gc" {
 		log.Fatal("-gc-extended-review requires -action plan-completion-gc")
@@ -227,11 +228,11 @@ func main() {
 		log.Fatal("-purge-max-source-deletes requires execute-completion-purge or resume-completion-purge and a bound of 1..64")
 	}
 	blockRotationAction := action == planPendingBlockRotation || action == applyPendingBlockRotation
-	if blockRotationAction || blockPlanPath != "" || blockPlanSHA != "" {
+	if blockRotationAction || blockPlanPath != "" || blockPlanSHA != "" || blockPredecessorFile != "" {
 		allowed := blockRotationAction && backend == "sberdisk" && multi && flag.NArg() == 0
 		flag.Visit(func(f *flag.Flag) {
 			switch f.Name {
-			case "action", "backend", "multi", "state", "completion-queue", "sdk-journal-dir", "file", "pending-block-plan", "pending-block-plan-sha256", "block-bytes", "stage-max-bytes", "max-live-file-bytes":
+			case "action", "backend", "multi", "state", "completion-queue", "sdk-journal-dir", "file", "pending-block-plan", "pending-block-plan-sha256", "pending-block-predecessor", "block-bytes", "stage-max-bytes", "max-live-file-bytes":
 			default:
 				allowed = false
 			}
@@ -239,7 +240,7 @@ func main() {
 		if !allowed {
 			log.Fatal("local pending block rotation forbids credentials, cloud operations and unrelated flags")
 		}
-		if err := runPendingBlockRotationCLI(context.Background(), action, state, completionQueueDir, sdkJournal, logicalFile, blockPlanPath, blockPlanSHA, blockBytes, stageBytes, liveMaxBytes); err != nil {
+		if err := runPendingBlockRotationCLI(context.Background(), action, state, completionQueueDir, sdkJournal, logicalFile, blockPlanPath, blockPlanSHA, blockBytes, stageBytes, liveMaxBytes, blockPredecessorFile); err != nil {
 			logCleanupFailure(&cleanupStageError{"guard", err})
 			log.Fatal("local pending block rotation refused; evidence retained")
 		}

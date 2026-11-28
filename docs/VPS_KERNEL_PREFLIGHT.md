@@ -537,3 +537,38 @@ package/module vet checks passed. Initial offline fixtures failed before
 mount on an unsupported mock type and then on a test-only unsynchronized
 log buffer; both were corrected before the successful native run. The
 original live actor stays failed with the same pending marker and ledger.
+
+### 2026-11-28 predecessor proof for local pending rewrite rotation
+
+The exact saved manifest SHA still matches
+`6fa5f8e87e3c294aab7d9c66a8f0f94e8ff2e5a590a4afd80869b6c6f990b324`.
+Pending block 60 has a committed predecessor and twelve staged records
+whose union has gaps. The existing local-only staging proof cannot rotate
+that rewrite. The new explicit `-pending-block-predecessor` proof checks a
+private full block against that predecessor's manifest SHA, overlays every
+record in original order, and requires the pending intent SHA. Plan/apply
+bind predecessor key/SHA and proof path. No Store call or cumulative ledger
+change is allowed during proof or rotation. The old SDK marker and unknown
+intent stay retained and cleanup remains blocked.
+
+Native VPS race passed with networking disabled, 1 vCPU, 1 GiB RAM and no
+swap: three core rotation tests (0.12s / 0.06s / 0.05s) and the proof-file
+guard (0.00s). Both systemd services exited 0. The rewrite test covers
+overlapping writes over predecessor gaps, two independently unknown but
+applied uploads, corrupt/missing/stale predecessor refusal, two local
+rotations with exact spend/attempt preservation, distinct new keys, full
+bytes after restart and retention of the old predecessor and unknown keys.
+The CLI guard rejects symlinks, public permissions and wrong file sizes.
+Initial transient units exited 203 before executing tests because
+`PrivateTmp=yes` hid the binaries under `/var/tmp`; corrected units kept
+`PrivateNetwork=yes` and passed.
+
+| Race binary | SHA-256 |
+| --- | --- |
+| ChunkFS | `3d0ab49eca94e0621b6f4906d1407230b57968e61f5df358c93880e352e66433` |
+| ChunkFUSE | `a922f05ba9c1a93fced926e8abab6241f46ad4fd0080db664e9dae83c70a9dc4` |
+
+Full ChunkFS race passed in 63.360s; focused core/CLI race, vet and the
+Linux owner build passed. These are offline acceptance results. No actual
+predecessor download, rotation of the original state, cloud mutation or
+resumption of the failed VPS actor occurred in this block.

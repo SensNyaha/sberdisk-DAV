@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,32 @@ type localPendingBlockPlan struct {
 	BudgetSHA256, MarkerSHA256           string
 	BlockBytes, StageBytes, MaxFileBytes int64
 	Rotation                             chunkfs.PendingBlockRotation
+	PredecessorFile                      string `json:",omitempty"`
+}
+
+func readRotationPredecessor(file string, block int64) ([]byte, error) {
+	if !filepath.IsAbs(file) || filepath.Clean(file) != file || block < 4096 || block > 16<<20 {
+		return nil, errNSInvalid
+	}
+	st, err := os.Lstat(file)
+	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() != block {
+		return nil, errNSInvalid
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		f.Close()
+		return nil, errNSInvalid
+	}
+	data, err := io.ReadAll(io.LimitReader(f, block+1))
+	closed := f.Close()
+	if err != nil || closed != nil || int64(len(data)) != block {
+		return nil, errNSInvalid
+	}
+	return data, nil
 }
 
 func pendingRotationNode(tree nsDisk, file string) (string, error) {
@@ -70,7 +97,25 @@ func pendingRotationNode(tree nsDisk, file string) (string, error) {
 	return id, nil
 }
 
-func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journal, file, planPath, approval string, block, stage, maximum int64) error {
+func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journal, file, planPath, approval string, block, stage, maximum int64, predecessorPath ...string) error {
+	if len(predecessorPath) > 1 {
+		return errNSInvalid
+	}
+	var predecessor [][]byte
+	proofFile := ""
+	if len(predecessorPath) == 1 && predecessorPath[0] != "" {
+		proofFile = predecessorPath[0]
+		for _, dir := range []string{state, queue, journal} {
+			if containedPath(proofFile, dir) || containedPath(dir, proofFile) {
+				return errNSInvalid
+			}
+		}
+		data, err := readRotationPredecessor(proofFile, block)
+		if err != nil {
+			return err
+		}
+		predecessor = [][]byte{data}
+	}
 	for _, dir := range []string{state, queue, journal} {
 		if privateDir(dir) != nil || filepath.Clean(dir) != dir || containedPath(planPath, dir) || containedPath(dir, planPath) {
 			return errNSInvalid
@@ -136,7 +181,7 @@ func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journ
 			return err
 		}
 		defer v.Close()
-		rotation, err := v.ReviewPendingBlockRotation()
+		rotation, err := v.ReviewPendingBlockRotation(predecessor...)
 		if err != nil {
 			return err
 		}
@@ -163,6 +208,7 @@ func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journ
 		plan := localPendingBlockPlan{Version: 1, State: state, Queue: queue, Journal: journal, Scope: tree.Scope,
 			File: file, QueueID: queueID, NodeID: id, NamespaceSHA256: treeSHA, QueueSHA256: queueSHA,
 			BudgetSHA256: budgetSHA, MarkerSHA256: markerSHA, BlockBytes: block, StageBytes: stage, MaxFileBytes: maximum, Rotation: rotation}
+		plan.PredecessorFile = proofFile
 		raw, err := rotationEncoded(plan, true)
 		if err != nil {
 			return err
@@ -177,6 +223,6 @@ func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journ
 		if !bytes.Equal(approved, raw) {
 			return chunkfs.ErrPending
 		}
-		return v.ApplyPendingBlockRotation(ctx, rotation, markerSHA)
+		return v.ApplyPendingBlockRotation(ctx, rotation, markerSHA, predecessor...)
 	})
 }

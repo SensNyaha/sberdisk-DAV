@@ -59,6 +59,17 @@ native VPS kernel FUSE race regression passed with one fake upload attempt
 and three unchanged-manifest EIO rejections. Fresh live acceptance remains
 open; the consumed actor is preserved.
 
+P0-05 recovery update, 2026-11-28. The saved pending block 60 has a
+committed predecessor and twelve staged records with gaps, so staging alone
+cannot prove its full bytes. The local rotation API and CLI now accept
+explicit predecessor bytes with exact manifest size/SHA binding, reassemble
+and verify the pending intent, and preserve unknown generations and their
+cleanup fence. Network-disabled native VPS race passed (three core tests,
+one proof-file guard). Full ChunkFS race/vet and CLI build passed. Obtaining
+the actual predecessor under a bounded GET plan, reviewing a disposable
+copy, and any separately bounded continuation remain open. The original
+VPS actor, marker and cumulative ledger have not been modified.
+
 P0-04 large-file checkpoint, 2026-11-27. The current standard 3 GiB
 stock test passed on native ext4, including 1194 exact source proofs
 and the full final readback. The measured projection is 35.27 GB
