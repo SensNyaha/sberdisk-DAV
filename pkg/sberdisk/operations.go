@@ -170,12 +170,12 @@ func (c *Client) ListAll(ctx context.Context, parent string) ([]Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, resp.Data...)
-		if resp.Meta.LastPage < 1 || page >= resp.Meta.LastPage {
-			return entries, nil
-		}
-		if resp.Meta.CurrentPage != page {
+		if resp.Meta.CurrentPage != page || resp.Meta.LastPage < page || resp.Data == nil {
 			return nil, fmt.Errorf("inconsistent pagination at page %d", page)
+		}
+		entries = append(entries, resp.Data...)
+		if page == resp.Meta.LastPage {
+			return entries, nil
 		}
 		if len(resp.Data) == 0 {
 			return nil, fmt.Errorf("empty intermediate page %d", page)

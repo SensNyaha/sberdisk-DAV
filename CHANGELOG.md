@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-29 — full-list upload preflight rejects malformed pages
+
+- The whole-parent `Find` now validates page number, last-page bound and a
+  present data array before accepting even the final page. A broken page
+  cannot become a false 404 and authorize an upload POST to an occupied
+  name. The SDK still performs no retry of an uncertain mutation.
+- Synthetic malformed first/final-page cases passed race testing. This
+  hardening does not identify the cause of the retained real 1 GiB
+  `upload_preflight` transport failure.
+
 ## 2026-11-29 — fragmented staging record headroom
 
 - A 1 GiB file with a 192 MiB staging allowance previously reached its

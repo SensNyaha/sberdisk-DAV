@@ -55,6 +55,39 @@ func TestListAllAndFind(t *testing.T) {
 	}
 }
 
+func TestFindDoesNotTreatMalformedFinalPageAsAbsence(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, second string
+	}{
+		{"wrong page", `{"data":[],"meta":{"current_page":2,"last_page":2}}`, ""},
+		{"missing last page", `{"data":[],"meta":{"current_page":1,"last_page":0}}`, ""},
+		{"missing data", `{"meta":{"current_page":1,"last_page":1}}`, ""},
+		{"wrong final page", `{"data":[{"id":1,"name":"other"}],"meta":{"current_page":1,"last_page":2}}`, `{"data":[],"meta":{"current_page":1,"last_page":2}}`},
+		{"missing final data", `{"data":[{"id":1,"name":"other"}],"meta":{"current_page":1,"last_page":2}}`, `{"meta":{"current_page":2,"last_page":2}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			c := newMock(t, func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if r.Method != http.MethodGet || r.URL.Path != "/files" {
+					t.Error("unexpected request")
+				}
+				if r.URL.Query().Get("page") == "2" {
+					fmt.Fprint(w, tc.second)
+				} else {
+					fmt.Fprint(w, tc.first)
+				}
+			})
+			if _, err := c.Find(t.Context(), "/docs/target"); err == nil || IsStatus(err, 404) {
+				t.Fatal("malformed list authorized target absence", err)
+			}
+			if calls.Load() < 1 || calls.Load() > 2 {
+				t.Fatal("unexpected GET count", calls.Load())
+			}
+		})
+	}
+}
+
 func TestFindFirstStopsOnPresenceAndExhaustsAbsence(t *testing.T) {
 	var requests atomic.Int64
 	c := newMock(t, func(w http.ResponseWriter, r *http.Request) {
