@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -20,6 +22,101 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 	"github.com/hanwen/go-fuse/v2/fs"
 )
+
+type pendingDiagnosticStore struct {
+	chunkfs.OfflineStore
+	puts atomic.Int64
+}
+
+type pendingDiagnosticLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *pendingDiagnosticLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+func (l *pendingDiagnosticLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+func (l *pendingDiagnosticLog) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.buf.Reset()
+}
+
+func (s *pendingDiagnosticStore) PutOnce(context.Context, string, []byte) error {
+	s.puts.Add(1)
+	return errors.Join(sdk.ErrSandboxUploadOutcomeUncertain,
+		&sdk.APIError{Operation: "/upload/file/{sessionId}", StatusCode: 500},
+		errors.New("fixture-private-path token=fixture-secret"))
+}
+
+func TestKernelFUSEPendingWritesPreserveOriginalHTTPFailure(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	base, mnt := t.TempDir(), t.TempDir()
+	const block = 4096
+	store := &pendingDiagnosticStore{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}}
+	n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store.OfflineStore, block, block, block, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	entry, err := n.create(nsRoot, "fixture-private-name", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the durable namespace identity offline and inject the failure only
+	// into this already-created Volume; no namespace type guard is weakened.
+	if err := n.volumes[entry.ID].Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(entry.ID), Store: store, BlockBytes: block, MaxStageBytes: block})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.volumes[entry.ID] = v
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Unmount(); server.Wait() }()
+	fd, err := os.OpenFile(filepath.Join(mnt, entry.Name), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fd.Close()
+	if count, err := fd.WriteAt(make([]byte, block), 0); err != nil || count != block {
+		t.Fatal("durable initial write failed", err)
+	}
+	var output pendingDiagnosticLog
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	var checkpoint []byte
+	manifest := filepath.Join(n.volumePath(entry.ID), "manifest.json")
+	for range 3 {
+		output.Reset()
+		if count, err := fd.WriteAt([]byte{1}, block); count != 0 || !errors.Is(err, syscall.EIO) {
+			t.Fatal("uncertain write was not rejected as EIO", count, err)
+		}
+		if got := output.String(); !strings.Contains(got, "http=500 uncertain=true stage=multipart cause=http") ||
+			strings.Contains(got, "fixture-private") || strings.Contains(got, "fixture-secret") {
+			t.Fatal("repeated kernel failure lost original stage/status or exposed private values")
+		}
+		after, err := os.ReadFile(manifest)
+		if err != nil || checkpoint != nil && !bytes.Equal(checkpoint, after) || store.puts.Load() != 1 {
+			t.Fatal("rejected kernel write changed pending manifest or replayed upload", err)
+		}
+		checkpoint = after
+	}
+}
 
 func TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine(t *testing.T) {
 	var buf bytes.Buffer

@@ -103,7 +103,8 @@ type Volume struct {
 	lock           *os.File
 	closed         bool
 	poisoned       bool
-	streamReaders  int // external snapshots retain source objects and owner lock
+	pendingCause   error // process-local original block failure; never serialized
+	streamReaders  int   // external snapshots retain source objects and owner lock
 }
 
 func Open(o Options) (*Volume, error) {
@@ -424,9 +425,18 @@ func (v *Volume) check() error {
 		return os.ErrClosed
 	}
 	if v.poisoned || v.m.Pending != nil || v.m.Final != nil || v.m.Version == manifestWithStagedPublication {
-		return ErrPending
+		return v.pendingError()
 	}
 	return nil
+}
+
+// Called under mu. Repeated rejected writes retain the original error chain
+// without replaying a request or persisting potentially private error text.
+func (v *Volume) pendingError() error {
+	if v.m.Pending != nil && v.pendingCause != nil {
+		return errors.Join(ErrPending, v.pendingCause)
+	}
+	return ErrPending
 }
 
 // Size returns the durable logical length without waiting for provider I/O.

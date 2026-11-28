@@ -213,7 +213,12 @@ func (v *Volume) writePressureBlock() int64 {
 
 // flushOne follows write-ahead intent -> create-only upload -> independent
 // GET/hash verification -> atomic manifest commit -> local log pruning.
-func (v *Volume) flushOne(ctx context.Context, writePressure bool) error {
+func (v *Volume) flushOne(ctx context.Context, writePressure bool) (result error) {
+	defer func() {
+		if result != nil && v.m.Pending != nil && v.pendingCause == nil {
+			v.pendingCause = result
+		}
+	}()
 	if err := v.check(); err != nil {
 		return err
 	}
@@ -354,6 +359,7 @@ func (v *Volume) verifyAndCommit(ctx context.Context, retry blockReadRetry) erro
 	if err = v.save(m); err != nil {
 		return fmt.Errorf("%w: metadata commit uncertain: %w", ErrPending, err)
 	}
+	v.pendingCause = nil
 	// An interruption here can leave redundant local records. They are
 	// unreferenced and safe to clean later; no original remote is deleted.
 	for _, seq := range toPrune {
@@ -385,7 +391,7 @@ func (v *Volume) SyncSealed(ctx context.Context) error {
 		return os.ErrClosed
 	}
 	if v.poisoned || v.m.Pending != nil || v.m.Final != nil && !v.m.Final.Verified {
-		return ErrPending
+		return v.pendingError()
 	}
 	return ctx.Err()
 }

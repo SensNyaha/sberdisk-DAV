@@ -483,8 +483,10 @@ plans and logs are retained under `dist/retained-stock-f3e7bfb/`.
 ### 2026-11-28 fresh 512 MiB actor and exact pending GET
 
 The fresh actor on committed `3cf63aa` used a distinct root and one-use
-state. It stopped at 56.9% after repeated FUSE write EIO; the provider error
-was logged as `http=0 uncertain=true stage=provider cause=transport`. Do not
+state. It stopped at 56.9% after repeated FUSE write EIO. The first owner
+failure was `http=500 uncertain=true stage=multipart cause=http`;
+later rejected requests logged only `http=0 uncertain=true stage=provider
+cause=transport` because they received a bare pending error. Do not
 restart or repeat its upload. The root is
 `/_go_sberdisk_rwtest_v145large_ee9a0999fa1747f1` and the retained state is
 `/var/lib/sberdav-v1-large-fresh512-ee9a0999fa1747f1/large-ordinary/`.
@@ -494,10 +496,10 @@ size 2097152, and SHA-256
 `bcdb28e132582ed94ca166c89557293a1fc53b14a0eb8dc98756bd6073467580`.
 
 A separately built nil-writer audit used the existing cumulative ledger and
-made one exact metadata GET for that key. The provider returned 404; no
+made one exact-key metadata lookup. The provider returned 404; no
 payload was downloaded and no mutation was made. This proves there is no
 completed object at that key, but it does not identify whether the earlier
-upload POST reached an upload session. Preserve the uncertainty and marker;
+multipart POST applied despite its HTTP 500 response. Preserve the uncertainty and marker;
 never retry the POST or resume Transmission. The read reservation advanced
 the ledger from 1038090240 bytes / 495 operations to 1040187392 bytes / 496
 operations (the ledger conservatively reserves a full 2 MiB even on 404).
@@ -513,3 +515,25 @@ The first audit binary stopped before network access because it expected SDK
 marker version 3; the actual durable marker is v2. That preflight consumed no
 ledger or provider request. The corrected one-use audit had its exact binary
 SHA checked before transfer and execution. No live retry of the 404 was made.
+
+### 2026-11-28 original failure retained across kernel write rejections
+
+Reading the beginning of the retained owner log established HTTP 500 from
+multipart upload as the original failure. The subsequent bare `ErrPending`
+results hid that cause in later log lines. The Volume now retains the first
+block failure in memory for rejected write/fsync calls and clears it after
+successful GET recovery. It never serializes the error or infers it after
+restart. The quarantine and no-replay contract remain enforced.
+
+`TestKernelFUSEPendingWritesPreserveOriginalHTTPFailure` passed with race
+on the native 1-vCPU VPS in 0.03s. Three real kernel writes returned EIO,
+all reported sanitized `http=500 stage=multipart`, the fake Store received
+exactly one Put, and the pending manifest stayed identical. No provider
+requests or credentials were used. The private mount service exited 0 in
+1.083s with swap disabled. Binary SHA-256:
+`4116059cc2115c5f357fa538d7829b294b4a1ffe980b4c000e98d75dd41f8ec4`.
+Full ChunkFS race passed in 52.921s; the focused diagnostic race and both
+package/module vet checks passed. Initial offline fixtures failed before
+mount on an unsupported mock type and then on a test-only unsynchronized
+log buffer; both were corrected before the successful native run. The
+original live actor stays failed with the same pending marker and ledger.

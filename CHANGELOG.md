@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-28 — retain original block failure on rejected writes
+
+- A pending immutable block retains its original error chain in process
+  memory, so subsequent write/fsync refusals report the original HTTP status
+  and upload stage. Recovery clears that cause after a verified commit;
+  reopening keeps quarantine without inventing a historical cause.
+- Full ChunkFS race and vet passed. A native VPS kernel FUSE race regression
+  verified three EIO writes, sanitized HTTP 500 multipart diagnostics, one
+  upload attempt and an unchanged pending manifest. No real API was used.
+
 ## 2026-11-28 — pin exact GET-only review of an uncertain source upload
 
 - A one-use nil-writer audit binds a pending 512 MiB source object to its

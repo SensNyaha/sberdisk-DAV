@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -95,6 +96,66 @@ func TestV114ImmutableFailurePreservesCauseAndDoesNotRepeatPut(t *testing.T) {
 	}
 	if err = v.Sync(ctx); !errors.Is(err, ErrPending) || s.puts != 1 || v.StageBytes() != 4096 {
 		t.Fatal("uncertain immutable PUT was replayed or journal lost")
+	}
+}
+
+func TestPendingBlockRepeatedCallsRetainOriginalCauseWithoutReplay(t *testing.T) {
+	for _, verification := range []bool{false, true} {
+		t.Run(fmt.Sprintf("verification=%t", verification), func(t *testing.T) {
+			base := t.TempDir()
+			cause := errors.Join(sdk.ErrSandboxUploadOutcomeUncertain, &sdk.APIError{Operation: "/upload/file/{sessionId}", StatusCode: 500})
+			failed := &failedImmutableStore{OfflineStore: OfflineStore{Root: filepath.Join(base, "cloud")}, cause: cause}
+			verified := &immutableVerificationFault{OfflineStore: failed.OfflineStore, response: &sdk.APIError{Operation: "/files", StatusCode: 500}, failGETs: 1}
+			var store Store = failed
+			if verification {
+				store = verified
+			}
+			v := createVolume(t, filepath.Join(base, "volume"), store, 4096, 4096)
+			defer v.Close()
+			if _, err := v.WriteAt(t.Context(), make([]byte, 4096), 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Sync(t.Context()); !errors.Is(err, ErrPending) || !sdk.IsStatus(err, 500) {
+				t.Fatal("initial cause lost", err)
+			}
+			manifestBefore, err := os.ReadFile(filepath.Join(base, "volume", "manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 3 {
+				_, writeErr := v.WriteAt(t.Context(), []byte{1}, 4096)
+				for _, err := range []error{writeErr, v.Sync(t.Context()), v.FlushStaged(t.Context(), 0), v.SyncSealed(t.Context())} {
+					if !errors.Is(err, ErrPending) || !sdk.IsStatus(err, 500) {
+						t.Fatal("rejected operation lost original HTTP cause", err)
+					}
+				}
+			}
+			manifestAfter, err := os.ReadFile(filepath.Join(base, "volume", "manifest.json"))
+			wantGETs := 0
+			if verification {
+				wantGETs = 1
+			}
+			if err != nil || !bytes.Equal(manifestBefore, manifestAfter) || failed.puts+verified.puts != 1 || verified.gets != wantGETs {
+				t.Fatal("rejected calls changed manifest or replayed network IO", err)
+			}
+			if verification {
+				if err := v.Recover(t.Context()); err != nil || v.pendingCause != nil || v.HasPending() {
+					t.Fatal("GET recovery did not clear process-local cause", err)
+				}
+				if err := v.Sync(t.Context()); err != nil || verified.puts != 1 || verified.gets != 2 {
+					t.Fatal("recovered sync replayed upload", err)
+				}
+			} else {
+				if err := v.Close(); err != nil {
+					t.Fatal(err)
+				}
+				reopened := createVolume(t, filepath.Join(base, "volume"), store, 4096, 4096)
+				defer reopened.Close()
+				if err := reopened.Sync(t.Context()); !errors.Is(err, ErrPending) || sdk.IsStatus(err, 500) || failed.puts != 1 {
+					t.Fatal("reopen invented a historical cause or replayed upload", err)
+				}
+			}
+		})
 	}
 }
 
