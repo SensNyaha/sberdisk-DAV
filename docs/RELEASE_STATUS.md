@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — exact repair fork prepared locally on VPS
+
+The new local operations check the exact manifest/ledger SHA, exclude
+pending uploads and pinned streams, advance the generation counter, and
+only increase carried spend. Original refs/records, scope and ceiling stay
+bound; no Store request is made. Both operations are durable across reopen.
+
+An independently inventoried copy of the 1127-file checkpoint was prepared
+under a network-disabled private mount namespace. Its new sequence is 5316
+(next source generation 5317); spend is 3856662528 bytes / 1839 operations
+under the unchanged 12 GB cap. All 527 prior source refs matched original
+SDK receipts, and both old actors stayed exact after unmount. The copy's
+namespace/queue reopened without API access. This is prepared state, not a
+repair or new live acceptance. The bad received data remains gated pending
+a bounded complete review and explicit forced-verification repair run.
+
 ## 2026-11-28 — received-block audit isolates the earlier piece 745 failure
 
 The corrected nil-writer cloud audit stopped at received block 11920,

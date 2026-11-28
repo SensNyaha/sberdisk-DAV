@@ -46,6 +46,14 @@ bytes / 1839 operations after removing the shared initial prefix; neither
 original ledger was reset. Retained stock launches now force disk verification.
 Any repair continuation needs a separate reviewed copy, joined spend and
 fresh source generations above the previous continuation's sequence 5315.
+
+That copy is now prepared and locally validated on the VPS: sequence 5316,
+next generation 5317, joined spend 3856662528 bytes / 1839 operations, same
+12 GB ceiling. All 1127 original checkpoint files and the prior copy stay
+exact; all 527 prior owned sources match SDK receipts. Only the new copy's
+manifest and ledger changed. Pending known-bad source data still needs a
+bounded complete review and an explicit repair launch; strict preflight
+has not been bypassed. See `docs/VPS_KERNEL_PREFLIGHT.md`.
 Higher native live tiers and
 production endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)

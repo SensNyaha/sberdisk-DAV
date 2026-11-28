@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-28 — prepare an exact checkpoint fork without key reuse or refund
+
+- Added local SHA-pinned operations to advance a Volume's generation floor
+  and carry conservative cumulative spend into its locked ledger. Neither
+  calls the Store. Content, source references, scope and ceiling remain
+  bound; pending uploads, live streams, stale proofs, refunds and consumed
+  spend plans are refused.
+- A new network-disabled VPS copy passed preparation and namespace/queue
+  reopen. It carries 3856662528 bytes / 1839 operations under the same 12 GB
+  ceiling, with sequence 5316 and next generation 5317. Both original actors
+  stayed exact. This is preparation only; its known bad received data has
+  not been repaired and no writer was started.
+
 ## 2026-11-28 — retain received-block failure and force stock recheck
 
 - The corrected real pre-resume audit stopped at received block 11920,

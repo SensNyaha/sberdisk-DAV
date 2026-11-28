@@ -183,6 +183,44 @@ func (b *TransferBudget) Stats() TransferBudgetStats {
 		AttemptedOps: b.state.AttemptedOps}
 }
 
+// CarryForwardSpend imports conservatively reviewed cumulative spend into
+// an existing locked ledger (for example, when joining checkpoint forks).
+// Only totals may increase; scope and ceiling stay fixed. It does not prove
+// an external accounting calculation or make a Store call. The caller must
+// bind that calculation to its reviewed evidence and exact old file SHA.
+func (b *TransferBudget) CarryForwardSpend(ctx context.Context, expectedSHA string, reservedBytes int64, attemptedOps uint64) error {
+	if ctx == nil {
+		return ErrInvalid
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if b.closed || b.poisoned {
+		return ErrPending
+	}
+	if !validDigest(expectedSHA) || reservedBytes < b.state.ReservedBytes || attemptedOps < b.state.AttemptedOps ||
+		reservedBytes > b.state.MaximumBytes || attemptedOps > MaxLiveTransferOps ||
+		reservedBytes == b.state.ReservedBytes && attemptedOps == b.state.AttemptedOps {
+		return ErrInvalid
+	}
+	if err := b.checkLedgerChangeSHA(expectedSHA); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	next := b.state
+	next.ReservedBytes, next.AttemptedOps = reservedBytes, attemptedOps
+	if err := b.persist(next); err != nil {
+		b.poisoned = true
+		return errors.Join(ErrPending, err)
+	}
+	b.state = next
+	return nil
+}
+
 // IncreaseLimit changes only the ceiling of an exclusively owned existing
 // ledger. The caller supplies the exact reviewed file SHA; spend/attempts are
 // never reset or refunded. This performs local IO only, not a cloud request.
@@ -201,6 +239,21 @@ func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, 
 	if len(expectedSHA) != 64 || maximum <= b.state.MaximumBytes || maximum > MaxLiveTransferBudget {
 		return ErrInvalid
 	}
+	if err := b.checkLedgerChangeSHA(expectedSHA); err != nil {
+		return err
+	}
+	next := b.state
+	next.MaximumBytes = maximum
+	if err := b.persist(next); err != nil {
+		b.poisoned = true
+		return errors.Join(ErrPending, err)
+	}
+	b.state = next
+	return nil
+}
+
+// The ledger lock and mu are held by the caller.
+func (b *TransferBudget) checkLedgerChangeSHA(expectedSHA string) error {
 	st, err := os.Lstat(b.journalPath())
 	if err != nil {
 		return err
@@ -230,13 +283,6 @@ func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, 
 	if json.Unmarshal(data, &disk) != nil || disk != b.state {
 		return ErrPending
 	}
-	next := b.state
-	next.MaximumBytes = maximum
-	if err = b.persist(next); err != nil {
-		b.poisoned = true
-		return errors.Join(ErrPending, err)
-	}
-	b.state = next
 	return nil
 }
 func (b *TransferBudget) Close() error {

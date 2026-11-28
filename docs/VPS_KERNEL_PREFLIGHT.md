@@ -716,3 +716,49 @@ This demonstrates the stale-resume hazard and the stock recheck behavior.
 It does not repair or resume either retained real actor. A bounded repair
 still needs an exact copy, joined spend and unused generations; healthy
 fresh 512 MiB live acceptance and the original I/O cause remain open.
+
+### 2026-11-28 exact repair fork preparation
+
+`Volume.AdvanceGenerationFloor` rechecks the current and persisted canonical
+manifest SHA under exclusive ownership and refuses pending/final state or
+live streams. It changes only the sequence, retaining the exact content,
+records and source refs. `TransferBudget.CarryForwardSpend` rechecks the
+exact old ledger file and in-memory state under the ledger lock. Both spend
+dimensions can only increase within the existing scope, byte ceiling and
+technical operation cap. It cannot establish an external accounting proof;
+the caller must bind the joined totals to its reviewed branch evidence.
+Neither method calls the Store. Cancelled/stale/refund/replay attempts are
+refused, and the changes survive reopen. The unknown-PUT guard remains
+strict; generation advancement cannot clear uncertainty.
+
+A new exact copy at `/var/lib/sberdav-v1-stock512-repair-aa6bd4c53b2b401e`
+was prepared in a private mount namespace with networking disabled. Before
+editing it, the review matched all 1127 source checkpoint files, both exact
+manifest hashes and all 527 prior source refs to their SDK receipt path
+digests, full SHA and size. No SDK pending marker exists in either actor.
+The prior manifest's sequence is 5315 and highest referenced generation is
+5311. A conservative floor of 5316 also excludes a possible Seq+1 name;
+the next source key is generation 5317. Only the new copy's manifest and
+ledger changed. Its scope and VolumeID stayed exact. Joined totals are
+3856662528 bytes / 1839 operations, with the same 12 GB ceiling.
+
+The actual Go preparation helper passed in 0.65s and the original
+namespace/queue reopened locally in 0.64s with no API request. After
+unmount, independent inventories proved both old actors unchanged. The
+unit exited 0 in 6.650s. Two native core race tests passed in 0.19s / 0.01s;
+focused root race, full ChunkFS race, both vet checks and Linux build passed.
+Extra unknown-PUT and altered-ledger guards passed focused race in 1.156s.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Preparation test binary | `7a8524262633e4c0a25b87c71618f20bc3f606aa40ddb57192aa230842b51185` |
+| Copied manifest | `cf86cb0be0dcef7c65c52f36a7f7b03c7fec58d1ad6ce60d513908b98543c4c0` |
+| Copied ledger | `39411863a20248a66729a7d4a24aedafe663c356f1733f92232f5c420574897e` |
+| Retained-copy plan | `ab3fc4661abe7a4ae817f2f29606a7c0ce7aefda5adaff4b6bd9e5c91a8996c6` |
+
+Private action/result/script are retained under
+`dist/retained-stock-f3e7bfb/fork-*`. The plan admits no repair writer by
+itself. The cloned checkpoint still contains the known received-data
+mismatch; complete bounded repair review and a separate stock forced-verify
+run remain open. No real cloud upload, deletion, purge or actor restart
+occurred in this preparation.
