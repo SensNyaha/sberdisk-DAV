@@ -1220,3 +1220,66 @@ It does not convert the original actor to PASS, prove uninterrupted stock
 through cleanup on its original owner, or close larger/fault/endurance/v1
 gates. New one-owner fixtures and their separate local results are described
 in [large automatic lifecycle](LARGE_AUTOMATIC_LIFECYCLE.md).
+
+### 2026-11-28 fresh one-owner 1 GiB lifecycle started
+
+The new one-owner fixture on `1373ac6` passed local 33 MiB race in 242.77s,
+explicit local TLS 112 MiB in 832.50s, and vet. Its sealed native race binary
+passed the 33 MiB stock/final/GC/purge/cold case in 256.16s on one vCPU /
+2 GiB, with every memory event zero and sampled cgroup peak 777957376 bytes.
+Native invocation `c5bb98dd01c34613b317fa7d5f50cb48` exited 0 and its cgroup
+is absent. External networking and real credentials were inaccessible.
+
+The production owner is byte-identical to the full-race-tested `576c3f7`
+owner. Only test infrastructure and evidence documentation changed after
+that production baseline. A separate, network-disabled word-oriented seed
+hasher matched the already proven real 512 MiB control SHA before computing
+the expected 1 GiB SHA; no full seed file was created.
+
+| Sealed input | Value |
+| --- | --- |
+| Owner SHA-256 | `c9b1f62f156d95ec5be9bd442da460a61d3a3259de11d64312f90a2ef81d3cd0` |
+| Native fixture SHA-256 | `94f43150b524cb230f62ad436b15e97e2b06cadb11351f72689e7a637bfd0466` |
+| Native race binary SHA-256 | `ab85fcaaa2074632ab7b40188aa5001233893c1962aa24b52f4bae3c80c39671` |
+| Live action SHA-256 | `7d68a293cf89e43774ca61abb827950691645fc2d10398f6cca7dea08ad33610` |
+| Expected final SHA-256 | `94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432` |
+
+The fresh actor started once at **19:48:45 UTC**, unit
+`sberdav-one-owner-live1g-b98a4623c0668c95.service`, invocation
+`a805268248954b70a3b7a4d85aa73213`, initial controller PID 2424194.
+Scope `/_go_sberdisk_rwtest_v151lifecycle_b98a4623c0668c95` and private state
+parent `/var/lib/sberdav-v1-lifecycle1g-b98a4623c0668c95-live` are new.
+The old retained consumers, stock actors and every original ledger remain
+untouched. Normal TLS authority preflight passed and the first RW mount
+started. The initial observation showed 4.6% stock progress, two upload
+receipts, no SDK pending, no final/GC/purge, peak 117714944 bytes and every
+memory event zero. An in-flight Volume pending marker is not an uncertain
+terminal POST outcome; it is observed without intervention or replay.
+
+This is one uninterrupted RW owner from stock registration to automatic
+ordinary publication, owned GC and selective purge. The only subsequent
+owner is the cold nil-writer reader after the first owner exits. The
+1073741787-byte file uses 4 MiB cloud blocks, 192 MiB per-file staging,
+196 MiB aggregate staging, and no full local seed or torrent payload file.
+One lifetime job allows at most 1024 owned sources / 4294967296 source bytes,
+1024 first soft-delete and 1024 first selective purge POSTs. The exact source
+ID/path/size/full SHA set is independently observed before the callback and
+must match both later transaction plans. The final must remain intact.
+Unknown effects stop the actor and preserve evidence without POST replay.
+
+The new scope's cumulative payload ceiling is 64 GB / 50000 operations.
+Before mounting it prepaid 9663676379 bytes / 4099 operations to cover at
+most two independent source-body attempts and one ordinary full final SDK
+read. This is conservative reservation, not actual traffic; it is never
+refunded. Owner/kernel/cold IO adds normal reservations to the same ledger.
+No existing ledger is reset or silently increased.
+
+The nonroot unit has 1 CPU / 2 GiB, no swap, a 44100s hard runtime limit,
+private mounts/tmp, ProtectSystem=strict, hidden production paths and only
+its new state parent writable. The token is the original read-only tmpfs
+file. Production RO retained PID 2123201 with no restart. The source/runner/
+action and live handle are saved privately under `dist/large-one-owner-1373ac6/`.
+Use only the read-only `observe.py` under that new state parent while it runs;
+do not restart it, alter its sealed assets, rerun root creation or replay a
+POST because an observation expires. Final quota, source reclamation,
+full normal SDK/cold kernel SHA, resources and terminal proofs remain pending.

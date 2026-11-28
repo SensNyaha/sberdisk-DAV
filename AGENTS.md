@@ -45,7 +45,16 @@ rerun it. Separate fresh GET-only copyto241bc84af4b645c1a13e27672b242629
 PASS61.74s, same finalID1513647636/fullSHA, all2046files exceptbudget exact.
 Latest ledger14393159199/20GB/15306, both reservations retained. New local
 one-owner lifecycle1373ac6 passes33MiB race242.77s/112MiB832.50s/vet;
-fresh real1GiB unrun. Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
+native offline race256.16s,1CPU/2GiB,peak777957376/events0,credentials hidden.
+Fresh real1GiB started19:48:45UTC, unit
+sberdav-one-owner-live1g-b98a4623c0668c95.service / invocation
+a805268248954b70a3b7a4d85aa73213 / initialPID2424194. Scopev151lifecycle_b98…,
+one originalRWowner,4MiBblocks/192MiBstage,1job/1024sources/4GiBsourcecap,
+64GB cumulativeledger,prepaid9663676379B/4099ops (no refund),1CPU/2GiB.
+Initial4.6%/memory117714944/events0, pending normal in-flight Volume/SDK0;
+no final/GC/purge yet. DO NOT replay/restart or change sealed runtime.
+Observer: /var/lib/sberdav-v1-lifecycle1g-b98a4623c0668c95-live/observe.py.
+Preserve prior failures. See docs/VPS_KERNEL_PREFLIGHT.md.
 
 Implemented (updated 2026-11-20; historical notes below are not the current API inventory):
 - Real two-stock staging fairness on c27cb19: write/fsync/read of the second

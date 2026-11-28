@@ -100,5 +100,15 @@ empty local bootstrap and streaming profile fix those assumptions. A later
 its ledger struct was incomplete; the diagnostic now reads every field.
 These failed fixtures are not acceptance results.
 
-The real 1 GiB gate remains unrun. Local results do not establish its API,
-native resource, fault/endurance or full v1 acceptance.
+The same immutable `1373ac6` test binary then passed native VPS race in
+256.16s on one vCPU / 2 GiB, with 13 sources and every memory event zero.
+The sampled cgroup peak was 777957376 bytes, including the in-memory cloud
+emulator. Credentials and external networking were inaccessible. Invocation:
+`c5bb98dd01c34613b317fa7d5f50cb48`.
+
+A fresh real 1 GiB actor started once at 19:48:45 UTC on 2026-11-28,
+invocation `a805268248954b70a3b7a4d85aa73213`. It is still running, not
+accepted. Its scope, exact bounds, sealed hashes and no-replay handle are
+in [VPS launch evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-one-owner-1-gib-lifecycle-started).
+Local results and early live progress do not establish native large-file,
+fault/endurance or full v1 acceptance.
