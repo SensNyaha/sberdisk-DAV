@@ -793,3 +793,30 @@ accept repair after complete stock download/callback, strict full final
 SHA and an independent real-provider final/source GET review plus cold RO.
 No repair result is yet claimed. Its private action is
 `dist/retained-stock-f3e7bfb/repair-verify-live-action.json`.
+
+### 2026-11-28 immutable-source metadata presence canary
+
+Source reads previously used `Find`, fetching every page of the source
+folder even when the exact basename appeared on page one. `FindFirst`
+uses fresh GETs and the existing strict presence pagination checks, stops
+on an exact match and exhausts all pages for absence. ChunkFS uses it only
+for immutable source lookup. Content SHA verification, original `Find`,
+publication binding and mutation/cleanup preflights retain their contracts.
+
+The separate unit `sberdav-find-first-42df3c51` exited 0 after a 3.20s
+GET-only test. It pinned the prior manifest SHA and original SDK receipt,
+then matched the source ID, size and name through both methods. Early
+presence used one request; full-parent `Find` used six. All seven requests
+were exact-parent `/files` GETs with verified TLS. No file payload was read,
+no SDK writer was constructed, and the active repair ledger was untouched.
+This is a metadata identity/count proof, not a new content SHA audit.
+Its one-use private action is `dist/find-first-canary-42df3c51/action.json`;
+test binary SHA is
+`626a9e3b15d4554cd8743b9262cf52f8765732ef3107bab640f5561ec12f3554`.
+
+Full SDK race passed in 39.109s and ChunkFS race in 58.971s. Focused
+SDK/FUSE integration passed in 10.668s (the actual kernel test was gated
+without `/dev/fuse` in that container); both package vets and FUSE vet passed.
+The live repair keeps its original sealed build and is not restarted for
+this optimization. At the observed checkpoint it was downloading at 90.7%,
+with publication and independent final/source GET/cold RO acceptance pending.

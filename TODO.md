@@ -18,15 +18,9 @@ final and 253 sources, cold FUSE and separate rclone readback.
 The native 512 MiB actor stopped on repeated FUSE write timeout errors
 at 85.9%. A separately bounded continuation reached 100%, but automatic
 publication was refused after piece 745 mismatched; its job is blocked,
-with no final and no pending SDK markers. A GET-only full pre-resume audit
-of the untouched original checkpoint found an earlier mismatch at piece 57
-(offset 14942208). The original torrent piece SHA matches the deterministic
-seed, but source block 7's manifest SHA does not. The pre-resume manifest,
-job and binding hashes still match their initial plan. Its only change is
-the cumulative GET ledger: 2306867200 of 12000000000 bytes and 1100
-operations. No upload, retry, delete, GC or purge was performed. Preserve
-both failed actors and require a separate audit before any copied-state continuation. The original failure and
-cumulative ledger are retained. The
+with no final and no pending SDK markers. Preserve both failed actors;
+the received-block audit and separately reviewed repair are described below.
+The
 608 MiB native offline two-stock endurance fixture then passed in
 1908.99s on one vCPU / 2 GiB: 637534196 final bytes, 1280 source
 references, 32 MiB payload staging and 34635776 bytes physical peak.
@@ -51,9 +45,15 @@ That copy is now prepared and locally validated on the VPS: sequence 5316,
 next generation 5317, joined spend 3856662528 bytes / 1839 operations, same
 12 GB ceiling. All 1127 original checkpoint files and the prior copy stay
 exact; all 527 prior owned sources match SDK receipts. Only the new copy's
-manifest and ledger changed. Pending known-bad source data still needs a
-bounded complete review and an explicit repair launch; strict preflight
-has not been bypassed. See `docs/VPS_KERNEL_PREFLIGHT.md`.
+manifest and ledger changed during preparation. A separately bounded stock
+repair has since started on that copy with all received/checked claims
+cleared and forced disk verification. After verification it reached 90.7%
+during download. Strict final SHA, independent final/source GET review and
+cold RO are still required; fresh 512 MiB live acceptance remains open.
+A separate verified-TLS GET-only metadata canary passed: early source
+presence used one page rather than six, with the same ID and size and no
+file payload or mutations. The active repair keeps its original binary.
+See `docs/VPS_KERNEL_PREFLIGHT.md`.
 Higher native live tiers and
 production endurance remain open.
 See [kernel preflight](docs/VPS_KERNEL_PREFLIGHT.md)

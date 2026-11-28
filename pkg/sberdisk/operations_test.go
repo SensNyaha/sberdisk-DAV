@@ -54,6 +54,57 @@ func TestListAllAndFind(t *testing.T) {
 		t.Fatalf("expected 404, got %v", err)
 	}
 }
+
+func TestFindFirstStopsOnPresenceAndExhaustsAbsence(t *testing.T) {
+	var requests atomic.Int64
+	c := newMock(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != http.MethodGet || r.URL.Path != "/files" || r.URL.Query().Get("parent") != "/docs" {
+			t.Error("unexpected request")
+		}
+		page := r.URL.Query().Get("page")
+		fmt.Fprintf(w, `{"data":[{"id":%s,"name":"page%s.bin","bytes":4096}],"meta":{"current_page":%s,"last_page":3}}`, page, page, page)
+	})
+	for _, tc := range []struct {
+		name  string
+		calls int64
+		id    int64
+	}{{"page1.bin", 1, 1}, {"page2.bin", 2, 2}, {"page3.bin", 3, 3}, {"absent.bin", 3, 0}} {
+		requests.Store(0)
+		entry, err := c.FindFirst(t.Context(), "/docs/"+tc.name)
+		if requests.Load() != tc.calls || entry.ID != tc.id || tc.id > 0 && err != nil || tc.id == 0 && !IsStatus(err, 404) {
+			t.Fatal("wrong fresh lookup/absence proof", tc, entry, err, requests.Load())
+		}
+	}
+	requests.Store(0)
+	if entry, err := c.Find(t.Context(), "/docs/page1.bin"); err != nil || entry.ID != 1 || requests.Load() != 3 {
+		t.Fatal("original full-parent Find contract changed", err)
+	}
+}
+
+func TestFindFirstRefusesBrokenPaginationAndUnsafeTargets(t *testing.T) {
+	for _, body := range []string{
+		`{"data":[{"id":1,"name":"target"}],"meta":{"current_page":2,"last_page":3}}`,
+		`{"data":[{"id":1,"name":"target"}],"meta":{"current_page":1,"last_page":0}}`,
+		`{"data":null,"meta":{"current_page":1,"last_page":1}}`,
+		`{"data":[],"meta":{"current_page":1,"last_page":2}}`,
+	} {
+		c := newMock(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) })
+		if _, err := c.FindFirst(t.Context(), "/docs/target"); err == nil || IsStatus(err, 404) {
+			t.Fatal("broken metadata became presence or absence", err)
+		}
+	}
+	var calls atomic.Int64
+	c := newMock(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) })
+	for _, target := range []string{"", "docs/a", "/", "/a/.."} {
+		if _, err := c.FindFirst(t.Context(), target); err == nil {
+			t.Fatal("unsafe target accepted")
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("invalid target reached network")
+	}
+}
 func TestDownloadStreamsAndRange(t *testing.T) {
 	c := newMock(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/download/file/9" {

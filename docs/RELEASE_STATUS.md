@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-28 — bounded repair running; source lookup metadata canary passed
+
+The separately prepared stock repair started once with all copied received
+and checked claims cleared, fresh source generations and joined cumulative
+spend. Forced disk verification completed, and stock reached 90.7% during
+the observed download. Its full final/source GET review and cold RO result
+are still pending. This is recovery testing, not fresh 512 MiB or v1 acceptance.
+
+A separate GET-only canary on the retained source compared `FindFirst` with
+the original `Find`: one page versus six, same original receipt ID/size,
+seven verified-TLS requests and zero file payload/mutations. ChunkFS now
+uses early presence lookup for immutable reads while preserving manifest
+SHA checks and full-list mutation preflights. SDK/ChunkFS race and focused
+SDK/FUSE integration passed; actual kernel preflight is recorded separately.
+The current repair actor keeps its original sealed binary. See
+[VPS evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-immutable-source-metadata-presence-canary).
+
 ## 2026-11-28 — exact repair fork prepared locally on VPS
 
 The new local operations check the exact manifest/ledger SHA, exclude

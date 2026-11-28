@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-28 — stop immutable-source metadata scans on exact presence
+
+- Added `FindFirst` for a fresh exact-name lookup that returns once the
+  object is present. Missing objects still require all pages; broken
+  pagination fails closed. The original whole-parent `Find` is unchanged.
+- ChunkFS uses the bounded presence lookup for immutable source reads.
+  Manifest SHA verification and mutation/publication preflights stay intact.
+- Real VPS GET-only metadata canary passed in 3.20s: the same owned source
+  ID and size required one page instead of six. All seven GETs used verified
+  TLS; no file payload, writer, cloud mutation or live ledger access.
+  Full SDK/ChunkFS race, focused SDK/FUSE integration and vet passed.
+  The running stock repair uses its original sealed build.
+
 ## 2026-11-28 — prepare an exact checkpoint fork without key reuse or refund
 
 - Added local SHA-pinned operations to advance a Volume's generation floor

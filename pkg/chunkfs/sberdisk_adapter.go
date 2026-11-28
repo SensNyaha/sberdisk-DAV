@@ -89,7 +89,13 @@ func (s *SberDiskAdapter) object(ctx context.Context, key string) (sdk.Entry, er
 	if err != nil {
 		return sdk.Entry{}, err
 	}
-	entry, err := s.client.Find(ctx, full)
+	lookup := s.client.Find
+	if strings.HasPrefix(key, "chunkfs/") {
+		// Immutable source bytes are independently checked against the
+		// manifest SHA. Resolve fresh presence without listing later pages.
+		lookup = s.client.FindFirst
+	}
+	entry, err := lookup(ctx, full)
 	if err != nil {
 		return sdk.Entry{}, err
 	}

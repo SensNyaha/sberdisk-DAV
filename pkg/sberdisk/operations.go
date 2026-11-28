@@ -194,6 +194,17 @@ func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
 	return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
 }
 
+// FindFirst resolves one exact basename with fresh /files GETs and stops at
+// its first observed match. It does not establish a whole-parent snapshot.
+// Absence still exhausts pagination, and malformed pages are never absence.
+// Immutable readers must independently verify their expected content SHA.
+func (c *Client) FindFirst(ctx context.Context, fullPath string) (Entry, error) {
+	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
+		return Entry{}, errors.New("expected absolute non-root path")
+	}
+	return c.findUploadedObject(ctx, path.Clean(fullPath))
+}
+
 // A bounded presence check for an acknowledged upload. The provider sorts
 // newest first. Once its exact basename is visible, later pages are not
 // required to establish presence. Absence still requires exhausting the list.
