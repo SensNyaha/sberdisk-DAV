@@ -864,3 +864,18 @@ Full ChunkFS race passed in 55.386s; focused TLS phase/retry race passed in
 Private terminal/audit/action evidence remains under
 `dist/retained-stock-f3e7bfb/repair-failure-*` and
 `dist/retained-stock-f3e7bfb/metadata-after-failure-action.json`.
+
+The separately sealed `47c6424` nil-writer observer then read the next
+pressure-flush predecessor (block 165, provider ID 1512080472) in 7.77s.
+Fresh before/after ID and size plus all 2097152 bytes matched its original
+receipt SHA `ce73aa0439dd89e82e517c7336b9169a67bc98a76bf1a5633a0b2a634e1ab53d`.
+The checkpoint manifest stayed exact. No Volume, mount, Transmission, SDK
+writer or completion worker ran. The one conservative GET reservation moved
+the same ledger to 4640997376 / 12 GB / 2213 operations. Service exited 0.
+This establishes present availability/integrity of that exact predecessor,
+not the historical timeout phase or a repaired torrent. Its one-use plan
+and terminal/result are `dist/retained-stock-f3e7bfb/pressure-getonly-*`.
+
+The same sealed binary passed the actual native kernel corrupt-stage/EIO
+diagnostic test in 0.03s under non-root `sberdav`, with `PrivateNetwork=yes`
+and the credential directory inaccessible. No provider request was possible.

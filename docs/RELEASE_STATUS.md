@@ -11,6 +11,10 @@ or pending marker. All 1127 original files and 432 original receipts stayed
 exact, and 660 staged records passed local SHA. Preserve this failed repair.
 It is not fresh 512 MiB or v1 acceptance. The precise timeout phase remains
 unproven; source read errors now retain safe metadata/header/body labels.
+The next pressure source subsequently passed one nil-writer full 2 MiB GET
+with fresh before/after ID/size in 7.77s. No writer was restarted; the same
+ledger now holds 4640997376 / 12 GB / 2213 operations. This later success
+does not establish the earlier timeout mechanism.
 
 A separate GET-only canary on the retained source compared `FindFirst` with
 the original `Find`: one page versus six, same original receipt ID/size,
