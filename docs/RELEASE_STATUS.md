@@ -6,10 +6,12 @@ The failed 759ec30623794cd3 actor remains frozen. Both 4 MiB source
 GETs matched exact receipts and provider identity. Offline recovery
 committed the verified pending generation only in an independent copy;
 32 staging files pruned, 591 refs, original inventory unchanged.
-New spend is carried solely by the copy ledger. A bounded nil-writer
-audit of 43,312 claimed Transmission blocks is active; 15,520 verified
-at the recorded checkpoint. The sealed 38bc403 six-test kernel FUSE
-race preflight passed without OOM. No stock restart or cloud mutation.
+New spend is carried solely by the copy ledger. The nil-writer audit
+verified all 43,312 claimed Transmission blocks (709,623,808 bytes).
+The sealed 38bc403 six-test kernel FUSE race preflight passed without OOM.
+A separate real kernel FUSE read of three claimed ranges passed on the
+recovered copy. Its ledger is 17133731803/64GB bytes and 6900 ops.
+No stock restart or cloud mutation.
 See [recovery evidence](VPS_PENDING_RECOVERY_759EC306_20261129.md).
 ## 2026-11-29 - current 1 GiB actor failed at 66.1%; bounded GET fix
 

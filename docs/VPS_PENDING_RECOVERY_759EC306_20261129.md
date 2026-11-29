@@ -77,11 +77,13 @@ Audit binary: 095a5d37dfc0d782053b2b7037ba89f97b346aeaf43eb0432afc9011e02d511e.
 One-use unit `sberdav-recovery-claims-759ec30623794cd3.service`,
 invocation `9e0e0a4b1a364934a551aa4887f86847`, 256 MiB memory,
 50% CPU, zero swap, 1900s runtime limit. Original claim count 43312,
-missing 22224, 227 current refs. Initial live observation:
-active, 0 restarts, peak 39358464 bytes, ledger 16290676699 bytes /
-6699 ops. This is an active checkpoint, **not an audit PASS**.
-All further same-scope actions must inherit the latest copy ledger and
-wait for terminal proof. On failure retain evidence; do not replay automatically.
+missing 22224, 227 current refs. The unit exited successfully: all 43312
+claimed blocks (709623808 bytes) matched the independent seed, using 227
+source GETs in 240 groups and zero mutations. Result SHA-256:
+1e06040ed6a2465142b9e6d77722e772da66c698d36f287a0eb83fcfe5ad58ee.
+The copy ledger reached 17125343195/64000000000 bytes and 6898 ops;
+raw SHA-256 e3899adce5d7bec7fd86eb331bb791cf6f597b8010e815f752e79b11b92d31dd.
+The failed original actor and its ledger remain frozen.
 
 Private source and builds retained under
 `dist/38bc403-pending-recovery-759ec30623794cd3/`.
@@ -98,5 +100,19 @@ memory events zero, peak 631500800 bytes. Runtime 81.45s including
 build and vet. Owner SHA 92abea9f3af398437d4e10f20aabea148742b9f025dc9450085fb8bb6d677706
 matches the independent recovery build. Logs in kernel-preflight/.
 
-Claim audit observed 15520/43312 verified blocks, 254279680 bytes,
-64 GETs; active, not terminal.
+The separate real kernel FUSE preflight read three claimed 32768-byte ranges
+at offsets 0, 536870912, and 1042776064 from the recovered copy. Expected
+SHA-256 values were f848f416e29a58040f337c37a71a5c08ed70a7b45f6db4a4958d1c52962e753f,
+6612bf156f5e2d3ea766cb70aef97bab5da39f160220758c6f3c7871a3c51c48,
+and cab7203989eeeaae3306deda8e9c0d4ccc18bbd848409ef7f70150194f1f88a0.
+All matched through the mounted kernel path, with two 4 MiB source GETs.
+The first one-use unit failed before mounting because NoNewPrivileges blocked
+fusermount3; it made no cloud request or state change. The separately planned
+v2 unit, `sberdav-kernel-read-v2-759ec306-38bc403.service` (invocation
+34744ca54ce543cf8c51754b8f57f156), exited 0 in 8.847s. Result SHA-256:
+e0dde55595fbf8660d9f68b7e64b6de0af1902929269772ea801b8661f311e12.
+The copy ledger is now 17133731803/64000000000 bytes and 6900 ops, raw
+SHA-256 d5613d51cf82de10ea850417175e71b82151dd97c261c227b22cf8b17173bdbb.
+Both test mounts are absent; production RO is still PID 2123201 with zero
+restarts. There was no writer, POST, cleanup, or stock restart. This validates
+sampled claimed ranges, not a completed 1 GiB lifecycle or v1 acceptance.

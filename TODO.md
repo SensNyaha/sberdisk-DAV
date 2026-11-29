@@ -5,9 +5,10 @@ P0-01/04 recovery checkpoint, 2026-11-29: exact GET-only proof of the
 reconstructed block 18 from 32 staged records, committed the existing
 object via Volume.Recover without PUT, and retained all 591 source refs.
 Original 6784-entry inventory unchanged. Copy ledger carried forward
-16173236187 bytes / 6671 ops before pre-resume claim audit. The
-43,312 claimed Transmission blocks are now being checked by a separate
-nil-writer unit; 15,520 verified at the recorded checkpoint. Current
+16173236187 bytes / 6671 ops before pre-resume claim audit. All 43,312
+claimed Transmission blocks passed the independent audit, and three
+claimed ranges passed a real kernel FUSE read from the recovered copy.
+Its latest ledger is 17133731803/64GB bytes and 6900 ops. Current
 38bc403 six-test kernel FUSE race preflight passed. No resumed stock,
 publication, GC/purge or fresh 1 GiB acceptance yet.
 See [recovery evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md).

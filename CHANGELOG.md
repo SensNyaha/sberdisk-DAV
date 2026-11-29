@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-29 — recovered-copy claim and kernel read audit
+
+- An independent nil-writer VPS audit verified all 43,312 Transmission
+  claimed blocks (709,623,808 bytes) from the failed 1 GiB actor against
+  the sealed torrent seed. A separate real kernel FUSE mount of the
+  recovered copy returned three exact claimed ranges. The copy ledger
+  reached 17,133,731,803 bytes / 6,900 operations without resetting.
+- The failed original actor and ledger remain frozen. There was no new
+  upload, stock restart, final publication, or cleanup in these audits.
+  See docs/VPS_PENDING_RECOVERY_759EC306_20261129.md.
+
 ## 2026-11-29 — distinguish multipart trailer failures
 
 - The SDK now reports a fixed producer stage for multipart header, source,
