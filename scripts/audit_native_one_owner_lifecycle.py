@@ -1,0 +1,292 @@
+"""Read-only local audit of a terminal native 1 GiB one-owner lifecycle.
+
+Run on the collected, immutable snapshot (not a running actor). The four
+expected seals come from the reviewed launch and terminal collector. This
+checks local evidence, not current provider state, and authorizes no replay.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+from audit_purge_receipt_chain import verify_sdk_purge_journal
+from native_terminal_unit_proof import verify_terminal_unit
+
+HEX = re.compile(r"[0-9a-f]{64}")
+SIZE = 1073741787
+BLOCK = 4 << 20
+BUDGET = 64_000_000_000
+PREPAY = 9663676379
+PREOPS = 4099
+FINAL_SHA = "94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432"
+FINAL_KEY = "files/large-ordinary.bin"
+BASE = "large-automatic-lifecycle"
+EVENTS = {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def plan_sha(plan):
+    # Go MarshalIndent preserves struct field order and sorts map keys.
+    # The sealed native transaction already contains that order.
+    return digest(json.dumps(plan, ensure_ascii=False, indent=2)
+                  .replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+                  .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "\n")
+
+
+def owner_sha(volume):
+    body = json.dumps(dict(VolumeID=volume, Key=FINAL_KEY, Size=SIZE, SHA256=FINAL_SHA),
+                      separators=(",", ":"))
+    return digest("chunkfs-publication-owner-v1\0" + body)
+
+def unique_object(pairs):
+    out = {}
+    for key, value in pairs:
+        require(key not in out, "duplicate JSON field")
+        out[key] = value
+    return out
+
+
+def read(path):
+    require(path.is_file() and not path.is_symlink(), "missing or unsafe evidence file")
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+
+
+def integer(value, low, high):
+    return type(value) is int and low <= value <= high
+
+
+def one(paths, message):
+    paths = list(paths)
+    require(len(paths) == 1, message)
+    return paths[0]
+
+
+def verify_inventory(root, expected):
+    require(root.is_dir() and not root.is_symlink(), "unsafe snapshot root")
+    actual = {}
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        for name in sorted(dirs + files):
+            path = Path(folder) / name
+            rel = path.relative_to(root).as_posix()
+            if rel in ("terminal-inventory.json", "terminal-review.json"):
+                continue
+            info = path.lstat()
+            require(not stat.S_ISLNK(info.st_mode), "symlink in evidence")
+            if stat.S_ISDIR(info.st_mode):
+                actual[rel] = {"directory": True}
+            else:
+                require(stat.S_ISREG(info.st_mode), "non-regular evidence")
+                actual[rel] = {"bytes": info.st_size, "sha256": sha(path)}
+            require(len(actual) < 100000, "inventory exceeds limit")
+    require(actual == expected, "snapshot inventory differs from collector")
+
+
+def source_map(rows, volume, scope):
+    require(isinstance(rows, list) and 0 < len(rows) <= 1024, "source count invalid")
+    result, ids = {}, set()
+    for row in rows:
+        key, identity = row["Key"], row["Identity"]
+        require(re.fullmatch(r"chunkfs/" + volume + r"/block-[0-9]{12,19}-gen-[0-9]{20}", key)
+                and key not in result and HEX.fullmatch(row["SHA256"])
+                and row["PathDigest"] == digest(scope + "\0" + key)
+                and integer(identity["ID"], 1, (1 << 63)-1)
+                and identity["ID"] not in ids and identity["Size"] == BLOCK,
+                "invalid, duplicate or foreign source")
+        result[key] = row
+        ids.add(identity["ID"])
+    return result
+
+
+def verify_upload(journal, scope, row, final_owner=None):
+    key, identity = row["Key"], row["Identity"]
+    path_digest = digest("sberdisk-sandbox-upload-v1\0" + scope + "\0" + scope + "/" + key)
+    filename = f'{path_digest}-{identity["ID"]}.upload-owned'
+    receipt = read(journal / filename)
+    require(receipt["version"] == (2 if final_owner else 1)
+            and receipt["pathDigest"] == path_digest
+            and receipt["fileId"] == identity["ID"]
+            and receipt["fileBytes"] == identity["Size"]
+            and receipt["sourceSha256"] == row["SHA256"], "upload receipt identity differs")
+    require(receipt.get("ownerSha256", "") == (final_owner or ""), "upload owner binding differs")
+    if not final_owner:
+        require(read(journal / (path_digest + ".trash-owned")) ==
+                {"version": 1, "pathDigest": path_digest, "fileId": identity["ID"],
+                 "fileBytes": BLOCK}, "soft-delete receipt differs")
+    return filename, path_digest
+
+
+def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
+    for path, expected in (("action.json", action_sha), ("terminal-review.json", review_sha),
+                           ("terminal-inventory.json", inventory_sha)):
+        require(HEX.fullmatch(expected) and not (root/path).is_symlink()
+                and sha(root/path) == expected, "external evidence seal differs")
+    action, review = read(root/"action.json"), read(root/"terminal-review.json")
+    scope = action["scope"]
+    require(re.fullmatch(r"/_go_sberdisk_rwtest_v151lifecycle_[0-9a-f]{16}", scope)
+            and action["phase"] == "fresh-native-one-owner-stock-final-gc-purge-cold"
+            and action["file_bytes"] == SIZE and action["expected_sha256"] == FINAL_SHA
+            and action["block_bytes"] == BLOCK and action["stage_bytes"] == 192 << 20
+            and action["max_source_objects"] == action["max_soft_delete_posts"] ==
+                action["max_selective_purge_posts"] == 1024
+            and action["max_source_bytes"] == 4 << 30 and action["max_lifetime_jobs"] == 1
+            and action["payload_ceiling"] == BUDGET and action["maximum_transfer_operations"] == 50000
+            and action["prepaid_external_observer_bytes"] == PREPAY
+            and action["prepaid_external_observer_ops"] == PREOPS
+            and action["cpu"] == 1 and action["memory_max"] == 2 << 30
+            and action["memory_swap_max"] == 0 and action["final_retained"] is True
+            and action["unknown_post_replay"] is False
+            and action["preexisting_object_mutation"] is False,
+            "launch profile differs")
+    state = review["unit"]
+    require(review["action_sha256"] == action_sha and review["scope"] == scope,
+            "collector action binding differs")
+    inventory = read(root/"terminal-inventory.json")
+    verify_inventory(root, inventory)
+    require(review["files"] == len(inventory), "inventory count differs")
+    base = root/BASE
+    controller = read(root/"controller-result.json")
+    unit = "sberdav-one-owner-live1g-"+scope.rsplit("_",1)[1]+".service"
+    journal = root/"terminal-journal.jsonl"
+    require(sha(journal) == review["terminal_journal_sha256"]
+            and review["cgroup_absent"] is True and review["mount_absent"] is True,
+            "terminal journal/absence evidence differs")
+    proof = verify_terminal_unit(state, journal.read_bytes(), unit, invocation, controller)
+    require(proof["success"] is True and proof == review["journal_proof"],
+            "not a successful terminal invocation")
+    result = read(base/"result.json")
+    budget = read(base/"state"/"transfer-budget.json")
+    require(controller == review["controller_result"] and controller["result"] == result
+            and controller["pass_result"] is True and controller["test_exit"] == 0
+            and controller["action_sha256"] == action_sha
+            and controller["source_commit"] == action["source_commit"]
+            and controller["unknown_post_replay"] is False
+            and controller["mount_absent"] is True
+            and set(controller["memory_events"]) == EVENTS
+            and all(type(v) is int and v == 0 for v in controller["memory_events"].values())
+            and integer(controller["memory_peak_bytes"], 1, 2 << 30),
+            "terminal controller/resource evidence differs")
+    require(budget == review["ledger"] == controller["ledger"] == result["ledger"]
+            and budget["Version"] == 1 and budget["Scope"] == scope
+            and budget["MaximumBytes"] == BUDGET
+            and integer(budget["ReservedBytes"], PREPAY, BUDGET)
+            and integer(budget["AttemptedOps"], PREOPS, 50000), "ledger differs")
+    require(all(result[k] is True for k in ("real_provider", "stock", "normal_sdk_full_sha",
+            "cold_full_kernel_sha", "cold_erofs", "old_fd"))
+            and result["uninterrupted_rw_owners"] == 1 and result["seed_disk_bytes"] == 0
+            and result["file_bytes"] == result["quota_net_used_bytes"] == SIZE
+            and result["sha256"] == FINAL_SHA and result["prepaid_observer_bytes"] == PREPAY
+            and result["prepaid_observer_ops"] == PREOPS
+            and integer(result["sampled_state_peak"], 0, 384 << 20),
+            "end-to-end proof incomplete")
+    manifest = read(one((base/"state"/"volumes").glob("*/manifest.json"), "manifest count differs"))
+    volume = manifest["VolumeID"]
+    final = manifest["Final"]
+    require(re.fullmatch(r"[0-9a-f]{32}", volume) and manifest["BlockBytes"] == BLOCK
+            and not any(manifest.get(k) for k in ("Blocks", "Retired", "Records", "Pending", "Superseded"))
+            and final["Key"] == FINAL_KEY and final["SHA256"] == FINAL_SHA
+            and final["Size"] == SIZE and final["Verified"] is True and final["GCDone"] is True
+            and manifest["Version"] == 4 and manifest["PublicationKey"] == FINAL_KEY
+            and manifest["Size"] == SIZE and final["Pruning"] is True
+            and final["GCKey"] == "", "manifest not final-only")
+    pre = read(base/"prepublication-sources.json")
+    sources = source_map(pre["sources"], volume, scope)
+    n = len(sources)
+    require(pre["sha256"] == FINAL_SHA and HEX.fullmatch(pre["source_manifest_sha256"])
+            and pre["source_bytes"] == n*BLOCK
+            and result["source_bytes"] == n*BLOCK and result["source_objects"] ==
+                result["gc_confirmed"] == result["purge_confirmed"] == n,
+            "original source inventory differs")
+    queue, journal = base/"queue", base/"journal"
+    gc_path = one(queue.glob("gc-tx-*.json"), "GC transaction count differs")
+    purge_path = one(queue.glob("purge-tx-*.json"), "purge transaction count differs")
+    gc, purge = read(gc_path), read(purge_path)
+    for tx, path, prefix in ((gc, gc_path, "gc"), (purge, purge_path, "purge")):
+        require(tx["Phase"] == "complete" and tx["Attempts"] == dict.fromkeys(sources, "confirmed")
+                and HEX.fullmatch(tx["PlanSHA256"]) and HEX.fullmatch(tx["ExecutionQueueSHA256"])
+                and plan_sha(tx["Plan"]) == tx["PlanSHA256"]
+                and path.name == prefix+"-tx-"+tx["PlanSHA256"]+".json"
+                and tx["Plan"]["Scope"] == scope and tx["Plan"]["SourceObjects"] == n
+                and tx["Plan"]["SourceBytes"] == n*BLOCK and tx["Plan"]["FinalBytes"] == SIZE,
+                "cleanup receipt differs")
+    gc_file = one(gc["Plan"]["Files"], "GC file count differs")
+    final_object = gc_file["Final"]
+    require(gc_file["VolumeID"] == volume and source_map(gc_file["Sources"], volume, scope) == sources
+            and source_map(purge["Plan"]["Sources"], volume, scope) == sources
+            and final_object["Key"] == FINAL_KEY and final_object["SHA256"] == FINAL_SHA
+            and final_object["PathDigest"] == digest(scope + "\0" + FINAL_KEY)
+            and gc_file["PublicationOwnerSHA256"] == owner_sha(volume)
+            and gc["Plan"]["PublicationProtocol"] == 1 and gc["Plan"]["PublicationPrefix"] == "files"
+            and final_object["Identity"]["Size"] == SIZE
+            and integer(final_object["Identity"]["ID"], 1, (1 << 63)-1)
+            and final_object["Identity"]["ID"] not in {x["Identity"]["ID"] for x in sources.values()},
+            "cleanup source or protected final identity differs")
+    context = one(purge["Plan"]["Contexts"], "purge context count differs")
+    protected = one(context["Files"], "purge protected final count differs")
+    require(context["Scope"] == scope and protected["VolumeID"] == volume
+            and not protected["Sources"] and protected["Final"] == final_object
+            and protected["PublicationOwnerSHA256"] == owner_sha(volume)
+            and context["PublicationProtocol"] == 1 and context["PublicationPrefix"] == "files",
+            "purge final identity differs")
+    before, after = purge["QuotaBefore"], purge["QuotaAfter"]
+    for quota in (before, after):
+        require(integer(quota["TotalBytes"], SIZE, (1 << 63)-1)
+                and integer(quota["UsedBytes"], 0, quota["TotalBytes"])
+                and quota["AvailableBytes"] == quota["TotalBytes"] - quota["UsedBytes"],
+                "quota observation invalid")
+    require(purge["QuotaObserved"] is True and before["TotalBytes"] == after["TotalBytes"]
+            and before["UsedBytes"]-after["UsedBytes"] == after["AvailableBytes"]-before["AvailableBytes"] == n*BLOCK,
+            "purge quota delta differs")
+    uploads, trash = set(), set()
+    for row in sources.values():
+        upload, path_digest = verify_upload(journal, scope, row)
+        uploads.add(upload)
+        trash.add(path_digest+".trash-owned")
+    upload, _ = verify_upload(journal, scope, final_object, final_owner=owner_sha(volume))
+    uploads.add(upload)
+    require({p.name for p in journal.glob("*.upload-owned")} == uploads
+            and {p.name for p in journal.glob("*.trash-owned")} == trash
+            and not any(journal.glob("*.pending")) and not (queue/"gc-active.json").exists()
+            and review["sdk_upload_receipts"] == n+1 and review["sdk_pending"] == 0
+            and review["source_refs"] == review["source_receipts_proved_locally"] ==
+                review["staged_records"] == review["verified_staged_bytes"] == 0
+            and review["final_present"] is True and review["gc_transactions"] ==
+                review["purge_transactions"] == 1, "terminal ownership or fence evidence differs")
+    native_records = verify_sdk_purge_journal(journal, scope, list(sources.values()))
+    return {"passed": True, "local_evidence_only": True, "production_accepted": False,
+            "mutation_authorized": False, "source_objects": n, "source_bytes": n*BLOCK,
+            "sdk_purge_records": native_records, "final_bytes": SIZE, "ledger": budget,
+            "invocation": invocation, "action_sha256": action_sha}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path)
+    for flag in ("action-sha", "invocation", "review-sha", "inventory-sha"):
+        parser.add_argument("--"+flag, required=True)
+    args = parser.parse_args()
+    try:
+        result = audit(args.snapshot, action_sha=args.action_sha, invocation=args.invocation,
+                       review_sha=args.review_sha, inventory_sha=args.inventory_sha)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        parser.exit(1, f"LOCAL_LIFECYCLE_AUDIT_FAILED: {type(exc).__name__}: {exc}\n")
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

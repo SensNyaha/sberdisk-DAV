@@ -1,0 +1,269 @@
+"""Mutation tests for the terminal one-owner acceptance auditor; no API."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import audit_native_one_owner_lifecycle as a
+import native_terminal_unit_proof as j
+from audit_purge_receipt_chain import expected_sdk_purge_records
+
+
+class NativeOneOwnerAuditTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.base = self.root/a.BASE
+        self.journal = self.base/"journal"
+        self.queue = self.base/"queue"
+        self.volume = "1"*32
+        self.scope = "/_go_sberdisk_rwtest_v151lifecycle_"+"2"*16
+        self.invocation = "3"*32
+        self.action = dict(phase="fresh-native-one-owner-stock-final-gc-purge-cold",
+            source_commit="3486f84", scope=self.scope, file_bytes=a.SIZE,
+            expected_sha256=a.FINAL_SHA, block_bytes=a.BLOCK, stage_bytes=192<<20,
+            max_source_objects=1024, max_soft_delete_posts=1024,
+            max_selective_purge_posts=1024, max_source_bytes=4<<30,
+            max_lifetime_jobs=1, payload_ceiling=a.BUDGET, maximum_transfer_operations=50000,
+            prepaid_external_observer_bytes=a.PREPAY, prepaid_external_observer_ops=a.PREOPS,
+            cpu=1, memory_max=2<<30, memory_swap_max=0, final_retained=True,
+            unknown_post_replay=False, preexisting_object_mutation=False)
+        self.put(self.root/"action.json", self.action)
+        self.action_sha = a.sha(self.root/"action.json")
+        self.sources = [self.obj(f"chunkfs/{self.volume}/block-{i:012d}-gen-{i:020d}",
+                                 i+10, a.BLOCK, str(i+4)*64) for i in range(2)]
+        self.final = self.obj(a.FINAL_KEY, 20, a.SIZE, a.FINAL_SHA)
+        self.budget = dict(Version=1, Scope=self.scope, MaximumBytes=a.BUDGET,
+                           ReservedBytes=a.PREPAY+8*a.BLOCK, AttemptedOps=a.PREOPS+100)
+        self.put(self.base/"state"/"transfer-budget.json", self.budget)
+        self.manifest_path = self.base/"state"/"volumes"/self.volume/"manifest.json"
+        self.put(self.manifest_path, dict(VolumeID=self.volume, Version=4,
+            BlockBytes=a.BLOCK, Size=a.SIZE, Blocks={}, Retired=None, Records=None,
+            Pending=None, PublicationKey=a.FINAL_KEY, Final=dict(Key=a.FINAL_KEY,
+                SHA256=a.FINAL_SHA, Size=a.SIZE, Verified=True, Pruning=True, GCDone=True, GCKey="")))
+        self.pre_path = self.base/"prepublication-sources.json"
+        self.put(self.pre_path, dict(sources=self.sources, source_bytes=2*a.BLOCK,
+            sha256=a.FINAL_SHA, source_manifest_sha256="7"*64, staged_records=100))
+        self.result = dict(real_provider=True, stock=True, uninterrupted_rw_owners=1,
+            file_bytes=a.SIZE, sha256=a.FINAL_SHA, source_objects=2, source_bytes=2*a.BLOCK,
+            gc_confirmed=2, purge_confirmed=2, quota_net_used_bytes=a.SIZE,
+            normal_sdk_full_sha=True, cold_full_kernel_sha=True, cold_erofs=True, old_fd=True,
+            seed_disk_bytes=0, prepaid_observer_bytes=a.PREPAY, prepaid_observer_ops=a.PREOPS,
+            ledger=self.budget, sampled_state_peak=10*a.BLOCK, memory_peak_bytes=100000000)
+        self.result_path = self.base/"result.json"
+        self.put(self.result_path, self.result)
+        self.controller = dict(pass_result=True, test_exit=0, action_sha256=self.action_sha,
+            source_commit=self.action["source_commit"], unknown_post_replay=False,
+            result=self.result, ledger=self.budget, mount_absent=True,
+            memory_peak_bytes=100000000, memory_events=dict.fromkeys(a.EVENTS,0))
+        self.controller_path = self.root/"controller-result.json"
+        self.put(self.controller_path, self.controller)
+        self.review = dict(unit=dict(InvocationID=self.invocation, ActiveState="inactive",
+            MainPID="0", Result="success", ExecMainStatus="0", NRestarts="0", LoadState="loaded"),
+            action_sha256=self.action_sha, scope=self.scope, ledger=self.budget,
+            controller_result=self.controller, staged_records=0, verified_staged_bytes=0,
+            source_refs=0, source_receipts_proved_locally=0, sdk_upload_receipts=3,
+            sdk_pending=0, final_present=True, gc_transactions=1, purge_transactions=1)
+        fields = dict(Scope=self.scope, SourceObjects=2, SourceBytes=2*a.BLOCK,
+                      FinalBytes=a.SIZE)
+        attempts = {row["Key"]: "confirmed" for row in self.sources}
+        file = dict(VolumeID=self.volume, Sources=self.sources, Final=self.final,
+                    PublicationOwnerSHA256=a.owner_sha(self.volume))
+        self.gc = dict(Phase="complete", PlanSHA256="8"*64, ExecutionQueueSHA256="9"*64,
+                       Attempts=attempts, Plan=dict(fields, Files=[file], PublicationProtocol=1, PublicationPrefix="files"))
+        self.gc["PlanSHA256"] = a.plan_sha(self.gc["Plan"])
+        self.gc_path = self.queue/("gc-tx-"+self.gc["PlanSHA256"]+".json")
+        self.put(self.gc_path, self.gc)
+        quota = 1<<40
+        self.purge = dict(Phase="complete", PlanSHA256="a"*64, ExecutionQueueSHA256="b"*64,
+            Attempts=attempts, Plan=dict(fields, Sources=self.sources,
+                Contexts=[dict(Scope=self.scope, Files=[dict(file, Sources=None)], PublicationProtocol=1, PublicationPrefix="files")]),
+            QuotaObserved=True, QuotaBefore=dict(TotalBytes=quota, UsedBytes=a.SIZE+2*a.BLOCK,
+                AvailableBytes=quota-a.SIZE-2*a.BLOCK),
+            QuotaAfter=dict(TotalBytes=quota, UsedBytes=a.SIZE, AvailableBytes=quota-a.SIZE))
+        self.purge["PlanSHA256"] = a.plan_sha(self.purge["Plan"])
+        self.purge_path = self.queue/("purge-tx-"+self.purge["PlanSHA256"]+".json")
+        self.put(self.purge_path, self.purge)
+        for obj in self.sources+[self.final]:
+            path = a.digest("sberdisk-sandbox-upload-v1\0"+self.scope+"\0"+self.scope+"/"+obj["Key"])
+            identity = obj["Identity"]
+            row = dict(version=1, pathDigest=path, fileId=identity["ID"], fileBytes=identity["Size"])
+            self.put(self.journal/(path+f'-{identity["ID"]}.upload-owned'),
+                     dict(row, sourceSha256=obj["SHA256"], **(
+                         {'version': 2, 'ownerSha256': a.owner_sha(self.volume)} if obj == self.final else {})))
+            if obj != self.final:
+                self.put(self.journal/(path+".trash-owned"), row)
+        for name, row in expected_sdk_purge_records(self.scope, self.sources).items():
+            self.put(self.journal/name, row)
+        unit = "sberdav-one-owner-live1g-"+self.scope.rsplit("_",1)[1]+".service"
+        manager = dict(UNIT=unit, _SYSTEMD_UNIT="init.scope", _PID="1",
+                       INVOCATION_ID=self.invocation, _BOOT_ID="f"*32)
+        rows = [dict(manager, MESSAGE_ID=j.STARTED, MESSAGE="Started "+unit+" - test."),
+            dict(_SYSTEMD_UNIT=unit, _SYSTEMD_INVOCATION_ID=self.invocation,
+                 _BOOT_ID="f"*32, MESSAGE=json.dumps(self.controller)),
+            dict(manager, MESSAGE_ID=j.DEACTIVATED, MESSAGE=unit+": Deactivated successfully.")]
+        path = self.root/"terminal-journal.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in rows)+"\n", encoding="utf-8")
+        self.review.update(terminal_journal_sha256=a.sha(path), cgroup_absent=True,
+                           mount_absent=True, journal_proof=j.verify_terminal_unit(
+                           self.review["unit"], path.read_bytes(), unit, self.invocation, self.controller))
+        self.seal()
+
+    def obj(self, key, ident, size, sha):
+        return dict(Key=key, PathDigest=a.digest(self.scope+"\0"+key), SHA256=sha,
+                    Identity=dict(ID=ident, Size=size))
+
+    def put(self, path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    def seal(self):
+        inventory = {}
+        for path in self.root.rglob("*"):
+            rel = path.relative_to(self.root).as_posix()
+            if rel in ("terminal-inventory.json", "terminal-review.json"):
+                continue
+            inventory[rel] = dict(directory=True) if path.is_dir() else dict(
+                bytes=path.stat().st_size, sha256=a.sha(path))
+        self.put(self.root/"terminal-inventory.json", inventory)
+        self.review["files"] = len(inventory)
+        self.put(self.root/"terminal-review.json", self.review)
+        self.review_sha = a.sha(self.root/"terminal-review.json")
+        self.inventory_sha = a.sha(self.root/"terminal-inventory.json")
+
+    def check(self):
+        return a.audit(self.root, action_sha=self.action_sha, invocation=self.invocation,
+                       review_sha=self.review_sha, inventory_sha=self.inventory_sha)
+
+    def rejected(self):
+        self.seal()
+        with self.assertRaises((ValueError, KeyError)):
+            self.check()
+
+    def rewrite_purge(self):
+        self.purge_path.unlink()
+        self.purge["PlanSHA256"] = a.plan_sha(self.purge["Plan"])
+        self.purge_path = self.queue/("purge-tx-"+self.purge["PlanSHA256"]+".json")
+        self.put(self.purge_path, self.purge)
+
+    def test_invalid_pruning(self):
+        row = a.read(self.manifest_path)
+        row["Final"]["Pruning"] = False
+        self.put(self.manifest_path, row)
+        self.rejected()
+
+    def test_wrong_publication_owner(self):
+        for path in self.journal.glob("*.upload-owned"):
+            row = a.read(path)
+            if row["fileId"] == self.final["Identity"]["ID"]:
+                row["ownerSha256"] = "0"*64
+                self.put(path, row)
+                break
+        self.rejected()
+
+    def test_plan_seal_differs(self):
+        self.purge["Plan"]["Extra"] = "unsealed"
+        self.put(self.purge_path, self.purge)
+        self.rejected()
+
+    def test_unloaded_terminal_success(self):
+        self.review["unit"].update(LoadState="not-found", InvocationID="")
+        self.seal()
+        self.assertTrue(self.check()["passed"])
+    def test_pass(self):
+        result = self.check()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["source_objects"], 2)
+        self.assertEqual(result["sdk_purge_records"], 4)
+        self.assertFalse(result["production_accepted"])
+        self.assertFalse(result["mutation_authorized"])
+
+    def test_running_unit(self):
+        self.review["unit"]["ActiveState"] = "active"
+        self.rejected()
+
+    def test_wrong_invocation(self):
+        self.review["unit"]["InvocationID"] = "0"*32
+        self.rejected()
+
+    def test_failed_controller(self):
+        self.controller["pass_result"] = False
+        self.put(self.controller_path, self.controller)
+        self.rejected()
+
+    def test_oom(self):
+        self.controller["memory_events"]["oom"] = 1
+        self.put(self.controller_path, self.controller)
+        self.rejected()
+
+    def test_unsealed_edit(self):
+        self.put(self.gc_path, dict(self.gc, Phase="paused"))
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            self.check()
+
+    def test_same_count_wrong_key(self):
+        self.gc["Attempts"] = dict.fromkeys(["foreign", self.sources[1]["Key"]], "confirmed")
+        self.put(self.gc_path, self.gc)
+        self.rejected()
+
+    def test_same_count_wrong_id(self):
+        self.purge["Plan"]["Sources"] = copy.deepcopy(self.sources)
+        self.purge["Plan"]["Sources"][0]["Identity"]["ID"] = 99
+        self.rewrite_purge()
+        self.rejected()
+
+    def test_duplicate_source(self):
+        pre = a.read(self.pre_path)
+        pre["sources"][1] = pre["sources"][0]
+        self.put(self.pre_path, pre)
+        self.rejected()
+
+    def test_wrong_quota(self):
+        self.purge["QuotaAfter"]["AvailableBytes"] -= 1
+        self.purge["QuotaAfter"]["UsedBytes"] += 1
+        self.put(self.purge_path, self.purge)
+        self.rejected()
+
+    def test_missing_native_absence(self):
+        next(self.journal.glob("*.trash-purge-absent")).unlink()
+        self.rejected()
+
+    def test_substituted_native_receipt(self):
+        path = next(self.journal.glob("*.trash-purge-attempted"))
+        row = a.read(path)
+        row["FileID"] = 999
+        self.put(path, row)
+        self.rejected()
+
+    def test_pending_marker(self):
+        self.put(self.journal/("c"*64+".pending"), {})
+        self.rejected()
+
+    def test_gc_fence(self):
+        self.put(self.queue/"gc-active.json", {})
+        self.rejected()
+
+    def test_superseded_intent(self):
+        row = a.read(self.manifest_path)
+        row["Superseded"] = [{"Key": "unresolved"}]
+        self.put(self.manifest_path, row)
+        self.rejected()
+
+    def test_ledger_reset(self):
+        self.budget["ReservedBytes"] = 0
+        self.put(self.base/"state"/"transfer-budget.json", self.budget)
+        self.put(self.result_path, self.result)
+        self.put(self.controller_path, self.controller)
+        self.rejected()
+
+    def test_changed_final_after_purge(self):
+        self.purge["Plan"]["Contexts"][0]["Files"][0]["Final"] = dict(self.final,
+            Identity={"ID": 999, "Size": a.SIZE})
+        self.rewrite_purge()
+        self.rejected()
+
+
+if __name__ == "__main__":
+    unittest.main()
