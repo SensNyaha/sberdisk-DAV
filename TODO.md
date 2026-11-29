@@ -1,5 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/04 live checkpoint, 2026-11-29: the fresh sealed one-owner 1 GiB
+VPS actor failed at 63.3%/5577.29s, before callback/final/GC/purge.
+Its exact 4 MiB pending source has a complete local SHA; 549 other source
+receipts and 6144 staged records are retained, no unknown POST was replayed.
+Terminal inventory, ledger and resource evidence are preserved in
+[the lifecycle report](docs/LARGE_AUTOMATIC_LIFECYCLE.md#2026-11-29--fresh-real-1-gib-actor-retained-at-633).
+The SDK now reports an observed early multipart HTTP status alongside a
+stream failure, with a full-source/early-503 no-replay race regression and
+full SDK race/vet/build pass. The old actor's HTTP status remains unknown.
+Next: exact bounded GET-only pending audit; fresh uninterrupted 1 GiB and
+full v1 acceptance remain open.
+
 P0-05 read checkpoint, 2026-11-29: sequential ordinary finals now share
 bounded 1 MiB payload windows while each hit freshly proves provider
 identity/revision and original receipt. Full root and FUSE race/vet/build

@@ -143,3 +143,36 @@ This removes test-emulator RAM from the measured cgroup. It is a stronger
 offline resource gate, not real-provider 1 GiB or production endurance
 acceptance. The fresh real one-owner actor used its earlier sealed binary
 and is not changed or replayed by this test-only update.
+
+## 2026-11-29 — fresh real 1 GiB actor retained at 63.3%
+
+The new independent VPS actor on sealed `32ebe06`, unit invocation
+`d42342670abd4e25a6a6e041141558d1`, failed in 5577.29s during stock
+write at 63.3%. It never reached the callback, final, GC or purge. The
+original owner log reported an uncertain `multipart_source` failure after
+reading all 4194304 source bytes, followed by FUSE write EIO. It did not
+record the provider HTTP status or the exact transport/local cause. The
+single SDK pending marker carries the full source SHA and exactly matches
+the Volume pending block 148, path digest and 4 MiB size. Do not retry this
+key or restart this actor based on a later metadata observation.
+
+The terminal collector verified all 6144 staged records (100646913 bytes)
+and inventoried 6737 owned local files. It found 549 source refs and 549
+upload receipts, one SDK/Volume pending, and no final or cleanup transaction.
+The ledger is 15653142491 / 64000000000 bytes and 5527 operations, including
+the original conservative observer prepayment, with no refund or reset.
+The unit is terminal with no restart, mount/cgroup absent, memory peak
+246296576 bytes and all cgroup memory events zero. The separate production
+read-only service retained PID 2123201 and zero restarts. Private original
+evidence remains on the VPS; terminal review SHA-256 is
+`c4147294dc5e613a7199c5c3950926dcadf3d9cf1a9142a89f58d42fc54b1a92`,
+inventory SHA-256 is
+`ab3671d52169185ebc6ae167662de3951d8e97394d14ddd8f5e50f874a336f08`.
+
+The SDK now preserves an observed non-200 HTTP status if the multipart
+producer also fails while writing the trailing field. Previously the stream
+error hid the status. A deterministic early-503/full-source-SHA test proves
+both errors and the same no-replay marker. Full SDK race passed in 32.804s,
+with root vet and CLI build clean on the pinned offline image. The old
+actor's HTTP status remains unknown. A separately bounded GET-only review
+of its one pending key is next; real 1 GiB and v1 acceptance remain open.

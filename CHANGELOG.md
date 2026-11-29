@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-29 — preserve early multipart HTTP status beside source failure
+
+- The fresh real one-owner 1 GiB VPS actor failed after 5577.29s at 63.3%.
+  It retained 549 source receipts/refs, one pending 4 MiB upload with a
+  complete source SHA, and 6144 locally SHA-verified staged records. No final,
+  GC or purge exists; mount/cgroup are absent, OOM false and no POST was
+  replayed. The original HTTP status and exact failure mechanism are unknown.
+- When an upload response arrives before the multipart writer finishes, the
+  SDK now retains a non-200 HTTP status together with the stream error. The
+  upload stays quarantined with no retry. A deterministic full-source-read,
+  early-503 race regression passes; full SDK race, root vet and CLI build pass.
+  This diagnostic change does not reinterpret or replay the failed actor.
+
 ## 2026-11-29 — disk-backed large lifecycle TLS emulator
 
 - The opt-in large stock lifecycle mock streams its payloads to private disk

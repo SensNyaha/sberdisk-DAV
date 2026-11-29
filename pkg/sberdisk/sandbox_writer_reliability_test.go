@@ -3,17 +3,109 @@ package sberdisk
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		emptyRemoteList(w)
+	}))
+	defer server.Close()
+	writer := offlineUploadWriter(t, server.URL)
+	journalDir := t.TempDir()
+	if err := os.Chmod(journalDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openSandboxUploadJournal(safeConcurrentTestRoot, journalDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer.journal = journal
+	full := safeConcurrentTestRoot + "/early-response.bin"
+	payload := bytes.Repeat([]byte("z"), 4096)
+	wantSHA := sha256.Sum256(payload)
+	var sessions, multipart atomic.Int32
+	var completeSource atomic.Bool
+	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		response := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}
+		}
+		switch r.URL.Path {
+		case "/upload/multisessions":
+			sessions.Add(1)
+			var request struct{ Files []UploadFileSpec }
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Files) != 1 || request.Files[0].FilePath != full {
+				return nil, errors.New("invalid fixture session request")
+			}
+			item := request.Files[0]
+			return response(http.StatusOK, fmt.Sprintf(`{"sessions":[{"id":%d,"sessionId":"session-fixture","size":%d,"filePath":%q,"fileId":"501"}]}`, item.ID, item.Size, item.FilePath)), nil
+		case "/upload/file/session-fixture":
+			multipart.Add(1)
+			// Read exactly the file header and bytes, without consuming the
+			// trailing path field. The producer persists its full source SHA,
+			// then closing the pipe makes that trailing write fail.
+			header := make([]byte, 0, 512)
+			one := make([]byte, 1)
+			for !bytes.HasSuffix(header, []byte("\r\n\r\n")) && len(header) < 2048 {
+				if _, err := io.ReadFull(r.Body, one); err != nil {
+					return nil, err
+				}
+				header = append(header, one[0])
+			}
+			if len(header) >= 2048 || !bytes.Contains(header, []byte(`name="file"`)) {
+				return nil, errors.New("invalid fixture multipart header")
+			}
+			if n, err := io.CopyN(io.Discard, r.Body, int64(len(payload))); err != nil || n != int64(len(payload)) {
+				return nil, errors.New("fixture source not fully read")
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for time.Now().Before(deadline) {
+				info, err := journal.info(full)
+				if err == nil && info.SourceSHA256 == hex.EncodeToString(wantSHA[:]) {
+					completeSource.Store(true)
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+			_ = r.Body.Close()
+			return response(http.StatusServiceUnavailable, `{"message":"fixture early refusal"}`), nil
+		default:
+			return nil, errors.New("unexpected fixture route")
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err = writer.Upload(ctx, full, "application/octet-stream", int64(len(payload)), bytes.NewReader(payload))
+	var protocol *UploadProtocolError
+	if !completeSource.Load() || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusServiceUnavailable) ||
+		!errors.As(err, &protocol) || protocol.Stage != "multipart_source" || protocol.Kind != "read" {
+		t.Fatalf("early HTTP status or stream uncertainty lost: source_complete=%t status503=%t protocol=%v", completeSource.Load(), IsStatus(err, http.StatusServiceUnavailable), protocol)
+	}
+	marker, err := journal.info(full)
+	if err != nil || marker.ExpectedSize != int64(len(payload)) || marker.SourceSHA256 != hex.EncodeToString(wantSHA[:]) {
+		t.Fatal("full source marker not retained", err)
+	}
+	_, retryErr := writer.Upload(ctx, full, "application/octet-stream", int64(len(payload)), forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 || multipart.Load() != 1 {
+		t.Fatal("uncertain multipart was replayed")
+	}
+}
 
 const safeConcurrentTestRoot = "/_go_sberdisk_rwtest_testconcurrency2026"
 

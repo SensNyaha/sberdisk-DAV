@@ -645,7 +645,14 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	}
 	defer response.Body.Close()
 	if streamErr := <-done; streamErr != nil {
-		return Entry{}, errors.Join(&UploadProtocolError{Stage: "multipart_source", Kind: "read"}, fileSource.progress(size))
+		failure := errors.Join(&UploadProtocolError{Stage: "multipart_source", Kind: "read"}, fileSource.progress(size))
+		// A provider can send a non-200 response before the trailing multipart
+		// field is written. Retain that observed HTTP status as well as the
+		// interrupted source stream; neither settles the upload outcome.
+		if response.StatusCode != http.StatusOK {
+			failure = errors.Join(&APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}, failure)
+		}
+		return Entry{}, failure
 	}
 	if response.StatusCode != http.StatusOK {
 		return Entry{}, &APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}
