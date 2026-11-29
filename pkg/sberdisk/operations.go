@@ -162,6 +162,10 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 
 const maxFileListPages = 10000
 
+// ErrInvalidPagination is safe to classify without exposing a cloud path or
+// server response. It never proves target absence or authorizes a mutation.
+var ErrInvalidPagination = errors.New("sberdisk invalid pagination")
+
 // ListAll exhausts pagination, protects against broken metadata and loops.
 func (c *Client) ListAll(ctx context.Context, parent string) ([]Entry, error) {
 	var entries []Entry
@@ -171,17 +175,17 @@ func (c *Client) ListAll(ctx context.Context, parent string) ([]Entry, error) {
 			return nil, err
 		}
 		if resp.Meta.CurrentPage != page || resp.Meta.LastPage < page || resp.Data == nil {
-			return nil, fmt.Errorf("inconsistent pagination at page %d", page)
+			return nil, fmt.Errorf("%w at page %d", ErrInvalidPagination, page)
 		}
 		entries = append(entries, resp.Data...)
 		if page == resp.Meta.LastPage {
 			return entries, nil
 		}
 		if len(resp.Data) == 0 {
-			return nil, fmt.Errorf("empty intermediate page %d", page)
+			return nil, fmt.Errorf("%w: empty intermediate page %d", ErrInvalidPagination, page)
 		}
 	}
-	return nil, errors.New("pagination exceeded safety limit")
+	return nil, fmt.Errorf("%w: page limit exceeded", ErrInvalidPagination)
 }
 
 // Find resolves a path using the confirmed /files listing, without inventing a stat endpoint.
@@ -224,7 +228,7 @@ func (c *Client) findUploadedObject(ctx context.Context, full string) (Entry, er
 			return Entry{}, err
 		}
 		if resp.Meta.CurrentPage != page || resp.Meta.LastPage < page || resp.Data == nil {
-			return Entry{}, errors.New("inconsistent upload visibility pagination")
+			return Entry{}, ErrInvalidPagination
 		}
 		for _, entry := range resp.Data {
 			if entry.Name == name {
@@ -235,10 +239,10 @@ func (c *Client) findUploadedObject(ctx context.Context, full string) (Entry, er
 			return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
 		}
 		if len(resp.Data) == 0 {
-			return Entry{}, errors.New("empty intermediate upload visibility page")
+			return Entry{}, ErrInvalidPagination
 		}
 	}
-	return Entry{}, errors.New("upload visibility pagination exceeded safety limit")
+	return Entry{}, fmt.Errorf("%w: page limit exceeded", ErrInvalidPagination)
 }
 
 // DownloadResponse owns Body. Caller must Close it. Range resume is accepted only on HTTP 206.

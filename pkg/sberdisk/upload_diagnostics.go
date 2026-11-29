@@ -298,6 +298,8 @@ func TransportFailureKind(err error) string {
 		kind = "cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
 		kind = "deadline"
+	case errors.Is(err, ErrInvalidPagination):
+		kind = "pagination"
 	case errors.As(err, &unknown):
 		kind = "tls_unknown_authority"
 	case errors.As(err, &hostname):

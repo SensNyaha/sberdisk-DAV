@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-29 — safe pagination failure category
+
+- Invalid `/files` pagination now carries a typed SDK error. FUSE reports
+  the fixed `pagination` cause for an undispatched upload preflight while
+  retaining EIO and the original durable no-POST release/quarantine rules.
+  Cloud paths and response text remain outside the provider log.
+- The currently running real 1 GiB actor uses its sealed earlier binary;
+  this diagnostic applies only to future builds and does not alter it.
+- Malformed first/final pages, the bounded preflight retry, and FUSE log
+  privacy passed focused race tests. Full root and rclone race suites,
+  vet, CLI and FUSE builds passed from a clean source snapshot.
+
 ## 2026-11-29 — bounded upload target metadata recheck
 
 - Before any upload POST, the writer may repeat a failed full-parent

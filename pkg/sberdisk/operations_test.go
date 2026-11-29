@@ -78,7 +78,7 @@ func TestFindDoesNotTreatMalformedFinalPageAsAbsence(t *testing.T) {
 					fmt.Fprint(w, tc.first)
 				}
 			})
-			if _, err := c.Find(t.Context(), "/docs/target"); err == nil || IsStatus(err, 404) {
+			if _, err := c.Find(t.Context(), "/docs/target"); !errors.Is(err, ErrInvalidPagination) || IsStatus(err, 404) || TransportFailureKind(err) != "pagination" {
 				t.Fatal("malformed list authorized target absence", err)
 			}
 			if calls.Load() < 1 || calls.Load() > 2 {
@@ -123,7 +123,7 @@ func TestFindFirstRefusesBrokenPaginationAndUnsafeTargets(t *testing.T) {
 		`{"data":[],"meta":{"current_page":1,"last_page":2}}`,
 	} {
 		c := newMock(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) })
-		if _, err := c.FindFirst(t.Context(), "/docs/target"); err == nil || IsStatus(err, 404) {
+		if _, err := c.FindFirst(t.Context(), "/docs/target"); !errors.Is(err, ErrInvalidPagination) || IsStatus(err, 404) {
 			t.Fatal("broken metadata became presence or absence", err)
 		}
 	}

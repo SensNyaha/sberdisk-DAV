@@ -217,6 +217,14 @@ func TestUndispatchedUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 		t.Fatal("preflight cause missing or not sanitized")
 	}
 	buf.Reset()
+	malformed := errors.Join(sdk.ErrSandboxUploadNotDispatched,
+		fmt.Errorf("private-host fixture-secret: %w", sdk.ErrInvalidPagination))
+	if treeIOErr("write", malformed) != syscall.EIO ||
+		!strings.Contains(buf.String(), "http=0 uncertain=false stage=upload_preflight cause=pagination") ||
+		strings.Contains(buf.String(), "private-host") || strings.Contains(buf.String(), "fixture-secret") {
+		t.Fatal("malformed metadata cause missing or not sanitized")
+	}
+	buf.Reset()
 	if treeIOErr("write", errors.Join(chunkfs.ErrPending, preflight)) != syscall.EIO ||
 		!strings.Contains(buf.String(), "uncertain=true stage=provider cause=deadline") ||
 		strings.Contains(buf.String(), "stage=upload_preflight") {
