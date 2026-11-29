@@ -8,6 +8,10 @@ test and the expected conservative prepayment. Observe this exact unit to
 terminal; do not infer success from startup. The earlier `a784c560ecb94f2d`
 actor remains failed and retained. See
 [the action and limits](docs/LARGE_AUTOMATIC_LIFECYCLE.md#2026-11-29--independent-current-build-1-gib-vps-actor-started).
+The terminal collector's exact source-receipt matching logic passed a
+network-free read-only control for all 549 prior confirmed refs; the prior
+pending source still lacks a receipt and remains quarantined. The new actor
+was running at 32.1% at that checkpoint.
 
 P0-01/04 live checkpoint, 2026-11-29: the fresh sealed one-owner 1 GiB
 VPS actor failed at 63.3%/5577.29s, before callback/final/GC/purge.

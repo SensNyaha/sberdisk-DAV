@@ -266,3 +266,15 @@ production read-only mount was still active at its original PID 2123201,
 NRestarts 0. The actor is **running** at this checkpoint, not an acceptance
 result; observe the same invocation until it is terminal. Private action,
 runner and binaries are retained under ignored `dist/vps-fresh1g-759ec30623794cd3/`.
+
+The terminal collector for this invocation now verifies every manifest
+current/retired source against its exact local SDK receipt path digest, ID,
+size and SHA, in addition to hashing retained staged records. The same
+receipt logic passed a read-only, network-free control on all 549 references
+of the earlier failed `a784c560ecb94f2d` actor. Its manifest remained at
+raw SHA `461da438146e98d5efcc1deb40f919820fedec69446effb26b7f96547e30388f`,
+ledger at 15669919707 bytes / 6551 operations, one SDK pending and no
+GC/purge. This strengthens local provenance evidence for the 549 confirmed
+sources but does not establish a receipt for the separate uncertain pending
+object. The new actor was still running at 32.1% when checked; the collector
+has not run on it yet.
