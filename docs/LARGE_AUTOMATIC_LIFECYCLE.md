@@ -234,3 +234,35 @@ published the 1 GiB file. The superseded intent and SDK marker still prohibit
 automatic GC/purge. A later same-scope network continuation must carry this
 ledger and avoid parallel state branches; the original failed actor must stay
 retained. Fresh uninterrupted real 1 GiB lifecycle acceptance remains open.
+
+## 2026-11-29 — independent current-build 1 GiB VPS actor started
+
+A second fresh one-owner real-provider scope
+`/_go_sberdisk_rwtest_v151lifecycle_759ec30623794cd3` was absent in an
+independent GET-only preflight. Normal TLS profile and quota GET passed;
+available bytes were 1055632348666, above the 5368709083-byte minimum.
+The successful preflight JSON SHA-256 is
+`2a555a1488d62f54eb772868ca38e36a03c215ad670af45001d6dca5e6728021`.
+An earlier metadata-only preflight passed, while its first quota extension
+stopped locally at the adapter constructor before quota/network; both
+artifacts remain private. No preflight created a cloud object.
+
+The current `3486f84` CLI and test binary were built offline, with SHA-256
+`27b4afd2e982830511ae7751a2afa60a961816e881cd62aa7891da2217fc8da7`
+and `901503370afd8898d9e2ccd76948fecf6498d367c2cd55a19d6becf548c7eb09`.
+The one-use action SHA-256 is
+`dcd217de9306fe37dbf35a2d68b0ae0639e02a0a0c5532819007352f25868afb`.
+It bounds one 1073741787-byte stock file, one retained final, up to 1024
+owned 4-MiB source objects and matching soft-delete/selective-purge effects,
+64 GB cumulative payload, one CPU, 2 GiB RAM, no swap and a 44100-second
+systemd runtime. The token stays in private tmpfs; no credential was copied
+to the test parent. The prior consumed actor was not restarted.
+
+Unit `sberdav-one-owner-live1g-759ec30623794cd3.service`, invocation
+`c98bd4fafdc44d8184647fd4a2d53a02`, started once. Its first read-only
+poll found MainPID 2629138, NRestarts 0, live stock test and the expected
+9663676379-byte / 4099-operation conservative observer prepayment. The
+production read-only mount was still active at its original PID 2123201,
+NRestarts 0. The actor is **running** at this checkpoint, not an acceptance
+result; observe the same invocation until it is terminal. Private action,
+runner and binaries are retained under ignored `dist/vps-fresh1g-759ec30623794cd3/`.

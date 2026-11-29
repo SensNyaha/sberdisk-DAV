@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/04 active VPS checkpoint, 2026-11-29: independent fresh current-build
+1 GiB actor `759ec30623794cd3` is running, systemd invocation
+`c98bd4fafdc44d8184647fd4a2d53a02`. GET-only preflight proved the
+new scope absent and quota sufficient; the first live poll found one stock
+test and the expected conservative prepayment. Observe this exact unit to
+terminal; do not infer success from startup. The earlier `a784c560ecb94f2d`
+actor remains failed and retained. See
+[the action and limits](docs/LARGE_AUTOMATIC_LIFECYCLE.md#2026-11-29--independent-current-build-1-gib-vps-actor-started).
+
 P0-01/04 live checkpoint, 2026-11-29: the fresh sealed one-owner 1 GiB
 VPS actor failed at 63.3%/5577.29s, before callback/final/GC/purge.
 Its exact 4 MiB pending source has a complete local SHA; 549 other source
