@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-29 — distinguish multipart trailer failures
+
+- The SDK now reports a fixed producer stage for multipart header, source,
+  local checksum persistence and trailer failures. A provider response that
+  interrupts the trailing path field after all source bytes were read is
+  classified as `multipart_trailer/write` and retains its HTTP status and
+  uncertain upload marker; no POST is retried.
+- The deterministic early-503/full-source race test and full SDK race pass.
+  Root vet and production FUSE CLI build pass on a clean offline snapshot.
+  The already running real 1 GiB VPS actor uses its earlier sealed binary;
+  this diagnostic change does not alter or replay that actor.
+
 ## 2026-11-29 — reviewed VPS predecessor and copied-state rotation
 
 - A bounded GET-only VPS pass verified the pending block's committed 4 MiB

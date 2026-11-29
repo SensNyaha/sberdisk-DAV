@@ -607,15 +607,22 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		pipeW.Close()
 		return Entry{}, errors.New("cannot set multipart boundary")
 	}
-	done := make(chan error, 1)
+	type multipartProducerResult struct {
+		err   error
+		stage string
+		kind  string
+	}
+	done := make(chan multipartProducerResult, 1)
 	fileSource := multipartSourceReader{reader: source}
 	go func() {
+		result := multipartProducerResult{stage: "multipart_header", kind: "write"}
 		h := sha256.New()
 		header := make(textproto.MIMEHeader)
 		header.Set("Content-Disposition", `form-data; name="file"; filename="blob"`)
 		header.Set("Content-Type", mimeType)
 		part, e := multi.CreatePart(header)
 		if e == nil {
+			result.stage, result.kind = "multipart_source", "read"
 			_, e = io.CopyN(part, io.TeeReader(&fileSource, h), size)
 		}
 		// Persist proof of the complete source BEFORE sending the trailing
@@ -624,18 +631,21 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		// This records source bytes only; it never confirms remote success
 		// or releases the pending pathname reservation.
 		if e == nil && w.journal != nil {
+			result.stage, result.kind = "source_checksum", "local_io"
 			if digestErr := w.journal.setSourceChecksum(full, hex.EncodeToString(h.Sum(nil))); digestErr != nil {
 				e = errors.New("cannot persist upload source checksum")
 			}
 		}
 		if e == nil {
+			result.stage, result.kind = "multipart_trailer", "write"
 			e = multi.WriteField("path", parent)
 		}
 		if e == nil {
 			e = multi.Close()
 		}
 		pipeW.CloseWithError(e)
-		done <- e
+		result.err = e
+		done <- result
 	}()
 	response, err := w.sendUpload(ctx, "multipart", "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
@@ -644,8 +654,8 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, errors.Join(err, fileSource.progress(size))
 	}
 	defer response.Body.Close()
-	if streamErr := <-done; streamErr != nil {
-		failure := errors.Join(&UploadProtocolError{Stage: "multipart_source", Kind: "read"}, fileSource.progress(size))
+	if producer := <-done; producer.err != nil {
+		failure := errors.Join(&UploadProtocolError{Stage: producer.stage, Kind: producer.kind}, fileSource.progress(size))
 		// A provider can send a non-200 response before the trailing multipart
 		// field is written. Retain that observed HTTP status as well as the
 		// interrupted source stream; neither settles the upload outcome.

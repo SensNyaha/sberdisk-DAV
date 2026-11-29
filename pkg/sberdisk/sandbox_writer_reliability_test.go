@@ -94,7 +94,7 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 	_, err = writer.Upload(ctx, full, "application/octet-stream", int64(len(payload)), bytes.NewReader(payload))
 	var protocol *UploadProtocolError
 	if !completeSource.Load() || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusServiceUnavailable) ||
-		!errors.As(err, &protocol) || protocol.Stage != "multipart_source" || protocol.Kind != "read" {
+		!errors.As(err, &protocol) || protocol.Stage != "multipart_trailer" || protocol.Kind != "write" {
 		t.Fatalf("early HTTP status or stream uncertainty lost: source_complete=%t status503=%t protocol=%v", completeSource.Load(), IsStatus(err, http.StatusServiceUnavailable), protocol)
 	}
 	marker, err := journal.info(full)
