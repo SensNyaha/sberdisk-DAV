@@ -1,5 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
+1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
+identity/job/binding, both policy ledgers, Transmission torrent/resume/client
+state and the completed claim/kernel audit results. It accepts only a reviewed
+copy bind-mounted at the original paths, forces stock disk verification, proves
+all source identities/receipts and requires final→GC→purge→SDK/cold-FUSE
+terminal evidence. A network-disabled preflight and synthetic checkpoint pass
+under race; vet passes. The actual VPS continuation is not yet admitted or run.
+See [recovery evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md).
+
 P0-01/04 recovery checkpoint, 2026-11-29: exact GET-only proof of the
 4 MiB pending object and predecessor passed. A separate offline copy
 reconstructed block 18 from 32 staged records, committed the existing

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-29 — exact retained 1 GiB lifecycle continuation runner
+
+- Added a one-use real-provider runner for the independently recovered 1 GiB
+  checkpoint. It requires an exact hash-bound plan, a private copy bind-mounted
+  at the original paths, the original registered job and Transmission resume,
+  empty original cleanup admissions, and the cumulative 64 GB ledger.
+- The continuation forces Transmission disk verification, proves every source
+  object and owned receipt before publication, then admits only the original
+  final, owned GC and selective purge. Full SDK and cold kernel reads plus
+  EROFS and quota effects remain terminal requirements.
+- A separate network-disabled checkpoint preflight and synthetic recovered
+  checkpoint fixture pass under the race detector; go vet passes. No real
+  writer continuation has been started by this code checkpoint.
+
 ## 2026-11-29 — recovered-copy claim and kernel read audit
 
 - An independent nil-writer VPS audit verified all 43,312 Transmission

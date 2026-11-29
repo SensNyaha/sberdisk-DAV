@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-29 - retained 1 GiB continuation runner ready for exact preflight
+
+The recovered-copy continuation now has a dedicated one-use runner. Its plan
+pins every state, queue, policy and stock input needed to authorize further
+uploads and cleanup, preserves the 64 GB cumulative ledger, and requires the
+reviewed copy at the original absolute paths. It forces Transmission verify,
+then requires exact source receipt proof, full kernel bytes, final publication,
+owned GC/purge, full SDK final SHA and cold FUSE/EROFS. A network-disabled
+checkpoint preflight and synthetic recovered fixture pass under race; vet
+passes. No new VPS writer or provider mutation has run at this checkpoint.
+
 ## 2026-11-29 - exact pending recovery and read-only resume claim audit
 
 The failed 759ec30623794cd3 actor remains frozen. Both 4 MiB source

@@ -116,3 +116,26 @@ SHA-256 d5613d51cf82de10ea850417175e71b82151dd97c261c227b22cf8b17173bdbb.
 Both test mounts are absent; production RO is still PID 2123201 with zero
 restarts. There was no writer, POST, cleanup, or stock restart. This validates
 sampled claimed ranges, not a completed 1 GiB lifecycle or v1 acceptance.
+
+## Exact retained lifecycle continuation runner
+
+The current source now contains a separate one-use 1 GiB continuation path.
+It cannot create a fresh namespace or adopt the failed original actor. A
+SHA-256-bound external plan must identify the recovered copy bind-mounted at
+the original absolute paths and pin the namespace tree, recovered manifest,
+cumulative ledger, queue identity/job/binding, both empty cleanup policy
+ledgers, original torrent/resume and complete Transmission client inventory,
+plus the terminal claim and kernel-read results.
+
+The runner forces Transmission disk verification before downloading missing
+pieces. At its callback barrier it performs full provider proofs for every
+current and retired source and checks each exact owned receipt. It then requires
+the complete kernel SHA before releasing the original completion callback.
+Only the source set observed at that barrier may enter final publication,
+owned soft-delete and selective purge. Terminal acceptance additionally checks
+per-object confirmed effects, quota deltas, an open FD, full normal-SDK final
+SHA, cold full kernel SHA and EROFS. The failed original state remains frozen.
+
+The synthetic recovered-checkpoint fixture and plan guards pass under the race
+detector; go vet passes. A distinct network-disabled preflight is available for
+the VPS bind-copy. No continuation writer or new cloud mutation has run yet.
