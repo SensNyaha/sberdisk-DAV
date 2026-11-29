@@ -115,3 +115,31 @@ Its scope, exact bounds, sealed hashes and no-replay handle are
 in [VPS launch evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-one-owner-1-gib-lifecycle-started).
 Local results and the failed live actor do not establish native large-file,
 fault/endurance or full v1 acceptance.
+
+## 2026-11-29 — disk-backed loopback race profile
+
+The opt-in offline large-lifecycle TLS emulator now streams uploaded payloads
+to private test-directory files and serves them with normal full/Range HTTP
+semantics. It retains exact file sizes for listing and quota, moves the disk
+payload into its simulated Trash on soft-delete, and removes it only after a
+confirmed selective purge. Other V96 tests keep the original in-memory mock.
+No production API, mount or cleanup code changed.
+
+The earlier 112 MiB Docker race attempt reached independent source proof but
+hit its 2 GiB cgroup OOM before publication. With the disk-backed emulator,
+the same 117440549-byte one-owner stock/final/GC/purge/cold race scenario
+passed in 953.65s under one CPU / 2 GiB, private network and no credentials.
+It proved 95 original sources, 95 soft-deletes and purges, exact quota,
+normal SDK final full SHA, cold full FUSE SHA and EROFS. The last cgroup
+sample, after purge and before cold read, showed a 640262144-byte peak and
+zero memory-limit/OOM events; the container later exited 0 with
+`OOMKilled=false`. The final cold-read memory peak was not sampled. Separate race
+regressions passed the original V96 RAM mock in 2.24s and the 33554469-byte
+disk-backed lifecycle in 236.05s; the latter purged all 15 sources.
+Linux owner/race-test builds and `go vet ./...` passed on the clean offline
+snapshot. Private logs are in ignored `dist/emulator-disk-spool-wip/`.
+
+This removes test-emulator RAM from the measured cgroup. It is a stronger
+offline resource gate, not real-provider 1 GiB or production endurance
+acceptance. The fresh real one-owner actor used its earlier sealed binary
+and is not changed or replayed by this test-only update.

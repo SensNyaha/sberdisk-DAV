@@ -151,6 +151,10 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	} else {
 		cloud = newV96Cloud()
 		cloud.maxUploadBytes = tier.maxFile
+		cloud.spoolDir = filepath.Join(base, "cloud")
+		if err := os.Mkdir(cloud.spoolDir, 0700); err != nil {
+			t.Fatal("local TLS payload spool", err)
+		}
 		if profile.revisionCache {
 			cloud.createdAt = "2026-11-28T00:00:00Z"
 		}

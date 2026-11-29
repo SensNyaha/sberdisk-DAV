@@ -34,17 +34,23 @@ import (
 // V96 FUSE+SDK HTTPS emulator. All network dials target a local TLS
 // server; no SDK request or credentials are allowed to leave the container.
 type v96Cloud struct {
-	mu       sync.Mutex
-	files    map[string][]byte
-	ids      map[string]int64
-	dirs     map[string]int64
-	sessions map[string]string
-	sizes    map[string]int64
-	next     int64
-	uploads  int
-	deletes  int
-	purges   int
-	trash    map[int64]sdk.Entry
+	mu    sync.Mutex
+	files map[string][]byte
+	// Large lifecycle fixtures keep payloads on disk so the TLS emulator does
+	// not consume the memory being measured by the race/resource test.
+	spoolDir   string
+	diskFiles  map[string]string
+	diskSizes  map[string]int64
+	trashFiles map[int64]string
+	ids        map[string]int64
+	dirs       map[string]int64
+	sessions   map[string]string
+	sizes      map[string]int64
+	next       int64
+	uploads    int
+	deletes    int
+	purges     int
+	trash      map[int64]sdk.Entry
 	// Configured before serving; large loopback profiles explicitly opt in.
 	maxUploadBytes int64
 	createdAt      string
@@ -53,7 +59,15 @@ type v96Cloud struct {
 
 func newV96Cloud() *v96Cloud {
 	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{}, dirs: map[string]int64{"/_go_sberdisk_rwtest_v96mockonly": 1}, next: 1,
-		sessions: map[string]string{}, sizes: map[string]int64{}, trash: map[int64]sdk.Entry{}}
+		sessions: map[string]string{}, sizes: map[string]int64{}, trash: map[int64]sdk.Entry{},
+		diskFiles: map[string]string{}, diskSizes: map[string]int64{}, trashFiles: map[int64]string{}}
+}
+
+func (m *v96Cloud) fileSize(name string) int64 {
+	if size, ok := m.diskSizes[name]; ok {
+		return size
+	}
+	return int64(len(m.files[name]))
 }
 func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, err := r.Cookie("Authorization"); err != nil ||
@@ -72,8 +86,8 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/quote":
 		used := int64(0)
-		for _, data := range m.files {
-			used += int64(len(data))
+		for name := range m.files {
+			used += m.fileSize(name)
 		}
 		for _, e := range m.trash {
 			used += e.Bytes
@@ -95,6 +109,13 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if _, ok := m.trash[id]; !ok {
 			w.WriteHeader(404)
 			return
+		}
+		if path := m.trashFiles[id]; path != "" {
+			if err := os.Remove(path); err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			delete(m.trashFiles, id)
 		}
 		delete(m.trash, id)
 		m.purges++
@@ -132,10 +153,10 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				data = append(data, sdk.Entry{ID: id, Name: filepath.Base(name), FilePath: parent, IsFolder: true})
 			}
 		}
-		for name, content := range m.files {
+		for name := range m.files {
 			if filepath.Dir(name) == parent {
 				data = append(data, sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
-					FilePath: parent, Bytes: int64(len(content)), IsFolder: false, CreatedAt: m.createdAt})
+					FilePath: parent, Bytes: m.fileSize(name), IsFolder: false, CreatedAt: m.createdAt})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data,
@@ -169,6 +190,7 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var body []byte
+		var foundName string
 		found := false
 		for name, n := range m.ids {
 			if n == id {
@@ -176,6 +198,7 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					m.finalReads++
 				}
 				body = m.files[name]
+				foundName = name
 				found = true
 				break
 			}
@@ -185,6 +208,16 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
+		if path := m.diskFiles[foundName]; path != "" {
+			file, err := os.Open(path)
+			if err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			defer file.Close()
+			http.ServeContent(w, r, "", time.Time{}, file)
+			return
+		}
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 	case r.Method == "POST" && r.URL.Path == "/upload/multisessions":
 		var b struct {
@@ -232,7 +265,12 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		found := false
 		for name, n := range m.ids {
 			if n == id {
-				m.trash[n] = sdk.Entry{ID: n, Name: filepath.Base(name), FilePath: "/", Bytes: int64(len(m.files[name]))}
+				m.trash[n] = sdk.Entry{ID: n, Name: filepath.Base(name), FilePath: "/", Bytes: m.fileSize(name)}
+				if path := m.diskFiles[name]; path != "" {
+					m.trashFiles[n] = path
+					delete(m.diskFiles, name)
+					delete(m.diskSizes, name)
+				}
 				delete(m.ids, name)
 				delete(m.files, name)
 				found = true
@@ -277,10 +315,37 @@ func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 	if limit == 0 {
 		limit = 100_000_000
 	}
-	data, err := io.ReadAll(io.LimitReader(part, limit+1))
-	if err != nil || int64(len(data)) != size {
-		w.WriteHeader(400)
-		return
+	var data []byte
+	var diskPath string
+	if m.spoolDir == "" {
+		data, err = io.ReadAll(io.LimitReader(part, limit+1))
+		if err != nil || int64(len(data)) != size {
+			w.WriteHeader(400)
+			return
+		}
+	} else {
+		file, createErr := os.CreateTemp(m.spoolDir, "upload-*")
+		if createErr != nil {
+			w.WriteHeader(500)
+			return
+		}
+		diskPath = file.Name()
+		defer func() {
+			if diskPath != "" {
+				os.Remove(diskPath)
+			}
+		}()
+		var n int64
+		n, err = io.Copy(file, io.LimitReader(part, limit+1))
+		closeErr := file.Close()
+		if err != nil || closeErr != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if n != size {
+			w.WriteHeader(400)
+			return
+		}
 	}
 	dirPart, err := reader.NextPart()
 	if err != nil || dirPart.FormName() != "path" {
@@ -304,6 +369,11 @@ func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	m.next++
 	m.files[name] = data
+	if diskPath != "" {
+		m.diskFiles[name] = diskPath
+		m.diskSizes[name] = size
+		diskPath = ""
+	}
 	m.ids[name] = m.next
 	m.uploads++
 	delete(m.sessions, sid)

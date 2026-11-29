@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-29 — disk-backed large lifecycle TLS emulator
+
+- The opt-in large stock lifecycle mock streams its payloads to private disk
+  files while preserving listing, Range, quota, Trash and selective purge
+  behavior. Other V96 fixtures retain their in-memory mode; production code
+  is unchanged.
+- The 112 MiB one-owner race test now passes stock through final, 95-source
+  GC/purge and cold full read in 953.65s under one CPU / 2 GiB. The last
+  pre-cold cgroup peak was 640262144 bytes with zero memory events; the
+  container exited 0 without OOM. The
+  original RAM mock and 33 MiB disk-backed lifecycle race regressions, Linux
+  build and vet pass. The earlier 2 GiB OOM fixture remains retained.
+- The separate real 1 GiB VPS actor used its sealed earlier binary; this
+  test-only improvement does not change its result or close v1 acceptance.
+
 ## 2026-11-29 — safe pagination failure category
 
 - Invalid `/files` pagination now carries a typed SDK error. FUSE reports
