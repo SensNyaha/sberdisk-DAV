@@ -38,6 +38,7 @@ type retainedLifecyclePlan struct {
 	TreeSHA256, ManifestSHA256, LedgerSHA256, QueueIdentitySHA256, JobSHA256   string
 	BindingSHA256, TorrentSHA256, ResumeSHA256                                 string
 	ClientSettingsSHA256, ClientBandwidthSHA256, ClientStatsSHA256             string
+	OwnerSHA256                                                                string
 	CleanupLedgerSHA256, PurgeLedgerSHA256, ClaimAuditSHA256, KernelReadSHA256 string
 	ReservedBytes                                                              int64
 	AttemptedOps                                                               uint64
@@ -55,7 +56,7 @@ func (p retainedLifecyclePlan) validShape() bool {
 	}
 	for _, v := range []string{p.TreeSHA256, p.ManifestSHA256, p.LedgerSHA256, p.QueueIdentitySHA256, p.JobSHA256, p.BindingSHA256, p.TorrentSHA256,
 		p.ResumeSHA256, p.ClientSettingsSHA256, p.ClientBandwidthSHA256, p.ClientStatsSHA256,
-		p.CleanupLedgerSHA256, p.PurgeLedgerSHA256, p.ClaimAuditSHA256, p.KernelReadSHA256} {
+		p.OwnerSHA256, p.CleanupLedgerSHA256, p.PurgeLedgerSHA256, p.ClaimAuditSHA256, p.KernelReadSHA256} {
 		if !validSHA(v) {
 			return false
 		}
@@ -69,7 +70,7 @@ func TestRetainedLifecyclePlanShapeRejectsUnboundedOrIncompleteAdmission(t *test
 		ReservedBytes: 1, AttemptedOps: 1, MaximumSeedBytes: 512 << 20}
 	for i, target := range []*string{&p.TreeSHA256, &p.ManifestSHA256, &p.LedgerSHA256, &p.QueueIdentitySHA256, &p.JobSHA256, &p.BindingSHA256, &p.TorrentSHA256,
 		&p.ResumeSHA256, &p.ClientSettingsSHA256, &p.ClientBandwidthSHA256, &p.ClientStatsSHA256,
-		&p.CleanupLedgerSHA256, &p.PurgeLedgerSHA256, &p.ClaimAuditSHA256, &p.KernelReadSHA256} {
+		&p.OwnerSHA256, &p.CleanupLedgerSHA256, &p.PurgeLedgerSHA256, &p.ClaimAuditSHA256, &p.KernelReadSHA256} {
 		*target = fmt.Sprintf("%064x", i+1)
 	}
 	if !p.validShape() {
@@ -131,6 +132,9 @@ func TestRetainedLargeAutomaticLifecycle1GiBCheckpointPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	meta, _ := retainedLifecycleCheckpoint(t, q, plan)
+	if stockSHA256(t, currentCompletionCLI(t, true), 128<<20) != plan.OwnerSHA256 {
+		t.Fatal("retained production owner binary differs")
+	}
 	gc, purge := retainedLifecyclePolicyLedgers(t, q, plan)
 	if meta.InfoHash != plan.InfoHash || gc.Policy.Owned == nil || purge.Policy.GCPolicySHA256 != gc.PolicySHA256 {
 		t.Fatal("retained lifecycle local preflight differs")
@@ -175,6 +179,9 @@ func runRetainedLargeAutomaticLifecycle(t *testing.T, plan retainedLifecyclePlan
 	}
 	cleanupPolicy, purgePolicy := retainedLifecyclePolicies(t, q, plan, artifacts)
 	cli := currentCompletionCLI(t, true)
+	if stockSHA256(t, cli, 128<<20) != plan.OwnerSHA256 {
+		t.Fatal("retained production owner binary differs")
+	}
 	client, err := sdk.New(privateJSONCredentials{path: token})
 	if err != nil {
 		t.Fatal(err)
@@ -508,6 +515,7 @@ func TestRetainedLifecycleCheckpointPinsRecoveredStateAndTransmissionClient(t *t
 		JobSHA256: stockSHA256(t, jobPath, 1<<20), BindingSHA256: stockSHA256(t, filepath.Join(queue, "binding.json"), 4096),
 		TorrentSHA256: stockSHA256(t, filepath.Join(base, "stock/source.torrent"), 1<<20), ResumeSHA256: stockSHA256(t, filepath.Join(base, "stock/client/resume", meta.InfoHash+".resume"), 1<<20),
 		ClientSettingsSHA256: stockSHA256(t, filepath.Join(base, "stock/client/settings.json"), 16<<10), ClientBandwidthSHA256: stockSHA256(t, filepath.Join(base, "stock/client/bandwidth-groups.json"), 16<<10), ClientStatsSHA256: stockSHA256(t, filepath.Join(base, "stock/client/stats.json"), 16<<10),
+		OwnerSHA256:      fmt.Sprintf("%064x", 3),
 		ClaimAuditSHA256: stockSHA256(t, filepath.Join(base, "claim-audit-result.json"), 64<<10), KernelReadSHA256: stockSHA256(t, filepath.Join(base, "kernel-read-v2-result.json"), 64<<10),
 		CleanupLedgerSHA256: fmt.Sprintf("%064x", 1), PurgeLedgerSHA256: fmt.Sprintf("%064x", 2), ReservedBytes: 1234, AttemptedOps: 7, MaximumSeedBytes: 512 << 20}
 	if !p.validShape() {
