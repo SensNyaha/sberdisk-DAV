@@ -1396,3 +1396,55 @@ The original1GiB failure above remains unchanged and its cause unproven.
 All actors are terminal/consumed; fresh1GiB, larger/fault/endurance and full
 v1 stay open. Implementation and local/native coverage are documented in
 [sequential publication reads](PUBLISHED_SEQUENTIAL_READS.md).
+
+### 2026-11-29 fresh 1 GiB owner after staging and lookup fixes
+
+The clean `32ebe06` snapshot includes the 16 KiB fragmented-stage
+headroom, strict full-list validation, one bounded GET-only upload target
+recheck and revision-checked sequential final reads. Its owner binary is
+`277ee3b8e89cb9758df1a836b7f5435dd95379c3141db70219de94e398288108`.
+Root and rclone race/vet/build plus a stock/FUSE/SDK smoke test passed.
+
+The fresh native 33 MiB stock/final/GC/purge/cold race fixture passed in
+263.96s (invocation `45cc05e6e2dd42d79adeaf53ccb6ce33`), peak
+784613376 bytes and zero cgroup memory events. The production-shaped
+non-race 112 MiB fixture passed in 838.67s (invocation
+`5dae6337c39d433687b0bb845a5e7309`): 110 owned sources were verified,
+soft-deleted and purged; full cold final SHA/EROFS passed. Its peak was
+867794944 bytes with zero memory events. Both native units and cgroups
+terminated, with no credentials or external network access.
+
+The separate Docker 112 MiB race attempt hit its 2 GiB cgroup OOM limit
+after independent source verification. One test thread remained in a FUSE
+kernel wait; lazy unmount and `docker stop` did not receive an exit event.
+That offline container is retained, not counted as a pass or as a cloud
+operation. Its log and cgroup evidence are under the ignored private
+`dist/large-one-owner-32ebe06/`. The native non-race proof does not erase
+this race-instrumented resource failure.
+
+GET-only VPS checks then confirmed normal TLS authorization, absence of
+the new cloud scope, and at least 5368709083 available provider bytes using
+the production quota parser. The independent word-oriented seed hasher
+reproduced the 512 MiB control and expected 1 GiB SHA
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+
+The new one-use actor started under unit
+`sberdav-one-owner-live1g-a784c560ecb94f2d.service`, invocation
+`d42342670abd4e25a6a6e041141558d1`, at 05:44 UTC. Its separate scope
+is `/_go_sberdisk_rwtest_v151lifecycle_a784c560ecb94f2d`; the retained
+failed `b98a4623c0668c95` actor and ledger are untouched. The reviewed
+action SHA is
+`afa12215df60a2ebbeb0fd27fc7df08cbd0a49140a89fa3d82c7a32fb0114e29`.
+It permits one 1073741787-byte stock file, at most 1024 owned source
+objects / 4 GiB source bytes, 1024 first soft-delete and 1024 first
+selective purge POSTs, a 64 GB / 50000-operation cumulative ledger,
+and a 1-CPU / 2-GiB / no-swap unit. The final is retained; unknown POST
+effects are never replayed. The original 9663676379-byte / 4099-operation
+observer prepayment is durable and not refunded.
+
+The first read-only local observation found the same active invocation,
+4.3% stock progress, 3121 staged records, zero source receipts or pending
+SDK uploads, no final/GC/purge, memory peak 104595456 bytes and zero memory
+events. Production RO remained PID 2123201 with zero restarts. This is an
+active run, not 1 GiB acceptance. Observe the same unit and preserve its
+evidence; never restart the consumed scope after a timeout or failure.
