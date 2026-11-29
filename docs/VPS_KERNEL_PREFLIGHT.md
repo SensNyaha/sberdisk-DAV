@@ -1448,3 +1448,12 @@ SDK uploads, no final/GC/purge, memory peak 104595456 bytes and zero memory
 events. Production RO remained PID 2123201 with zero restarts. This is an
 active run, not 1 GiB acceptance. Observe the same unit and preserve its
 evidence; never restart the consumed scope after a timeout or failure.
+
+A later read-only checkpoint of the same invocation reached **28.4%**, past
+the prior independent actor's 27.5% stop. It held 177 source receipts,
+177 manifest references, 6056 staged records, no SDK upload pending and
+no final/GC/purge. The durable ledger was 11228151771 / 64000000000 bytes
+and 4472 operations, without reset. Cgroup peak was 228241408 bytes,
+all memory events zero; production RO remained PID 2123201 / zero restarts.
+Passing the previous percentage does not identify the earlier transport
+failure or prove the remaining lifecycle. The same unit remains active.
