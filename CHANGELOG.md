@@ -12,6 +12,11 @@
   upload stays quarantined with no retry. A deterministic full-source-read,
   early-503 race regression passes; full SDK race, root vet and CLI build pass.
   This diagnostic change does not reinterpret or replay the failed actor.
+- A separate bounded GET-only audit of its pending 4 MiB source found the
+  exact provider object, ID and full SHA with stable before/after identity.
+  The original marker/manifest remain unchanged, no POST was repeated, and
+  cumulative spend rose only by the reviewed 8 MiB/512-operation reservation.
+  The failed actor remains failed; future recovery must use a reviewed copy.
 
 ## 2026-11-29 — disk-backed large lifecycle TLS emulator
 

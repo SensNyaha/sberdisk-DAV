@@ -174,5 +174,25 @@ producer also fails while writing the trailing field. Previously the stream
 error hid the status. A deterministic early-503/full-source-SHA test proves
 both errors and the same no-replay marker. Full SDK race passed in 32.804s,
 with root vet and CLI build clean on the pinned offline image. The old
-actor's HTTP status remains unknown. A separately bounded GET-only review
-of its one pending key is next; real 1 GiB and v1 acceptance remain open.
+actor's HTTP status remains unknown; real 1 GiB and v1 acceptance remain open.
+
+The exact pending-key GET-only continuation then passed on the terminal
+actor without a writer, POST, marker release or cloud cleanup. A first
+private auditor stopped at a mistyped manifest SHA, and a second stopped at
+the local `noStore` budget constructor; both stopped before ledger change or
+network. An offline copy of the original ledger proved the corrected
+8 MiB/512-operation reservation, then the third, separately named plan
+(`6c3df647d0aed3feced00dc4638098966746158be974b3f5024bcc0822573d82`)
+passed. Normal verified-TLS SDK GET found provider ID `1515414708` at the
+exact pending path, full 4194304 bytes/SHA
+`39e2589bb2d9ba095bbee27555c6dbe8ceb5af32c9ef2e5e3dbd346c042b02b6`,
+and the same ID/size/revision on the fresh post-close lookup. The original
+pending marker and manifest SHA stayed exact. The cumulative ledger advanced
+only by the conservative reservation to 15661531099 / 64000000000 bytes and
+6039 operations, without refund. The unit remains failed, with 549 source
+receipts/refs and no final/GC/purge; production RO PID/restart count is
+unchanged. Private result SHA-256 is
+`2e2ab4f3af55658a6d55f453fe5487c85ae9da1c9a4287f76ee55e81077632f5`.
+The object exists now, but this observation does not settle why the original
+multipart request failed. Any recovery needs a separately reviewed state
+copy and must never repeat that POST.

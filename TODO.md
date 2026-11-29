@@ -9,8 +9,12 @@ Terminal inventory, ledger and resource evidence are preserved in
 The SDK now reports an observed early multipart HTTP status alongside a
 stream failure, with a full-source/early-503 no-replay race regression and
 full SDK race/vet/build pass. The old actor's HTTP status remains unknown.
-Next: exact bounded GET-only pending audit; fresh uninterrupted 1 GiB and
-full v1 acceptance remain open.
+The exact bounded GET-only pending audit subsequently found the provider
+object with the original 4 MiB SHA and stable ID/revision, without replay,
+marker release or cloud mutation. Ledger is 15661531099 / 64 GB / 6039 ops,
+including the original observer prepayment and new conservative reservation.
+Next: reviewed copied-state recovery and a fresh uninterrupted large actor;
+full v1 acceptance remains open.
 
 P0-05 read checkpoint, 2026-11-29: sequential ordinary finals now share
 bounded 1 MiB payload windows while each hit freshly proves provider
