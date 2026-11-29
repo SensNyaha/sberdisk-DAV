@@ -13,7 +13,14 @@ The exact bounded GET-only pending audit subsequently found the provider
 object with the original 4 MiB SHA and stable ID/revision, without replay,
 marker release or cloud mutation. Ledger is 15661531099 / 64 GB / 6039 ops,
 including the original observer prepayment and new conservative reservation.
-Next: reviewed copied-state recovery and a fresh uninterrupted large actor;
+The exact predecessor was then verified by GET against its original SDK
+receipt and full SHA, with zero mutation; ledger now 15669919707 / 64 GB /
+6551 ops. A byte-identical local copy of the terminal state passed the
+sealed CLI pending-block rotation with no network or token. Only its manifest
+and new plan differ: seq 41534, active pending null, old generation 41534
+and marker retained as superseded. The original actor/ledger remain exact.
+Next: bounded same-scope continuation from the reviewed copy, including
+explicit accounting and GC deferral, and a fresh uninterrupted large actor;
 full v1 acceptance remains open.
 
 P0-05 read checkpoint, 2026-11-29: sequential ordinary finals now share

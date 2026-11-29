@@ -196,3 +196,41 @@ unchanged. Private result SHA-256 is
 The object exists now, but this observation does not settle why the original
 multipart request failed. Any recovery needs a separately reviewed state
 copy and must never repeat that POST.
+
+## 2026-11-29 — predecessor proof and offline copied-state rotation
+
+The pending block 148 has a committed predecessor; 48 retained staged records
+cover only part of its 4 MiB. A separate bounded GET-only VPS unit read that
+predecessor once, verified its original SDK upload receipt, provider ID
+`1515353760`, full 4194304-byte SHA-256
+`f43fe2f4b0afcec9ea9c436feb549f7f4bccfec9d221c3c40c3ba81a4e222bc7`,
+and stable identity after close. The exact bytes were fsynced to a private
+mode-0600 proof file. The action plan SHA-256 was
+`16eaddb9075bedc6b7a6424d2476a4b8e25c511a32957328143a8ccc5a30a949`.
+It made no POST or deletion, and carried the original ledger forward to
+15669919707 / 64000000000 bytes and 6551 operations without refund. The
+ledger file SHA is `40d278668dafc9ef04d5555b6bd63c2da3b81cf4cd2e7c11a4b6e4d5243e79b3`.
+
+An independent private copy of the 108 MiB terminal actor matched every
+original file before rotation. The sealed production CLI ran in a separate
+mount namespace with that copy bound at the original absolute path, with
+network and credentials inaccessible. It planned the exact local rotation,
+SHA-256 `1ca4cc55131ed00a70dd41a5c22ed05599c85c065e3b6c79a6183b68e22f8492`,
+then applied that one plan to the copy. The predecessor bytes and staged
+records reconstructed the pending SHA. The copied manifest now has sequence
+41534 and no active Volume pending; generation 41534 is retained as one
+superseded intent with the original SDK marker SHA. The next generation is
+41535. After application, a recursive byte comparison found only the copied
+manifest and new plan file different; copied manifest raw SHA is
+`57ad6fda344122417a7f0ae03166736540a248953287e02a82de623b63386c3e`.
+The original manifest SHA stayed `461da438...`; its marker, ledger, failed
+unit and production read-only mount remained unchanged. Both local rotation
+units exited 0, without cloud access or a writer. Private plans and result
+are retained under ignored `dist/large-one-owner-32ebe06/`.
+
+This proves only that the copy can reserve an unused source generation while
+preserving the uncertain upload evidence. It has not resumed Transmission or
+published the 1 GiB file. The superseded intent and SDK marker still prohibit
+automatic GC/purge. A later same-scope network continuation must carry this
+ledger and avoid parallel state branches; the original failed actor must stay
+retained. Fresh uninterrupted real 1 GiB lifecycle acceptance remains open.

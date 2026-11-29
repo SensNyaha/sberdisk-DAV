@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-29 — reviewed VPS predecessor and copied-state rotation
+
+- A bounded GET-only VPS pass verified the pending block's committed 4 MiB
+  predecessor against its original SDK receipt, stable provider ID and full
+  SHA. The proof is private and fsynced; cumulative ledger is now
+  15669919707 / 64 GB / 6551 operations, with no POST or refund.
+- An exact local copy of the failed actor passed the sealed CLI's pending
+  block rotation offline. Only its manifest and plan changed. The copied
+  manifest reserves a fresh generation and retains the old uncertain key and
+  SDK marker as superseded. The original failed state and production RO mount
+  stayed unchanged. No Transmission restart, final, GC or purge occurred.
+
 ## 2026-11-29 — preserve early multipart HTTP status beside source failure
 
 - The fresh real one-owner 1 GiB VPS actor failed after 5577.29s at 63.3%.
