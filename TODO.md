@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/04 recovery checkpoint, 2026-11-29: exact GET-only proof of the
+4 MiB pending object and predecessor passed. A separate offline copy
+reconstructed block 18 from 32 staged records, committed the existing
+object via Volume.Recover without PUT, and retained all 591 source refs.
+Original 6784-entry inventory unchanged. Copy ledger carried forward
+16173236187 bytes / 6671 ops before pre-resume claim audit. The
+43,312 claimed Transmission blocks are now being checked by a separate
+nil-writer unit; 15,520 verified at the recorded checkpoint. Current
+38bc403 six-test kernel FUSE race preflight passed. No resumed stock,
+publication, GC/purge or fresh 1 GiB acceptance yet.
+See [recovery evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md).
 P0-01/04 terminal VPS checkpoint, 2026-11-29: the independent 1 GiB
 actor 759ec30623794cd3 failed at 66.1% / 7126.99s on signed download_body
 timeout during a FUSE write. The original invocation, 590 confirmed source

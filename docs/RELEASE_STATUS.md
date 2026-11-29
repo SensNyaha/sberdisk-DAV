@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-29 - exact pending recovery and read-only resume claim audit
+
+The failed 759ec30623794cd3 actor remains frozen. Both 4 MiB source
+GETs matched exact receipts and provider identity. Offline recovery
+committed the verified pending generation only in an independent copy;
+32 staging files pruned, 591 refs, original inventory unchanged.
+New spend is carried solely by the copy ledger. A bounded nil-writer
+audit of 43,312 claimed Transmission blocks is active; 15,520 verified
+at the recorded checkpoint. The sealed 38bc403 six-test kernel FUSE
+race preflight passed without OOM. No stock restart or cloud mutation.
+See [recovery evidence](VPS_PENDING_RECOVERY_759EC306_20261129.md).
 ## 2026-11-29 - current 1 GiB actor failed at 66.1%; bounded GET fix
 
 The exact native actor on 3486f84 is terminal after signed download_body
