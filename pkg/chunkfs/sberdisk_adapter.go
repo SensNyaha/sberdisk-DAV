@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
@@ -19,18 +20,20 @@ import (
 // writer with its own persistent mutation-session journal.
 // Nothing is sent to the real provider unless its methods are invoked.
 type SberDiskAdapter struct {
-	client             *sdk.Client
-	writer             *sdk.SandboxWriter
-	sandbox            string
-	maxChunk           int64
-	maxFinal           int64
-	parentsMu          sync.Mutex
-	parents            map[string]struct{}
-	publicationJournal string // explicit opt-in; readonly evidence is allowed
+	client               *sdk.Client
+	writer               *sdk.SandboxWriter
+	sandbox              string
+	maxChunk             int64
+	maxFinal             int64
+	blockDownloadTimeout time.Duration // immutable GET only; set at construction
+	parentsMu            sync.Mutex
+	parents              map[string]struct{}
+	publicationJournal   string // explicit opt-in; readonly evidence is allowed
 }
 
 const (
 	DefaultLiveObjectMax          int64 = 100_000_000
+	immutableBlockDownloadTimeout       = 2 * time.Minute
 	LargePublicationThreshold     int64 = 1 << 30
 	MaxLivePublicationBytes       int64 = 3 << 30
 	MinLargePublicationBlockBytes int64 = 2 << 20
@@ -73,7 +76,7 @@ func newSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChu
 		maxFinal < 0 || maxFinal > ceiling {
 		return nil, ErrInvalid
 	}
-	return &SberDiskAdapter{client: c, writer: w, sandbox: root, maxChunk: maxChunk, maxFinal: maxFinal}, nil
+	return &SberDiskAdapter{client: c, writer: w, sandbox: root, maxChunk: maxChunk, maxFinal: maxFinal, blockDownloadTimeout: immutableBlockDownloadTimeout}, nil
 }
 func (s *SberDiskAdapter) target(key string) (string, error) {
 	if s == nil || key == "" || len(key) > 220 || path.Clean(key) != key ||
@@ -190,7 +193,14 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 	if e.Bytes < 0 || e.Bytes > s.maxChunk {
 		return nil, ErrBudget
 	}
-	reader, err := s.download(ctx, e, 0)
+	// An immutable block is at most 16 MiB, unlike a final-file stream.
+	// Keep an individual body stall from consuming the entire detached
+	// post-PUT verification context. Classify against the parent context:
+	// a per-attempt timeout can be retried under the existing GET policy,
+	// but cancellation of the parent must not admit another attempt.
+	downloadCtx, cancel := context.WithTimeout(ctx, s.blockDownloadTimeout)
+	defer cancel()
+	reader, err := s.download(downloadCtx, e, 0)
 	if err != nil {
 		return nil, &blockReadPhaseError{"download_headers", providerBlockReadError(ctx, e.DownloadURL != "", err)}
 	}

@@ -1,6 +1,18 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-01/04 active VPS checkpoint, 2026-11-29: independent fresh current-build
+P0-01/04 terminal VPS checkpoint, 2026-11-29: the independent 1 GiB
+actor 759ec30623794cd3 failed at 66.1% / 7126.99s on signed download_body
+timeout during a FUSE write. The original invocation, 590 confirmed source
+refs, 6144 staged SHA records and one Volume pending with a matching
+extra SDK owned upload receipt are retained. The collector proved terminal
+cgroup/mount absence; the acceptance auditor rejected the failure.
+No replay, reset or new provider request. Immutable chunk downloads now
+have a separate two-minute child deadline, and slow FUSE writes report
+bounded local phases. Focused TLS/diagnostic tests, full ChunkFS race and
+vet pass. Fresh native/live acceptance and separately reviewed GET-only
+pending recovery remain open. See
+[terminal evidence and fix](docs/VPS_IMMUTABLE_BODY_TIMEOUT_20261129.md).
+P0-01/04 historical active VPS checkpoint, 2026-11-29: independent fresh current-build
 1 GiB actor `759ec30623794cd3` is running, systemd invocation
 `c98bd4fafdc44d8184647fd4a2d53a02`. GET-only preflight proved the
 new scope absent and quota sufficient; the first live poll found one stock

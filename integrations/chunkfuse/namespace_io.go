@@ -104,8 +104,10 @@ func (n *namespace) ensureStageBudget(ctx context.Context, incoming int64) error
 	}
 }
 func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) (int, error) {
+	chunkfs.MarkWritePhase(ctx, chunkfs.WriteNamespaceLock)
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
+	chunkfs.MarkWritePhase(ctx, chunkfs.WriteNamespaceGuard)
 	n.mu.Lock()
 	if err := n.completionGuardLocked(); err != nil {
 		n.mu.Unlock()
@@ -132,6 +134,7 @@ func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) 
 		if next > len(p)-count {
 			next = len(p) - count
 		}
+		chunkfs.MarkWritePhase(ctx, chunkfs.WriteStageAdmission)
 		if err := n.ensureStageBudget(ctx, int64(next)); err != nil {
 			return count, err
 		}

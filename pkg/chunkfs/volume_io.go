@@ -61,6 +61,7 @@ func (v *Volume) discardStagedRecord(name string, err error) error {
 // acknowledges only data already recorded in the durable local journal.
 // When staging fills, it flushes dirty blocks until the next span fits.
 func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, error) {
+	MarkWritePhase(ctx, WriteVolumeLock)
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if offset < 0 || offset > int64(^uint64(0)>>1)-int64(len(p)) ||
@@ -102,6 +103,7 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 		if v.m.Seq >= ^uint64(0)-2 {
 			return n, ErrInvalid
 		}
+		MarkWritePhase(ctx, WriteRecordCommit)
 		if err := v.writeRecord(p[n:n+count], index, local, offset+int64(count)); err != nil {
 			return n, err
 		}
@@ -235,6 +237,7 @@ func (v *Volume) flushOne(ctx context.Context, writePressure bool) (result error
 	if writePressure {
 		index = v.writePressureBlock()
 	}
+	MarkWritePhase(ctx, WritePressureAssemble)
 	block, err := v.blockBytes(ctx, index)
 	if err != nil {
 		return err
@@ -242,6 +245,7 @@ func (v *Volume) flushOne(ctx context.Context, writePressure bool) (result error
 	expected := digest(block)
 	key := immutableBlockKey(v.m.VolumeID, index, v.m.Seq+1)
 	m := v.m
+	MarkWritePhase(ctx, WritePressureIntent)
 	m.Pending = &Intent{Block: index, Key: key, SHA256: expected}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -255,6 +259,7 @@ func (v *Volume) flushOne(ctx context.Context, writePressure bool) (result error
 	// detached context. An ambiguous outcome keeps the intent quarantined.
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
+	MarkWritePhase(ctx, WritePressureUpload)
 	if err = v.store.PutOnce(commitCtx, key, block); err != nil {
 		if errors.Is(err, errPutNotDispatched) {
 			m.Pending = nil
@@ -332,6 +337,7 @@ func (v *Volume) verifyAndCommit(ctx context.Context, retry blockReadRetry) erro
 	if pending == nil {
 		return nil
 	}
+	MarkWritePhase(ctx, WritePressureVerify)
 	data, err := readImmutableBlockWithRetry(ctx, v.store, pending.Key, retry)
 	if err != nil {
 		return fmt.Errorf("%w: remote verification unavailable: %w", ErrPending, err)
@@ -362,12 +368,14 @@ func (v *Volume) verifyAndCommit(ctx context.Context, retry blockReadRetry) erro
 		}
 	}
 	m.Records = retained
+	MarkWritePhase(ctx, WritePressureCommit)
 	if err = v.save(m); err != nil {
 		return fmt.Errorf("%w: metadata commit uncertain: %w", ErrPending, err)
 	}
 	v.pendingCause = nil
 	// An interruption here can leave redundant local records. They are
 	// unreferenced and safe to clean later; no original remote is deleted.
+	MarkWritePhase(ctx, WritePressurePrune)
 	for _, seq := range toPrune {
 		_ = os.Remove(v.recPath(seq))
 	}
@@ -409,6 +417,7 @@ func (v *Volume) FlushStaged(ctx context.Context, keepBytes int64) error {
 	if keepBytes < 0 {
 		return ErrInvalid
 	}
+	MarkWritePhase(ctx, WriteVolumeLock)
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if err := v.check(); err != nil {

@@ -211,6 +211,8 @@ func (n *treeFile) Read(ctx context.Context, fh fs.FileHandle, p []byte, offset 
 	return fuse.ReadResultData(p[:count]), 0
 }
 func (n *treeFile) Write(ctx context.Context, fh fs.FileHandle, p []byte, offset int64) (uint32, syscall.Errno) {
+	ctx, finish := traceTreeWrite(ctx)
+	defer finish()
 	v := n.vol()
 	if v == nil {
 		return 0, treeIOErr("write", os.ErrNotExist)

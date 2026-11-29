@@ -1,5 +1,19 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-29 - current 1 GiB actor failed at 66.1%; bounded GET fix
+
+The exact native actor on 3486f84 is terminal after signed download_body
+timeout during a FUSE write, 7126.99s, no OOM or restart. The journal-bound
+collector proved 590 original refs/receipts, 6144 staged record SHA checks
+and terminal cgroup/mount absence. One Volume pending has a separate
+matching SDK owned upload receipt; no SDK pending marker remains. No
+final or cleanup transaction exists. The audit correctly refused PASS.
+A two-minute child deadline now limits each immutable block download,
+leaving the existing post-PUT GET retry its own opportunity under the
+parent deadline and durable budget. The FUSE slow-write phase diagnostic
+does not change mutation semantics. Focused TLS/race/vet and full ChunkFS
+race (124.690s) passed; current-build live acceptance remains open.
+See [exact terminal evidence](VPS_IMMUTABLE_BODY_TIMEOUT_20261129.md).
 ## 2026-11-29 — sequential publication windows validated; fresh 1 GiB failed
 
 Bounded 1 MiB payload windows retain fresh provider/receipt checks per hit
