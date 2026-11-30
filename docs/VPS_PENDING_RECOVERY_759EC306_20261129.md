@@ -411,3 +411,15 @@ checked against the older, already consumed four-source VPS plan.
 The full Python suite ran 256 tests with two gated skips. Nineteen
 focused audit fixtures passed in a native loopback-only VPS unit with
 credentials inaccessible. These checks grant no purge authority.
+
+The temporary terminal observer
+`sberdav-retained-gc-terminal-observer-759ec306.service` started in
+invocation `4e8b4ca58ba74ff9aa5a86ae61960a7c` as PID 2906887. It observes
+the exact existing GC invocation with credentials hidden, loopback only,
+64 MiB of memory and a four-hour lifetime. The operator SHA-256 is
+`8a43b16de7501ec56b7255fadfa7885584535518d991b7f88b35efc31cec89c7`.
+On an audited successful terminal result it writes only the private
+`review/gc-terminal-audit.json` report. This service performs no provider
+operation. The GC owner was still active when the observer announced
+readiness. The ledger then held 45344620285 of 64000000000 bytes over
+14864 operations during the additional read proof.
