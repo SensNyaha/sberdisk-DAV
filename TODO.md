@@ -49,7 +49,7 @@ See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#independent-or
 
 P0-05 VPS checkpoint, 2026-11-30. A separate complete cold read of the
 retained 512 MiB final uses the packaged `475c9e8` owner. The exact
-invocation has passed 128 MiB. The independent terminal observer is active.
+invocation has passed 384 MiB. The independent terminal observer is active.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#native-full-file-read-of-the-475c9e8-release-candidate).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed

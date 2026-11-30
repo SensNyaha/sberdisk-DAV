@@ -74,6 +74,17 @@ is pending.
 | Packaged ChunkFUSE owner | `30e5347010d25bdc4e2e463168ef61344e3388c2395dc958aafb3f6037ad3fb0` |
 | Packaged read-only rclone plugin | `b7a79259893c5ee73287f40a2c39c199a3e209cf20c94f9efe27ed5c3db47582` |
 
+The exact ZIP also passed `stage-ro` on the native VPS in a separate
+review directory containing the matching host, read-only plugin and
+release receipt. Receipt SHA-256 is
+`55ab50e38bb1c9f502a9e49c2325dbfd4d6fd731347c1fb94a829a7d6db37802`.
+Invocation `bfc0c2937e7e48a89526febc018133a1` ran as `sberdav` in a
+private network namespace with credential access masked. The host
+reported `rclone v1.75.2-DEV`, registered `sberdisk` as its sole SberDisk
+provider and exited 0 in 331 ms. The existing provider-overview warning
+was also present. The production read-only service was active at
+PID 2123201 with zero restarts.
+
 ## 2026-11-30 internal candidate from 475c9e8
 
 The sealed Linux source passed formatting, full race and vet for root,
