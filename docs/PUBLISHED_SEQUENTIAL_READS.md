@@ -494,3 +494,55 @@ Peak memory was 57954304 bytes with zero memory events. The cache reported
 over 9216 operations, carrying the ledger to 15857433754 of 20000000000
 bytes over 43169 operations. The independent audit made zero provider
 calls. This closes the whole-file cold FUSE check for this retained final.
+
+### SDK cache fills reuse the exact range close proof
+
+The 9216 operations in the completed 512 MiB kernel read are durable
+ledger admissions. The SDK can make several HTTP requests under one
+range admission. Each cache hit still requires one fresh metadata and
+local receipt proof. A successful SDK window fill previously admitted
+the cache's initial observation, the range itself and a second cache
+observation after the range's own close verification.
+
+The cache now passes the exact observed ID and revision tuple into the
+SDK range. The SDK checks it before opening the signed range and at
+close, with a fresh original receipt check at both points. This includes
+optional revision fields appearing or disappearing. The cache copies
+bytes to the caller only after the close proof succeeds. A store without
+the pinned-range capability retains the independent cache close
+observation. Each hit still checks fresh identity and the cache continues
+to reserve the complete admitted range before transfer.
+
+For 32 sequential 128 KiB reads through the SDK and verified loopback
+TLS, the sealed baseline made 45 metadata GETs and 40 ledger admissions.
+The candidate made 41 metadata GETs and 36 admissions with the same five
+signed GETs and 4325376 reserved bytes. The SDK regression also exercises
+an optional revision field appearing during a fill, stale cache hits and
+a missing original receipt. The 512 MiB trace had 512 misses. Repeating
+that access pattern with the new path would save one metadata GET and one
+admission per successful fill. No real-provider timing comparison has
+been run for this change.
+
+The focused Linux race suite passed in 9.647s and the full ChunkFS race
+suite in 118.661s. ChunkFS and ChunkFUSE vet and the owner build passed.
+The first focused run exposed two stale fixture assumptions. The failed
+fill could evict the cache entry selected for the later hit check, and
+the tiny-sector fixture still expected the old extra admission. The
+final suite used a three-window budget for the former and checked the
+new exact operation count for the latter.
+
+On the one-vCPU VPS, native invocation
+`df0e1f4fce8b4b9aa0cde44fc6997db4` passed the two SDK race tests in
+8.302s with a half-CPU quota, 1 GiB memory cap and no swap. It used
+only loopback TLS, with credentials inaccessible. The cgroup recorded
+535592960 peak bytes and zero memory events before exit.
+
+The gated stock/kernel race test passed in 218.56s. It published
+33554469 bytes, proved and purged 14 owned source blocks, then reopened
+the final read-only and matched its full SHA-256 and EROFS. The injected
+truncation of the 1 MiB window required exactly two attempts. The cold
+read used 35 signed payload GETs including that retry. The container
+recorded 974024704 peak bytes and zero memory events. Its launcher
+returned 1 because its log matcher omitted the range field between the
+retry marker and attempt count. The Go test log contains its terminal
+PASS and the separate ChunkFUSE vet and owner build exited 0.

@@ -15,6 +15,14 @@ type publicationRevisionObserver interface {
 	observePublicationRevision(context.Context, Publication) (publicationRevision, error)
 }
 
+// A pinned read checks the exact observed revision before opening the body
+// and on close. Unsupported wrappers must refuse before admitting any IO.
+type pinnedPublicationRangeReader interface {
+	readPinnedPublishedAt(context.Context, Publication, []byte, int64, publicationRevision) (int, error)
+}
+
+var errPinnedPublicationRangeUnsupported = errors.New("pinned publication range unsupported")
+
 const (
 	publicationReadWindow           = 32 << 10
 	publicationSequentialReadWindow = 1 << 20
@@ -109,17 +117,9 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 	c.mu.Unlock()
 
 	window := make([]byte, length)
-	n, err := store.ReadPublishedAt(ctx, p, window, start)
+	n, err := fetchPublicationWindow(ctx, store, observer, p, window, start, revision)
 	if err == nil && int64(n) != length {
 		err = publishedReadFailure("published_range_body", ErrCorrupt)
-	}
-	if err == nil {
-		var fresh publicationRevision
-		fresh, err = observer.observePublicationRevision(ctx, p)
-		if err == nil && fresh != revision {
-			err = ErrCorrupt
-		}
-		err = publishedReadFailure("published_cache_close", err)
 	}
 	c.mu.Lock()
 	c.reserved -= length
@@ -136,4 +136,22 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 		return 0, err
 	}
 	return copy(out, window[off-start:]), nil
+}
+
+func fetchPublicationWindow(ctx context.Context, store PublicationStore, observer publicationRevisionObserver, p Publication, window []byte, start int64, revision publicationRevision) (int, error) {
+	if pinned, ok := store.(pinnedPublicationRangeReader); ok {
+		n, err := pinned.readPinnedPublishedAt(ctx, p, window, start, revision)
+		if !errors.Is(err, errPinnedPublicationRangeUnsupported) {
+			return n, err
+		}
+	}
+	n, err := store.ReadPublishedAt(ctx, p, window, start)
+	if err != nil || n != len(window) {
+		return n, err
+	}
+	fresh, err := observer.observePublicationRevision(ctx, p)
+	if err == nil && fresh != revision {
+		err = ErrCorrupt
+	}
+	return n, publishedReadFailure("published_cache_close", err)
 }

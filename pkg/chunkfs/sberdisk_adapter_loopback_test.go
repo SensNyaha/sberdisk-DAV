@@ -366,7 +366,8 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 			t.Fatalf("cached sector %d: n=%d err=%v", offset, n, err)
 		}
 	}
-	if stats := budget.Stats(); stats.ReservedBytes != publicationReadWindow || stats.AttemptedOps != publicationReadWindow/sector+2 {
+	// Each read observes fresh metadata, and the first also admits the range.
+	if stats := budget.Stats(); stats.ReservedBytes != publicationReadWindow || stats.AttemptedOps != publicationReadWindow/sector+1 {
 		t.Fatal("sector reads did not share one metered payload", stats)
 	}
 	if stats := cache.Stats(); stats.Hits != publicationReadWindow/sector-1 || stats.Bytes != publicationReadWindow {

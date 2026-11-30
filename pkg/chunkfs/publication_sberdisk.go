@@ -285,7 +285,11 @@ func (s *SberDiskAdapter) observePublicationRevision(ctx context.Context, p Publ
 	if err != nil {
 		return publicationRevision{}, err
 	}
-	return publicationRevision{entry.ID, entry.CreatedAt, entry.ChangedAt}, nil
+	return revisionOfEntry(entry), nil
+}
+
+func revisionOfEntry(entry sdk.Entry) publicationRevision {
+	return publicationRevision{entry.ID, entry.CreatedAt, entry.ChangedAt}
 }
 
 func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication, entry sdk.Entry, off int64) (io.ReadCloser, error) {
@@ -297,12 +301,16 @@ func (s *SberDiskAdapter) openPublishedEntry(ctx context.Context, p Publication,
 }
 
 func (s *SberDiskAdapter) pinPublishedEntry(ctx context.Context, p Publication, entry sdk.Entry, body io.ReadCloser) io.ReadCloser {
+	return s.pinPublishedEntryWithRevision(ctx, p, entry, body, nil)
+}
+
+func (s *SberDiskAdapter) pinPublishedEntryWithRevision(ctx context.Context, p Publication, entry sdk.Entry, body io.ReadCloser, expected *publicationRevision) io.ReadCloser {
 	return &publishedReadCloser{ReadCloser: body, verify: func() error {
 		fresh, err := s.publishedObject(ctx, p)
 		if err != nil {
 			return err
 		}
-		if !samePublishedEntry(entry, fresh) {
+		if !samePublishedEntry(entry, fresh) || expected != nil && revisionOfEntry(fresh) != *expected {
 			return ErrCorrupt
 		}
 		return nil
@@ -310,7 +318,11 @@ func (s *SberDiskAdapter) pinPublishedEntry(ctx context.Context, p Publication, 
 }
 
 func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
-	return s.readPublishedAt(ctx, p, out, off, nil)
+	return s.readPublishedAt(ctx, p, out, off, nil, nil)
+}
+
+func (s *SberDiskAdapter) readPinnedPublishedAt(ctx context.Context, p Publication, out []byte, off int64, expected publicationRevision) (int, error) {
+	return s.readPublishedAt(ctx, p, out, off, nil, &expected)
 }
 
 var errPublicationRangeRetryAdmission = errors.New("publication range retry admission failed")
@@ -340,13 +352,16 @@ func PublishedReadFailure(err error) (phase string, cause error) {
 	return "", err
 }
 
-func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, admitRetry func(int64) error) (int, error) {
+func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, admitRetry func(int64) error, expected *publicationRevision) (int, error) {
 	if off < 0 {
 		return 0, ErrInvalid
 	}
 	entry, err := s.publishedObject(ctx, p)
 	if err != nil {
 		return 0, publishedReadFailure("published_lookup", err)
+	}
+	if expected != nil && revisionOfEntry(entry) != *expected {
+		return 0, publishedReadFailure("published_lookup", ErrCorrupt)
 	}
 	if off >= p.Size {
 		return 0, io.EOF
@@ -357,7 +372,7 @@ func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, ou
 	if len(out) == 0 {
 		return 0, nil
 	}
-	n, readErr, closeErr := s.readPublishedInterval(ctx, p, entry, out, off)
+	n, readErr, closeErr := s.readPublishedInterval(ctx, p, entry, out, off, expected)
 	failure := directPublicationReadError(readErr)
 	if admitRetry == nil || closeErr != nil || ctx.Err() != nil || !retryablePublicationRange(readErr) {
 		return n, errors.Join(closeErr, failure)
@@ -372,10 +387,10 @@ func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, ou
 	if err != nil {
 		return n, errors.Join(publishedReadFailure("published_retry_lookup", err), failure)
 	}
-	if !samePublishedEntry(entry, fresh) {
+	if !samePublishedEntry(entry, fresh) || expected != nil && revisionOfEntry(fresh) != *expected {
 		return n, errors.Join(publishedReadFailure("published_retry_lookup", ErrCorrupt), failure)
 	}
-	n, secondErr, closeErr := s.readPublishedInterval(ctx, p, fresh, out, off)
+	n, secondErr, closeErr := s.readPublishedInterval(ctx, p, fresh, out, off, expected)
 	if secondErr != nil || closeErr != nil {
 		return n, errors.Join(closeErr, directPublicationReadError(secondErr), failure)
 	}
@@ -390,7 +405,7 @@ func directPublicationReadError(err error) error {
 	return err
 }
 
-func (s *SberDiskAdapter) readPublishedInterval(ctx context.Context, p Publication, entry sdk.Entry, out []byte, off int64) (int, error, error) {
+func (s *SberDiskAdapter) readPublishedInterval(ctx context.Context, p Publication, entry sdk.Entry, out []byte, off int64, expected *publicationRevision) (int, error, error) {
 	// A range read must not ask the provider to stream the entire remaining
 	// published object (potentially gigabytes for a 512-byte FUSE read).
 	// The SDK rejects 200/full-body downgrades and mismatched Content-Range;
@@ -399,7 +414,7 @@ func (s *SberDiskAdapter) readPublishedInterval(ctx context.Context, p Publicati
 	if err != nil {
 		return 0, publishedReadFailure("published_range_open", err), nil
 	}
-	reader := s.pinPublishedEntry(ctx, p, entry, body)
+	reader := s.pinPublishedEntryWithRevision(ctx, p, entry, body, expected)
 	n, err := io.ReadFull(reader, out)
 	return n, publishedReadFailure("published_range_body", err), publishedReadFailure("published_range_close", reader.Close())
 }

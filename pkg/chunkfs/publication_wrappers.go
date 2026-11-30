@@ -124,10 +124,14 @@ func (b *TransferBudget) openPublished(ctx context.Context, p Publication, recov
 	return r, nil, err
 }
 func (b *TransferBudget) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
-	return b.readPublishedAt(ctx, p, out, off, nil)
+	return b.readPublishedAt(ctx, p, out, off, nil, nil)
 }
 
-func (b *TransferBudget) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, paceRetry func(context.Context, int64) error) (int, error) {
+func (b *TransferBudget) readPinnedPublishedAt(ctx context.Context, p Publication, out []byte, off int64, expected publicationRevision) (int, error) {
+	return b.readPublishedAt(ctx, p, out, off, nil, &expected)
+}
+
+func (b *TransferBudget) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, paceRetry func(context.Context, int64) error, expected *publicationRevision) (int, error) {
 	s, err := publicationStore(b.underlying, p.Key)
 	if err != nil {
 		return 0, err
@@ -135,10 +139,14 @@ func (b *TransferBudget) readPublishedAt(ctx context.Context, p Publication, out
 	if !p.valid() || p.Size > b.maxFinal || off < 0 || int64(len(out)) > b.maxFinal {
 		return 0, ErrInvalid
 	}
+	adapter, sdkBacked := s.(*SberDiskAdapter)
+	if expected != nil && !sdkBacked {
+		return 0, errPinnedPublicationRangeUnsupported
+	}
 	if err = b.reserve(ctx, int64(len(out))); err != nil {
 		return 0, err
 	}
-	if adapter, ok := s.(*SberDiskAdapter); ok {
+	if sdkBacked {
 		return adapter.readPublishedAt(ctx, p, out, off, func(bytes int64) error {
 			if paceRetry != nil {
 				if err := paceRetry(ctx, bytes); err != nil {
@@ -146,7 +154,7 @@ func (b *TransferBudget) readPublishedAt(ctx context.Context, p Publication, out
 				}
 			}
 			return b.reserve(ctx, bytes)
-		})
+		}, expected)
 	}
 	return s.ReadPublishedAt(ctx, p, out, off)
 }
@@ -236,12 +244,30 @@ func (s *NetworkStore) openPublished(ctx context.Context, p Publication, recover
 	return &networkReadCloser{reader: r, budget: s.budget, ctx: ctx, release: release}, settle, nil
 }
 func (s *NetworkStore) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
+	return s.readPublishedAt(ctx, p, out, off, nil)
+}
+
+func (s *NetworkStore) readPinnedPublishedAt(ctx context.Context, p Publication, out []byte, off int64, expected publicationRevision) (int, error) {
+	return s.readPublishedAt(ctx, p, out, off, &expected)
+}
+
+func (s *NetworkStore) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, expected *publicationRevision) (int, error) {
 	f, err := publicationStore(s.underlying, p.Key)
 	if err != nil {
 		return 0, err
 	}
 	if !p.valid() || off < 0 {
 		return 0, ErrInvalid
+	}
+	metered, hasLedger := f.(*TransferBudget)
+	pinned, canPin := f.(pinnedPublicationRangeReader)
+	if expected != nil {
+		if hasLedger {
+			_, canPin = metered.underlying.(*SberDiskAdapter)
+		}
+		if !canPin {
+			return 0, errPinnedPublicationRangeUnsupported
+		}
 	}
 	release, err := s.budget.acquire(ctx)
 	if err != nil {
@@ -251,8 +277,11 @@ func (s *NetworkStore) ReadPublishedAt(ctx context.Context, p Publication, out [
 	if err = s.budget.Pace(ctx, int64(len(out))); err != nil {
 		return 0, err
 	}
-	if metered, ok := f.(*TransferBudget); ok {
-		return metered.readPublishedAt(ctx, p, out, off, s.budget.Pace)
+	if hasLedger {
+		return metered.readPublishedAt(ctx, p, out, off, s.budget.Pace, expected)
+	}
+	if expected != nil {
+		return pinned.readPinnedPublishedAt(ctx, p, out, off, *expected)
 	}
 	return f.ReadPublishedAt(ctx, p, out, off)
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,7 +23,19 @@ func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {
 	const root = "/_go_sberdisk_rwtest_sequential_tls"
 	mock := newLocalLoopbackCloud()
 	mock.signedReads, mock.changedAt = true, "original-revision"
-	server := httptest.NewTLSServer(mock)
+	var metadataGets atomic.Int64
+	var mutateCreationRevision atomic.Bool
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/files" && r.URL.Query().Get("parent") == root+"/files" {
+			metadataGets.Add(1)
+		}
+		if strings.HasPrefix(r.URL.Path, "/signed/") && mutateCreationRevision.Swap(false) {
+			mock.mu.Lock()
+			mock.createdAt = "appeared-during-fill"
+			mock.mu.Unlock()
+		}
+		mock.ServeHTTP(w, r)
+	}))
 	defer server.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
@@ -63,6 +76,7 @@ func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {
 	if err = author.PutPublishedOnce(ctx, p, bytes.NewReader(data)); err != nil {
 		t.Fatal(err)
 	}
+	metadataGets.Store(0)
 	observer, err := NewSberDiskPublicationAdapter(client, nil, root, journal, 2<<20, p.Size)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +94,7 @@ func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cache, err := NewReadCache(network, 2<<20)
+	cache, err := NewReadCache(network, 3<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,10 +106,26 @@ func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {
 	}
 	mock.mu.Lock()
 	reads := mock.signedGets
-	mock.changedAt = "changed-revision"
 	mock.mu.Unlock()
-	if reads > 5 {
-		t.Fatal("kernel reads still create one signed GET per call", reads)
+	stats := budget.Stats()
+	if reads != 5 || metadataGets.Load() != 41 || stats.AttemptedOps != 36 || stats.ReservedBytes != (4<<20)+(128<<10) {
+		t.Fatalf("sequential SDK proof counts: signed=%d metadata=%d ops=%d bytes=%d", reads, metadataGets.Load(), stats.AttemptedOps, stats.ReservedBytes)
+	}
+	// An optional revision field that appears during the fill is still
+	// a changed revision for cache admission, even with the same ID and bytes.
+	mutateCreationRevision.Store(true)
+	out := bytes.Repeat([]byte{0xfa}, 128<<10)
+	n, err := cache.ReadPublishedAt(ctx, p, out, 4<<20)
+	if n != 0 || !errors.Is(err, ErrCorrupt) || !bytes.Equal(out, bytes.Repeat([]byte{0xfa}, len(out))) {
+		t.Fatal("a changed fill escaped after the pinned close check", n, err)
+	}
+	mock.mu.Lock()
+	mock.createdAt = ""
+	mock.changedAt = "changed-revision"
+	readsAfterFailedFill := mock.signedGets
+	mock.mu.Unlock()
+	if readsAfterFailedFill != reads+1 {
+		t.Fatal("failed fill was retried", readsAfterFailedFill, reads)
 	}
 	if n, err := cache.ReadPublishedAt(ctx, p, make([]byte, 128<<10), (2<<20)+(128<<10)); n != 0 || !errors.Is(err, ErrCorrupt) {
 		t.Fatal("SDK cache accepted changed revision", n, err)
@@ -115,10 +145,10 @@ func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {
 	}
 	mock.mu.Lock()
 	defer mock.mu.Unlock()
-	if mock.signedGets != reads || mock.uploads != 1 || mock.deletes != 0 {
+	if mock.signedGets != readsAfterFailedFill || mock.uploads != 1 || mock.deletes != 0 {
 		t.Fatal("failed fresh proof reached transport or mutation")
 	}
-	if spent := budget.Stats().ReservedBytes; spent != (4<<20)+(128<<10) {
+	if spent := budget.Stats().ReservedBytes; spent != (5<<20)+(128<<10) {
 		t.Fatal("SDK prefetch was not exactly prepaid", spent)
 	}
 }

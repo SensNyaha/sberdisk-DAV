@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05 SDK cache checkpoint, 2026-11-30. Pass the observed exact
+publication revision into the SDK range and reuse its close proof for
+cache admission. The SDK/TLS control saved four metadata GETs and four
+ledger operations across four fills. Each hit retains fresh ownership
+and revision proof. Full ChunkFS race, isolated native SDK race and
+kernel stock/final/GC/purge/cold retry passed. Real-provider performance
+comparison remains open. See [sequential read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#sdk-cache-fills-reuse-the-exact-range-close-proof).
+
 P0-04/05 staging checkpoint, 2026-11-30. At the 6144-record cap, a
 bounded local compaction can free record slots before another 4 MiB
 PUT. The control uploaded one block. The new path preserved overlapping
