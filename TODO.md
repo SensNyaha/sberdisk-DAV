@@ -51,6 +51,13 @@ Trusted TLS tests reproduced a stalled body in the prior implementation
 and passed locally and on the one-CPU VPS with credentials hidden.
 See [verification limits](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limits-for-large-publication-verification).
 
+P0-05 direct FUSE stall checkpoint, 2026-11-30. Extend the active
+range deadline to ordinary publication reads and cache fills. Trusted TLS
+reproduced the prior stall until the outer deadline and passed the direct
+read limit with one metered GET. The earlier full 512 MiB live actor paused
+at 178 MiB and is awaiting its existing terminal audit.
+See [direct read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limit-for-direct-fuse-publication-reads).
+
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
 identity/job/binding, both policy ledgers, Transmission torrent/resume/client

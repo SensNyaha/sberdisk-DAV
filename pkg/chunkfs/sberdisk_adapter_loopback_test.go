@@ -440,16 +440,18 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") {
 			rangesMu.Lock()
 			ranges = append(ranges, r.Header.Get("Range"))
-			first := len(ranges) == 1
+			attempt := len(ranges)
 			rangesMu.Unlock()
-			if first {
+			if attempt == 1 || attempt == 3 {
 				w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", size-1, size))
 				w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 				w.WriteHeader(http.StatusPartialContent)
 				_, _ = w.Write(data[:prefixSize])
 				w.(http.Flusher).Flush()
 				<-r.Context().Done()
-				close(firstCanceled)
+				if attempt == 1 {
+					close(firstCanceled)
+				}
 				return
 			}
 		}
@@ -517,6 +519,27 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 	if stats := budget.Stats(); stats.ReservedBytes != 2*size-prefixSize || stats.AttemptedOps != 4 {
 		t.Fatal("stall recovery did not reserve the remainder before GET", stats)
 	}
+
+	t.Run("direct publication read returns a bounded failure", func(t *testing.T) {
+		budget, err := NewTransferBudget(observer, t.TempDir(), root, size, 4096, size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer budget.Close()
+		clear(out)
+		n, err := budget.ReadPublishedAt(ctx, p, out, 0)
+		if n != prefixSize || !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil || !bytes.Equal(out[:n], data[:n]) {
+			t.Fatal("stalled direct read did not return its partial prefix and range timeout", n, err, ctx.Err())
+		}
+		if stats := budget.Stats(); stats.ReservedBytes != size || stats.AttemptedOps != 1 {
+			t.Fatal("direct read must account for exactly one range attempt", stats)
+		}
+		rangesMu.Lock()
+		defer rangesMu.Unlock()
+		if len(ranges) != 3 || ranges[2] != wantRanges[0] {
+			t.Fatal("unexpected direct range or automatic replay", ranges)
+		}
+	})
 }
 
 func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {

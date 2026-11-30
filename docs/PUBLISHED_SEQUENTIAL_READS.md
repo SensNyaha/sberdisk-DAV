@@ -294,3 +294,24 @@ memory event counters zero. The one-CPU native loopback invocation
 2.450s with a 41369600-byte peak, all memory events zero and the
 provider credential hidden. Real large verification with this bound
 is pending.
+
+## Stall limit for direct FUSE publication reads
+
+The earlier `ae7583f` cold 512 MiB actor reached a `pread` at the
+178 MiB boundary. Its position and transfer ledger remained stationary
+across checks from 15:25 to 15:32 UTC. The available process and ledger
+evidence leaves the provider-side cause unresolved.
+
+The ordinary publication path used by FUSE `ReadAt`, including cache
+fills, now uses the same active range timeout. The original context
+still pins the provider identity and receipt on close. A stalled direct
+read returns an error to FUSE after the range times out and the close
+checks finish. The transfer ledger charges one range attempt. The
+whole-file verifier retains its separate, metered remainder retry.
+
+With a trusted loopback TLS response that stopped after 1024 bytes,
+the prior direct read waited for the four-second outer deadline. The
+updated direct read returned the range timeout with its parent context
+still live, one exact GET and one ledger reservation. The new subtest
+passed in 0.27s, and 28 publication tests and subtests passed under
+Linux race in 9.211s.

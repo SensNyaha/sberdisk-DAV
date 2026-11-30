@@ -330,16 +330,11 @@ func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, ou
 	// published object (potentially gigabytes for a 512-byte FUSE read).
 	// The SDK rejects 200/full-body downgrades and mismatched Content-Range;
 	// retain the exact publication receipt/ID/revision pin on Close.
-	var resp sdk.DownloadResponse
-	if entry.DownloadURL != "" {
-		resp, err = s.client.DownloadURLRange(ctx, entry.DownloadURL, off, int64(len(out)), p.Size)
-	} else {
-		resp, err = s.client.DownloadRange(ctx, entry.ID, off, int64(len(out)), p.Size)
-	}
+	body, err := s.openBoundedPublishedRange(ctx, entry, p.Size, off, int64(len(out)))
 	if err != nil {
 		return 0, err
 	}
-	reader := s.pinPublishedEntry(ctx, p, entry, resp.Body)
+	reader := s.pinPublishedEntry(ctx, p, entry, body)
 	n, err := io.ReadFull(reader, out)
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		err = ErrCorrupt
