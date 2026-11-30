@@ -44,12 +44,15 @@ Selective purge invocation `c3457a5cce984e00b8b499299395680e` exited 0.
 The independent audit verified all 937 purges, 3930062848 bytes of quota
 return, the protected final and the original frozen checkpoint. A separate
 ordinary rclone invocation read all 1073741787 bytes in 272.44s with the
-original ID and SHA-256. The full cold kernel read remains open.
-See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#independent-ordinary-rclone-read-after-purge).
+original ID and SHA-256. A separate full cold FUSE reader of that 1 GiB
+final is active on an independently verified copy with cumulative spend.
+See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#native-full-cold-fuse-read-of-the-retained-1-gib-final).
 
-P0-05 VPS checkpoint, 2026-11-30. A separate complete cold read of the
-retained 512 MiB final uses the packaged `475c9e8` owner. The exact
-invocation has passed 384 MiB. The independent terminal observer is active.
+P0-05 VPS checkpoint, 2026-11-30. The separate complete cold read of the
+retained 512 MiB final passed with the packaged `475c9e8` owner. Its
+independent audit matched the original ID, full SHA-256, EROFS,
+2045 non-budget files and terminal teardown. The cumulative ledger
+reached 15857433754 of 20000000000 bytes over 43169 operations.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#native-full-file-read-of-the-475c9e8-release-candidate).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed

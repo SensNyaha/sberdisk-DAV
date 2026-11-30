@@ -528,3 +528,26 @@ object ceiling. The successful action used the original local ledger
 owner and ran the network client as `sberdav` with a read-only credential
 bind. The production read-only service had PID 2123201 and zero restarts.
 The independent cold kernel read of this 1 GiB final is still pending.
+
+### Native full cold FUSE read of the retained 1 GiB final
+
+The exact `058fa3b` archived owner started a separate read-only kernel
+mount of a byte-identical copy of the completed checkpoint. The private
+namespace binds that copy at the original queue and state paths. The
+inventory matched all 3763 non-budget files. The independent preflight
+verified journal and credential read-only binds and the copied ledger's
+accessibility without external networking.
+Its invocation was `b3a6cbf85253499fb7168d7831fcfe7a`.
+
+The one-use read action SHA-256 is
+`94ffab772eba64ae8256e0243a6c51d606a24c6e63230efa10d4bd635f8c729d`.
+It carries the rclone read spend at 52604960324 of 64000000000 bytes over
+19641 operations. The new action permits at most 1600 MiB of reserved
+payload and 24000 operations over four hours, on one CPU and 1 GiB without
+swap. Its target is the complete 1073741787-byte file under ID 1517585045.
+
+The active read-only mount belongs to invocation
+`d662705ed8204f4a9c24299081421b76`. The credential-free terminal observer
+is invocation `20a210a8cc2f4dc7bfff5a17d784abd3`. It checks the full cold
+SHA-256 and EROFS, the carried ledger and teardown, and rehashes the original
+checkpoint's evidence. Whole-file proof remains pending.

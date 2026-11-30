@@ -480,3 +480,17 @@ Invocation `ee2da3bc90624ed3b9b69e5ebed86ed7` read through the 384 MiB
 checkpoint, beyond the previous connection reset at 34 MiB. The terminal
 observer `d0aacdedd57d4d88aa51322ae1fb6c5c` has a private network and no
 credential access. Full SHA-256, EROFS and teardown remain pending.
+
+The exact invocation then completed the entire 536870875-byte kernel read
+in 3516.10s. The independent terminal audit matched provider ID 1513647636,
+the expected full SHA-256
+`f2b824e690fb8a51825232f70344c92663ae0bd1bbe330894dcdf0d33789a6a3`,
+and EROFS. It also checked the 2045 non-budget files, owner exit and absence
+of the private mount and cgroup. The terminal audit SHA-256 is
+`4d8f49ecd3c5687d3281fa3ae4d59e16593622b071a960c1399223ac1e4f3124`.
+
+Peak memory was 57954304 bytes with zero memory events. The cache reported
+7678 hits and 512 misses. This invocation reserved 537001947 payload bytes
+over 9216 operations, carrying the ledger to 15857433754 of 20000000000
+bytes over 43169 operations. The independent audit made zero provider
+calls. This closes the whole-file cold FUSE check for this retained final.
