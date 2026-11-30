@@ -168,6 +168,73 @@ func TestOwnedUploadConfirmedProvenanceSurvivesRestart(t *testing.T) {
 	}
 }
 
+func TestOwnedByteUploadPreparesSourceBeforeSession(t *testing.T) {
+	for _, loseSession := range []bool{false, true} {
+		t.Run(fmt.Sprintf("loseSession=%t", loseSession), func(t *testing.T) {
+			w, full, data, posts := ownedUploadFixture(t, false)
+			wantSHA := fmt.Sprintf("%x", sha256.Sum256(data))
+			transport := w.c.uploadHTTPClient.Transport
+			markerPath := w.journal.marker(full)
+			var original os.FileInfo
+			w.c.uploadHTTPClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/upload/multisessions" {
+					p, err := w.journal.info(full)
+					if err != nil || p.Version != PendingUploadPrehashedVersion || p.SourceSHA256 != wantSHA || p.ExpectedSize != int64(len(data)) {
+						t.Error("prepared source was not durable before session", err)
+					}
+					original, err = os.Stat(markerPath)
+					if err != nil {
+						t.Error("initial marker is missing", err)
+					}
+				}
+				res, err := transport.RoundTrip(req)
+				if err != nil {
+					return nil, err
+				}
+				if req.URL.Path == "/upload/multisessions" && loseSession {
+					res.Body.Close()
+					return nil, io.ErrUnexpectedEOF
+				}
+				if req.URL.Path == "/upload/file/owned-session" {
+					after, statErr := os.Stat(markerPath)
+					if statErr != nil || original == nil || !os.SameFile(original, after) {
+						t.Error("multipart replaced the durable digest marker", statErr)
+					}
+				}
+				return res, nil
+			})
+			entry, err := w.UploadOwnedBytes(t.Context(), full, "application/octet-stream", data)
+			if loseSession {
+				if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 1 {
+					t.Fatal("lost session was treated as confirmed or replayed", err)
+				}
+				p, readErr := w.journal.info(full)
+				if readErr != nil || p.Version != PendingUploadPrehashedVersion || p.SourceSHA256 != wantSHA {
+					t.Fatal("lost session dropped its prepared-source evidence", readErr)
+				}
+				if _, readErr = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); !errors.Is(readErr, os.ErrNotExist) {
+					t.Fatal("unknown session created an ownership receipt", readErr)
+				}
+				fresh := persistentMockWriter(t, w.c.endpoint, w.journal.dir)
+				if _, err = fresh.UploadOwnedBytes(t.Context(), full, "application/octet-stream", data); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 1 {
+					t.Fatal("fresh writer replayed the unknown session", err)
+				}
+				return
+			}
+			if err != nil || entry.ID != 83 || posts.Load() != 2 {
+				t.Fatal("owned block upload failed", err)
+			}
+			receipt, err := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, entry.ID)
+			if err != nil || receipt.Version != 1 || receipt.SourceSHA256 != wantSHA || receipt.FileBytes != int64(len(data)) {
+				t.Fatal("confirmed receipt differs", err)
+			}
+			if _, err := w.journal.info(full); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("confirmed upload kept its pending marker", err)
+			}
+		})
+	}
+}
+
 func TestOwnedReceiptNeverReleasesPendingQuarantine(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {

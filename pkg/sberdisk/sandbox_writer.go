@@ -1,6 +1,7 @@
 package sberdisk
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -435,7 +436,7 @@ func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string,
 // Upload is create-only. Existing objects MUST NOT be overwritten until
 // the server-side overwrite/conflict contract is observed and verified.
 func (w *SandboxWriter) Upload(ctx context.Context, full, mimeType string, size int64, source io.Reader) (uploaded Entry, uploadErr error) {
-	return w.upload(ctx, full, mimeType, size, source, false, "")
+	return w.upload(ctx, full, mimeType, size, source, false, "", "")
 }
 
 // UploadOwned retains private immutable provenance for a confirmed upload.
@@ -445,7 +446,22 @@ func (w *SandboxWriter) UploadOwned(ctx context.Context, full, mimeType string, 
 	if w == nil || w.journal == nil {
 		return Entry{}, ErrSandboxUploadJournalRequired
 	}
-	return w.upload(ctx, full, mimeType, size, source, true, "")
+	return w.upload(ctx, full, mimeType, size, source, true, "", "")
+}
+
+// UploadOwnedBytes writes a stable caller-owned buffer. The original source
+// checksum is included in the initial durable pathname claim, so the multipart
+// file and trailer need no intervening journal sync. The caller must keep the
+// buffer unchanged until this returns. Uncertain requests remain quarantined.
+func (w *SandboxWriter) UploadOwnedBytes(ctx context.Context, full, mimeType string, source []byte) (Entry, error) {
+	if w == nil || w.journal == nil {
+		return Entry{}, ErrSandboxUploadJournalRequired
+	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, err
+	}
+	sum := sha256.Sum256(source)
+	return w.upload(ctx, full, mimeType, int64(len(source)), bytes.NewReader(source), true, "", hex.EncodeToString(sum[:]))
 }
 
 // UploadOwnedFor binds confirmed provenance to an opaque caller SHA-256
@@ -459,10 +475,10 @@ func (w *SandboxWriter) UploadOwnedFor(ctx context.Context, full, mimeType, owne
 	if w == nil || w.journal == nil {
 		return Entry{}, ErrSandboxUploadJournalRequired
 	}
-	return w.upload(ctx, full, mimeType, size, source, true, owner)
+	return w.upload(ctx, full, mimeType, size, source, true, owner, "")
 }
 
-func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size int64, source io.Reader, owned bool, owner string) (uploaded Entry, uploadErr error) {
+func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size int64, source io.Reader, owned bool, owner, preparedSHA string) (uploaded Entry, uploadErr error) {
 	if owner != "" && (!owned || !validPendingDigest(owner)) {
 		return Entry{}, ErrWriteContractUnverified
 	}
@@ -502,7 +518,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	journalRelease := false
 	lookupFailed := false
 	if w.journal != nil {
-		if err := w.journal.acquireWithOwner(full, size, owner); err != nil {
+		if err := w.journal.acquireUpload(full, size, owner, preparedSHA); err != nil {
 			return Entry{}, err
 		}
 		journalRelease = true // safe to undo until the first mutating POST
@@ -647,7 +663,12 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		// digest if the process dies while awaiting the provider receipt.
 		// This records source bytes only; it never confirms remote success
 		// or releases the pending pathname reservation.
-		if e == nil && w.journal != nil {
+		if e == nil && preparedSHA != "" {
+			if hex.EncodeToString(h.Sum(nil)) != preparedSHA {
+				result.stage, result.kind = "source_checksum", "source_changed"
+				e = errors.New("prepared upload source checksum changed")
+			}
+		} else if e == nil && w.journal != nil {
 			result.stage, result.kind = "source_checksum", "local_io"
 			if digestErr := w.journal.setSourceChecksum(full, hex.EncodeToString(h.Sum(nil))); digestErr != nil {
 				e = errors.New("cannot persist upload source checksum")

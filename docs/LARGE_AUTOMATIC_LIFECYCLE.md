@@ -414,3 +414,29 @@ The copy carried the independent observer's spend forward and added one
 4194304-byte GET, reaching 14562623451 of 64000000000 bytes over 5391
 operations. This proves kernel access to the recovered bytes. Stock resume,
 the SDK owner receipt and cleanup for this failed generation remain open.
+
+#### Prepare the source checksum before block upload
+
+ChunkFUSE already has each immutable block in memory before upload. Its
+SDK path now puts the full source SHA-256 in the original durable
+pathname claim before session dispatch, with pending format 4. The
+multipart producer checks the same digest while consuming the buffer and
+continues into the trailer without a journal write between them. The
+format records the intended bytes from the start. Read counts in the
+transport diagnostic report what the producer actually consumed.
+
+Existing streamed upload callers, including ordinary final publication,
+keep their checksum update and journal formats. Successful block uploads
+still produce version-1 owner receipts after provider acknowledgement
+and metadata confirmation. A lost session response leaves the original
+format-4 marker, creates no owner receipt, and refuses replay after
+restart. The existing rotation CLI can review either block marker
+format against the same exact staged reconstruction.
+
+Full root and rclone Linux race, both vet checks, focused FUSE recovery
+and diagnostics race (32.419s), FUSE vet and owner build passed in a
+2 GiB network-disabled container with zero memory events. The SDK test
+verified the digest at session dispatch and found the same marker inode
+after the multipart trailer, then checked both successful receipt and
+lost-session quarantine. The real provider behavior with this build
+requires a separate lifecycle run.

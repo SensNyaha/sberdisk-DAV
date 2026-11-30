@@ -44,7 +44,7 @@ func (j *sandboxUploadJournal) recordOwnedUpload(full string, id, size int64) er
 	if err != nil {
 		return err
 	}
-	if (pending.Version != 2 && pending.Version != 3) || pending.ExpectedSize != size || !validPendingDigest(pending.SourceSHA256) || pending.CreatedAt.IsZero() {
+	if (pending.Version != 2 && pending.Version != 3 && pending.Version != PendingUploadPrehashedVersion) || pending.ExpectedSize != size || !validPendingDigest(pending.SourceSHA256) || pending.CreatedAt.IsZero() {
 		return ErrSandboxUploadOutcomeUncertain
 	}
 	record := OwnedUploadInfo{Version: 1, PathDigest: j.digest(full), FileID: id, FileBytes: size, SourceSHA256: pending.SourceSHA256, CreatedAt: pending.CreatedAt, ConfirmedAt: time.Now().UTC()}

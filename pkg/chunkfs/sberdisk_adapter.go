@@ -1,7 +1,6 @@
 package chunkfs
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -167,7 +166,7 @@ func (s *SberDiskAdapter) PutOnce(ctx context.Context, key string, p []byte) err
 	}
 	// SandboxWriter.Upload itself enforces create-only, a durable upload
 	// session journal, exact Content-Length and no blind retry.
-	entry, err := s.writer.UploadOwned(ctx, full, "application/octet-stream", int64(len(p)), bytes.NewReader(p))
+	entry, err := s.writer.UploadOwnedBytes(ctx, full, "application/octet-stream", p)
 	if err != nil {
 		return classifySandboxUploadError(err)
 	}

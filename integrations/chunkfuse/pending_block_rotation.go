@@ -186,10 +186,11 @@ func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journ
 			return err
 		}
 		marker, err := sdk.ReadSandboxPendingUpload(tree.Scope, journal, tree.Scope+"/"+rotation.Intent.Key)
-		// A session or partial body can fail before the SDK records its
-		// source checksum. The Volume has already reconstructed and hashed
-		// the full local block. Keep the exact marker and never reuse its key.
-		if err != nil || marker.Version != 2 || marker.ExpectedSize != block ||
+		// Streaming markers can lack a source checksum. A prepared-source
+		// marker already pins one before the session. In both cases the
+		// Volume has independently reconstructed the full block. Keep the
+		// exact marker and never reuse its key.
+		if err != nil || (marker.Version != 2 && marker.Version != sdk.PendingUploadPrehashedVersion) || marker.ExpectedSize != block ||
 			(marker.SourceSHA256 != "" && marker.SourceSHA256 != rotation.Intent.SHA256) {
 			return chunkfs.ErrPending
 		}
