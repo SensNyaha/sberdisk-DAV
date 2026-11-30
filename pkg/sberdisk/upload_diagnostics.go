@@ -12,6 +12,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -312,6 +313,8 @@ func TransportFailureKind(err error) string {
 		kind = "dns"
 	case errors.As(err, &network) && network.Timeout():
 		kind = "timeout"
+	case errors.Is(err, syscall.ECONNRESET):
+		kind = "connection_reset"
 	case errors.As(err, &operation) && operation.Op == "dial":
 		kind = "dial"
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):

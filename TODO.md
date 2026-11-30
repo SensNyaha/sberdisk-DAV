@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/04 upload preflight checkpoint, 2026-11-30. An upload may run
+one delayed full metadata lookup after two classified transient GET
+failures, before any session dispatch. The original durable claim,
+unknown-POST quarantine and upload count hold. Stock FUSE passed
+two truncated TLS metadata responses followed by four sources,
+three finals, GC/purge and cold EROFS. See [upload preflight evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#one-delayed-get-retry-before-dispatching-an-upload-session).
+
 P0-02/05 paged lookup checkpoint, 2026-11-30. An exact path lookup
 retains at most one matching entry as it scans each page. Absence
 requires consistent metadata and a complete positive total when

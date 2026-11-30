@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/textproto"
 	"os"
@@ -479,6 +480,54 @@ func (w *SandboxWriter) UploadOwnedFor(ctx context.Context, full, mimeType, owne
 	return w.upload(ctx, full, mimeType, size, source, true, owner, "")
 }
 
+// This lookup runs before any upload POST, with the original name claim
+// held. A retry restarts the complete listing and cannot replay a mutation.
+func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bool, error) {
+	firstTransient := false
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		_, err := w.c.Find(ctx, full)
+		if err == nil {
+			return true, nil
+		}
+		if IsPathMissing(err) {
+			return false, nil
+		}
+		var api *APIError
+		if ctx.Err() != nil || errors.As(err, &api) {
+			return false, err
+		}
+		var wait time.Duration
+		switch {
+		case attempt == 0:
+			firstTransient = transientUploadLookupError(err)
+			wait = 200 * time.Millisecond
+		case attempt == 1 && firstTransient && transientUploadLookupError(err):
+			wait = 2 * time.Second
+		default:
+			return false, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+func transientUploadLookupError(err error) bool {
+	switch TransportFailureKind(err) {
+	case "connection_reset", "unexpected_eof", "timeout", "deadline":
+		return true
+	case "dns":
+		var dns *net.DNSError
+		return errors.As(err, &dns) && !dns.IsNotFound && (dns.IsTemporary || dns.IsTimeout)
+	}
+	return false
+}
+
 func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size int64, source io.Reader, owned bool, owner, preparedSHA string) (uploaded Entry, uploadErr error) {
 	if owner != "" && (!owned || !validPendingDigest(owner)) {
 		return Entry{}, ErrWriteContractUnverified
@@ -535,28 +584,13 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 			}
 		}()
 	}
-	// A failed metadata GET or malformed listing cannot prove absence. Retry
-	// the whole read-only lookup once under the same durable name claim; a
-	// second failure releases the claim and never reaches the session POST.
-	for attempt := 0; attempt < 2; attempt++ {
-		if _, err := w.c.Find(ctx, full); err == nil {
-			return Entry{}, errors.New("refusing overwrite: target already exists")
-		} else if IsPathMissing(err) {
-			break
-		} else {
-			var api *APIError
-			if attempt == 0 && ctx.Err() == nil && !errors.As(err, &api) {
-				select {
-				case <-ctx.Done():
-					lookupFailed = true
-					return Entry{}, ctx.Err()
-				case <-time.After(200 * time.Millisecond):
-					continue
-				}
-			}
-			lookupFailed = true
-			return Entry{}, err
-		}
+	exists, err := w.uploadTargetExists(ctx, full)
+	if err != nil {
+		lookupFailed = true
+		return Entry{}, err
+	}
+	if exists {
+		return Entry{}, errors.New("refusing overwrite: target already exists")
 	}
 	serial := w.uploadSerial.Add(1)
 	if serial > math.MaxInt32 {

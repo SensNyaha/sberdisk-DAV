@@ -250,6 +250,14 @@ func TestUndispatchedUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 		t.Fatal("preflight cause missing or not sanitized")
 	}
 	buf.Reset()
+	reset := errors.Join(sdk.ErrSandboxUploadNotDispatched,
+		fmt.Errorf("private-host fixture-secret: %w", syscall.ECONNRESET))
+	if treeIOErr("write", reset) != syscall.EIO ||
+		!strings.Contains(buf.String(), "http=0 uncertain=false stage=upload_preflight cause=connection_reset") ||
+		strings.Contains(buf.String(), "private-host") || strings.Contains(buf.String(), "fixture-secret") {
+		t.Fatal("connection reset cause missing or not sanitized")
+	}
+	buf.Reset()
 	malformed := errors.Join(sdk.ErrSandboxUploadNotDispatched,
 		fmt.Errorf("private-host fixture-secret: %w", sdk.ErrInvalidPagination))
 	if treeIOErr("write", malformed) != syscall.EIO ||

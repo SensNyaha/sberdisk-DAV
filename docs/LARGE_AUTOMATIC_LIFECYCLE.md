@@ -542,3 +542,42 @@ and after. Invocation `7188d14116934c1aa8e643d74698abf5` exited 0 in
 7.404s with half a CPU, 512 MiB and no swap. It recorded 31633408 peak
 bytes and zero memory events. The one-use action SHA-256 is
 `f2d69466676ac42effe2269bace40aeb7d5e03ea713b6dd2a9ec23eaa44e5454`.
+
+#### One delayed GET retry before dispatching an upload session
+
+The target lookup retains the original durable pathname claim and
+starts each attempt at page one. The existing 200 ms retry stays
+available for the first non-HTTP lookup failure. When both failed
+lookups report a recognized transient network error, one last lookup
+waits two seconds and uses the same operation context. Eligible failures
+are connection reset, EOF, timeout or temporary DNS failure. A malformed
+listing, HTTP error, TLS verification failure or permanent DNS failure
+does not qualify for the extra delayed lookup. Dispatch still requires
+an exact successful absence check.
+
+The old-code control stopped after two connection resets and issued
+zero POSTs. The new SDK can start its first session after a valid third
+lookup. If that first POST has an unknown outcome, the original marker
+remains and a repeated call refuses dispatch. Persistent GET failure and
+cancellation leave no session and release the claim durably. Diagnostics
+report a fixed connection-reset category without the URL or cause text.
+
+The exact underlying cause of the earlier real upload-preflight
+transport failure remains unknown. The existing VPS actors keep their
+original builds.
+
+Full SDK race passed in 44.925s, and full rclone race and vet passed.
+The nominal FUSE regression passed
+in 19.827s. The separate stock/kernel verified-TLS fixture truncated
+two metadata bodies while the first block's prepared marker was
+present. Stock finished normally. All four source and three final
+uploads used exactly seven session and seven multipart POSTs.
+Cleanup and cold EROFS passed. The fault run took 16.911s with vet
+and owner build passing separately. The one-CPU container exited 0
+with 906674176 peak bytes and zero memory events.
+
+Windows/amd64 focused tests passed. Native VPS invocation
+`9bd0adc4a6154558b6e3df9ddce8c26a` exited 0 in 6.282s with half a
+CPU, 512 MiB and no swap. It used loopback fixtures, inaccessible
+credentials and no external networking. Cgroup peak was 18509824
+bytes and all memory events were zero.

@@ -1,11 +1,14 @@
 package sberdisk
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -180,5 +183,79 @@ func TestSandboxUploadPreflightRefusesChangedPageCount(t *testing.T) {
 	}
 	if exists, err := writer.journal.contains(full); err != nil || exists {
 		t.Fatal("definite no-dispatch retained a marker", exists, err)
+	}
+}
+
+func TestSandboxUploadPreflightOneDelayedTransientGET(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/preflight-reset.bin"
+	for _, tc := range []struct {
+		name        string
+		faults      int
+		wantGET     int
+		wantSession int
+		cancel      bool
+		mixed       bool
+	}{
+		{name: "recovers", faults: 2, wantGET: 3, wantSession: 1},
+		{name: "persistent", faults: 3, wantGET: 3},
+		{name: "caller cancelled", faults: 2, wantGET: 2, cancel: true},
+		{name: "malformed then reset", faults: 2, wantGET: 2, mixed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			writer := persistentMockWriter(t, "http://127.0.0.1:1", t.TempDir())
+			gets, sessions := 0, 0
+			var claim os.FileInfo
+			writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.Method != http.MethodGet || r.URL.Path != "/files" || r.URL.Query().Get("page") != "1" {
+					t.Fatal("retry did not restart from the first metadata page", r.Method, r.URL.Path)
+				}
+				st, err := os.Lstat(writer.journal.marker(full))
+				if err != nil || claim != nil && !os.SameFile(claim, st) {
+					t.Fatal("lookup retried without the original durable claim", err)
+				}
+				claim = st
+				gets++
+				if tc.cancel && gets == 2 {
+					cancel()
+				}
+				if tc.mixed && gets == 1 {
+					return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":0}}`)
+				}
+				if gets <= tc.faults {
+					return nil, syscall.ECONNRESET
+				}
+				return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
+			})
+			writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.Method != http.MethodPost || r.URL.Path != "/upload/multisessions" {
+					t.Fatal("unexpected upload request", r.Method, r.URL.Path)
+				}
+				sessions++
+				return trashReply(http.StatusServiceUnavailable, `{}`)
+			})
+
+			_, err := writer.UploadOwned(ctx, full, "application/octet-stream", 1, forbiddenInputReader{})
+			if gets != tc.wantGET || sessions != tc.wantSession {
+				t.Fatal("wrong preflight or session attempt count", gets, sessions, err)
+			}
+			if tc.wantSession == 0 {
+				if !errors.Is(err, ErrSandboxUploadNotDispatched) || errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+					t.Fatal("definite no-dispatch outcome changed", err)
+				}
+			} else {
+				if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+					t.Fatal("unconfirmed session lost quarantine", err)
+				}
+				_, err = writer.UploadOwned(ctx, full, "application/octet-stream", 1, forbiddenInputReader{})
+				if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || sessions != 1 || gets != tc.wantGET {
+					t.Fatal("unconfirmed session was replayed", err)
+				}
+			}
+			if exists, err := writer.journal.contains(full); err != nil || exists != (tc.wantSession == 1) {
+				t.Fatal("wrong durable marker outcome", exists, err)
+			}
+		})
 	}
 }
