@@ -7,8 +7,10 @@ independent terminal observer matched every original SDK receipt and
 the final-only manifest with zero remaining source references. The
 ledger reached 48309993176 of 64000000000 bytes over 17320 operations.
 Separate GET-only invocation `6dab04085c4a4e1cba1c0f86a8f479c4`
-started reviewing current Trash, the whole final and provider quota.
-Permanent purge and final cold acceptance are pending.
+passed the current Trash, whole final and provider quota review.
+Selective purge invocation `c3457a5cce984e00b8b499299395680e` moved
+into execution with two confirmed effects. Its independent final observer
+is active. Terminal quota and cold acceptance are pending.
 See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#completed-937-source-soft-delete-and-current-trash-review).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed
@@ -26,8 +28,9 @@ The same offline cold kernel workload used 34 payload GETs instead of
 193 for 33554469 bytes and passed full SHA-256 and EROFS. The same current
 fixture passed natively on one CPU with 34 cold payload GETs and no
 remaining mounts. The prior-owner 512 MiB actor reached 256 MiB before
-its two-hour timeout. A separate real 112 MiB comparison started on
-another test scope and includes the full new-owner SHA-256.
+its two-hour timeout. A separate real 112 MiB comparison matched the
+same 8 MiB prefix in 186.576s with the prior owner and 59.383s with the
+new owner. Full new-owner SHA-256 is in progress.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated

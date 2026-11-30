@@ -465,3 +465,29 @@ one CPU, 1536 MiB, no swap and a two-hour lifetime. The journal and
 existing credential are bound read-only. The command verifies current
 Trash, the protected final and quota before writing a new review.
 Permanent purge requires a separate invocation with the audited plan.
+
+The GET-only review exited 0. The independent auditor matched the
+937 original IDs, byte counts and original SHA-256 rows, the final-only
+frame, complete GC transaction bytes and quota observation. Purge plan
+SHA-256 is `691fb664cbfb97a41db0f13130e9a97aa7ecdcc2c9513aac1195efe597bce06b`.
+The ledger then held 49383734963 of 64000000000 bytes over 17468 operations.
+
+After a successful loopback namespace preflight, separate selective
+purge invocation `c3457a5cce984e00b8b499299395680e` started as PID
+2960500. Its exact action SHA-256 is
+`790c1199399c15c91c948b611fa476fe24d8a5f85ff87f22619bc2cf9dc7a06a`.
+The scope permits at most 937 address-specific purge POSTs, no uploads
+or soft deletes, and has a four-hour cap with one CPU and 1536 MiB.
+It repeats the whole reviewed final and Trash proof before effects.
+At 14:50 UTC the transaction contained two confirmed effects and one
+in-flight intent. The ledger had 50457476750 bytes over 17636 operations.
+
+The independent pre-effect inventory sealed 1895 non-ledger entries
+with SHA-256 `d33acaa4389b3d3e5a7e4ca70d843d5e470310255156b04a5fc6be99cfa2b3f7`.
+The separate loopback-only terminal observer is active in invocation
+`7f49c8d0eebd4602913ca9360e034c93`. It checks the exact native exit and
+quota marker, all 1874 attempted/absent records, unchanged final and
+other files, original donor bytes and cumulative ledger before publishing
+a local terminal report. The new audit script passed six tests locally
+and on the native VPS. The full Python regression passed 268 tests
+with two gated skips.

@@ -219,3 +219,12 @@ the loopback-only preflight and started real invocation
 `97b8e1ce136b475894e58cb4914ce34c` under one CPU and 1 GiB, with a
 55-minute runtime limit and zero allowed mutations. The action SHA-256 is
 `c2cb5e823778ba2148bc48910dd4b3c4aa1bc63a034772a5483ae43c7a408dfc`.
+
+Both mounts read the same 8388608 bytes and returned the same SHA-256
+`9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262`.
+The control took 186.576s and reserved 10483392 payload bytes and 256
+operations. The candidate took 59.383s and reserved 8519680 payload bytes
+and 144 operations. These are sequential readings in one logged VPS
+invocation. Ledger operations count admissions. The 3.14-fold elapsed
+improvement describes this exact prefix measurement. Full candidate read
+verification remained in progress after the 80 MiB milestone.
