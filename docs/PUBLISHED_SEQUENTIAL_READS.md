@@ -118,6 +118,43 @@ it cannot validate this later optimization or full v1. Private snapshots,
 negative controls and initial fixture failures remain in
 `dist/published-sequential-window-wip/`. All these actors are consumed.
 
+## Short fragments from unaligned direct reads
+
+A direct kernel read into an unaligned application buffer can arrive as
+large requests followed by a short fragment. With 4 KiB pages the tail
+can be at most 4 KiB. The previous code used the separate 32 KiB cache
+for that fragment and left the recorded sequential offset behind. The
+active native 512 MiB controller showed
+128 KiB `pread` calls with sampled nonzero page offsets of 224 and 176
+bytes. These samples do not change its sealed runtime or prove an
+improvement on the real provider.
+
+One adjacent fragment after a successful large read now carries the
+publication, end offset and epoch forward to the next request. It may use
+an already populated 1 MiB window after a fresh identity, revision and
+receipt check. If the window is absent, the fragment reads its exact
+range. Only an adjacent large read may fill a large window. Ordinary
+tiny-only reads retain their 32 KiB windows. The shared RAM cap and
+cumulative transfer reservations still apply.
+
+The split-range regression reads 4 MiB as 32 large/short pairs. The
+previous implementation made 64 payload GETs. The updated fixture
+passed with at most six, a budget of at most 4 MiB plus 128 KiB, and
+fresh provenance observations. A stale revision fails on a short
+fragment before any further payload GET. Focused race tests passed in
+5.205s, and root/ChunkFUSE vet and the owner build passed.
+
+The independent kernel lifecycle used a buffer shifted by 37 bytes
+during cold reads. The previous code got the original bytes but failed
+the range count guard with 193 payload GETs. The candidate passed in
+220.87s with 34 payload GETs, all 33554469 final bytes verified, EROFS,
+and 17 mock provider sources soft-deleted and purged before the cold
+mount. The two-CPU, 2 GiB run exited 0 with a 794177536-byte peak and
+all memory event counters zero. The earlier failed control is retained.
+These counts measure the same cold read workload under loopback TLS.
+Native loopback verification of the same candidate started in
+`a14c7b3eb9b94553945f5c4525da676f` under one CPU and 2 GiB.
+
 ## Separate full 512 MiB cold read with the d3ed635 RC owner
 
 Native invocation `d18dd0e9a1484a4ba4760985c8f143af` started a fresh

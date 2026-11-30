@@ -124,6 +124,47 @@ func TestPublishedSequentialKernelReadsShareBoundedPayloadWindows(t *testing.T) 
 	}
 }
 
+func TestPublishedSequentialUnalignedKernelReadsSharePayloadWindows(t *testing.T) {
+	c, budget, store, p := sequentialPublicationCache(t, 20<<20)
+	const request = 128 << 10
+	const tail = 37
+	const total = 4 << 20
+	for at := int64(0); at < total; at += request {
+		readSequentialFixture(t, c, p, at, request-tail)
+		readSequentialFixture(t, c, p, at+request-tail, tail)
+	}
+	if len(store.ranges) > 6 || store.observations < 62 {
+		t.Fatal("split requests did not reuse payload with fresh proofs", len(store.ranges), store.observations)
+	}
+	if got := budget.Stats().ReservedBytes; got < total || got > total+request {
+		t.Fatal("split requests exceeded the bounded payload", got)
+	}
+}
+
+func TestPublishedTinyReadsAloneDoNotFillLargeWindows(t *testing.T) {
+	c, _, store, p := sequentialPublicationCache(t, 20<<20)
+	for at := int64(0); at < 64<<10; at += 4096 {
+		readSequentialFixture(t, c, p, at, 4096)
+	}
+	if len(store.ranges) != 2 || store.ranges[0][1] != publicationReadWindow || store.ranges[1][1] != publicationReadWindow {
+		t.Fatal("tiny reads changed their existing bounded windows", store.ranges)
+	}
+}
+
+func TestPublishedSequentialTailRechecksCachedRevision(t *testing.T) {
+	c, _, store, p := sequentialPublicationCache(t, 20<<20)
+	const request = 128 << 10
+	const tail = 37
+	readSequentialFixture(t, c, p, 0, request)
+	readSequentialFixture(t, c, p, request, request-tail)
+	reads := len(store.ranges)
+	store.revision.modified = "replaced"
+	n, err := c.ReadPublishedAt(t.Context(), p, make([]byte, tail), 2*request-tail)
+	if n != 0 || !errors.Is(err, ErrCorrupt) || len(store.ranges) != reads {
+		t.Fatal("short fragment accepted stale cached payload or fetched after the failed proof", n, err)
+	}
+}
+
 func TestPublishedRandomKernelReadsDoNotAmplifyPayload(t *testing.T) {
 	c, budget, store, p := sequentialPublicationCache(t, 20<<20)
 	const size = 128 << 10

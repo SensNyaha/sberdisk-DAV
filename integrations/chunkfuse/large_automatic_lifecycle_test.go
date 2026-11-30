@@ -473,19 +473,20 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if fresh, e := largeStockManifestBytes(ctx, state); e != nil || !reflect.DeepEqual(fresh, snapshot) {
 		t.Fatal("callback source snapshot changed", e)
 	}
-	verifyKernel := func() {
+	verifyKernel := func(bufferOffset int) {
 		f, e := os.Open(mnt + "/" + largeStockName)
 		if e != nil {
 			t.Fatal(e)
 		}
 		h := sha256.New()
-		n, e := io.CopyBuffer(h, io.LimitReader(f, tier.size+1), make([]byte, 256<<10))
+		buffer := make([]byte, (256<<10)+bufferOffset)[bufferOffset:]
+		n, e := io.CopyBuffer(h, io.LimitReader(f, tier.size+1), buffer)
 		closed := f.Close()
 		if e != nil || closed != nil || n != tier.size || hex.EncodeToString(h.Sum(nil)) != wantSHA {
 			t.Fatal("full kernel bytes differ", e, closed)
 		}
 	}
-	verifyKernel()
+	verifyKernel(0)
 	logSpend("independent_sources_and_kernel_verified")
 	if err = completionCrashWrite(base+"/prepublication-sources.json", map[string]any{"sources": sources, "source_bytes": int64(len(sources)) * tier.block, "sha256": wantSHA, "source_manifest_sha256": fmt.Sprintf("%x", sha256.Sum256(snapshot)), "staged_records": len(before.Records)}); err != nil {
 		t.Fatal(err)
@@ -597,7 +598,13 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		cloud.mu.Unlock()
 	}
 	mount(true)
-	verifyKernel()
+	coldBufferOffset := 0
+	if profile.revisionCache {
+		// An unaligned destination makes direct FUSE reads split off a
+		// short fragment when the kernel reaches its page limit.
+		coldBufferOffset = 37
+	}
+	verifyKernel(coldBufferOffset)
 	write, e := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
 	if write != nil {
 		write.Close()

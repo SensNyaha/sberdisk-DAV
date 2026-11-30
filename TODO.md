@@ -23,6 +23,13 @@ native VPS race probes passed. The independent 32 MiB stock/kernel
 lifecycle also passed through GC, purge and cold EROFS. See
 [execution evidence](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#2026-11-30-removal-confirmation).
 
+P0-05 implementation checkpoint, 2026-11-30. Preserve sequential
+publication read adjacency across a short unaligned FUSE fragment.
+The same offline cold kernel workload used 34 payload GETs instead of
+193 for 33554469 bytes and passed full SHA-256 and EROFS. The real 512 MiB
+actor on the prior owner passed its 128 MiB read milestone. Real full
+acceptance for the new code is pending. See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
+
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
 identity/job/binding, both policy ledgers, Transmission torrent/resume/client

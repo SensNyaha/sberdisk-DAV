@@ -26,9 +26,10 @@ type ReadCache struct {
 	evictions  uint64
 	// One bounded hint shared by the namespace; interleaved files simply
 	// lose prefetch eligibility. Payload/provenance never comes from it.
-	publishedReadOwner string
-	publishedReadEnd   int64
-	publishedReadEpoch uint64
+	publishedReadOwner    string
+	publishedReadEnd      int64
+	publishedReadEpoch    uint64
+	publishedReadWasLarge bool
 }
 type cacheItem struct {
 	key            string

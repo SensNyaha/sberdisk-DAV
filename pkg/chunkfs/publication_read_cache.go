@@ -21,42 +21,50 @@ const (
 )
 
 // Tiny reads share a short window. Consecutive kernel-sized reads of a large
-// publication can share a 1 MiB window, inside the same shared RAM cap. Every
-// hit rechecks the current provider ID, revision and original owned receipt.
+// publication can share a 1 MiB window, inside the same shared RAM cap. One
+// short fragment after a large read can use that window and carry adjacency
+// to the next request. Every hit rechecks the current provider ID, revision
+// and original owned receipt.
 func (c *ReadCache) readPublishedCached(ctx context.Context, store PublicationStore, p Publication, out []byte, off int64) (int, error) {
 	observer, ok := store.(publicationRevisionObserver)
 	if !ok || p.Size < publicationReadWindow || off < 0 || off >= p.Size || len(out) == 0 || int64(len(out)) > p.Size-off {
 		return store.ReadPublishedAt(ctx, p, out, off)
 	}
-	sequential := p.Size > FinalDiskSpoolMaxBytes && len(out) >= 16<<10 && len(out) <= 128<<10
-	window := int64(publicationReadWindow)
-	if sequential {
-		window = publicationSequentialReadWindow
-	} else if len(out) > 4096 {
-		return store.ReadPublishedAt(ctx, p, out, off)
-	}
-	start := off / window * window
-	length := min(window, p.Size-start)
-	if off-start+int64(len(out)) > length || length > c.maxBytes {
+	large := p.Size > FinalDiskSpoolMaxBytes && len(out) >= 16<<10 && len(out) <= 128<<10
+	tiny := len(out) <= 4096
+	if !large && !tiny {
 		return store.ReadPublishedAt(ctx, p, out, off)
 	}
 	owner, err := p.OwnerSHA256()
 	if err != nil {
 		return 0, err
 	}
-	key := "\x00published/" + owner + "/" + strconv.FormatInt(window, 10) + "/" + strconv.FormatInt(start, 10)
-	allowFetch := true
 	c.mu.Lock()
 	epoch := c.epoch
-	if sequential {
-		allowFetch = c.publishedReadOwner == owner && c.publishedReadEnd == off && c.publishedReadEpoch == epoch
-	}
+	adjacent := c.publishedReadOwner == owner && c.publishedReadEnd == off && c.publishedReadEpoch == epoch
+	tail := tiny && adjacent && c.publishedReadWasLarge
 	c.mu.Unlock()
+
+	window := int64(publicationReadWindow)
+	allowFetch := true
+	if large || tail {
+		window = publicationSequentialReadWindow
+		// A short fragment may reuse a large window but only a large
+		// adjacent read can pay to fill one.
+		allowFetch = large && adjacent
+	}
+	start := off / window * window
+	length := min(window, p.Size-start)
+	if off-start+int64(len(out)) > length || length > c.maxBytes {
+		return store.ReadPublishedAt(ctx, p, out, off)
+	}
+	key := "\x00published/" + owner + "/" + strconv.FormatInt(window, 10) + "/" + strconv.FormatInt(start, 10)
 	n, err := c.readPublishedWindow(ctx, store, observer, p, out, off, key, start, length, allowFetch)
-	if sequential && err == nil && n == len(out) {
+	if (large || tail) && err == nil && n == len(out) {
 		c.mu.Lock()
 		if c.epoch == epoch {
 			c.publishedReadOwner, c.publishedReadEnd, c.publishedReadEpoch = owner, off+int64(n), epoch
+			c.publishedReadWasLarge = large
 		}
 		c.mu.Unlock()
 	}
