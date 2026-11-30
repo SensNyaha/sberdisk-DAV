@@ -51,6 +51,28 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from da290b3
+
+Source `da290b30dab2ca914aa4d08a9d89e7bab2949cd1` passed formatting, race
+and vet for the root, rclone and ChunkFUSE modules. The suites recorded
+937, 73 and 525 passes including subtests, and 14, 2 and 101 gated skips.
+ChunkFUSE took 1457.249s. The network-disabled two-CPU Linux container
+used 2 GiB with no swap, exited 0 with zero memory events, and peaked at
+1678585856 bytes. All six binary artifacts passed the build audit.
+
+The 58283533-byte `dist/go-sberdisk-dav-rc-da290b3-linux-amd64.zip` passed
+standalone archive verification. Its source archive contains 866 files.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `8e1f724e81b3c9b0832a2b7b1ead4eecc3a5ade0136439b27217b0edcfc89bf0` |
+| RC ZIP | `b7ee97ca0f852328be34ce344231dc03abb8f77b9ea990e5503037222cb80f2b` |
+| Packaged ChunkFUSE owner | `18e6d05f5dbdb7f6f5fa7f27032d907199e34f1ad81557275faada8c056da908` |
+
+The packaged owner matches the binary used for the separate native
+937-source GET-only plan. Its later operation-budget fix has its own
+focused Linux and VPS results in [release status](RELEASE_STATUS.md).
+
 ## 2026-11-30 internal candidate from ea51b54
 
 Source `ea51b54ef0fa1334913ed21146aa7f47c78a1fe4` passed formatting, race
