@@ -327,3 +327,18 @@ purge CLI recovery actions in 118.41s. All four reported `phase=complete`.
 State, queue and SDK evidence stayed byte-identical apart from the expected
 read accounting, which reached 4595323/20000000 bytes and 211 attempted
 operations. The runtime exited and discarded the temporary credential.
+
+## Four-source VPS deployment cleanup
+
+The separate VPS deployment review with SHA-256
+`fef995b2d8d8b168db9dff99af28ef6b37f3b2676f8724c0b6edce7d8d9b75bf`
+is complete. Its terminal log confirms all four permanent purges and exactly
+262144 bytes returned in both quota counters. The committed transaction has
+four confirmed objects, and GET-only purge recovery passed.
+
+A separate final-only cold mount read all 184021 bytes across the three
+protected finals and returned EROFS for each. The owner exited 0, the mount
+was absent and the non-budget evidence digest matched. Peak memory was
+13406208 bytes with zero memory events. The cumulative ledger ended at
+4210229 of 20000000 bytes over 170 operations. The test used a separate
+scope from the earlier mounted cleanup described above.
