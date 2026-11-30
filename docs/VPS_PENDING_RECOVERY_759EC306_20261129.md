@@ -211,3 +211,17 @@ overlapping deletion. Kernel FUSE tests passed for staged RO recovery,
 stock Transmission SIGKILL/resume with all 8 MiB verified, and the
 two-file stock lifecycle through the local HTTPS SDK emulator.
 Owner vet and build passed.
+
+After disk verification the same VPS actor resumed downloading. At 68.1%
+it had passed the original 66.1% failure point. The observed ledger was
+18358468571 bytes over 7192 operations, and peak memory was 101101568
+bytes. Publication and cleanup await this invocation's terminal result.
+
+The next code revision reduces staging allocations on each small write
+by reusing spare capacity in the record list and reading the committed
+staged byte count for pressure decisions. The persisted format and
+write/sync/rename order are unchanged. A failed local append with spare
+capacity preserved the old manifest, acknowledged data and byte count.
+The focused ChunkFS race pass took 47.08s. Native Linux kernel tests
+passed in 32.18s with three ENOSPC boundaries, global staging pressure
+and stock Transmission SIGKILL/resume. Vet and owner build also passed.

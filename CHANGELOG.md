@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30 — reuse staging record capacity during writes
+
+- Adding a staged write reuses spare capacity in the in-memory record list.
+  The durable manifest still advances only after the record is written and
+  synced. Staging admission uses the committed byte count already maintained
+  by the volume. On a rejected append the prior manifest, byte count and
+  acknowledged data remain readable.
+
 ## 2026-11-30 — avoid full block copies on cached FUSE reads
 
 - FUSE range reads from an immutable source block reuse its cached SHA-256

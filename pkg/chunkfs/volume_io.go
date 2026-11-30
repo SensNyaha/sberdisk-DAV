@@ -19,7 +19,10 @@ func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {
 	if endSize > m.Size {
 		m.Size = endSize
 	}
-	m.Records = append(append([]Record(nil), v.m.Records...), Record{
+	// Under v.mu, append can reuse capacity without changing any committed
+	// record. The live slice retains its old length until save succeeds.
+	// Staged readers snapshot their record descriptors under the same lock.
+	m.Records = append(m.Records, Record{
 		Seq: m.Seq, Block: index, Offset: offset, Length: int64(len(p)), SHA256: digest(p),
 	})
 	return v.commitStagedRecord(m, p)
@@ -90,7 +93,7 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 		if count > len(p)-n {
 			count = len(p) - n
 		}
-		for v.stagedBytes()+int64(count) > v.maxStage || len(v.m.Records) >= recordLimit {
+		for v.StageBytes()+int64(count) > v.maxStage || len(v.m.Records) >= recordLimit {
 			if err := v.flushOne(ctx, true); err != nil {
 				return n, err
 			}
@@ -427,7 +430,7 @@ func (v *Volume) FlushStaged(ctx context.Context, keepBytes int64) error {
 }
 
 func (v *Volume) flushStaged(ctx context.Context, keepBytes int64) error {
-	for v.stagedBytes() > keepBytes {
+	for v.StageBytes() > keepBytes {
 		if err := v.flushOne(ctx, false); err != nil {
 			return err
 		}

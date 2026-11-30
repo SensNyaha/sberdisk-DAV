@@ -3,8 +3,10 @@ package chunkfs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -103,6 +105,44 @@ func TestFragmentedStageKeepsAbsoluteTinyRecordCeiling(t *testing.T) {
 	}
 	if store.puts != 1 || len(v.m.Records) >= 6144 {
 		t.Fatal("6144-record cap bypassed", store.puts, len(v.m.Records))
+	}
+}
+
+func TestStageAppendWithSpareCapacityPreservesOldManifestOnFailure(t *testing.T) {
+	v, store, _ := fragmentedHeadroomVolume(t, 3, 4096)
+	defer v.Close()
+	v.m.Records = slices.Grow(v.m.Records, 1)
+	before, err := os.ReadFile(filepath.Join(v.dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := v.recPath(v.m.Seq + 1)
+	if err = os.WriteFile(next, []byte("occupied"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	write := bytes.Repeat([]byte{0xBB}, 512)
+	offset := int64(4 << 20)
+	n, err := v.WriteAt(ctx, write, offset)
+	if n != 0 || !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected no acknowledgement after stage creation failure: %d %v", n, err)
+	}
+	after, err := os.ReadFile(filepath.Join(v.dir, "manifest.json"))
+	if err != nil || !bytes.Equal(after, before) || len(v.m.Records) != 3 || v.StageBytes() != 3*4096 {
+		t.Fatal("failed append changed staged accounting or manifest", err)
+	}
+	got := make([]byte, len(write))
+	if _, err = v.ReadAt(ctx, got, offset); err != nil || !bytes.Equal(got, bytes.Repeat([]byte{1}, len(got))) {
+		t.Fatal("failed append replaced acknowledged bytes", err)
+	}
+	if err = os.Remove(next); err != nil {
+		t.Fatal(err)
+	}
+	if n, err = v.WriteAt(ctx, write, offset); n != len(write) || err != nil || v.StageBytes() != 3*4096+512 || store.puts != 0 {
+		t.Fatalf("local retry differed: %d %v", n, err)
+	}
+	if _, err = v.ReadAt(ctx, got, offset); err != nil || !bytes.Equal(got, write) {
+		t.Fatal("acknowledged retry did not become visible", err)
 	}
 }
 
