@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — retry a stalled signed source read before rewriting
+
+- Staging flushes and truncation can retry a signed block GET once if its
+  body stalls while the caller's context is still live. The retry reserves
+  its own traffic. The original staged bytes and references are preserved
+  if the second read fails or the transfer budget refuses it.
+- The new write intent still requires a complete, SHA-verified source.
+  The ordinary range-read policy and upload replay rules stay unchanged.
+
 ## 2026-11-30 — reuse staging record capacity during writes
 
 - Adding a staged write reuses spare capacity in the in-memory record list.

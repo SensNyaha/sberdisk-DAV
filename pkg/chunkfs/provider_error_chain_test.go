@@ -354,6 +354,10 @@ func TestImmutableRewriteRetriesSignedHeaderTimeoutBeforePut(t *testing.T) {
 	immutableRewriteRetryBeforePut(t, &blockReadPhaseError{"download_headers", providerBlockReadError(t.Context(), true, context.DeadlineExceeded)})
 }
 
+func TestImmutableRewriteRetriesSignedBodyTimeoutBeforePut(t *testing.T) {
+	immutableRewriteRetryBeforePut(t, &blockReadPhaseError{"download_body", providerBlockReadError(t.Context(), true, context.DeadlineExceeded)})
+}
+
 func immutableRewriteRetryBeforePut(t *testing.T, response error) {
 	t.Helper()
 	const block = 4096

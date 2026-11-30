@@ -98,3 +98,28 @@ Matching copies reside in ignored `dist/vps-fresh1g-759ec30623794cd3/`.
 
 - Full offline Linux ChunkFS race suite passed in 124.690s; vet passed,
   container exit 0 and OOMKilled=false.
+
+## Retry before a rewrite intent
+
+A partial block rewrite or tail truncation may need to read the previous
+immutable generation. That read now also uses the existing single retry
+for a signed body timeout. Each attempt keeps its two-minute download
+deadline and goes through the same durable transfer budget. The FUSE
+caller's context still governs the operation during this phase. A failed
+source read leaves the old reference and staging intact before a new
+write intent can be persisted. The ordinary range-read and POST policies
+are unchanged.
+
+The rewrite regression covers a transient body timeout, two failed reads,
+and refused retry admission. It checks the old block and staged bytes on
+failure and the exact GET, PUT and cumulative ledger counts in all cases.
+The Linux ChunkFS race checks took 8.24s, including the TLS body deadline
+test after PUT and truncation cancellation. The one-CPU kernel FUSE checks
+passed in 9.92s with stock Transmission, pending-write diagnostics and
+three ENOSPC boundaries. Vet and owner build passed.
+
+The already running retained VPS actor uses its sealed earlier binary.
+At 70.1% it had reserved 18647875547 of 64000000000 bytes over 7261
+operations. Its memory peak was 126046208 bytes with no cgroup memory
+events. These are observations of progress before the new rewrite retry
+is deployed.

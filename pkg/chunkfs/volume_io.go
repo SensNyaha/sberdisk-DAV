@@ -119,10 +119,13 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 // blockBytes overlays all dirty acknowledged writes on the last verified
 // immutable remote block, in journal sequence order. Unwritten holes are 0.
 func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
-	return v.blockBytesForRange(ctx, index, 0, v.m.BlockBytes)
+	// Rewrites and truncation need a fully verified source before recording
+	// a new write intent. A signed GET body stall can use the same bounded
+	// retry as the later verification read, under the caller's context.
+	return v.blockBytesForRange(ctx, index, 0, v.m.BlockBytes, true)
 }
 
-func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64) ([]byte, error) {
+func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64, retrySignedTimeout bool) ([]byte, error) {
 	ref := v.m.Blocks[strconv.FormatInt(index, 10)]
 	var records []Record
 	for _, rec := range v.m.Records {
@@ -130,7 +133,7 @@ func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64
 			records = append(records, rec)
 		}
 	}
-	return assembleBlockRange(ctx, v.store, ref, v.m.BlockBytes, start, end, v.stage, records, false)
+	return assembleBlockRange(ctx, v.store, ref, v.m.BlockBytes, start, end, v.stage, records, retrySignedTimeout)
 }
 
 // ReadAt includes dirty journal data and clean remote chunks and correctly
@@ -181,7 +184,7 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 		if take > limit-int64(n) {
 			take = limit - int64(n)
 		}
-		span, err := v.blockBytesForRange(ctx, idx, local, local+take)
+		span, err := v.blockBytesForRange(ctx, idx, local, local+take, false)
 		if err != nil {
 			return n, err
 		}
