@@ -491,3 +491,16 @@ other files, original donor bytes and cumulative ledger before publishing
 a local terminal report. The new audit script passed six tests locally
 and on the native VPS. The full Python regression passed 268 tests
 with two gated skips.
+
+### Permanent purge and quota return confirmed
+
+The exact invocation `c3457a5cce984e00b8b499299395680e` exited 0 with
+all 937 source effects confirmed. The independent terminal audit
+SHA-256 is
+`13079147023919b77be0447edfd7510a7ae5269a9d31fa6b7535d2e0ecbbcde9`.
+It matched 1874 SDK attempt/absence records, the protected final and the
+frozen original donor. The provider returned 3930062848 bytes of quota.
+The audit made zero provider calls. The cumulative ledger reached
+51531218537 of 64000000000 bytes over 19638 attempts. The production
+read-only mount retained its original PID. Independent cold readback of
+the complete retained 1 GiB final remains open.

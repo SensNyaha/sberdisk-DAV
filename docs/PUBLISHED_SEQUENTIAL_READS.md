@@ -443,3 +443,20 @@ It carries the range reader's ledger, caps the additional action at
 read failure. The mount was observed read-only. The terminal observer
 in invocation `45d3e06775d64ee9891f8ac8e378c775` will match the original
 full-file SHA-256, ledger and teardown. Full-file proof is pending.
+
+That full reader exited 1 after 242.83s on EIO at byte 35651584
+(34 MiB). Its diagnostics identify `connection_reset` in
+`published_range_open`, before the exact-range headers were accepted.
+The independent terminal audit confirmed all 2045 non-budget files,
+mount and cgroup absence, a 52838400-byte peak and zero memory events.
+The cumulative ledger reached 15320431807 of 20000000000 bytes over
+33953 attempts.
+
+The exact-range GET retry now handles `ECONNRESET`. It uses the same
+single retry, separate transfer admission and original identity checks.
+The TLS loopback control reset a TCP connection before response headers.
+The old reader returned the reset after one GET. The updated reader
+issued two metered GETs for the original interval and returned all the
+expected bytes. Focused ChunkFS race passed in 4.645s, the Windows ChunkFS
+test binary cross-compiled, and Linux root/ChunkFUSE vet, owner build and
+the native lifecycle test build passed.

@@ -548,14 +548,16 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 	const prefix = 1024
 	data := bytes.Repeat([]byte{1, 2, 3, 4, 5}, size/5)
 	for _, tc := range []struct {
-		name      string
-		wantError error
-		wantGETs  int32
+		name               string
+		wantError          error
+		wantGETs           int32
+		resetBeforeHeaders bool
 	}{
-		{"recovers whole interval", nil, 2},
-		{"repeated stall", context.DeadlineExceeded, 2},
-		{"changed revision", ErrCorrupt, 1},
-		{"cache retry denied", ErrBudget, 1},
+		{"recovers whole interval", nil, 2, false},
+		{"recovers connection reset", nil, 2, true},
+		{"repeated stall", context.DeadlineExceeded, 2, false},
+		{"changed revision", ErrCorrupt, 1, false},
+		{"cache retry denied", ErrBudget, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			limit, interval, request := int64(2*size), int64(size), size
@@ -574,6 +576,18 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 					if r.Header.Get("Range") != wantRange {
 						t.Error("GET does not request the exact original range", r.Header.Get("Range"))
 						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if attempt == 1 && tc.resetBeforeHeaders {
+						conn, _, err := http.NewResponseController(w).Hijack()
+						if err != nil {
+							t.Error("hijack signed response", err)
+							return
+						}
+						tcp := conn.(*tls.Conn).NetConn().(*net.TCPConn)
+						if err := errors.Join(tcp.SetLinger(0), tcp.Close()); err != nil {
+							t.Error("reset signed response before headers", err)
+						}
 						return
 					}
 					if attempt == 1 || tc.wantError == context.DeadlineExceeded {

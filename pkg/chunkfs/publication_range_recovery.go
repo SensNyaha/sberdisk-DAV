@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"syscall"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
@@ -148,7 +149,8 @@ func (r *publishedRangeReader) canRetry(err error) bool {
 
 func retryablePublicationRange(err error) bool {
 	kind := sdk.TransportFailureKind(err)
-	return kind == "unexpected_eof" || kind == "timeout" || kind == "deadline" || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway)
+	return kind == "unexpected_eof" || kind == "timeout" || kind == "deadline" ||
+		errors.Is(err, syscall.ECONNRESET) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway)
 }
 
 func (r *publishedRangeReader) finishRangeRead(err error) error {

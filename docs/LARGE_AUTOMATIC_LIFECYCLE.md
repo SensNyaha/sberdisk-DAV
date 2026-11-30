@@ -308,3 +308,23 @@ terminal proof. A synthetic complete proof passed. The controls refused
 an incomplete purge, a different invocation, a quota delta one byte short
 and a colliding scope. The runtime and checks are in the ignored directory
 `dist/fresh-one-owner-1g-4143a91-prepared/`.
+
+## 2026-11-30 complete one-vCPU offline 1 GiB lifecycle
+
+The sealed `cf69d96` runtime exited 0 after 8797.31s. One stock
+Transmission writer published the 1073741787-byte file, verified the
+original 788 sources and their 3305111552 bytes, and confirmed every
+soft delete and selective purge. The test verified exact quota return,
+the retained old descriptor, ordinary SDK full SHA-256 and the full cold
+kernel SHA-256 with EROFS. The cold phase used 1025 payload GETs. Both
+mounts closed with no remaining FUSE entries.
+
+The network-disabled container had one vCPU, 2 GiB and no swap. Its
+cgroup peak reached 2147803136 bytes. It recorded 80771 memory-limit
+events and zero OOM events. After publication, samples showed around
+95 MB of anonymous memory and 1.92 GB of provider-emulator file cache.
+The final ledger was 39074299497 of 64000000000 bytes over 27251 attempts,
+including the original observer prepayment. Major checkpoints were
+publication at 16:28:31 UTC, soft-delete completion at 17:12:59 UTC,
+purge completion at 17:44:37 UTC and cold read completion at 17:50:53 UTC.
+The fresh provider lifecycle remains a separate gate.
