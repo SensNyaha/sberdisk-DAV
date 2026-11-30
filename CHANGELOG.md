@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30 — avoid full block copies on cached FUSE reads
+
+- FUSE range reads from an immutable source block reuse its cached SHA-256
+  and copy only the requested bytes. Each read still checks the expected size
+  and digest from the manifest. Staging overlays and cache invalidation retain
+  their existing behavior. Cache misses use the same metered Store and GET
+  retry policy.
+- In a local Linux benchmark, a warm 16 KiB read from a 4 MiB block allocated
+  16 KiB instead of 4 MiB and took about 2–3 microseconds instead of 2
+  milliseconds. These numbers measure the cache in isolation.
+
 ## 2026-11-29 — exact retained 1 GiB lifecycle continuation runner
 
 - Added a one-use real-provider runner for the independently recovered 1 GiB

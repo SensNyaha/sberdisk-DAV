@@ -189,3 +189,25 @@ result. The auditor itself reads local evidence and makes no provider calls.
 Four retained systemd proof tests and the 21 existing fresh lifecycle
 audit tests pass. On the VPS, the auditor refused the exact live running
 invocation before checking the terminal files.
+
+## Cached source reads during Transmission verification
+
+The resumed check uses small reads from the mounted file. The previous cache
+path copied and hashed the entire immutable block for each partial read.
+The updated path verifies the full payload, saves its digest in the bounded
+cache, checks it against the manifest and copies only the requested range.
+It still verifies the staged records and applies them in journal order.
+Cold misses use the existing network and durable payload limits. Cache
+invalidation rules out reinserting bytes from a GET that overlapped deletion.
+
+On Linux, the warm 16 KiB range benchmark against a 4 MiB block went from
+2.03–2.12 ms and about 4 MiB allocated per read to 1.96–3.26 μs and 16 KiB.
+This is a local cache measurement. The current VPS process was built before
+this change. Its live recheck reached 81.25% in the same invocation.
+
+The ChunkFS package passed its Linux race suite, and the final cache
+tests covered wrong manifest digests, private range copies and a GET
+overlapping deletion. Kernel FUSE tests passed for staged RO recovery,
+stock Transmission SIGKILL/resume with all 8 MiB verified, and the
+two-file stock lifecycle through the local HTTPS SDK emulator.
+Owner vet and build passed.

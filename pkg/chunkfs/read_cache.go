@@ -31,9 +31,10 @@ type ReadCache struct {
 	publishedReadEpoch uint64
 }
 type cacheItem struct {
-	key      string
-	data     []byte
-	revision publicationRevision
+	key            string
+	data           []byte
+	revision       publicationRevision
+	verifiedSHA256 string
 }
 type ReadCacheStats struct {
 	Entries       int
@@ -134,6 +135,57 @@ func (c *ReadCache) Get(ctx context.Context, key string) ([]byte, error) {
 	}
 	c.mu.Unlock()
 	return remote, nil
+}
+
+// readVerifiedRange checks the complete immutable block once per cached
+// payload and returns a private copy of only the requested range. A raw
+// cache hit does not establish a match with the caller's manifest.
+func (c *ReadCache) readVerifiedRange(ctx context.Context, ref BlockRef, blockBytes, start, end int64, retrySignedTimeout bool) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	if entry := c.objects[ref.Key]; entry != nil {
+		item := entry.Value.(cacheItem)
+		c.hits++
+		c.lru.MoveToFront(entry)
+		if int64(len(item.data)) != blockBytes {
+			c.mu.Unlock()
+			return nil, ErrCorrupt
+		}
+		if item.verifiedSHA256 == "" {
+			item.verifiedSHA256 = digest(item.data)
+			entry.Value = item
+		}
+		if item.verifiedSHA256 != ref.SHA256 {
+			c.mu.Unlock()
+			return nil, ErrCorrupt
+		}
+		data := append([]byte(nil), item.data[start:end]...)
+		c.mu.Unlock()
+		return data, nil
+	}
+	c.misses++
+	epoch := c.epoch
+	c.mu.Unlock()
+
+	block, err := readBlockRef(ctx, c.underlying, ref, blockBytes, retrySignedTimeout)
+	if err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	if c.epoch == epoch && int64(len(block))+c.reserved <= c.maxBytes {
+		if existing := c.objects[ref.Key]; existing != nil {
+			c.lru.MoveToFront(existing)
+		} else {
+			c.insertLocked(cacheItem{key: ref.Key, data: append([]byte(nil), block...), verifiedSHA256: ref.SHA256})
+		}
+	}
+	c.mu.Unlock()
+	return append([]byte(nil), block[start:end]...), nil
 }
 func (c *ReadCache) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
 	f, ok := c.underlying.(FinalStore)

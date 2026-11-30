@@ -126,6 +126,77 @@ func TestReadCacheDefensiveCopyAndImmutableKeyReplacement(t *testing.T) {
 		t.Fatal("cache changed after rejected PUT")
 	}
 }
+
+func TestReadCacheVerifiedRangeUsesManifestAndKeepsCachePrivate(t *testing.T) {
+	ctx := t.Context()
+	const blockBytes = 4 << 20
+	remote := &countingImmutableStore{OfflineStore: OfflineStore{Root: t.TempDir()}}
+	cached, err := NewReadCache(remote, blockBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := make([]byte, blockBytes)
+	payload[16384] = 17
+	ref := BlockRef{Key: "chunkfs/range", SHA256: digest(payload)}
+	if err := cached.PutOnce(ctx, ref.Key, payload); err != nil {
+		t.Fatal(err)
+	}
+	// A raw Get can populate the same key without knowing the manifest digest.
+	if _, err := cached.Get(ctx, ref.Key); err != nil {
+		t.Fatal(err)
+	}
+	wrong := ref
+	wrong.SHA256 = digest(payload[:32768]) // Same requested bytes, wrong full block.
+	for _, candidate := range []BlockRef{wrong, ref, wrong, ref} {
+		got, err := assembleBlockRange(ctx, cached, candidate, blockBytes, 16384, 32768, "", nil, false)
+		if candidate == wrong {
+			if !errors.Is(err, ErrCorrupt) || len(got) != 0 {
+				t.Fatalf("mismatched manifest exposed bytes: len=%d err=%v", len(got), err)
+			}
+			continue
+		}
+		if err != nil || !bytes.Equal(got, payload[16384:32768]) {
+			t.Fatalf("verified range differs: %v", err)
+		}
+		got[0] = 0
+	}
+	if remote.Gets() != 1 || cached.Stats().Bytes != blockBytes {
+		t.Fatal("verified warm reads went to the provider or changed the cache size")
+	}
+}
+
+func BenchmarkReadCacheWarm16KiBRange(b *testing.B) {
+	ctx := b.Context()
+	const blockBytes = 4 << 20
+	cache, err := NewReadCache(OfflineStore{Root: b.TempDir()}, blockBytes)
+	if err != nil {
+		b.Fatal(err)
+	}
+	block := make([]byte, blockBytes)
+	ref := BlockRef{Key: "chunkfs/benchmark-range", SHA256: digest(block)}
+	if err := cache.PutOnce(ctx, ref.Key, block); err != nil {
+		b.Fatal(err)
+	}
+	if _, err := cache.Get(ctx, ref.Key); err != nil {
+		b.Fatal(err)
+	}
+	for _, mode := range []struct {
+		name  string
+		store Store
+	}{
+		{"full_block_copy_and_hash", struct{ Store }{cache}},
+		{"verified_range", cache},
+	} {
+		b.Run(mode.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := assembleBlockRange(ctx, mode.store, ref, blockBytes, 16384, 32768, "", nil, false); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
 func TestReadCacheBoundedAndRespectsCancellation(t *testing.T) {
 	cache, err := NewReadCache(OfflineStore{Root: t.TempDir()}, 8192)
 	if err != nil {
@@ -156,32 +227,43 @@ func (s *delayedImmutableGet) Get(ctx context.Context, key string) ([]byte, erro
 	return p, err
 }
 func TestReadCacheDeletionCannotResurrectInFlightGET(t *testing.T) {
-	ctx := context.Background()
-	store := &delayedImmutableGet{OfflineStore: OfflineStore{Root: t.TempDir()},
-		started: make(chan struct{}), resume: make(chan struct{})}
-	cache, err := NewReadCache(store, 4096)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := "chunkfs/concurrent-immutable"
-	if err := cache.PutOnce(ctx, key, bytes.Repeat([]byte{1}, 4096)); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { _, err := cache.Get(ctx, key); done <- err }()
-	<-store.started
-	if err := cache.DeleteChunk(ctx, key); err != nil {
-		t.Fatal(err)
-	}
-	close(store.resume)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cache.Get(ctx, key); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("completed pre-deletion GET repopulated stale cache: %v", err)
-	}
-	if stats := cache.Stats(); stats.Entries != 0 {
-		t.Fatalf("deleted object still cached: %+v", stats)
+	for _, mode := range []string{"full_object", "verified_range"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			store := &delayedImmutableGet{OfflineStore: OfflineStore{Root: t.TempDir()},
+				started: make(chan struct{}), resume: make(chan struct{})}
+			cache, err := NewReadCache(store, 4096)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload := bytes.Repeat([]byte{1}, 4096)
+			ref := BlockRef{Key: "chunkfs/concurrent-immutable", SHA256: digest(payload)}
+			if err := cache.PutOnce(ctx, ref.Key, payload); err != nil {
+				t.Fatal(err)
+			}
+			get := func() error {
+				if mode == "verified_range" {
+					_, err := assembleBlockRange(ctx, cache, ref, 4096, 64, 128, "", nil, false)
+					return err
+				}
+				_, err := cache.Get(ctx, ref.Key)
+				return err
+			}
+			done := make(chan error, 1)
+			go func() { done <- get() }()
+			<-store.started
+			deleteErr := cache.DeleteChunk(ctx, ref.Key)
+			close(store.resume)
+			if getErr := <-done; getErr != nil || deleteErr != nil {
+				t.Fatal(errors.Join(getErr, deleteErr))
+			}
+			if err := get(); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("completed pre-deletion GET repopulated stale cache: %v", err)
+			}
+			if stats := cache.Stats(); stats.Entries != 0 {
+				t.Fatalf("deleted object still cached: %+v", stats)
+			}
+		})
 	}
 }
 

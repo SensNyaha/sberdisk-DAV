@@ -96,6 +96,12 @@ func assembleBlockRange(ctx context.Context, store Store, ref BlockRef, blockByt
 	var data []byte
 	if ref.Key == "" || stagedCoversRange(records, start, end) {
 		data = make([]byte, end-start)
+	} else if cache, ok := store.(*ReadCache); ok {
+		var err error
+		data, err = cache.readVerifiedRange(ctx, ref, blockBytes, start, end, retrySignedTimeout)
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		block, err := readBlockRef(ctx, store, ref, blockBytes, retrySignedTimeout)
 		if err != nil {
