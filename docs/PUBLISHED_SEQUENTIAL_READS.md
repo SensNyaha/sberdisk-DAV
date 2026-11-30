@@ -226,5 +226,26 @@ The control took 186.576s and reserved 10483392 payload bytes and 256
 operations. The candidate took 59.383s and reserved 8519680 payload bytes
 and 144 operations. These are sequential readings in one logged VPS
 invocation. Ledger operations count admissions. The 3.14-fold elapsed
-improvement describes this exact prefix measurement. Full candidate read
-verification remained in progress after the 80 MiB milestone.
+improvement describes this exact prefix measurement.
+
+The comparison exited 0 after 1024.304s including both mounts. The
+candidate read all 117440549 bytes, matched the original SHA-256 and
+verified EOF and EROFS. Both owners exited 0, mounts and cgroup were
+absent, peak memory was 51564544 bytes and all memory event counters
+were zero. The unique journal report matched the terminal result.
+All non-ledger evidence remained byte-identical. The ledger carried
+1147369300 of 2000000000 bytes over 2709 operations, including
+128055013 bytes and 2275 operations for this comparison.
+
+## Full 512 MiB cold read with the updated owner
+
+A separate invocation using packaged `ae7583f` started under
+`b69e65050b92441a8645bf7c79d0c1bd` as controller PID 2963376.
+It pins the original confirmed final, all 2045 non-ledger files and
+the ledger carried from the earlier timed-out invocation
+(14809251007 of 20000000000 bytes over 25224 operations). The same
+read controller uses 128 KiB application reads. The new action SHA-256
+is `a6fc7f72efedef48c62648de03aa598b2a1ef59afb23a58f5fe7f86892821591`.
+The isolated preflight passed with one CPU, 1 GiB and a two-hour cap.
+The root check observed the FUSE mount as ro in the new namespace and
+absent from the host namespace. Full SHA-256 remains pending.
