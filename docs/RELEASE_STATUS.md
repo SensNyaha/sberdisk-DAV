@@ -10,7 +10,9 @@ The internal ZIP passed standalone verification with SHA-256
 The exact RC owner also passed all six native offline kernel FUSE checks on
 the VPS with one CPU and a 2 GiB limit in 54s, with zero memory events.
 The separate VPS installation from the verified ZIP passed read-only
-plugin registration as `sberdav`, with the production mount undisturbed.
+plugin registration as `sberdav`. A private FUSE mount through the real
+provider passed full test-file SHA-256 and `EROFS`. The production service
+retained the same PID and zero restarts.
 The retained 1 GiB VPS run finished its Transmission download on the earlier
 owner binary and passed prepublication source and kernel SHA-256 checks.
 The live publication,

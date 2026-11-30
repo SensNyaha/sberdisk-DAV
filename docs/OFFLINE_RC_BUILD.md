@@ -109,6 +109,13 @@ with loopback only and credential paths inaccessible. Invocation
 `99f1413b18424f53b5c60a58e96d2755` exited 0. The production RO service
 retained its existing PID and zero restarts.
 
+The staged pair then mounted the retained ordinary test outputs through the
+real provider in a private mount namespace as `sberdav`. Invocation
+`276f70a185784781a1869a951f5bb133` read all 70001 bytes of the known test
+file, matched its independently generated SHA-256 and received `EROFS`
+on write-open. The temporary rclone process exited 0 after unmount and
+the production RO service retained the same PID and zero restarts.
+
 ## 2026-11-24 reference evidence
 
 Sealed code `a2cd5b0`, source archive SHA-256
