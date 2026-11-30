@@ -99,6 +99,16 @@ were no remaining test mounts. Production RO stayed active with zero
 restarts. Native logs are under
 `/var/lib/sberdav-kernel-preflight-dac73fa/kernel-preflight`.
 
+The same ZIP passed `stage-ro` on the VPS after archive SHA-256
+verification. It staged the versioned rclone binary, read-only plugin and
+release manifest under `/var/lib/sberdav-rc-install-dac73fa/releases`.
+The root-owned executable used mode 0755 and the plugin and manifest used
+0644. A separate systemd probe as `sberdav` confirmed the staged plugin
+added only the `sberdisk` provider to the same host's baseline. It ran
+with loopback only and credential paths inaccessible. Invocation
+`99f1413b18424f53b5c60a58e96d2755` exited 0. The production RO service
+retained its existing PID and zero restarts.
+
 ## 2026-11-24 reference evidence
 
 Sealed code `a2cd5b0`, source archive SHA-256

@@ -9,8 +9,11 @@ The internal ZIP passed standalone verification with SHA-256
 `10fb47c7c8623cd304396b6745c2c550d751da627ed9d5255956c6fda128992f`.
 The exact RC owner also passed all six native offline kernel FUSE checks on
 the VPS with one CPU and a 2 GiB limit in 54s, with zero memory events.
+The separate VPS installation from the verified ZIP passed read-only
+plugin registration as `sberdav`, with the production mount undisturbed.
 The retained 1 GiB VPS run finished its Transmission download on the earlier
-owner binary and entered prepublication verification. The live publication,
+owner binary and passed prepublication source and kernel SHA-256 checks.
+The live publication,
 cleanup and production release gates remain open.
 See [the offline build record](OFFLINE_RC_BUILD.md#2026-11-30-internal-candidate-from-dac73fa).
 
