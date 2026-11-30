@@ -64,6 +64,9 @@ func TestFindDoesNotTreatMalformedFinalPageAsAbsence(t *testing.T) {
 		{"missing data", `{"meta":{"current_page":1,"last_page":1}}`, ""},
 		{"wrong final page", `{"data":[{"id":1,"name":"other"}],"meta":{"current_page":1,"last_page":2}}`, `{"data":[],"meta":{"current_page":1,"last_page":2}}`},
 		{"missing final data", `{"data":[{"id":1,"name":"other"}],"meta":{"current_page":1,"last_page":2}}`, `{"meta":{"current_page":2,"last_page":2}}`},
+		{"page count shrank", `{"data":[{"id":1,"name":"a"}],"meta":{"current_page":1,"last_page":3}}`, `{"data":[{"id":2,"name":"b"}],"meta":{"current_page":2,"last_page":2}}`},
+		{"total changed", `{"data":[{"id":1,"name":"a"}],"meta":{"current_page":1,"last_page":2,"total":3}}`, `{"data":[{"id":2,"name":"b"}],"meta":{"current_page":2,"last_page":2,"total":2}}`},
+		{"total incomplete", `{"data":[{"id":1,"name":"a"}],"meta":{"current_page":1,"last_page":2,"total":3}}`, `{"data":[{"id":2,"name":"b"}],"meta":{"current_page":2,"last_page":2,"total":3}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -78,11 +81,14 @@ func TestFindDoesNotTreatMalformedFinalPageAsAbsence(t *testing.T) {
 					fmt.Fprint(w, tc.first)
 				}
 			})
-			if _, err := c.Find(t.Context(), "/docs/target"); !errors.Is(err, ErrInvalidPagination) || IsStatus(err, 404) || TransportFailureKind(err) != "pagination" {
-				t.Fatal("malformed list authorized target absence", err)
-			}
-			if calls.Load() < 1 || calls.Load() > 2 {
-				t.Fatal("unexpected GET count", calls.Load())
+			for _, find := range []func(context.Context, string) (Entry, error){c.Find, c.FindFirst} {
+				calls.Store(0)
+				if _, err := find(t.Context(), "/docs/target"); !errors.Is(err, ErrInvalidPagination) || IsPathMissing(err) || TransportFailureKind(err) != "pagination" {
+					t.Fatal("malformed list authorized target absence", err)
+				}
+				if calls.Load() < 1 || calls.Load() > 2 {
+					t.Fatal("unexpected GET count", calls.Load())
+				}
 			}
 		})
 	}

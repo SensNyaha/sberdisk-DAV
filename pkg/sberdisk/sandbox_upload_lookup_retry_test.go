@@ -143,3 +143,42 @@ func TestSandboxUploadHTTP404DoesNotProveAbsence(t *testing.T) {
 		})
 	}
 }
+
+func TestSandboxUploadPreflightRefusesChangedPageCount(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/changed-pagination.bin"
+	var gets, posts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Error("unexpected preflight request", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		gets.Add(1)
+		switch r.URL.Query().Get("page") {
+		case "1":
+			fmt.Fprint(w, `{"data":[{"id":1,"name":"a"}],"meta":{"current_page":1,"last_page":3}}`)
+		case "2":
+			fmt.Fprint(w, `{"data":[{"id":2,"name":"b"}],"meta":{"current_page":2,"last_page":2}}`)
+		default:
+			t.Error("unexpected page")
+		}
+	}))
+	defer server.Close()
+	writer := persistentMockWriter(t, server.URL, t.TempDir())
+
+	_, err := writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{})
+	if gets.Load() != 4 || posts.Load() != 0 {
+		t.Fatal("changing listing admitted a session POST or exceeded the retry", gets.Load(), posts.Load(), err)
+	}
+	if !errors.Is(err, ErrSandboxUploadNotDispatched) || !errors.Is(err, ErrInvalidPagination) {
+		t.Fatal("wrong listing failure classification", err)
+	}
+	if exists, err := writer.journal.contains(full); err != nil || exists {
+		t.Fatal("definite no-dispatch retained a marker", exists, err)
+	}
+}

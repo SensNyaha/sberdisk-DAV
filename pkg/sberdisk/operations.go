@@ -169,23 +169,33 @@ var ErrInvalidPagination = errors.New("sberdisk invalid pagination")
 // ListAll exhausts pagination, protects against broken metadata and loops.
 func (c *Client) ListAll(ctx context.Context, parent string) ([]Entry, error) {
 	var entries []Entry
+	err := c.visitFilePages(ctx, parent, func(resp ListResponse) bool {
+		entries = append(entries, resp.Data...)
+		return false
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+func (c *Client) visitFilePages(ctx context.Context, parent string, visit func(ListResponse) bool) error {
 	for page := 1; page <= maxFileListPages; page++ {
 		resp, err := c.List(ctx, parent, page, 100)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if resp.Meta.CurrentPage != page || resp.Meta.LastPage < page || resp.Data == nil {
-			return nil, fmt.Errorf("%w at page %d", ErrInvalidPagination, page)
+			return fmt.Errorf("%w at page %d", ErrInvalidPagination, page)
 		}
-		entries = append(entries, resp.Data...)
-		if page == resp.Meta.LastPage {
-			return entries, nil
+		if visit(resp) || page == resp.Meta.LastPage {
+			return nil
 		}
 		if len(resp.Data) == 0 {
-			return nil, fmt.Errorf("%w: empty intermediate page %d", ErrInvalidPagination, page)
+			return fmt.Errorf("%w: empty intermediate page %d", ErrInvalidPagination, page)
 		}
 	}
-	return nil, fmt.Errorf("%w: page limit exceeded", ErrInvalidPagination)
+	return fmt.Errorf("%w: page limit exceeded", ErrInvalidPagination)
 }
 
 // Find resolves a path using the confirmed /files listing, without inventing a stat endpoint.
@@ -193,17 +203,7 @@ func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
 	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
 		return Entry{}, errors.New("expected absolute non-root path")
 	}
-	fullPath = path.Clean(fullPath)
-	items, err := c.ListAll(ctx, path.Dir(fullPath))
-	if err != nil {
-		return Entry{}, err
-	}
-	for _, entry := range items {
-		if entry.Name == path.Base(fullPath) {
-			return entry, nil
-		}
-	}
-	return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
+	return c.findInParent(ctx, path.Clean(fullPath), false)
 }
 
 // IsPathMissing reports that Find or FindFirst exhausted a valid listing
@@ -228,28 +228,45 @@ func (c *Client) FindFirst(ctx context.Context, fullPath string) (Entry, error) 
 // newest first. Once its exact basename is visible, later pages are not
 // required to establish presence. Absence still requires exhausting the list.
 func (c *Client) findUploadedObject(ctx context.Context, full string) (Entry, error) {
+	return c.findInParent(ctx, full, true)
+}
+
+func (c *Client) findInParent(ctx context.Context, full string, stopOnMatch bool) (Entry, error) {
 	parent, name := path.Dir(full), path.Base(full)
-	for page := 1; page <= maxFileListPages; page++ {
-		resp, err := c.List(ctx, parent, page, 100)
-		if err != nil {
-			return Entry{}, err
+	var first ListMeta
+	var match Entry
+	var found, listingChanged bool
+	var listed int
+	err := c.visitFilePages(ctx, parent, func(resp ListResponse) bool {
+		if resp.Meta.CurrentPage == 1 {
+			first = resp.Meta
+		} else if resp.Meta.LastPage != first.LastPage || resp.Meta.Total != first.Total {
+			listingChanged = true
 		}
-		if resp.Meta.CurrentPage != page || resp.Meta.LastPage < page || resp.Data == nil {
-			return Entry{}, ErrInvalidPagination
+		listed += len(resp.Data)
+		if found {
+			return false
 		}
 		for _, entry := range resp.Data {
 			if entry.Name == name {
-				return entry, nil
+				match, found = entry, true
+				return stopOnMatch
 			}
 		}
-		if page == resp.Meta.LastPage {
-			return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
-		}
-		if len(resp.Data) == 0 {
-			return Entry{}, ErrInvalidPagination
-		}
+		return false
+	})
+	if err != nil {
+		return Entry{}, err
 	}
-	return Entry{}, fmt.Errorf("%w: page limit exceeded", ErrInvalidPagination)
+	if found {
+		return match, nil
+	}
+	// Older list responses may omit total. If the provider supplies a
+	// positive count, only a complete and consistent scan proves absence.
+	if listingChanged || first.Total < 0 || first.Total > 0 && listed != first.Total {
+		return Entry{}, fmt.Errorf("%w: inconsistent file listing during lookup", ErrInvalidPagination)
+	}
+	return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
 }
 
 // DownloadResponse owns Body. Caller must Close it. Range resume is accepted only on HTTP 206.

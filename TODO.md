@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/05 paged lookup checkpoint, 2026-11-30. An exact path lookup
+retains at most one matching entry as it scans each page. Absence
+requires consistent metadata and a complete positive total when
+supplied. The 937-entry benchmark retained ten GETs and allocated
+about 15% fewer bytes. SDK, rclone, FUSE and Windows checks passed.
+A new VPS GET-only test proved original identity and absent-name scans
+over six real pages each. See [paged lookup evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#stream-path-lookups-and-reject-inconsistent-pagination).
+
 P0-02/03 upload and cleanup checkpoint, 2026-11-30. An HTTP 404 from
 the listing endpoint is a lookup error. The SDK and ChunkFS now require
 a valid exhausted listing before treating the target as absent. The

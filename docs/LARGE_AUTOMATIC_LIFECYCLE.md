@@ -503,3 +503,42 @@ Windows/amd64 and VPS loopback tests also passed. VPS invocation
 `42995addffa248058fc2be0fc6fbd257` exited 0 in 1.284s with half a
 CPU, 512 MiB and no swap. It recorded 20717568 peak bytes and zero
 memory events, with the credential path and external network masked.
+
+#### Stream path lookups and reject inconsistent pagination
+
+`Find` now scans one decoded page at a time and retains only its first
+exact basename match. It still validates all pages before returning.
+`FindFirst` shares the paginator and still stops once it observes a
+match. With no match, a changing last-page number, changing total or
+incomplete positive total returns the existing pagination error.
+Older responses without a total remain supported. These checks detect
+inconsistent metadata and counts. They do not give the mutable provider
+listing snapshot isolation.
+
+The old SDK attempted a session POST after the provider reduced the
+last-page number mid-scan. The new SDK made two complete read-only
+attempts, refused dispatch and durably released the unstarted marker.
+Other fixtures exercise a changing or incomplete total and confirm
+the early-presence and full `Find` contracts.
+
+A one-CPU paired benchmark scanned 937 synthetic entries with signed
+URL-shaped metadata. Both builds made exactly ten GETs per lookup.
+Across three runs the baseline allocated 2147135–2147137 bytes per
+lookup and the new implementation 1831722–1831724 bytes. Benchmark
+elapsed time did not improve in this run.
+
+Full SDK race passed in 40.651s. Rclone race, focused ChunkFUSE race
+in 41.046s, all scoped vet checks, owner build and Windows focused
+tests passed. The one-CPU Linux container exited 0 with 883777536
+peak bytes and zero memory events.
+
+A separately reviewed one-use GET-only VPS test used the original
+pinned manifest and receipt from the retained 512 MiB scope. It observed
+the original source in one early GET, verified the same ID and size
+with six GETs, then proved a fresh unused basename absent with another
+six GETs. All 13 responses used verified TLS. No file body, writer or
+mutation was used. The pinned manifest and journal digest matched before
+and after. Invocation `7188d14116934c1aa8e643d74698abf5` exited 0 in
+7.404s with half a CPU, 512 MiB and no swap. It recorded 31633408 peak
+bytes and zero memory events. The one-use action SHA-256 is
+`f2d69466676ac42effe2269bace40aeb7d5e03ea713b6dd2a9ec23eaa44e5454`.
