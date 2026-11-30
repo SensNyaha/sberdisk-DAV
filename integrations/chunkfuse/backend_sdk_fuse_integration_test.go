@@ -56,7 +56,11 @@ type v96Cloud struct {
 	quotaBytes     int64
 	createdAt      string
 	finalReads     int
+	coldCutFinalID int64
+	coldCutGETs    int
 }
+
+const v96ColdCutRange = "bytes=1048576-2097151"
 
 func newV96Cloud() *v96Cloud {
 	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{}, dirs: map[string]int64{"/_go_sberdisk_rwtest_v96mockonly": 1}, next: 1,
@@ -208,6 +212,17 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			w.WriteHeader(404)
 			return
+		}
+		if id == m.coldCutFinalID && r.Header.Get("Range") == v96ColdCutRange {
+			m.coldCutGETs++
+			if m.coldCutGETs == 1 {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes 1048576-2097151/%d", m.fileSize(foundName)))
+				w.Header().Set("Content-Length", strconv.Itoa(1<<20))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(make([]byte, 1024))
+				w.(http.Flusher).Flush()
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		if path := m.diskFiles[foundName]; path != "" {

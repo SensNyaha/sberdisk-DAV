@@ -365,3 +365,22 @@ pins the same original final and 2045 non-ledger files, and checks its
 Its mount was independently observed `ro`. The observer started in
 invocation `b0b3efaebfd048f59a85e1b816304b1f` with the credential
 directory hidden and loopback only. The full SHA is pending.
+
+### Truncated cache fill through kernel FUSE
+
+Set `SBERDISK_PUBLICATION_KERNEL_RANGE_RETRY=1` and select
+`TestLargeOrdinaryLifecycleColdRangeRetrySDKKernel` in the network-disabled
+stock Transmission and FUSE test image. The one-owner fixture publishes
+33554469 bytes and completes GC and purge before the cold mount. Only the
+first cold GET of `bytes=1048576-2097151` for the verified final gets a 1024-byte
+body. The fixture checks that exactly two GETs used this range, then requires
+the complete SHA-256, EROFS, an unchanged final ID and both owners' unmounts.
+
+The `058712a` control had a kernel read EIO after the truncated response
+and exited the fixture after 218.84s. The same fixture with `c9c689f` passed
+Linux race in 242.57s, with 35 cold payload GETs including the repeat,
+21 confirmed GC and purge effects, and no remaining test mount. Vet passed.
+The candidate used one CPU and 2 GiB without swap, reached a cgroup peak
+of 817229824 bytes and recorded zero memory events. This fixture exercises
+the download-by-ID route against the local TLS emulator. The signed-URL
+fault matrix uses the separate SDK loopback tests above.

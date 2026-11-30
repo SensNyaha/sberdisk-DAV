@@ -31,6 +31,7 @@ type largeLifecycleProfile struct {
 	tier          largeStockTier
 	maxSources    int
 	revisionCache bool
+	coldRangeCut  bool
 }
 
 func largeLifecycleSmokeProfile() largeLifecycleProfile {
@@ -47,6 +48,16 @@ func TestLargeOrdinaryAutomaticLifecycleRevisionCacheSDKKernel(t *testing.T) {
 	}
 	profile := largeLifecycleSmokeProfile()
 	profile.revisionCache = true
+	runLargeAutomaticLifecycle(t, profile, false)
+}
+
+func TestLargeOrdinaryLifecycleColdRangeRetrySDKKernel(t *testing.T) {
+	if os.Getenv("SBERDISK_PUBLICATION_KERNEL_RANGE_RETRY") != "1" {
+		t.Skip("explicit truncated cold kernel cache range")
+	}
+	profile := largeLifecycleSmokeProfile()
+	profile.revisionCache = true
+	profile.coldRangeCut = true
 	runLargeAutomaticLifecycle(t, profile, false)
 }
 
@@ -609,6 +620,9 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if cloud != nil {
 		cloud.mu.Lock()
 		coldReadStart = cloud.finalReads
+		if profile.coldRangeCut {
+			cloud.coldCutFinalID = ordinary.ID
+		}
 		cloud.mu.Unlock()
 	}
 	mount(true)
@@ -630,9 +644,16 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if profile.revisionCache && cloud != nil {
 		cloud.mu.Lock()
 		coldGETs := cloud.finalReads - coldReadStart
+		coldCutGETs := cloud.coldCutGETs
 		cloud.mu.Unlock()
 		if coldGETs < 1 || coldGETs > int(tier.size/(1<<20))*3+8 {
 			t.Fatal("cold kernel did not share revision-backed payload windows", coldGETs)
+		}
+		if profile.coldRangeCut {
+			if coldCutGETs != 2 {
+				t.Fatal("cold FUSE window must recover with one repeat GET", coldCutGETs)
+			}
+			t.Logf("LARGE_LIFECYCLE_COLD_RANGE_RETRY_PASS range=%s attempts=%d", v96ColdCutRange, coldCutGETs)
 		}
 		t.Logf("LARGE_LIFECYCLE_COLD_REVISION_CACHE_PASS bytes=%d payload_gets=%d", tier.size, coldGETs)
 	}
