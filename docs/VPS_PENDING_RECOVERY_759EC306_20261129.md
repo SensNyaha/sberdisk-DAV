@@ -441,3 +441,27 @@ effects and 58 original-ID Trash receipts, with one further in-flight
 intent and the protected final intact. The cumulative ledger was
 48309993176 of 64000000000 bytes over 15563 operations. It retained all
 previous reservations.
+
+## Completed 937-source soft delete and current Trash review
+
+At 12:16:45 UTC the exact original soft-delete invocation
+`90787a503da14fb281a63f140f3206e4` emitted its complete commit marker
+and exited 0. The independent terminal observer exited 0 after writing
+`review/gc-terminal-audit.json` at 12:17:00 UTC. Its SHA-256 is
+`dd604a374ef916c3c84b6535b00998512740756961c354fa6bf12f086572e8d5`.
+The transaction SHA-256 is
+`32c011dd7ecea7e887b56feca67c6c5a8b3ac677847a15687b42acac5783164f`.
+The local audit matched 937 confirmed original IDs totalling
+3930062848 bytes, the same verified 1073741787-byte final with zero
+source references, and the exact frozen donor bytes. The ledger carried
+48309993176 of 64000000000 bytes over 17320 operations. Production RO
+remained active with its original PID and no restarts.
+
+Separate unit `sberdav-retained-purge-plan-759ec306-ae7583f.service`,
+invocation `6dab04085c4a4e1cba1c0f86a8f479c4`, started a fresh GET-only
+plan on the same completed private copy. It pins the packaged
+`ae7583f` binary, original canonical paths in a private mount namespace,
+one CPU, 1536 MiB, no swap and a two-hour lifetime. The journal and
+existing credential are bound read-only. The command verifies current
+Trash, the protected final and quota before writing a new review.
+Permanent purge requires a separate invocation with the audited plan.

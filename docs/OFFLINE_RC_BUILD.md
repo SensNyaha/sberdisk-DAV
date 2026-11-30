@@ -51,6 +51,32 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidates from a52b16d and ae7583f
+
+Both source archives passed formatting, full Linux race and vet for
+root, rclone and ChunkFUSE. The network-disabled containers each used
+two CPUs, 2 GiB and no swap, built the six binaries and exited 0 with
+all memory event counters zero. Both 874-file source archives and ZIP
+packages passed independent verification.
+
+| Candidate | Race passes including subtests (root / rclone / ChunkFUSE) | Gated skips | ChunkFUSE | Memory peak |
+| --- | ---: | ---: | ---: | ---: |
+| `a52b16d` | 946 / 73 / 539 | 14 / 2 / 101 | 1473.558s | 1337212928 B |
+| `ae7583f` | 949 / 73 / 539 | 14 / 2 / 101 | 1488.705s | 1166499840 B |
+
+| Input or output | SHA-256 |
+| --- | --- |
+| `a52b16d` source archive | `e551bc7e3d9f40a881db91afde18b114f72ad1a4ee4a74e5a31b37a1f963a862` |
+| `a52b16d` RC ZIP (58326784 B) | `bbf1eab50e7892c9b539ac50b9e8147009cb7fd58b713b7f4cf732c99eb9ab6e` |
+| `a52b16d` packaged ChunkFUSE owner | `3e231b2a9ee80de321706e0ce12787ea10b6dcefb8cce74a552de82823b4672d` |
+| `ae7583f` source archive | `64396633ae47aa14f0738594eec273dbe132a56941ac983b319c22c6190ef574` |
+| `ae7583f` RC ZIP (58329287 B) | `fb2c3f32b495b839b8c716c8355b27db94e5b725208f876ea63b8976fef3206c` |
+| `ae7583f` packaged ChunkFUSE owner | `e1ef28fb322d39eaaec33e98fc3f6c1c92972a3ceb8c27f45769adb436b9303c` |
+
+The later package contains the combined removal confirmation and the
+short-fragment FUSE read fix. Its exact packaged owner passed the
+separate native loopback test with the unaligned buffer.
+
 ## 2026-11-30 internal candidate from 9024008
 
 Source `902400831f6387cf092499596b3a7a166d654a39` passed formatting,

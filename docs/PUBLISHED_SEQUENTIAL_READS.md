@@ -190,8 +190,32 @@ The same cold read reached the 67108864-byte kernel milestone in the
 controller journal. The 20 GB ledger held 14493589423 bytes and 17507
 operations in the preceding snapshot. The actor continued under the
 original two-hour limit. The milestone records sequential read progress.
-Terminal whole-file SHA-256 and teardown are still pending.
 
 A subsequent controller milestone confirmed 134217728 bytes read. At
 the latest snapshot the same ledger held 14611737503 bytes and 20395
 operations. This invocation uses the sealed `d3ed635` owner throughout.
+
+The last recorded milestone was 268435456 bytes. The original unit then
+failed with runtime timeout and SIGTERM, with no whole-file result marker.
+The independent terminal inspection confirmed mount and cgroup absence,
+2045 non-ledger files byte-identical, and ledger
+14809251007 / 20000000000 bytes over 25224 operations. This timed-out
+invocation is retained.
+
+## Independent real 112 MiB unaligned comparison
+
+A different native stock test scope, with its verified 117440549-byte
+ordinary final and 53 retained sources, provides a fresh comparison on
+the real API. Both binaries read the identical 8 MiB prefix with 128 KiB
+`preadv` calls into an mmap buffer at byte offset 37. The candidate also
+reads the complete final and checks the original SHA-256, EOF and EROFS.
+The opened mounts use the original queue, SDK receipts and cumulative
+2 GB ledger. The original provider ID and full final SHA-256 are pinned.
+
+The first unit exited before starting the owner. Its mount directory had
+become a systemd bind mount due to the write-path setting. Its ledger and
+evidence directory remained unchanged. The separate v2 namespace passed
+the loopback-only preflight and started real invocation
+`97b8e1ce136b475894e58cb4914ce34c` under one CPU and 1 GiB, with a
+55-minute runtime limit and zero allowed mutations. The action SHA-256 is
+`c2cb5e823778ba2148bc48910dd4b3c4aa1bc63a034772a5483ae43c7a408dfc`.

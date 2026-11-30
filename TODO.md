@@ -1,19 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-03 VPS checkpoint, 2026-11-30. The native isolated GET-only plan
-verified the original final and all 937 source IDs and full SHA-256
-values. The separate exact soft-delete invocation
-`90787a503da14fb281a63f140f3206e4` entered fresh GET verification after
-the loopback namespace preflight. The first launch stopped before exec.
-At 09:30 UTC the second invocation committed the exact `prepared`
-transaction with zero attempts and began its additional read proof.
-The same invocation subsequently verified the protected final again and
-recorded its first exact soft deletes. At 10:43 UTC a local progress
-check matched 153 confirmed effects, 154 original-ID Trash receipts and
-one in-flight intent. By 10:57 UTC a fresh comparison matched 224 confirmed
-effects and 225 original-ID Trash receipts. The protected final was intact.
-Observe the same invocation to terminal before separate purge review and
-cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
+P0-03 VPS checkpoint, 2026-11-30. Isolated invocation
+`90787a503da14fb281a63f140f3206e4` verified the protected 1 GiB final
+and completed all 937 exact source soft deletes by 12:16 UTC. The
+independent terminal observer matched every original SDK receipt and
+the final-only manifest with zero remaining source references. The
+ledger reached 48309993176 of 64000000000 bytes over 17320 operations.
+Separate GET-only invocation `6dab04085c4a4e1cba1c0f86a8f479c4`
+started reviewing current Trash, the whole final and provider quota.
+Permanent purge and final cold acceptance are pending.
+See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#completed-937-source-soft-delete-and-current-trash-review).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed
 post-delete path/active-ID visibility scan with the existing exact Trash
@@ -29,8 +25,9 @@ publication read adjacency across a short unaligned FUSE fragment.
 The same offline cold kernel workload used 34 payload GETs instead of
 193 for 33554469 bytes and passed full SHA-256 and EROFS. The same current
 fixture passed natively on one CPU with 34 cold payload GETs and no
-remaining mounts. The real 512 MiB actor on the prior owner passed its
-128 MiB read milestone. Real full acceptance for the new code is pending.
+remaining mounts. The prior-owner 512 MiB actor reached 256 MiB before
+its two-hour timeout. A separate real 112 MiB comparison started on
+another test scope and includes the full new-owner SHA-256.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
