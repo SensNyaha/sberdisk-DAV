@@ -4,9 +4,11 @@ P0-01/04 VPS checkpoint, 2026-11-30. The fresh 1 GiB `d098fc4` actor
 stopped at 60.8% with write EIO and one uncertain 4 MiB upload. The
 terminal audit matched 457 original receipts and both pending records
 and verified teardown. The new multipart diagnostics passed negative
-control, focused Linux race, vet and build. An exact GET-only outcome
-review of this pending object remains open.
-See [lifecycle evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-result-and-multipart-diagnostics).
+control, focused Linux race, vet and build. The separate GET-only review
+matched the pending object and predecessor by ID, size and full SHA-256,
+and reconstructed the pending bytes from 64 exact stage records. The
+SDK owner receipt and local checkpoint recovery remain pending.
+See [lifecycle evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#independent-get-only-review-of-the-uncertain-upload).
 
 P0-03 VPS checkpoint, 2026-11-30. Isolated invocation
 `90787a503da14fb281a63f140f3206e4` verified the protected 1 GiB final

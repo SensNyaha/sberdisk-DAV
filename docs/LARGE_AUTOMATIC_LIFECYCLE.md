@@ -374,3 +374,22 @@ updated diagnostics preserve EIO, upload quarantine, the source byte count
 and redaction of private values. Focused Linux FUSE and SDK race passed in
 1.046s and 1.111s. ChunkFUSE vet and owner build passed with zero memory
 events. The new logs cannot recover the stage of the original VPS failure.
+
+#### Independent GET-only review of the uncertain upload
+
+The separate VPS invocation `01542696d9334c0080a251af4ce42672` observed
+the pending path as provider ID 1519176672 and its predecessor as
+ID 1519058170. Two complete parent scans confirmed stable IDs, lengths
+and revision fields. Two 4194304-byte reads matched both original SHA-256
+values. Applying the 64 recorded stage overlays to the exact predecessor
+also reproduced the pending source SHA-256. The unit exited 0 in 7.938s
+with ten listing pages and two body reads.
+
+The independent local audit rechecked all 6647 original inventory entries
+and the separate one-use journal. Audit SHA-256 is
+`d7749a7ae7760425b1b9f6d0e6d099054565f4ee9a0f9293ada5ddd869fa611c`.
+The observer's copied ledger reserved 16777216 bytes and 128 operations,
+ending at 14558429147 of 64000000000 bytes over 5390 operations. The
+original Volume intent and SDK pending marker stay quarantined. The GET
+proof identifies the stored bytes. The SDK owner receipt and a reviewed
+local recovery required for stock resume are still pending.
