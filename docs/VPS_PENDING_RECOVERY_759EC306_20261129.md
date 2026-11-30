@@ -355,3 +355,25 @@ Its boundary is 937 address-specific soft deletes, zero upload or purge
 POSTs, the same carried ledger, and the existing protected final. It
 requires a fresh CLI proof before dispatch and never repeats an unknown
 POST. The earlier failed actor and original snapshot are retained.
+
+The first new soft-delete invocation `0f899dc421ac4c9da84720bff5552e7c`
+exited with systemd `226/NAMESPACE` before the owner executed. The
+production FUSE mount rejected traversal during direct namespace
+masking. The terminal auditor rechecked the full copy and original, and
+the ledger still held 37228642119 bytes over 13174 operations with no GC
+or purge transaction. The failed systemd invocation is retained.
+
+A separate loopback-only preflight confirmed the private read-only
+`/mnt` tmpfs hides production, the copied state and both journals bind at
+their original paths with the expected access, and the plan SHA matches.
+The updated soft-delete action review SHA-256 is
+`feb249db23bf080edeee4eab8b19eb879243b47e1a120b154a88181c0033f229`.
+
+The new `sberdav-cleanup-soft-delete-v2-759ec306-da290b3.service`
+invocation `90787a503da14fb281a63f140f3206e4` entered fresh provider GET
+verification. At 08:56 UTC it was running as PID 2895950 within one CPU,
+1536 MiB and a four-hour service lifetime. The copied ledger reached
+37295750983 bytes over 13184 operations. The queue still had zero cleanup
+transactions. This checkpoint proves startup and read progress. Exact
+soft-delete effects require the terminal receipts from the same unit.
+The production RO owner was active at PID 2123201 with zero restarts.
