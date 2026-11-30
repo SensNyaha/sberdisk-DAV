@@ -33,6 +33,15 @@ passed four focused tests in 28.926s at one CPU and 1 GiB, with a
 79892480-byte cgroup peak, zero memory events and no access to credentials.
 The existing 937-source actor continues on its sealed earlier build.
 
+The larger trusted-loopback SDK race cases also passed. The 172-source
+case took 83.14s, recovered the lost response at source 145 without
+replaying it, and checked the exact quota and original final. The
+106-source case took 49.62s over five bounded passes. The combined
+verification exited 0 with zero memory events and a 1560145920-byte
+cgroup peak. Full Linux race, vet and binary build started from
+`2e91953`, source SHA-256
+`571aa951acb8f215d2bdd11a31cf7b33e3c277d4d9099324d1c0644282d94bf6`.
+
 P0-03 now has an explicit **unmounted whole-list purge CLI**. The actions and
 SDK HTTPS fault states are `IMPLEMENTED/OFFLINE_TESTED`; the production
 **planner only** is `LIVE_TESTED`. No permanent-delete request has been sent

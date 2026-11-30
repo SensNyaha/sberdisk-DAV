@@ -27,6 +27,7 @@ durable absence proof for the start of each new exact purge, saving a
 repeat Trash scan. One-CPU native tests passed. The trusted-loopback
 five-source execution measured 12 Trash GETs instead of 17 while
 retaining both whole-list checks and separate GET-only recovery.
+The 106- and 172-source SDK race scenarios passed on the same change.
 See [purge evidence](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md#2026-11-30-combined-purge-confirmation).
 
 P0-05 implementation checkpoint, 2026-11-30. Preserve sequential

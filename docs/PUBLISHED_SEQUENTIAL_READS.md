@@ -256,3 +256,10 @@ from service start, compared with 1542.074s for the timed-out
 milestone for each run. They compare two observed intervals, with
 different concurrent activity on the VPS. Whole-file verification is
 separate.
+
+The terminal observer in invocation `f52e9ab3dac446cc8197bb8e8c94379c`
+is waiting on this exact controller with loopback only and credentials
+hidden. Its SHA-256 is
+`f0b6096874f1b3f869bc02c0353bb3ca0d016552e58044c1f64d40147bdbdc02`.
+It binds the full read, ledger, original non-budget evidence and
+teardown to the terminal systemd record before saving a local report.
