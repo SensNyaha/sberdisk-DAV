@@ -6,9 +6,11 @@ terminal audit matched 457 original receipts and both pending records
 and verified teardown. The new multipart diagnostics passed negative
 control, focused Linux race, vet and build. The separate GET-only review
 matched the pending object and predecessor by ID, size and full SHA-256,
-and reconstructed the pending bytes from 64 exact stage records. The
-SDK owner receipt and local checkpoint recovery remain pending.
-See [lifecycle evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#independent-get-only-review-of-the-uncertain-upload).
+and reconstructed the pending bytes from 64 exact stage records. On a
+reviewed copy, the standard nil-writer startup committed the block and
+kernel FUSE proved its full SHA-256 and EROFS. Stock resume and the SDK
+ownership receipt remain pending.
+See [lifecycle evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#read-only-fuse-startup-recovery-on-the-exact-copied-checkpoint).
 
 P0-03 VPS checkpoint, 2026-11-30. Isolated invocation
 `90787a503da14fb281a63f140f3206e4` verified the protected 1 GiB final
@@ -24,6 +26,11 @@ return, the protected final and the original frozen checkpoint. A separate
 ordinary rclone invocation read all 1073741787 bytes in 272.44s with the
 original ID and SHA-256. The full cold kernel read remains open.
 See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#independent-ordinary-rclone-read-after-purge).
+
+P0-05 VPS checkpoint, 2026-11-30. A separate complete cold read of the
+retained 512 MiB final uses the packaged `475c9e8` owner. The exact
+invocation has passed 64 MiB. The independent terminal observer is active.
+See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#native-full-file-read-of-the-475c9e8-release-candidate).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed
 post-delete path/active-ID visibility scan with the existing exact Trash

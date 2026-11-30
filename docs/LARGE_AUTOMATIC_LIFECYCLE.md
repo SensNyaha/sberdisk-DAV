@@ -393,3 +393,24 @@ ending at 14558429147 of 64000000000 bytes over 5390 operations. The
 original Volume intent and SDK pending marker stay quarantined. The GET
 proof identifies the stored bytes. The SDK owner receipt and a reviewed
 local recovery required for stock resume are still pending.
+
+#### Read-only FUSE startup recovery on the exact copied checkpoint
+
+The packaged `475c9e8` owner opened a separate copy of the failed actor's
+state at its original paths in a private mount namespace. Invocation
+`b974a7fed50644968818a503df7ee012` performed the standard GET-only Volume
+startup reconciliation. All 4194304 bytes of block 56 matched the original
+SHA-256 through kernel FUSE, and a write open returned EROFS. The owner
+exited 0 and unmounted in 8.31s. Memory peaked at 33923072 bytes with zero
+memory events, under half a vCPU and 512 MiB without swap.
+
+Only the copy's manifest and cumulative ledger advanced. The committed
+block replaced its predecessor, which moved to Retired, and exactly 64
+verified staging records were pruned from the copy. The SDK pending marker
+and the 6548 other copied files were byte-identical. The audit rehashed all
+6647 original entries, and proved teardown and cgroup absence. Its SHA-256
+is `55da1f97273605da5d21d11a00f341149d63779714fbbd38e26f256d942a9aa9`.
+The copy carried the independent observer's spend forward and added one
+4194304-byte GET, reaching 14562623451 of 64000000000 bytes over 5391
+operations. This proves kernel access to the recovered bytes. Stock resume,
+the SDK owner receipt and cleanup for this failed generation remain open.

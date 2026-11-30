@@ -460,3 +460,23 @@ issued two metered GETs for the original interval and returned all the
 expected bytes. Focused ChunkFS race passed in 4.645s, the Windows ChunkFS
 test binary cross-compiled, and Linux root/ChunkFUSE vet, owner build and
 the native lifecycle test build passed.
+
+### Native full-file read of the 475c9e8 release candidate
+
+The full retained 512 MiB final is being rechecked by the packaged
+`475c9e8` owner, SHA-256
+`eaa7cca7f08ace2c90826b0186116445db4414ef5a8e3321519bb31c441dbe54`.
+The exact action SHA-256 is
+`9cb62390a6aea632f20cab91d4e1a9a60695792f082c54f742ceaf0111b72c4a`.
+It carries the original ledger at 15320431807 of 20000000000 bytes over
+33953 operations and bounds the new reads to 800 MiB and 12000 operations.
+The read-only process has one CPU, 1 GiB without swap and two hours. Its
+first preparation stopped before FUSE startup because the systemd writable
+mountpoint path created a self-bind. The loopback-only namespace check
+identified that condition. The separate v2 launch grants write access to
+the parent sandbox and explicitly binds the SDK journal read-only.
+
+Invocation `ee2da3bc90624ed3b9b69e5ebed86ed7` read through the 64 MiB
+checkpoint, beyond the previous connection reset at 34 MiB. The terminal
+observer `d0aacdedd57d4d88aa51322ae1fb6c5c` has a private network and no
+credential access. Full SHA-256, EROFS and teardown remain pending.
