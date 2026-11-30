@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — count ranged final reads in the GC operation budget
+
+- The GC planner accounts for every 8 MiB range and both ownership pins
+  when the ledger streams a large published file. It shares the reader's
+  route and retains the existing whole-read cost for small and legacy
+  finals. Retry charging stays independent.
+
 ## 2026-11-30 — budget large GC reviews by actual proof route
 
 - The read-only GC minimum-operation check now uses the proof's per-volume

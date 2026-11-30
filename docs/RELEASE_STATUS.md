@@ -1,5 +1,20 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — operation budget for large ranged final proofs
+
+The retained 1 GiB final with 937 sources used 1071 ledger operations in
+the successful native GET-only plan. The previous operation floor was
+942. The new floor matches the observed 1071 using 937 source reads,
+two source listings, 128 final ranges and four final identity operations.
+The negative control reproduced 942 and the corrected Linux test passed.
+
+A 128 MiB plus 37-byte read used exactly 19 internal ledger operations
+with one operation per range and two identity pins. The Linux ChunkFS
+race suite passed in 107.295s. Focused ChunkFUSE race passed in 59.009s
+with the exact 101-source, 106- and 172-source execution and kernel cold
+read cases. Vet and owner build passed under one CPU and 2 GiB without
+memory events. The active VPS cleanup uses the earlier sealed owner.
+
 ## 2026-11-30 — exact operation admission for batched GC proof
 
 The 101-source loopback SDK regression starts at the cumulative operation

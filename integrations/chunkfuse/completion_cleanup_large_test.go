@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 func TestLargeOwnedCleanupRequiresExplicitFormat(t *testing.T) {
@@ -339,6 +340,31 @@ func TestLargeGCReviewAdmitsExactBatchedOperationBudget(t *testing.T) {
 				t.Fatal("exact batched operation budget must admit proof", err, before, after)
 			}
 		})
+	}
+}
+
+func TestLargeGCReviewCountsFinalRanges(t *testing.T) {
+	const size, block, sources = (1 << 30) - 37, 4 << 20, 937
+	client, err := sdk.New(v96Creds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const scope = "/_go_sberdisk_rwtest_gc_budget"
+	adapter, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, scope, t.TempDir(), block, 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := chunkfs.NewTransferBudget(adapter, t.TempDir(), scope, 64_000_000_000, block, 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ledger.Close() })
+	plan := completionGCPlan{Backend: "sberdisk", PublicationProtocol: 1, FinalBytes: size, SourceObjects: sources,
+		Files: []completionGCFile{{Final: completionGCObject{Identity: chunkfs.ObjectIdentity{Size: size}},
+			Sources: make([]completionGCObject, sources)}}}
+	want := uint64(sources + 2 + 128 + 2 + 2) // source proofs, 128 ranges and four final identity operations
+	if got := minimumGCProofOps(plan, ledger, ledger); got != want || ledger.Stats().AttemptedOps != 0 {
+		t.Fatalf("large final review operation floor = %d, want %d and no spent operations", got, want)
 	}
 }
 

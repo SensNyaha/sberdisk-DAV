@@ -386,5 +386,8 @@ binding bytes, upload receipts and unrelated evidence must stay exact.
 The audit completed 12 focused tests across GC planning and execution.
 The full Python suite ran 249 tests with two gated skips. A native call
 refused the active invocation before inspecting its mutable evidence.
+The 12 focused fixtures also passed with native Linux file modes in a
+loopback-only VPS unit without access to credentials or the production
+mount. The unit exited 0 after 443ms.
 Fresh provider Trash, final content and quota still require a separate
 GET-only plan after a successful soft-delete terminal result.

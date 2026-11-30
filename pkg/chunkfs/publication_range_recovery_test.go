@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -62,7 +64,7 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 	digest := hex.EncodeToString(h.Sum(nil))
 	p := Publication{strings.Repeat("a", 32), "files/ordinary.bin", size, digest}
 	expected := FinalRecord{Key: p.Key, Size: p.Size, SHA256: p.SHA256}
-	for _, mode := range []string{"verified", "publication", "truncated", "extra-first-range", "extra-tail", "revision-changed", "budget-denied"} {
+	for _, mode := range []string{"verified", "publication", "truncated", "extra-first-range", "extra-tail", "revision-changed", "budget-denied", "operations-exact"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			oversizedAt := int64(-1)
@@ -85,6 +87,22 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 			defer budget.Close()
 			// The offline provider stands in for the larger ordinary SberDisk tier.
 			budget.maxFinal = size
+			const neededOps = 19 // 16 full ranges, one tail, opening and closing pins
+			if budget.MinimumPublishedReadOps(size) != neededOps ||
+				budget.MinimumPublishedReadOps(publishedRangeRecoveryThreshold) != 1 {
+				t.Fatal("published read route cost differs")
+			}
+			if mode == "operations-exact" {
+				raw, err := os.ReadFile(filepath.Join(budget.dir, "transfer-budget.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				digest := sha256.Sum256(raw)
+				if err := budget.CarryForwardSpend(ctx, hex.EncodeToString(digest[:]), 0, MaxLiveTransferOps-neededOps); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := budget.Stats()
 			var read io.ReadCloser
 			var settle func() error
 			if mode == "publication" {
@@ -93,8 +111,8 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 				read, settle, err = budget.OpenPublishedRecovery(ctx, p)
 			}
 			if mode == "budget-denied" {
-				if !errors.Is(err, ErrBudget) || budget.Stats().AttemptedOps != 0 {
-					t.Fatal("insufficient total payload was admitted", err)
+				if !errors.Is(err, ErrBudget) || budget.Stats() != before || len(store.opened) != 0 {
+					t.Fatal("insufficient complete-read budget was admitted", err)
 				}
 				return
 			}
@@ -123,7 +141,7 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 				}
 			}
 			stats := budget.Stats()
-			if !reflect.DeepEqual(store.opened, ranges) || stats.ReservedBytes != bytes || stats.AttemptedOps != uint64(len(ranges)+2) {
+			if !reflect.DeepEqual(store.opened, ranges) || stats.ReservedBytes != bytes || stats.AttemptedOps-before.AttemptedOps != uint64(len(ranges)+2) {
 				t.Fatalf("range accounting differs: ranges=%v stats=%+v", store.opened, stats)
 			}
 			if err == nil && mode != "publication" {

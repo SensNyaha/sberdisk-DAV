@@ -110,10 +110,8 @@ func (b *TransferBudget) openPublished(ctx context.Context, p Publication, recov
 	if !p.valid() || p.Size > b.maxFinal {
 		return nil, nil, ErrInvalid
 	}
-	if p.Size > publishedRangeRecoveryThreshold {
-		if source, ok := s.(publishedRangeRecoveryStore); ok {
-			return b.openPublishedRangeRecovery(ctx, p, source)
-		}
+	if source, ok := publicationRangeSource(s, p.Size); ok {
+		return b.openPublishedRangeRecovery(ctx, p, source)
 	}
 	// The trusted manifest size bounds this whole read before metadata/GET.
 	if err = b.reserve(ctx, p.Size); err != nil {

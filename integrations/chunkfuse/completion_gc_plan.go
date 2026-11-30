@@ -146,7 +146,7 @@ func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueu
 	if ledger != nil {
 		stats := ledger.Stats()
 		if out.FinalBytes > stats.RemainingBytes || out.SourceBytes > stats.RemainingBytes-out.FinalBytes ||
-			minimumGCProofOps(out, proofStore) > chunkfs.MaxLiveTransferOps-stats.AttemptedOps {
+			minimumGCProofOps(out, proofStore, ledger) > chunkfs.MaxLiveTransferOps-stats.AttemptedOps {
 			return completionGCPlan{}, chunkfs.ErrBudget
 		}
 	}
@@ -464,12 +464,17 @@ func gcSourceBatch(backend string, sources int, proofStore chunkfs.Store) (chunk
 	return chunkfs.SupportedChunkReview(proofStore)
 }
 
-// Individual proof charges one payload operation and two identity checks.
-// A batched volume charges for the two complete listings once. The ledger
-// still meters every operation that actually runs, including payload retries.
-func minimumGCProofOps(plan completionGCPlan, proofStore chunkfs.Store) uint64 {
-	ops := uint64(len(plan.Files)) * 3
+// A batched source proof charges for the two complete listings once. Final
+// proofs may use multiple ranges. The ledger meters any actual retry as well.
+func minimumGCProofOps(plan completionGCPlan, proofStore chunkfs.Store, ledger *chunkfs.TransferBudget) uint64 {
+	var ops uint64
 	for _, file := range plan.Files {
+		ops += 2 // final identity before and after the content proof
+		if plan.PublicationProtocol == 1 {
+			ops += ledger.MinimumPublishedReadOps(file.Final.Identity.Size)
+		} else {
+			ops++
+		}
 		sources := len(file.Sources)
 		if _, batch := gcSourceBatch(plan.Backend, sources, proofStore); batch {
 			ops += uint64(sources) + 2

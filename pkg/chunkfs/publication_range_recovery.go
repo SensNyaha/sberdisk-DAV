@@ -24,6 +24,25 @@ type publishedRangeRecoveryStore interface {
 	preparePublishedRangeRecovery(context.Context, Publication) (publishedRangeRecovery, error)
 }
 
+func publicationRangeSource(store any, size int64) (publishedRangeRecoveryStore, bool) {
+	if size <= publishedRangeRecoveryThreshold {
+		return nil, false
+	}
+	source, ok := store.(publishedRangeRecoveryStore)
+	return source, ok
+}
+
+// MinimumPublishedReadOps counts ledger charges for one complete successful
+// published read, including its own range proof and close. External identity
+// checks and extra reads after a failure are charged separately.
+func (b *TransferBudget) MinimumPublishedReadOps(size int64) uint64 {
+	if _, ok := publicationRangeSource(b.underlying, size); ok {
+		ranges := 1 + (size-1)/publishedRecoveryRangeBytes
+		return uint64(ranges) + 2
+	}
+	return 1
+}
+
 // Each range gets its own durable payload reservation. The single active
 // body streams through the network pacer to whole-file verification.
 func (b *TransferBudget) openPublishedRangeRecovery(ctx context.Context, p Publication, source publishedRangeRecoveryStore) (io.ReadCloser, func() error, error) {
