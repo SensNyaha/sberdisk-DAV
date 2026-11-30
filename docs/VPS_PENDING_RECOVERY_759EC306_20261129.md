@@ -504,3 +504,27 @@ The audit made zero provider calls. The cumulative ledger reached
 51531218537 of 64000000000 bytes over 19638 attempts. The production
 read-only mount retained its original PID. Independent cold readback of
 the complete retained 1 GiB final remains open.
+
+### Independent ordinary rclone read after purge
+
+On the one-vCPU VPS, the packaged `475c9e8` rclone and read-only SberDisk
+plugin listed the retained final, downloaded all 1073741787 bytes with
+`copyto`, and listed it again. Both listings returned ID 1517585045 and
+the same size. The full copy matched SHA-256
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+Invocation `96f7fbd9798c44989d157649832ee46f` exited 0 after 272.44s
+with one transfer limited to 4 MiB/s, 50% CPU and 512 MiB without swap.
+Peak memory was 537149440 bytes, with 7136 memory-limit events and zero
+OOM events. The temporary copy and cgroup were absent after exit.
+
+The independent local audit bound the result to the native invocation
+and matched all 3763 non-budget files. Its SHA-256 is
+`388904a710ed06f90b0650b96c3733f142fe07d217ed5f5094c9fd70bcfd550b`.
+The ledger reserved one whole-file read and three rclone commands,
+ending at 52604960324 of 64000000000 bytes over 19641 operations. Two
+earlier setup attempts stopped before reservation and provider access,
+first on original ledger permissions and then on the offline adapter's
+object ceiling. The successful action used the original local ledger
+owner and ran the network client as `sberdav` with a read-only credential
+bind. The production read-only service had PID 2123201 and zero restarts.
+The independent cold kernel read of this 1 GiB final is still pending.

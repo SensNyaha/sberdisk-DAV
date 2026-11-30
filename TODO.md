@@ -18,9 +18,10 @@ Separate GET-only invocation `6dab04085c4a4e1cba1c0f86a8f479c4`
 passed the current Trash, whole final and provider quota review.
 Selective purge invocation `c3457a5cce984e00b8b499299395680e` exited 0.
 The independent audit verified all 937 purges, 3930062848 bytes of quota
-return, the protected final and the original frozen checkpoint. The
-full cold kernel read remains open.
-See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#permanent-purge-and-quota-return-confirmed).
+return, the protected final and the original frozen checkpoint. A separate
+ordinary rclone invocation read all 1073741787 bytes in 272.44s with the
+original ID and SHA-256. The full cold kernel read remains open.
+See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#independent-ordinary-rclone-read-after-purge).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed
 post-delete path/active-ID visibility scan with the existing exact Trash
