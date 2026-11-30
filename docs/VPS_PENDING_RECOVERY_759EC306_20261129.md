@@ -273,3 +273,12 @@ and file hash verification. The observed copy ledger was subsequently
 checkpoint the exact invocation still ran with zero restarts and a
 235360256-byte memory peak. Publication, GC, purge and cold readback
 require separate evidence from later stages.
+
+At 05:19:20 UTC the SDK durably recorded the owner-bound version 2 receipt
+for the 1073741787-byte final. Its source SHA-256 matched the independent
+prepublication proof. At 05:20:33 UTC the journal had 938 upload receipts
+and zero pending uploads, and the copy ledger had reserved 27925675958 bytes
+over 9185 operations. The same invocation was live, the manifest final
+remained unverified and the queue had no GC or purge transaction. The receipt
+proves the upload response and original source identity. Full provider
+readback and cleanup still require confirmation.
