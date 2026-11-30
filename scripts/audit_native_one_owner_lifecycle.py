@@ -194,6 +194,24 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
             and result["prepaid_observer_ops"] == PREOPS
             and integer(result["sampled_state_peak"], 0, 384 << 20),
             "end-to-end proof incomplete")
+    pre = read(base/"prepublication-sources.json")
+    require(pre["sha256"] == FINAL_SHA and HEX.fullmatch(pre["source_manifest_sha256"])
+            and pre["source_bytes"] == result["source_bytes"],
+            "original source inventory differs")
+    native = verify_lifecycle_files(base, scope, pre["sources"], result)
+    require(review["sdk_upload_receipts"] == native["source_objects"]+1
+            and review["sdk_pending"] == 0
+            and review["source_refs"] == review["source_receipts_proved_locally"] ==
+                review["staged_records"] == review["verified_staged_bytes"] == 0
+            and review["final_present"] is True and review["gc_transactions"] ==
+                review["purge_transactions"] == 1, "terminal inventory summary differs")
+    return {"passed": True, "local_evidence_only": True, "production_accepted": False,
+            "mutation_authorized": False, **native, "ledger": budget,
+            "invocation": invocation, "action_sha256": action_sha}
+
+
+def verify_lifecycle_files(base, scope, observed_sources, result):
+    """Check the durable final and exact source effects for either native actor."""
     manifest = read(one((base/"state"/"volumes").glob("*/manifest.json"), "manifest count differs"))
     volume = manifest["VolumeID"]
     final = manifest["Final"]
@@ -204,12 +222,9 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
             and manifest["Version"] == 4 and manifest["PublicationKey"] == FINAL_KEY
             and manifest["Size"] == SIZE and final["Pruning"] is True
             and final["GCKey"] == "", "manifest not final-only")
-    pre = read(base/"prepublication-sources.json")
-    sources = source_map(pre["sources"], volume, scope)
+    sources = source_map(observed_sources, volume, scope)
     n = len(sources)
-    require(pre["sha256"] == FINAL_SHA and HEX.fullmatch(pre["source_manifest_sha256"])
-            and pre["source_bytes"] == n*BLOCK
-            and result["source_bytes"] == n*BLOCK and result["source_objects"] ==
+    require(result["source_bytes"] == n*BLOCK and result["source_objects"] ==
                 result["gc_confirmed"] == result["purge_confirmed"] == n,
             "original source inventory differs")
     queue, journal = base/"queue", base/"journal"
@@ -261,17 +276,11 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
     uploads.add(upload)
     require({p.name for p in journal.glob("*.upload-owned")} == uploads
             and {p.name for p in journal.glob("*.trash-owned")} == trash
-            and not any(journal.glob("*.pending")) and not (queue/"gc-active.json").exists()
-            and review["sdk_upload_receipts"] == n+1 and review["sdk_pending"] == 0
-            and review["source_refs"] == review["source_receipts_proved_locally"] ==
-                review["staged_records"] == review["verified_staged_bytes"] == 0
-            and review["final_present"] is True and review["gc_transactions"] ==
-                review["purge_transactions"] == 1, "terminal ownership or fence evidence differs")
+            and not any(journal.glob("*.pending")) and not (queue/"gc-active.json").exists(),
+            "terminal ownership or fence evidence differs")
     native_records = verify_sdk_purge_journal(journal, scope, list(sources.values()))
-    return {"passed": True, "local_evidence_only": True, "production_accepted": False,
-            "mutation_authorized": False, "source_objects": n, "source_bytes": n*BLOCK,
-            "sdk_purge_records": native_records, "final_bytes": SIZE, "ledger": budget,
-            "invocation": invocation, "action_sha256": action_sha}
+    return {"source_objects": n, "source_bytes": n*BLOCK,
+            "sdk_purge_records": native_records, "final_bytes": SIZE}
 
 
 def main():

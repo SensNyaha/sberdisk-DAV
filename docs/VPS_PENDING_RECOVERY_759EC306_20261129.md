@@ -168,3 +168,24 @@ verifying the recovered file at 0.78%, with 66.08% reported valid, and
 17150509019 bytes reserved over 6904 operations. The production RO mount
 was active at PID 2123201 with zero restarts. Final publication and cleanup
 require terminal evidence from this invocation.
+
+## Independent audit of the resumed actor
+
+`scripts/audit_retained_native_lifecycle.py` uses the sealed plan and
+test binary, production owner, exact systemd invocation and original
+manifest and ledger hashes. It requires a successful process exit and
+the matching test's PASS sequence in the systemd journal. It checks both
+test mount paths and confirms the service cgroup has no processes.
+
+The audit uses the same durable receipt checks as the fresh lifecycle audit.
+It matches the callback's source list to all 591 original keys, hashes
+and SDK upload receipts, including the recovered pending block. It then
+verifies the final manifest, exact GC and purge effects and the cumulative
+transfer ledger. It compares the whole-run quota delta to the original
+591 sources and the purge delta to the actual total number of removed
+sources. Full SDK and cold kernel reads are evidenced by the sealed test
+result. The auditor itself reads local evidence and makes no provider calls.
+
+Four retained systemd proof tests and the 21 existing fresh lifecycle
+audit tests pass. On the VPS, the auditor refused the exact live running
+invocation before checking the terminal files.
