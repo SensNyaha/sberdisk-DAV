@@ -384,3 +384,12 @@ The candidate used one CPU and 2 GiB without swap, reached a cgroup peak
 of 817229824 bytes and recorded zero memory events. This fixture exercises
 the download-by-ID route against the local TLS emulator. The signed-URL
 fault matrix uses the separate SDK loopback tests above.
+
+On the VPS, the same fixture passed in 239.41s under invocation
+`2c6017477abf40018a0e57ad5e9f3c58`. The one-CPU unit used a 1536 MiB
+limit with no swap, a private loopback-only network, and a masked
+credential directory. It confirmed 13 source effects of each kind,
+two exact requests for the interrupted window and full cold SHA-256
+with 35 payload GETs and EROFS. Its peak was 331100160 bytes with zero
+memory events. The terminal journal and local checks confirmed exit 0
+and absence of the test mounts and cgroup.
