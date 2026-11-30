@@ -152,8 +152,14 @@ and 17 mock provider sources soft-deleted and purged before the cold
 mount. The two-CPU, 2 GiB run exited 0 with a 794177536-byte peak and
 all memory event counters zero. The earlier failed control is retained.
 These counts measure the same cold read workload under loopback TLS.
-Native loopback verification of the same candidate started in
-`a14c7b3eb9b94553945f5c4525da676f` under one CPU and 2 GiB.
+Native loopback verification of the same owner and fixtures passed in
+`a14c7b3eb9b94553945f5c4525da676f` under one CPU and 2 GiB. The native
+kernel test took 253.74s and also used 34 cold payload GETs. The two
+race binaries exited 0, mounts and cgroup were absent, and peak memory
+was 561287168 bytes with zero memory events. Credentials were inaccessible.
+The production RO service stayed on its original PID with zero restarts.
+The full Linux race, vet and build run for `ae7583f` started from source
+archive SHA-256 `64396633ae47aa14f0738594eec273dbe132a56941ac983b319c22c6190ef574`.
 
 ## Separate full 512 MiB cold read with the d3ed635 RC owner
 
@@ -185,3 +191,7 @@ controller journal. The 20 GB ledger held 14493589423 bytes and 17507
 operations in the preceding snapshot. The actor continued under the
 original two-hour limit. The milestone records sequential read progress.
 Terminal whole-file SHA-256 and teardown are still pending.
+
+A subsequent controller milestone confirmed 134217728 bytes read. At
+the latest snapshot the same ledger held 14611737503 bytes and 20395
+operations. This invocation uses the sealed `d3ed635` owner throughout.

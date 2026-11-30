@@ -10,7 +10,8 @@ transaction with zero attempts and began its additional read proof.
 The same invocation subsequently verified the protected final again and
 recorded its first exact soft deletes. At 10:43 UTC a local progress
 check matched 153 confirmed effects, 154 original-ID Trash receipts and
-one in-flight intent. The protected final was intact.
+one in-flight intent. By 10:57 UTC a fresh comparison matched 224 confirmed
+effects and 225 original-ID Trash receipts. The protected final was intact.
 Observe the same invocation to terminal before separate purge review and
 cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
 
@@ -26,9 +27,11 @@ lifecycle also passed through GC, purge and cold EROFS. See
 P0-05 implementation checkpoint, 2026-11-30. Preserve sequential
 publication read adjacency across a short unaligned FUSE fragment.
 The same offline cold kernel workload used 34 payload GETs instead of
-193 for 33554469 bytes and passed full SHA-256 and EROFS. The real 512 MiB
-actor on the prior owner passed its 128 MiB read milestone. Real full
-acceptance for the new code is pending. See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
+193 for 33554469 bytes and passed full SHA-256 and EROFS. The same current
+fixture passed natively on one CPU with 34 cold payload GETs and no
+remaining mounts. The real 512 MiB actor on the prior owner passed its
+128 MiB read milestone. Real full acceptance for the new code is pending.
+See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
