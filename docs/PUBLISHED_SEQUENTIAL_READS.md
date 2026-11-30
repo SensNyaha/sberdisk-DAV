@@ -423,3 +423,23 @@ Linux focused FUSE race passed in 1.152s, full ChunkFS and SDK race in
 99.551s and 37.554s, and both module vet checks and owner build passed.
 The isolated container exited 0 with peak 1354625024 bytes and zero
 memory events.
+
+The exact `14fa896` owner then passed a bounded 64 MiB provider read at
+offset 184549376 (176–240 MiB) in 462.4s. The range's SHA-256 matched the
+independent virtual seed and the kernel returned EROFS. The terminal
+audit SHA-256 is
+`5b6efe4993fae682eb16a072623ef4442f447c0c2bbea7812b619b126ac44c7f`.
+It confirmed all 2045 non-budget files, no remaining mount or cgroup,
+67239936 payload bytes over 1152 attempts, and a 55717888-byte memory
+peak with zero memory events. The full ledger was 15283600575 of
+20000000000 bytes over 33339 attempts. The earlier EIO did not recur
+during this range read.
+
+A fresh full-file read with the same owner is active in invocation
+`5c7258639910482d94b4319dee17f093`. Its sealed action SHA-256 is
+`b50366085959731cd6b2419a53e5d7815d2a43fcb9757447f33c6a0b2bd35e1f`.
+It carries the range reader's ledger, caps the additional action at
+800 MiB and 12000 attempts, and records the exact offset of a kernel
+read failure. The mount was observed read-only. The terminal observer
+in invocation `45d3e06775d64ee9891f8ac8e378c775` will match the original
+full-file SHA-256, ledger and teardown. Full-file proof is pending.
