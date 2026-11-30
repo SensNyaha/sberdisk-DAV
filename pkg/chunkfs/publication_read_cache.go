@@ -38,7 +38,7 @@ func (c *ReadCache) readPublishedCached(ctx context.Context, store PublicationSt
 	if !ok || p.Size < publicationReadWindow || off < 0 || off >= p.Size || len(out) == 0 || int64(len(out)) > p.Size-off {
 		return store.ReadPublishedAt(ctx, p, out, off)
 	}
-	large := p.Size > FinalDiskSpoolMaxBytes && len(out) >= 16<<10 && len(out) <= 128<<10
+	large := p.Size > FinalDiskSpoolMaxBytes && len(out) >= 16<<10 && len(out) < publicationSequentialReadWindow
 	tiny := len(out) <= 4096
 	if !large && !tiny {
 		return store.ReadPublishedAt(ctx, p, out, off)

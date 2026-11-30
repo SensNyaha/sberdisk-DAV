@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -103,24 +104,29 @@ func readSequentialFixture(t *testing.T, c *ReadCache, p Publication, offset int
 }
 
 func TestPublishedSequentialKernelReadsShareBoundedPayloadWindows(t *testing.T) {
-	c, budget, store, p := sequentialPublicationCache(t, 20<<20)
-	const kernelRead = 128 << 10
-	for at := int64(0); at < 4<<20; at += kernelRead {
-		readSequentialFixture(t, c, p, at, kernelRead)
-	}
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if len(store.ranges) == 0 || len(store.ranges) > 5 || store.ranges[0] != [2]int64{0, kernelRead} {
-		t.Fatal("sequential kernel reads still require one payload per request", store.ranges)
-	}
-	if store.observations < 31 {
-		t.Fatal("cached kernel reads skipped fresh identity/receipt observations", store.observations)
-	}
-	if spent := budget.Stats().ReservedBytes; spent > (4<<20)+kernelRead || spent < 4<<20 {
-		t.Fatal("prefetch escaped the admitted payload bound", spent)
-	}
-	if stats := c.Stats(); stats.Bytes > 2<<20 || stats.Entries > 2 || stats.Hits < 27 {
-		t.Fatal("sequential payload exceeded shared cache or failed to reuse windows", stats)
+	const total = 4 << 20
+	for _, readSize := range []int{128 << 10, 256 << 10, 512 << 10} {
+		t.Run(strconv.Itoa(readSize>>10)+"KiB", func(t *testing.T) {
+			c, budget, store, p := sequentialPublicationCache(t, 20<<20)
+			for at := int64(0); at < total; at += int64(readSize) {
+				readSequentialFixture(t, c, p, at, readSize)
+			}
+			store.mu.Lock()
+			defer store.mu.Unlock()
+			if len(store.ranges) == 0 || len(store.ranges) > 5 || store.ranges[0] != [2]int64{0, int64(readSize)} {
+				t.Fatal("sequential kernel reads still require one payload per request", store.ranges)
+			}
+			requests := total / readSize
+			if store.observations < requests-1 {
+				t.Fatal("cached kernel reads skipped fresh identity/receipt observations", store.observations)
+			}
+			if spent := budget.Stats().ReservedBytes; spent > int64(total+readSize) || spent < total {
+				t.Fatal("prefetch escaped the admitted payload bound", spent)
+			}
+			if stats := c.Stats(); stats.Bytes > 2<<20 || stats.Entries > 2 || stats.Hits < uint64(requests-5) {
+				t.Fatal("sequential payload exceeded shared cache or failed to reuse windows", stats)
+			}
+		})
 	}
 }
 

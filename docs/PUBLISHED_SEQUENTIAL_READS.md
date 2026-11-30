@@ -13,7 +13,7 @@ No disk cache, full local final, metadata TTL or new configuration is added.
 | Read pattern | Payload admission |
 | --- | --- |
 | At most 4 KiB, file at least 32 KiB | Existing 32 KiB windows |
-| File above 32 MiB, complete 16–128 KiB requests, adjacent successful reads of the same publication | Up to 1 MiB window |
+| File above 32 MiB, requests of at least 16 KiB and below 1 MiB, adjacent successful reads of the same publication | Up to 1 MiB window |
 | First/random read without an existing matching window | Original exact range |
 | Request crosses its aligned window or the window exceeds the shared cache cap | Original exact range |
 | Provider has no usable revision | Original exact range |
@@ -546,3 +546,41 @@ recorded 974024704 peak bytes and zero memory events. Its launcher
 returned 1 because its log matcher omitted the range field between the
 retry marker and attempt count. The Go test log contains its terminal
 PASS and the separate ChunkFUSE vet and owner build exited 0.
+
+### Larger direct requests on read-only ChunkFUSE mounts
+
+The read-only SberDisk namespace with ordinary publication and a large
+file allowance now negotiates up to 1 MiB per kernel request. go-fuse
+sets both the kernel page limit and `max_read` from its request-size
+option, even on a read-only mount. Read-write, legacy and offline mounts
+retain their usual negotiation. Files remain direct IO. Large partial
+requests can use the existing 1 MiB payload window and shared RAM cap.
+A full 1 MiB request follows the exact range path. All requests retain
+their original fresh revision, identity and receipt checks.
+
+Two network-isolated Linux runs used one CPU and 2 GiB with no swap.
+Each read the same 33554469 final bytes through a fresh kernel mount,
+verified full SHA-256 and EROFS, and recovered one deliberately
+truncated signed range with exactly two attempts.
+
+| Cold read metric | Previous mount | Larger request mount |
+| --- | ---: | ---: |
+| Observed kernel `max_read` | 131072 | 1048576 |
+| Final metadata GETs | 454 | 197 |
+| Signed payload GETs | 35 | 35 |
+| Ledger admissions | 419 | 162 |
+| Reserved payload bytes | 34734080 | 34865189 |
+| Peak bytes for the whole container | 851161088 | 859037696 |
+
+Both runs exited 0 with zero memory events. The phases before cold
+read used 16 and 17 source objects respectively. The comparison of
+requests applies to the isolated cold phase and the workload's 256 KiB
+read buffer. It does not establish a timing improvement on the real
+provider or for an application with smaller read buffers.
+
+The larger-window SDK/race checks and full ChunkFS race passed, with
+the latter taking 114.975s. ChunkFS and ChunkFUSE vet and the owner
+build passed. Native VPS verification is active in invocation
+`0988daa81c064c47815be7e7a48aa115`, a separate loopback-only service
+with 75% of one CPU, 1 GiB and no swap. The existing real 1 GiB reader
+retains its original sealed build.

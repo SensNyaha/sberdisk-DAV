@@ -383,6 +383,11 @@ func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store,
 	mountOptions := fuse.MountOptions{FsName: fsName, Name: fsName, Debug: false}
 	if readOnly {
 		mountOptions.Options = []string{"ro"}
+		if ns.backend == "sberdisk" && ns.publicationPrefix != "" && maxLogical > chunkfs.FinalDiskSpoolMaxBytes {
+			// go-fuse uses this limit for max_read and the kernel page count.
+			// Larger direct reads carry one fresh proof per requested range.
+			mountOptions.MaxWrite = 1 << 20
+		}
 	}
 	server, err := fs.Mount(mountpoint, &treeDir{ns: ns, id: nsRoot}, &fs.Options{
 		MountOptions: mountOptions,

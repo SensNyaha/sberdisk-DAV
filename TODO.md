@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05 cold FUSE checkpoint, 2026-11-30. An ordinary read-only SberDisk
+mount can negotiate 1 MiB direct requests. Two kernel runs compared
+454 to 197 final metadata GETs with the same 35 signed payload GETs,
+full SHA, EROFS and retry proof. Full ChunkFS race and vet passed.
+Native loopback verification is active. See [cold read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#larger-direct-requests-on-read-only-chunkfuse-mounts).
+
 P0-02/04 upload preflight checkpoint, 2026-11-30. An upload may run
 one delayed full metadata lookup after two classified transient GET
 failures, before any session dispatch. The original durable claim,
