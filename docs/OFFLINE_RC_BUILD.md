@@ -51,6 +51,24 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 regression on 8ecd76f
+
+The sealed compaction tree passed formatting, root and rclone race and
+vet. ChunkFUSE race recorded 549 passes and 103 gated skips including
+subtests. It exited 1 in 1501.164s after the signed-source timeout
+recovery test polled the queue at the wall-clock retry boundary and
+observed an incomplete job with zero uploads. Peak was 1156562944 bytes
+with zero memory events. The failing log is retained. The run did not
+produce a verified RC.
+
+The revised fixture checks that the original deadline survives reopening
+the durable queue and that polling before it performs no work. It then
+advances the fixture's persisted deadline and checks the same recovery,
+exhaustion and original publication proofs without sleeping across the
+deadline. Production retry timing and worker code are unchanged. The two
+source-timeout tests passed 24 race repetitions in 49.683s, with vet and
+zero memory events. A fresh full regression is required for packaging.
+
 ## 2026-11-30 internal candidate from 058fa3b
 
 The sealed Linux source passed formatting, full race and vet for root,

@@ -171,17 +171,21 @@ func TestCompletionPublicationSignedSourceTimeout(t *testing.T) {
 				}
 				if mode == "recover" {
 					reopenWithoutCache()
+					reopened, err := q.readJob(hash)
+					if err != nil || !reopened.NotBefore.Equal(job.NotBefore) {
+						t.Fatal("restart lost the durable backoff", reopened.NotBefore, err)
+					}
 				}
 				backoff := ledger.Stats()
 				if err := q.processTracked(ctx, n, hash, &complete, true); err != nil || complete || ledger.Stats() != backoff {
 					t.Fatal("worker read during backoff", err)
 				}
-				timer := time.NewTimer(time.Until(job.NotBefore))
-				select {
-				case <-timer.C:
-				case <-ctx.Done():
-					timer.Stop()
-					t.Fatal(ctx.Err())
+				// Move the persisted wall-clock deadline past the worker's
+				// current time after verifying that it blocks an early poll.
+				elapsed := job
+				elapsed.NotBefore = job.NotBefore.Add(-24 * time.Hour)
+				if err := q.saveJobIfCurrent(ctx, job, elapsed); err != nil {
+					t.Fatal("advance fixture past backoff", err)
 				}
 				if mode == "recover" {
 					store.readFailure = nil
