@@ -815,6 +815,45 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	return q.saveGCTx(ctx, &tx)
 }
 
+// A first manual pass proves the complete plan before and after admission.
+// Every file whose sources it removes also needs the Volume's final read.
+// The ledger still charges each request and any retry at dispatch time.
+func manualGCExecutionFits(plan completionGCPlan, proof chunkfs.Store, ledger *chunkfs.TransferBudget, maxSources int) bool {
+	stats := ledger.Stats()
+	if plan.FinalBytes < 0 || plan.SourceBytes < 0 || plan.FinalBytes > stats.RemainingBytes/2 ||
+		plan.SourceBytes > stats.RemainingBytes/2-plan.FinalBytes {
+		return false
+	}
+	bytes := 2 * (plan.FinalBytes + plan.SourceBytes)
+	ops := 2 * minimumGCProofOps(plan, proof, ledger)
+	remaining := plan.SourceObjects
+	if maxSources > 0 {
+		remaining = min(remaining, maxSources)
+	}
+	for _, file := range plan.Files {
+		if remaining <= 0 {
+			break
+		}
+		count := min(len(file.Sources), remaining)
+		if count == 0 {
+			continue
+		}
+		size := file.Final.Identity.Size
+		if size < 0 || size > stats.RemainingBytes-bytes {
+			return false
+		}
+		bytes += size
+		ops += 2 * uint64(count) // delete and independent removal confirmation
+		if plan.PublicationProtocol == 1 {
+			ops += ledger.MinimumPublishedReadOps(size)
+		} else {
+			ops++
+		}
+		remaining -= count
+	}
+	return ops <= chunkfs.MaxLiveTransferOps-stats.AttemptedOps
+}
+
 func runGCExecutionAction(ctx context.Context, action, state, queue, mount, journal, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy, maxSources int) error {
 	plan, err := readApprovedGCPlan(planFile, sha)
 	if err != nil {
@@ -847,6 +886,11 @@ func runGCExecutionAction(ctx context.Context, action, state, queue, mount, jour
 	proof, err := chunkfs.NewNetworkStore(store, n.networkBudget, block)
 	if err != nil {
 		return err
+	}
+	if ledger, ok := store.(*chunkfs.TransferBudget); ok && action == "execute-completion-gc" {
+		if _, err := q.readGCTx(sha); errors.Is(err, os.ErrNotExist) && !manualGCExecutionFits(plan, proof, ledger, maxSources) {
+			return chunkfs.ErrBudget
+		}
 	}
 	if err = executeCompletionGCBounded(ctx, n, q, plan, sha, journal, proof, check, action == "resume-completion-gc", action == "recover-completion-gc", maxSources); err != nil {
 		return err

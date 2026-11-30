@@ -1,5 +1,29 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — first-pass manual GC budget admission
+
+The previous code admitted a new transaction one payload byte short,
+spent 78966 bytes on two proofs, and stopped at the Volume's final read.
+The updated manual path refuses a one-byte or one-operation shortage
+before any spend or cleanup transaction. Exact ledgers complete the
+unbounded five-source fixture and the bounded two-source pass with exact
+durable receipts. The first offline control used a wrapper without the
+CLI's accepted offline store identity. Its failed setup is retained.
+
+The Linux focused ChunkFUSE race suite passed in 70.515s on one CPU and
+2 GiB. Vet and owner build passed with zero memory events. The native
+VPS invocation `412c797eab35481d95e190af0270c7b6` used one CPU and 1 GiB
+without swap and passed range counting, batched and individual proofs,
+and the manual first-pass matrix. It exited 0 with a 61095936-byte peak,
+zero memory events and no remaining cgroup. The binary SHA-256 was
+`8fae9ea261425e4656d2803bb7e99549ba52e1b29b1535e2d3bfb90c6ec2184f`.
+
+The previous native range fixture inherited a journal directory mode
+incompatible with the SDK's private-directory check. The corrected test
+creates its own mode-0700 directory and passes under `UMask=0022`.
+The earlier failure remains in its journal. The real cleanup continues
+using its originally sealed binary and the production RO mount is active.
+
 ## 2026-11-30 — operation budget for large ranged final proofs
 
 The retained 1 GiB final with 937 sources used 1071 ledger operations in

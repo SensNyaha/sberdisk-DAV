@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — check the budget before the first manual GC pass
+
+- New metered manual GC executions check the minimum budget for both
+  fresh proofs, the final read of each file being pruned, and the exact
+  delete and confirmation operations scheduled for the first pass. A
+  shortage leaves the ledger and cleanup transaction untouched.
+
 ## 2026-11-30 — count ranged final reads in the GC operation budget
 
 - The GC planner accounts for every 8 MiB range and both ownership pins

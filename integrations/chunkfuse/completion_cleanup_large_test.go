@@ -350,7 +350,11 @@ func TestLargeGCReviewCountsFinalRanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	const scope = "/_go_sberdisk_rwtest_gc_budget"
-	adapter, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, scope, t.TempDir(), block, 1<<30)
+	journal := filepath.Join(t.TempDir(), "journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, scope, journal, block, 1<<30)
 	if err != nil {
 		t.Fatal(err)
 	}

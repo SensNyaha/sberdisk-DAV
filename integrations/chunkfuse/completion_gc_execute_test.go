@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -58,6 +59,80 @@ func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue
 	return n, q, p, sha, store
 }
 func noGCQuarantine(ctx context.Context) error { return ctx.Err() }
+
+func TestManualGCExecutionPreflightsFirstPassBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		shortBytes int64
+		shortOps   uint64
+		passLimit  int
+	}{
+		{"one_byte_short", 1, 0, 0},
+		{"one_operation_short", 0, 1, 0},
+		{"exact", 0, 0, 0},
+		{"bounded_exact", 0, 0, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			n, q, plan, planSHA, store := makeGCExecutionPlan(t, false)
+			state, scope := n.dir, n.scope
+			mount := filepath.Join(filepath.Dir(state), "mnt")
+			n.close()
+			path := privateGCOutput(t)
+			if got, err := writeGCPlan(path, plan); err != nil || got != planSHA {
+				t.Fatal("write exact plan", err)
+			}
+			// Each proof reads the final and all sources. The Volume then
+			// reads its final once before the serial deletes and confirmations.
+			wantCount, wantPhase := plan.SourceObjects, "complete"
+			if tc.passLimit != 0 {
+				wantCount, wantPhase = tc.passLimit, "paused"
+			}
+			minimumBytes := 2*plan.SourceBytes + 3*plan.FinalBytes
+			minimumOps := uint64(6*(plan.SourceObjects+1) + 1 + 2*wantCount)
+			maximum := minimumBytes - tc.shortBytes
+			ledgerDir := t.TempDir()
+			initial, err := json.Marshal(map[string]any{"Version": 1, "Scope": scope, "MaximumBytes": maximum,
+				"ReservedBytes": 0, "AttemptedOps": chunkfs.MaxLiveTransferOps - minimumOps + tc.shortOps})
+			if err != nil || os.WriteFile(filepath.Join(ledgerDir, "transfer-budget.json"), initial, 0600) != nil {
+				t.Fatal("create carried ledger", err)
+			}
+			metered, err := chunkfs.NewTransferBudget(store.OfflineStore, ledgerDir, scope, maximum, 4096, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = metered.Close() })
+			before := metered.Stats()
+			err = runGCExecutionAction(ctx, "execute-completion-gc", state, q.dir, mount, "", path, planSHA,
+				metered, 4096, 8192, 16384, 0, defaultNetworkPolicy(), tc.passLimit)
+			deleted := 0
+			for _, source := range plan.Files[0].Sources {
+				exists, checkErr := store.OfflineStore.ChunkExists(ctx, source.Key)
+				if checkErr != nil {
+					t.Fatal(checkErr)
+				}
+				if !exists {
+					deleted++
+				}
+			}
+			if tc.shortBytes != 0 || tc.shortOps != 0 {
+				if !errors.Is(err, chunkfs.ErrBudget) || metered.Stats() != before || deleted != 0 ||
+					q.gcFence(ctx) != nil {
+					t.Fatal("infeasible first pass used budget, entered the fence or dispatched a delete", err, metered.Stats())
+				}
+				if _, err = q.readGCTx(planSHA); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("infeasible first pass created a transaction", err)
+				}
+				return
+			}
+			tx, readErr := q.readGCTx(planSHA)
+			if stats := metered.Stats(); err != nil || readErr != nil || tx.Phase != wantPhase ||
+				deleted != wantCount || stats.RemainingBytes != 0 || stats.AttemptedOps != chunkfs.MaxLiveTransferOps {
+				t.Fatal("exact first-pass budget did not complete GC", err, readErr, stats)
+			}
+		})
+	}
+}
 
 type countedOrdinaryGCStore struct {
 	gcExecutionStore
