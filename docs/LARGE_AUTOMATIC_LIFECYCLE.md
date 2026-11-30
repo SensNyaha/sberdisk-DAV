@@ -284,3 +284,27 @@ GC/purge. This strengthens local provenance evidence for the 549 confirmed
 sources but does not establish a receipt for the separate uncertain pending
 object. The new actor was still running at 32.1% when checked; the collector
 has not run on it yet.
+
+## 2026-11-30 prepared fresh 1 GiB validation
+
+The next fresh VPS candidate uses source `4143a91` and the same
+1073741787-byte deterministic seed. The sealed prepared inputs contain
+the native CLI, the exact stock lifecycle test and a separate GET-only
+preflight. The runtime profile is one CPU, 2 GiB RAM without swap,
+one final and at most 1024 owned 4 MiB chunks, with a cumulative
+64 GB payload cap. The production read-only mount stayed active.
+
+The preliminary preflight ran as the service user with the token bound
+read-only from tmpfs. Invocation `e0120618a4a3435087efc5ad67a2aeb0`
+exited 0. It verified the API profile, the proposed scope's absence and
+sufficient quota. The proof SHA-256 is
+`0a033157807aaf30028226373712c001f5575f7c6875ffe90dc8d7a5151012dc`.
+The actual run consumes its own current GET-only preflight after the
+independent quota observer on the earlier 937-source purge finishes.
+There is no new live action or cloud object at this checkpoint.
+
+The offline action sealer pins the binaries and the prior purge's exact
+terminal proof. A synthetic complete proof passed. The controls refused
+an incomplete purge, a different invocation, a quota delta one byte short
+and a colliding scope. The runtime and checks are in the ignored directory
+`dist/fresh-one-owner-1g-4143a91-prepared/`.
