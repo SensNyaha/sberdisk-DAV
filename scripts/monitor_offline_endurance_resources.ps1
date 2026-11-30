@@ -8,9 +8,11 @@ param(
 # Does not restart/stop/remove anything or access cloud credentials.
 $ErrorActionPreference = 'Stop'
 $nativeLarge = $Container -match '^go-sberdisk-ordinary3gib-native-4mib-[a-f0-9]{16}$'
-if (-not $nativeLarge -and $Container -notmatch '^go-sberdisk-[a-z0-9-]+-endurance[0-9]+$') {
+$oneOwner1G = $Container -match '^sberdisk-one-owner-offline1g-[a-f0-9]{7}$'
+if (-not $nativeLarge -and -not $oneOwner1G -and $Container -notmatch '^go-sberdisk-[a-z0-9-]+-endurance[0-9]+$') {
     throw 'Expected exact offline endurance container name'
 }
+$expectedNanoCpus = if ($oneOwner1G) { 1000000000 } else { 2000000000 }
 if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
     throw 'Expected existing evidence directory'
 }
@@ -24,7 +26,8 @@ function Snapshot {
     if ($LASTEXITCODE -ne 0) { throw 'Container inspect failed' }
     $c = ($inspect | ConvertFrom-Json)[0]
     if ($c.Name -ne ('/'+$Name) -or $c.HostConfig.NetworkMode -ne 'none' -or
-        $c.HostConfig.Memory -ne 2147483648 -or $c.HostConfig.NanoCpus -ne 2000000000) {
+        $c.HostConfig.Memory -ne 2147483648 -or $c.HostConfig.NanoCpus -ne $expectedNanoCpus -or
+        ($oneOwner1G -and $c.HostConfig.MemorySwap -ne $c.HostConfig.Memory)) {
         throw 'Unexpected container identity or resource policy'
     }
     [ordered]@{
@@ -53,7 +56,7 @@ while ([DateTimeOffset]::UtcNow -lt $deadline) {
         exit 0
     }
     if ($s.status -ne 'running') { throw 'Unexpected container state' }
-    $raw = docker exec $Container cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.stat
+    $raw = docker exec $Container cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.stat /sys/fs/cgroup/cpu.stat
     if ($LASTEXITCODE -ne 0) {
         # Container may have exited between inspect and exec; retry inspection
         # rather than treating a missing sample as zero memory or no OOM.
@@ -71,15 +74,23 @@ while ([DateTimeOffset]::UtcNow -lt $deadline) {
     $s.memory_current = [long]$lines[0]
     $s.memory_peak = [long]$lines[1]
     $metrics = @{}
+    $cpu = @{}
     foreach ($line in $lines[2..($lines.Count-1)]) {
         if ($line -match '^(anon|file|kernel|inactive_file|active_file|max|oom|oom_kill|oom_group_kill) (\d+)$') {
             $metrics[$Matches[1]] = [long]$Matches[2]
+        }
+        if ($line -match '^(usage_usec|user_usec|system_usec|nr_periods|nr_throttled|throttled_usec) (\d+)$') {
+            $cpu[$Matches[1]] = [long]$Matches[2]
         }
     }
     foreach ($key in @('anon','file','kernel','max','oom','oom_kill','oom_group_kill')) {
         if (-not $metrics.ContainsKey($key)) { throw ('Missing memory counter: '+$key) }
     }
     $s.memory = $metrics
+    foreach ($key in @('usage_usec','nr_periods','nr_throttled','throttled_usec')) {
+        if (-not $cpu.ContainsKey($key)) { throw ('Missing CPU counter: '+$key) }
+    }
+    $s.cpu = $cpu
     if ($nativeLarge) {
         # -x keeps the kernel FUSE mount out of physical filesystem usage.
         # The emulator and namespace paths are fixed by this fixture.

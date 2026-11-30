@@ -15,8 +15,8 @@ Example (PowerShell, from the repository root, while the existing actor runs):
 ```
 
 The output directory must already exist. The observer verifies the exact
-container identity, isolated network, 2 vCPU and 2 GiB memory limit. It writes
-one JSON line per sample to `resource-samples.jsonl` and records terminal Docker
+container identity, isolated network, profile CPU count and 2 GiB memory
+limit. It writes one JSON line per sample to `resource-samples.jsonl` and records terminal Docker
 state in `docker-terminal.json`. It does not expose environment variables or
 credentials. The time limit bounds only observation; it does not stop the
 workload. Use a distinct evidence directory for each actor.
@@ -50,3 +50,16 @@ native ext4 allocation for `state` and the separate `cloud` emulator. A sample
 marked `disk_sample_complete=false` reports memory only. This can happen while
 a file disappears during the disk walk. Use complete samples to compare disk
 allocation. The `-MaxMinutes` ceiling allows up to four hours of observation.
+
+The `sberdisk-one-owner-offline1g-<7 hex digits>` profile uses one vCPU,
+2 GiB and no swap. It records the same memory counters as the two-vCPU
+profiles. All profiles also record `cpu.stat` usage, scheduling periods and
+throttling counters. Compute differences between successive samples when
+measuring a phase. File cache includes the local provider emulator, so the
+reported cgroup peak covers the complete offline fixture.
+
+The one-vCPU observer attached to the running 1 GiB fixture after publication.
+Consecutive samples kept the same Docker ID, recorded CPU usage and scheduling
+periods, and showed about 95 MB of anonymous memory and 1.92 GB of file cache
+with zero OOM events at that checkpoint. Earlier phases have their own
+controller evidence.
