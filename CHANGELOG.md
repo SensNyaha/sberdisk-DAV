@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — batch metadata around large source content checks
+
+- Large source proofs now take one parent snapshot before and one after
+  the bounded parallel reads. Each read checks the fresh provider ID and
+  size before downloading, then verifies the full SHA-256. Errors leave
+  the candidate plan untouched.
+- A loopback SDK fixture with 101 sources uses 103 logical operations
+  instead of 303, with the same payload reservations. An ID change at
+  either boundary rejects the observation.
+
 ## 2026-11-30 — one parent scan for large source receipt checks
 
 - For more than 100 sources from one volume under the explicit large

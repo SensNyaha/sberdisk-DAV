@@ -312,8 +312,20 @@ func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, e
 	return readImmutableBlockWithRetry(ctx, store, key, blockReadStandard)
 }
 
+// ReadReviewedChunk applies the ordinary immutable GET retry policy. Every
+// attempt resolves the same expected provider identity and reserves traffic.
+func ReadReviewedChunk(ctx context.Context, store ChunkReviewStore, key string, expected ObjectIdentity) ([]byte, error) {
+	return retryBlockRead(ctx, blockReadStandard, func(ctx context.Context) ([]byte, error) {
+		return store.GetChunkForReview(ctx, key, expected)
+	})
+}
+
 func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, retry blockReadRetry) ([]byte, error) {
-	data, err := store.Get(ctx, key)
+	return retryBlockRead(ctx, retry, func(ctx context.Context) ([]byte, error) { return store.Get(ctx, key) })
+}
+
+func retryBlockRead(ctx context.Context, retry blockReadRetry, read func(context.Context) ([]byte, error)) ([]byte, error) {
+	data, err := read(ctx)
 	// A pre-response signed timeout has exposed no bytes to the caller and
 	// can use the same single GET allowance during a normal immutable read.
 	// Broader signed timeouts retain the existing verification/final policy.
@@ -324,7 +336,7 @@ func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, r
 	if !retryable {
 		return data, err
 	}
-	data, retryErr := readImmutableBlockAfter(ctx, store, key, 200*time.Millisecond)
+	data, retryErr := readImmutableBlockAfter(ctx, read, 200*time.Millisecond)
 	if retryErr == nil {
 		return data, nil
 	}
@@ -334,7 +346,7 @@ func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, r
 	if retry == blockReadAfterConfirmedPut &&
 		errors.Is(err, ErrBlockReadInterrupted) && isTransientDNSError(err) &&
 		errors.Is(retryErr, ErrBlockReadInterrupted) && isTransientDNSError(retryErr) {
-		data, finalErr := readImmutableBlockAfter(ctx, store, key, 2*time.Second)
+		data, finalErr := readImmutableBlockAfter(ctx, read, 2*time.Second)
 		if finalErr == nil {
 			return data, nil
 		}
@@ -343,7 +355,7 @@ func readImmutableBlockWithRetry(ctx context.Context, store Store, key string, r
 	return nil, errors.Join(err, retryErr)
 }
 
-func readImmutableBlockAfter(ctx context.Context, store Store, key string, delay time.Duration) ([]byte, error) {
+func readImmutableBlockAfter(ctx context.Context, read func(context.Context) ([]byte, error), delay time.Duration) ([]byte, error) {
 	// Each retry re-enters the Store to reserve its own GET payload.
 	select {
 	case <-ctx.Done():
@@ -353,7 +365,7 @@ func readImmutableBlockAfter(ctx context.Context, store Store, key string, delay
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return store.Get(ctx, key)
+	return read(ctx)
 }
 
 func (v *Volume) verifyAndCommit(ctx context.Context, retry blockReadRetry) error {

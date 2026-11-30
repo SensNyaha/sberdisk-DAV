@@ -24,7 +24,8 @@ import (
 
 const cleanupPlanMaxVolumes = 1024
 const cleanupReviewMaxMetadataBytes int64 = 16 << 20
-const extendedGCReviewVersion = 2 // observation only; GC execution accepts version 1
+const extendedGCReviewVersion = 2       // observation only; GC execution accepts version 1
+const cleanupSourceBatchThreshold = 100 // the provider's default listing page size
 
 // Private observation only. Execution also requires explicit deletion consent,
 // this exact plan's SHA and a fresh review under exclusive namespace ownership.
@@ -460,6 +461,9 @@ func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file com
 }
 
 func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, sources []completionGCObject, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store, workers int, verifyApproved bool) error {
+	if review, ok := chunkfs.SupportedChunkReview(proofStore); ok && plan.Backend == "sberdisk" && len(sources) > cleanupSourceBatchThreshold {
+		return proveCompletionGCBatchedSources(ctx, plan.Scope, sources, review, workers, verifyApproved)
+	}
 	return runCleanupChecks(ctx, len(sources), workers, func(ctx context.Context, i int) error {
 		obj := sources[i]
 		actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
@@ -479,6 +483,61 @@ func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, source
 		}
 		return nil
 	})
+}
+
+func proveCompletionGCBatchedSources(ctx context.Context, scope string, sources []completionGCObject, review chunkfs.ChunkReviewStore, workers int, verifyApproved bool) error {
+	keys := make([]string, len(sources))
+	for i, source := range sources {
+		keys[i] = source.Key
+	}
+	before, err := review.InspectChunkMetadataBatch(ctx, keys)
+	if err != nil {
+		return &gcObjectReviewError{"source", "metadata_before", err}
+	}
+	if len(before) != len(sources) {
+		return &gcObjectReviewError{"source", "metadata_before", chunkfs.ErrCorrupt}
+	}
+	actual := make([]completionGCObject, len(sources))
+	for i, source := range sources {
+		identity := before[i]
+		actual[i] = reviewedGCObject(scope, source.Key, source.SHA256, identity)
+		if identity.ID <= 0 || identity.Size != source.Identity.Size || verifyApproved && actual[i] != source {
+			return &gcObjectReviewError{"source", "identity", chunkfs.ErrCorrupt}
+		}
+	}
+	if err := runCleanupChecks(ctx, len(sources), workers, func(ctx context.Context, i int) error {
+		source := actual[i]
+		data, err := chunkfs.ReadReviewedChunk(ctx, review, source.Key, source.Identity)
+		if err != nil {
+			return &gcObjectReviewError{"source", "payload", err}
+		}
+		hash := sha256.Sum256(data)
+		if int64(len(data)) != source.Identity.Size || hex.EncodeToString(hash[:]) != source.SHA256 {
+			return &gcObjectReviewError{"source", "integrity", chunkfs.ErrCorrupt}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	after, err := review.InspectChunkMetadataBatch(ctx, keys)
+	if err != nil {
+		return &gcObjectReviewError{"source", "metadata_after", err}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(after) != len(before) {
+		return &gcObjectReviewError{"source", "metadata_after", chunkfs.ErrCorrupt}
+	}
+	for i, identity := range after {
+		if identity != before[i] {
+			return &gcObjectReviewError{"source", "identity", chunkfs.ErrBusy}
+		}
+	}
+	if !verifyApproved {
+		copy(sources, actual)
+	}
+	return nil
 }
 
 // Run independent read checks within the caller's network permit limit.
@@ -630,8 +689,12 @@ func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope,
 		step = "identity"
 		return out, chunkfs.ErrBusy
 	}
+	return reviewedGCObject(scope, key, expected, before), nil
+}
+
+func reviewedGCObject(scope, key, sha string, identity chunkfs.ObjectIdentity) completionGCObject {
 	d := sha256.Sum256([]byte(scope + "\x00" + key))
-	return completionGCObject{Key: key, PathDigest: hex.EncodeToString(d[:]), SHA256: expected, Identity: before}, nil
+	return completionGCObject{Key: key, PathDigest: hex.EncodeToString(d[:]), SHA256: sha, Identity: identity}
 }
 
 func checkGCReviewJournal(ctx context.Context, root, dir string) error {

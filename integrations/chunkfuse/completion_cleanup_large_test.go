@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -239,6 +240,55 @@ func TestLargeOwnedCleanupBatchesOneParentAndRequiresEveryReceipt(t *testing.T) 
 		len(ownedLedger(t, f.q).Admissions) != 0 || f.cloud.deletes != 0 || f.posts.Load() != 0 || f.q.gcFence(ctx) != nil {
 		t.Fatal("missing receipt consumed payload proof or admitted cleanup", after)
 	}
+	if err = os.Rename(receipts[0]+".retained", receipts[0]); err != nil {
+		t.Fatal(err)
+	}
+	sources := plan.Files[0].Sources
+	before = f.budget.Stats()
+	if err = proveCompletionGCSources(ctx, plan, sources, f.proof, f.proof, 2, false); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.budget.Stats(); after.AttemptedOps-before.AttemptedOps != sourceCount+2 ||
+		after.ReservedBytes-before.ReservedBytes != sourceCount*block || sources[0].Identity.ID <= 0 || sources[0].PathDigest == "" {
+		t.Fatal("content proof did not use two batch observations around metered reads", after, before)
+	}
+	for _, tc := range []struct {
+		phase      int
+		wantOps    uint64
+		wantBlocks int64
+	}{
+		{1, 2, 1},                         // changed between the initial batch and first payload lookup
+		{2, sourceCount + 2, sourceCount}, // changed after all bytes were verified
+	} {
+		changed := &changedChunkBatchIdentity{NetworkStore: f.proof, phase: tc.phase}
+		withoutProof := slices.Clone(sources)
+		for i := range withoutProof {
+			withoutProof[i].Identity.ID = 0
+			withoutProof[i].PathDigest = ""
+		}
+		original := slices.Clone(withoutProof)
+		before = f.budget.Stats()
+		err = proveCompletionGCSources(ctx, plan, withoutProof, changed, changed, 1, false)
+		after := f.budget.Stats()
+		if !errors.Is(err, chunkfs.ErrBusy) || !slices.Equal(withoutProof, original) ||
+			after.AttemptedOps-before.AttemptedOps != tc.wantOps || after.ReservedBytes-before.ReservedBytes != tc.wantBlocks*block {
+			t.Fatal("changed identity yielded a partial content proof", tc.phase, err, after, before)
+		}
+	}
+}
+
+type changedChunkBatchIdentity struct {
+	*chunkfs.NetworkStore
+	phase, batches int
+}
+
+func (s *changedChunkBatchIdentity) InspectChunkMetadataBatch(ctx context.Context, keys []string) ([]chunkfs.ObjectIdentity, error) {
+	ids, err := s.NetworkStore.InspectChunkMetadataBatch(ctx, keys)
+	s.batches++
+	if err == nil && s.batches == s.phase {
+		ids[0].ID++
+	}
+	return ids, err
 }
 
 func TestLargeOwnedCleanupAutomaticLifecycleAndRestart(t *testing.T) {

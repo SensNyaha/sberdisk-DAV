@@ -290,3 +290,14 @@ there was no cleanup transaction, and the same process remained active.
 The cumulative ledger had 28697427857 bytes reserved over 9296 operations.
 The terminal independent SDK/cold kernel reads, exact cleanup effects and
 quota result remain open.
+
+## Terminal result of the retained lifecycle actor
+
+On 2026-11-30 at 07:23:48 UTC the two-hour cleanup deadline expired in
+source `metadata_before` during detached review. Invocation
+`a0e1c6bfb8da475dad42d08ed80faeae` exited 1 after 18201.48s. The verified
+final remained out of pruning and no GC or purge transaction was present.
+The journal held 938 upload receipts and zero pending uploads. The retained
+ledger was 32224837484 of 64000000000 bytes over 12103 operations. Memory
+peak was 235360256 bytes, with no remaining mount or cgroup. The original
+actor stays terminal. The production RO mount retained its PID.

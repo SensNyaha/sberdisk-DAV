@@ -51,6 +51,28 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from ea51b54
+
+Source `ea51b54ef0fa1334913ed21146aa7f47c78a1fe4` passed formatting, race
+and vet for all three Linux modules. The suites recorded 930, 73 and 524
+passes including subtests, with 14, 2 and 101 gated skips respectively.
+ChunkFUSE took 1483.491s. The network-disabled container used two CPUs,
+2 GiB and no swap, exited 0 with no memory events, and peaked at
+1283514368 bytes. All six binary artifacts passed the build audit.
+
+The 58255296-byte `dist/go-sberdisk-dav-rc-ea51b54-linux-amd64.zip` passed
+standalone archive verification. Its source archive contains 865 files.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `8343432967ac6984515e48fafa73ed1ce680de83dd2e0c0c81cbb35230a0188f` |
+| RC ZIP | `b9aa2dca228571f816f88310b04bc0768be311d229875146c24bf557c89f3ce3` |
+| Packaged ChunkFUSE owner | `42726755c3fbcb53898c32caf98edb5cda277aa752447e3d4590bf15a3e768e8` |
+
+The packaged owner matches the binary from the five-case native purge
+verification. The rclone host and plugins passed the offline loader audit.
+The subsequent source batch proof changes are outside this candidate.
+
 ## 2026-11-30 internal candidate from ad3da86
 
 Source commit `ad3da86b8eabadefe8f9b852100eb4a6bc059782` passed full

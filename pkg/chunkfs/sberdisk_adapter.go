@@ -183,6 +183,10 @@ func classifySandboxUploadError(err error) error {
 	return err
 }
 func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
+	return s.getChunk(ctx, key, nil)
+}
+
+func (s *SberDiskAdapter) getChunk(ctx context.Context, key string, expected *ObjectIdentity) ([]byte, error) {
 	if !strings.HasPrefix(key, "chunkfs/") {
 		return nil, ErrInvalid
 	}
@@ -192,6 +196,9 @@ func (s *SberDiskAdapter) Get(ctx context.Context, key string) ([]byte, error) {
 	}
 	if e.Bytes < 0 || e.Bytes > s.maxChunk {
 		return nil, ErrBudget
+	}
+	if expected != nil && (e.ID != expected.ID || e.Bytes != expected.Size) {
+		return nil, ErrBusy
 	}
 	// An immutable block is at most 16 MiB, unlike a final-file stream.
 	// Keep an individual body stall from consuming the entire detached

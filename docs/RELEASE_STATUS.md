@@ -1,5 +1,25 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — batched source content proof
+
+The 101-source SDK fixture used 103 logical operations with the new content
+proof, down from 303 with the same payload budget. It rejected an ID change
+between the initial listing and the first download, and a second case where
+the listing changed after all payload reads. Neither failure published a
+partial proof. ChunkFS race passed in 107.946s and focused ChunkFUSE race
+passed in 81.864s, with vet, owner build and zero OOM events.
+
+Native VPS invocation `cf471632f72d4d038a4db4052b6dd2f0` independently
+verified all three selected retained objects against their exact IDs, sizes
+and full SHA-256. The read-only observer exited 0 after 16.85s with 39
+metadata GETs and three payload GETs over verified TLS. Its separate
+ledger reserved exactly 12582912 bytes over five logical operations. Its
+test binary SHA-256 was
+`e97cb951167d5a8a8b0cb8c7fda7c28203026748f436fd6c418fada6d36ca790`.
+The original retained actor exited 1 during its old pre-admission review
+with the final verified and no GC or purge transaction. The larger cleanup
+and cold read remain to be accepted on a separate continuation.
+
 ## 2026-11-30 — large source ownership metadata batch on the VPS
 
 For large owned cleanup, a volume with more than 100 sources can resolve
@@ -47,7 +67,8 @@ native owner SHA-256 was
 from the `3ac2bd4` archive with the three purge files overlaid. The native
 service exited 0 with no mount or cgroup left, a 42627072-byte peak and no
 memory events. The production RO mount stayed active with zero restarts.
-The full offline regression for `ea51b54` is running from a clean archive.
+The full offline regression for `ea51b54` passed and its six-binary ZIP
+passed independent verification. See [the RC record](OFFLINE_RC_BUILD.md#2026-11-30-internal-candidate-from-ea51b54).
 
 ## 2026-11-30 — parallel source checks for large mounted cleanup
 
