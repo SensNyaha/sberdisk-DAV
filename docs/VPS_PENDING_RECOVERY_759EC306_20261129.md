@@ -401,3 +401,13 @@ The binding content and protected final manifest matched their originals.
 The audited ledger observation was 42383441698 of 64000000000 bytes over
 14265 operations. The transaction had zero attempts and the SDK had zero
 Trash receipts. The production RO service was active with no restarts.
+
+The retained purge-review auditor is ready for a separate terminal
+GET-only plan. It rechecks the completed GC audit, every exact source
+object, the final-only frame and manifest digest, the quota arithmetic
+and the cumulative ledger. The purge plan's receipt-set digest must
+match the actual completed Go transaction bytes. That encoding was
+checked against the older, already consumed four-source VPS plan.
+The full Python suite ran 256 tests with two gated skips. Nineteen
+focused audit fixtures passed in a native loopback-only VPS unit with
+credentials inaccessible. These checks grant no purge authority.

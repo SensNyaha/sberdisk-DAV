@@ -65,7 +65,7 @@ class RetainedGCReviewFixture(unittest.TestCase):
         self.plan = dict(Version=1, DryRun=True, MutationAuthorized=False, RequiresFreshReview=True,
                          Backend="sberdisk", Scope=scope, InfoHash=infohash, State="/base/state", Queue="/base/queue",
                          QueueID="6" * 32, PublicationProtocol=1, PublicationPrefix="files", SourceObjects=1,
-                         SourceBytes=BLOCK, FinalBytes=SIZE, QueueSHA256="a" * 64,
+                         SourceBytes=BLOCK, FinalBytes=SIZE, QueueSHA256="a" * 64, NamespaceSHA256="b" * 64,
                          Manifests={ident: digest(manifest.read_text() + "\n")},
                          Files=[dict(ID=ident, VolumeID=volume, File=file, Final=final, Sources=[source],
                                      PublicationOwnerSHA256=owner_sha(volume))])

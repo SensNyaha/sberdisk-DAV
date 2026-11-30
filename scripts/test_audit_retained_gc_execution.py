@@ -11,7 +11,7 @@ from native_terminal_unit_proof import DEACTIVATED, STARTED
 from test_audit_retained_gc_review import RetainedGCReviewFixture
 
 
-class RetainedGCExecutionTest(RetainedGCReviewFixture):
+class RetainedGCExecutionFixture(RetainedGCReviewFixture):
     def setUp(self):
         super().setUp()
         self.plan_sha = sha(self.write(self.snapshot / PLAN, self.plan))
@@ -68,6 +68,8 @@ class RetainedGCExecutionTest(RetainedGCReviewFixture):
                 patch.object(execution, "inventory", side_effect=platform_inventory):
             return execution.audit(self.snapshot, sha(self.seal), self.action, sha(self.action), self.invocation)
 
+
+class RetainedGCExecutionTest(RetainedGCExecutionFixture):
     def test_complete_local_evidence(self):
         report = self.audit()
         self.assertEqual(report["confirmed_source_objects"], 1)
