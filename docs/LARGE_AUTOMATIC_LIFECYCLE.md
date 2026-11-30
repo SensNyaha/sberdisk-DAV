@@ -348,3 +348,29 @@ terminal collector is active in invocation
 `4ea82dae59c14481986fe36ac95e4907`. It will verify teardown and local
 evidence with the credential directory masked. The full provider lifecycle
 and final SHA-256 remain pending.
+
+#### Terminal result and multipart diagnostics
+
+The actor exited 1 after 4638.94s. Stock Transmission stopped at 60.8%
+after write EIO. ChunkFUSE logged an uncertain upload with 4194304 source
+bytes read and `stage=other cause=other`. The SDK pending v2 record contains
+the full source SHA-256. Its path digest and source SHA-256 match the Volume
+pending entry for block 56. This establishes local read progress. The
+provider outcome remains unresolved, and the original actor stays frozen.
+
+The separate terminal collector confirmed 6647 inventory entries,
+210 current and 247 retired refs with 457 matching original owner receipts,
+6144 staged records totalling 100646913 bytes, and no final or GC/purge
+transactions. The ledger stopped at 14541651931 of 64000000000 bytes over
+5262 operations. Peak memory was 244506624 bytes with zero memory events.
+The mount and cgroup were absent. The production read-only service retained
+PID 2123201 and zero restarts. Terminal review SHA-256 is
+`78b0e4a2e13b31898a81bc3b98039a1cd0abe59696edc127bd41e2ebfc808a42`.
+
+ChunkFUSE now logs the SDK's fixed multipart producer stages for writing
+headers, persisting the source checksum and writing the trailer. The old
+diagnostic emitted `other` for all three cases in the negative control. The
+updated diagnostics preserve EIO, upload quarantine, the source byte count
+and redaction of private values. Focused Linux FUSE and SDK race passed in
+1.046s and 1.111s. ChunkFUSE vet and owner build passed with zero memory
+events. The new logs cannot recover the stage of the original VPS failure.

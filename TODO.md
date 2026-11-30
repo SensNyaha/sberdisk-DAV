@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/04 VPS checkpoint, 2026-11-30. The fresh 1 GiB `d098fc4` actor
+stopped at 60.8% with write EIO and one uncertain 4 MiB upload. The
+terminal audit matched 457 original receipts and both pending records
+and verified teardown. The new multipart diagnostics passed negative
+control, focused Linux race, vet and build. An exact GET-only outcome
+review of this pending object remains open.
+See [lifecycle evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-result-and-multipart-diagnostics).
+
 P0-03 VPS checkpoint, 2026-11-30. Isolated invocation
 `90787a503da14fb281a63f140f3206e4` verified the protected 1 GiB final
 and completed all 937 exact source soft deletes by 12:16 UTC. The
@@ -8,10 +16,11 @@ the final-only manifest with zero remaining source references. The
 ledger reached 48309993176 of 64000000000 bytes over 17320 operations.
 Separate GET-only invocation `6dab04085c4a4e1cba1c0f86a8f479c4`
 passed the current Trash, whole final and provider quota review.
-Selective purge invocation `c3457a5cce984e00b8b499299395680e` moved
-into execution with 115 confirmed effects. Its independent final observer
-is active. Terminal quota and cold acceptance are pending.
-See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#completed-937-source-soft-delete-and-current-trash-review).
+Selective purge invocation `c3457a5cce984e00b8b499299395680e` exited 0.
+The independent audit verified all 937 purges, 3930062848 bytes of quota
+return, the protected final and the original frozen checkpoint. The
+full cold kernel read remains open.
+See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#permanent-purge-and-quota-return-confirmed).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed
 post-delete path/active-ID visibility scan with the existing exact Trash

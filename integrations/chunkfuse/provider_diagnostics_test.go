@@ -202,6 +202,37 @@ func TestMultipartLogsLocalSourceProgressWithoutChangingQuarantine(t *testing.T)
 	}
 }
 
+func TestMultipartProducerDiagnosticsPreserveStageAndQuarantine(t *testing.T) {
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	for _, tc := range []struct {
+		stage, kind string
+		readBytes   int64
+	}{
+		{"multipart_header", "write", 0},
+		{"source_checksum", "local_io", 4 << 20},
+		{"multipart_trailer", "write", 4 << 20},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			output.Reset()
+			err := errors.Join(chunkfs.ErrPending, sdk.ErrSandboxUploadOutcomeUncertain,
+				&sdk.UploadProtocolError{Stage: tc.stage, Kind: tc.kind},
+				&sdk.MultipartSourceProgress{ReadBytes: tc.readBytes, ExpectedBytes: 4 << 20},
+				errors.New("private-filename fixture-secret"))
+			if treeIOErr("write", err) != syscall.EIO {
+				t.Fatal("an uncertain upload became retryable")
+			}
+			want := fmt.Sprintf("http=0 uncertain=true stage=%s cause=%s source_read_bytes=%d source_expected_bytes=4194304", tc.stage, tc.kind, tc.readBytes)
+			got := output.String()
+			if !strings.Contains(got, want) || strings.Contains(got, "private") || strings.Contains(got, "secret") {
+				t.Fatalf("bad multipart producer diagnostic: %s", got)
+			}
+		})
+	}
+}
+
 func TestUndispatchedUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 	var buf bytes.Buffer
 	old := log.Writer()
