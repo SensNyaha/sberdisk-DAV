@@ -117,3 +117,28 @@ kept its original sealed `1373ac6` binaries and failed in upload preflight;
 it cannot validate this later optimization or full v1. Private snapshots,
 negative controls and initial fixture failures remain in
 `dist/published-sequential-window-wip/`. All these actors are consumed.
+
+## Separate full 512 MiB cold read with the d3ed635 RC owner
+
+Native invocation `d18dd0e9a1484a4ba4760985c8f143af` started a fresh
+nil-writer kernel mount for final ID `1513647636`. A root check verified
+the private FUSE mount's `ro` flag and its absence in PID 1's namespace.
+The action pins all 536870875 logical bytes and the original SHA-256
+`f2b824e690fb8a51825232f70344c92663ae0bd1bbe330894dcdf0d33789a6a3`.
+The action SHA-256 is
+`6c10aa54f19538553585a833305892fdc294b5ffedbf58788fe7fddd34c65adb`.
+The owner matches the separately verified `d3ed635` RC binary with
+SHA-256 `c9782c992e7617cafc94df731862e22e4b29b5da80c16a32d14a52c9f3b16753`.
+
+The isolated unit uses one CPU, 1 GiB RAM, no swap and a two-hour
+lifetime. The earlier 20 GB ledger was carried at 14410133023 bytes and
+15468 operations. At 10:01 UTC it held 14422209615 bytes and 15761
+operations. This records startup and read reservations. Full SHA-256,
+write-open `EROFS`, cache use and teardown require the terminal proof.
+The separate soft-delete scope and production RO continued running.
+
+`scripts/audit_retained_final_read.py` checks the unique terminal report,
+the complete final identity and hash, the ledger delta, non-ledger files,
+and kernel mount/cgroup teardown. All six focused fixtures passed on the
+native VPS with provider networking and credentials inaccessible. The
+full local Python suite ran 262 tests with two gated skips.
