@@ -51,6 +51,31 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from ad3da86
+
+Source commit `ad3da86b8eabadefe8f9b852100eb4a6bc059782` passed full
+Linux race and vet for the root, rclone and ChunkFUSE modules. The race
+suites recorded 926, 73 and 523 passes respectively, including subtests,
+with 14, 2 and 101 gated skips. ChunkFUSE took 1493.329s. The container
+exited 0 with two CPUs, 2 GiB, no swap and no memory events. Peak memory
+was 1394315264 bytes. The six binary artifacts passed the build audit.
+
+`dist/go-sberdisk-dav-rc-ad3da86-linux-amd64.zip` contains the 865-file
+source archive, the matching build script and all six audited binaries.
+It is 58248175 bytes and passed a separate package verification.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `ff723f56b9d889be8b04ee952ef73f5e714dda9d2ea02f8834e502f162282fff` |
+| RC ZIP | `482d550f1a530cf48f33bdce80d7be698d425c3788390c5064097d21fc631324` |
+| Packaged ChunkFUSE owner | `c5deb9a1f45a5a551653a8526e165bc0404f49fcfecfb188827ff0713db081d7` |
+
+The packaged owner hash matches the binary that passed all nine native
+VPS checks with one CPU. The packaged rclone executable and read-only
+plugin hashes match the pair already staged and tested against the real API
+on the VPS. Newer cleanup changes have their own focused acceptance and are
+outside this source snapshot. The archive remains an internal candidate.
+
 ## 2026-11-30 internal candidate from dac73fa
 
 The clean source archive for `dac73fa3e497c419bc9dd1d8d1c5e6b219d0c996`

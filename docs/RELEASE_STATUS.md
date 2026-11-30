@@ -38,7 +38,9 @@ cleanup and recovery fences, staged read-only recovery, corrupt staging
 and three ENOSPC boundaries. It exited 0 with peak memory 129642496 bytes,
 all memory event counters zero and no remaining test mount or cgroup.
 Production RO retained the same PID and zero restarts. The full Linux
-regression and RC build for this source snapshot are in progress.
+regression and RC build for this source snapshot passed. The independently
+verified ZIP contains the same owner binary that passed the native test.
+See [the build and package record](OFFLINE_RC_BUILD.md#2026-11-30-internal-candidate-from-ad3da86).
 
 ## 2026-11-30 - current offline candidate built and verified
 
