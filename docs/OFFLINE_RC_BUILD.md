@@ -51,6 +51,29 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from cf6cc8e
+
+The sealed compaction and pinned-range source passed formatting, full race
+and vet in the root, rclone and ChunkFUSE modules. The suites recorded
+965, 73 and 551 passes including subtests, with 14, 2 and 103 gated
+skips. ChunkFUSE took 1461.322s. The network-disabled build container
+used two CPUs, 2 GiB and no swap and exited 0 with 1177137152 peak
+bytes and zero memory events. The signed-source timeout recovery fixture
+that failed on the earlier build passed in this run.
+
+The 58404375-byte `dist/go-sberdisk-dav-rc-cf6cc8e-linux-amd64.zip` passed
+the independent six-binary build audit and ZIP verification. Its sealed
+878-file source predates the subsequent journal and listing fixes. Full
+regression of `ae153ff` is active. Production acceptance for the archive
+remains open.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `f595e34af5e03f8ca2971b3ba6d0885cd712fc80a56f669280897f6fa72ab521` |
+| RC ZIP | `8dc7ca273824561068aa95eaea7dffda8f77221e5cf8ba1c7d8e2ad6c33ab6e2` |
+| Packaged ChunkFUSE owner | `a36d83918a7dabcc2803d79ce20e96409fe3aee2bdf5e9fb46266387b4c475db` |
+| Packaged read-only rclone plugin | `b7a79259893c5ee73287f40a2c39c199a3e209cf20c94f9efe27ed5c3db47582` |
+
 ## 2026-11-30 regression on 8ecd76f
 
 The sealed compaction tree passed formatting, root and rclone race and
