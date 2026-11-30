@@ -77,9 +77,10 @@ func TestBlockSnapshotRejectsOutOfBoundsStageWithoutPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := Record{Seq: 1, Block: 0, Offset: 4095, Length: int64(len(payload)), SHA256: digest(payload)}
+	var staged stagedRecordBuffer
 	for _, r := range []Record{ref, {Seq: 1, Block: 0, Offset: -1, Length: 1, SHA256: digest(payload)}, {Seq: 1, Block: 0, Offset: 0, Length: -1, SHA256: digest(payload)}} {
 		block := make([]byte, 4096)
-		if err := overlayRecord(stage, block, int64(len(block)), 0, r); !errors.Is(err, ErrCorrupt) {
+		if err := staged.overlay(stage, block, int64(len(block)), 0, r); !errors.Is(err, ErrCorrupt) {
 			t.Fatalf("out-of-range journal %+v: %v", r, err)
 		}
 		if !bytes.Equal(block, make([]byte, 4096)) {
@@ -96,7 +97,8 @@ func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.
 	}
 	record := Record{Seq: 1, Block: 0, Offset: 19, Length: 3, SHA256: digest([]byte("abc"))}
 	block := make([]byte, 4096)
-	if err := overlayRecord(stage, block, int64(len(block)), 0, record); err != nil {
+	staged := make(stagedRecordBuffer, 4097)
+	if err := staged.overlay(stage, block, int64(len(block)), 0, record); err != nil {
 		t.Fatal(err)
 	}
 	if string(block[19:22]) != "abc" {
@@ -106,7 +108,7 @@ func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.
 		t.Fatal(err)
 	}
 	block = make([]byte, 4096)
-	if err := overlayRecord(stage, block, int64(len(block)), 0, record); !errors.Is(err, ErrCorrupt) {
+	if err := staged.overlay(stage, block, int64(len(block)), 0, record); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("oversized staging accepted: %v", err)
 	}
 	if !bytes.Equal(block, make([]byte, len(block))) {
@@ -115,7 +117,30 @@ func TestOverlayRejectsOversizedSparseStageWithoutAllocatingFileSize(t *testing.
 	if err := os.Truncate(path, 2); err != nil {
 		t.Fatal(err)
 	}
-	if err := overlayRecord(stage, block, int64(len(block)), 0, record); !errors.Is(err, ErrCorrupt) || !bytes.Equal(block, make([]byte, len(block))) {
+	if err := staged.overlay(stage, block, int64(len(block)), 0, record); !errors.Is(err, ErrCorrupt) || !bytes.Equal(block, make([]byte, len(block))) {
 		t.Fatal("short staging record exposed unchecked bytes", err)
+	}
+}
+
+func BenchmarkStaged16KiBRange(b *testing.B) {
+	const recordBytes = 16 << 10
+	const blockBytes = 4 << 20
+	stage := b.TempDir()
+	payload := bytes.Repeat([]byte{0x76}, recordBytes)
+	sha := digest(payload)
+	records := make([]Record, 64)
+	for i := range records {
+		records[i] = Record{Seq: uint64(i + 1), Offset: int64(i * recordBytes), Length: recordBytes, SHA256: sha}
+		if err := os.WriteFile(stageRecordPath(stage, records[i].Seq), payload, 0600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	ctx := b.Context()
+	b.ReportAllocs()
+	for b.Loop() {
+		data, err := assembleBlockRange(ctx, nil, BlockRef{}, blockBytes, 0, recordBytes, stage, records, false)
+		if err != nil || !bytes.Equal(data, payload) {
+			b.Fatal("staged range differs", err)
+		}
 	}
 }

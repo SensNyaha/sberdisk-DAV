@@ -111,9 +111,10 @@ func (v *Volume) reviewPendingBlockRotation(predecessor ...[]byte) (PendingBlock
 	} else if len(predecessor) != 0 {
 		return plan, ErrInvalid
 	}
+	var staged stagedRecordBuffer
 	for _, rec := range v.m.Records {
 		if rec.Block == p.Block {
-			if err := overlayRecord(v.stage, data, v.m.BlockBytes, 0, rec); err != nil {
+			if err := staged.overlay(v.stage, data, v.m.BlockBytes, 0, rec); err != nil {
 				return plan, err
 			}
 		}

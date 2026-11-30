@@ -282,6 +282,7 @@ func (v *Volume) validate() error {
 	}
 	var prev uint64
 	var staged int64
+	var recordBuf stagedRecordBuffer
 	for i, rec := range v.m.Records {
 		if rec.Seq == 0 || rec.Seq > v.m.Seq || (i > 0 && rec.Seq <= prev) ||
 			rec.Block < 0 || rec.Length <= 0 || rec.Length > v.m.BlockBytes ||
@@ -294,7 +295,7 @@ func (v *Volume) validate() error {
 		if staged > v.maxStage {
 			return ErrBudget
 		}
-		if _, err := readStagedRecord(v.recPath(rec.Seq), rec); err != nil {
+		if _, err := recordBuf.read(v.recPath(rec.Seq), rec); err != nil {
 			return err
 		}
 	}

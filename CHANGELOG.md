@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-30 — reuse the staging verification buffer within each scan
+
+- ChunkFS reuses one scratch buffer while checking staged records for a
+  read, volume reopen or pending block review. Each record still requires
+  the exact length and SHA-256 before its bytes can be used. The file probe
+  remains limited to the declared length plus one byte.
+- In a one-CPU Linux benchmark, a 16 KiB range from a 4 MiB block with 64
+  staged records allocated 62 kB per read, down from 1.22 MB. This measures
+  allocations in the block assembler.
+- The Linux ChunkFS race suite passed. Kernel FUSE checks passed for staged
+  read-only recovery, corrupt staging, three ENOSPC boundaries and stock
+  Transmission SIGKILL/resume. Vet and the owner build passed.
+
 ## 2026-11-30 — reclaim more staging records per block upload
 
 - At the staging record ceiling, ChunkFS flushes the block with the most

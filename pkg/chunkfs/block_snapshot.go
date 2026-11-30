@@ -47,9 +47,13 @@ func readBlockRef(ctx context.Context, store Store, ref BlockRef, blockBytes int
 	return data, nil
 }
 
-// readStagedRecord verifies a journal payload with at most its declared
-// length plus one byte resident, even when the backing file is oversized.
-func readStagedRecord(path string, record Record) ([]byte, error) {
+// One buffer per scan, private to its caller. A read returns bytes valid
+// until the next read on this buffer.
+type stagedRecordBuffer []byte
+
+// Bound the probe to the declared length plus one even when the buffer was
+// used for a larger record or the backing file is oversized.
+func (b *stagedRecordBuffer) read(path string, record Record) ([]byte, error) {
 	if record.Length <= 0 || record.Length > 16<<20 {
 		return nil, ErrCorrupt
 	}
@@ -58,7 +62,11 @@ func readStagedRecord(path string, record Record) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 	defer file.Close()
-	data := make([]byte, record.Length+1)
+	length := record.Length + 1
+	if int64(cap(*b)) < length {
+		*b = make([]byte, length)
+	}
+	data := (*b)[:length]
 	n, err := io.ReadFull(file, data)
 	// An exact record reaches EOF while filling the extra probe byte.
 	if err != io.ErrUnexpectedEOF || int64(n) != record.Length || digest(data[:n]) != record.SHA256 {
@@ -67,11 +75,11 @@ func readStagedRecord(path string, record Record) ([]byte, error) {
 	return data[:n], nil
 }
 
-func overlayRecord(stage string, data []byte, blockBytes, start int64, record Record) error {
+func (b *stagedRecordBuffer) overlay(stage string, data []byte, blockBytes, start int64, record Record) error {
 	if record.Offset < 0 || record.Length <= 0 || record.Offset > blockBytes || record.Length > blockBytes-record.Offset {
 		return ErrCorrupt
 	}
-	payload, err := readStagedRecord(stageRecordPath(stage, record.Seq), record)
+	payload, err := b.read(stageRecordPath(stage, record.Seq), record)
 	if err != nil {
 		return err
 	}
@@ -113,8 +121,9 @@ func assembleBlockRange(ctx context.Context, store Store, ref BlockRef, blockByt
 		}
 	}
 	// Verify every record in the block before returning the assembled range.
+	var staged stagedRecordBuffer
 	for _, record := range records {
-		if err := overlayRecord(stage, data, blockBytes, start, record); err != nil {
+		if err := staged.overlay(stage, data, blockBytes, start, record); err != nil {
 			return nil, err
 		}
 	}
