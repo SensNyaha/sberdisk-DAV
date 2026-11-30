@@ -46,7 +46,7 @@ See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unal
 
 P0-05 verification checkpoint, 2026-11-30. Bound stalls within each
 metered ordinary-final window. The existing single retry refills only
-the unverified remainder after fresh ID/revision and receipt proof.
+the unread remainder after fresh ID/revision and receipt proof.
 Trusted TLS tests reproduced a stalled body in the prior implementation
 and passed locally and on the one-CPU VPS with credentials hidden.
 See [verification limits](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limits-for-large-publication-verification).

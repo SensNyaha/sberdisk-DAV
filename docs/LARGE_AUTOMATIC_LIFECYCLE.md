@@ -14,6 +14,7 @@ as uninterrupted stock-to-cleanup operation on the original mount.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Streaming smoke | 33554469 | 2 MiB | 8 MiB | 128 | 256 MiB | 4 GB |
 | Explicit local large | 117440549 | 2 MiB | 16 MiB | 256 | 512 MiB | 8 GB |
+| Explicit local 1 GiB | 1073741787 | 4 MiB | 192 MiB | 1024 | 4 GiB | 64 GB |
 | Explicit real large | 1073741787 | 4 MiB | 192 MiB | 1024 | 4 GiB | 64 GB |
 
 Caps are bounds, not expected spend or permission to use a live account.
@@ -69,9 +70,14 @@ Run offline in the existing Linux FUSE/stock test image with networking
 disabled. Select `TestLargeOrdinaryAutomaticLifecycleSDKKernel` for race.
 Set `SBERDISK_LARGE_LIFECYCLE_112=1` and select
 `TestLargeOrdinaryAutomaticLifecycle112MiBSDKKernel` for the larger local
-TLS profile; its in-memory cloud emulator explicitly permits 128 MiB uploads.
-Legacy emulator limits remain unchanged. The large emulator run is separate
-from the race smoke to stay inside the 2 GiB memory profile.
+TLS profile. Set `SBERDISK_LARGE_LIFECYCLE_1G_OFFLINE=1` and select
+`TestLargeOrdinaryAutomaticLifecycle1GiBSDKKernel` for the fixture with
+the same 1 GiB file, staging, source and transfer limits as the live test.
+The TLS emulator spools payloads to disk and reports quota for the maximum
+source set plus the final. The 1 GiB fixture emits provider revisions to
+exercise the revision-backed cold FUSE reads. Run the large profiles
+separately from the race smoke and allow space for up to 5 GiB of emulator
+objects plus local test state.
 
 The real test remains opt-in: `SBERDISK_LARGE_LIFECYCLE_1G=1`, separate live
 write/cleanup/owned-purge approvals, `SBERDISK_COMPLETION_CLI` pointing at the

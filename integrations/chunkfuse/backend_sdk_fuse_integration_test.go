@@ -53,13 +53,15 @@ type v96Cloud struct {
 	trash      map[int64]sdk.Entry
 	// Configured before serving; large loopback profiles explicitly opt in.
 	maxUploadBytes int64
+	quotaBytes     int64
 	createdAt      string
 	finalReads     int
 }
 
 func newV96Cloud() *v96Cloud {
 	return &v96Cloud{files: map[string][]byte{}, ids: map[string]int64{}, dirs: map[string]int64{"/_go_sberdisk_rwtest_v96mockonly": 1}, next: 1,
-		sessions: map[string]string{}, sizes: map[string]int64{}, trash: map[int64]sdk.Entry{},
+		quotaBytes: 1 << 30,
+		sessions:   map[string]string{}, sizes: map[string]int64{}, trash: map[int64]sdk.Entry{},
 		diskFiles: map[string]string{}, diskSizes: map[string]int64{}, trashFiles: map[int64]string{}}
 }
 
@@ -92,7 +94,7 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range m.trash {
 			used += e.Bytes
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"all": map[string]int64{"bytes": 1 << 30}, "used": map[string]int64{"bytes": used}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"all": map[string]int64{"bytes": m.quotaBytes}, "used": map[string]int64{"bytes": used}})
 	case r.Method == "POST" && r.URL.Path == "/trash/files/delete":
 		var b struct {
 			IDs []string `json:"fileIds"`

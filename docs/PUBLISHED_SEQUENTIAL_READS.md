@@ -273,7 +273,7 @@ read is in progress. The timer stops between reads so caller pacing
 can continue while the range body stays open. The original operation
 context still governs metadata, identity verification and the retry.
 
-If a body stalls after a verified prefix was read, the existing recovery
+If a body stalls after a prefix was read, the existing recovery
 closes the body, checks the original provider ID/revision and receipt,
 then reserves and requests only the unread remainder. Each window
 allows one retry. A failed close, changed identity, or exhausted

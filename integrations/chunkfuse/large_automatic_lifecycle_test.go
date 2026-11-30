@@ -60,6 +60,23 @@ func TestLargeOrdinaryAutomaticLifecycle112MiBSDKKernel(t *testing.T) {
 	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier: tier, maxSources: 256}, false)
 }
 
+func largeLifecycle1GiBProfile() largeLifecycleProfile {
+	tier := largeStock1GiBFourMiB
+	tier.scopePattern = `^/_go_sberdisk_rwtest_v151lifecycle_[a-f0-9]{16}$`
+	tier.ledger = chunkfs.MaxLiveTransferBudget
+	tier.timeout = 12 * time.Hour
+	return largeLifecycleProfile{tier: tier, maxSources: 1024}
+}
+
+func TestLargeOrdinaryAutomaticLifecycle1GiBSDKKernel(t *testing.T) {
+	if os.Getenv("SBERDISK_LARGE_LIFECYCLE_1G_OFFLINE") != "1" {
+		t.Skip("explicit 1 GiB local TLS lifecycle profile")
+	}
+	profile := largeLifecycle1GiBProfile()
+	profile.revisionCache = true
+	runLargeAutomaticLifecycle(t, profile, false)
+}
+
 func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
 	if os.Getenv("SBERDISK_LARGE_LIFECYCLE_1G") != "1" {
 		t.Skip("explicit fresh one-owner large provider lifecycle")
@@ -69,11 +86,7 @@ func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
 			t.Fatal("independent owned lifecycle approvals required")
 		}
 	}
-	tier := largeStock1GiBFourMiB
-	tier.scopePattern = `^/_go_sberdisk_rwtest_v151lifecycle_[a-f0-9]{16}$`
-	tier.ledger = chunkfs.MaxLiveTransferBudget
-	tier.timeout = 12 * time.Hour
-	runLargeAutomaticLifecycle(t, largeLifecycleProfile{tier: tier, maxSources: 1024}, true)
+	runLargeAutomaticLifecycle(t, largeLifecycle1GiBProfile(), true)
 }
 
 // Observe all original sources while stock's callback is held, before any
@@ -151,6 +164,7 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	} else {
 		cloud = newV96Cloud()
 		cloud.maxUploadBytes = tier.maxFile
+		cloud.quotaBytes = max(cloud.quotaBytes, maxSourceBytes+tier.size)
 		cloud.spoolDir = filepath.Join(base, "cloud")
 		if err := os.Mkdir(cloud.spoolDir, 0700); err != nil {
 			t.Fatal("local TLS payload spool", err)
