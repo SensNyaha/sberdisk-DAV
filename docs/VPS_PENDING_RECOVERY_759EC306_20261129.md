@@ -377,3 +377,14 @@ verification. At 08:56 UTC it was running as PID 2895950 within one CPU,
 transactions. This checkpoint proves startup and read progress. Exact
 soft-delete effects require the terminal receipts from the same unit.
 The production RO owner was active at PID 2123201 with zero restarts.
+
+The terminal soft-delete auditor checks the exact systemd invocation,
+transaction and all SDK Trash receipts against the original source
+proof. It permits only the final-only manifest transition, cumulative
+ledger, exact Trash receipts and completed transaction. The archive,
+binding bytes, upload receipts and unrelated evidence must stay exact.
+The audit completed 12 focused tests across GC planning and execution.
+The full Python suite ran 249 tests with two gated skips. A native call
+refused the active invocation before inspecting its mutable evidence.
+Fresh provider Trash, final content and quota still require a separate
+GET-only plan after a successful soft-delete terminal result.

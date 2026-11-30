@@ -13,7 +13,7 @@ from audit_native_one_owner_lifecycle import BLOCK, FINAL_KEY, FINAL_SHA, SIZE, 
 from native_terminal_unit_proof import DEACTIVATED, STARTED
 
 
-class RetainedGCReviewTest(unittest.TestCase):
+class RetainedGCReviewFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -32,17 +32,23 @@ class RetainedGCReviewTest(unittest.TestCase):
         final = obj(FINAL_KEY, FINAL_SHA, SIZE, 7)
         source = obj(f"chunkfs/{volume}/block-{0:012d}-gen-{1:020d}", "5" * 64, BLOCK, 8)
         file = FINAL_KEY.removeprefix("files/")
+        final_record = dict(Key=FINAL_KEY, SHA256=FINAL_SHA, Size=SIZE, Verified=True,
+                            Pruning=False, GCDone=False, GCKey="")
         manifest = self.write(self.original / f"state/volumes/{ident}/manifest.json",
-                              dict(VolumeID=volume, Blocks={"0": source}))
+                              dict(VolumeID=volume, Blocks={"0": source}, Retired=None, Final=final_record))
         self.write(self.original / "state/tree.json", dict(CompletionQueue="/base/queue",
                    CompletionQueueID="6" * 32, PublicationPrefix="files"))
-        self.write(self.original / "queue/binding.json", dict(State="/base/state", PublicationPrefix="files"))
+        self.write(self.original / "queue/binding.json", dict(State="/base/state", PublicationPrefix="files", GCProtocol=3))
         self.write(self.original / "queue/history" / (infohash + ".job"), dict(State="complete", InfoHash=infohash,
                    Entries=[dict(ID=ident, File=file, Size=SIZE, SHA256=FINAL_SHA)]))
         path_digest = digest(f"sberdisk-sandbox-upload-v1\0{scope}\0{scope}/{FINAL_KEY}")
         self.write(self.original / "journal" / f"{path_digest}-7.upload-owned",
                    dict(version=2, pathDigest=path_digest, fileId=7, fileBytes=SIZE,
                         sourceSha256=FINAL_SHA, ownerSha256=owner_sha(volume)))
+        self.source_digest = digest(f"sberdisk-sandbox-upload-v1\0{scope}\0{scope}/{source['Key']}")
+        self.write(self.original / "journal" / f"{self.source_digest}-8.upload-owned",
+                   dict(version=1, pathDigest=self.source_digest, fileId=8, fileBytes=BLOCK,
+                        sourceSha256=source["SHA256"]))
         ledger = dict(Version=1, Scope=scope, MaximumBytes=64_000_000_000, ReservedBytes=200, AttemptedOps=4)
         self.write(self.original / gc.LEDGER, ledger)
         proof = self.write(self.original / "retained-lifecycle-resume-01/source-proof.json",
@@ -59,7 +65,8 @@ class RetainedGCReviewTest(unittest.TestCase):
         self.plan = dict(Version=1, DryRun=True, MutationAuthorized=False, RequiresFreshReview=True,
                          Backend="sberdisk", Scope=scope, InfoHash=infohash, State="/base/state", Queue="/base/queue",
                          QueueID="6" * 32, PublicationProtocol=1, PublicationPrefix="files", SourceObjects=1,
-                         SourceBytes=BLOCK, FinalBytes=SIZE, Manifests={ident: digest(manifest.read_text() + "\n")},
+                         SourceBytes=BLOCK, FinalBytes=SIZE, QueueSHA256="a" * 64,
+                         Manifests={ident: digest(manifest.read_text() + "\n")},
                          Files=[dict(ID=ident, VolumeID=volume, File=file, Final=final, Sources=[source],
                                      PublicationOwnerSHA256=owner_sha(volume))])
         self.state = dict(LoadState="not-found", ActiveState="inactive", MainPID="0", InvocationID="",
@@ -71,6 +78,8 @@ class RetainedGCReviewTest(unittest.TestCase):
         path.write_bytes(json.dumps(obj, separators=(",", ":")).encode())
         return path
 
+
+class RetainedGCReviewTest(RetainedGCReviewFixture):
     def audit(self, marker_sha=None, uid_offset=0):
         plan_sha = sha(self.write(self.snapshot / gc.PLAN, self.plan))
         manager = dict(UNIT=self.unit, _SYSTEMD_UNIT="init.scope", _PID="1",

@@ -111,19 +111,23 @@ def verify_plan(plan, review, proof, snapshot):
             plan["SourceBytes"] == review["source_bytes"], "source totals or identities differ")
 
 
-def verify_exit(state, journal, unit, invocation, plan, plan_sha):
+def verify_commit_marker(state, journal, unit, invocation, prefix, marker):
     terminal = verify_terminal_unit(state, journal, unit, invocation, require_controller=False)
-    require(terminal["success"], "planner exited unsuccessfully")
+    require(terminal["success"], "unit exited unsuccessfully")
+    rows = [json.loads(line) for line in journal.splitlines() if line.strip()]
+    matches = [row for row in rows if row.get("_SYSTEMD_UNIT") == unit
+               and str(row.get("MESSAGE", "")).startswith(prefix)]
+    require(len(matches) == 1 and matches[0]["MESSAGE"] == marker, "terminal marker differs from plan")
+    owner = [matches[0][key] for key in ("_UID", "_GID")]
+    require(all(re.fullmatch(r"[0-9]{1,10}", value) for value in owner), "invalid process owner")
+    return [int(value) for value in owner]
+
+
+def verify_exit(state, journal, unit, invocation, plan, plan_sha):
     marker = (f'{MARKER} files=1 source_objects={plan["SourceObjects"]} '
               f'source_bytes={plan["SourceBytes"]} final_bytes={plan["FinalBytes"]} '
               f'plan_sha256={plan_sha} mutation_authorized=false')
-    rows = [json.loads(line) for line in journal.splitlines() if line.strip()]
-    matches = [row for row in rows if row.get("_SYSTEMD_UNIT") == unit
-               and str(row.get("MESSAGE", "")).startswith(MARKER)]
-    require(len(matches) == 1 and matches[0]["MESSAGE"] == marker, "terminal planner marker differs from plan")
-    owner = [matches[0][key] for key in ("_UID", "_GID")]
-    require(all(re.fullmatch(r"[0-9]{1,10}", value) for value in owner), "invalid planner process owner")
-    return [int(value) for value in owner]
+    return verify_commit_marker(state, journal, unit, invocation, MARKER, marker)
 
 
 def audit(snapshot, review_sha, unit, invocation):
