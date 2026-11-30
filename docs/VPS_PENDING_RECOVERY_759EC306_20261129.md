@@ -139,3 +139,32 @@ SHA, cold full kernel SHA and EROFS. The failed original state remains frozen.
 The synthetic recovered-checkpoint fixture and plan guards pass under the race
 detector; go vet passes. A distinct network-disabled preflight is available for
 the VPS bind-copy. No continuation writer or new cloud mutation has run yet.
+
+## VPS preflight of the continuation plan
+
+The runner checks the production owner hash and rebuilds the original torrent
+from the deterministic seed before mounting. Its loopback seed limit reserves
+bytes atomically across concurrent requests. The callback records the exact
+provider source identities and hashes after confirming the manifest did not
+change during the independent reads. The whole-run quota comparison starts
+with the 591 sources already present and uses the full source set for the
+separate purge quota check.
+
+The native checkpoint check passed in 7.63s with one CPU and a 512 MiB
+limit. The unit bound the copy read-only at the original absolute path,
+disabled networking and had no access to the token. It found 591 source
+references, 6112 staged records and a cumulative reservation of 17133731803
+bytes over 6900 operations. The sealed plan SHA-256 was
+`3fc2a2f22b82d0556ef74386b5db1496912fbdf2020f877d5d672c04db0a3ebd`
+and the native test binary SHA-256 was
+`d269b5571220ca44e0d5aada94dac57a8613ef4ae22492d3e16652d3240b6432`.
+Focused Linux race tests and vet also passed.
+
+The live continuation started once in
+`sberdav-retained-live1g-759ec306.service`, invocation
+`a0e1c6bfb8da475dad42d08ed80faeae`. The unit uses one CPU, 1536 MiB RAM,
+zero swap and a 44100s runtime ceiling. The first poll showed Transmission
+verifying the recovered file at 0.78%, with 66.08% reported valid, and
+17150509019 bytes reserved over 6904 operations. The production RO mount
+was active at PID 2123201 with zero restarts. Final publication and cleanup
+require terminal evidence from this invocation.

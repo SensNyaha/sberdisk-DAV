@@ -7,7 +7,9 @@ state and the completed claim/kernel audit results. It accepts only a reviewed
 copy bind-mounted at the original paths, forces stock disk verification, proves
 all source identities/receipts and requires final→GC→purge→SDK/cold-FUSE
 terminal evidence. A network-disabled preflight and synthetic checkpoint pass
-under race; vet passes. The actual VPS continuation is not yet admitted or run.
+under race; vet passes. The native checkpoint check passed on the exact VPS
+copy and unit `sberdav-retained-live1g-759ec306.service` entered stock disk
+verification. Observe the same invocation through terminal evidence.
 See [recovery evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md).
 
 P0-01/04 recovery checkpoint, 2026-11-29: exact GET-only proof of the

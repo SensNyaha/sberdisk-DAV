@@ -1,6 +1,6 @@
 # Release candidate audit — 2026-10-30
 
-## 2026-11-29 - retained 1 GiB continuation runner ready for exact preflight
+## 2026-11-29 - retained 1 GiB continuation started on VPS
 
 The recovered-copy continuation now has a dedicated one-use runner. Its plan
 pins every state, queue, policy and stock input needed to authorize further
@@ -9,7 +9,10 @@ reviewed copy at the original absolute paths. It forces Transmission verify,
 then requires exact source receipt proof, full kernel bytes, final publication,
 owned GC/purge, full SDK final SHA and cold FUSE/EROFS. A network-disabled
 checkpoint preflight and synthetic recovered fixture pass under race; vet
-passes. No new VPS writer or provider mutation has run at this checkpoint.
+passes. The exact native checkpoint preflight passed in 7.63s. The retained
+VPS invocation started Transmission disk verification on the recovered copy,
+carrying 17.13 GB of prior reservations. The live lifecycle is still open.
+See [recovery evidence](VPS_PENDING_RECOVERY_759EC306_20261129.md).
 
 ## 2026-11-29 - exact pending recovery and read-only resume claim audit
 

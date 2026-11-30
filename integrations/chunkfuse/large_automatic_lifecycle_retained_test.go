@@ -45,6 +45,11 @@ type retainedLifecyclePlan struct {
 	MaximumSeedBytes                                                           int64
 }
 
+const (
+	retainedLifecycleInitialSources = 591
+	retainedLifecycleBlockBytes     = 4 << 20
+)
+
 func (p retainedLifecyclePlan) validShape() bool {
 	validSHA := func(v string) bool { return len(v) == 64 && !errStringHex(v) }
 	if p.Version != 1 || !regexp.MustCompile(`^/_go_sberdisk_rwtest_v151lifecycle_[a-f0-9]{16}$`).MatchString(p.Scope) ||
@@ -131,7 +136,12 @@ func TestRetainedLargeAutomaticLifecycle1GiBCheckpointPreflight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta, _ := retainedLifecycleCheckpoint(t, q, plan)
+	meta, raw := retainedLifecycleCheckpoint(t, q, plan)
+	addr, err := retainedStockSeedAddress(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retainedLifecycleSeedSHA(t, "http://"+addr, raw)
 	if stockSHA256(t, currentCompletionCLI(t, true), 128<<20) != plan.OwnerSHA256 {
 		t.Fatal("retained production owner binary differs")
 	}
@@ -205,8 +215,6 @@ func runRetainedLargeAutomaticLifecycle(t *testing.T, plan retainedLifecyclePlan
 		"-approve-live-writes", "-approve-live-cleanup", "-approve-chunk-delete", "-approve-trash-purge",
 		"-completion-cleanup-policy=" + cleanupPolicy.path, "-completion-cleanup-policy-sha256=" + cleanupPolicy.sha,
 		"-completion-purge-policy=" + purgePolicy.path, "-completion-purge-policy-sha256=" + purgePolicy.sha}
-	ownerDone, stopOwner := startLargeStockOwner(t, ctx, cli, mnt, artifacts+"/owner.log", common)
-	defer stopOwner()
 	seed := largeStockSeed{size: largeStock1GiBFourMiB.size}
 	var served atomic.Int64
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +230,9 @@ func runRetainedLargeAutomaticLifecycle(t *testing.T, plan retainedLifecyclePlan
 	})
 	server := startRetainedStockWebseed(t, raw, handler)
 	defer server.Close()
-	_, wantSHA := largeStockMetainfo(t, server.URL, largeStockName, seed)
+	wantSHA := retainedLifecycleSeedSHA(t, server.URL, raw)
+	ownerDone, stopOwner := startLargeStockOwner(t, ctx, cli, mnt, artifacts+"/owner.log", common)
+	defer stopOwner()
 	stock, entered, release := launchRegisteredStock(t, ctx, work, base+"/stock/source.torrent", base+"/stock/client", mnt, q, cli, 0, true)
 	defer stock.stop(t)
 	waitRetainedLifecycle(t, ctx, ownerDone, stock, artifacts+"/owner.log", func() bool {
@@ -242,6 +252,16 @@ func runRetainedLargeAutomaticLifecycle(t *testing.T, plan retainedLifecyclePlan
 	defer held.Close()
 	oldFD := make([]byte, 32768)
 	if _, err = held.ReadAt(oldFD, 0); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := largeStockManifestBytes(ctx, state)
+	if err != nil || fmt.Sprintf("%x", sha256.Sum256(snapshot)) != manifestSHA {
+		t.Fatal("retained source manifest changed before completion", err)
+	}
+	if err = completionCrashWrite(artifacts+"/source-proof.json", map[string]any{
+		"scope": root, "info_hash": meta.InfoHash, "manifest_sha256": manifestSHA,
+		"final_key": "files/" + largeStockName, "final_sha256": wantSHA, "sources": sources,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	ordinaryExclusiveBytes(t, release, []byte("release"))
@@ -273,7 +293,8 @@ func runRetainedLargeAutomaticLifecycle(t *testing.T, plan retainedLifecyclePlan
 	verifyRetainedLifecycleSDKFinal(t, ctx, client, root, final)
 	verifyRetainedLifecycleCold(t, ctx, cli, common, mnt, artifacts, wantSHA)
 	afterQuota, err := reader.ReadQuota(ctx)
-	if err != nil || afterQuota.UsedBytes-beforeQuota.UsedBytes != largeStock1GiBFourMiB.size-sourceBytes {
+	initialSourceBytes := int64(retainedLifecycleInitialSources) * retainedLifecycleBlockBytes
+	if err != nil || afterQuota.UsedBytes-beforeQuota.UsedBytes != largeStock1GiBFourMiB.size-initialSourceBytes {
 		t.Fatal("retained lifecycle quota delta differs", err)
 	}
 	manifestRaw, err := largeStockManifestBytes(ctx, state)
@@ -306,12 +327,22 @@ func runRetainedLargeAutomaticLifecycle(t *testing.T, plan retainedLifecyclePlan
 	}
 	if err = completionCrashWrite(artifacts+"/result.json", map[string]any{"real_provider": true, "retained_checkpoint": true,
 		"file_bytes": largeStock1GiBFourMiB.size, "sha256": final.SHA256, "prepublication_manifest_sha256": manifestSHA,
-		"source_objects": len(sources), "source_bytes": sourceBytes, "gc_confirmed": len(gcTx.Attempts), "purge_confirmed": len(purgeTx.Attempts),
+		"source_objects": len(sources), "source_bytes": sourceBytes, "initial_source_bytes": initialSourceBytes,
+		"gc_confirmed": len(gcTx.Attempts), "purge_confirmed": len(purgeTx.Attempts),
 		"quota_delta_used_bytes": afterQuota.UsedBytes - beforeQuota.UsedBytes, "seed_bytes": seedBytes, "normal_sdk_full_sha": true,
 		"cold_full_kernel_sha": true, "cold_erofs": true, "old_fd": true, "ledger": json.RawMessage(ledgerRaw), "memory_peak_bytes": stockCgroupMemoryPeak()}); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("RETAINED_LARGE_ONE_OWNER_FINAL_GC_PURGE_COLD_PASS bytes=%d sources=%d seed_bytes=%d", largeStock1GiBFourMiB.size, len(sources), seedBytes)
+}
+
+func retainedLifecycleSeedSHA(t *testing.T, url string, raw []byte) string {
+	t.Helper()
+	regenerated, sha := largeStockMetainfo(t, url, largeStockName, largeStockSeed{size: largeStock1GiBFourMiB.size})
+	if !bytes.Equal(regenerated, raw) {
+		t.Fatal("retained virtual seed does not reproduce the original torrent")
+	}
+	return sha
 }
 
 type boundedRetainedSeedWriter struct {
@@ -321,11 +352,18 @@ type boundedRetainedSeedWriter struct {
 }
 
 func (w *boundedRetainedSeedWriter) Write(p []byte) (int, error) {
-	if w.served.Load()+int64(len(p)) > w.maximum {
-		return 0, chunkfs.ErrBudget
+	amount := int64(len(p))
+	for {
+		prior := w.served.Load()
+		if amount > w.maximum-prior {
+			return 0, chunkfs.ErrBudget
+		}
+		if w.served.CompareAndSwap(prior, prior+amount) {
+			break
+		}
 	}
 	n, err := w.ResponseWriter.Write(p)
-	w.served.Add(int64(n))
+	w.served.Add(int64(n) - amount)
 	return n, err
 }
 
@@ -440,7 +478,11 @@ func retainedLifecycleCheckpoint(t *testing.T, q *completionQueue, plan retained
 		Records          []chunkfs.Record
 		Pending, Final   json.RawMessage
 	}
-	if completionRead(manifests[0], &manifest) != nil || manifest.Size != largeStock1GiBFourMiB.size || manifest.BlockBytes != 4<<20 || len(manifest.Blocks)+len(manifest.Retired) != 591 ||
+	// The hash pins the complete manifest. Decode only the fields inspected here.
+	manifestRaw, err := os.ReadFile(manifests[0])
+	if err != nil || fmt.Sprintf("%x", sha256.Sum256(manifestRaw)) != plan.ManifestSHA256 ||
+		json.Unmarshal(manifestRaw, &manifest) != nil || manifest.Size != largeStock1GiBFourMiB.size ||
+		manifest.BlockBytes != retainedLifecycleBlockBytes || len(manifest.Blocks)+len(manifest.Retired) != retainedLifecycleInitialSources ||
 		len(manifest.Records) != 6112 || string(manifest.Pending) != "null" || string(manifest.Final) != "null" {
 		t.Fatal("retained recovered manifest differs")
 	}
@@ -479,12 +521,13 @@ func TestRetainedLifecycleCheckpointPinsRecoveredStateAndTransmissionClient(t *t
 		ordinaryExclusiveBytes(t, filepath.Join(base, name), data)
 	}
 	manifest := struct {
+		VolumeID         string
 		Size, BlockBytes int64
 		Blocks           map[string]chunkfs.BlockRef
 		Retired          []chunkfs.BlockRef
 		Records          []chunkfs.Record
 		Pending, Final   json.RawMessage
-	}{Size: largeStock1GiBFourMiB.size, BlockBytes: 4 << 20, Blocks: map[string]chunkfs.BlockRef{}, Records: make([]chunkfs.Record, 6112), Pending: json.RawMessage("null"), Final: json.RawMessage("null")}
+	}{VolumeID: "ea9a8b14ecf7e6f992167f8e09df004b", Size: largeStock1GiBFourMiB.size, BlockBytes: 4 << 20, Blocks: map[string]chunkfs.BlockRef{}, Records: make([]chunkfs.Record, 6112), Pending: json.RawMessage("null"), Final: json.RawMessage("null")}
 	for i := 0; i < 591; i++ {
 		manifest.Blocks[strconv.Itoa(i)] = chunkfs.BlockRef{Key: fmt.Sprintf("chunk/fixture/%d", i), SHA256: fmt.Sprintf("%064x", i+1)}
 	}
