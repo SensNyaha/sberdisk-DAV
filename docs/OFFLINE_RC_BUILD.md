@@ -82,6 +82,23 @@ The retained offline logs are under `dist/dac73fa-v1-regression/`.
 The original VPS 1 GiB continuation uses its earlier sealed build. Its
 live final publication and cleanup remain separate acceptance gates.
 
+The exact RC owner binary
+`b0da03eb4fd106340789325911cb2aee35d1b5b11af5194157ec4c74d938e2c2`
+also passed the six required native VPS checks. The race helper came
+from the same source archive and had SHA-256
+`44369c2300b2121ac4d9fc47efd193660df4294f97e92731f1d7fba8e9d4c056`.
+Unit `sberdav-kernel-preflight-dac73fa.service` ran for 54s in
+invocation `de9f5a77a3654e90b2519501e324008b`, with one CPU, 2 GiB,
+zero swap, private mounts, loopback only and credentials inaccessible.
+
+Stock Transmission SIGKILL/resume, the GC and purge recovery fences,
+completion binding, stock ordinary completion and owner purge with
+cold readback all passed. The service exited 0. Peak memory was
+136601600 bytes, all memory event counters were zero, and there
+were no remaining test mounts. Production RO stayed active with zero
+restarts. Native logs are under
+`/var/lib/sberdav-kernel-preflight-dac73fa/kernel-preflight`.
+
 ## 2026-11-24 reference evidence
 
 Sealed code `a2cd5b0`, source archive SHA-256
