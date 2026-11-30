@@ -382,7 +382,7 @@ func (s *SberDiskAdapter) ChunkExists(ctx context.Context, key string) (bool, er
 		return false, err
 	}
 	e, err := s.client.Find(ctx, full)
-	if sdk.IsStatus(err, 404) {
+	if sdk.IsPathMissing(err) {
 		return false, nil
 	}
 	if err != nil {

@@ -106,6 +106,24 @@ func newReviewedRemovalFixture(t *testing.T) *reviewedRemovalFixture {
 	return f
 }
 
+func TestSandboxRemovalHTTP404DoesNotConfirmAbsence(t *testing.T) {
+	f := newReviewedRemovalFixture(t)
+	f.apply = false
+	f.postActiveStatus = http.StatusNotFound
+
+	err := f.writer.Remove(t.Context(), f.full)
+	var status *APIError
+	if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound || status.Operation != "/files" {
+		t.Fatal("listing 404 confirmed an unapplied removal", err)
+	}
+	if f.posts != 1 || f.active == nil || f.active.ID != 701 {
+		t.Fatal("provider fixture did not retain the active object", f.posts, f.active)
+	}
+	if !f.writer.HasOwnedTrashReceipt(f.full, 701, 4096) {
+		t.Fatal("unconfirmed removal lost its local receipt")
+	}
+}
+
 func TestReviewedRemovalConfirmedUsesOneFullPostDeleteParentScan(t *testing.T) {
 	for _, separate := range []bool{true, false} {
 		t.Run(strconv.FormatBool(separate), func(t *testing.T) {

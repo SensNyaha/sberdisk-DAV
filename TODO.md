@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/03 upload and cleanup checkpoint, 2026-11-30. An HTTP 404 from
+the listing endpoint is a lookup error. The SDK and ChunkFS now require
+a valid exhausted listing before treating the target as absent. The
+sealed control reproduced a session POST after an incomplete listing
+and a false confirmation of removal. See [upload and cleanup evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#require-a-complete-listing-before-treating-a-path-as-missing).
+
 P0-03/05 SDK journal checkpoint, 2026-11-30. Cleanup admission scans
 the current journal in bounded batches and still blocks on any pending
 marker. A 4096-receipt comparison measured 862822 to 503520 allocated

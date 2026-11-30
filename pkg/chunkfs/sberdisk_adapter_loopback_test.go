@@ -241,6 +241,55 @@ func newTrustedPublicationLoopbackClient(t *testing.T, server *httptest.Server) 
 	return client
 }
 
+func TestSberDiskListingHTTP404DoesNotProveAbsence(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_listing404"
+	mock := newLocalLoopbackCloud()
+	mock.dirs[root+"/files"] = 1
+	mock.dirs[root+"/chunkfs"] = 2
+	var failedParent atomic.Value
+	failedParent.Store("")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Error("unexpected request during absence proof", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if r.URL.Query().Get("parent") == failedParent.Load().(string) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		mock.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	journal := t.TempDir()
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := NewSberDiskPublicationAdapter(newTrustedPublicationLoopbackClient(t, server), nil, root, journal, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	p := Publication{strings.Repeat("b", 32), "files/a.bin", 4096, digest(make([]byte, 4096))}
+	for _, directory := range []string{root, root + "/files"} {
+		failedParent.Store(directory)
+		if err := adapter.PreflightPublication(ctx, p, false); !sdk.IsStatus(err, http.StatusNotFound) {
+			t.Fatal("listing 404 admitted an ordinary final", err)
+		}
+	}
+	failedParent.Store(root + "/chunkfs")
+	if exists, err := adapter.ChunkExists(ctx, "chunkfs/a"); exists || !sdk.IsStatus(err, http.StatusNotFound) {
+		t.Fatal("listing 404 confirmed chunk absence", exists, err)
+	}
+	failedParent.Store("")
+	if err := adapter.PreflightPublication(ctx, p, false); err != nil {
+		t.Fatal("valid empty listing refused publication", err)
+	}
+	if exists, err := adapter.ChunkExists(ctx, "chunkfs/a"); exists || err != nil {
+		t.Fatal("valid empty listing failed absence proof", exists, err)
+	}
+}
+
 func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testing.T) {
 	const root = "/_go_sberdisk_rwtest_rangepinloopback"
 	mock := newLocalLoopbackCloud()

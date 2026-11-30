@@ -471,3 +471,35 @@ The earlier observer failed locally on an incorrect regex length for
 the Volume ID. The same stock process remained active and had 13 owned
 receipts at the 11.6% check. Full stock, publication, cleanup and cold
 read acceptance remains pending for this invocation.
+
+#### Require a complete listing before treating a path as missing
+
+`Find` and `FindFirst` synthesize their missing-path error only after a
+valid listing is exhausted. An HTTP 404 from `GET /files` can interrupt
+any page. SDK mutations, ordinary publication admission and legacy
+chunk cleanup now use the synthetic result for absence. A listing
+failure before an upload session follows the existing no-dispatch
+path, with durable marker release and preserved cumulative spend.
+An HTTP 404 during mutation confirmation remains an error.
+
+The old SDK attempted a session POST after an HTTP 404 on either the
+first or second page. It also reported a soft delete as successful
+when the fixture retained the original active ID and its follow-up
+listing returned HTTP 404. The old ChunkFS adapter admitted an
+ordinary publication on the same listing error. These three controls
+are retained. The corrected checks distinguish the API failure from
+an empty valid listing and preserve prior local ownership evidence.
+
+Full SDK race passed in 34.069s and full ChunkFS race in 117.815s.
+The rclone race suite, all three modules' scoped vet checks and the
+ChunkFUSE owner build passed. The focused FUSE run took 21.446s
+including the stock final-through-purge smoke. In the TLS failure
+fixture, the block and final attempts issued no session or multipart
+POST, preserved the staged or committed source, then succeeded on an
+explicit retry after a valid listing. The isolated Linux container
+exited 0 with 1019383808 peak bytes and zero memory events.
+
+Windows/amd64 and VPS loopback tests also passed. VPS invocation
+`42995addffa248058fc2be0fc6fbd257` exited 0 in 1.284s with half a
+CPU, 512 MiB and no swap. It recorded 20717568 peak bytes and zero
+memory events, with the credential path and external network masked.

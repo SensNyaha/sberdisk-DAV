@@ -302,7 +302,7 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if got != oldSHA {
 		return receipt, errors.New("replacement original content changed")
 	}
-	if _, e := w.c.Find(ctx, r.Backup); !IsStatus(e, 404) {
+	if _, e := w.c.Find(ctx, r.Backup); !IsPathMissing(e) {
 		return receipt, errors.New("replacement backup name not confirmed absent")
 	}
 	r.Phase = "reserved"
@@ -407,7 +407,7 @@ func (w *SandboxWriter) InspectReplacement(ctx context.Context, full string) (Re
 			return false, nil
 		}
 		e, e1 := w.c.Find(ctx, p)
-		if IsStatus(e1, 404) {
+		if IsPathMissing(e1) {
 			return false, nil
 		}
 		if e1 != nil {

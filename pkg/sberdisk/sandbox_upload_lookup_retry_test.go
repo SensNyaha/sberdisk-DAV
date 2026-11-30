@@ -101,3 +101,45 @@ func TestSandboxUploadPreflightRestartsWholeListing(t *testing.T) {
 		t.Fatal("non-dispatched lookup left a marker", marker, err)
 	}
 }
+
+func TestSandboxUploadHTTP404DoesNotProveAbsence(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/lookup-404.bin"
+	for _, missingPage := range []int{1, 2} {
+		t.Run(fmt.Sprint(missingPage), func(t *testing.T) {
+			var gets, posts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					posts.Add(1)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if r.Method != http.MethodGet || r.URL.Path != "/files" {
+					t.Error("unexpected preflight request", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				gets.Add(1)
+				if r.URL.Query().Get("page") == fmt.Sprint(missingPage) {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				fmt.Fprint(w, `{"data":[{"id":9,"name":"other.bin"}],"meta":{"current_page":1,"last_page":2}}`)
+			}))
+			defer server.Close()
+			writer := persistentMockWriter(t, server.URL, t.TempDir())
+
+			_, err := writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{})
+			if gets.Load() != int32(missingPage) || posts.Load() != 0 {
+				t.Fatal("listing 404 admitted a session POST", gets.Load(), posts.Load(), err)
+			}
+			var status *APIError
+			if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound || status.Operation != "/files" ||
+				!errors.Is(err, ErrSandboxUploadNotDispatched) || errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("wrong listing failure classification", err)
+			}
+			if exists, err := writer.journal.contains(full); err != nil || exists {
+				t.Fatal("definite no-dispatch retained a marker", exists, err)
+			}
+		})
+	}
+}

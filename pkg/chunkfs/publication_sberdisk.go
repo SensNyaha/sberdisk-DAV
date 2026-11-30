@@ -74,7 +74,7 @@ func (s *SberDiskAdapter) PreflightPublication(ctx context.Context, p Publicatio
 	for _, part := range parts[:len(parts)-1] {
 		parent += "/" + part
 		entry, err := s.client.Find(ctx, parent)
-		if sdk.IsStatus(err, 404) {
+		if sdk.IsPathMissing(err) {
 			return nil
 		}
 		if err != nil {
@@ -85,7 +85,7 @@ func (s *SberDiskAdapter) PreflightPublication(ctx context.Context, p Publicatio
 		}
 	}
 	_, err = s.client.Find(ctx, full)
-	if sdk.IsStatus(err, 404) {
+	if sdk.IsPathMissing(err) {
 		return nil
 	}
 	if err != nil {

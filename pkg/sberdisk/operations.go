@@ -206,6 +206,13 @@ func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
 	return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
 }
 
+// IsPathMissing reports that Find or FindFirst exhausted a valid listing
+// without finding the path. A listing endpoint's HTTP 404 is a lookup failure.
+func IsPathMissing(err error) bool {
+	var api *APIError
+	return errors.As(err, &api) && api.StatusCode == http.StatusNotFound && api.Operation == "find"
+}
+
 // FindFirst resolves one exact basename with fresh /files GETs and stops at
 // its first observed match. It does not establish a whole-parent snapshot.
 // Absence still exhausts pagination, and malformed pages are never absence.

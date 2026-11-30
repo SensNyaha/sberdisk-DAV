@@ -205,6 +205,16 @@ func openCompletionCrashStore(cfg completionCrashConfig, writable bool) (*chunkf
 }
 
 func TestCompletionSDKLookupFailureBeforeSessionPreservesSource(t *testing.T) {
+	t.Run("forbidden", func(t *testing.T) {
+		testCompletionSDKLookupFailureBeforeSessionPreservesSource(t, http.StatusForbidden)
+	})
+	t.Run("listing-endpoint-not-found", func(t *testing.T) {
+		testCompletionSDKLookupFailureBeforeSessionPreservesSource(t, http.StatusNotFound)
+	})
+}
+
+func testCompletionSDKLookupFailureBeforeSessionPreservesSource(t *testing.T, status int) {
+	t.Helper()
 	const root = "/_go_sberdisk_rwtest_v96mockonly"
 	const block = completionCrashBlock
 	ctx := t.Context()
@@ -227,7 +237,7 @@ func TestCompletionSDKLookupFailureBeforeSessionPreservesSource(t *testing.T) {
 			}
 			if len(pending) == 1 {
 				rejectedLookups.Add(1)
-				w.WriteHeader(http.StatusForbidden)
+				w.WriteHeader(status)
 				return
 			}
 		}
@@ -259,7 +269,7 @@ func TestCompletionSDKLookupFailureBeforeSessionPreservesSource(t *testing.T) {
 	}
 	checkRefusal := func(err error, wantRefusals, wantPosts int32) {
 		t.Helper()
-		if !sdk.IsStatus(err, http.StatusForbidden) || !errors.Is(err, sdk.ErrSandboxUploadNotDispatched) || errors.Is(err, chunkfs.ErrPending) {
+		if !sdk.IsStatus(err, status) || !errors.Is(err, sdk.ErrSandboxUploadNotDispatched) || errors.Is(err, chunkfs.ErrPending) {
 			t.Fatalf("pre-session outcome lost: %v", err)
 		}
 		pending, err := sdk.ListSandboxPendingUploads(root, journal)

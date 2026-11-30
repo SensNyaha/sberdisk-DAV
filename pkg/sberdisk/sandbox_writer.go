@@ -190,11 +190,12 @@ func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, fi
 		if shouldExist && err == nil {
 			return true, nil
 		}
-		if !shouldExist && IsStatus(err, http.StatusNotFound) {
+		missing := IsPathMissing(err)
+		if !shouldExist && missing {
 			entry = Entry{}
 			return true, nil
 		}
-		if err != nil && !IsStatus(err, http.StatusNotFound) {
+		if err != nil && !missing {
 			return false, err
 		}
 		return false, nil
@@ -232,7 +233,7 @@ func (w *SandboxWriter) CreateSandboxRoot(ctx context.Context) (MutationReceipt,
 		}
 		return MutationReceipt{}, errors.New("sandbox root occupied by a file")
 	}
-	if !IsStatus(err, 404) {
+	if !IsPathMissing(err) {
 		return MutationReceipt{}, err
 	}
 	req, err := BuildCreateFolderMutation("/", path.Base(w.root), false)
@@ -267,7 +268,7 @@ func (w *SandboxWriter) EnsureDirectory(ctx context.Context, full string) error 
 		}
 		return nil
 	}
-	if !IsStatus(err, http.StatusNotFound) {
+	if !IsPathMissing(err) {
 		return err
 	}
 	if full == w.root {
@@ -285,7 +286,7 @@ func (w *SandboxWriter) Mkdir(ctx context.Context, full string) (MutationReceipt
 	if err == nil {
 		return MutationReceipt{}, errors.New("target already exists")
 	}
-	if !IsStatus(err, 404) {
+	if !IsPathMissing(err) {
 		return MutationReceipt{}, err
 	}
 	parent := path.Dir(full)
@@ -421,7 +422,7 @@ func (w *SandboxWriter) InspectUncertainUpload(ctx context.Context, full string,
 		return "", errors.New("no uncertain upload recorded for requested path")
 	}
 	entry, err := w.c.Find(ctx, full)
-	if IsStatus(err, http.StatusNotFound) {
+	if IsPathMissing(err) {
 		return UploadNotVisible, nil
 	}
 	if err != nil {
@@ -540,7 +541,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	for attempt := 0; attempt < 2; attempt++ {
 		if _, err := w.c.Find(ctx, full); err == nil {
 			return Entry{}, errors.New("refusing overwrite: target already exists")
-		} else if IsStatus(err, 404) {
+		} else if IsPathMissing(err) {
 			break
 		} else {
 			var api *APIError
@@ -767,7 +768,7 @@ func (w *SandboxWriter) checkFileMutation(ctx context.Context, source, destinati
 	}
 	if _, err := w.c.Find(ctx, destination); err == nil {
 		return Entry{}, errors.New("file mutation destination already exists")
-	} else if !IsStatus(err, http.StatusNotFound) {
+	} else if !IsPathMissing(err) {
 		return Entry{}, err
 	}
 	return entry, nil

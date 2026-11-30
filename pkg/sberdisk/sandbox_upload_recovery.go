@@ -63,7 +63,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 		return result, nil
 	}
 	obj, err := w.c.Find(ctx, full)
-	if IsStatus(err, http.StatusNotFound) {
+	if IsPathMissing(err) {
 		result.Status = UploadVerificationNotVisible
 		return result, nil
 	}
@@ -101,7 +101,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 	// replace/repoint a file while we read it. Re-check identity and
 	// revision metadata using GET, never a mutation.
 	fresh, err := w.c.Find(ctx, full)
-	if IsStatus(err, http.StatusNotFound) {
+	if IsPathMissing(err) {
 		result.Status = UploadVerificationChangedDuringRead
 		return result, nil
 	}
