@@ -1,5 +1,31 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — purge confirmation after one Trash scan
+
+SDK snapshot `ea51b54` uses the GET-only recovery proof for the post-POST
+poll. The healthy fixture made one successful Trash scan. The delayed
+fixture made two scans, including one that still returned the ID. A source
+restored during the scan left the pending and attempted receipts intact.
+The SDK race suite passed 338 tests and subtests with 12 gated skips.
+An unrelated multipart test fixture had raced server dispatch in 30 of 50
+single-CPU repetitions. Commit `ea679cd` fixed its ordering and all 50
+repetitions passed. The first failed run is retained.
+
+The focused Linux FUSE race run passed, including 172 attempted and
+confirmed purge targets, an applied lost response at the 145th target,
+GET-only recovery, exact quota delta and cold read. Both vet checks and
+the owner build passed. The 172-source test used the local TLS emulator.
+
+On the VPS, invocation `aa8aa7ab138f48f5a7059806ed2f292d` passed all five
+offline scenarios with one CPU, 2 GiB and no swap, including lost response,
+old and cold kernel reads, and automatic large-policy lifecycle. The
+native owner SHA-256 was
+`42726755c3fbcb53898c32caf98edb5cda277aa752447e3d4590bf15a3e768e8`,
+from the `3ac2bd4` archive with the three purge files overlaid. The native
+service exited 0 with no mount or cgroup left, a 42627072-byte peak and no
+memory events. The production RO mount stayed active with zero restarts.
+The full offline regression for `ea51b54` is running from a clean archive.
+
 ## 2026-11-30 — parallel source checks for large mounted cleanup
 
 Code `6a1feb4` overlaps metadata and content checks before large owned GC

@@ -59,6 +59,7 @@ suites recorded 926, 73 and 523 passes respectively, including subtests,
 with 14, 2 and 101 gated skips. ChunkFUSE took 1493.329s. The container
 exited 0 with two CPUs, 2 GiB, no swap and no memory events. Peak memory
 was 1394315264 bytes. The six binary artifacts passed the build audit.
+Packaging and audit script tests passed 235 of 237 checks with two skips.
 
 `dist/go-sberdisk-dav-rc-ad3da86-linux-amd64.zip` contains the 865-file
 source archive, the matching build script and all six audited binaries.
