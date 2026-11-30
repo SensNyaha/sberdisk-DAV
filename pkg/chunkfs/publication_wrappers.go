@@ -124,6 +124,10 @@ func (b *TransferBudget) openPublished(ctx context.Context, p Publication, recov
 	return r, nil, err
 }
 func (b *TransferBudget) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
+	return b.readPublishedAt(ctx, p, out, off, nil)
+}
+
+func (b *TransferBudget) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, paceRetry func(context.Context, int64) error) (int, error) {
 	s, err := publicationStore(b.underlying, p.Key)
 	if err != nil {
 		return 0, err
@@ -133,6 +137,16 @@ func (b *TransferBudget) ReadPublishedAt(ctx context.Context, p Publication, out
 	}
 	if err = b.reserve(ctx, int64(len(out))); err != nil {
 		return 0, err
+	}
+	if adapter, ok := s.(*SberDiskAdapter); ok {
+		return adapter.readPublishedAt(ctx, p, out, off, func(bytes int64) error {
+			if paceRetry != nil {
+				if err := paceRetry(ctx, bytes); err != nil {
+					return err
+				}
+			}
+			return b.reserve(ctx, bytes)
+		})
 	}
 	return s.ReadPublishedAt(ctx, p, out, off)
 }
@@ -236,6 +250,9 @@ func (s *NetworkStore) ReadPublishedAt(ctx context.Context, p Publication, out [
 	defer release()
 	if err = s.budget.Pace(ctx, int64(len(out))); err != nil {
 		return 0, err
+	}
+	if metered, ok := f.(*TransferBudget); ok {
+		return metered.readPublishedAt(ctx, p, out, off, s.budget.Pace)
 	}
 	return f.ReadPublishedAt(ctx, p, out, off)
 }

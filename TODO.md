@@ -60,6 +60,12 @@ terminal audit confirmed mount/cgroup teardown and all 2045 non-budget
 files. A fresh full-file provider SHA with the updated owner remains open.
 See [direct read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limit-for-direct-fuse-publication-reads).
 
+P0-05 direct FUSE recovery checkpoint, 2026-11-30. One metered repeat of
+the exact range can recover a transient direct publication failure. The
+TLS regression covers full replacement, stopped recovery when revision
+changes, and no additional cache GET after a rejected retry admission.
+See [direct read recovery](docs/PUBLISHED_SEQUENTIAL_READS.md#one-metered-retry-for-a-direct-publication-read).
+
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
 identity/job/binding, both policy ledgers, Transmission torrent/resume/client

@@ -126,7 +126,9 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 		c.insertLocked(cacheItem{key: key, data: window, revision: revision})
 	}
 	c.mu.Unlock()
-	if errors.Is(err, ErrBudget) {
+	// An unadmitted fill can fall back to the smaller caller range. Once a
+	// fill has issued a GET, its own retry decision owns the request limit.
+	if errors.Is(err, ErrBudget) && !errors.Is(err, errPublicationRangeRetryAdmission) {
 		return store.ReadPublishedAt(ctx, p, out, off)
 	}
 	if err != nil {

@@ -325,3 +325,25 @@ owner build. The isolated native one-CPU TLS run passed four tests and
 subtests in a 6.162s unit with zero memory events, a 1 GiB memory limit
 and credentials masked. Its direct stall case took 0.26s. The real
 provider still needs a separate full-file read with the updated owner.
+
+## One metered retry for a direct publication read
+
+When the first direct range fails with a transient timeout, truncated
+response or signed HTTP 502, the metered FUSE path can request the same
+exact interval once. It retains the original network permit, paces and
+reserves the entire interval again, and requires the original receipt,
+provider ID, size and available revision. A body close or identity
+failure stops recovery before a retry. The second response replaces
+the whole interval, including any bytes returned by the first attempt.
+
+A failed window fill whose retry admission is denied returns the failure
+without opening another, smaller cache request. A fill rejected before
+its first GET can still fall back to the original caller range. The
+existing whole-file verification path still retries only the unread
+remainder within its separate range and budget.
+
+The prior implementation returned the active body timeout with one GET
+and a 1024-byte prefix in the regression control. The updated signed TLS
+tests passed whole-interval replacement, a second stall, changed revision
+and refused cache retry. They check exact Range headers, the durable ledger
+and a single network permit. Focused Linux race passed in 9.456s.

@@ -520,7 +520,7 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 		t.Fatal("stall recovery did not reserve the remainder before GET", stats)
 	}
 
-	t.Run("direct publication read returns a bounded failure", func(t *testing.T) {
+	t.Run("direct publication read refuses an unbudgeted retry", func(t *testing.T) {
 		budget, err := NewTransferBudget(observer, t.TempDir(), root, size, 4096, size)
 		if err != nil {
 			t.Fatal(err)
@@ -528,7 +528,7 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 		defer budget.Close()
 		clear(out)
 		n, err := budget.ReadPublishedAt(ctx, p, out, 0)
-		if n != prefixSize || !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil || !bytes.Equal(out[:n], data[:n]) {
+		if n != prefixSize || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, ErrBudget) || ctx.Err() != nil || !bytes.Equal(out[:n], data[:n]) {
 			t.Fatal("stalled direct read did not return its partial prefix and range timeout", n, err, ctx.Err())
 		}
 		if stats := budget.Stats(); stats.ReservedBytes != size || stats.AttemptedOps != 1 {
@@ -540,6 +540,121 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 			t.Fatal("unexpected direct range or automatic replay", ranges)
 		}
 	})
+}
+
+func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_directretry"
+	const size = 40 << 10
+	const prefix = 1024
+	data := bytes.Repeat([]byte{1, 2, 3, 4, 5}, size/5)
+	for _, tc := range []struct {
+		name      string
+		wantError error
+		wantGETs  int32
+	}{
+		{"recovers whole interval", nil, 2},
+		{"repeated stall", context.DeadlineExceeded, 2},
+		{"changed revision", ErrCorrupt, 1},
+		{"cache retry denied", ErrBudget, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			limit, interval, request := int64(2*size), int64(size), size
+			if tc.wantError == ErrBudget {
+				interval, request = publicationReadWindow, 512
+				limit = interval + int64(2*request)
+			}
+			mock := newLocalLoopbackCloud()
+			mock.signedReads = true
+			mock.changedAt = "original"
+			var gets atomic.Int32
+			wantRange := fmt.Sprintf("bytes=0-%d", interval-1)
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") {
+					attempt := gets.Add(1)
+					if r.Header.Get("Range") != wantRange {
+						t.Error("GET does not request the exact original range", r.Header.Get("Range"))
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if attempt == 1 || tc.wantError == context.DeadlineExceeded {
+						if tc.wantError == ErrCorrupt {
+							mock.mu.Lock()
+							mock.changedAt = "different"
+							mock.mu.Unlock()
+						}
+						w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", interval-1, size))
+						w.Header().Set("Content-Length", strconv.FormatInt(interval, 10))
+						w.WriteHeader(http.StatusPartialContent)
+						_, _ = w.Write(make([]byte, prefix))
+						w.(http.Flusher).Flush()
+						<-r.Context().Done()
+						return
+					}
+				}
+				mock.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			client := newTrustedPublicationLoopbackClient(t, server)
+			journal := t.TempDir()
+			writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			p := Publication{strings.Repeat("d", 32), "files/a.bin", size, digest(data)}
+			author, err := NewSberDiskPublicationAdapter(client, writer, root, journal, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = author.PutPublishedOnce(ctx, p, bytes.NewReader(data)); err != nil {
+				t.Fatal(err)
+			}
+			observer, err := NewSberDiskPublicationAdapter(client, nil, root, journal, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			observer.publishedRangeStallTimeout = 200 * time.Millisecond
+			ledger, err := NewTransferBudget(observer, t.TempDir(), root, limit, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			network, err := NewNetworkBudget(1, 8<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := NewNetworkStore(ledger, network, 4096)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var reader PublicationStore = store
+			wantBytes, wantOps := interval*int64(tc.wantGETs), uint64(tc.wantGETs)
+			if tc.wantError == ErrBudget {
+				cache, err := NewReadCache(store, publicationReadWindow)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reader = cache
+				wantOps++ // freshness metadata for the selected cache window
+			}
+			out := make([]byte, request)
+			n, err := reader.ReadPublishedAt(ctx, p, out, 0)
+			if !errors.Is(err, tc.wantError) || gets.Load() != tc.wantGETs {
+				t.Fatal("unexpected result or GET count", n, err, gets.Load())
+			}
+			if err == nil && (n != len(out) || !bytes.Equal(out, data)) {
+				t.Fatal("retry failed to replace the entire response", n)
+			}
+			if stats := ledger.Stats(); stats.AttemptedOps != wantOps || stats.ReservedBytes != wantBytes {
+				t.Fatal("range attempts were not independently reserved", stats)
+			}
+			if stats := network.Stats(); stats.Peak != 1 || stats.Active != 0 ||
+				(tc.wantError != ErrBudget && stats.ApplicationBytes != uint64(wantBytes)) {
+				t.Fatal("range attempts must share one permit and pace each payload", stats)
+			}
+		})
+	}
 }
 
 func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {

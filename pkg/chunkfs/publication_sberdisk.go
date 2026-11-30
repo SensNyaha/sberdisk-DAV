@@ -310,6 +310,12 @@ func (s *SberDiskAdapter) pinPublishedEntry(ctx context.Context, p Publication, 
 }
 
 func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, out []byte, off int64) (int, error) {
+	return s.readPublishedAt(ctx, p, out, off, nil)
+}
+
+var errPublicationRangeRetryAdmission = errors.New("publication range retry admission failed")
+
+func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, admitRetry func(int64) error) (int, error) {
 	if off < 0 {
 		return 0, ErrInvalid
 	}
@@ -326,20 +332,50 @@ func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, ou
 	if len(out) == 0 {
 		return 0, nil
 	}
+	n, readErr, closeErr := s.readPublishedInterval(ctx, p, entry, out, off)
+	failure := directPublicationReadError(readErr)
+	if admitRetry == nil || closeErr != nil || ctx.Err() != nil || !retryablePublicationRange(readErr) {
+		return n, errors.Join(failure, closeErr)
+	}
+
+	// Replace the entire direct response so bytes from separate provider
+	// responses never compose a kernel read, even without a revision value.
+	if err = admitRetry(int64(len(out))); err != nil {
+		return n, errors.Join(failure, errPublicationRangeRetryAdmission, err)
+	}
+	fresh, err := s.publishedObject(ctx, p)
+	if err != nil {
+		return n, errors.Join(failure, err)
+	}
+	if !samePublishedEntry(entry, fresh) {
+		return n, errors.Join(failure, ErrCorrupt)
+	}
+	n, secondErr, closeErr := s.readPublishedInterval(ctx, p, fresh, out, off)
+	if secondErr != nil || closeErr != nil {
+		return n, errors.Join(failure, directPublicationReadError(secondErr), closeErr)
+	}
+	return n, nil
+}
+
+func directPublicationReadError(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return ErrCorrupt
+	}
+	return err
+}
+
+func (s *SberDiskAdapter) readPublishedInterval(ctx context.Context, p Publication, entry sdk.Entry, out []byte, off int64) (int, error, error) {
 	// A range read must not ask the provider to stream the entire remaining
 	// published object (potentially gigabytes for a 512-byte FUSE read).
 	// The SDK rejects 200/full-body downgrades and mismatched Content-Range;
 	// retain the exact publication receipt/ID/revision pin on Close.
 	body, err := s.openBoundedPublishedRange(ctx, entry, p.Size, off, int64(len(out)))
 	if err != nil {
-		return 0, err
+		return 0, err, nil
 	}
 	reader := s.pinPublishedEntry(ctx, p, entry, body)
 	n, err := io.ReadFull(reader, out)
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		err = ErrCorrupt
-	}
-	return n, errors.Join(err, reader.Close())
+	return n, err, reader.Close()
 }
 
 // Only observation/planner APIs may resolve an ordinary key without a

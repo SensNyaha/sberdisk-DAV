@@ -143,6 +143,10 @@ func (r *publishedRangeReader) canRetry(err error) bool {
 	if err == nil || r.rangeRetryCause != nil || r.ctx.Err() != nil || errors.Is(err, ErrCorrupt) {
 		return false
 	}
+	return retryablePublicationRange(err)
+}
+
+func retryablePublicationRange(err error) bool {
 	kind := sdk.TransportFailureKind(err)
 	return kind == "unexpected_eof" || kind == "timeout" || kind == "deadline" || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway)
 }
