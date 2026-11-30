@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-30 — parallel read checks before large owned cleanup
+
+- Mounted owners using the explicit large cleanup policy overlap source
+  metadata and hash checks before admitting the transaction. They retain
+  the existing source proof window and leave a network slot available for
+  mounted IO when the limit permits it.
+- Receipt checks still precede payload proof. A failed check cancels and
+  joins the group before returning. The transaction keeps its existing
+  authority, journal and ordered mutation checks.
+- The race regression held two metadata reads, used the third network slot,
+  then verified that one failed read canceled its peer before cleanup
+  admission. The focused cleanup, recovery and stock Transmission suite
+  passed with vet and the owner build.
+
 ## 2026-11-30 — reuse the staging verification buffer within each scan
 
 - ChunkFS reuses one scratch buffer while checking staged records for a

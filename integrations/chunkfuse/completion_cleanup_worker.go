@@ -248,17 +248,23 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 	}
 	if !existing {
 		stage = "review"
+		workers := 1
+		if w.cfg.Policy.largeOwned() {
+			// Keep one network permit available to mounted readers/writers
+			// whenever possible, within the existing source proof RAM limit.
+			workers = max(1, min(n.gcReviewWorkers(), n.networkBudget.Stats().Limit-1))
+		}
 		var verify func(context.Context, *completionGCPlan) error
 		if w.cfg.Policy.owned() {
 			verify = func(c context.Context, p *completionGCPlan) error {
-				e := w.ownedSources(c, p, true)
+				e := w.ownedSources(c, p, true, workers)
 				if errors.Is(e, errCleanupNotOwned) && allowed.SourceObjects > 0 {
 					return chunkfs.ErrPending
 				}
 				return e
 			}
 		}
-		p, e := planCompletionGCOptimisticChecked(ctx, n, q, allowed.InfoHash, w.proof, check, verify)
+		p, e := planCompletionGCOptimisticChecked(ctx, n, q, allowed.InfoHash, w.proof, check, workers, verify)
 		if e != nil {
 			return e
 		}
@@ -398,7 +404,7 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		}
 	}
 	if w.cfg.Policy.owned() {
-		if err = w.ownedSources(ctx, &selected, false); err != nil {
+		if err = w.ownedSources(ctx, &selected, false, 1); err != nil {
 			return err
 		}
 		if err = w.admitOwned(ctx, n, q, selected, eventSHA); err != nil {

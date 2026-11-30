@@ -7,8 +7,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -92,6 +95,100 @@ func TestLargeOwnedCleanupPassRemainsBounded(t *testing.T) {
 				t.Fatal("parent cancellation lost")
 			}
 		})
+	}
+}
+
+type heldLargeSourceInspection struct {
+	*chunkfs.TransferBudget
+	entered chan string
+	fail    chan struct{}
+	first   atomic.Bool
+}
+
+func (s *heldLargeSourceInspection) InspectObject(ctx context.Context, key string) (chunkfs.ObjectIdentity, error) {
+	if !strings.HasPrefix(key, "chunkfs/") {
+		return s.TransferBudget.InspectObject(ctx, key)
+	}
+	fails := s.first.CompareAndSwap(false, true)
+	select {
+	case s.entered <- key:
+	case <-ctx.Done():
+		return chunkfs.ObjectIdentity{}, ctx.Err()
+	}
+	if fails {
+		select {
+		case <-s.fail:
+			return chunkfs.ObjectIdentity{}, chunkfs.ErrCorrupt
+		case <-ctx.Done():
+		}
+	} else {
+		<-ctx.Done()
+	}
+	return chunkfs.ObjectIdentity{}, ctx.Err()
+}
+
+func TestLargeOwnedCleanupPreflightLeavesNetworkSlotAndJoinsFailedChecks(t *testing.T) {
+	const limit = 5_000_000
+	f := newEmptyPurgeFixture(t, purgeFixtureOptions{}, limit)
+	f.reopenLimit(t, true, false, limit, networkPolicy{3, chunkfs.DefaultNetworkBytesPerSecond})
+	f.addJobWithGC(t, "large.bin", bytes.Repeat([]byte{23}, 9001), false)
+	v, _, err := f.n.completionVolume("large.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	final, ok := v.FinalState()
+	if !ok || !final.Verified {
+		t.Fatal("fixture final not verified")
+	}
+	cfg := ownedConsumerConfig(t, f)
+	cfg.Policy.Version, cfg.Policy.Mode = 4, "owned-soft-delete-scoped-large"
+	cfg = rehashOwnedConfig(t, cfg)
+	held := &heldLargeSourceInspection{TransferBudget: f.budget, entered: make(chan string, 3), fail: make(chan struct{})}
+	proof, err := chunkfs.NewNetworkStore(held, f.n.networkBudget, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &completionCleanupWorker{cfg: cfg, proof: proof, done: map[string]bool{}}
+	before := f.budget.Stats().ReservedBytes
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	done := make(chan error, 1)
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		done <- w.ready(ctx, f.n, f.q)
+	}()
+	defer func() { cancel(); <-exited }()
+	keys := make(map[string]bool)
+	for range 2 {
+		select {
+		case key := <-held.entered:
+			keys[key] = true
+		case <-ctx.Done():
+			t.Fatal("two source metadata reads did not overlap")
+		}
+	}
+	if len(keys) != 2 || f.n.networkBudget.Stats().Active != 2 || !f.n.ioMu.TryLock() {
+		t.Fatal("preflight did not hold exactly two permits outside namespace admission")
+	}
+	f.n.ioMu.Unlock()
+	foreground, stop := context.WithTimeout(ctx, 2*time.Second)
+	identity, err := proof.InspectObject(foreground, final.Key)
+	stop()
+	if err != nil || identity.ID <= 0 || identity.Size != final.Size {
+		t.Fatal("foreground metadata request was blocked or changed", err)
+	}
+	close(held.fail)
+	select {
+	case err = <-done:
+		if !errors.Is(err, chunkfs.ErrCorrupt) || f.n.networkBudget.Stats().Active != 0 {
+			t.Fatal("failed preflight did not join its workers", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("failed metadata proof did not cancel the other check")
+	}
+	if f.budget.Stats().ReservedBytes != before || len(ownedLedger(t, f.q).Admissions) != 0 ||
+		f.cloud.deletes != 0 || f.posts.Load() != 0 || f.q.gcFence(t.Context()) != nil {
+		t.Fatal("failed metadata proof admitted cleanup or spent payload")
 	}
 }
 

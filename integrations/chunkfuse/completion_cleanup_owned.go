@@ -300,7 +300,7 @@ func (l ownedCleanupLedger) capacity(p completionGCPlan) error {
 // Before expensive payload GETs, metadata identifies the exact receipt to
 // read. After fresh cloud proof, the same receipts are rechecked locally under
 // namespace admission. Missing legacy origins are skipped, never adopted.
-func (w *completionCleanupWorker) ownedSources(ctx context.Context, p *completionGCPlan, lookup bool) error {
+func (w *completionCleanupWorker) ownedSources(ctx context.Context, p *completionGCPlan, lookup bool, workers int) error {
 	if p.SourceObjects == 0 {
 		return errCleanupNotOwned
 	}
@@ -324,7 +324,8 @@ func (w *completionCleanupWorker) ownedSources(ctx context.Context, p *completio
 		return chunkfs.ErrInvalid
 	}
 	for _, f := range p.Files {
-		for _, s := range f.Sources {
+		err := runCleanupChecks(ctx, len(f.Sources), workers, func(ctx context.Context, i int) error {
+			s := f.Sources[i]
 			id := s.Identity
 			if lookup {
 				var e error
@@ -346,6 +347,10 @@ func (w *completionCleanupWorker) ownedSources(ctx context.Context, p *completio
 			if r.FileID != id.ID || r.FileBytes != id.Size || r.SourceSHA256 != s.SHA256 {
 				return chunkfs.ErrCorrupt
 			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 	}
 	return nil

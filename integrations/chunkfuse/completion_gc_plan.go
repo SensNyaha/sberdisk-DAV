@@ -165,10 +165,10 @@ func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueu
 // detached independent GET proofs permit unrelated namespace and producer IO.
 // A changed whole-list snapshot is discarded; nothing is rebased implicitly.
 func planCompletionGCOptimistic(ctx context.Context, n *namespace, q *completionQueue, hash string, proof chunkfs.Store, checkJournal func(context.Context) error) (completionGCPlan, error) {
-	return planCompletionGCOptimisticChecked(ctx, n, q, hash, proof, checkJournal, nil)
+	return planCompletionGCOptimisticChecked(ctx, n, q, hash, proof, checkJournal, 1, nil)
 }
 
-func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *completionQueue, hash string, proof chunkfs.Store, checkJournal func(context.Context) error, checkSources func(context.Context, *completionGCPlan) error) (completionGCPlan, error) {
+func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *completionQueue, hash string, proof chunkfs.Store, checkJournal func(context.Context) error, sourceWorkers int, checkSources func(context.Context, *completionGCPlan) error) (completionGCPlan, error) {
 	if ctx == nil || n == nil || q == nil || proof == nil || checkJournal == nil {
 		return completionGCPlan{}, errNSInvalid
 	}
@@ -183,7 +183,7 @@ func planCompletionGCOptimisticChecked(ctx context.Context, n *namespace, q *com
 			return completionGCPlan{}, err
 		}
 	}
-	if err = proveCompletionGCObjects(ctx, &p, proof, 1); err != nil {
+	if err = proveCompletionGCObjects(ctx, &p, proof, sourceWorkers); err != nil {
 		return completionGCPlan{}, err
 	}
 	n.ioMu.Lock()

@@ -121,7 +121,7 @@ func (f *purgeFixture) reopen(t *testing.T, writer, review bool) {
 	f.reopenLimit(t, writer, review, 5_000_000)
 }
 
-func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int64) {
+func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int64, network ...networkPolicy) {
 	t.Helper()
 	if f.n != nil {
 		f.n.close()
@@ -151,13 +151,13 @@ func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int6
 		t.Fatal(err)
 	}
 	if review {
-		f.n, err = openNamespaceForReview(f.state, f.budget, 4096, 8192, 16384, 1<<20, true)
+		f.n, err = openNamespaceForReview(f.state, f.budget, 4096, 8192, 16384, 1<<20, true, network...)
 	} else {
 		publicationQueue := ""
 		if f.publication {
 			publicationQueue = f.q.dir
 		}
-		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, 1<<20, namespaceMount, publicationQueue)
+		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, 1<<20, namespaceMount, publicationQueue, network...)
 	}
 	if err != nil {
 		t.Fatal(err)
