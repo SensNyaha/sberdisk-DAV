@@ -51,6 +51,30 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from d3ed635
+
+Source `d3ed6357fbd105f54b5bf9aba3c41f52ad322eec` passed formatting,
+race and vet for the root, rclone and ChunkFUSE modules, with 938, 73 and
+529 passes including subtests and 14, 2 and 101 gated skips. ChunkFUSE
+took 1509.570s. The network-disabled two-CPU test container had 2 GiB,
+no swap, zero memory events and a 1535131648-byte peak.
+
+That container stopped at the release build because `GOCACHE` was unset.
+A separate network-disabled builder used the exact same source archive
+and an explicit cache. It exited 0 with zero memory events and a
+562335744-byte peak. All six binaries and both plugin registrations
+passed the build audit. The independently verified 58297853-byte
+`dist/go-sberdisk-dav-rc-d3ed635-linux-amd64.zip` contains 870 source files.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `278f197c00edc9655e75abb3cc06444dbb796e4403f6c1d081cc5e31766aaf45` |
+| RC ZIP | `6a23ae48cfb8cb186bffd51119b58a675904ccc3f6a0badec23e132cd7cf49ff` |
+| Packaged ChunkFUSE owner | `c9782c992e7617cafc94df731862e22e4b29b5da80c16a32d14a52c9f3b16753` |
+
+This archive contains the range-aware GC review minimum. The later
+first-pass execution budget checks have separate validation records.
+
 ## 2026-11-30 internal candidate from da290b3
 
 Source `da290b30dab2ca914aa4d08a9d89e7bab2949cd1` passed formatting, race
