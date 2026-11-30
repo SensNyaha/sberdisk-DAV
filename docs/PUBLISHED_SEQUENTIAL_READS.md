@@ -142,3 +142,9 @@ the complete final identity and hash, the ledger delta, non-ledger files,
 and kernel mount/cgroup teardown. All six focused fixtures passed on the
 native VPS with provider networking and credentials inaccessible. The
 full local Python suite ran 262 tests with two gated skips.
+
+The same cold read reached the 67108864-byte kernel milestone in the
+controller journal. The 20 GB ledger held 14493589423 bytes and 17507
+operations in the preceding snapshot. The actor continued under the
+original two-hour limit. The milestone records sequential read progress.
+Terminal whole-file SHA-256 and teardown are still pending.

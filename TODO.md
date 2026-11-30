@@ -8,8 +8,9 @@ the loopback namespace preflight. The first launch stopped before exec.
 At 09:30 UTC the second invocation committed the exact `prepared`
 transaction with zero attempts and began its additional read proof.
 The same invocation subsequently verified the protected final again and
-recorded its first exact soft deletes. A local progress check matched
-13 confirmed effects, one in-flight intent and the protected final.
+recorded its first exact soft deletes. At 10:22 UTC a local progress
+check matched 58 confirmed effects and the protected final. One
+additional intent was still in flight.
 Observe the same invocation to terminal before separate purge review and
 cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
 

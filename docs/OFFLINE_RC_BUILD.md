@@ -51,6 +51,49 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from 9024008
+
+Source `902400831f6387cf092499596b3a7a166d654a39` passed formatting,
+race and vet for the root, rclone and ChunkFUSE modules. The race suites
+recorded 938, 73 and 539 passes including subtests, with 14, 2 and 101
+gated skips. ChunkFUSE took 1507.774s. The same network-disabled container
+built all six binaries and exited 0 with a 1183305728-byte peak, zero
+memory events, two CPUs, 2 GiB and no swap.
+
+The build audit verified the six binaries and both plugin registrations.
+The rclone host still emits the known missing overview documentation
+messages when loading the custom providers. The 58308056-byte
+`dist/go-sberdisk-dav-rc-9024008-linux-amd64.zip` passed standalone
+verification and includes the 872-file source archive, build script
+and binaries.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `c4aa8a512494c088b37966871df3ad60b21d0970d8c0eac226dd7104df57f22e` |
+| RC ZIP | `b7b1b26d944aa99bae59f8dbc73bc8307a33849a48eed748b99b10ec8b50c455` |
+| Packaged ChunkFUSE owner | `95cc3efef52742211c260a7c5d140c241fea730d0dbe6bf4d7d045e4f9323755` |
+
+This candidate includes the manual purge first-pass budget check and its
+regressions. Live GC continues under its earlier sealed owner. A real,
+separately reviewed purge of that scope remains a release gate.
+
+On the VPS the first RO staging invocation exited before staging because
+the installer audit module was missing. With both scripts present and
+the release directory verified empty, isolated invocation
+`4e17fe71d13b4100a29109bfb876bf62` verified the archive and staged the
+root-owned pair under `/var/lib/sberdav-rc-install-9024008/releases`.
+The loopback-only probe as `sberdav`, invocation
+`add4a42c771e48039fa04d2e5e235622`, checked both hashes and file modes
+and observed only the added `sberdisk` provider. Its exit was zero.
+
+Separate real-provider invocation `e6dbdd5b87254c6683c39b6f439e863f`
+mounted the staged pair read-only as `sberdav`. It matched all 70001
+bytes to the original generated SHA-256, received `EROFS` on write-open
+and unmounted with rclone exit 0. The test unit exited 0 in 1.689s.
+The working RO service remained on the same invocation and PID with
+zero restarts. This checks the staged rclone pair on the VPS. The
+ChunkFUSE owner in this package has its own acceptance gates.
+
 ## 2026-11-30 internal candidate from d3ed635
 
 Source `d3ed6357fbd105f54b5bf9aba3c41f52ad322eec` passed formatting,
