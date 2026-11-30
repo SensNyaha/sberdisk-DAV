@@ -49,6 +49,18 @@ passed the SDK, budget and ChunkFUSE race probes in 7.876s. Its cgroup
 peak was 47112192 bytes and every memory event counter was zero. All
 traffic stayed on loopback and credentials were inaccessible.
 
+The separate kernel run passed in 215.79s with real stock Transmission,
+kernel FUSE and loopback HTTPS. It published and verified all 33554469
+final bytes, confirmed soft-delete and purge for 14 source objects
+(29360128 bytes), and verified the cold read and EROFS. The cold read
+used 34 payload GETs. The first direct launch exited during test argument
+parsing. A fresh container with quoted arguments ran the fixture and
+exited 0, with OOMKilled=false.
+
+A full Linux race, vet and RC build started from the sealed `a52b16d`
+source archive with SHA-256
+`e551bc7e3d9f40a881db91afde18b114f72ad1a4ee4a74e5a31b37a1f963a862`.
+
 ## Contract and recovery
 
 `execute-completion-gc` accepts the private observation-only plan produced

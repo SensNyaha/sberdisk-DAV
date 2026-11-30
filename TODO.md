@@ -8,9 +8,9 @@ the loopback namespace preflight. The first launch stopped before exec.
 At 09:30 UTC the second invocation committed the exact `prepared`
 transaction with zero attempts and began its additional read proof.
 The same invocation subsequently verified the protected final again and
-recorded its first exact soft deletes. At 10:37 UTC a local progress
-check matched 127 confirmed effects and exact original-ID Trash receipts.
-The protected final was intact and one additional intent was in flight.
+recorded its first exact soft deletes. At 10:43 UTC a local progress
+check matched 153 confirmed effects, 154 original-ID Trash receipts and
+one in-flight intent. The protected final was intact.
 Observe the same invocation to terminal before separate purge review and
 cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
 
@@ -19,7 +19,9 @@ post-delete path/active-ID visibility scan with the existing exact Trash
 proof. The 937-entry fixture used 20 parent-page GETs per source instead
 of 30 and retained the single POST, source approval, durable receipt
 and fresh writer-free recovery. Full root, focused FUSE and one-CPU
-native VPS race probes passed. See [execution evidence](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#2026-11-30-removal-confirmation).
+native VPS race probes passed. The independent 32 MiB stock/kernel
+lifecycle also passed through GC, purge and cold EROFS. See
+[execution evidence](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#2026-11-30-removal-confirmation).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
