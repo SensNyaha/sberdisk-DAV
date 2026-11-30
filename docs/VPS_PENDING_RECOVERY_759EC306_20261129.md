@@ -257,3 +257,19 @@ pending or final record in the observed manifest. Its memory peak was
 prepublication proof and full kernel hash. The completed download is
 evidence of stock resume on the VPS. Publication and cleanup require
 the remaining invocation evidence.
+
+## Prepublication proof and completion verification
+
+At 05:01:43 UTC on 2026-11-30 the same invocation recorded the independent
+provider identity, full SHA-256 and owned receipt proof for all 937 sources.
+It also read the full 1073741787 bytes through kernel FUSE and matched the
+deterministic seed SHA-256. The source proof SHA-256 is
+`56969585df13a0770d5d5eabfb99e71525405628df99c37a0a4e01e0256c21d7`.
+
+The callback was released only after these checks. At 05:06:47 UTC the
+mounted worker committed the `verified` job after its own torrent piece
+and file hash verification. The observed copy ledger was subsequently
+24612175835 of 64000000000 bytes over 8685 attempted operations. At this
+checkpoint the exact invocation still ran with zero restarts and a
+235360256-byte memory peak. Publication, GC, purge and cold readback
+require separate evidence from later stages.
