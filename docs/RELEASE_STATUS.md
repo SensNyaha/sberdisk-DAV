@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 - current offline candidate built and verified
+
+Snapshot `dac73fa` passed full root, rclone and kernel FUSE race and vet
+in a network-disabled Linux container. All six amd64 artifacts passed
+the current toolchain, dependency, hash and plugin registration audit.
+The internal ZIP passed standalone verification with SHA-256
+`10fb47c7c8623cd304396b6745c2c550d751da627ed9d5255956c6fda128992f`.
+The retained 1 GiB VPS run finished its Transmission download on the earlier
+owner binary and entered prepublication verification. The live publication,
+cleanup and production release gates remain open.
+See [the offline build record](OFFLINE_RC_BUILD.md#2026-11-30-internal-candidate-from-dac73fa).
+
 ## 2026-11-29 - retained 1 GiB continuation started on VPS
 
 The recovered-copy continuation now has a dedicated one-use runner. Its plan

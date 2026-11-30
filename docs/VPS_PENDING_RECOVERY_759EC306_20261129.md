@@ -245,3 +245,15 @@ upload, frees 96 record slots and verifies every staged byte in the
 uploaded block. The one-CPU Linux ChunkFS race checks passed in 55.34s.
 Kernel FUSE passed ENOSPC, global staging pressure and the 8 MiB stock
 Transmission SIGKILL/resume in 31.03s. Vet and owner build passed.
+
+## Resumed download complete
+
+The same VPS invocation reached seeding and recorded `hook.entered`.
+The 1073741787-byte volume had 251 current and 686 retired source
+references, 6131 staged records totaling 100450267 bytes, and no active
+pending or final record in the observed manifest. Its memory peak was
+215445504 bytes. The copy ledger had reserved 22338863067 bytes over
+8141 operations. The original registered job remains behind the
+prepublication proof and full kernel hash. The completed download is
+evidence of stock resume on the VPS. Publication and cleanup require
+the remaining invocation evidence.

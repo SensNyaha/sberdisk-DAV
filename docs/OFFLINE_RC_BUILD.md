@@ -51,6 +51,37 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from dac73fa
+
+The clean source archive for `dac73fa3e497c419bc9dd1d8d1c5e6b219d0c996`
+passed formatting, full Linux race suites and vet for all three modules.
+The network-disabled container used Go 1.26.10, two CPUs and 2 GiB without
+swap. Its exit was zero and the cgroup reported no memory or OOM events.
+Peak memory was 1302622208 bytes.
+
+| Module | Race tests and subtests passed | Skipped by test gates |
+| --- | ---: | ---: |
+| Root SDK and CLI | 926 | 14 |
+| rclone integration | 73 | 2 |
+| ChunkFUSE | 523 | 101 |
+
+The ChunkFUSE suite took 1692.58s and included actual stock Transmission
+SIGKILL/resume on kernel FUSE. The Python scripts passed 235 of 237 tests
+with two skips. The six binary artifacts passed the independent audit
+including SHA-256, toolchain, module and loaded provider checks. The rclone
+host reports its known overview documentation warnings for the custom
+providers.
+
+The verified internal archive `dist/go-sberdisk-dav-rc-dac73fa-linux-amd64.zip`
+contains 865 source files in the Git archive, the build script, six binaries
+and the package manifest and instructions. It is 58244455 bytes, SHA-256
+`10fb47c7c8623cd304396b6745c2c550d751da627ed9d5255956c6fda128992f`.
+Git source archive SHA-256 is
+`491fa29e221fba0ebeae95e141b4e372c4070a10069060dd5bff8d5f6b2d33e0`.
+The retained offline logs are under `dist/dac73fa-v1-regression/`.
+The original VPS 1 GiB continuation uses its earlier sealed build. Its
+live final publication and cleanup remain separate acceptance gates.
+
 ## 2026-11-24 reference evidence
 
 Sealed code `a2cd5b0`, source archive SHA-256
