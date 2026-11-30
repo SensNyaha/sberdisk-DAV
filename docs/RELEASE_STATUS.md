@@ -1,5 +1,21 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — staged-read update on the native VPS
+
+Snapshot `ad3da86` passed nine offline kernel FUSE checks on the VPS with
+one CPU, a 2 GiB limit and no swap. The test used the owner SHA-256
+`c5deb9a1f45a5a551653a8526e165bc0404f49fcfecfb188827ff0713db081d7`
+and race helper SHA-256
+`b0034b793a778510b72c62decb1723e44792efd9ace72005f7f1e530dd360fda`.
+The separate `sberdav-kernel-preflight-ad3da86.service` invocation
+`98fcddcb01244dad943ecf6e1790a904` ran with loopback only and credential
+paths inaccessible. It explicitly passed stock crash/resume, completion,
+cleanup and recovery fences, staged read-only recovery, corrupt staging
+and three ENOSPC boundaries. It exited 0 with peak memory 129642496 bytes,
+all memory event counters zero and no remaining test mount or cgroup.
+Production RO retained the same PID and zero restarts. The full Linux
+regression and RC build for this source snapshot are in progress.
+
 ## 2026-11-30 - current offline candidate built and verified
 
 Snapshot `dac73fa` passed full root, rclone and kernel FUSE race and vet
@@ -14,9 +30,9 @@ plugin registration as `sberdav`. A private FUSE mount through the real
 provider passed full test-file SHA-256 and `EROFS`. The production service
 retained the same PID and zero restarts.
 The retained 1 GiB VPS run finished its Transmission download on the earlier
-owner binary and passed prepublication source and kernel SHA-256 checks.
-The live publication,
-cleanup and production release gates remain open.
+owner binary, proved every source, published the final and verified its full
+provider readback. Cleanup, the independent terminal reads and production
+release gates remain open.
 See [the offline build record](OFFLINE_RC_BUILD.md#2026-11-30-internal-candidate-from-dac73fa).
 
 ## 2026-11-29 - retained 1 GiB continuation started on VPS

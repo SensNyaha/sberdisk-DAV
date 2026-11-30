@@ -282,3 +282,11 @@ over 9185 operations. The same invocation was live, the manifest final
 remained unverified and the queue had no GC or purge transaction. The receipt
 proves the upload response and original source identity. Full provider
 readback and cleanup still require confirmation.
+
+At 05:23:48 UTC the owner completed the provider readback and committed
+the verified final. The queue archived its completed publication job and
+recorded a cleanup event. At 05:24:41 UTC the final was not yet pruning,
+there was no cleanup transaction, and the same process remained active.
+The cumulative ledger had 28697427857 bytes reserved over 9296 operations.
+The terminal independent SDK/cold kernel reads, exact cleanup effects and
+quota result remain open.
