@@ -5,8 +5,10 @@ verified the original final and all 937 source IDs and full SHA-256
 values. The separate exact soft-delete invocation
 `90787a503da14fb281a63f140f3206e4` entered fresh GET verification after
 the loopback namespace preflight. The first launch stopped before exec.
-Observe the second invocation to terminal before separate purge review
-and cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
+At 09:30 UTC the second invocation committed the exact `prepared`
+transaction with zero attempts and began its additional read proof.
+Observe the same invocation to terminal before separate purge review and
+cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue

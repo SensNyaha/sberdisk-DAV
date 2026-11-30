@@ -391,3 +391,13 @@ loopback-only VPS unit without access to credentials or the production
 mount. The unit exited 0 after 443ms.
 Fresh provider Trash, final content and quota still require a separate
 GET-only plan after a successful soft-delete terminal result.
+
+At 09:30 UTC the same live invocation recorded its exact `prepared`
+transaction and started the additional read proof. An independent local
+comparison matched the transaction plan and active fence to the sealed
+SHA-256. It matched the original inventory and all copied evidence
+outside the ledger, the binding rewrite and the two transaction records.
+The binding content and protected final manifest matched their originals.
+The audited ledger observation was 42383441698 of 64000000000 bytes over
+14265 operations. The transaction had zero attempts and the SDK had zero
+Trash receipts. The production RO service was active with no restarts.
