@@ -299,8 +299,12 @@ is pending.
 
 The earlier `ae7583f` cold 512 MiB actor reached a `pread` at the
 178 MiB boundary. Its position and transfer ledger remained stationary
-across checks from 15:25 to 15:32 UTC. The available process and ledger
-evidence leaves the provider-side cause unresolved.
+across checks from 15:25 to 15:32 UTC. The actor returned a FUSE read
+timeout after 2304.26s. The exact failing transport stage is unresolved.
+The independent terminal audit matched the sealed failed result, confirmed
+mount and cgroup absence, and verified all 2045 non-budget files. The ledger
+reached 14997077183 of 20000000000 bytes over 28430 attempts. Peak memory
+was 56336384 bytes with zero memory events. Whole-file SHA is pending.
 
 The ordinary publication path used by FUSE `ReadAt`, including cache
 fills, now uses the same active range timeout. The original context
@@ -315,3 +319,9 @@ updated direct read returned the range timeout with its parent context
 still live, one exact GET and one ledger reservation. The new subtest
 passed in 0.27s, and 28 publication tests and subtests passed under
 Linux race in 9.211s.
+
+Full ChunkFS race passed in 113.982s with root and ChunkFUSE vet and
+owner build. The isolated native one-CPU TLS run passed four tests and
+subtests in a 6.162s unit with zero memory events, a 1 GiB memory limit
+and credentials masked. Its direct stall case took 0.26s. The real
+provider still needs a separate full-file read with the updated owner.

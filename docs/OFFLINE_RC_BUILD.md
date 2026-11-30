@@ -51,6 +51,27 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from 2e91953
+
+The sealed source passed formatting, full Linux race and vet for root,
+rclone and ChunkFUSE. The three suites recorded 950, 73 and 540 passes
+including subtests, and 14, 2 and 101 gated skips. ChunkFUSE took
+1440.817s. The same offline container built all six binaries and exited
+0 with zero memory events and a 1437626368-byte memory peak under two
+CPUs, 2 GiB and no swap.
+
+The 876-file source archive, build evidence and 58338925-byte
+`dist/go-sberdisk-dav-rc-2e91953-linux-amd64.zip` passed the separate
+build and package checks. This candidate includes the combined selective
+purge confirmation. The range stall fixes are in subsequent source
+commits. Production acceptance remains open.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `571aa951acb8f215d2bdd11a31cf7b33e3c277d4d9099324d1c0644282d94bf6` |
+| RC ZIP | `5bec86907e6f1256601d81167775ae8836f8a687ab2864b80d61442399e1fe8c` |
+| Packaged ChunkFUSE owner | `dc0c750180eb37c1274a6d4b59386bf8c67f9909b0024cc027c44d8d73c7a5f8` |
+
 ## 2026-11-30 internal candidates from a52b16d and ae7583f
 
 Both source archives passed formatting, full Linux race and vet for

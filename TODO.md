@@ -54,8 +54,10 @@ See [verification limits](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limits-for-la
 P0-05 direct FUSE stall checkpoint, 2026-11-30. Extend the active
 range deadline to ordinary publication reads and cache fills. Trusted TLS
 reproduced the prior stall until the outer deadline and passed the direct
-read limit with one metered GET. The earlier full 512 MiB live actor paused
-at 178 MiB and is awaiting its existing terminal audit.
+read limit with one metered GET, including the isolated one-CPU VPS run.
+The earlier full 512 MiB live actor failed on a timeout at 178 MiB. Its
+terminal audit confirmed mount/cgroup teardown and all 2045 non-budget
+files. A fresh full-file provider SHA with the updated owner remains open.
 See [direct read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limit-for-direct-fuse-publication-reads).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
