@@ -5,7 +5,10 @@ bounded local compaction can free record slots before another 4 MiB
 PUT. The control uploaded one block. The new path preserved overlapping
 and sparse data on reopen. Full ChunkFS race and native kernel FUSE
 passed, with zero metered transfer in the kernel pressure fixture.
-Long-run real-provider savings remain open.
+The paired replay of 2048 synthetic writes on native record geometry
+used 27 fewer operations and 108 MiB less payload through explicit Sync,
+with identical complete 1 GiB SHA after reopen. The full stock 1 GiB
+loopback lifecycle is active. Long-run real-provider savings remain open.
 See [staging evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-compaction-at-the-staging-record-ceiling).
 
 P0-01/04 prepared-source checkpoint, 2026-11-30. ChunkFUSE now journals
