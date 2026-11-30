@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/iotest"
 	"time"
 )
 
@@ -51,6 +50,21 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 	}
 }
 
+type multipartFailureReader struct {
+	ctx     context.Context
+	entered <-chan struct{}
+	err     error
+}
+
+func (r multipartFailureReader) Read([]byte) (int, error) {
+	select {
+	case <-r.entered:
+		return 0, r.err
+	case <-r.ctx.Done():
+		return 0, r.ctx.Err()
+	}
+}
+
 func TestMultipartSourceProgressDistinguishesInputErrorFromLostResponse(t *testing.T) {
 	const size = 128 << 10
 	const prefix = size / 2
@@ -60,15 +74,25 @@ func TestMultipartSourceProgressDistinguishesInputErrorFromLostResponse(t *testi
 		Err: &APIError{Operation: "signed download", StatusCode: http.StatusBadGateway}}
 	for _, tc := range []struct {
 		name   string
-		source io.Reader
+		fill   string
 		read   int64
 		cause  string
 		status int
 	}{
-		{"source GET fails", io.MultiReader(strings.NewReader(strings.Repeat("a", prefix)), iotest.ErrReader(privateSourceError)), prefix, "http", http.StatusBadGateway},
-		{"peer drops response", strings.NewReader(strings.Repeat("b", size)), size, "", 0},
+		{"source GET fails", "a", prefix, "http", http.StatusBadGateway},
+		{"peer drops response", "b", size, "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			entered := make(chan struct{})
+			var source io.Reader = strings.NewReader(strings.Repeat(tc.fill, int(tc.read)))
+			if tc.read < size {
+				// Fail the source after the receiver has observed the request.
+				// The transport can otherwise surface the error before the
+				// server schedules its handler, even though no replay occurred.
+				source = io.MultiReader(source, multipartFailureReader{ctx, entered, privateSourceError})
+			}
 			var sessions, posts atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -88,7 +112,9 @@ func TestMultipartSourceProgressDistinguishesInputErrorFromLostResponse(t *testi
 					fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":%q,"size":%d,"filePath":%q,"fileId":"77"}]}`,
 						item.ID, sessionID, item.Size, item.FilePath)
 				case "/upload/file/" + sessionID:
-					posts.Add(1)
+					if posts.Add(1) == 1 {
+						close(entered)
+					}
 					_, copyErr := io.Copy(io.Discard, r.Body)
 					if (copyErr != nil) != (tc.read < size) {
 						t.Errorf("fixture request-body outcome: %v", copyErr)
@@ -106,7 +132,7 @@ func TestMultipartSourceProgressDistinguishesInputErrorFromLostResponse(t *testi
 			dir := t.TempDir()
 			writer := persistentMockWriter(t, server.URL, dir)
 			const mime = "application/octet-stream"
-			_, err := writer.Upload(t.Context(), file, mime, size, tc.source)
+			_, err := writer.Upload(ctx, file, mime, size, source)
 			var transport *UploadTransportError
 			var progress *MultipartSourceProgress
 			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &transport) ||
@@ -127,7 +153,7 @@ func TestMultipartSourceProgressDistinguishesInputErrorFromLostResponse(t *testi
 				t.Fatal("unexpected pending reservation or source digest", err)
 			}
 			reopened := persistentMockWriter(t, server.URL, dir)
-			_, err = reopened.Upload(t.Context(), file, mime, size, forbiddenInputReader{})
+			_, err = reopened.Upload(ctx, file, mime, size, forbiddenInputReader{})
 			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 || posts.Load() != 1 {
 				t.Fatalf("multipart attempt was replayed: sessions=%d posts=%d err=%v", sessions.Load(), posts.Load(), err)
 			}
