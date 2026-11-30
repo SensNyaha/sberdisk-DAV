@@ -217,6 +217,30 @@ func (s *localLoopbackCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func newTrustedPublicationLoopbackClient(t *testing.T, server *httptest.Server) *sdk.Client {
+	t.Helper()
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
+	transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(endpoint)
+		if err != nil || port != "443" || (host != "apigw.sberdisk.ru" && host != "upload.sberdisk.ru" && host != "download.sberdisk.ru") {
+			return nil, errors.New("test denies external network destination")
+		}
+		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	http.DefaultTransport = transport
+	client, err := sdk.New(noNetworkSource{})
+	http.DefaultTransport = original
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
 func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testing.T) {
 	const root = "/_go_sberdisk_rwtest_rangepinloopback"
 	mock := newLocalLoopbackCloud()
@@ -241,25 +265,7 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 		mock.ServeHTTP(w, r)
 	}))
 	defer server.Close()
-	roots := x509.NewCertPool()
-	roots.AddCert(server.Certificate())
-	original := http.DefaultTransport
-	transport := original.(*http.Transport).Clone()
-	transport.Proxy = nil
-	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
-	transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(endpoint)
-		if err != nil || port != "443" || (host != "apigw.sberdisk.ru" && host != "upload.sberdisk.ru" && host != "download.sberdisk.ru") {
-			return nil, errors.New("test denies external network destination")
-		}
-		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, server.Listener.Addr().String())
-	}
-	http.DefaultTransport = transport
-	client, err := sdk.New(noNetworkSource{})
-	http.DefaultTransport = original
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := newTrustedPublicationLoopbackClient(t, server)
 	journal := filepath.Join(t.TempDir(), "journal")
 	if err := os.Mkdir(journal, 0700); err != nil {
 		t.Fatal(err)
@@ -415,6 +421,101 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	defer mock.mu.Unlock()
 	if mock.signedGets != reads || mock.uploads != 1 || mock.deletes != 0 {
 		t.Fatal("changed revision reached the storage transport")
+	}
+}
+
+func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_publishedstall"
+	const prefixSize = 1024
+	const timeout = 250 * time.Millisecond
+	data := bytes.Repeat([]byte("fixture-"), 1024)
+	size := int64(len(data))
+	mock := newLocalLoopbackCloud()
+	mock.signedReads = true
+	mock.changedAt = "original"
+	var rangesMu sync.Mutex
+	var ranges []string
+	firstCanceled := make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") {
+			rangesMu.Lock()
+			ranges = append(ranges, r.Header.Get("Range"))
+			first := len(ranges) == 1
+			rangesMu.Unlock()
+			if first {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", size-1, size))
+				w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(data[:prefixSize])
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+				close(firstCanceled)
+				return
+			}
+		}
+		mock.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	client := newTrustedPublicationLoopbackClient(t, server)
+	journal := filepath.Join(t.TempDir(), "journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	p := Publication{strings.Repeat("d", 32), "files/a.bin", size, digest(data)}
+	author, err := NewSberDiskPublicationAdapter(client, writer, root, journal, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = author.PutPublishedOnce(ctx, p, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewSberDiskPublicationAdapter(client, nil, root, journal, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer.publishedRangeStallTimeout = timeout
+	budget, err := NewTransferBudget(observer, t.TempDir(), root, 2*size, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	body, _, err := budget.openPublishedRangeRecovery(ctx, p, observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	out := make([]byte, len(data))
+	if _, err = io.ReadFull(body, out[:prefixSize]); err != nil {
+		t.Fatal("initial exact prefix", err)
+	}
+	timer := time.NewTimer(2 * timeout)
+	defer timer.Stop()
+	select {
+	case <-firstCanceled:
+		t.Fatal("an idle caller does not cause an active read timeout")
+	case <-timer.C:
+	}
+	if _, err = io.ReadFull(body, out[prefixSize:]); err != nil || !bytes.Equal(out, data) {
+		t.Fatal("active stall did not recover the exact range remainder", err)
+	}
+	if err := body.Close(); err != nil {
+		t.Fatal("final ownership proof", err)
+	}
+	rangesMu.Lock()
+	gotRanges := append([]string(nil), ranges...)
+	rangesMu.Unlock()
+	wantRanges := []string{fmt.Sprintf("bytes=0-%d", size-1), fmt.Sprintf("bytes=%d-%d", prefixSize, size-1)}
+	if !reflect.DeepEqual(gotRanges, wantRanges) {
+		t.Fatal("stalled range was replayed or recovered at the wrong offset", gotRanges)
+	}
+	if stats := budget.Stats(); stats.ReservedBytes != 2*size-prefixSize || stats.AttemptedOps != 4 {
+		t.Fatal("stall recovery did not reserve the remainder before GET", stats)
 	}
 }
 

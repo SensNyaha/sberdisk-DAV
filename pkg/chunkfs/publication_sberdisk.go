@@ -6,9 +6,12 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
+
+const publishedRangeStallTimeout = 2 * time.Minute
 
 // NewSberDiskPublicationAdapter explicitly supplies local ownership evidence.
 // A nil writer supports GET-only cold reads/recovery; it is never constructed
@@ -30,6 +33,7 @@ func NewSberDiskPublicationAdapter(c *sdk.Client, w *sdk.SandboxWriter, root, jo
 		return nil, err
 	}
 	a.publicationJournal = journal
+	a.publishedRangeStallTimeout = publishedRangeStallTimeout
 	return a, nil
 }
 
@@ -191,20 +195,71 @@ func (s *SberDiskAdapter) preparePublishedRangeRecovery(ctx context.Context, p P
 			if err != nil {
 				return nil, err
 			}
-			var resp sdk.DownloadResponse
-			if entry.DownloadURL != "" {
-				resp, err = s.client.DownloadURLRange(ctx, entry.DownloadURL, off, length, p.Size)
-			} else {
-				resp, err = s.client.DownloadRange(ctx, entry.ID, off, length, p.Size)
-			}
+			body, err := s.openBoundedPublishedRange(ctx, entry, p.Size, off, length)
 			if err != nil {
 				return nil, err
 			}
-			return s.pinPublishedEntry(ctx, p, entry, resp.Body), nil
+			return s.pinPublishedEntry(ctx, p, entry, body), nil
 		},
 		close:  func() error { _, err := freshEntry(); return err },
 		settle: settle,
 	}, nil
+}
+
+func (s *SberDiskAdapter) openBoundedPublishedRange(ctx context.Context, entry sdk.Entry, size, off, length int64) (io.ReadCloser, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	body := &publishedRangeBody{ctx: ctx, cancel: cancel, timeout: s.publishedRangeStallTimeout}
+	timer := time.AfterFunc(body.timeout, body.expire)
+	var resp sdk.DownloadResponse
+	var err error
+	if entry.DownloadURL != "" {
+		resp, err = s.client.DownloadURLRange(ctx, entry.DownloadURL, off, length, size)
+	} else {
+		resp, err = s.client.DownloadRange(ctx, entry.ID, off, length, size)
+	}
+	if !timer.Stop() {
+		body.expire()
+	}
+	if err != nil {
+		err = body.transferError(err)
+		cancel(nil)
+		return nil, err
+	}
+	body.ReadCloser = resp.Body
+	return body, nil
+}
+
+// Keep caller pacing outside the timeout. Each active body read has its own
+// interval, and cancelling one request does not change the caller's context
+// used by the original publication pin and its separately metered retry.
+type publishedRangeBody struct {
+	io.ReadCloser
+	ctx     context.Context
+	cancel  context.CancelCauseFunc
+	timeout time.Duration
+}
+
+func (r *publishedRangeBody) expire() { r.cancel(context.DeadlineExceeded) }
+
+func (r *publishedRangeBody) transferError(err error) error {
+	if errors.Is(err, context.Canceled) && context.Cause(r.ctx) == context.DeadlineExceeded {
+		return context.DeadlineExceeded
+	}
+	return err
+}
+
+func (r *publishedRangeBody) Read(p []byte) (int, error) {
+	timer := time.AfterFunc(r.timeout, r.expire)
+	n, err := r.ReadCloser.Read(p)
+	if !timer.Stop() {
+		r.expire()
+	}
+	return n, r.transferError(err)
+}
+
+func (r *publishedRangeBody) Close() error {
+	r.cancel(nil)
+	return r.ReadCloser.Close()
 }
 
 type publishedReadCloser struct {

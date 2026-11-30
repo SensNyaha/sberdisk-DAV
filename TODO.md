@@ -9,7 +9,7 @@ ledger reached 48309993176 of 64000000000 bytes over 17320 operations.
 Separate GET-only invocation `6dab04085c4a4e1cba1c0f86a8f479c4`
 passed the current Trash, whole final and provider quota review.
 Selective purge invocation `c3457a5cce984e00b8b499299395680e` moved
-into execution with 64 confirmed effects. Its independent final observer
+into execution with 115 confirmed effects. Its independent final observer
 is active. Terminal quota and cold acceptance are pending.
 See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#completed-937-source-soft-delete-and-current-trash-review).
 
@@ -39,9 +39,17 @@ remaining mounts. The prior-owner 512 MiB actor reached 256 MiB before
 its two-hour timeout. A separate real 112 MiB comparison matched the
 same 8 MiB prefix in 186.576s with the prior owner and 59.383s with the
 new owner, then passed the whole 112 MiB SHA-256 and EROFS. The new
-512 MiB cold run reached 64 MiB in 530.881s within its private
-read-only namespace. Full SHA-256 and teardown remain pending.
+512 MiB cold run reached 64 MiB in 530.881s and has since passed 128 MiB
+within its private read-only namespace. Full SHA-256 and teardown remain
+pending.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
+
+P0-05 verification checkpoint, 2026-11-30. Bound stalls within each
+metered ordinary-final window. The existing single retry refills only
+the unverified remainder after fresh ID/revision and receipt proof.
+Trusted TLS tests reproduced a stalled body in the prior implementation
+and passed locally and on the one-CPU VPS with credentials hidden.
+See [verification limits](docs/PUBLISHED_SEQUENTIAL_READS.md#stall-limits-for-large-publication-verification).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue

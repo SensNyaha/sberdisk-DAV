@@ -263,3 +263,34 @@ hidden. Its SHA-256 is
 `f0b6096874f1b3f869bc02c0353bb3ca0d016552e58044c1f64d40147bdbdc02`.
 It binds the full read, ledger, original non-budget evidence and
 teardown to the terminal systemd record before saving a local report.
+
+## Stall limits for large publication verification
+
+Large metered whole-file verification reads an ordinary published final
+in exact windows of up to 8 MiB. Each attempt now has a two-minute
+bound while waiting for response headers or while an individual body
+read is in progress. The timer stops between reads so caller pacing
+can continue while the range body stays open. The original operation
+context still governs metadata, identity verification and the retry.
+
+If a body stalls after a verified prefix was read, the existing recovery
+closes the body, checks the original provider ID/revision and receipt,
+then reserves and requests only the unread remainder. Each window
+allows one retry. A failed close, changed identity, or exhausted
+transfer budget still stops recovery.
+
+The trusted-loopback TLS regression delivered 1024 bytes, waited
+through a caller pause and then stalled the active read. The earlier
+implementation reached the four-second parent deadline. The updated
+path recovered exactly bytes 1024–8191, matched the complete response and
+charged 15360 bytes over four operations. The adjacent tests covered
+changed revision, persistent failure and a refused retry reservation.
+
+Focused Linux race passed in 2.521s. Full ChunkFS and SDK race passed
+in 103.243s and 38.698s, and root/ChunkFUSE vet and owner build passed.
+The final container exited 0 with a 1249300480-byte peak and all
+memory event counters zero. The one-CPU native loopback invocation
+`6706f5598eb842a1bb23480bd2c6f569` passed eight tests and subtests in
+2.450s with a 41369600-byte peak, all memory events zero and the
+provider credential hidden. Real large verification with this bound
+is pending.

@@ -20,15 +20,16 @@ import (
 // writer with its own persistent mutation-session journal.
 // Nothing is sent to the real provider unless its methods are invoked.
 type SberDiskAdapter struct {
-	client               *sdk.Client
-	writer               *sdk.SandboxWriter
-	sandbox              string
-	maxChunk             int64
-	maxFinal             int64
-	blockDownloadTimeout time.Duration // immutable GET only; set at construction
-	parentsMu            sync.Mutex
-	parents              map[string]struct{}
-	publicationJournal   string // explicit opt-in; readonly evidence is allowed
+	client                     *sdk.Client
+	writer                     *sdk.SandboxWriter
+	sandbox                    string
+	maxChunk                   int64
+	maxFinal                   int64
+	blockDownloadTimeout       time.Duration // immutable GET only; set at construction
+	publishedRangeStallTimeout time.Duration // bounded ordinary-final verification ranges
+	parentsMu                  sync.Mutex
+	parents                    map[string]struct{}
+	publicationJournal         string // explicit opt-in; readonly evidence is allowed
 }
 
 const (
