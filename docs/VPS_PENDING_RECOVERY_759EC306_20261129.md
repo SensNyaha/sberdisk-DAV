@@ -301,3 +301,22 @@ The journal held 938 upload receipts and zero pending uploads. The retained
 ledger was 32224837484 of 64000000000 bytes over 12103 operations. Memory
 peak was 235360256 bytes, with no remaining mount or cgroup. The original
 actor stays terminal. The production RO mount retained its PID.
+
+## Separate GET-only cleanup review from the verified final
+
+An offline preparation revalidated all 937 original source receipts and
+the one owner-bound final receipt. It copied 958 entries in state, queue
+and SDK journal to a new private directory and matched their exact bytes,
+modes and owners. The original remained unchanged. The review snapshot
+SHA-256 is `29cf0c2e976e5b5c3489031261b313a18ac4879c21534682e48f304a1815c653`.
+
+Invocation `17a642ef72544ac8b735b9ea0cddc9d2` started the native
+`plan-completion-gc` command using the verified `da290b3` owner binary
+`18e6d05f5dbdb7f6f5fa7f27032d907199e34f1ad81557275faada8c056da908`.
+The unit binds only the copy to the original CLI paths in a private mount
+namespace and mounts its SDK journal read-only. It has one CPU, 1536 MiB
+RAM, no swap and a 6900s lifetime. Its ledger inherits 32224837484 bytes
+and 12103 operations with the original 64 GB limit. The first observation
+showed 32333889388 bytes over 12118 operations on the copy and the same
+original ledger hash. This action only plans from current provider IDs and
+content. Cleanup dispatch requires the completed and reconciled plan.
