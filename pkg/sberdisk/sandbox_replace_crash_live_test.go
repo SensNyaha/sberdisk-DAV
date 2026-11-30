@@ -361,7 +361,7 @@ func replacementCrashObserve(t *testing.T, ctx context.Context, root, journal, b
 		t.Fatal("read-only replacement recovery stopped", err)
 	}
 	state, err := w.loadReplacement(r.Target)
-	pending, pendingErr := w.journal.hasAnyPending()
+	pending, pendingErr := w.journal.hasAnyPending(ctx)
 	if err != nil || state.Phase != "complete" || pending || pendingErr != nil || observer.counts["rename"] != 2-ordinal {
 		t.Fatal("replacement journal did not settle exactly", err, pendingErr)
 	}

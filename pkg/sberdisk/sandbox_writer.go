@@ -750,7 +750,7 @@ func (w *SandboxWriter) checkFileMutation(ctx context.Context, source, destinati
 		return Entry{}, ErrSandboxUploadJournalRequired
 	}
 	if w.journal != nil {
-		pending, err := w.journal.hasAnyPending()
+		pending, err := w.journal.hasAnyPending(ctx)
 		if err != nil {
 			return Entry{}, err
 		}
@@ -969,7 +969,7 @@ func (w *SandboxWriter) removeExpected(ctx context.Context, full string, expecte
 	}
 	if obj.IsFolder {
 		if w.journal != nil {
-			pending, err := w.journal.hasAnyPending()
+			pending, err := w.journal.hasAnyPending(ctx)
 			if err != nil {
 				return err
 			}

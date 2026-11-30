@@ -35,7 +35,7 @@ func TestResumeReplacementPublishesOnlyTheUnattemptedRename(t *testing.T) {
 			if err != nil || got.Current.ID != r.CandidateID || got.Backup.ID != r.PreviousID {
 				t.Fatal("fresh verification of resumed publication failed", err)
 			}
-			pending, err := w.journal.hasAnyPending()
+			pending, err := w.journal.hasAnyPending(t.Context())
 			if err != nil || pending || f.renames != 2 || f.uploads != 1 || f.deletes != 0 {
 				t.Fatal("resume sent an extra mutation or retained its reservations", err)
 			}

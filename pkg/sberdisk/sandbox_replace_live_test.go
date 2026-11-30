@@ -176,7 +176,7 @@ func TestV123RealReplacementRetainsOriginal(t *testing.T) {
 	if r.Backup.ID != original.ID || r.Current.ID == original.ID || upload.sessions.Load() != 2 || upload.files.Load() != 2 || api.renames.Load() != 2 || api.deletes.Load() != 0 {
 		t.Fatal("unexpected identity or mutation counts")
 	}
-	if pending, e := w.journal.hasAnyPending(); e != nil || pending {
+	if pending, e := w.journal.hasAnyPending(ctx); e != nil || pending {
 		t.Fatal("pending reservations after verified success")
 	}
 	after := quota(reader)

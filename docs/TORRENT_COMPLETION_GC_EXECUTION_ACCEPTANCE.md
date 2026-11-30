@@ -294,3 +294,36 @@ one-byte-short control stopped the mounted worker.
 The four-case regression passed race in 4.01s. The combined owned/manual GC
 and large review matrix passed in 45.523s, with vet and owner build. The
 isolated container exited 0 with a 701177856-byte peak and zero memory events.
+
+## Bounded SDK pending-marker scan
+
+The SDK checks for pending markers before each exact reviewed soft-delete.
+The journal retains ownership, Trash and purge receipts after completion.
+The earlier existence check loaded and sorted the entire directory even
+when the first pending name was enough to block the operation. The SDK
+now reads names in batches of 128 and checks for cancellation between
+batches. Any name with the pending suffix still blocks admission,
+including malformed marker files and directories. No marker or receipt
+is touched and each operation still performs a fresh scan.
+
+The paired local Linux benchmark used 4096 synthetic files with the
+same four receipt suffixes and no pending marker. Each run made 100
+admission checks on one CPU. Across three runs, allocation per scan fell
+from 862822 to 503520 bytes and from 8211 to 4356 allocations. Scan time
+ranged from 3.06 to 3.19 ms in the control and 2.12 to 3.00 ms with the
+new scan. These are local journal costs, independent of provider
+requests and elapsed time for an end-to-end cleanup.
+
+The full SDK race suite passed in 41.969s with 356 passes and 12 gated
+skips. The focused kernel race passed in 23.993s. It included stock
+Transmission through three ordinary finals, four confirmed soft deletes
+and purges, and cold readback and EROFS. SDK and ChunkFUSE vet and the
+owner build passed. The one-CPU container exited 0 with 863690752 peak
+bytes and zero memory events.
+
+The three admission regressions also passed on Windows/amd64 and
+natively on the VPS. Native invocation
+`f34a4c83b56e4a5881af7f199d6ad48f` exited 0 in 1.309s with half a CPU,
+512 MiB and no swap. Peak memory was 20721664 bytes and all memory
+events were zero. It ran with credentials and external networking
+inaccessible.

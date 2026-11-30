@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -64,5 +65,31 @@ func TestCleanupAdmissionRejectsInflightMissingJournalAndCancellation(t *testing
 	w.journal.dir = filepath.Join(w.journal.dir, "missing")
 	if err = w.CheckCleanupReady(context.Background()); err == nil {
 		t.Fatal("missing journal admitted cleanup")
+	}
+}
+
+func TestCleanupAdmissionWithRetainedReceipts(t *testing.T) {
+	dir := t.TempDir()
+	w := &SandboxWriter{journal: &sandboxUploadJournal{dir: dir}}
+	for i := 0; i < 400; i++ {
+		name := filepath.Join(dir, fmt.Sprintf("%064x.upload-owned", i))
+		if err := os.WriteFile(name, []byte("receipt fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.CheckCleanupReady(t.Context()); err != nil {
+		t.Fatal("receipts blocked cleanup admission", err)
+	}
+
+	// Any pending name remains a fence, including one with the wrong type.
+	pending := filepath.Join(dir, "malformed.pending")
+	if err := os.Mkdir(pending, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.CheckCleanupReady(t.Context()); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("cleanup admitted with a pending name", err)
+	}
+	if info, err := os.Lstat(pending); err != nil || !info.IsDir() {
+		t.Fatal("cleanup admission modified the pending directory", err)
 	}
 }

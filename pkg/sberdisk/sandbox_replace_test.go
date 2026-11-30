@@ -234,7 +234,7 @@ func TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration(t *tes
 	if err != nil || !inspection.TargetMatchesNew || !inspection.BackupMatchesOld || inspection.CandidateMatchesNew || inspection.Phase != "complete" {
 		t.Fatal("read-only completed inspection", inspection, err)
 	}
-	if pending, err := w.journal.hasAnyPending(); err != nil || pending {
+	if pending, err := w.journal.hasAnyPending(t.Context()); err != nil || pending {
 		t.Fatal("successful reservations leaked")
 	}
 	third := []byte("third-version")

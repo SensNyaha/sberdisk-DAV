@@ -228,7 +228,7 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 		return receipt, err
 	}
 	defer release()
-	if pending, e := w.journal.hasAnyPending(); e != nil || pending {
+	if pending, e := w.journal.hasAnyPending(ctx); e != nil || pending {
 		return receipt, ErrReplacementPending
 	}
 	previous, loadErr := w.loadReplacement(full)

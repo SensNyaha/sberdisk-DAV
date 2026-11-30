@@ -1,6 +1,7 @@
 package sberdisk
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -214,17 +215,32 @@ func (j *sandboxUploadJournal) list() ([]PendingUploadInfo, error) {
 	return result, nil
 }
 
-func (j *sandboxUploadJournal) hasAnyPending() (bool, error) {
-	entries, err := os.ReadDir(j.dir)
+func (j *sandboxUploadJournal) hasAnyPending(ctx context.Context) (bool, error) {
+	dir, err := os.Open(j.dir)
 	if err != nil {
 		return false, fmt.Errorf("sandbox upload journal scan failed: %w", err)
 	}
-	for _, entry := range entries {
-		if filepath.Ext(entry.Name()) == ".pending" {
-			return true, nil
+	defer dir.Close()
+
+	// Receipts accumulate throughout the life of a volume. The cleanup
+	// fence only needs to know whether any pending name exists.
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		names, err := dir.Readdirnames(128)
+		if err != nil && err != io.EOF {
+			return false, fmt.Errorf("sandbox upload journal scan failed: %w", err)
+		}
+		for _, name := range names {
+			if filepath.Ext(name) == ".pending" {
+				return true, nil
+			}
+		}
+		if err == io.EOF {
+			return false, ctx.Err()
 		}
 	}
-	return false, nil
 }
 
 func (j *sandboxUploadJournal) contains(full string) (bool, error) {

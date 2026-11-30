@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03/05 SDK journal checkpoint, 2026-11-30. Cleanup admission scans
+the current journal in bounded batches and still blocks on any pending
+marker. A 4096-receipt comparison measured 862822 to 503520 allocated
+bytes per scan. Full SDK race and vet, native VPS and Windows focused
+tests, and the stock/kernel final-through-purge smoke passed. See
+[journal scan evidence](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#bounded-sdk-pending-marker-scan).
+
 P0-05 SDK cache checkpoint, 2026-11-30. Pass the observed exact
 publication revision into the SDK range and reuse its close proof for
 cache admission. The SDK/TLS control saved four metadata GETs and four

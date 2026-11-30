@@ -162,7 +162,7 @@ func TestSandboxObservedFileRenameCopyMoveDelete(t *testing.T) {
 	if err = writer.Remove(ctx, src); err != nil {
 		t.Fatalf("remove source: %v", err)
 	}
-	any, err := journal.hasAnyPending()
+	any, err := journal.hasAnyPending(ctx)
 	if err != nil || any {
 		t.Fatalf("mutation reservations not cleaned after successful verification: %v %v", any, err)
 	}

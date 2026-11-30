@@ -22,7 +22,7 @@ func (w *SandboxWriter) CheckCleanupReady(ctx context.Context) error {
 	if busy {
 		return ErrSandboxUploadOutcomeUncertain
 	}
-	pending, err := w.journal.hasAnyPending()
+	pending, err := w.journal.hasAnyPending(ctx)
 	if err != nil {
 		return err
 	}
