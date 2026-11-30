@@ -138,6 +138,65 @@ func TestFindFirstRefusesBrokenPaginationAndUnsafeTargets(t *testing.T) {
 		t.Fatal("invalid target reached network")
 	}
 }
+
+func TestFindSiblingMetadataExhaustsOneListingBeforeReturning(t *testing.T) {
+	for _, tc := range []struct {
+		name, second string
+		wantErr      error
+		missing      bool
+	}{
+		{"ordered", `{"data":[{"id":9,"name":"b.bin","bytes":2048,"downloadUrl":"https://private.invalid/signed"}],"meta":{"current_page":2,"last_page":2,"total":2}}`, nil, false},
+		{"duplicate name", `{"data":[{"id":9,"name":"a.bin","bytes":2048}],"meta":{"current_page":2,"last_page":2,"total":2}}`, ErrSandboxObjectChanged, false},
+		{"duplicate ID", `{"data":[{"id":7,"name":"b.bin","bytes":2048}],"meta":{"current_page":2,"last_page":2,"total":2}}`, nil, false},
+		{"changed total", `{"data":[{"id":9,"name":"b.bin","bytes":2048}],"meta":{"current_page":2,"last_page":2,"total":3}}`, nil, false},
+		{"missing target", `{"data":[{"id":9,"name":"c.bin","bytes":2048}],"meta":{"current_page":2,"last_page":2,"total":2}}`, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			c := newMock(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/files" || r.URL.Query().Get("parent") != "/sources" {
+					t.Error("unexpected sibling lookup request")
+				}
+				if calls.Add(1) == 1 && r.URL.Query().Get("page") == "1" {
+					fmt.Fprint(w, `{"data":[{"id":7,"name":"a.bin","bytes":4096}],"meta":{"current_page":1,"last_page":2,"total":2}}`)
+					return
+				}
+				if r.URL.Query().Get("page") != "2" {
+					t.Error("lookup did not advance to the second page")
+				}
+				fmt.Fprint(w, tc.second)
+			})
+			paths := []string{"/sources/b.bin", "/sources/a.bin"}
+			got, err := c.FindSiblingMetadata(t.Context(), paths)
+			if calls.Load() != 2 {
+				t.Fatal("expected one complete parent listing", calls.Load())
+			}
+			if tc.name == "ordered" {
+				if err != nil || len(got) != 2 || got[0].ID != 9 || got[1].ID != 7 || got[0].Bytes != 2048 || got[0].DownloadURL != "" {
+					t.Fatal("sibling result differs from input order", got, err)
+				}
+				return
+			}
+			if got != nil || err == nil || tc.wantErr != nil && !errors.Is(err, tc.wantErr) || IsStatus(err, http.StatusNotFound) != tc.missing {
+				t.Fatal("partial or ambiguous listing accepted", got, err)
+			}
+		})
+	}
+}
+
+func TestFindSiblingMetadataRejectsMixedOrRepeatedPathsBeforeGET(t *testing.T) {
+	var calls atomic.Int32
+	c := newMock(t, func(http.ResponseWriter, *http.Request) { calls.Add(1) })
+	for _, paths := range [][]string{nil, {"/a/x", "/b/y"}, {"/a/x", "/a/x"}, {"/a/../x"}} {
+		if got, err := c.FindSiblingMetadata(t.Context(), paths); got != nil || err == nil {
+			t.Fatal("invalid batch accepted", got, err)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("invalid batch contacted provider")
+	}
+}
+
 func TestDownloadStreamsAndRange(t *testing.T) {
 	c := newMock(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/download/file/9" {

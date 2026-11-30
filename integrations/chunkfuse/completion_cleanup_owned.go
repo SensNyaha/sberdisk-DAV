@@ -323,11 +323,31 @@ func (w *completionCleanupWorker) ownedSources(ctx context.Context, p *completio
 	if !ok {
 		return chunkfs.ErrInvalid
 	}
+	batch, supportsBatch := w.proof.(chunkfs.ChunkMetadataBatchInspector)
 	for _, f := range p.Files {
+		var identities []chunkfs.ObjectIdentity
+		// The default listing page has 100 entries. On large owned jobs
+		// avoid repeating a parent scan for each source before payload proof.
+		if lookup && w.cfg.Policy.largeOwned() && len(f.Sources) > 100 && supportsBatch && batch.SupportsChunkMetadataBatch() {
+			keys := make([]string, len(f.Sources))
+			for i, source := range f.Sources {
+				keys[i] = source.Key
+			}
+			var err error
+			identities, err = batch.InspectChunkMetadataBatch(ctx, keys)
+			if err != nil {
+				return err
+			}
+			if len(identities) != len(keys) {
+				return chunkfs.ErrCorrupt
+			}
+		}
 		err := runCleanupChecks(ctx, len(f.Sources), workers, func(ctx context.Context, i int) error {
 			s := f.Sources[i]
 			id := s.Identity
-			if lookup {
+			if identities != nil {
+				id = identities[i]
+			} else if lookup {
 				var e error
 				id, e = inspect.InspectObject(ctx, s.Key)
 				if e != nil {

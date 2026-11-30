@@ -1,5 +1,28 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — large source ownership metadata batch on the VPS
+
+For large owned cleanup, a volume with more than 100 sources can resolve
+IDs and sizes in one complete parent listing. The detached preflight still
+validates every upload receipt and later verifies the source content. The
+SDK rejects duplicate or missing targets and inconsistent pagination. It
+returns no signed download URLs from this lookup.
+
+The one-CPU Linux regression charged 101 logical metadata operations on
+the old implementation and one on the new implementation for the same
+101-source fixture. Removing one receipt stopped the proof before payload
+spend, admission or any delete. SDK, ChunkFS and focused ChunkFUSE race
+checks passed, including the existing small-owner and kernel scenarios.
+
+The separate live observer on the native VPS ran in invocation
+`a2f8ebfe57ae4aadb3dc1cf25ee4bafe`. It matched all 937 source IDs and sizes
+against the pinned source proof and owned receipts in 4.54s with ten GETs
+to the exact active parent over verified TLS. It downloaded zero payload
+and sent zero mutation requests. Its SDK test binary SHA-256 was
+`124c91072e7249e3f66486cd29b9b25699e54f83543a39ccfe39aee6a02a2fbe`.
+The observer exited 0. The separate 1 GiB actor continues its content
+proof with the earlier sealed code, and production RO stayed active.
+
 ## 2026-11-30 — purge confirmation after one Trash scan
 
 SDK snapshot `ea51b54` uses the GET-only recovery proof for the post-POST

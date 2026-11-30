@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30 — one parent scan for large source receipt checks
+
+- For more than 100 sources from one volume under the explicit large
+  cleanup policy, the owner now resolves all source metadata in one
+  paginated parent listing. It matches each returned ID, size and SHA-256
+  receipt before admitting payload proof.
+- The listing must be complete and consistent. Duplicate IDs, duplicate
+  requested names and missing entries reject the batch. The shared network
+  gate and cumulative transfer ledger still cover the metadata operation.
+  The later content and transaction checks retain their own fresh proofs.
+
 ## 2026-11-30 — one Trash scan to confirm a purge
 
 - After an acknowledged purge POST, the SDK's visibility poll now uses the

@@ -192,6 +192,55 @@ func TestLargeOwnedCleanupPreflightLeavesNetworkSlotAndJoinsFailedChecks(t *test
 	}
 }
 
+func TestLargeOwnedCleanupBatchesOneParentAndRequiresEveryReceipt(t *testing.T) {
+	const block, sourceCount = 4096, 101
+	f := newEmptyPurgeFixture(t, purgeFixtureOptions{}, 5_000_000)
+	name := "large.bin"
+	data := bytes.Repeat([]byte{31}, sourceCount*block-37)
+	f.addJobWithGC(t, name, data, false)
+	meta, err := parseCompletionTorrent(completionMetainfo([]string{name}, [][]byte{data}, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := ownedConsumerConfig(t, f)
+	cfg.Policy.Version, cfg.Policy.Mode = 4, "owned-soft-delete-scoped-large"
+	cfg.Policy.Owned.MaxSourceObjects, cfg.Policy.Owned.MaxSourceBytes = sourceCount, sourceCount*block
+	cfg = rehashOwnedConfig(t, cfg)
+	w := &completionCleanupWorker{cfg: cfg, proof: f.proof}
+	ctx := t.Context()
+	if err = w.prepareOwned(ctx, f.n, f.q); err != nil {
+		t.Fatal(err)
+	}
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
+	f.n.ioMu.Lock()
+	plan, err := captureCompletionGCAdmitted(ctx, f.n, f.q, meta.InfoHash, check, f.q.gcFence, false)
+	f.n.ioMu.Unlock()
+	if err != nil || plan.SourceObjects != sourceCount {
+		t.Fatal("fixture did not retain exactly 101 sources", plan.SourceObjects, err)
+	}
+	before := f.budget.Stats()
+	if err = w.ownedSources(ctx, &plan, true, 2); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.budget.Stats(); after.AttemptedOps-before.AttemptedOps != 1 || after.ReservedBytes != before.ReservedBytes {
+		t.Fatal("metadata check did not use exactly one accounted batch", after, before)
+	}
+	receipts, err := filepath.Glob(filepath.Join(f.journal, "*.upload-owned"))
+	if err != nil || len(receipts) != sourceCount {
+		t.Fatal("fixture source receipts differ", len(receipts), err)
+	}
+	if err = os.Rename(receipts[0], receipts[0]+".retained"); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.ownedSources(ctx, &plan, true, 2); !errors.Is(err, errCleanupNotOwned) {
+		t.Fatal("missing receipt accepted during batch", err)
+	}
+	if after := f.budget.Stats(); after.AttemptedOps-before.AttemptedOps != 2 || after.ReservedBytes != before.ReservedBytes ||
+		len(ownedLedger(t, f.q).Admissions) != 0 || f.cloud.deletes != 0 || f.posts.Load() != 0 || f.q.gcFence(ctx) != nil {
+		t.Fatal("missing receipt consumed payload proof or admitted cleanup", after)
+	}
+}
+
 func TestLargeOwnedCleanupAutomaticLifecycleAndRestart(t *testing.T) {
 	f := newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
 	gc := ownedConsumerConfig(t, f)

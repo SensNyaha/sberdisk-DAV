@@ -3,6 +3,7 @@ package sberdisk
 import (
 	"context"
 	"errors"
+	"net/http"
 	"path"
 	"strings"
 )
@@ -53,6 +54,58 @@ func findInRemovalListing(maxPages int, load func(int) (ListResponse, error), ma
 		}
 	}
 	return Entry{}, false, errors.New("removal listing pagination safety limit exceeded")
+}
+
+// FindSiblingMetadata resolves exact paths in one parent listing. It
+// exhausts pagination and returns name, ID, size and folder flag in input
+// order. Download URLs are discarded as each page is checked.
+func (c *Client) FindSiblingMetadata(ctx context.Context, paths []string) ([]Entry, error) {
+	if c == nil || ctx == nil || len(paths) == 0 || len(paths) > 4096 {
+		return nil, errors.New("invalid sibling lookup")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	const pageSize, maxPages = 100, 100
+	parent := path.Dir(paths[0])
+	indices := make(map[string]int, len(paths))
+	for i, full := range paths {
+		name := path.Base(full)
+		if _, duplicate := indices[name]; duplicate || !validCloudPath(full, false) || path.Dir(full) != parent {
+			return nil, errors.New("invalid sibling lookup paths")
+		}
+		indices[name] = i
+	}
+	entries := make([]Entry, len(paths))
+	duplicate := false
+	_, _, err := findInRemovalListing(maxPages, func(page int) (ListResponse, error) {
+		listed, err := c.List(ctx, parent, page, pageSize)
+		if err == nil && (listed.Meta.Total > maxPages*pageSize || len(listed.Data) > listed.Meta.Total) {
+			return ListResponse{}, ErrInvalidPagination
+		}
+		return listed, err
+	}, func(e Entry) bool {
+		if i, found := indices[e.Name]; found {
+			duplicate = duplicate || entries[i].ID != 0
+			entries[i] = Entry{Name: e.Name, ID: e.ID, Bytes: e.Bytes, IsFolder: e.IsFolder}
+		}
+		return false
+	})
+	if err != nil {
+		return nil, err
+	}
+	if duplicate {
+		return nil, ErrSandboxObjectChanged
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if e.ID == 0 {
+			return nil, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
+		}
+	}
+	return entries, nil
 }
 
 // Inspect the original parent for the provider ID even if its basename changed.
