@@ -13,6 +13,16 @@ the legacy minimum-budget checks, 106- and 172-source cleanup and cold
 kernel readback. Vet and owner build passed with zero memory events. The
 real VPS planner continues using its original sealed binary.
 
+Native VPS invocation `7035718b504940d1b182a3b4c7a58fcb` passed the new
+batched and existing individual-proof cases in 25.49s and 0.43s. The
+loopback-only unit used 1 CPU, 1 GiB with no swap, and held no provider
+credential access. The race executable SHA-256 was
+`1499523dc4da96685993090447b9d548c3f4c81f5c86b3a6b3722caa38cbbb02`.
+The unit exited 0 with a 60846080-byte peak, zero memory events and no
+remaining cgroup. The previous matrix launch failed before opening its
+runner because the argument ended with a carriage return. It is retained.
+The deployed RO owner kept PID 2123201 and zero restarts.
+
 ## 2026-11-30 — batched source content proof
 
 The 101-source SDK fixture used 103 logical operations with the new content
