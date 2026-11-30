@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -256,6 +258,69 @@ func TestCompletionPurgePlanBatchesUntouchedProviderObservations(t *testing.T) {
 	p, _ := f.plan(t)
 	if p.SourceObjects != 5 || trashReads.Load() != 1 || f.posts.Load() != 0 {
 		t.Fatalf("plan used %d Trash reads for %d sources, purges=%d", trashReads.Load(), p.SourceObjects, f.posts.Load())
+	}
+}
+
+func TestManualPurgeExecutionPreflightsFirstPassBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		shortBytes int64
+		shortOps   uint64
+		passLimit  int
+	}{
+		{"one_byte_short", 1, 0, 0},
+		{"one_operation_short", 0, 1, 0},
+		{"exact", 0, 0, 0},
+		{"bounded_exact", 0, 0, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newPurgeFixtureOptions(t, purgeFixtureOptions{publication: true})
+			plan, planSHA := f.plan(t)
+			path := privateGCOutput(t)
+			if got, err := writePurgePlan(path, plan); err != nil || got != planSHA {
+				t.Fatal("write exact purge plan", err)
+			}
+			wantCount, wantPhase, finalProofs := plan.SourceObjects, "complete", 2
+			if tc.passLimit > 0 {
+				wantCount, wantPhase, finalProofs = tc.passLimit, "paused", 1
+			}
+			minimumBytes := int64(finalProofs) * plan.FinalBytes
+			// Two batch observations and two operations per source. Each
+			// final round reads a quota and proves each of the two files.
+			minimumOps := uint64(2 + 2*wantCount + finalProofs*(1+2*3))
+			raw, err := os.ReadFile(filepath.Join(f.state, "transfer-budget.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := sha256.Sum256(raw)
+			maximum := f.budget.Stats().MaximumBytes
+			if err := f.budget.CarryForwardSpend(ctx, hex.EncodeToString(digest[:]), maximum-minimumBytes+tc.shortBytes,
+				chunkfs.MaxLiveTransferOps-minimumOps+tc.shortOps); err != nil {
+				t.Fatal(err)
+			}
+			f.n.close()
+			before := f.budget.Stats()
+			err = runPurgeAction(ctx, "execute-completion-purge", f.state, f.q.dir, f.mnt, f.journal, "", path, planSHA,
+				f.budget, 4096, 8192, 16384, 1<<20, defaultNetworkPolicy(), tc.passLimit)
+			if tc.shortBytes != 0 || tc.shortOps != 0 {
+				if !errors.Is(err, chunkfs.ErrBudget) || f.budget.Stats() != before || f.posts.Load() != 0 || f.q.gcFence(ctx) != nil {
+					t.Fatal("infeasible first purge pass used budget, entered the fence or dispatched a purge", err, f.budget.Stats(), f.posts.Load())
+				}
+				if _, err = f.q.readPurgeTx(planSHA); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("infeasible first purge pass created a transaction", err)
+				}
+				return
+			}
+			tx, readErr := f.q.readPurgeTx(planSHA)
+			if stats := f.budget.Stats(); err != nil || readErr != nil || tx.Phase != wantPhase || len(tx.Attempts) != wantCount ||
+				f.posts.Load() != int64(wantCount) || stats.RemainingBytes != 0 || stats.AttemptedOps != chunkfs.MaxLiveTransferOps {
+				t.Fatal("exact first-pass budget did not complete purge", err, readErr, stats)
+			}
+			if wantPhase == "complete" && (!tx.QuotaObserved || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != plan.SourceBytes) {
+				t.Fatal("exact budget did not fund the quota result")
+			}
+		})
 	}
 }
 

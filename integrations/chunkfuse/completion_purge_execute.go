@@ -299,6 +299,33 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 	return q.savePurgeTx(ctx, &tx)
 }
 
+// A first pass needs two untouched Trash observations, its exact purge
+// and confirmation pairs, and the fresh plan's final proof and quota read.
+// A completing pass also needs the final proof and quota read afterward.
+func manualPurgeExecutionFits(plan completionPurgePlan, proof chunkfs.Store, ledger *chunkfs.TransferBudget, maxSources int) bool {
+	count := plan.SourceObjects
+	if maxSources > 0 {
+		count = min(count, maxSources)
+	}
+	proofs := uint64(1)
+	if count == plan.SourceObjects {
+		proofs++
+	}
+	stats := ledger.Stats()
+	if plan.FinalBytes < 0 || plan.FinalBytes > stats.RemainingBytes/int64(proofs) {
+		return false
+	}
+	observations := plan.SourceObjects
+	if batch, ok := proof.(chunkfs.UntouchedPurgeBatchInspector); ok && batch.SupportsUntouchedPurgeBatch() {
+		observations = (observations + purgeObservationBatchSize - 1) / purgeObservationBatchSize
+	}
+	finalOps := uint64(1) // quota snapshot
+	for _, frame := range plan.Contexts {
+		finalOps += minimumGCProofOps(frame, proof, ledger)
+	}
+	return 2*uint64(observations+count)+proofs*finalOps <= chunkfs.MaxLiveTransferOps-stats.AttemptedOps
+}
+
 func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, output, planFile, sha string, store chunkfs.Store, block, budget, total, max int64, network networkPolicy, maxSources int) error {
 	if action == "plan-completion-purge" && (containedPath(output, state) || containedPath(output, queue) || containedPath(output, mount) || containedPath(output, journal)) {
 		return errNSInvalid
@@ -341,6 +368,11 @@ func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, o
 		}
 		fmt.Printf("CHUNKFS_PURGE_PLAN_READONLY_PASS source_objects=%d source_bytes=%d final_bytes=%d plan_sha256=%s mutation_authorized=false\n", p.SourceObjects, p.SourceBytes, p.FinalBytes, sha)
 		return nil
+	}
+	if ledger, ok := store.(*chunkfs.TransferBudget); ok && action == "execute-completion-purge" {
+		if _, err := q.readPurgeTx(sha); errors.Is(err, os.ErrNotExist) && !manualPurgeExecutionFits(approved, proof, ledger, maxSources) {
+			return chunkfs.ErrBudget
+		}
 	}
 	if err = executeCompletionPurgeMode(ctx, n, q, approved, sha, journal, proof, action == "resume-completion-purge", action == "recover-completion-purge", nil, maxSources); err != nil {
 		return err

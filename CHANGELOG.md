@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — check the budget before the first manual purge pass
+
+- New metered manual purge executions check the minimum for both exact
+  Trash observations, per-source attempts and confirmations, and the
+  initial final and quota proofs. If the pass completes the transaction,
+  admission includes the final and quota proofs that follow the purge.
+
 ## 2026-11-30 — check the budget before the first manual GC pass
 
 - New metered manual GC executions check the minimum budget for both

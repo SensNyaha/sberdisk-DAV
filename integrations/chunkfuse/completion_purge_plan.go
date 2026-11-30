@@ -20,6 +20,8 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
+const purgeObservationBatchSize = 64
+
 type completionPurgePlan struct {
 	Version                                         int
 	DryRun, MutationAuthorized, RequiresFreshReview bool
@@ -282,11 +284,11 @@ func collectPurgeStates(ctx context.Context, p completionPurgePlan, s chunkfs.Ow
 		out[target.Key] = observations[i]
 	}
 	collect := func(group []chunkfs.GCRemovalTarget, inspect func(context.Context, []chunkfs.GCRemovalTarget, string) ([]sdk.PurgeObservation, error)) error {
-		for start := 0; start < len(group); start += 64 {
+		for start := 0; start < len(group); start += purgeObservationBatchSize {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			targets := group[start:min(start+64, len(group))]
+			targets := group[start:min(start+purgeObservationBatchSize, len(group))]
 			page, err := inspect(ctx, targets, journal)
 			if err != nil {
 				return err

@@ -1,5 +1,26 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — budget admission before the first manual purge pass
+
+In the loopback control, the previous code sent all five synthetic purge
+POSTs with the budget one byte short, then stopped during the final proof.
+The updated CLI refuses both the one-byte and one-operation shortages
+before spending, creating a transaction or dispatching a POST. An exact
+ledger completes all five sources, reads both protected finals and
+observes the 20480-byte synthetic quota delta. The bounded exact case
+confirms two sources and pauses. The initial test wrapper stopped after
+the negative control because it expected the unsanitized error string.
+The corrected wrapper matches the observed error and POST count.
+
+The one-CPU Linux focused ChunkFUSE race suite passed in 215.813s with
+the 106- and 172-source cases, pause/recovery and cold kernel checks. Vet
+and owner build passed with no memory events. The native loopback-only
+VPS invocation `6cc294ba0e6940bcb0ac68448c47ee0d` passed the budget
+matrix, used one CPU and 1 GiB with no swap, and exited 0 with a
+61108224-byte peak, zero memory events and no remaining cgroup. The
+test executable SHA-256 was
+`35bd890d4bfd3f398ae228bea6c8b905ce4a5abafffe755eea4a1c06239e3753`.
+
 ## 2026-11-30 — first-pass manual GC budget admission
 
 The previous code admitted a new transaction one payload byte short,
