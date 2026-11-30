@@ -126,15 +126,16 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	if _, err = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10)); err != nil {
 		return ErrSandboxUploadOutcomeUncertain
 	}
-	var missing bool
 	for attempt := 0; attempt < 12; attempt++ {
-		_, err = w.c.FindTrashedObjectByID(ctx, id)
-		if trashLookupMiss(err) {
-			missing = true
-			break
+		obs, err := w.c.RecoverOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
+		if err == nil {
+			return nil
 		}
-		if err != nil {
-			return ErrSandboxUploadOutcomeUncertain
+		// Only an exact, still-visible Trash object with our attempt intact
+		// can wait for visibility. Any other failure preserves quarantine.
+		if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !obs.ExpectedInTrash ||
+			!obs.AttemptRecorded || !obs.PendingRecorded || obs.CompletionRecorded {
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -142,12 +143,5 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 		case <-time.After(450 * time.Millisecond):
 		}
 	}
-	if !missing {
-		return fmt.Errorf("%w: deleted trash object still visible", ErrSandboxUploadOutcomeUncertain)
-	}
-	_, err = w.c.RecoverOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
-	if err != nil {
-		return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
-	}
-	return nil
+	return fmt.Errorf("%w: deleted trash object still visible", ErrSandboxUploadOutcomeUncertain)
 }

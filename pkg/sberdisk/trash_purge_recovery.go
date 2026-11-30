@@ -209,6 +209,15 @@ func (c *Client) RecoverOwnedTrashPurge(ctx context.Context, root, dir, full str
 	if !out.ExpectedAbsent || !out.AttemptRecorded && !out.PendingRecorded {
 		return out, ErrSandboxUploadOutcomeUncertain
 	}
+	// The ID can be restored while the Trash listing is being read. Check
+	// its original active parent again before committing the absence.
+	active, err := c.inspectActiveRemoval(ctx, full, id, size)
+	out.ExpectedStillActive = active.ExpectedStillActive
+	out.PathReused = out.PathReused || active.PathReused
+	if err != nil || out.ExpectedStillActive {
+		out.ExpectedAbsent = false
+		return out, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
 	j, err := c.purgeJournal(ctx, root, dir, full, id, size)
 	if err != nil {
 		return out, err

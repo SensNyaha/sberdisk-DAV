@@ -419,6 +419,54 @@ func TestOwnedPurgeDurableCompletionDoesNotRepost(t *testing.T) {
 	}
 }
 
+func TestOwnedPurgePollsWithOneAbsenceScan(t *testing.T) {
+	for _, visibleFirst := range []bool{false, true} {
+		t.Run(strconv.FormatBool(visibleFirst), func(t *testing.T) {
+			f := newOwnedPurgeFixture(t)
+			f.apply = !visibleFirst
+			trashReads, wantReads := 0, 1
+			if visibleFirst {
+				wantReads++
+			}
+			f.onTrashRead = func() {
+				if f.posts != 0 {
+					trashReads++
+					f.trash = nil // The current response was captured before this hook.
+				}
+			}
+			if err := f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); err != nil {
+				t.Fatal(err)
+			}
+			if f.posts != 1 || trashReads != wantReads {
+				t.Fatalf("post-acknowledgment Trash scans=%d want=%d posts=%d", trashReads, wantReads, f.posts)
+			}
+			obs, err := f.w.journal.inspectPurgeEvidence(f.full, 701, 4096)
+			if err != nil || !obs.AttemptRecorded || !obs.CompletionRecorded || obs.PendingRecorded {
+				t.Fatal("absence proof not committed", err)
+			}
+		})
+	}
+}
+
+func TestOwnedPurgeRefusesIDRestoredDuringAbsenceScan(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	f.onTrashRead = func() {
+		if f.posts == 1 {
+			f.active = &Entry{ID: 701, Bytes: 4096, Name: "restored.bin", FilePath: path.Dir(f.full)}
+		}
+	}
+	if err := f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("restored ID accepted", err)
+	}
+	obs, err := f.w.journal.inspectPurgeEvidence(f.full, 701, 4096)
+	if err != nil || !obs.AttemptRecorded || obs.CompletionRecorded || !obs.PendingRecorded {
+		t.Fatal("restored ID did not preserve the intent", err)
+	}
+	if err := f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("restored ID authorized replay", err)
+	}
+}
+
 func TestOwnedPurgeStalePreflightCannotReplayAfterAnotherOwnerCompletes(t *testing.T) {
 	f := newOwnedPurgeFixture(t)
 	entered, resume := make(chan struct{}), make(chan struct{})

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — one Trash scan to confirm a purge
+
+- After an acknowledged purge POST, the SDK's visibility poll now uses the
+  GET-only recovery proof directly. A successful poll consumes one complete
+  Trash scan and checks the original active parent before and after it.
+- An exact ID that is still visible in Trash can use the existing bounded
+  polling allowance. A failed listing, a restored ID or missing local
+  evidence preserves quarantine. The attempt and absence receipts still
+  control dispatch and settlement.
+
 ## 2026-11-30 — parallel read checks before large owned cleanup
 
 - Mounted owners using the explicit large cleanup policy overlap source
