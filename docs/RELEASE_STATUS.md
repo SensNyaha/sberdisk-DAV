@@ -1,5 +1,29 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — parallel source checks for large mounted cleanup
+
+Code `6a1feb4` overlaps metadata and content checks before large owned GC
+admission. It reuses the bounded source proof workers and leaves one shared
+network slot for other operations when the configured limit permits it.
+In the new race test, two metadata checks overlapped, a foreground request
+used the third slot and one failed check canceled its blocked peer. The
+test confirmed zero payload spend, admissions and delete attempts. It
+passed ten times with the strengthened cancellation check. The focused
+suite passed 92 tests and subtests, with four gated skips. Vet and owner
+build passed.
+
+The native VPS invocation `c7ab6587645543b796730f9db69f2090` passed all
+11 required offline checks with one CPU, 2 GiB and no swap. The owner
+SHA-256 was `fc7a4a53882ad4d644fa66af876b5d06934722a1bc66e82d103e80587c9f460d`
+and the race helper SHA-256 was
+`6b9a72a8321acf2093a2e0532ceca2f6f0e8786a77393361348caa50ba785a07`.
+Both were built from the `ad3da86` source archive with the five exact Go
+files changed in `6a1feb4` overlaid. The test could reach loopback only,
+and credential paths were inaccessible. The service exited 0 with no
+remaining cgroup or mount, peak memory 143638528 bytes and zero memory
+events. Production RO kept its PID and zero restarts. The separate real
+1 GiB actor continues with its earlier sealed code and policy.
+
 ## 2026-11-30 — staged-read update on the native VPS
 
 Snapshot `ad3da86` passed nine offline kernel FUSE checks on the VPS with
