@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -195,11 +196,21 @@ func logCleanupFailure(err error) {
 type completionCleanupWorker struct {
 	cfg       completionCleanupConfig
 	proof     chunkfs.Store
+	ledger    *chunkfs.TransferBudget
 	done      map[string]bool
 	stopped   atomic.Bool
 	completed atomic.Int32
 	reviews   map[string]cleanupReviewRetry // bounded by policy jobs or the queue/history ceilings
 	limited   map[string]bool               // one aggregate warning per job/owner; same bounded candidate set
+}
+
+var errCleanupTransferBudget = fmt.Errorf("remaining transfer budget cannot cover new cleanup: %w", chunkfs.ErrBudget)
+
+func (w *completionCleanupWorker) checkInitialExecutionBudget(p completionGCPlan, proofPasses int64) error {
+	if w.ledger != nil && !initialGCExecutionFits(p, w.proof, w.ledger, 0, proofPasses) {
+		return errCleanupTransferBudget
+	}
+	return nil
 }
 
 type cleanupReviewRetry struct {
@@ -254,15 +265,21 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			// whenever possible, within the existing source proof RAM limit.
 			workers = max(1, min(n.gcReviewWorkers(), n.networkBudget.Stats().Limit-1))
 		}
-		var verify func(context.Context, *completionGCPlan) error
-		if w.cfg.Policy.owned() {
-			verify = func(c context.Context, p *completionGCPlan) error {
-				e := w.ownedSources(c, p, true, workers)
-				if errors.Is(e, errCleanupNotOwned) && allowed.SourceObjects > 0 {
-					return chunkfs.ErrPending
-				}
+		verify := func(c context.Context, p *completionGCPlan) error {
+			if err := w.checkInitialExecutionBudget(*p, 2); err != nil {
+				return err
+			}
+			if !w.cfg.Policy.owned() {
+				return nil
+			}
+			e := w.ownedSources(c, p, true, workers)
+			if errors.Is(e, errCleanupNotOwned) && allowed.SourceObjects > 0 {
+				return chunkfs.ErrPending
+			}
+			if e != nil {
 				return e
 			}
+			return w.checkInitialExecutionBudget(*p, 2)
 		}
 		p, e := planCompletionGCOptimisticChecked(ctx, n, q, allowed.InfoHash, w.proof, check, workers, verify)
 		if e != nil {
@@ -397,6 +414,9 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 		if !cleanupSameTargets(selected, allowed) {
 			stage = "targets"
 			return chunkfs.ErrBusy
+		}
+		if err = w.checkInitialExecutionBudget(selected, 1); err != nil {
+			return err
 		}
 		sha, err = gcPlanSHA(selected)
 		if err != nil {
@@ -598,6 +618,11 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 		cancel()
 		if errors.Is(err, errCleanupNotOwned) {
 			w.done[p.InfoHash] = true
+			continue
+		}
+		if errors.Is(err, errCleanupTransferBudget) {
+			w.done[p.InfoHash] = true
+			log.Print("CHUNKFS_COMPLETION_CLEANUP_TRANSFER_BUDGET_DEFERRED")
 			continue
 		}
 		if errors.Is(err, errCleanupOwnedLimit) {

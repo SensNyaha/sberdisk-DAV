@@ -328,3 +328,23 @@ including the original observer prepayment. Major checkpoints were
 publication at 16:28:31 UTC, soft-delete completion at 17:12:59 UTC,
 purge completion at 17:44:37 UTC and cold read completion at 17:50:53 UTC.
 The fresh provider lifecycle remains a separate gate.
+
+### Fresh provider lifecycle with the connection-reset retry
+
+Once the earlier quota audit passed, a separate GET-only preflight
+rechecked the fresh root's absence and available quota. Its SHA-256 is
+`4220bacb01798ee2deb876f15e37de0a4d4dbd0f9328f8bd49051a5191be4d16`.
+The sealed `d098fc4` one-use action SHA-256 is
+`b5807fd43bcb8887d6320bd35c3eba18e0772f795bf243ce6ba52453eaf828eb`.
+It retains one final and allows up to 1024 owned source objects and
+matching cleanup effects, with a 64 GB cumulative transfer limit,
+one CPU, 2 GiB and no swap. The original credential is bound read-only
+from tmpfs.
+
+Invocation `4ed18a88f2644c82adec965b5511ade3` started the original
+owner and stock client. The first ledger checkpoint recorded the
+9663676379-byte, 4099-operation observer prepayment. A separate
+terminal collector is active in invocation
+`4ea82dae59c14481986fe36ac95e4907`. It will verify teardown and local
+evidence with the credential directory masked. The full provider lifecycle
+and final SHA-256 remain pending.

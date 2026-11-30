@@ -824,17 +824,17 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	return q.saveGCTx(ctx, &tx)
 }
 
-// A first manual pass proves the complete plan before and after admission.
-// Every file whose sources it removes also needs the Volume's final read.
-// The ledger still charges each request and any retry at dispatch time.
-func manualGCExecutionFits(plan completionGCPlan, proof chunkfs.Store, ledger *chunkfs.TransferBudget, maxSources int) bool {
+// A first execution proves the complete plan before and after admission.
+// An already reviewed plan still needs the independent proof after admission.
+// The ledger charges each request and any retry at dispatch time.
+func initialGCExecutionFits(plan completionGCPlan, proof chunkfs.Store, ledger *chunkfs.TransferBudget, maxSources int, proofPasses int64) bool {
 	stats := ledger.Stats()
-	if plan.FinalBytes < 0 || plan.SourceBytes < 0 || plan.FinalBytes > stats.RemainingBytes/2 ||
-		plan.SourceBytes > stats.RemainingBytes/2-plan.FinalBytes {
+	if proofPasses < 1 || plan.FinalBytes < 0 || plan.SourceBytes < 0 || plan.FinalBytes > stats.RemainingBytes/proofPasses ||
+		plan.SourceBytes > stats.RemainingBytes/proofPasses-plan.FinalBytes {
 		return false
 	}
-	bytes := 2 * (plan.FinalBytes + plan.SourceBytes)
-	ops := 2 * minimumGCProofOps(plan, proof, ledger)
+	bytes := proofPasses * (plan.FinalBytes + plan.SourceBytes)
+	ops := uint64(proofPasses) * minimumGCProofOps(plan, proof, ledger)
 	remaining := plan.SourceObjects
 	if maxSources > 0 {
 		remaining = min(remaining, maxSources)
@@ -897,7 +897,7 @@ func runGCExecutionAction(ctx context.Context, action, state, queue, mount, jour
 		return err
 	}
 	if ledger, ok := store.(*chunkfs.TransferBudget); ok && action == "execute-completion-gc" {
-		if _, err := q.readGCTx(sha); errors.Is(err, os.ErrNotExist) && !manualGCExecutionFits(plan, proof, ledger, maxSources) {
+		if _, err := q.readGCTx(sha); errors.Is(err, os.ErrNotExist) && !initialGCExecutionFits(plan, proof, ledger, maxSources, 2) {
 			return chunkfs.ErrBudget
 		}
 	}

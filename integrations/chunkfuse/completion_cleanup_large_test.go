@@ -372,6 +372,78 @@ func TestLargeGCReviewCountsFinalRanges(t *testing.T) {
 	}
 }
 
+func TestMountedOwnedCleanupChecksCombinedTransferBudget(t *testing.T) {
+	const file = "owned.bin"
+	const block = 4096
+	const sources = 3
+	data := bytes.Repeat([]byte{42}, sources*block-37)
+	minimumBytes := int64(3*len(data) + 2*sources*block)
+	minimumProofOps := uint64(7 + 8*sources)
+	minimumOwnerOps := minimumProofOps + sources
+	for _, tc := range []struct {
+		name         string
+		bytes        int64
+		ops, wantOps uint64
+		complete     bool
+	}{
+		{"one_byte_short", minimumBytes - 1, minimumOwnerOps, 0, false},
+		{"one_proof_operation_short", minimumBytes, minimumProofOps - 1, 0, false},
+		{"one_owner_operation_short", minimumBytes, minimumOwnerOps - 1, sources, false},
+		{"exact", minimumBytes, minimumOwnerOps, minimumOwnerOps, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newEmptyPurgeFixture(t, purgeFixtureOptions{publication: true}, 5_000_000)
+			f.addJobWithGC(t, file, data, false)
+			cfg := ownedConsumerConfig(t, f)
+			cfg.Policy.Version, cfg.Policy.Mode = 4, "owned-soft-delete-scoped-large"
+			cfg = rehashOwnedConfig(t, cfg)
+			w := &completionCleanupWorker{cfg: cfg, proof: f.proof, ledger: f.budget, done: map[string]bool{}}
+			v, _, err := f.n.completionVolume(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original, err := v.InspectReferences()
+			if err != nil || len(original.References) != sources || original.Final == nil || !original.Final.Verified {
+				t.Fatal("expected exact original sources and a verified final", err)
+			}
+			raw, err := os.ReadFile(filepath.Join(f.state, "transfer-budget.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = f.budget.CarryForwardSpend(ctx, fmt.Sprintf("%x", sha256.Sum256(raw)),
+				f.budget.Stats().MaximumBytes-tc.bytes, chunkfs.MaxLiveTransferOps-tc.ops); err != nil {
+				t.Fatal(err)
+			}
+			before := f.budget.Stats()
+			if err = w.ready(ctx, f.n, f.q); err != nil || w.stopped.Load() {
+				t.Fatal("preflight should release the owner to other candidates", err)
+			}
+			after := f.budget.Stats()
+			if after.AttemptedOps-before.AttemptedOps != tc.wantOps {
+				t.Fatal("unexpected metered operations", before, after)
+			}
+			view, err := v.InspectReferences()
+			if err != nil || view.Final == nil || view.Final.Key != original.Final.Key || view.Final.SHA256 != original.Final.SHA256 {
+				t.Fatal("verified final changed", err)
+			}
+			if tc.complete {
+				if len(view.References) != 0 || !view.Final.GCDone || f.cloud.deletes != sources ||
+					w.completed.Load() != 1 || after.RemainingBytes != 0 || after.AttemptedOps != chunkfs.MaxLiveTransferOps {
+					t.Fatal("exact budget must complete mounted cleanup", after)
+				}
+				return
+			}
+			txs, err := filepath.Glob(filepath.Join(f.q.dir, "gc-tx-*.json"))
+			if err != nil || len(txs) != 0 || len(ownedLedger(t, f.q).Admissions) != 0 ||
+				after.ReservedBytes != before.ReservedBytes || f.cloud.deletes != 0 || len(w.done) != 1 ||
+				view.ManifestSHA256 != original.ManifestSHA256 {
+				t.Fatal("infeasible mounted cleanup consumed payload, changed sources or created an intent", err, before, after)
+			}
+		})
+	}
+}
+
 func TestLargeOwnedCleanupAutomaticLifecycleAndRestart(t *testing.T) {
 	f := newPurgeFixtureOptions(t, purgeFixtureOptions{retainSources: true})
 	gc := ownedConsumerConfig(t, f)

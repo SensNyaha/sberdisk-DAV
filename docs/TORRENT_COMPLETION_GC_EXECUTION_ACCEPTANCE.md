@@ -268,3 +268,29 @@ and refused writes with EROFS. The persistent ledger advanced from
 operations. The purge and independent checks passed in 183.30s. The
 mount was absent before the runtime exited without OOM and discarded its
 temporary credential. The exact action and snapshots remain private.
+
+## Mounted cleanup transfer admission
+
+The mounted worker now checks the cumulative transfer ledger before proof
+traffic for a new GC transaction. It uses the same lower bound as manual
+execution for both independent proofs, the Volume's final read and each
+source deletion with its confirmation. It rechecks after ownership metadata
+and again before the first durable admission. The final recheck counts only
+the work still ahead. Dispatch still meters each request and any retry.
+
+If the minimum cannot fit, the worker defers that candidate for the current
+owner and lets other candidates continue. Existing transactions follow the
+same recovery and resume paths. The checks preserve original ownership,
+policy and provider identity requirements.
+
+The scoped ordinary test used three original 4096-byte sources. A one-byte
+or one-proof-operation shortage spent zero bytes and operations. An
+ownership-operation shortage spent only the three metadata operations.
+All three cases preserved the manifest and verified final, created no
+transaction or owned admission and dispatched no delete. The exact budget
+completed all three deletes and reached both ceilings exactly. The prior
+one-byte-short control stopped the mounted worker.
+
+The four-case regression passed race in 4.01s. The combined owned/manual GC
+and large review matrix passed in 45.523s, with vet and owner build. The
+isolated container exited 0 with a 701177856-byte peak and zero memory events.

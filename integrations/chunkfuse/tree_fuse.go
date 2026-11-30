@@ -334,7 +334,8 @@ func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store,
 		if e != nil {
 			return e
 		}
-		queue.cleanup = &completionCleanupWorker{cfg: *cleanup, proof: proof, done: map[string]bool{}}
+		ledger, _ := store.(*chunkfs.TransferBudget)
+		queue.cleanup = &completionCleanupWorker{cfg: *cleanup, proof: proof, ledger: ledger, done: map[string]bool{}}
 		if cleanup.Policy.owned() {
 			if err := queue.cleanup.prepareOwned(context.Background(), ns, queue); err != nil {
 				return err
