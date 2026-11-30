@@ -336,3 +336,22 @@ as expected. A separate in-memory comparison used all 937 original rows
 and matched the saved archive, copied manifest, protected final receipt
 and custody of the ledger. That comparison used the already retained
 source proof. Positive planner acceptance requires its terminal evidence.
+
+The exact planner exited 0 at 08:51 UTC on 2026-11-30. Its plan
+SHA-256 is `05c426c05f3fadd0a9eef2642012cc5aab45c0badd76dc9063922cf8dae64e4c`.
+The independent terminal audit matched all 937 source IDs, keys, sizes
+and SHA-256 values (3930062848 bytes) and the exact original final
+(1073741787 bytes and the owner-bound receipt). It matched the original
+inventory and every non-ledger entry in the copy. The copy's mode-0600
+ledger advanced by 5003804635 bytes and 1071 operations to 37228642119
+of 64000000000 bytes and 13174 operations. The original retained ledger
+kept its earlier SHA. The cgroup was gone, and systemd recorded a 29.9 MiB
+peak with zero swap. Production RO kept PID 2123201 and zero restarts.
+
+The exact limits for a separate soft-delete execution are recorded in the
+private action review with SHA-256
+`2cfdd3a4d7da721defcea9e958a5e9742904f1aff4f226bd35366ed1645518de`.
+Its boundary is 937 address-specific soft deletes, zero upload or purge
+POSTs, the same carried ledger, and the existing protected final. It
+requires a fresh CLI proof before dispatch and never repeats an unknown
+POST. The earlier failed actor and original snapshot are retained.
