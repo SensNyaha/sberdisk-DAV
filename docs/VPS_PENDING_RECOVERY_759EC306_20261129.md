@@ -320,3 +320,14 @@ and 12103 operations with the original 64 GB limit. The first observation
 showed 32333889388 bytes over 12118 operations on the copy and the same
 original ledger hash. This action only plans from current provider IDs and
 content. Cleanup dispatch requires the completed and reconciled plan.
+
+The local auditor `scripts/audit_retained_gc_review.py` reconciles the
+planner's terminal journal marker and exact plan SHA-256 with the sealed
+copy, original source proofs, archived job, manifest and final upload
+receipt. It requires the original inventory to match and the copy to
+differ only by the cumulative transfer spend and operation count. The
+audit uses no provider calls and grants no deletion authority.
+
+The audit suite passed 162 Python tests and the native terminal verifier
+passed 15 tests. The audit on the VPS rejected the still-running planner,
+as expected. Positive native acceptance requires its terminal evidence.
