@@ -393,3 +393,33 @@ two exact requests for the interrupted window and full cold SHA-256
 with 35 payload GETs and EROFS. Its peak was 331100160 bytes with zero
 memory events. The terminal journal and local checks confirmed exit 0
 and absence of the test mounts and cgroup.
+
+## Stage and HTTP diagnostics for published reads
+
+The `adaac40` full 512 MiB provider reader advanced past the earlier
+178 MiB stall and confirmed the 192 MiB checkpoint. It exited 1 on a
+kernel EIO after 1530.34s. The owner recorded `cause=unknown`, so the
+provider-side cause is unresolved. The independent terminal audit bound
+the failed report to the invocation, confirmed mount and cgroup absence,
+and matched all 2045 non-budget files. The reader spent 219283456 payload
+bytes over 3757 attempts. Its carried ledger reached 15216360639 of
+20000000000 bytes over 32187 attempts. Peak memory was 55091200 bytes,
+with zero memory events.
+
+Published-read diagnostics now distinguish metadata lookup, exact-range
+headers, body reads, close proof and retry admission. The kernel errno
+and error chain are preserved. For exact-range responses, logs report the
+numeric HTTP status and fixed reason `status`, `content_range` or
+`content_length`. They exclude headers, URLs, paths and credentials.
+
+A trusted TLS fixture returned a malformed `Content-Range` with HTTP
+206. The earlier owner surfaced EIO with `cause=unknown`. The same
+fixture now logs `range_contract`, `published_range_open`, `http=206`
+and `range_problem=content_range`. It checks that private values stay
+out of the log. This reproduces an ambiguous diagnostic, and the live
+cause still needs an observation with the new build.
+
+Linux focused FUSE race passed in 1.152s, full ChunkFS and SDK race in
+99.551s and 37.554s, and both module vet checks and owner build passed.
+The isolated container exited 0 with peak 1354625024 bytes and zero
+memory events.

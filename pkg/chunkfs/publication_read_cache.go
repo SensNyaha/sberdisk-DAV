@@ -82,7 +82,7 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 	}
 	revision, err := observer.observePublicationRevision(ctx, p)
 	if err != nil {
-		return 0, err
+		return 0, publishedReadFailure("published_cache_lookup", err)
 	}
 	c.mu.Lock()
 	if e := c.objects[key]; e != nil {
@@ -90,7 +90,7 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 		if item.revision != revision {
 			c.dropLocked(key)
 			c.mu.Unlock()
-			return 0, ErrCorrupt
+			return 0, publishedReadFailure("published_cache_lookup", ErrCorrupt)
 		}
 		c.hits++
 		c.lru.MoveToFront(e)
@@ -111,7 +111,7 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 	window := make([]byte, length)
 	n, err := store.ReadPublishedAt(ctx, p, window, start)
 	if err == nil && int64(n) != length {
-		err = ErrCorrupt
+		err = publishedReadFailure("published_range_body", ErrCorrupt)
 	}
 	if err == nil {
 		var fresh publicationRevision
@@ -119,6 +119,7 @@ func (c *ReadCache) readPublishedWindow(ctx context.Context, store PublicationSt
 		if err == nil && fresh != revision {
 			err = ErrCorrupt
 		}
+		err = publishedReadFailure("published_cache_close", err)
 	}
 	c.mu.Lock()
 	c.reserved -= length

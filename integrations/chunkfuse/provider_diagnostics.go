@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -122,38 +123,61 @@ func treeIOErr(operation string, err error) syscall.Errno {
 	if status != syscall.EIO {
 		return status
 	}
+	phase, diagnosticErr := chunkfs.PublishedReadFailure(err)
+	httpStatus, rangeProblem := sdk.ExactRangeFailure(diagnosticErr)
+	var api *sdk.APIError
+	var syntax *json.SyntaxError
+	var field *json.UnmarshalTypeError
 	cause := "unknown"
 	switch {
-	case errors.Is(err, chunkfs.ErrPending):
+	case errors.Is(diagnosticErr, chunkfs.ErrPending):
 		cause = "uncertain"
-	case errors.Is(err, chunkfs.ErrCorrupt):
+	case errors.Is(diagnosticErr, chunkfs.ErrCorrupt):
 		cause = "corrupt"
-	case errors.Is(err, chunkfs.ErrInvalid):
+	case errors.Is(diagnosticErr, chunkfs.ErrInvalid):
 		cause = "invalid"
-	case errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(diagnosticErr, sdk.ErrRangeUnsupported):
+		cause = "range_contract"
+	case errors.Is(diagnosticErr, sdk.ErrUnsafeDownloadURL):
+		cause = "unsafe_download_url"
+	case errors.Is(diagnosticErr, context.DeadlineExceeded):
 		cause = "deadline"
-	case errors.Is(err, io.ErrUnexpectedEOF):
+	case errors.Is(diagnosticErr, io.ErrUnexpectedEOF):
 		cause = "unexpected_eof"
-	case errors.Is(err, os.ErrClosed), errors.Is(err, io.ErrClosedPipe):
+	case errors.Is(diagnosticErr, syscall.ECONNRESET):
+		cause = "connection_reset"
+	case errors.Is(diagnosticErr, syscall.EPIPE):
+		cause = "broken_pipe"
+	case errors.Is(diagnosticErr, os.ErrClosed), errors.Is(diagnosticErr, io.ErrClosedPipe):
 		cause = "closed"
-	case errors.Is(err, os.ErrNotExist):
+	case errors.Is(diagnosticErr, os.ErrNotExist):
 		cause = "missing"
-	case errors.Is(err, os.ErrExist):
+	case errors.Is(diagnosticErr, os.ErrExist):
 		cause = "exists"
-	case errors.Is(err, syscall.EIO):
+	case errors.Is(diagnosticErr, syscall.EIO):
 		cause = "local_io"
+	case errors.As(diagnosticErr, &api):
+		cause, httpStatus = "provider_http", api.StatusCode
+	case errors.As(diagnosticErr, &syntax), errors.As(diagnosticErr, &field):
+		cause = "metadata_json"
 	default:
-		var api *sdk.APIError
-		if errors.As(err, &api) {
-			cause = "provider_http"
-		} else if kind := safeProviderLabel(sdk.TransportFailureKind(err)); kind != "other" && kind != "transport" {
+		if kind := safeProviderLabel(sdk.TransportFailureKind(diagnosticErr)); kind != "other" && kind != "transport" {
 			cause = kind
 		}
 	}
-	readPhase := ""
-	if phase := chunkfs.BlockReadFailurePhase(err); phase != "" {
-		readPhase = " read_phase=" + phase
+	if phase == "" {
+		phase = chunkfs.BlockReadFailurePhase(err)
 	}
-	log.Printf("CHUNKFS_FUSE_IO_FAILURE operation=%s cause=%s%s", operation, cause, readPhase)
+	suffix := ""
+	if phase != "" {
+		suffix += " read_phase=" + phase
+	}
+	if httpStatus >= 100 && httpStatus <= 599 {
+		suffix += fmt.Sprintf(" http=%d", httpStatus)
+	}
+	if rangeProblem != "" {
+		suffix += " range_problem=" + rangeProblem
+	}
+	log.Printf("CHUNKFS_FUSE_IO_FAILURE operation=%s cause=%s%s", operation, cause, suffix)
 	return status
 }

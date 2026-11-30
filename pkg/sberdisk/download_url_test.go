@@ -119,13 +119,14 @@ func TestDownloadExactRange(t *testing.T) {
 		status       int
 		contentRange string
 		body         string
+		problem      string
 	}{
-		{"verified", http.StatusPartialContent, "bytes 0-3/11", "hell"},
-		{"full response", http.StatusOK, "", "hello world"},
-		{"different start", http.StatusPartialContent, "bytes 1-4/11", "ello"},
-		{"different end", http.StatusPartialContent, "bytes 0-4/11", "hello"},
-		{"different total", http.StatusPartialContent, "bytes 0-3/12", "hell"},
-		{"different length", http.StatusPartialContent, "bytes 0-3/11", "hello"},
+		{"verified", http.StatusPartialContent, "bytes 0-3/11", "hell", ""},
+		{"full response", http.StatusOK, "", "hello world", "status"},
+		{"different start", http.StatusPartialContent, "bytes 1-4/11", "ello", "content_range"},
+		{"different end", http.StatusPartialContent, "bytes 0-4/11", "hello", "content_range"},
+		{"different total", http.StatusPartialContent, "bytes 0-3/12", "hell", "content_range"},
+		{"different length", http.StatusPartialContent, "bytes 0-3/11", "hello", "content_length"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +166,9 @@ func TestDownloadExactRange(t *testing.T) {
 					}
 					if resp.Body != nil || !errors.Is(err, ErrRangeUnsupported) {
 						t.Fatal("accepted response for a different range", err)
+					}
+					if status, problem := ExactRangeFailure(err); status != tc.status || problem != tc.problem {
+						t.Fatal("range failure lost its safe HTTP diagnosis", status, problem)
 					}
 					continue
 				}

@@ -646,6 +646,12 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 			if !errors.Is(err, tc.wantError) || gets.Load() != tc.wantGETs {
 				t.Fatal("unexpected result or GET count", n, err, gets.Load())
 			}
+			if tc.wantError == ErrCorrupt {
+				phase, cause := PublishedReadFailure(err)
+				if phase != "published_range_close" || !errors.Is(cause, ErrCorrupt) {
+					t.Fatal("diagnostic hid the controlling close proof", phase, cause)
+				}
+			}
 			if err == nil && (n != len(out) || !bytes.Equal(out, data)) {
 				t.Fatal("retry failed to replace the entire response", n)
 			}

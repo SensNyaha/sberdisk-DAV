@@ -69,6 +69,15 @@ actual-provider read with the revised owner is active and independently
 observed to terminal.
 See [direct read recovery](docs/PUBLISHED_SEQUENTIAL_READS.md#one-metered-retry-for-a-direct-publication-read).
 
+P0-05 provider-read diagnostic checkpoint, 2026-11-30. The full 512 MiB
+reader with bounded retry failed after its 192 MiB checkpoint with EIO
+and an unclassified cause. Terminal audit matched all 2045 non-budget
+files and confirmed teardown. A new TLS regression verifies the fixed
+read phase, HTTP status and exact-range classification without private
+values. Whole-size provider SHA and diagnosis of the actual failure
+remain pending.
+See [read diagnostics](docs/PUBLISHED_SEQUENTIAL_READS.md#stage-and-http-diagnostics-for-published-reads).
+
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
 1 GiB lifecycle runner now pins the recovered manifest/tree/ledger, queue
 identity/job/binding, both policy ledgers, Transmission torrent/resume/client

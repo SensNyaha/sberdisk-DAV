@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -308,6 +310,64 @@ func TestFUSEImmutableMetadataFailureReportsOnlySafePhase(t *testing.T) {
 	got := output.String()
 	if !strings.Contains(got, "operation=write cause=uncertain read_phase=metadata") || strings.Contains(got, "fixture-private") || strings.Contains(got, "fixture-secret") || strings.Contains(got, "chunkfs/") {
 		t.Fatal("missing or unsafe immutable read diagnostic")
+	}
+}
+
+func TestFUSEPublishedExactRangeReportsSafePhase(t *testing.T) {
+	const scope = "/_go_sberdisk_rwtest_v96mockonly"
+	cloud := newV96Cloud()
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/download/file/") && r.Header.Get("Range") != "" {
+			w.Header().Set("Content-Range", "fixture-private-range?token=fixture-secret")
+			w.WriteHeader(http.StatusPartialContent)
+			return
+		}
+		cloud.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
+	defer gate.transport(server)()
+	client, err := sdk.New(v96Creds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := filepath.Join(t.TempDir(), "journal")
+	if err = os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, scope, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, err := chunkfs.NewSberDiskPublicationAdapter(client, writer, scope, journal, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 4096)
+	publication := chunkfs.Publication{
+		VolumeID: strings.Repeat("a", 32), Key: "files/fixture-private.bin", Size: 4096, SHA256: reviewSHA(data),
+	}
+	if err = author.PutPublishedOnce(t.Context(), publication, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, scope, journal, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := reader.ReadPublishedAt(t.Context(), publication, make([]byte, 32), 0)
+	if n != 0 || !errors.Is(err, sdk.ErrRangeUnsupported) {
+		t.Fatal("published read accepted invalid Content-Range", n, err)
+	}
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	if got := treeIOErr("read", err); got != syscall.EIO {
+		t.Fatal("invalid published range must remain EIO", got)
+	}
+	if got := output.String(); !strings.Contains(got, "operation=read cause=range_contract read_phase=published_range_open http=206 range_problem=content_range") ||
+		strings.Contains(got, "fixture-private") || strings.Contains(got, "fixture-secret") || strings.Contains(got, scope) {
+		t.Fatal("missing or unsafe published range diagnostic", got)
 	}
 }
 

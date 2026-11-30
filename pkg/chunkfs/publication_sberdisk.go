@@ -315,13 +315,38 @@ func (s *SberDiskAdapter) ReadPublishedAt(ctx context.Context, p Publication, ou
 
 var errPublicationRangeRetryAdmission = errors.New("publication range retry admission failed")
 
+type publishedReadError struct {
+	phase string
+	err   error
+}
+
+func (e *publishedReadError) Error() string { return e.err.Error() }
+func (e *publishedReadError) Unwrap() error { return e.err }
+
+func publishedReadFailure(phase string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &publishedReadError{phase: phase, err: err}
+}
+
+// PublishedReadFailure selects the controlling phase and cause for a
+// read diagnostic while leaving the complete error chain available.
+func PublishedReadFailure(err error) (phase string, cause error) {
+	var failure *publishedReadError
+	if errors.As(err, &failure) {
+		return failure.phase, failure.err
+	}
+	return "", err
+}
+
 func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, out []byte, off int64, admitRetry func(int64) error) (int, error) {
 	if off < 0 {
 		return 0, ErrInvalid
 	}
 	entry, err := s.publishedObject(ctx, p)
 	if err != nil {
-		return 0, err
+		return 0, publishedReadFailure("published_lookup", err)
 	}
 	if off >= p.Size {
 		return 0, io.EOF
@@ -335,31 +360,32 @@ func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, ou
 	n, readErr, closeErr := s.readPublishedInterval(ctx, p, entry, out, off)
 	failure := directPublicationReadError(readErr)
 	if admitRetry == nil || closeErr != nil || ctx.Err() != nil || !retryablePublicationRange(readErr) {
-		return n, errors.Join(failure, closeErr)
+		return n, errors.Join(closeErr, failure)
 	}
 
 	// Replace the entire direct response so bytes from separate provider
 	// responses never compose a kernel read, even without a revision value.
 	if err = admitRetry(int64(len(out))); err != nil {
-		return n, errors.Join(failure, errPublicationRangeRetryAdmission, err)
+		return n, errors.Join(publishedReadFailure("published_retry_admission", err), errPublicationRangeRetryAdmission, failure)
 	}
 	fresh, err := s.publishedObject(ctx, p)
 	if err != nil {
-		return n, errors.Join(failure, err)
+		return n, errors.Join(publishedReadFailure("published_retry_lookup", err), failure)
 	}
 	if !samePublishedEntry(entry, fresh) {
-		return n, errors.Join(failure, ErrCorrupt)
+		return n, errors.Join(publishedReadFailure("published_retry_lookup", ErrCorrupt), failure)
 	}
 	n, secondErr, closeErr := s.readPublishedInterval(ctx, p, fresh, out, off)
 	if secondErr != nil || closeErr != nil {
-		return n, errors.Join(failure, directPublicationReadError(secondErr), closeErr)
+		return n, errors.Join(closeErr, directPublicationReadError(secondErr), failure)
 	}
 	return n, nil
 }
 
 func directPublicationReadError(err error) error {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return ErrCorrupt
+		phase, _ := PublishedReadFailure(err)
+		return publishedReadFailure(phase, ErrCorrupt)
 	}
 	return err
 }
@@ -371,11 +397,11 @@ func (s *SberDiskAdapter) readPublishedInterval(ctx context.Context, p Publicati
 	// retain the exact publication receipt/ID/revision pin on Close.
 	body, err := s.openBoundedPublishedRange(ctx, entry, p.Size, off, int64(len(out)))
 	if err != nil {
-		return 0, err, nil
+		return 0, publishedReadFailure("published_range_open", err), nil
 	}
 	reader := s.pinPublishedEntry(ctx, p, entry, body)
 	n, err := io.ReadFull(reader, out)
-	return n, err, reader.Close()
+	return n, publishedReadFailure("published_range_body", err), publishedReadFailure("published_range_close", reader.Close())
 }
 
 // Only observation/planner APIs may resolve an ordinary key without a

@@ -300,12 +300,38 @@ func exactDownloadRange(offset, length, total int64) (request, expected string, 
 }
 
 func exactDownloadResponse(res *http.Response, expected string, length int64) (DownloadResponse, error) {
-	if res.StatusCode != http.StatusPartialContent || res.Header.Get("Content-Range") != expected ||
-		(res.ContentLength >= 0 && res.ContentLength != length) {
+	problem := ""
+	switch {
+	case res.StatusCode != http.StatusPartialContent:
+		problem = "status"
+	case res.Header.Get("Content-Range") != expected:
+		problem = "content_range"
+	case res.ContentLength >= 0 && res.ContentLength != length:
+		problem = "content_length"
+	}
+	if problem != "" {
 		res.Body.Close()
-		return DownloadResponse{}, ErrRangeUnsupported
+		return DownloadResponse{}, &exactRangeResponseError{status: res.StatusCode, problem: problem}
 	}
 	return downloadResponse(res), nil
+}
+
+type exactRangeResponseError struct {
+	status  int
+	problem string
+}
+
+func (e *exactRangeResponseError) Error() string { return ErrRangeUnsupported.Error() }
+func (e *exactRangeResponseError) Unwrap() error { return ErrRangeUnsupported }
+
+// ExactRangeFailure reports a fixed classification without returning the
+// received headers, URL or caller's byte offsets.
+func ExactRangeFailure(err error) (status int, problem string) {
+	var e *exactRangeResponseError
+	if errors.As(err, &e) {
+		return e.status, e.problem
+	}
+	return 0, ""
 }
 
 func downloadResponse(res *http.Response) DownloadResponse {
