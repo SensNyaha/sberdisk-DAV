@@ -417,7 +417,11 @@ func TestCompletionPurge106SourcesFiveBoundedSDKPasses(t *testing.T) {
 }
 
 func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {
-	f := newPurgeFixture(t)
+	var trashReads atomic.Int32
+	f := newPurgeFixtureOptions(t, purgeFixtureOptions{interceptTrashList: func(_ http.ResponseWriter, _ *http.Request) bool {
+		trashReads.Add(1)
+		return false
+	}})
 	ctx := context.Background()
 	p, sha := f.plan(t)
 	if len(p.Contexts) != 2 || p.SourceObjects != 5 || p.FinalBytes != 16002 || p.SourceBytes != 5*4096 || f.posts.Load() != 0 {
@@ -431,11 +435,17 @@ func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {
 	if _, err = readApprovedPurgePlan(file, sha); err != nil {
 		t.Fatal(err)
 	}
+	trashReads.Store(0)
 	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, false); err != nil {
 		t.Fatal("purge execution", err)
 	}
 	if f.posts.Load() != int64(p.SourceObjects) {
 		t.Fatal("wrong permanent POST count")
+	}
+	// There are two pre-execution whole-list checks. Each subsequent
+	// acknowledged POST uses one exact presence and one absence check.
+	if want, got := int32(2+2*p.SourceObjects), trashReads.Load(); got != want {
+		t.Fatalf("Trash GETs after review: got %d, want %d", got, want)
 	}
 	f.verifyFinals(t)
 	tx, err := f.q.readPurgeTx(sha)
@@ -452,6 +462,16 @@ func TestCompletionPurgeSDKWholeListAndRetainedHistory(t *testing.T) {
 	next, _ := f.plan(t)
 	if next.SourceObjects != 2 || len(next.Contexts) != 1 || next.Contexts[0].Files[0].File != "later.bin" {
 		t.Fatal("old purge targets reselected")
+	}
+}
+
+func TestCompletionPurgeConfirmationRejectsForeignJournalBeforePOST(t *testing.T) {
+	f := newPurgeFixture(t)
+	p, _ := f.plan(t)
+	source := p.Sources[0]
+	err := chunkfs.PurgeAndConfirmOwned(t.Context(), f.proof, source.Key, source.Identity, t.TempDir())
+	if !errors.Is(err, sdk.ErrSandboxUploadJournalRequired) || f.posts.Load() != 0 {
+		t.Fatal("foreign confirmation journal reached POST", err, f.posts.Load())
 	}
 }
 

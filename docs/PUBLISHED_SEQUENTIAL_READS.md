@@ -249,3 +249,10 @@ is `a6fc7f72efedef48c62648de03aa598b2a1ef59afb23a58f5fe7f86892821591`.
 The isolated preflight passed with one CPU, 1 GiB and a two-hour cap.
 The root check observed the FUSE mount as ro in the new namespace and
 absent from the host namespace. Full SHA-256 remains pending.
+
+The same test file reached the first 64 MiB milestone after 530.881s
+from service start, compared with 1542.074s for the timed-out
+`d3ed635` invocation. Those numbers use the systemd start and controller
+milestone for each run. They compare two observed intervals, with
+different concurrent activity on the VPS. Whole-file verification is
+separate.

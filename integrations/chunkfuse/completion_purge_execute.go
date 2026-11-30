@@ -263,16 +263,8 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			if err = q.savePurgeTx(ctx, &tx); err != nil {
 				return err
 			}
-			if err = store.PurgeOwned(ctx, source.Key, source.Identity); err != nil {
+			if err = chunkfs.PurgeAndConfirmOwned(ctx, store, source.Key, source.Identity, journal); err != nil {
 				return err
-			}
-			var obs sdk.PurgeObservation
-			obs, err = store.InspectOwnedPurge(ctx, source.Key, source.Identity, journal)
-			if err != nil {
-				return err
-			}
-			if !obs.ExpectedAbsent || !obs.CompletionRecorded || obs.PendingRecorded {
-				return chunkfs.ErrPending
 			}
 		}
 		tx.Attempts[source.Key] = "confirmed"

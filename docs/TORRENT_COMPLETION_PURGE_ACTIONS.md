@@ -6,6 +6,33 @@ owned-process SIGKILL tests are now recorded in
 [the new acceptance report](TORRENT_COMPLETION_REAL_PURGE.md).
 The initial planning-only observations below remain historical.
 
+## 2026-11-30 combined purge confirmation
+
+The concrete SberDisk path now uses the SDK's durable absence proof
+directly. After a successful POST the SDK performs a fresh Trash scan,
+rechecks the original active parent, writes the absence receipt and
+clears the exact pending marker before returning. ChunkFUSE verifies
+that the writer is bound to the requested journal and reserves both
+operations before dispatch. It then records queue confirmation without
+another full Trash scan. Existing uncertain intents still take the
+separate writer-free GET recovery path.
+
+On a five-source trusted-loopback HTTPS fixture, execution needed 12
+Trash GETs instead of 17, including both whole-list checks. Both flows
+used five single-ID POSTs. The first implementation bypassed an embedded
+store override in the SIGKILL test. The fixed version uses the combined
+path only on the concrete SDK adapters and wrappers. Decorators keep
+their original calls for both purge and source GC.
+
+The final focused Linux race suite passed 28 tests and subtests in
+75.254s. It covered exact quota and retained history, unknown POST
+recovery, five owned SIGKILL boundaries and the foreign-journal refusal.
+ChunkFS and SDK race passed in 106.320s and 37.937s. Vet and owner build
+passed. Native loopback invocation `d2e82336c9904694b8491b996f9a11ab`
+passed four focused tests in 28.926s at one CPU and 1 GiB, with a
+79892480-byte cgroup peak, zero memory events and no access to credentials.
+The existing 937-source actor continues on its sealed earlier build.
+
 P0-03 now has an explicit **unmounted whole-list purge CLI**. The actions and
 SDK HTTPS fault states are `IMPLEMENTED/OFFLINE_TESTED`; the production
 **planner only** is `LIVE_TESTED`. No permanent-delete request has been sent

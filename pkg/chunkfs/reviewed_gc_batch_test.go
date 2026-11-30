@@ -27,6 +27,31 @@ type batchCapabilityStore struct {
 	enabled bool
 }
 
+type wrappedGCNetworkStore struct {
+	*NetworkStore
+	removeErr error
+}
+
+func (s wrappedGCNetworkStore) DeleteChunkExpected(context.Context, string, ObjectIdentity) error {
+	return s.removeErr
+}
+
+func TestGCRemovalConfirmationPreservesDecoratorOverride(t *testing.T) {
+	netBudget, err := NewNetworkBudget(1, DefaultNetworkBytesPerSecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	network, err := NewNetworkStore(OfflineStore{Root: t.TempDir()}, netBudget, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := errors.New("decorator rejected removal")
+	wrapped := wrappedGCNetworkStore{NetworkStore: network, removeErr: want}
+	if err := DeleteAndConfirmChunk(t.Context(), wrapped, "chunkfs/object", ObjectIdentity{Size: 4096}, ""); !errors.Is(err, want) {
+		t.Fatal("combined removal bypassed the store override", err)
+	}
+}
+
 func (s *batchCapabilityStore) SupportsGCRemovalBatch() bool {
 	return s != nil && s.enabled
 }

@@ -10,16 +10,20 @@ type ExactGCStore interface {
 	InspectChunkRemoval(context.Context, string, ObjectIdentity, string) (bool, error)
 }
 
-type exactGCConfirmingStore interface {
-	deleteAndConfirmChunk(context.Context, string, ObjectIdentity, string) error
-}
-
 // DeleteAndConfirmChunk runs one reviewed removal and confirms it from
 // provider state. Stores may combine the checks without repeating a parent
 // listing. A caller reconciling an old intent must use InspectChunkRemoval.
 func DeleteAndConfirmChunk(ctx context.Context, s ExactGCStore, key string, expected ObjectIdentity, journal string) error {
-	if confirming, ok := s.(exactGCConfirmingStore); ok {
-		return confirming.deleteAndConfirmChunk(ctx, key, expected, journal)
+	// Preserve overrides on decorators that embed one of these stores.
+	switch store := s.(type) {
+	case *SberDiskAdapter:
+		return store.deleteAndConfirmChunk(ctx, key, expected, journal)
+	case *TransferBudget:
+		return store.deleteAndConfirmChunk(ctx, key, expected, journal)
+	case *NetworkStore:
+		return store.deleteAndConfirmChunk(ctx, key, expected, journal)
+	case *ReadCache:
+		return store.deleteAndConfirmChunk(ctx, key, expected, journal)
 	}
 	if err := s.DeleteChunkExpected(ctx, key, expected); err != nil {
 		return err

@@ -15,6 +15,30 @@ type OwnedPurgeStore interface {
 	ReadQuota(context.Context) (QuotaSnapshot, error)
 }
 
+// PurgeAndConfirmOwned completes an exact purge and verifies its durable
+// provider absence proof. An existing uncertain intent must still use the
+// separate GET-only recovery path.
+func PurgeAndConfirmOwned(ctx context.Context, store OwnedPurgeStore, key string, expected ObjectIdentity, journal string) error {
+	// Only the concrete stores below can combine the calls. An embedding
+	// store may override PurgeOwned or InspectOwnedPurge.
+	switch s := store.(type) {
+	case *SberDiskAdapter:
+		return s.purgeAndConfirmOwned(ctx, key, expected, journal)
+	case *TransferBudget:
+		return s.purgeAndConfirmOwned(ctx, key, expected, journal)
+	case *NetworkStore:
+		return s.purgeAndConfirmOwned(ctx, key, expected, journal)
+	}
+	if err := store.PurgeOwned(ctx, key, expected); err != nil {
+		return err
+	}
+	obs, err := store.InspectOwnedPurge(ctx, key, expected, journal)
+	if err == nil && (!obs.ExpectedAbsent || !obs.CompletionRecorded || obs.PendingRecorded) {
+		return ErrPending
+	}
+	return err
+}
+
 // UntouchedPurgeBatchInspector verifies exact unattempted purge candidates
 // through one provider Trash listing and carries no mutation authority.
 type UntouchedPurgeBatchInspector interface {
@@ -175,6 +199,18 @@ func (s *SberDiskAdapter) PurgeOwned(ctx context.Context, key string, expected O
 	return s.writer.PurgeTrashedOwned(ctx, full, expected.ID, expected.Size, true)
 }
 
+func (s *SberDiskAdapter) purgeAndConfirmOwned(ctx context.Context, key string, expected ObjectIdentity, journal string) error {
+	if s == nil || s.writer == nil {
+		return ErrInvalid
+	}
+	if err := s.writer.CheckUploadJournalBinding(s.sandbox, journal); err != nil {
+		return err
+	}
+	// The SDK already confirms Trash absence, rechecks the original parent
+	// after that scan, and commits the absent receipt before returning nil.
+	return s.PurgeOwned(ctx, key, expected)
+}
+
 func (b *TransferBudget) ownedPurge(ctx context.Context) (OwnedPurgeStore, error) {
 	s, ok := b.underlying.(OwnedPurgeStore)
 	if !ok {
@@ -205,6 +241,17 @@ func (b *TransferBudget) PurgeOwned(ctx context.Context, key string, expected Ob
 		return err
 	}
 	return s.PurgeOwned(ctx, key, expected)
+}
+func (b *TransferBudget) purgeAndConfirmOwned(ctx context.Context, key string, expected ObjectIdentity, journal string) error {
+	s, ok := b.underlying.(OwnedPurgeStore)
+	if !ok {
+		return ErrInvalid
+	}
+	// Charge the effect and proof before the single possible POST.
+	if err := b.reserveOperations(ctx, 0, 2); err != nil {
+		return err
+	}
+	return PurgeAndConfirmOwned(ctx, s, key, expected, journal)
 }
 func (b *TransferBudget) ReadQuota(ctx context.Context) (QuotaSnapshot, error) {
 	s, err := b.ownedPurge(ctx)
@@ -244,6 +291,14 @@ func (s *NetworkStore) PurgeOwned(ctx context.Context, key string, expected Obje
 	}
 	defer release()
 	return underlying.PurgeOwned(ctx, key, expected)
+}
+func (s *NetworkStore) purgeAndConfirmOwned(ctx context.Context, key string, expected ObjectIdentity, journal string) error {
+	underlying, release, err := s.ownedPurge(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return PurgeAndConfirmOwned(ctx, underlying, key, expected, journal)
 }
 func (s *NetworkStore) ReadQuota(ctx context.Context) (QuotaSnapshot, error) {
 	underlying, release, err := s.ownedPurge(ctx)

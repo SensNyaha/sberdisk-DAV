@@ -9,7 +9,7 @@ ledger reached 48309993176 of 64000000000 bytes over 17320 operations.
 Separate GET-only invocation `6dab04085c4a4e1cba1c0f86a8f479c4`
 passed the current Trash, whole final and provider quota review.
 Selective purge invocation `c3457a5cce984e00b8b499299395680e` moved
-into execution with 19 confirmed effects. Its independent final observer
+into execution with 64 confirmed effects. Its independent final observer
 is active. Terminal quota and cold acceptance are pending.
 See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#completed-937-source-soft-delete-and-current-trash-review).
 
@@ -22,6 +22,13 @@ native VPS race probes passed. The independent 32 MiB stock/kernel
 lifecycle also passed through GC, purge and cold EROFS. See
 [execution evidence](docs/TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md#2026-11-30-removal-confirmation).
 
+P0-03 purge implementation checkpoint, 2026-11-30. Reuse the SDK's
+durable absence proof for the start of each new exact purge, saving a
+repeat Trash scan. One-CPU native tests passed. The trusted-loopback
+five-source execution measured 12 Trash GETs instead of 17 while
+retaining both whole-list checks and separate GET-only recovery.
+See [purge evidence](docs/TORRENT_COMPLETION_PURGE_ACTIONS.md#2026-11-30-combined-purge-confirmation).
+
 P0-05 implementation checkpoint, 2026-11-30. Preserve sequential
 publication read adjacency across a short unaligned FUSE fragment.
 The same offline cold kernel workload used 34 payload GETs instead of
@@ -31,7 +38,8 @@ remaining mounts. The prior-owner 512 MiB actor reached 256 MiB before
 its two-hour timeout. A separate real 112 MiB comparison matched the
 same 8 MiB prefix in 186.576s with the prior owner and 59.383s with the
 new owner, then passed the whole 112 MiB SHA-256 and EROFS. The new
-512 MiB cold run is mounted in its private read-only namespace.
+512 MiB cold run reached 64 MiB in 530.881s within its private
+read-only namespace. Full SHA-256 and teardown remain pending.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#short-fragments-from-unaligned-direct-reads).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
