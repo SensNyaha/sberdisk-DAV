@@ -56,9 +56,10 @@ def terminal_state(unit, base, invocation):
     return state
 
 
-def journal_bytes(unit):
+def journal_bytes(unit, *, extra_fields=()):
+    fields = ",".join((JOURNAL_FIELDS, *extra_fields))
     return subprocess.check_output(["journalctl", "-u", unit, "-o", "json", "--no-pager",
-                                    "--output-fields="+JOURNAL_FIELDS], timeout=30)
+                                    "--output-fields="+fields], timeout=30)
 
 
 def write_new(path, raw):

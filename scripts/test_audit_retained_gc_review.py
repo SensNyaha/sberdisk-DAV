@@ -71,12 +71,14 @@ class RetainedGCReviewTest(unittest.TestCase):
         path.write_bytes(json.dumps(obj, separators=(",", ":")).encode())
         return path
 
-    def audit(self, marker_sha=None):
+    def audit(self, marker_sha=None, uid_offset=0):
         plan_sha = sha(self.write(self.snapshot / gc.PLAN, self.plan))
         manager = dict(UNIT=self.unit, _SYSTEMD_UNIT="init.scope", _PID="1",
                        INVOCATION_ID=self.invocation, _BOOT_ID="9" * 32)
+        ledger = (self.snapshot / gc.LEDGER).stat()
         rows = [dict(manager, MESSAGE_ID=STARTED, MESSAGE="Started " + self.unit),
                 dict(_SYSTEMD_UNIT=self.unit, _SYSTEMD_INVOCATION_ID=self.invocation, _BOOT_ID="9" * 32,
+                     _UID=str(ledger.st_uid + uid_offset), _GID=str(ledger.st_gid),
                      MESSAGE=f"{gc.MARKER} files=1 source_objects=1 source_bytes={BLOCK} final_bytes={SIZE} "
                              f"plan_sha256={marker_sha or plan_sha} mutation_authorized=false"),
                 dict(manager, MESSAGE_ID=DEACTIVATED, MESSAGE=self.unit + ": Deactivated successfully.")]
@@ -106,6 +108,10 @@ class RetainedGCReviewTest(unittest.TestCase):
         self.write(self.snapshot / "queue/binding.json", {})
         with self.assertRaisesRegex(ValueError, "copied evidence changed"):
             self.audit()
+
+    def test_ledger_owner_differs_from_exact_invocation(self):
+        with self.assertRaisesRegex(ValueError, "copied evidence changed"):
+            self.audit(uid_offset=1)
 
     def test_ledger_does_not_cover_reads(self):
         ledger = json.loads((self.snapshot / gc.LEDGER).read_bytes())

@@ -325,9 +325,14 @@ The local auditor `scripts/audit_retained_gc_review.py` reconciles the
 planner's terminal journal marker and exact plan SHA-256 with the sealed
 copy, original source proofs, archived job, manifest and final upload
 receipt. It requires the original inventory to match and the copy to
-differ only by the cumulative transfer spend and operation count. The
-audit uses no provider calls and grants no deletion authority.
+differ only at the cumulative transfer ledger. The ledger's mode stays
+`0600`. Its atomic write adopts the planner's UID and GID, which the
+audit matches against the exact invocation's journal record. The audit
+uses no provider calls and grants no deletion authority.
 
 The audit suite passed 162 Python tests and the native terminal verifier
 passed 15 tests. The audit on the VPS rejected the still-running planner,
-as expected. Positive native acceptance requires its terminal evidence.
+as expected. A separate in-memory comparison used all 937 original rows
+and matched the saved archive, copied manifest, protected final receipt
+and custody of the ledger. That comparison used the already retained
+source proof. Positive planner acceptance requires its terminal evidence.

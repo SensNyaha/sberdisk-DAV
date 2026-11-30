@@ -43,13 +43,13 @@ def inventory(root):
     return entries
 
 
-def verify_copy(review, original, copy, before, after):
+def verify_copy(review, original, copy, before, after, ledger_owner):
     require(review["version"] == 1 and review["authorization"] == "preparation-only",
             "unexpected authority in retained copy seal")
     expected = review["inventory"]
     require(original == expected, "original evidence changed")
     require(copy.keys() == expected.keys() and all(copy[key] == value for key, value in
-            expected.items() if key != LEDGER) and copy[LEDGER][:-1] == expected[LEDGER][:-1],
+            expected.items() if key != LEDGER) and copy[LEDGER][:3] == [expected[LEDGER][0], *ledger_owner],
             "copied evidence changed outside cumulative ledger")
     require(before == review["ledger"] and before.keys() == after.keys() and
             before["Version"] == 1 and before["Scope"] == review["scope"] and
@@ -118,16 +118,19 @@ def verify_exit(state, journal, unit, invocation, plan, plan_sha):
               f'source_bytes={plan["SourceBytes"]} final_bytes={plan["FinalBytes"]} '
               f'plan_sha256={plan_sha} mutation_authorized=false')
     rows = [json.loads(line) for line in journal.splitlines() if line.strip()]
-    matches = [row["MESSAGE"] for row in rows if row.get("_SYSTEMD_UNIT") == unit
+    matches = [row for row in rows if row.get("_SYSTEMD_UNIT") == unit
                and str(row.get("MESSAGE", "")).startswith(MARKER)]
-    require(matches == [marker], "terminal planner marker differs from plan")
+    require(len(matches) == 1 and matches[0]["MESSAGE"] == marker, "terminal planner marker differs from plan")
+    owner = [matches[0][key] for key in ("_UID", "_GID")]
+    require(all(re.fullmatch(r"[0-9]{1,10}", value) for value in owner), "invalid planner process owner")
+    return [int(value) for value in owner]
 
 
 def audit(snapshot, review_sha, unit, invocation):
     require(HEX.fullmatch(review_sha) and UNIT_NAME.fullmatch(unit) and
             INVOCATION.fullmatch(invocation), "invalid pinned evidence identity")
     state = props(unit, KEYS)
-    journal = journal_bytes(unit)
+    journal = journal_bytes(unit, extra_fields=("_UID", "_GID"))
     require(verify_terminal_unit(state, journal, unit, invocation, require_controller=False)["success"],
             "planner exited unsuccessfully")
     require(not (Path("/sys/fs/cgroup/system.slice") / unit).exists(), "planner cgroup remains")
@@ -138,23 +141,23 @@ def audit(snapshot, review_sha, unit, invocation):
     original = Path(review["original"])
     require(not snapshot.samefile(original), "original and copy alias one directory")
     original_inventory, copy_inventory = inventory(original), inventory(snapshot)
-    before, after = read(original / LEDGER), read(snapshot / LEDGER)
-    verify_copy(review, original_inventory, copy_inventory, before, after)
-    proof = original / "retained-lifecycle-resume-01/source-proof.json"
-    source_proof = read(proof)
-    require(sha(proof) == review["source_proof_sha256"], "carried source proof changed")
     plan_path = snapshot / PLAN
     require(plan_path.parent.is_dir() and not plan_path.parent.is_symlink(), "unsafe plan directory")
     plan = read(plan_path)
     plan_sha = sha(plan_path)
+    ledger_owner = verify_exit(state, journal, unit, invocation, plan, plan_sha)
+    before, after = read(original / LEDGER), read(snapshot / LEDGER)
+    verify_copy(review, original_inventory, copy_inventory, before, after, ledger_owner)
+    proof = original / "retained-lifecycle-resume-01/source-proof.json"
+    source_proof = read(proof)
+    require(sha(proof) == review["source_proof_sha256"], "carried source proof changed")
     verify_plan(plan, review, source_proof, snapshot)
     require(after["ReservedBytes"] - before["ReservedBytes"] >= plan["SourceBytes"] + plan["FinalBytes"],
             "ledger lacks the plan's payload reads")
-    verify_exit(state, journal, unit, invocation, plan, plan_sha)
     require(props(unit, KEYS) == state, "planner status changed during audit")
     return {"plan_sha256": plan_sha, "invocation": invocation, "source_objects": plan["SourceObjects"],
             "source_bytes": plan["SourceBytes"], "final_bytes": plan["FinalBytes"], "ledger": after,
-            "original_evidence_exact": True, "non_budget_copy_evidence_exact": True,
+            "original_evidence_exact": True, "non_budget_copy_evidence_exact": True, "ledger_owner": ledger_owner,
             "audit_provider_calls": 0, "mutation_authorized": False}
 
 
