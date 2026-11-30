@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"syscall"
 	"time"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -97,6 +98,14 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 			order := flushForRecords
 			if v.StageBytes()+int64(count) > v.maxStage {
 				order = flushForBytes
+			} else {
+				compacted, err := v.compactStagedRecords(ctx)
+				if err != nil && (v.poisoned || !errors.Is(err, syscall.ENOSPC)) {
+					return n, err
+				}
+				if compacted {
+					continue
+				}
 			}
 			if err := v.flushOne(ctx, order); err != nil {
 				return n, err

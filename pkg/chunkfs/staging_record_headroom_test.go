@@ -97,6 +97,100 @@ func TestFragmentedStageKeepsAdmittedPayloadHeadroom(t *testing.T) {
 	}
 }
 
+func TestStageRecordPressureCompactsAcknowledgedBytesBeforeUpload(t *testing.T) {
+	const recordLimit, fragment = 6144, 16 << 10
+	v, store, opts := fragmentedHeadroomVolume(t, recordLimit, fragment)
+	defer v.Close()
+	// Give the last write an overlap with the preceding one. The final
+	// half-fragment and the rest of the block remain holes.
+	m := v.m
+	m.Records = slices.Clone(m.Records)
+	m.Records[47*128].Offset -= fragment / 2
+	if err := v.save(m); err != nil {
+		t.Fatal(err)
+	}
+	want := make([]byte, opts.BlockBytes)
+	if n, err := v.ReadAt(t.Context(), want, 0); n != len(want) || err != nil {
+		t.Fatal("original staged read failed", n, err)
+	}
+	newAt := int64(128) * opts.BlockBytes
+	newBytes := []byte{173, 91}
+	if n, err := v.WriteAt(t.Context(), newBytes, newAt); n != len(newBytes) || err != nil {
+		t.Fatal("write at record ceiling failed", n, err)
+	}
+	if store.puts != 0 || v.HasPending() || len(v.m.Records) != recordLimit-48+2 ||
+		v.StageBytes() != recordLimit*fragment-fragment/2+int64(len(newBytes)) {
+		t.Fatalf("record admission uploaded or lost bytes: PUTs=%d records=%d bytes=%d", store.puts, len(v.m.Records), v.StageBytes())
+	}
+	for i := 0; i < 48; i++ {
+		if _, err := os.Lstat(v.recPath(m.Records[i*128].Seq)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("committed compaction left an original record", err)
+		}
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenExisting(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got := make([]byte, len(want))
+	if n, err := reopened.ReadAt(t.Context(), got, 0); n != len(got) || err != nil || !bytes.Equal(got, want) {
+		t.Fatal("compaction changed overlapping or sparse bytes after reopen", n, err)
+	}
+	got = got[:len(newBytes)]
+	if n, err := reopened.ReadAt(t.Context(), got, newAt); n != len(got) || err != nil || !bytes.Equal(got, newBytes) {
+		t.Fatal("newly acknowledged bytes differ after reopen", n, err)
+	}
+}
+
+func TestStageCompactionPreservesOriginalManifestOnFailure(t *testing.T) {
+	for _, reason := range []string{"corrupt input", "occupied output"} {
+		t.Run(reason, func(t *testing.T) {
+			const fragment = 16 << 10
+			v, store, _ := fragmentedHeadroomVolume(t, 8, fragment)
+			defer v.Close()
+			m := v.m
+			m.Records = slices.Clone(m.Records)
+			for i := range m.Records {
+				m.Records[i].Block = 0
+				m.Records[i].Offset = int64(i * fragment)
+			}
+			if err := v.save(m); err != nil {
+				t.Fatal(err)
+			}
+			manifest := filepath.Join(v.dir, "manifest.json")
+			before, err := os.ReadFile(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, wantErr := v.recPath(m.Seq+1), os.ErrExist
+			if reason == "corrupt input" {
+				file, wantErr = v.recPath(m.Records[0].Seq), ErrCorrupt
+			}
+			if err = os.WriteFile(file, []byte("fixture"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			v.mu.Lock()
+			compacted, err := v.compactStagedRecords(t.Context())
+			v.mu.Unlock()
+			if compacted || !errors.Is(err, wantErr) || v.poisoned || store.puts != 0 || v.StageBytes() != 8*fragment {
+				t.Fatal("failed compaction advanced the volume", compacted, err)
+			}
+			after, err := os.ReadFile(manifest)
+			if err != nil || !bytes.Equal(after, before) {
+				t.Fatal("failed compaction changed the durable manifest", err)
+			}
+			for _, record := range m.Records {
+				if _, err := os.Lstat(v.recPath(record.Seq)); err != nil {
+					t.Fatal("failure removed an original record", err)
+				}
+			}
+		})
+	}
+}
+
 func TestFragmentedStageKeepsAbsoluteTinyRecordCeiling(t *testing.T) {
 	const recordLimit = 6144
 	v, store, _ := fragmentedHeadroomVolume(t, recordLimit, 1)

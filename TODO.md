@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04/05 staging checkpoint, 2026-11-30. At the 6144-record cap, a
+bounded local compaction can free record slots before another 4 MiB
+PUT. The control uploaded one block. The new path preserved overlapping
+and sparse data on reopen. Full ChunkFS race and native kernel FUSE
+passed, with zero metered transfer in the kernel pressure fixture.
+Long-run real-provider savings remain open.
+See [staging evidence](docs/ORDINARY_LARGE_FILE_TIER.md#local-compaction-at-the-staging-record-ceiling).
+
 P0-01/04 prepared-source checkpoint, 2026-11-30. ChunkFUSE now journals
 the immutable block source digest before opening the upload session.
 Root/rclone race, focused FUSE tests, Windows SDK, and the 32 MiB

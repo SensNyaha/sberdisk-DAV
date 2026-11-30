@@ -3994,3 +3994,46 @@ the entire 64 KiB file matched before callback. Combined race PASS6.88s;
 focused retained race, vet and build passed. The real actors remain
 stopped; no repair or live continuation was performed. See
 [VPS audit and control](VPS_KERNEL_PREFLIGHT.md#2026-11-28-received-block-cloud-audit-result).
+
+## Local compaction at the staging record ceiling
+
+Two native 1 GiB checkpoints reached the record ceiling before the
+192 MiB staged-payload allowance. One held 6144 records and 100646913
+payload bytes. Its intervals formed 348 connected ranges within their
+own blocks. The other held 6124 records and 100319233 bytes across 337
+connected ranges. The largest connected range in each had 48 records and
+786432 bytes. These counts come from read-only manifest observations.
+
+At record pressure, with room for the incoming payload, `WriteAt` can
+merge one connected range before admitting another upload. A candidate
+requires at least eight records and 128 KiB of contiguous coverage.
+It verifies every selected record and overlays overlaps in write order.
+The new record and manifest are synced through the existing staging
+protocol before pruning the original files. The temporary payload is
+at most one logical block and fits the existing physical reserve check.
+Under byte pressure, when a stream holds records, or on definite local
+ENOSPC before replacement, the existing pressure flush provides relief.
+
+The 6144-record negative control admitted the next write after a 4 MiB
+PUT. The updated path admitted it with zero Store PUTs and preserved an
+overlap and a sparse hole after reopen. A corrupt input and a conflicting
+output file both preserved the original manifest and files. Focused
+ChunkFS race passed in 52.620s, the full ChunkFS race in 117.902s, and
+the new Docker kernel FUSE case in 2.731s including race startup.
+The focused FUSE race suite also passed in 249.865s. It included the
+33554469-byte stock Transmission lifecycle through final publication,
+15 source soft deletes and purges, and a complete cold read, as well as
+pending-block startup recovery and three kernel ENOSPC cases. ChunkFS
+and FUSE vet and the CLI build passed with a peak of 1148383232 bytes
+and zero memory events in the network-disabled fixture.
+
+The same kernel case passed natively on VPS in 5.76s, invocation
+`0a16395d869e407a8da6f36fd1b6b0ca`. The 6144-record fixture acknowledged
+a 16 KiB write, read back its original range, hole and new range, and
+reported zero metered bytes and operations. It used half a CPU and
+1 GiB without swap, with peak 171012096 bytes and zero memory events.
+The kernel mount closed and the cgroup was absent at exit. The test
+binary SHA-256 was
+`a6bc630da207b1e2c2937f5d727154a2261e494f54a9e3fff6ebf59c0845b743`.
+The unit used local test data, a private network and no credential
+access. Long-run transfer savings on the real provider remain open.
