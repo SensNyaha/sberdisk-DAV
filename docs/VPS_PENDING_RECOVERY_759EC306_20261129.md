@@ -225,3 +225,23 @@ capacity preserved the old manifest, acknowledged data and byte count.
 The focused ChunkFS race pass took 47.08s. Native Linux kernel tests
 passed in 32.18s with three ENOSPC boundaries, global staging pressure
 and stock Transmission SIGKILL/resume. Vet and owner build also passed.
+
+## Scheduling at the staging record ceiling
+
+The live actor still used the earlier pressure policy. A read-only
+snapshot at sequence 49053 showed 6144 staged records across 165 blocks.
+The byte budget had headroom. The old policy considered eight blocks and
+selected 64 records (1 MiB). Ranking all blocks by record count yields 128
+records (2 MiB) for the same full 4 MiB block upload in this snapshot.
+
+At the record limit the scheduler now chooses the block that frees the most
+record slots, with journal order breaking ties. At the byte limit it keeps
+the eight-block lookahead. Explicit flush and truncation still use journal
+order. The limits and on-disk format are unchanged.
+
+With 6144 evenly sized staged writes and a denser block outside the first
+eight candidates, the regression admits 49 additional writes after one
+upload, frees 96 record slots and verifies every staged byte in the
+uploaded block. The one-CPU Linux ChunkFS race checks passed in 55.34s.
+Kernel FUSE passed ENOSPC, global staging pressure and the 8 MiB stock
+Transmission SIGKILL/resume in 31.03s. Vet and owner build passed.

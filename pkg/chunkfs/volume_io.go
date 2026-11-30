@@ -94,7 +94,11 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 			count = len(p) - n
 		}
 		for v.StageBytes()+int64(count) > v.maxStage || len(v.m.Records) >= recordLimit {
-			if err := v.flushOne(ctx, true); err != nil {
+			order := flushForRecords
+			if v.StageBytes()+int64(count) > v.maxStage {
+				order = flushForBytes
+			}
+			if err := v.flushOne(ctx, order); err != nil {
 				return n, err
 			}
 		}
@@ -197,25 +201,39 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 	return n, nil
 }
 
-// Prefer a block that releases more staging among the oldest candidates.
-// Equal sizes keep journal order.
-func (v *Volume) writePressureBlock() int64 {
+type blockFlushOrder uint8
+
+const (
+	flushInJournalOrder blockFlushOrder = iota
+	flushForBytes
+	flushForRecords
+)
+
+// Byte pressure favors denser blocks among the oldest candidates. At the
+// record ceiling a sparse, fragmented file may still have plenty of byte
+// capacity. Count records across all dirty blocks so each PUT frees as
+// many record slots as possible. Ties preserve the oldest journal order.
+func (v *Volume) writePressureBlock(order blockFlushOrder) int64 {
 	const candidateLimit = 8
-	order := make([]int64, 0, candidateLimit)
-	staged := make(map[int64]int64, candidateLimit)
+	candidates := make([]int64, 0, candidateLimit)
+	weight := make(map[int64]int64, candidateLimit)
 	for _, record := range v.m.Records {
-		total, seen := staged[record.Block]
+		total, seen := weight[record.Block]
 		if !seen {
-			if len(order) == candidateLimit {
+			if order == flushForBytes && len(candidates) == candidateLimit {
 				continue
 			}
-			order = append(order, record.Block)
+			candidates = append(candidates, record.Block)
 		}
-		staged[record.Block] = total + record.Length
+		if order == flushForRecords {
+			weight[record.Block] = total + 1
+		} else {
+			weight[record.Block] = total + record.Length
+		}
 	}
-	best := order[0]
-	for _, block := range order[1:] {
-		if staged[block] > staged[best] {
+	best := candidates[0]
+	for _, block := range candidates[1:] {
+		if weight[block] > weight[best] {
 			best = block
 		}
 	}
@@ -224,7 +242,7 @@ func (v *Volume) writePressureBlock() int64 {
 
 // flushOne follows write-ahead intent -> create-only upload -> independent
 // GET/hash verification -> atomic manifest commit -> local log pruning.
-func (v *Volume) flushOne(ctx context.Context, writePressure bool) (result error) {
+func (v *Volume) flushOne(ctx context.Context, order blockFlushOrder) (result error) {
 	defer func() {
 		if result != nil && v.m.Pending != nil && v.pendingCause == nil {
 			v.pendingCause = result
@@ -240,8 +258,8 @@ func (v *Volume) flushOne(ctx context.Context, writePressure bool) (result error
 		return nil
 	}
 	index := v.m.Records[0].Block
-	if writePressure {
-		index = v.writePressureBlock()
+	if order != flushInJournalOrder {
+		index = v.writePressureBlock(order)
 	}
 	MarkWritePhase(ctx, WritePressureAssemble)
 	block, err := v.blockBytes(ctx, index)
@@ -434,7 +452,7 @@ func (v *Volume) FlushStaged(ctx context.Context, keepBytes int64) error {
 
 func (v *Volume) flushStaged(ctx context.Context, keepBytes int64) error {
 	for v.StageBytes() > keepBytes {
-		if err := v.flushOne(ctx, false); err != nil {
+		if err := v.flushOne(ctx, flushInJournalOrder); err != nil {
 			return err
 		}
 	}

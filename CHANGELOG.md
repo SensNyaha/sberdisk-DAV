@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — reclaim more staging records per block upload
+
+- At the staging record ceiling, ChunkFS flushes the block with the most
+  records, breaking ties in journal order. Byte pressure still looks at the
+  oldest eight blocks. Explicit flush and truncation retain journal order.
+- A VPS journal snapshot had 6144 records across 165 blocks. The previous
+  choice would release 64 records, while the new choice would release 128
+  for the same size of upload. This was a comparison on a read-only snapshot.
+
 ## 2026-11-30 — retry a stalled signed source read before rewriting
 
 - Staging flushes and truncation can retry a signed block GET once if its

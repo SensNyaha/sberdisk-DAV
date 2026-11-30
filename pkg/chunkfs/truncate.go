@@ -32,7 +32,7 @@ func (v *Volume) Truncate(ctx context.Context, size int64) error {
 	// Flush all acknowledged writes before changing the layout. This can
 	// require network access for a remote Store, and may return ErrPending.
 	for len(v.m.Records) > 0 {
-		if err := v.flushOne(ctx, false); err != nil {
+		if err := v.flushOne(ctx, flushInJournalOrder); err != nil {
 			return err
 		}
 	}

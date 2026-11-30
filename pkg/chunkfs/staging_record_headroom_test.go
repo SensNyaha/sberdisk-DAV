@@ -98,13 +98,44 @@ func TestFragmentedStageKeepsAdmittedPayloadHeadroom(t *testing.T) {
 }
 
 func TestFragmentedStageKeepsAbsoluteTinyRecordCeiling(t *testing.T) {
-	v, store, _ := fragmentedHeadroomVolume(t, 6144, 1)
+	const recordLimit = 6144
+	v, store, _ := fragmentedHeadroomVolume(t, recordLimit, 1)
 	defer v.Close()
-	if n, err := v.WriteAt(t.Context(), []byte{17}, 48); n != 1 || err != nil {
-		t.Fatal(n, err)
+
+	// Model a full record journal with sparse, scattered writes and a
+	// block outside the eight oldest candidates holding twice as many
+	// records. The stored payloads do not encode logical offsets.
+	m := v.m
+	m.Records = slices.Clone(m.Records)
+	const dense = 127
+	want := make([]byte, 96)
+	for i, record := range m.Records {
+		if record.Block == dense-1 {
+			m.Records[i].Block = dense
+			m.Records[i].Offset += 48
+			record = m.Records[i]
+		}
+		if record.Block == dense {
+			want[record.Offset] = byte(i % 251)
+		}
 	}
-	if store.puts != 1 || len(v.m.Records) >= 6144 {
-		t.Fatal("6144-record cap bypassed", store.puts, len(v.m.Records))
+	if err := v.save(m); err != nil {
+		t.Fatal(err)
+	}
+	for i := int64(0); i < 49; i++ {
+		if n, err := v.WriteAt(t.Context(), []byte{17}, 48+i); n != 1 || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	if store.puts != 1 || len(v.m.Records) != recordLimit-96+49 || v.StageBytes() != recordLimit-96+49 {
+		t.Fatal("record pressure did not free 96 slots with one upload", store.puts, len(v.m.Records), v.StageBytes())
+	}
+	if len(v.m.Blocks) != 1 || v.m.Blocks["127"].Key == "" {
+		t.Fatal("record pressure chose a less fragmented block")
+	}
+	got := make([]byte, len(want))
+	if n, err := v.ReadAt(t.Context(), got, dense*(4<<20)); n != len(want) || err != nil || !bytes.Equal(got, want) {
+		t.Fatal("record pressure lost acknowledged bytes", n, err)
 	}
 }
 
