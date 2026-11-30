@@ -440,3 +440,34 @@ verified the digest at session dispatch and found the same marker inode
 after the multipart trailer, then checked both successful receipt and
 lost-session quarantine. The real provider behavior with this build
 requires a separate lifecycle run.
+
+The explicit stock/kernel race profile passed with 33554469 final bytes
+in 224.50s. It verified all 15 source receipts, 15 soft deletes and 15
+selective purges, then read the whole final and verified EROFS through a
+fresh mount. The cold phase used 35 payload GETs, including its deliberate
+exact-range retry. Peak memory was 361451520 bytes and all memory events
+were zero on one CPU and 2 GiB. The first test wrapper failed locally
+because it omitted the path to the prebuilt CLI, and that result remains
+in the test evidence. The Windows/amd64 CLI and SDK test binary built from
+the sealed `058fa3b` source, and the two prepared-source cases passed on
+Windows in 0.05s.
+
+The new one-owner provider actor uses `058fa3b`, invocation
+`b055a2d657874be5adc37594140bb58f` and independent terminal observer
+`a230cea6895b4595b337fd26472dfd89`. A fresh GET-only preflight verified
+authorization, scope absence and quota. The action SHA-256 is
+`a3b0c49e3a60cd6e79d416e08f03189902adac67a00423cc35f33594b18d383c`.
+It caps the provider trial at one file of 1073741787 bytes, 1024 exact
+owned 4 MiB objects, 64 GB cumulative, one CPU, and 2 GiB without swap.
+The observer prepayment remains 9663676379 bytes and 4099 operations.
+
+The independent local marker observer, invocation
+`edc2da80d0324ce3a472fd9f42ec636e`, saw a complete prepared version-4
+marker transition to the identical source SHA-256 in a durable version-1
+owner receipt and the committed Volume reference. That SDK pending marker
+was released. The observer made zero provider calls, and its report
+SHA-256 is `d5d7ae1feec67b78e7dab274841fed7fe17af7bf1eefac185b929f6f3f2a4c70`.
+The earlier observer failed locally on an incorrect regex length for
+the Volume ID. The same stock process remained active and had 13 owned
+receipts at the 11.6% check. Full stock, publication, cleanup and cold
+read acceptance remains pending for this invocation.

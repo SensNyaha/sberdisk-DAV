@@ -1,5 +1,14 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/04 prepared-source checkpoint, 2026-11-30. ChunkFUSE now journals
+the immutable block source digest before opening the upload session.
+Root/rclone race, focused FUSE tests, Windows SDK, and the 32 MiB
+stock/kernel final-through-purge lifecycle passed. The new real 1 GiB
+invocation is active. A local observer verified one complete 4 MiB
+transition from a prepared marker to the original owner receipt and
+committed Volume reference. Full acceptance remains open.
+See [lifecycle evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#prepare-the-source-checksum-before-block-upload).
+
 P0-01/04 VPS checkpoint, 2026-11-30. The fresh 1 GiB `d098fc4` actor
 stopped at 60.8% with write EIO and one uncertain 4 MiB upload. The
 terminal audit matched 457 original receipts and both pending records
@@ -29,7 +38,7 @@ See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#independent-or
 
 P0-05 VPS checkpoint, 2026-11-30. A separate complete cold read of the
 retained 512 MiB final uses the packaged `475c9e8` owner. The exact
-invocation has passed 64 MiB. The independent terminal observer is active.
+invocation has passed 128 MiB. The independent terminal observer is active.
 See [read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#native-full-file-read-of-the-475c9e8-release-candidate).
 
 P0-03 implementation checkpoint, 2026-11-30. Combine the reviewed

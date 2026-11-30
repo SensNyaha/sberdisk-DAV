@@ -476,7 +476,7 @@ mountpoint path created a self-bind. The loopback-only namespace check
 identified that condition. The separate v2 launch grants write access to
 the parent sandbox and explicitly binds the SDK journal read-only.
 
-Invocation `ee2da3bc90624ed3b9b69e5ebed86ed7` read through the 64 MiB
+Invocation `ee2da3bc90624ed3b9b69e5ebed86ed7` read through the 128 MiB
 checkpoint, beyond the previous connection reset at 34 MiB. The terminal
 observer `d0aacdedd57d4d88aa51322ae1fb6c5c` has a private network and no
 credential access. Full SHA-256, EROFS and teardown remain pending.
