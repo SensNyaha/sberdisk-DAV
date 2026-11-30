@@ -595,7 +595,10 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 			}))
 			defer server.Close()
 			client := newTrustedPublicationLoopbackClient(t, server)
-			journal := t.TempDir()
+			journal := filepath.Join(t.TempDir(), "journal")
+			if err := os.Mkdir(journal, 0700); err != nil {
+				t.Fatal(err)
+			}
 			writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
 			if err != nil {
 				t.Fatal(err)

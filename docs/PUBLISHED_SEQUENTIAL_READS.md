@@ -347,3 +347,21 @@ and a 1024-byte prefix in the regression control. The updated signed TLS
 tests passed whole-interval replacement, a second stall, changed revision
 and refused cache retry. They check exact Range headers, the durable ledger
 and a single network permit. Focused Linux race passed in 9.456s.
+
+Full ChunkFS race passed in 119.352s with root and ChunkFUSE vet and
+owner build. The first one-CPU native test stopped because the fixture
+inherited a journal directory mode other than 0700. Creating that directory
+with mode 0700 fixed the fixture. The separate run under umask 0022
+passed nine tests and subtests in a 7.378s unit, with the token hidden
+and all memory event counters zero. The production owner stayed identical.
+
+A fresh 512 MiB provider read started with `adaac40` on one CPU and
+1 GiB RAM, invocation `cdab187c0a3f480a9c68081d83905326`. Its exact
+read-only action SHA-256 is
+`838859d4bef2a497c446292221b493918415b06ab9e8ca5db484b84dcc2c7ab1`.
+The plan carries 14997077183 of 20000000000 bytes over 28430 attempts,
+pins the same original final and 2045 non-ledger files, and checks its
+800 MiB and 12000-attempt action caps around each application read.
+Its mount was independently observed `ro`. The observer started in
+invocation `b0b3efaebfd048f59a85e1b816304b1f` with the credential
+directory hidden and loopback only. The full SHA is pending.

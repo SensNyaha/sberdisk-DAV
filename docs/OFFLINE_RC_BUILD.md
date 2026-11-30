@@ -51,6 +51,30 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidate from 5ce187d
+
+The sealed source passed formatting and full Linux race and vet for root,
+rclone and ChunkFUSE. The suites recorded 951, 73 and 540 passes including
+subtests, and 14, 2 and 101 gated skips. ChunkFUSE took 1459.603s.
+The first container completed the checks and then stopped at the build
+preflight because the launcher omitted `GOCACHE`. A separate build-only
+container used the same sealed source and an explicit cache path, built
+all six binaries and exited 0. Both used two CPUs, 2 GiB, no swap and
+external networking disabled. They had zero memory events and peaks of
+1195933696 and 400257024 bytes, respectively.
+
+The build audit and independent ZIP verification passed for
+`dist/go-sberdisk-dav-rc-5ce187d-linux-amd64.zip` (58345565 bytes), which
+contains the 876-file source archive. This candidate includes the metered
+whole-file verification stall limit. The direct FUSE range retry is in
+a subsequent source commit. Production acceptance remains open.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `0a73e8885a5f6a58dd19bd925ad913dece979552de0e00c764f63609c7a26dd4` |
+| RC ZIP | `08947f9b3d4e527a811a5711acd9dd54181775e9b839175b4987dba8628805ab` |
+| Packaged ChunkFUSE owner | `910d4ee51dd5d39084a82f7e15f819164bade5e298fbf1bbe509ddc3292ea6a8` |
+
 ## 2026-11-30 internal candidate from 2e91953
 
 The sealed source passed formatting, full Linux race and vet for root,

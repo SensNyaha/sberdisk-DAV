@@ -64,6 +64,9 @@ P0-05 direct FUSE recovery checkpoint, 2026-11-30. One metered repeat of
 the exact range can recover a transient direct publication failure. The
 TLS regression covers full replacement, stopped recovery when revision
 changes, and no additional cache GET after a rejected retry admission.
+Full ChunkFS race and one-CPU native TLS checks passed. A fresh 512 MiB
+actual-provider read with the revised owner is active and independently
+observed to terminal.
 See [direct read recovery](docs/PUBLISHED_SEQUENTIAL_READS.md#one-metered-retry-for-a-direct-publication-read).
 
 P0-01/04 retained continuation implementation, 2026-11-29: a dedicated
