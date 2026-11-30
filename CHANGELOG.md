@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30 — budget large GC reviews by actual proof route
+
+- The read-only GC minimum-operation check now uses the proof's per-volume
+  route. Each large provider source batch needs two logical listing
+  operations and one content read per source. Small, offline and
+  unsupported stores keep the individual proof cost. Retries keep their
+  usual independent ledger charges.
+
 ## 2026-11-30 — batch metadata around large source content checks
 
 - Large source proofs now take one parent snapshot before and one after

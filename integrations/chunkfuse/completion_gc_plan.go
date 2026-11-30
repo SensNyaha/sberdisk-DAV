@@ -145,11 +145,8 @@ func planCompletionGCReview(ctx context.Context, n *namespace, q *completionQueu
 	}
 	if ledger != nil {
 		stats := ledger.Stats()
-		// A proof needs a payload read and two identity checks per object.
-		// Each actual request still reserves its own spend, including retries.
-		minimumOps := 3 * uint64(len(out.Files)+out.SourceObjects)
 		if out.FinalBytes > stats.RemainingBytes || out.SourceBytes > stats.RemainingBytes-out.FinalBytes ||
-			minimumOps > chunkfs.MaxLiveTransferOps-stats.AttemptedOps {
+			minimumGCProofOps(out, proofStore) > chunkfs.MaxLiveTransferOps-stats.AttemptedOps {
 			return completionGCPlan{}, chunkfs.ErrBudget
 		}
 	}
@@ -460,8 +457,31 @@ func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file com
 	})
 }
 
+func gcSourceBatch(backend string, sources int, proofStore chunkfs.Store) (chunkfs.ChunkReviewStore, bool) {
+	if backend != "sberdisk" || sources <= cleanupSourceBatchThreshold {
+		return nil, false
+	}
+	return chunkfs.SupportedChunkReview(proofStore)
+}
+
+// Individual proof charges one payload operation and two identity checks.
+// A batched volume charges for the two complete listings once. The ledger
+// still meters every operation that actually runs, including payload retries.
+func minimumGCProofOps(plan completionGCPlan, proofStore chunkfs.Store) uint64 {
+	ops := uint64(len(plan.Files)) * 3
+	for _, file := range plan.Files {
+		sources := len(file.Sources)
+		if _, batch := gcSourceBatch(plan.Backend, sources, proofStore); batch {
+			ops += uint64(sources) + 2
+		} else {
+			ops += uint64(sources) * 3
+		}
+	}
+	return ops
+}
+
 func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, sources []completionGCObject, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store, workers int, verifyApproved bool) error {
-	if review, ok := chunkfs.SupportedChunkReview(proofStore); ok && plan.Backend == "sberdisk" && len(sources) > cleanupSourceBatchThreshold {
+	if review, ok := gcSourceBatch(plan.Backend, len(sources), proofStore); ok {
 		return proveCompletionGCBatchedSources(ctx, plan.Scope, sources, review, workers, verifyApproved)
 	}
 	return runCleanupChecks(ctx, len(sources), workers, func(ctx context.Context, i int) error {

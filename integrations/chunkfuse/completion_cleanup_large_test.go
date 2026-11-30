@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -289,6 +290,56 @@ func (s *changedChunkBatchIdentity) InspectChunkMetadataBatch(ctx context.Contex
 		ids[0].ID++
 	}
 	return ids, err
+}
+
+func TestLargeGCReviewAdmitsExactBatchedOperationBudget(t *testing.T) {
+	const block, sourceCount = 4096, 101
+	const proofOps = sourceCount + 2 + 3 // source reads, two listings, full final proof
+	name := "large.bin"
+	data := bytes.Repeat([]byte{31}, sourceCount*block-37)
+	for _, tc := range []struct {
+		name      string
+		remaining uint64
+	}{
+		{"one_short", proofOps - 1},
+		{"exact", proofOps},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEmptyPurgeFixture(t, purgeFixtureOptions{publication: true}, 5_000_000)
+			f.addJobWithGC(t, name, data, false)
+			meta, err := parseCompletionTorrent(completionMetainfo([]string{name}, [][]byte{data}, false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(f.state, "transfer-budget.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			if err := f.budget.CarryForwardSpend(ctx, fmt.Sprintf("%x", sha256.Sum256(raw)),
+				f.budget.Stats().ReservedBytes, chunkfs.MaxLiveTransferOps-tc.remaining); err != nil {
+				t.Fatal(err)
+			}
+			before := f.budget.Stats()
+			check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
+			plan, err := planCompletionGCReview(ctx, f.n, f.q, meta.InfoHash, f.proof, check, f.q.gcFence, 2, false, f.budget)
+			after := f.budget.Stats()
+			if f.cloud.deletes != 0 || f.posts.Load() != 0 {
+				t.Fatal("read-only review attempted mutation")
+			}
+			if tc.remaining < proofOps {
+				if !errors.Is(err, chunkfs.ErrBudget) || before != after || plan.Version != 0 {
+					t.Fatal("infeasible proof used credit or returned a plan", err, before, after)
+				}
+				return
+			}
+			if err != nil || plan.SourceObjects != sourceCount || plan.MutationAuthorized ||
+				after.AttemptedOps != chunkfs.MaxLiveTransferOps ||
+				after.ReservedBytes-before.ReservedBytes != int64(sourceCount*block+len(data)) {
+				t.Fatal("exact batched operation budget must admit proof", err, before, after)
+			}
+		})
+	}
 }
 
 func TestLargeOwnedCleanupAutomaticLifecycleAndRestart(t *testing.T) {

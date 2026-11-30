@@ -1,5 +1,18 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-11-30 — exact operation admission for batched GC proof
+
+The 101-source loopback SDK regression starts at the cumulative operation
+ceiling minus 106. The previous preflight rejected it before spending
+anything. The updated preflight proves the final and every source with
+exactly 106 operations. With one fewer operation it still leaves both
+counters unchanged and emits no plan. Both cases send zero mutation calls.
+
+The one-CPU Linux focused ChunkFUSE race run passed in 74.536s, including
+the legacy minimum-budget checks, 106- and 172-source cleanup and cold
+kernel readback. Vet and owner build passed with zero memory events. The
+real VPS planner continues using its original sealed binary.
+
 ## 2026-11-30 — batched source content proof
 
 The 101-source SDK fixture used 103 logical operations with the new content
