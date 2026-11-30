@@ -423,3 +423,15 @@ On an audited successful terminal result it writes only the private
 operation. The GC owner was still active when the observer announced
 readiness. The ledger then held 45344620285 of 64000000000 bytes over
 14864 operations during the additional read proof.
+
+At 10:04 UTC the same GC invocation finished the source proof and opened
+the `executing` phase with zero attempts. The Volume then read the entire
+protected final again before admitting source effects. At 10:09 UTC an
+independent active snapshot matched four confirmed soft deletes and one
+in-flight intent to the exact reviewed source keys and SDK receipts. A
+later snapshot matched 13 confirmations and one in-flight intent, with 14
+exact Trash receipts and the verified final's key, size and SHA-256 intact.
+The ledger reserved 48309993176 of 64000000000 bytes over 15473 operations
+at this checkpoint. The terminal observer was active. These are progress
+observations for the same invocation; whole-scope confirmation requires
+its terminal audit.

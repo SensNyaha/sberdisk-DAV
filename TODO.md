@@ -7,6 +7,9 @@ values. The separate exact soft-delete invocation
 the loopback namespace preflight. The first launch stopped before exec.
 At 09:30 UTC the second invocation committed the exact `prepared`
 transaction with zero attempts and began its additional read proof.
+The same invocation subsequently verified the protected final again and
+recorded its first exact soft deletes. A local progress check matched
+13 confirmed effects, one in-flight intent and the protected final.
 Observe the same invocation to terminal before separate purge review and
 cold acceptance. See [VPS evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#separate-get-only-cleanup-review-from-the-verified-final).
 
