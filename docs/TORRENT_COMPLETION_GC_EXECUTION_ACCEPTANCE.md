@@ -21,6 +21,34 @@ P0-03 now has an explicit, **unmounted** source-cleanup executor. This is
 or `PRODUCTION_ACCEPTED`. No automatic GC, selective purge or quota
 reclamation is claimed. The ordinary rclone backend remains read-only.
 
+## 2026-11-30 removal confirmation
+
+On a reviewed source delete, ChunkFUSE now waits for the original provider
+ID and path to disappear in one consistent parent listing, then verifies
+the exact ID, name and size in Trash against the pre-delete receipt. This
+replaces the separate path-visibility and active-ID scans after a successful
+POST. The provider ID and size are still checked before the POST. The
+cumulative ledger reserves both operations before dispatch. The live
+confirmation is valid only for the immediately following Volume step.
+Recovery after interruption always obtains a fresh GET-only proof.
+
+The 937-entry SDK fixture measured 30 parent-page GETs with the earlier
+flow and 20 with the combined proof. Both flows used one POST and one
+positive Trash GET. This measures request counts on a fixed fixture.
+The live 937-source VPS transaction continues on its original binary.
+
+Full root race and vet passed with 946 passes and 14 gated skips. The
+focused ChunkFUSE suite passed in 38.829s with 28 passes and five gated
+skips; vet and the owner build also passed. The HTTPS resume test counted
+one parent scan and one Trash lookup per acknowledged source and checked
+writer-free recovery for both applied and unapplied lost responses.
+The focused runtime also covered the owned SIGKILL fence.
+
+Native one-CPU VPS invocation `4ade0803c1004636ae6ee460addf6030`
+passed the SDK, budget and ChunkFUSE race probes in 7.876s. Its cgroup
+peak was 47112192 bytes and every memory event counter was zero. All
+traffic stayed on loopback and credentials were inaccessible.
+
 ## Contract and recovery
 
 `execute-completion-gc` accepts the private observation-only plan produced

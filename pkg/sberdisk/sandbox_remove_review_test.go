@@ -18,6 +18,10 @@ type reviewedRemovalFixture struct {
 	root, full, journal string
 	active, trash       *Entry
 	posts               int
+	activePages         int
+	trashPages          int
+	siblings            int
+	postActiveStatus    int
 	apply               bool
 	status              int
 }
@@ -39,13 +43,32 @@ func newReviewedRemovalFixture(t *testing.T) *reviewedRemovalFixture {
 		case r.Method == "GET" && r.URL.Path == "/files":
 			entries := []Entry{}
 			if r.URL.Query().Get("filesGroups[]") == "Trash" {
+				f.trashPages++
 				if f.trash != nil {
 					entries = append(entries, *f.trash)
 				}
-			} else if f.active != nil {
-				entries = append(entries, *f.active)
+			} else {
+				f.activePages++
+				if f.posts > 0 && f.postActiveStatus != 0 {
+					return trashReply(f.postActiveStatus, `{}`)
+				}
+				for i := 0; i < f.siblings; i++ {
+					entries = append(entries, Entry{ID: 1000 + int64(i), Name: strconv.Itoa(i), Bytes: 4096})
+				}
+				if f.active != nil {
+					entries = append(entries, *f.active)
+				}
 			}
-			b, _ := json.Marshal(map[string]any{"data": entries, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(entries)}})
+			page, err := strconv.Atoi(r.URL.Query().Get("page"))
+			last := max(1, (len(entries)+99)/100)
+			if err != nil || page < 1 || page > last {
+				t.Fatal("invalid fixture page", page)
+			}
+			start := (page - 1) * 100
+			b, _ := json.Marshal(map[string]any{
+				"data": entries[start:min(len(entries), start+100)],
+				"meta": map[string]any{"current_page": page, "last_page": last, "total": len(entries)},
+			})
 			return trashReply(200, string(b))
 		case r.Method == "POST" && r.URL.Path == "/files/delete":
 			f.posts++
@@ -81,6 +104,63 @@ func newReviewedRemovalFixture(t *testing.T) *reviewedRemovalFixture {
 		t.Fatal(err)
 	}
 	return f
+}
+
+func TestReviewedRemovalConfirmedUsesOneFullPostDeleteParentScan(t *testing.T) {
+	for _, separate := range []bool{true, false} {
+		t.Run(strconv.FormatBool(separate), func(t *testing.T) {
+			f := newReviewedRemovalFixture(t)
+			f.siblings = 936 // ten pages before and after the POST
+			ctx := context.Background()
+			wantPages := 20
+			if separate {
+				wantPages = 30
+				if err := f.writer.RemoveExpected(ctx, f.full, 701, 4096); err != nil {
+					t.Fatal(err)
+				}
+				out, err := f.client.InspectOwnedSoftDelete(ctx, f.root, f.journal, f.full, 701, 4096)
+				if err != nil || !out.ExpectedInTrash {
+					t.Fatal("separate proof failed", out, err)
+				}
+			} else {
+				if err := f.writer.RemoveExpectedConfirmed(ctx, f.full, 701, 4096, f.journal); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if f.activePages != wantPages || f.trashPages != 1 || f.posts != 1 {
+				t.Fatal("unexpected provider request count", f.activePages, f.trashPages, f.posts)
+			}
+		})
+	}
+}
+
+func TestReviewedRemovalConfirmedFailsClosedBeforeAndAfterDispatch(t *testing.T) {
+	for _, failure := range []string{"foreign-journal", "lost-post-response", "parent-endpoint-404"} {
+		t.Run(failure, func(t *testing.T) {
+			f := newReviewedRemovalFixture(t)
+			journal := f.journal
+			want := ErrSandboxUploadOutcomeUncertain
+			posts := 1
+			switch failure {
+			case "foreign-journal":
+				journal = t.TempDir()
+				want, posts = ErrWriteContractUnverified, 0
+			case "lost-post-response":
+				f.status = 503
+			case "parent-endpoint-404":
+				f.postActiveStatus = 404
+			}
+			if err := f.writer.RemoveExpectedConfirmed(context.Background(), f.full, 701, 4096, journal); !errors.Is(err, want) {
+				t.Fatal("unexpected result", err)
+			}
+			if f.posts != posts || f.trashPages != 0 {
+				t.Fatal("invalid mutation or confirmation attempts", f.posts, f.trashPages)
+			}
+			if posts == 1 && !f.writer.HasOwnedTrashReceipt(f.full, 701, 4096) {
+				t.Fatal("lost original receipt after uncertain POST")
+			}
+		})
+	}
 }
 
 func TestReviewedRemovalRejectsChangedIdentityBeforeReceiptOrPOST(t *testing.T) {

@@ -182,26 +182,43 @@ func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist b
 var errMutationNotVisible = errors.New("cloud mutation was accepted but not yet visible")
 
 func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error)) (Entry, error) {
-	for i := 0; i < 12; i++ {
-		entry, err := find(ctx, p)
+	var entry Entry
+	err := waitMutationVisibility(ctx, func() (bool, error) {
+		var err error
+		entry, err = find(ctx, p)
 		if shouldExist && err == nil {
-			return entry, nil
+			return true, nil
 		}
 		if !shouldExist && IsStatus(err, http.StatusNotFound) {
-			return Entry{}, nil
+			entry = Entry{}
+			return true, nil
 		}
 		if err != nil && !IsStatus(err, http.StatusNotFound) {
-			return Entry{}, err
+			return false, err
+		}
+		return false, nil
+	})
+	if err != nil {
+		return Entry{}, err
+	}
+	return entry, nil
+}
+
+func waitMutationVisibility(ctx context.Context, visible func() (bool, error)) error {
+	for i := 0; i < 12; i++ {
+		ok, err := visible()
+		if err != nil || ok {
+			return err
 		}
 		timer := time.NewTimer(400 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return Entry{}, ctx.Err()
+			return ctx.Err()
 		case <-timer.C:
 		}
 	}
-	return Entry{}, errMutationNotVisible
+	return errMutationNotVisible
 }
 
 // CreateSandboxRoot is the ONLY permitted create operation outside the
@@ -862,7 +879,7 @@ func (w *SandboxWriter) TransferFile(ctx context.Context, kind MutationKind, sou
 }
 
 func (w *SandboxWriter) Remove(ctx context.Context, full string) error {
-	return w.removeExpected(ctx, full, nil)
+	return w.removeExpected(ctx, full, nil, "")
 }
 
 // RemoveExpected is create-only-source cleanup, bound to a reviewed provider
@@ -875,12 +892,26 @@ func (w *SandboxWriter) RemoveExpected(ctx context.Context, full string, id, siz
 	if err := w.CheckCleanupReady(ctx); err != nil {
 		return err
 	}
-	return w.removeExpected(ctx, full, &softDeleteReceipt{FileID: id, FileBytes: size})
+	return w.removeExpected(ctx, full, &softDeleteReceipt{FileID: id, FileBytes: size}, "")
 }
 
 var ErrSandboxObjectChanged = errors.New("sandbox object no longer matches reviewed identity")
 
-func (w *SandboxWriter) removeExpected(ctx context.Context, full string, expected *softDeleteReceipt) error {
+// RemoveExpectedConfirmed waits for exact active-ID absence and a matching
+// Trash entry after a single acknowledged POST. The review must reference the
+// writer's own journal. Any error after dispatch leaves the original receipt
+// for separate GET-only reconciliation.
+func (w *SandboxWriter) RemoveExpectedConfirmed(ctx context.Context, full string, id, size int64, journal string) error {
+	if w == nil || w.journal == nil || journal != w.journal.dir || id <= 0 || size <= 0 {
+		return ErrWriteContractUnverified
+	}
+	if err := w.CheckCleanupReady(ctx); err != nil {
+		return err
+	}
+	return w.removeExpected(ctx, full, &softDeleteReceipt{FileID: id, FileBytes: size}, journal)
+}
+
+func (w *SandboxWriter) removeExpected(ctx context.Context, full string, expected *softDeleteReceipt, confirmationJournal string) error {
 	if !w.scope(full) || full == w.root {
 		return ErrWriteContractUnverified
 	}
@@ -955,7 +986,11 @@ func (w *SandboxWriter) removeExpected(ctx context.Context, full string, expecte
 		}
 		return err
 	}
-	_, err = w.awaitObject(ctx, full, false)
+	if confirmationJournal == "" {
+		_, err = w.awaitObject(ctx, full, false)
+	} else {
+		_, err = w.c.inspectOwnedSoftDelete(ctx, w.root, confirmationJournal, full, obj.ID, obj.Bytes, true)
+	}
 	if err != nil && expected != nil {
 		return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
 	}

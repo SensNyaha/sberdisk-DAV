@@ -31,6 +31,38 @@ func (s *batchCapabilityStore) SupportsGCRemovalBatch() bool {
 	return s != nil && s.enabled
 }
 
+func TestGCRemovalConfirmationAdmitsBothOperationsBeforeMutation(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	remote := OfflineStore{Root: filepath.Join(root, "remote")}
+	key := "chunkfs/test/chunk"
+	data := make([]byte, 4096)
+	if err := remote.PutOnce(ctx, key, data); err != nil {
+		t.Fatal(err)
+	}
+	id, err := remote.InspectObject(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := NewTransferBudget(remote, filepath.Join(root, "ledger"), "/_go_sberdisk_rwtest_confirmed", 16384, 4096, 8192)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	if err := ledger.reserveOperations(ctx, 0, MaxLiveTransferOps-1); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteAndConfirmChunk(ctx, ledger, key, id, ""); !errors.Is(err, ErrBudget) {
+		t.Fatal("mutation without confirmation budget", err)
+	}
+	if got, err := remote.InspectObject(ctx, key); err != nil || got != id {
+		t.Fatal("budget refusal changed source", got, err)
+	}
+	if got := ledger.Stats().AttemptedOps; got != MaxLiveTransferOps-1 {
+		t.Fatal("partial reservation after refusal", got)
+	}
+}
+
 func TestGCRemovalBatchCapabilityThroughWrappers(t *testing.T) {
 	for _, mode := range []string{"offline", "method_only", "disabled", "enabled", "backend_error"} {
 		for _, order := range []string{"network_outer", "transfer_outer"} {

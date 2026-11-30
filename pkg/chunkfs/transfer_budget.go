@@ -148,6 +148,9 @@ func (b *TransferBudget) persist(state transferBudgetDisk) error {
 	return syncDir(b.dir)
 }
 func (b *TransferBudget) reserve(ctx context.Context, n int64) error {
+	return b.reserveOperations(ctx, n, 1)
+}
+func (b *TransferBudget) reserveOperations(ctx context.Context, n int64, operations uint64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -161,13 +164,14 @@ func (b *TransferBudget) reserve(ctx context.Context, n int64) error {
 	if b.closed || b.poisoned {
 		return ErrPending
 	}
-	if n < 0 || n > b.state.MaximumBytes || b.state.AttemptedOps >= MaxLiveTransferOps ||
+	if n < 0 || n > b.state.MaximumBytes || operations == 0 ||
+		operations > MaxLiveTransferOps-b.state.AttemptedOps ||
 		n > b.state.MaximumBytes-b.state.ReservedBytes {
 		return ErrBudget
 	}
 	next := b.state
 	next.ReservedBytes += n
-	next.AttemptedOps++
+	next.AttemptedOps += operations
 	if err := b.persist(next); err != nil {
 		b.poisoned = true
 		return fmt.Errorf("%w: transfer reservation could not be committed", ErrPending)

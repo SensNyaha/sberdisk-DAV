@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -23,6 +24,8 @@ func TestGCExecutionSDKHTTPSExactReceiptsAndWriterFreeRecovery(t *testing.T) {
 			ctx := context.Background()
 			cloud := newV96Cloud()
 			var posts atomic.Int64
+			var waitingProof atomic.Bool
+			var proofParents, proofTrash atomic.Int64
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "POST" && r.URL.Path == "/files/delete" {
 					if posts.Add(1) == 1 {
@@ -31,6 +34,16 @@ func TestGCExecutionSDKHTTPSExactReceiptsAndWriterFreeRecovery(t *testing.T) {
 						}
 						w.WriteHeader(503)
 						return
+					}
+					waitingProof.Store(true)
+				}
+				if r.Method == "GET" && r.URL.Path == "/files" && waitingProof.Load() {
+					query := r.URL.Query()
+					if query.Get("filesGroups[]") == "Trash" {
+						proofTrash.Add(1)
+						waitingProof.Store(false)
+					} else if strings.Contains(query.Get("parent"), "/chunkfs/") {
+						proofParents.Add(1)
 					}
 				}
 				cloud.ServeHTTP(w, r)
@@ -181,6 +194,10 @@ func TestGCExecutionSDKHTTPSExactReceiptsAndWriterFreeRecovery(t *testing.T) {
 			if applied {
 				if err != nil || posts.Load() != int64(plan.SourceObjects) {
 					t.Fatal("SDK untouched remainder failed", err, posts.Load())
+				}
+				wantProofs := int64(plan.SourceObjects - 1)
+				if proofParents.Load() != wantProofs || proofTrash.Load() != wantProofs {
+					t.Fatal("resumed exact removal repeated parent proof or skipped Trash", proofParents.Load(), proofTrash.Load())
 				}
 			} else if !errors.Is(err, chunkfs.ErrPending) || posts.Load() != 1 {
 				t.Fatal("SDK uncertain POST replayed", err)

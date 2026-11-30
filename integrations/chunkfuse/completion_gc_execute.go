@@ -352,6 +352,7 @@ type completionGCStore struct {
 	tx          *completionGCTx
 	journal     string
 	allowDelete bool
+	confirmed   string // used only by the immediately following ChunkExists
 }
 
 func (s *completionGCStore) DeleteChunk(ctx context.Context, key string) error {
@@ -392,20 +393,28 @@ func (s *completionGCStore) DeleteChunk(ctx context.Context, key string) error {
 	if err := s.q.saveGCTx(ctx, s.tx); err != nil {
 		return err
 	}
-	return s.store.DeleteChunkExpected(ctx, key, object.Identity)
+	if err := chunkfs.DeleteAndConfirmChunk(ctx, s.store, key, object.Identity, s.journal); err != nil {
+		return err
+	}
+	s.confirmed = key
+	return nil
 }
 func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, error) {
 	object, ok := s.tx.sources()[key]
 	if !ok || s.tx.Attempts[key] == "" {
 		return true, chunkfs.ErrPending
 	}
-	removed, err := s.store.InspectChunkRemoval(ctx, key, object.Identity, s.journal)
-	if err != nil || !removed {
-		return true, err
+	if s.confirmed == key {
+		s.confirmed = ""
+	} else {
+		removed, err := s.store.InspectChunkRemoval(ctx, key, object.Identity, s.journal)
+		if err != nil || !removed {
+			return true, err
+		}
 	}
 	if s.tx.Attempts[key] != "confirmed" {
 		s.tx.Attempts[key] = "confirmed"
-		if err = s.q.saveGCTx(ctx, s.tx); err != nil {
+		if err := s.q.saveGCTx(ctx, s.tx); err != nil {
 			return true, err
 		}
 	}

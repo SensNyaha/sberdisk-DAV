@@ -135,6 +135,10 @@ func (c *Client) inspectActiveRemoval(ctx context.Context, full string, id, size
 // It never modifies the durable pre-delete receipt, retries POST, rolls back
 // or infers ownership from a generic flattened trash basename.
 func (c *Client) InspectOwnedSoftDelete(ctx context.Context, root, journalDir, full string, id, size int64) (RemovalObservation, error) {
+	return c.inspectOwnedSoftDelete(ctx, root, journalDir, full, id, size, false)
+}
+
+func (c *Client) inspectOwnedSoftDelete(ctx context.Context, root, journalDir, full string, id, size int64, waitForVisibility bool) (RemovalObservation, error) {
 	var out RemovalObservation
 	if c == nil || ctx == nil || id <= 0 || size <= 0 || validateSandboxRoot(root) != nil || !validCloudPath(full, false) || full == root || !strings.HasPrefix(full, root+"/") {
 		return out, ErrWriteContractUnverified
@@ -150,7 +154,15 @@ func (c *Client) InspectOwnedSoftDelete(ctx context.Context, root, journalDir, f
 	if err != nil || receipt.FileID != id || receipt.FileBytes != size {
 		return out, ErrSandboxUploadOutcomeUncertain
 	}
-	out, err = c.inspectActiveRemoval(ctx, full, id, size)
+	if waitForVisibility {
+		err = waitMutationVisibility(ctx, func() (bool, error) {
+			var err error
+			out, err = c.inspectActiveRemoval(ctx, full, id, size)
+			return !out.ExpectedStillActive && !out.PathReused, err
+		})
+	} else {
+		out, err = c.inspectActiveRemoval(ctx, full, id, size)
+	}
 	if err != nil || out.ExpectedStillActive {
 		return out, err
 	}
