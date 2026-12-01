@@ -1440,27 +1440,40 @@ evidence, запрет unknown POST replay и прежние size/traffic caps �
 SDK и основной rclone RO backend работоспособны; opt-in native Update
 с backup прошёл CLI и штатный FUSE путь. Это не означает общей RW готовности.
 
-P0 blockers: малый непрерывный stock/final/GC/purge/quota/cold цикл теперь
-прошёл на реальном API и настоящем CLI после явной cumulative ротации без
-reset. Один64-КиБ source purged, quota+65 536; новый final4КиБ, net quota-4096.
-Soft-delete **не освобождает квоту**. Общая fairness, real fault/endurance и
-production-приёмка очистки открыты. Пользователь разрешил необходимые объёмы
-payload; каждый следующий запуск получает точный bounded план с сохранением
-истории расхода. Потолок ordinary layout составляет 256 МиБ на файл при
-явной настройке, общий потолок ledger — 6 ГБ. Нет приёмки гигабайтных/длительных нагрузок на
-целевом VPS.
+Малый непрерывный сценарий Transmission → final → GC → purge → cold
+прошёл на реальном API через штатный CLI. Тест подтвердил возврат
+65 536 байт за один исходный блок и сохранение финала размером 4 КиБ.
+Непрерывный тест 512 МиБ на VPS подтвердил полный SHA-256 финала,
+507 исходных объектов, холодное чтение и `EROFS`. Отдельное
+продолжение подтвердило возврат 1 063 256 064 байт квоты после purge
+тех же 507 источников. [512 МиБ](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-fresh-native-512-mib-stock-and-independent-rclone-pass)
+и [purge](docs/VPS_KERNEL_PREFLIGHT.md#2026-11-28-large-retained-reclamation-and-post-purge-final-proven).
+
+Явные режимы ordinary layout допускают до 3 ГиБ на файл и до 64 ГБ
+на cumulative ledger. Каждый реальный запуск получает собственные
+лимиты и сохраняет историю расхода. Приёмка непрерывного полного
+цикла 1 ГиБ, нескольких крупных торрентов, длительной нагрузки и
+производственная приёмка очистки остаются открытыми.
 
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,
 resource budgets, browser bootstrap/MFA fallback, selective trash purge,
 systemd/CI/packaging. Новый automatic completion queue и seal открытых FD
 прошли offline и малый live тест; шесть queue process-crash границ также
 проверены на реальном API (5 complete, 1 safely blocked без replay).
-Не реализован полный автоматический цикл с GC и несколькими крупными
-торрентами. Необходимые детали ниже по ID.
+Офлайн проверены два крупных торрента через один FUSE mount с общей
+квотой на staging. В реальной приёмке крупные параллельные передачи
+и автоматическую очистку предстоит проверить под нагрузкой.
 
-Следующая работа **P0-03**: более широкие bounded multi-job/size/fault/endurance
-gates. Малый healthy disjoint stock-client progress при admitted scoped purge
-и полный automatic lifecycle уже прошли на реальном API.
+Текущая работа **P0-01–05** включает один непрерывный прогон 1 ГиБ
+на VPS и подготовленный тест двух Transmission на 608 МиБ. Прогон
+1 ГиБ должен доказать финал, очистку, квоту и холодное чтение в одной
+исходной последовательности. Для теста 608 МиБ готов изолированный
+профиль systemd. Отдельное измерение квоты начнётся после завершения
+1-ГиБ прогона. [1 ГиБ](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-run-of-the-bounded-visibility-retry)
+и [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#current-native-artifacts-staged-on-the-vps).
+
+Малый healthy disjoint stock-client progress при admitted scoped
+purge и полный automatic lifecycle уже прошли на реальном API.
 Dynamic bounded GC/purge policies и явная ротация уже прошли healthy real цикл.
 Новый [scoped GC protocol](docs/TORRENT_COMPLETION_SCOPED_GC.md) реализован
 opt-in Version2: unrelated writes/callbacks после admission и recovery с новым
