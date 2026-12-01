@@ -901,3 +901,36 @@ The focused kernel race took 21.814s, covering the multipart-response
 SIGKILL and cold recovery boundaries and the stock automatic lifecycle.
 ChunkFUSE vet and CLI build passed with zero cgroup memory events.
 This change was tested offline.
+
+### Prepared one-owner bundle with the HTTP/2 recovery
+
+The `51f0940` source includes the reviewed body timeout retry and
+the idle GET connection retirement. Its new one-owner bundle uses
+scope `/_go_sberdisk_rwtest_v151lifecycle_b9957f0158eb49fd` and the
+same 1073741787-byte file, 4 MiB blocks, 192 MiB stage, one-CPU
+and 2 GiB ceilings. The 64 GB ledger and original observer
+prepayment geometry are unchanged for this profile.
+
+The network-disabled native build passed vet and pinned the
+preflight, owner, test and controller. The local sealer accepted
+the expected fixture shape and refused five changed preflight
+cases. The prepared review retained the preflight-pending and
+dispatch-disabled flags. The VPS matched seven staged file hashes,
+including the terminal collector and journal verifier. The scope
+preflight, action, runtime directory and service are still absent.
+The live 608 MiB invocation holds the independent quota window.
+
+The separate `2047005` offline 1 GiB run completed stock transfer
+and entered the held callback source proof. At that checkpoint
+memory accounting was dominated by roughly 1.95 GB of local emulator
+file cache with 96505856 anonymous bytes. Memory-limit events were
+present and OOM counters were zero. Full terminal proof is pending.
+
+| Prepared 1 GiB input | SHA-256 |
+| --- | --- |
+| Source archive | `1bb122d02025dde876732673e10877333b25dc8e2cd4b01928b27a42aeb1b4f5` |
+| Artifact review | `d99545571ef21a80ed9cd4431288c4b1a397c5c122f19bc4e8389d4015ef9b54` |
+| Owner | `26d75b5214d458fa9af49e9eda25181dfc99ea13a048c6d936cc69edc43ca81b` |
+| Test binary | `06a35c5c082182af4250ac11fb247084b5ba4f3e535a09a2e3248da91691a0f4` |
+| Preflight executable | `1a4ebb446fe3fb0b88f9d755b5c302f4a0af890e4f374da72c14a840ef8fb069` |
+| Controller | `e30ac8ebf8efade8b3ea56e51d4ca3edca3ab4a0385934334705a62a8d417a13` |

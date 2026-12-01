@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 1 GiB preparation, 2026-12-01. The sealed `51f0940`
+one-owner bundle passed the offline build and VPS artifact checks.
+Fresh provider preflight and dispatch remain pending the active
+608 MiB quota window. The separate `2047005` offline 1 GiB run
+reached independent source proof after stock transfer.
+See [prepared 1 GiB evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#prepared-one-owner-bundle-with-the-http2-recovery).
+
 P0-02/P1-01 retained block, 2026-12-01. The first 608 MiB trial's
 pending Volume block passed a separate native GET-only ID and full
 SHA proof under the original SDK receipt. The original 480-entry
