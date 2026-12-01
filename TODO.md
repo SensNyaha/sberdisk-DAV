@@ -5,18 +5,21 @@ passed full race and vet and independent ZIP verification.
 The packaged owner matches both native VPS bundles.
 See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-51f0940).
 
-P1-01 retained 608 MiB copy, 2026-12-01. The copied ledger carried
-the exact observer reservation. Native startup retained the
-absolute completion-queue path fence. A proposed follow-up mount
-was rejected before execution by approval review. The verified
-GET-only disposition stands, and the copy mount proof remains open.
+P1-01 retained 608 MiB copy, 2026-12-01. A local network-isolated
+FUSE race test recovered the exact pending 2 MiB block with the
+original absolute completion-queue path and a read-only TLS SDK
+fixture. The copy passed full SHA and EROFS with the queue and
+journal byte-identical. Native recovery remains open after approval
+review declined access involving the original queue path. The
+real GET-only disposition stands.
 See [the copy outcomes](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#read-only-mount-of-a-separate-copy).
 
 P0-02/P0-04 1 GiB preparation, 2026-12-01. The sealed `51f0940`
 one-owner bundle passed the offline build and VPS artifact checks.
 Fresh provider preflight and dispatch remain pending the active
 608 MiB quota window. The separate `2047005` offline 1 GiB run
-reached independent source proof after stock transfer.
+reached independent source proof and verified its final. The
+complete lifecycle result is pending.
 See [prepared 1 GiB evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#prepared-one-owner-bundle-with-the-http2-recovery).
 
 P0-02/P1-01 retained block, 2026-12-01. The first 608 MiB trial's

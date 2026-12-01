@@ -261,6 +261,40 @@ and runtime directory remained absent. All three attempts leave the
 original checkpoint and the independent GET-only result intact.
 This scenario still lacks a native FUSE recovery proof.
 
+#### Isolated copy with the original absolute queue path
+
+A root-only export captured the state, queue and SDK journal. The
+480-entry VPS inventory matched before and after the export. A local
+Docker container with external networking disabled unpacked the copy
+at the original absolute path inside its own filesystem. The first
+local attempt used the offline-store backend and returned
+`invalid namespace` because the stored namespace binds the SberDisk
+backend. The copied namespace and queue were kept in their original
+format for the next attempt.
+
+The `51f0940` FUSE owner then opened a fresh copy using the read-only
+SDK and a local TLS fixture. The fixture presented the exact provider
+ID and reconstructed bytes already verified by the independent VPS
+observer. The race test matched all 443 copied entries before startup.
+The owner settled pending block 10 in the copy, the kernel returned all
+2097152 bytes with the original SHA-256, and write-open returned
+`EROFS`. The queue and SDK journal stayed byte-identical.
+
+The fixture received two GET requests, one carrying the payload.
+The copy's ledger gained exactly 2097152 bytes and one operation
+over its original 165675008 bytes and 79 operations. The container
+used one CPU, 2 GiB and zero swap. The race test passed in 1.700s,
+the owner exited, the mount was absent and all memory event counters
+were zero. External provider requests and access to VPS state from
+the container were zero. The real GET-only proof and the native
+recovery gate retain their separate dispositions.
+
+| Private validation artifact | SHA-256 |
+| --- | --- |
+| Export archive | `8bc274f42e6bfac567146c1841868276cbf0cec9c5445cd9b6fc38b8bcab5890` |
+| Probe source | `fb88164ec0148492cd6165c11f044edde0d68fee35c9727f865a2acca5459d19` |
+| Race result | `4a21244be7d895b415744466fc5fb7164c9950268fa4e3754124f88f882a20b1` |
+
 ### Retiring idle GET connections after a signed deadline
 
 The local TLS HTTP/2 control reproduced a body stall on one connection,
