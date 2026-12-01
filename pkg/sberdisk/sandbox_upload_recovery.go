@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path"
 )
@@ -39,20 +40,59 @@ type UploadVerification struct {
 // the journal marker. Legacy v11 entries have no size/hash and cannot
 // be automatically content-verified.
 func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full string) (UploadVerification, error) {
-	if !w.scope(full) || full == w.root || w.journal == nil {
+	if w == nil || w.journal == nil {
 		return UploadVerification{}, ErrWriteContractUnverified
 	}
-	record, err := w.journal.info(full)
+	_, result, err := w.c.InspectSandboxPendingUploadVerified(ctx, w.root, w.journal.dir, full, math.MaxInt64)
+	return result, err
+}
+
+// InspectSandboxPendingUploadVerified checks one durable pending path without
+// a SandboxWriter. The download limit is checked against the exact marker
+// used for verification. A successful response leaves the marker intact.
+func (c *Client) InspectSandboxPendingUploadVerified(ctx context.Context, root, journalDir, full string, maxDownload int64) (PendingUploadInfo, UploadVerification, error) {
+	record, err := readPendingForReview(root, journalDir, full, maxDownload)
 	if err != nil {
-		return UploadVerification{}, err
+		return PendingUploadInfo{}, UploadVerification{}, err
 	}
-	return w.inspectUncertainWithDigest(ctx, full, record, record.SourceSHA256)
+	result, err := c.inspectUncertainWithDigest(ctx, full, record, record.SourceSHA256)
+	if err != nil {
+		return PendingUploadInfo{}, UploadVerification{}, err
+	}
+	if err := checkPendingUnchanged(root, journalDir, full, record); err != nil {
+		return PendingUploadInfo{}, UploadVerification{}, err
+	}
+	return record, result, nil
+}
+
+func readPendingForReview(root, journalDir, full string, maxDownload int64) (PendingUploadInfo, error) {
+	record, err := ReadSandboxPendingUpload(root, journalDir, full)
+	if err != nil {
+		return PendingUploadInfo{}, err
+	}
+	if maxDownload < 0 || record.ExpectedSize > maxDownload {
+		return PendingUploadInfo{}, errors.New("pending upload exceeds configured read-only download limit")
+	}
+	return record, nil
+}
+
+func checkPendingUnchanged(root, journalDir, full string, record PendingUploadInfo) error {
+	latest, err := ReadSandboxPendingUpload(root, journalDir, full)
+	if err != nil {
+		return err
+	}
+	if latest.Version != record.Version || latest.PathDigest != record.PathDigest ||
+		latest.ExpectedSize != record.ExpectedSize || latest.SourceSHA256 != record.SourceSHA256 ||
+		latest.OwnerSHA256 != record.OwnerSHA256 || !latest.CreatedAt.Equal(record.CreatedAt) {
+		return errors.New("pending journal changed during read-only reconciliation")
+	}
+	return nil
 }
 
 // inspectUncertainWithDigest performs ONLY metadata GET and bounded download.
 // The candidate digest, if supplied, has been validated against the journal
 // by the caller. A match must never automatically release quarantine.
-func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full string, record PendingUploadInfo, sourceDigest string) (UploadVerification, error) {
+func (c *Client) inspectUncertainWithDigest(ctx context.Context, full string, record PendingUploadInfo, sourceDigest string) (UploadVerification, error) {
 	result := UploadVerification{
 		Status:       UploadVerificationNoLocalDigest,
 		ExpectedSize: record.ExpectedSize,
@@ -62,7 +102,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 	if record.ExpectedSize < 0 {
 		return result, nil
 	}
-	obj, err := w.c.Find(ctx, full)
+	obj, err := c.Find(ctx, full)
 	if IsPathMissing(err) {
 		result.Status = UploadVerificationNotVisible
 		return result, nil
@@ -79,7 +119,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 		// A dropped source stream cannot be hashed retrospectively.
 		return result, nil
 	}
-	response, err := w.downloadForReadback(ctx, full, obj)
+	response, err := c.downloadForReadback(ctx, full, obj)
 	if err != nil {
 		return UploadVerification{}, err
 	}
@@ -100,7 +140,7 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 	// A stable digest alone is not sufficient when the provider can
 	// replace/repoint a file while we read it. Re-check identity and
 	// revision metadata using GET, never a mutation.
-	fresh, err := w.c.Find(ctx, full)
+	fresh, err := c.Find(ctx, full)
 	if IsPathMissing(err) {
 		result.Status = UploadVerificationChangedDuringRead
 		return result, nil
@@ -119,17 +159,17 @@ func (w *SandboxWriter) inspectUncertainWithDigest(ctx context.Context, full str
 	return result, nil
 }
 
-func (w *SandboxWriter) downloadForReadback(ctx context.Context, full string, obj Entry) (DownloadResponse, error) {
+func (c *Client) downloadForReadback(ctx context.Context, full string, obj Entry) (DownloadResponse, error) {
 	if obj.DownloadURL == "" {
-		return w.c.Download(ctx, obj.ID, 0)
+		return c.Download(ctx, obj.ID, 0)
 	}
-	resp, err := w.c.DownloadURL(ctx, obj.DownloadURL, 0)
+	resp, err := c.DownloadURL(ctx, obj.DownloadURL, 0)
 	if !IsStatus(err, http.StatusUnauthorized) && !IsStatus(err, http.StatusForbidden) {
 		return resp, err
 	}
 	// Signed download links can expire. Refresh metadata once; never
 	// accept a changed object ID and never POST to obtain another URL.
-	fresh, getErr := w.c.Find(ctx, full)
+	fresh, getErr := c.Find(ctx, full)
 	if getErr != nil {
 		return DownloadResponse{}, getErr
 	}
@@ -137,7 +177,7 @@ func (w *SandboxWriter) downloadForReadback(ctx context.Context, full string, ob
 		!recoveryEntryMatchesPath(fresh, full) {
 		return DownloadResponse{}, errors.New("cloud object changed while verifying")
 	}
-	return w.c.DownloadURL(ctx, fresh.DownloadURL, 0)
+	return c.DownloadURL(ctx, fresh.DownloadURL, 0)
 }
 
 // Find selects the exact basename from the requested parent listing.

@@ -84,7 +84,15 @@ func TestReadOnlyCandidateReviewScenarios(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := writer.InspectUncertainUploadWithCandidate(context.Background(), full, strings.NewReader(tc.local))
+			client, err := NewReadOnly(fakeSource{Credentials{Authorization: "loopback-proof"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.endpoint = srv.URL
+			if _, err := client.InspectSandboxPendingUploadWithCandidate(t.Context(), safeConcurrentTestRoot, journal, full, forbiddenInputReader{}, 3); err == nil || gets.Load() != 0 {
+				t.Fatal("over-limit candidate review reached the input or network", err)
+			}
+			result, err := client.InspectSandboxPendingUploadWithCandidate(t.Context(), safeConcurrentTestRoot, journal, full, strings.NewReader(tc.local), 4)
 			if err != nil {
 				t.Fatal(err)
 			}

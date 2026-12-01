@@ -188,7 +188,7 @@ func (w *SandboxWriter) hashReplacementObject(ctx context.Context, full string, 
 	if !valid(e) {
 		return Entry{}, "", errors.New("replacement object identity changed")
 	}
-	r, err := w.downloadForReadback(ctx, full, e)
+	r, err := w.c.downloadForReadback(ctx, full, e)
 	if err != nil {
 		return Entry{}, "", err
 	}

@@ -30,6 +30,28 @@ upload (O_EXCL protection).
 
 ## Read-only recovery
 
+### 2026-12-01 writer-free commands
+
+`sberdisk-rwinspect` and `sberdisk-rwreview` use the verified-TLS
+GET-only SDK client. Their SDK entry points check the download cap
+against the same pending record used for the proof, and re-read that
+record before issuing a successful report. The verification reads
+at most the expected length plus one byte to detect excess data.
+All pending records and ownership receipts stay in place.
+
+The prepared version 4 regression proved a matching body through GET,
+checked the unchanged original marker and rejected a different marker
+installed during readback. The over-limit controls did not reach
+local candidate input or HTTP. Full SDK race passed in 52.645s,
+full rclone race and vet passed, and both CLI programs built.
+Focused ChunkFUSE recovery race and vet passed. The one-CPU,
+network-isolated test container recorded zero memory events.
+The built Linux inspector inventoried a local version 4 marker and
+refused a three-byte read limit for that four-byte marker before
+credential use. Its local marker bytes stayed identical.
+
+### Inspection outcomes
+
 `InspectUncertainUploadVerified(ctx, full)`:
 1. Checks the marker exists and its expected size is safe.
 2. Reads cloud file metadata using GET /files.

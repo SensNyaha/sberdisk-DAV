@@ -37,30 +37,23 @@ func run() error {
 		}
 		return enc.Encode(records)
 	}
-	record, err := sdk.ReadSandboxPendingUpload(*root, *journal, *full)
-	if err != nil {
-		return fmt.Errorf("pending path could not be resolved: %w", err)
-	}
 	if !*cloud {
+		record, err := sdk.ReadSandboxPendingUpload(*root, *journal, *full)
+		if err != nil {
+			return fmt.Errorf("pending path could not be resolved: %w", err)
+		}
 		return enc.Encode(record)
 	}
 	if *token == "" {
 		return fmt.Errorf("read-only cloud verification requires -token-file")
 	}
-	if *maxDownload < 0 || record.ExpectedSize > *maxDownload {
-		return fmt.Errorf("expected file exceeds configured read-only recovery download limit")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	c, err := sdk.New(backend.TokenFile{Path: *token})
+	c, err := sdk.NewReadOnly(backend.TokenFile{Path: *token})
 	if err != nil {
 		return err
 	}
-	w, err := sdk.NewSandboxWriterWithJournal(c, *root, *journal)
-	if err != nil {
-		return err
-	}
-	verification, err := w.InspectUncertainUploadVerified(ctx, *full)
+	record, verification, err := c.InspectSandboxPendingUploadVerified(ctx, *root, *journal, *full, *maxDownload)
 	if err != nil {
 		return fmt.Errorf("read-only verification failed: %w", err)
 	}

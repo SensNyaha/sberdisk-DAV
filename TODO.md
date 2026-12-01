@@ -16,6 +16,12 @@ acknowledged-upload visibility now use the remaining GET poll
 budget. The SDK keeps pending state on persistent error. Local
 race, stock/kernel and vet passed. See [the bounded observation changes](docs/LARGE_AUTOMATIC_LIFECYCLE.md#bounded-retries-for-post-acknowledgment-list-observations).
 
+P0-02/P1-01 inspection, 2026-12-01. The operator pending and VFS
+review commands use the GET-only SDK transport and enforce the read
+cap against the exact retained marker. A changed marker invalidates
+the proof. SDK/rclone race, vet and Linux CLI checks passed.
+See [writer-free inspection](docs/RW_RECOVERY_READONLY_V12.md#2026-12-01-writer-free-commands).
+
 P0-01/03/04 fresh VPS checkpoint, 2026-12-01. The sealed `b043366`
 one-owner 1 GiB actor started with separate GC proof and serial windows.
 The scope preflight, mount and prepaid observation ledger are verified.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 — writer-free pending upload inspection
+
+- Use the GET-only SDK transport for `sberdisk-rwinspect` and
+  `sberdisk-rwreview`. Enforce their download cap against the exact
+  marker used during review and reject a marker change after readback.
+
 ## 2026-12-01 — poll past inconsistent upload visibility pages
 
 - After an acknowledged multipart response, restart a failed pagination

@@ -163,7 +163,7 @@ func TestV123RealReplacementRetainsOriginal(t *testing.T) {
 		if e1 != nil {
 			t.Fatal("independent metadata read")
 		}
-		download, e1 := observer.downloadForReadback(ctx, item.full, e)
+		download, e1 := observer.c.downloadForReadback(ctx, item.full, e)
 		if e1 != nil {
 			t.Fatal("independent download")
 		}

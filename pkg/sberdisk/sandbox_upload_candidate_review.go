@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 )
 
 // CandidateReviewStatus is not an instruction to retry or release a
@@ -41,10 +42,19 @@ type UploadCandidateReview struct {
 // digest proves a match with this LOCAL candidate, NOT with the bytes
 // of the original upload/session. This cannot authorize automatic retry.
 func (w *SandboxWriter) InspectUncertainUploadWithCandidate(ctx context.Context, full string, local io.Reader) (UploadCandidateReview, error) {
-	if w == nil || w.journal == nil || !w.scope(full) || full == w.root || local == nil {
+	if w == nil || w.journal == nil {
 		return UploadCandidateReview{}, ErrWriteContractUnverified
 	}
-	record, err := w.journal.info(full)
+	return w.c.InspectSandboxPendingUploadWithCandidate(ctx, w.root, w.journal.dir, full, local, math.MaxInt64)
+}
+
+// InspectSandboxPendingUploadWithCandidate performs the candidate review
+// without a writer and checks the read limit against the marker in use.
+func (c *Client) InspectSandboxPendingUploadWithCandidate(ctx context.Context, root, journalDir, full string, local io.Reader, maxDownload int64) (UploadCandidateReview, error) {
+	if local == nil {
+		return UploadCandidateReview{}, ErrWriteContractUnverified
+	}
+	record, err := readPendingForReview(root, journalDir, full, maxDownload)
 	if err != nil {
 		return UploadCandidateReview{}, err
 	}
@@ -71,7 +81,7 @@ func (w *SandboxWriter) InspectUncertainUploadWithCandidate(ctx context.Context,
 		if record.SourceSHA256 != "" {
 			result.CandidateStatus = CandidateMatchesJournal
 		}
-		cloud, err := w.inspectUncertainWithDigest(ctx, full, record, result.CandidateSHA256)
+		cloud, err := c.inspectUncertainWithDigest(ctx, full, record, result.CandidateSHA256)
 		if err != nil {
 			return result, err
 		}
@@ -79,14 +89,8 @@ func (w *SandboxWriter) InspectUncertainUploadWithCandidate(ctx context.Context,
 	}
 	// Re-read after the potentially long download. External changes to the
 	// quarantine must be surfaced as errors, never silently accepted.
-	latest, err := w.journal.info(full)
-	if err != nil {
+	if err := checkPendingUnchanged(root, journalDir, full, record); err != nil {
 		return result, err
-	}
-	if latest.Version != record.Version || latest.PathDigest != record.PathDigest ||
-		latest.ExpectedSize != record.ExpectedSize || latest.SourceSHA256 != record.SourceSHA256 ||
-		!latest.CreatedAt.Equal(record.CreatedAt) {
-		return result, errors.New("pending journal changed during read-only reconciliation")
 	}
 	result.QuarantineRetained = true
 	return result, nil

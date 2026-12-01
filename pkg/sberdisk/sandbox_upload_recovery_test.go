@@ -152,6 +152,86 @@ func TestSandboxRecoveryReadOnlyVerifiedAndMismatch(t *testing.T) {
 	}
 }
 
+func TestWriterFreePreparedUploadReviewBindsLimitAndMarker(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openSandboxUploadJournal(safeConcurrentTestRoot, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := safeConcurrentTestRoot + "/prepared.bin"
+	sum := sha256.Sum256([]byte("DATA"))
+	digest := hex.EncodeToString(sum[:])
+	if err := journal.acquireUpload(full, 4, "", digest); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(journal.marker(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests atomic.Int32
+	var replaceMarker atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != http.MethodGet {
+			t.Error("review sent a non-GET request", r.Method)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		switch r.URL.Path {
+		case "/files":
+			fmt.Fprintf(w, `{"data":[{"id":91,"name":"prepared.bin","filePath":%q,"bytes":4,"lastChangeAt":"rev1"}],"meta":{"current_page":1,"last_page":1,"total":1}}`, full)
+		case "/download/file/91":
+			if replaceMarker.Load() {
+				err := journal.release(full)
+				if err == nil {
+					err = journal.acquireUpload(full, 8, "", digest)
+				}
+				if err != nil {
+					t.Error("replace test marker", err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+			}
+			_, _ = fmt.Fprint(w, "DATA")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client, err := NewReadOnly(fakeSource{Credentials{Authorization: "loopback-proof"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.endpoint = server.URL
+	inspect := func(limit int64) (PendingUploadInfo, UploadVerification, error) {
+		return client.InspectSandboxPendingUploadVerified(t.Context(), safeConcurrentTestRoot, dir, full, limit)
+	}
+	if _, _, err := inspect(3); err == nil || requests.Load() != 0 {
+		t.Fatal("over-limit marker reached the network", err)
+	}
+	marker, proof, err := inspect(4)
+	if err != nil || marker.Version != PendingUploadPrehashedVersion || marker.ExpectedSize != 4 ||
+		proof.Status != UploadVerificationMatch || proof.DownloadedSHA256 != digest || requests.Load() != 3 {
+		t.Fatal("writer-free prepared proof differs", marker, proof, err, requests.Load())
+	}
+	after, err := os.ReadFile(journal.marker(full))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("review changed the original marker", err)
+	}
+	replaceMarker.Store(true)
+	marker, proof, err = inspect(4)
+	if err == nil || marker.Version != 0 || proof.Status != "" || requests.Load() != 6 {
+		t.Fatal("review accepted cloud proof after the marker changed", marker, proof, err)
+	}
+	latest, err := journal.info(full)
+	if err != nil || latest.ExpectedSize != 8 {
+		t.Fatal("review altered the replacement marker", latest, err)
+	}
+}
+
 func TestSandboxRecovery503PersistsSourceDigest(t *testing.T) {
 	file := safeConcurrentTestRoot + "/failed-transfer.bin"
 	data := []byte("abcdefgh")
