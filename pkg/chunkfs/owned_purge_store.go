@@ -19,6 +19,12 @@ type OwnedPurgeStore interface {
 // provider absence proof. An existing uncertain intent must still use the
 // separate GET-only recovery path.
 func PurgeAndConfirmOwned(ctx context.Context, store OwnedPurgeStore, key string, expected ObjectIdentity, journal string) error {
+	if ctx == nil || store == nil {
+		return ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// Only the concrete stores below can combine the calls. An embedding
 	// store may override PurgeOwned or InspectOwnedPurge.
 	switch s := store.(type) {
@@ -33,10 +39,19 @@ func PurgeAndConfirmOwned(ctx context.Context, store OwnedPurgeStore, key string
 		return err
 	}
 	obs, err := store.InspectOwnedPurge(ctx, key, expected, journal)
-	if err == nil && (!obs.ExpectedAbsent || !obs.CompletionRecorded || obs.PendingRecorded) {
+	if err == nil && !ConfirmedOwnedPurge(obs) {
 		return ErrPending
 	}
 	return err
+}
+
+// ConfirmedOwnedPurge requires both durable receipts, exact absence and
+// no remaining intent. Path reuse alone is not a contradiction: the
+// observation concerns the original ID, not a later object at that path.
+func ConfirmedOwnedPurge(obs sdk.PurgeObservation) bool {
+	return obs.AttemptRecorded && obs.CompletionRecorded && obs.ExpectedAbsent &&
+		!obs.PendingRecorded && obs.PendingPathDigest == "" &&
+		!obs.ExpectedStillActive && !obs.ExpectedInTrash
 }
 
 // UntouchedPurgeBatchInspector verifies exact unattempted purge candidates
@@ -70,8 +85,11 @@ func (s *SberDiskAdapter) InspectConfirmedPurgeBatch(ctx context.Context, target
 }
 
 func (s *SberDiskAdapter) inspectPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string, confirmed bool) ([]sdk.PurgeObservation, error) {
-	if len(targets) == 0 || len(targets) > 64 {
+	if !s.SupportsUntouchedPurgeBatch() || ctx == nil || len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	cloud := make([]sdk.OwnedSoftDeleteTarget, 0, len(targets))
 	for _, target := range targets {
@@ -96,14 +114,13 @@ func (b *TransferBudget) SupportsUntouchedPurgeBatch() bool {
 }
 
 func (b *TransferBudget) InspectUntouchedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
-	s, ok := b.underlying.(UntouchedPurgeBatchInspector)
-	if !ok || !s.SupportsUntouchedPurgeBatch() {
+	if ctx == nil || !b.SupportsUntouchedPurgeBatch() || len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
 	}
 	if err := b.reserve(ctx, 0); err != nil {
 		return nil, err
 	}
-	return s.InspectUntouchedPurgeBatch(ctx, targets, journal)
+	return b.underlying.(UntouchedPurgeBatchInspector).InspectUntouchedPurgeBatch(ctx, targets, journal)
 }
 
 func (b *TransferBudget) SupportsConfirmedPurgeBatch() bool {
@@ -115,7 +132,7 @@ func (b *TransferBudget) SupportsConfirmedPurgeBatch() bool {
 }
 
 func (b *TransferBudget) InspectConfirmedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
-	if !b.SupportsConfirmedPurgeBatch() {
+	if ctx == nil || !b.SupportsConfirmedPurgeBatch() || len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
 	}
 	if err := b.reserve(ctx, 0); err != nil {
@@ -133,8 +150,7 @@ func (s *NetworkStore) SupportsUntouchedPurgeBatch() bool {
 }
 
 func (s *NetworkStore) InspectUntouchedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
-	batch, ok := s.underlying.(UntouchedPurgeBatchInspector)
-	if !ok || !batch.SupportsUntouchedPurgeBatch() {
+	if ctx == nil || !s.SupportsUntouchedPurgeBatch() || len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
 	}
 	release, err := s.budget.acquire(ctx)
@@ -142,7 +158,7 @@ func (s *NetworkStore) InspectUntouchedPurgeBatch(ctx context.Context, targets [
 		return nil, err
 	}
 	defer release()
-	return batch.InspectUntouchedPurgeBatch(ctx, targets, journal)
+	return s.underlying.(UntouchedPurgeBatchInspector).InspectUntouchedPurgeBatch(ctx, targets, journal)
 }
 
 func (s *NetworkStore) SupportsConfirmedPurgeBatch() bool {
@@ -154,7 +170,7 @@ func (s *NetworkStore) SupportsConfirmedPurgeBatch() bool {
 }
 
 func (s *NetworkStore) InspectConfirmedPurgeBatch(ctx context.Context, targets []GCRemovalTarget, journal string) ([]sdk.PurgeObservation, error) {
-	if !s.SupportsConfirmedPurgeBatch() {
+	if ctx == nil || !s.SupportsConfirmedPurgeBatch() || len(targets) == 0 || len(targets) > 64 {
 		return nil, ErrInvalid
 	}
 	release, err := s.budget.acquire(ctx)
@@ -212,6 +228,9 @@ func (s *SberDiskAdapter) purgeAndConfirmOwned(ctx context.Context, key string, 
 }
 
 func (b *TransferBudget) ownedPurge(ctx context.Context) (OwnedPurgeStore, error) {
+	if b == nil || ctx == nil {
+		return nil, ErrInvalid
+	}
 	s, ok := b.underlying.(OwnedPurgeStore)
 	if !ok {
 		return nil, ErrInvalid
@@ -243,6 +262,9 @@ func (b *TransferBudget) PurgeOwned(ctx context.Context, key string, expected Ob
 	return s.PurgeOwned(ctx, key, expected)
 }
 func (b *TransferBudget) purgeAndConfirmOwned(ctx context.Context, key string, expected ObjectIdentity, journal string) error {
+	if b == nil || ctx == nil {
+		return ErrInvalid
+	}
 	s, ok := b.underlying.(OwnedPurgeStore)
 	if !ok {
 		return ErrInvalid
@@ -261,6 +283,9 @@ func (b *TransferBudget) ReadQuota(ctx context.Context) (QuotaSnapshot, error) {
 	return s.ReadQuota(ctx)
 }
 func (s *NetworkStore) ownedPurge(ctx context.Context) (OwnedPurgeStore, func(), error) {
+	if s == nil || ctx == nil {
+		return nil, nil, ErrInvalid
+	}
 	underlying, ok := s.underlying.(OwnedPurgeStore)
 	if !ok {
 		return nil, nil, ErrInvalid

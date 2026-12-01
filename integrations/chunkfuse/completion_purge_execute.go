@@ -46,7 +46,7 @@ func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObser
 		}
 		switch tx.Attempts[source.Key] {
 		case "":
-			if !obs.ExpectedInTrash || obs.PathReused || obs.AttemptRecorded || obs.PendingRecorded || obs.CompletionRecorded {
+			if !obs.ExpectedInTrash || obs.ExpectedAbsent || obs.PathReused || obs.AttemptRecorded || obs.PendingRecorded || obs.PendingPathDigest != "" || obs.CompletionRecorded {
 				return chunkfs.ErrPending
 			}
 		case "intent":
@@ -54,7 +54,7 @@ func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObser
 				return chunkfs.ErrPending
 			}
 		case "confirmed":
-			if !obs.ExpectedAbsent || !obs.CompletionRecorded {
+			if !chunkfs.ConfirmedOwnedPurge(obs) {
 				return chunkfs.ErrPending
 			}
 		default:
@@ -246,7 +246,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			if err != nil {
 				return err
 			}
-			if !obs.ExpectedAbsent || !obs.CompletionRecorded {
+			if !chunkfs.ConfirmedOwnedPurge(obs) {
 				return chunkfs.ErrPending
 			}
 		} else {
