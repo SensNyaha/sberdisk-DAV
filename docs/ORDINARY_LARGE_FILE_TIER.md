@@ -4067,9 +4067,18 @@ acceptance checks.
 | Compaction log | `aec019e896cdec4079cefbe8eb2f462cdf88f42c8cf6a1becc659f091b79e429` |
 
 The full one-vCPU stock/kernel lifecycle with the exact `8ecd76f` owner
-is now running in network-disabled Docker. The container ID is
+passed in 7583.00s in network-disabled Docker. The container ID is
 `8b1c66ef00fe52fb11ee27c650a4a101eceec150d6c86213317ebc5c8bd97965`.
-It uses the original deterministic 1073741787-byte file and 192 MiB
-staging footprint, one stock writer, individual provider-emulated
-ownership/purge proofs and whole cold SHA-256. A separate observer
-samples the same container's memory, CPU and terminal exit.
+One stock writer produced the 1073741787-byte final under the 192 MiB
+staging limit. All 537 original sources were proved, soft-deleted and
+selectively purged, releasing 2252341248 bytes of emulated provider
+quota. The cold kernel read matched all bytes and EROFS with 1025
+payload GETs. The cumulative ledger ended at 33508458089 of 64000000000
+bytes over 24912 operations.
+
+The separate Docker observer confirmed exit 0, no OOM and no network.
+The final mount snapshot was empty. The 2 GiB cgroup recorded 2147762176
+peak bytes and 50501 memory-limit events with zero OOM events. A sampled
+cold-stage snapshot recorded about 80 MB anonymous memory and 1.10 GB
+file cache. The test log SHA-256 is
+`f15414fb431b0ed7fbeb217b834e52374a3038ea33750e515ebeb06fa5efba26`.

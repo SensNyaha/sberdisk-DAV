@@ -581,3 +581,41 @@ Windows/amd64 focused tests passed. Native VPS invocation
 CPU, 512 MiB and no swap. It used loopback fixtures, inaccessible
 credentials and no external networking. Cgroup peak was 18509824
 bytes and all memory events were zero.
+
+### Terminal result of the prepared-source provider actor
+
+The original `058fa3b` stock and owner published a verified 1073741787-byte
+final under provider ID 1519477982 with SHA-256
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+The 1 GiB stock, original source audit and publication passed their
+individual gates. At 01:49:49 UTC on December 1, the mounted GC worker
+reached its two-hour pass deadline and the overall actor exited 1 in
+19680.02s. The failure occurred two hours after publication verification.
+
+The original 826-source GC transaction confirmed 740 soft deletes and
+retained one uncertain intent for ID 1519415424, including its pre-delete
+receipt. The other 85 source objects have no recorded delete attempt.
+The manifest retains 86 source references, no staged records, and the
+original verified final. SDK pending uploads were zero and purge never
+started. Preserve the uncertain operation for read-only observation and
+never replay its DELETE.
+
+The independent collector matched 1622 filesystem entries, including
+827 upload receipts and all 86 retained source references. It confirmed
+mount and cgroup absence. The original ledger retained 35571892002 of
+64000000000 bytes over 11010 operations, with 274690048 peak bytes and
+zero memory events. Production remained active at PID 2123201 with
+zero restarts.
+
+| Retained evidence | SHA-256 |
+| --- | --- |
+| Terminal review | `70e2bbe2c80c03c1fe6b860ff0e96ac649afca48cad65e9ea3c42b8c4b1d8c8e` |
+| Original terminal inventory | `89fb8745934c6bbd45a9202e9d583cfadb4eeb6ca222fad143e5c08c2a7d9616` |
+| Original GC transaction | `f7e46245dc92523c7bcfca91e8e0c3b93dc0dfa6a3e0168e182efd5936181fc6` |
+| Prepared copy-only recovery action | `5dc02bbaf795748ca6fbacec0c22a31afd7dde4724199ffc5e85169bda83564c` |
+
+The recovery preparation rehashed the original 1622 entries and recovered
+the exact embedded GC plan from the transaction. Automatic approval review
+rejected dispatch of the recovery command with the live credential and
+unknown DELETE intent. The original actor and its evidence remain frozen.
+The prepared recovery has no provider execution or disposition proof.

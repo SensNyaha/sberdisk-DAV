@@ -580,7 +580,12 @@ provider or for an application with smaller read buffers.
 
 The larger-window SDK/race checks and full ChunkFS race passed, with
 the latter taking 114.975s. ChunkFS and ChunkFUSE vet and the owner
-build passed. Native VPS verification is active in invocation
-`0988daa81c064c47815be7e7a48aa115`, a separate loopback-only service
-with 75% of one CPU, 1 GiB and no swap. The existing real 1 GiB reader
-retains its original sealed build.
+build passed. Native VPS invocation `0988daa81c064c47815be7e7a48aa115`
+passed the same fixture in 266.74s on kernel 6.8.0-106-generic. It observed
+`max_read=1048576`, 197 metadata GETs, 35 payload GETs and 162 ledger
+admissions for the entire 33554469-byte cold final. The exact injected
+range recovered in two attempts and all 16 source effects were confirmed
+in the loopback test. The service used 75% of one CPU, 1 GiB and no swap,
+exited 0 with 333692928 peak bytes and zero memory events, and verified
+mount absence. The separate whole-file real 1 GiB read used its original
+sealed build.

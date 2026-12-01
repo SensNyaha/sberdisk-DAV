@@ -546,8 +546,15 @@ It carries the rclone read spend at 52604960324 of 64000000000 bytes over
 payload and 24000 operations over four hours, on one CPU and 1 GiB without
 swap. Its target is the complete 1073741787-byte file under ID 1517585045.
 
-The active read-only mount belongs to invocation
-`d662705ed8204f4a9c24299081421b76`. The credential-free terminal observer
-is invocation `20a210a8cc2f4dc7bfff5a17d784abd3`. It checks the full cold
-SHA-256 and EROFS, the carried ledger and teardown, and rehashes the original
-checkpoint's evidence. Whole-file proof remains pending.
+Read-only invocation `d662705ed8204f4a9c24299081421b76` passed the
+complete kernel read in 6824.47s with EROFS, ID 1517585045 and SHA-256
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+The original owner build reserved 1073872859 additional bytes over
+18432 operations, reaching 53678833183 of 64000000000 bytes over 38073
+operations. Peak memory was 63664128 bytes with zero memory events.
+
+The credential-free observer `20a210a8cc2f4dc7bfff5a17d784abd3` confirmed
+owner exit 0, mount and cgroup absence and all 3763 non-budget files.
+The source evidence remained byte-exact and the terminal observer made
+zero provider calls. Its audit SHA-256 is
+`d93da698d50dbf855637e435155ac729e27c880fd258242fa307e46f507923e8`.

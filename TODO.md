@@ -1,10 +1,21 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/03/04 VPS terminal checkpoint, 2026-12-01. The prepared-source
+stock actor published a verified 1 GiB final and reached the two-hour
+GC deadline after 740 confirmed deletes of 826. It retains one
+uncertain DELETE and 85 unattempted sources. The original actor
+remains failed and frozen. A separate earlier retained final passed
+whole-kernel SHA/EROFS, and the isolated one-vCPU stock compaction
+profile completed all 537 source purges and cold 1 GiB readback.
+See [fresh actor evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-result-of-the-prepared-source-provider-actor),
+[retained read evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#native-full-cold-fuse-read-of-the-retained-1-gib-final)
+and [local compaction evidence](docs/ORDINARY_LARGE_FILE_TIER.md#paired-replay-using-native-staging-geometry).
+
 P0-05 cold FUSE checkpoint, 2026-11-30. An ordinary read-only SberDisk
 mount can negotiate 1 MiB direct requests. Two kernel runs compared
 454 to 197 final metadata GETs with the same 35 signed payload GETs,
 full SHA, EROFS and retry proof. Full ChunkFS race and vet passed.
-Native loopback verification is active. See [cold read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#larger-direct-requests-on-read-only-chunkfuse-mounts).
+The isolated native kernel test also passed. See [cold read evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#larger-direct-requests-on-read-only-chunkfuse-mounts).
 
 P0-02/04 upload preflight checkpoint, 2026-11-30. An upload may run
 one delayed full metadata lookup after two classified transient GET

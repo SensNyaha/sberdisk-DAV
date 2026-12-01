@@ -51,6 +51,32 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-11-30 internal candidates from ae153ff and bddc47b
+
+Both sealed sources passed formatting, full race and vet in the root,
+rclone and ChunkFUSE modules. Each Linux/amd64 ZIP passed the independent
+six-binary build audit and archive verification. The network-disabled
+builders used two CPUs and 2 GiB with no swap, exited 0 and recorded zero
+memory events. The newer package includes stricter metadata absence and
+streaming pagination through `bddc47b`, before the subsequent delayed
+preflight and kernel request-size changes. Production acceptance is open.
+
+| Metric | ae153ff | bddc47b |
+| --- | ---: | ---: |
+| Root passes / gated skips | 971 / 14 | 975 / 14 |
+| rclone passes / gated skips | 73 / 2 | 73 / 2 |
+| ChunkFUSE passes / gated skips | 553 / 103 | 553 / 103 |
+| ChunkFUSE seconds | 1455.570 | 1420.110 |
+| Peak bytes | 1365200896 | 1233473536 |
+| ZIP bytes | 58408701 | 58415451 |
+
+| Input or output | ae153ff SHA-256 | bddc47b SHA-256 |
+| --- | --- | --- |
+| Source archive | `4658ba127b17c48802e9c0b22bfbab97ad2e13e9ff2e9e010571cef914468f9d` | `e18092cf621a16c25f7f5c0081d7fe95ba2fb7c1b1e4babfbfa5b7d6ad15817b` |
+| RC ZIP | `aaf30b007c399a61f98822780168bba61c0f617c886a8a1219d3bccf19fdfa01` | `57557678b2999c7f24e6866b76873f5ccde3cd64bb05d0fae56577c361a1d189` |
+| Packaged ChunkFUSE owner | `e3bfad7e39156ac5753b9226763a198942a865c275d4f1c5003c0ec4259ee2b3` | `de81cb58b652b3942f9b12d2609d37349dad0eac6dc1ef9d7772ed604d8e36cb` |
+| Packaged read-only rclone plugin | `76c3b39815b8b5c44fece1302098c7f94e37be618b13811faaf521a4d498bf60` | `c3331558c870977b8e2a72b96e356a5a5214d701ab0ccf044464af5820d08699` |
+
 ## 2026-11-30 internal candidate from cf6cc8e
 
 The sealed compaction and pinned-range source passed formatting, full race
