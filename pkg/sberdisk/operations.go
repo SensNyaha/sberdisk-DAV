@@ -85,7 +85,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				// connection merely repeats the timeout. Retire idle GET
 				// connections before retry/return; active response bodies
 				// and the separate non-replayable upload pool stay intact.
-				c.httpClient.CloseIdleConnections()
+				c.CloseIdleReadConnections()
 			}
 			if !(retryTimeout || retryEOF) || transportRetries >= 1 || attempt == 3 || ctx.Err() != nil {
 				// net/http wraps transport failures in *url.Error, whose

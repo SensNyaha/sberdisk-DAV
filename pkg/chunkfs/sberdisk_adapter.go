@@ -209,17 +209,25 @@ func (s *SberDiskAdapter) getChunk(ctx context.Context, key string, expected *Ob
 	defer cancel()
 	reader, err := s.download(downloadCtx, e, 0)
 	if err != nil {
-		return nil, &blockReadPhaseError{"download_headers", providerBlockReadError(ctx, e.DownloadURL != "", err)}
+		return nil, s.blockDownloadError(ctx, e.DownloadURL != "", "download_headers", err)
 	}
-	defer reader.Close()
 	p, err := io.ReadAll(io.LimitReader(reader, e.Bytes+1))
+	_ = reader.Close()
 	if err != nil {
-		return nil, &blockReadPhaseError{"download_body", providerBlockReadError(ctx, e.DownloadURL != "", err)}
+		return nil, s.blockDownloadError(ctx, e.DownloadURL != "", "download_body", err)
 	}
 	if int64(len(p)) != e.Bytes {
 		return nil, ErrCorrupt
 	}
 	return p, nil
+}
+
+func (s *SberDiskAdapter) blockDownloadError(ctx context.Context, signed bool, phase string, err error) error {
+	err = providerBlockReadError(ctx, signed, err)
+	if errors.Is(err, ErrSignedBlockReadTimeout) {
+		s.client.CloseIdleReadConnections()
+	}
+	return &blockReadPhaseError{phase, err}
 }
 
 type blockReadPhaseError struct {

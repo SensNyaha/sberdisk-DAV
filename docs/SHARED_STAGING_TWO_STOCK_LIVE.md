@@ -215,6 +215,30 @@ the terminal result for this scope.
 | Inventory | `50478000d87a1d8f1ed057ccfd1cfe4fa054eafc4a8373f7e8ab88a2ab44e88b` |
 | Review | `7fd29eb5c38589d8f02a33bfbeb6ee79f0a59fde3ffb767b1111f8e78f3f6505` |
 
+### Retiring idle GET connections after a signed deadline
+
+The local TLS HTTP/2 control reproduced a body stall on one connection,
+then a second stall on another stream over that connection. A signed
+immutable-block deadline now closes the failed response and retires
+idle read connections before the existing retry. The read-only
+transport forwards idle retirement. Active bodies and the separate
+upload transport keep their connections.
+
+The HTTP/2 fixtures require a different connection after the injected
+stall. Confirmed-PUT verification and read-only review both recovered
+in the existing attempt budget. Persistent timeout, ledger refusal
+and changed identity still fail closed. Confirmed-PUT cases retain
+one session, one multipart request and the original ownership receipt.
+The normal immutable-read test still returns its first body timeout.
+The real provider log establishes the deadline phase. It does not
+identify the connection used for each attempt.
+
+Both focused HTTP/2 matrices passed five race repetitions in 35.703s.
+Full SDK and ChunkFS race passed in 59.483s and 147.180s. Full rclone
+race, vet and the CLI build passed. Focused FUSE race passed in 22.083s,
+including stock, signed source failure and GC interrupted-source proof.
+All cgroup memory events were zero.
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:

@@ -82,6 +82,18 @@ func (t readOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	return t.base.RoundTrip(req)
 }
 
+func (t readOnlyTransport) CloseIdleConnections() {
+	if transport, ok := t.base.(interface{ CloseIdleConnections() }); ok {
+		transport.CloseIdleConnections()
+	}
+}
+
+// CloseIdleReadConnections retires idle metadata and download connections.
+// The separate upload transport and active response bodies stay intact.
+func (c *Client) CloseIdleReadConnections() {
+	c.httpClient.CloseIdleConnections()
+}
+
 // NewWithOptions creates a client with explicit, per-client TLS settings.
 // Unlike rclone's global --no-check-certificate, this affects ONLY this
 // SDK client's requests to the pinned SberDisk API host.

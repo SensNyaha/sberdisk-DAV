@@ -13,12 +13,49 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
+
+type signedBodyStall struct {
+	attempts   atomic.Int32
+	mu         sync.Mutex
+	failedPeer string
+}
+
+func (s *signedBodyStall) handle(t *testing.T, w http.ResponseWriter, r *http.Request, payload []byte, stalls int32, recoverOnNewPeer bool) bool {
+	if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/signed/") {
+		return false
+	}
+	if r.ProtoMajor != 2 {
+		t.Error("signed body must use HTTP/2")
+	}
+	attempt := s.attempts.Add(1)
+	stall := attempt <= stalls
+	if recoverOnNewPeer {
+		s.mu.Lock()
+		if attempt == 1 {
+			s.failedPeer = r.RemoteAddr
+		}
+		stall = r.RemoteAddr == s.failedPeer
+		s.mu.Unlock()
+	}
+	if !stall {
+		return false
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	_, _ = w.Write(payload[:len(payload)/2])
+	w.(http.Flusher).Flush()
+	select {
+	case <-r.Context().Done():
+	case <-time.After(5 * time.Second):
+	}
+	return true
+}
 
 // Headers and half the body arrive successfully, then the signed GET stalls.
 // The child deadline must leave the detached commit context alive for the
@@ -41,26 +78,21 @@ func TestImmutableDownloadDeadlineAfterConfirmedPut(t *testing.T) {
 			payload := bytes.Repeat([]byte{0x7d}, block)
 			mock := newLocalLoopbackCloud()
 			mock.signedReads = true
-			var reads atomic.Int32
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") && reads.Add(1) <= tc.stalls {
-					w.Header().Set("Content-Length", strconv.Itoa(block))
-					_, _ = w.Write(payload[:block/2])
-					w.(http.Flusher).Flush()
-					select {
-					case <-r.Context().Done():
-					case <-time.After(5 * time.Second):
-					}
-					return
+			var body signedBodyStall
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !body.handle(t, w, r, payload, tc.stalls, tc.ok) {
+					mock.ServeHTTP(w, r)
 				}
-				mock.ServeHTTP(w, r)
 			}))
+			server.EnableHTTP2 = true
+			server.StartTLS()
 			defer server.Close()
 			roots := x509.NewCertPool()
 			roots.AddCert(server.Certificate())
 			old := http.DefaultTransport
 			tr := old.(*http.Transport).Clone()
 			tr.Proxy = nil
+			tr.ForceAttemptHTTP2 = true
 			tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
 			tr.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
 				switch endpoint {
@@ -128,9 +160,9 @@ func TestImmutableDownloadDeadlineAfterConfirmedPut(t *testing.T) {
 				t.Fatal("original receipt differs", err)
 			}
 			stats := ledger.Stats()
-			if uploads != 1 || sessions != 1 || reads.Load() != tc.gets ||
+			if uploads != 1 || sessions != 1 || body.attempts.Load() != tc.gets ||
 				stats.AttemptedOps != uint64(1+tc.gets) || stats.ReservedBytes != int64(1+tc.gets)*block {
-				t.Fatalf("replay or reservation mismatch uploads=%d sessions=%d reads=%d ledger=%+v", uploads, sessions, reads.Load(), stats)
+				t.Fatalf("replay or reservation mismatch uploads=%d sessions=%d reads=%d ledger=%+v", uploads, sessions, body.attempts.Load(), stats)
 			}
 		})
 	}

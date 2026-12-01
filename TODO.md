@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-05 signed GET recovery, 2026-12-01. A local TLS HTTP/2
+fixture reproduced a retry on the same stalled connection. ChunkFS
+now retires idle read connections on the classified signed deadline
+within the original attempt budget. SDK, ChunkFS, rclone and focused
+FUSE race passed.
+See [the verified retry](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#retiring-idle-get-connections-after-a-signed-deadline).
+
 P0-05/P1-04 terminal VPS, 2026-12-01. The first 608 MiB
 two-Transmission invocation stopped on a signed download body
 deadline during block verification. Its exact original receipts,

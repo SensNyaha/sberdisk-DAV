@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
-	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -47,8 +45,9 @@ func TestReviewedChunkSignedBodyDeadline(t *testing.T) {
 			mock.data[full] = payload
 			mock.ids[full] = 101
 			mock.dirs[path.Dir(full)] = 100
-			var bodies, metadata, mutations atomic.Int32
-			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var metadata, mutations atomic.Int32
+			var body signedBodyStall
+			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
 					mutations.Add(1)
 					http.Error(w, "GET only", 405)
@@ -62,24 +61,19 @@ func TestReviewedChunkSignedBodyDeadline(t *testing.T) {
 						mock.mu.Unlock()
 					}
 				}
-				if strings.HasPrefix(r.URL.Path, "/signed/") && bodies.Add(1) <= tc.stalls {
-					w.Header().Set("Content-Length", strconv.Itoa(block))
-					_, _ = w.Write(payload[:block/2])
-					w.(http.Flusher).Flush()
-					select {
-					case <-r.Context().Done():
-					case <-time.After(5 * time.Second):
-					}
-					return
+				if !body.handle(t, w, r, payload, tc.stalls, tc.ok) {
+					mock.ServeHTTP(w, r)
 				}
-				mock.ServeHTTP(w, r)
 			}))
+			srv.EnableHTTP2 = true
+			srv.StartTLS()
 			defer srv.Close()
 			roots := x509.NewCertPool()
 			roots.AddCert(srv.Certificate())
 			original := http.DefaultTransport
 			tr := original.(*http.Transport).Clone()
 			tr.Proxy = nil
+			tr.ForceAttemptHTTP2 = true
 			tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
 			tr.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
 				if endpoint != "apigw.sberdisk.ru:443" && endpoint != "download.sberdisk.ru:443" {
@@ -117,9 +111,9 @@ func TestReviewedChunkSignedBodyDeadline(t *testing.T) {
 				t.Fatal("failed review accepted partial bytes or lost cause", err)
 			}
 			stats := ledger.Stats()
-			if mutations.Load() != 0 || metadata.Load() != tc.metadata || bodies.Load() != tc.bodies ||
+			if mutations.Load() != 0 || metadata.Load() != tc.metadata || body.attempts.Load() != tc.bodies ||
 				stats.AttemptedOps != uint64(tc.metadata) || stats.ReservedBytes != int64(tc.metadata)*block {
-				t.Fatalf("unreviewed dispatch or accounting: metadata=%d bodies=%d mutations=%d ledger=%+v", metadata.Load(), bodies.Load(), mutations.Load(), stats)
+				t.Fatalf("unreviewed dispatch or accounting: metadata=%d bodies=%d mutations=%d ledger=%+v", metadata.Load(), body.attempts.Load(), mutations.Load(), stats)
 			}
 		})
 	}
