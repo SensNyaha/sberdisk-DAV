@@ -813,6 +813,14 @@ Production RO remained active at PID 2123201 with zero restarts.
 | Test binary | `a3b4450b6a9d422c8085d487a8d14472d06272e025841e16321be367ae3cdb8a` |
 | Owner binary | `98848c5e971630ad73ee5c3795861a5da1da004228c14fa40d0ec3d2f3f778e5` |
 
+The same invocation passed the prior actor's 42.6 percent failure
+point and reached 55.1 percent of Transmission's transfer. The host
+observed 249 original source receipts, zero pending upload markers
+and a 342687744-byte memory peak. The ledger recorded 11966349275
+of 64000000000 bytes in 4648 operations. Production RO still used
+PID 2123201 and zero restarts. Terminal final, source cleanup and
+cold-read proof are pending.
+
 ### Persisting the multipart response boundary
 
 The upload journal now records a complete successful multipart
