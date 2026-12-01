@@ -985,6 +985,52 @@ OOM events. These counters include the disk-backed provider emulator.
 The terminal log SHA-256 is
 `5b5ff3a0d6e7a52ad3fa801ed5a0ace325926e72ca5be998239e4abdfb7dbb2b`.
 
+### Fresh provider lifecycle with the wider visibility window
+
+The `4fee90a` source includes the independent signed GET connection,
+the final range recovery and the longer bounded observation after a
+durable multipart acknowledgment. It passed full root/rclone race
+and vet, focused kernel regression and the one-vCPU VPS loopback
+race check. See [upload visibility validation](SHARED_STAGING_TWO_STOCK_LIVE.md#longer-bounded-waits-for-acknowledged-upload-visibility).
+
+The sealed native build verified all seven staged artifacts.
+The sealer refused five changed preflights. The actual verified-TLS
+GET preflight confirmed the fresh scope
+`/_go_sberdisk_rwtest_v151lifecycle_da7d84aea2f44208` absent,
+the profile reachable and 1043160585796 bytes available. It reported
+zero cloud mutations.
+
+The one-use native invocation `4a481d5314f14edfb02f6071d19e6c56`
+started at 12:29:50 UTC as PID 3252190. At its first sample the
+controller had consumed the action, the private RW FUSE mount
+was present and stock Transmission recorded 2.7 percent. Its
+ledger had recorded the 9663676379-byte and 4099-operation observer
+prepayment. All memory events were zero and peak memory was
+77066240 bytes. The stable production RO PID 2123201 had zero
+restarts.
+
+The action uses one CPU, 2 GiB and no swap. Its 1073741787-byte
+fixture has 4 MiB blocks, a 192 MiB staged-payload ceiling and
+a 64 GB / 50000-operation cumulative ledger. It admits at most
+one job and 1024 owned sources, with at most 1024 soft deletes
+and 1024 selective purges. It binds cleanup to independently
+verified exact source identities and protects the final. The
+original 608 MiB checkpoint and all previous actions are preserved.
+
+| Input | SHA-256 |
+| --- | --- |
+| Source archive | `0cce09995e7075c3212a1b50162600da4825775559c9e8dbc58539905144bb33` |
+| Artifact review | `3672d098cc36c440858460d7c633d2d9c256cd1bcb9ed35bfa34f6aa61a74835` |
+| Owner | `c6ba26af508bd9330a23886d41744d5ac08ab3a0b4fdde14e9ea81c2d0ef441c` |
+| Test binary | `01152626595006b4306e76abea9e009449c38bcb6e16684154486266b8a01725` |
+| Preflight executable | `a9bc0fb08066b8853a0653c75df3bb2758df691036277d14551ad276175f0027` |
+| Controller | `749471566c563c4f9a35676b1f8f1bef70a94a6364b4c3635a207b4c2fc6a650` |
+| GET-only preflight | `473b4dee40ae869bd1ab3ad7899897da473a18beeadb3922598f1e8e208f74ff` |
+| One-use action | `989f3cf244dfbc089a87a7cf013e0a30ef0cfd9cd5a351a7ab4dbdb92c270e00` |
+
+Terminal publication, cleanup, quota and cold readback remain
+pending. Observe this exact invocation without redispatch.
+
 | Prepared 1 GiB input | SHA-256 |
 | --- | --- |
 | Source archive | `b514aef8a276d7b4c3dae270f626fb2a2b57dc374f0c7261075086420b53a3c8` |

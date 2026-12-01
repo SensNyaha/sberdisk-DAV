@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 native lifecycle, 2026-12-01. The sealed `4fee90a`
+one-owner 1 GiB actor passed fresh verified-TLS GET preflight and
+started stock Transmission on a new VPS scope. The ledger contains
+the initial observer prepayment. Terminal publication, cleanup,
+quota and cold readback remain pending.
+See [the fresh native invocation](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-the-wider-visibility-window).
+
 P0-02/P0-05 upload visibility, 2026-12-01. Acknowledged multipart
 reuses the existing 12-lookups ceiling, spreading successive
 complete missing-path observations over a longer bounded window.
