@@ -729,3 +729,44 @@ owned GC and purge receipts, net quota, and cold FUSE SHA and EROFS.
 | One-use action | `5a5f2d2ebaef798ea7a7a39b102f15572de4e2aa08a1e78aa5309a0f6d0ce154` |
 | Test binary | `30445997233432348a2fcdbaa3fe5121acb08af526390d0c63ff018871d02110` |
 | Owner binary | `4bfaf7ba235d0cf8f52cd7a0a7abba5ecdafd3d445484b2b3840ff19f9691303` |
+
+### Terminal visibility failure and independent GET disposition
+
+At 05:16:10 UTC the fresh `b043366` actor stopped during stock
+transfer at 42.6 percent. The provider diagnostic was
+`stage=visibility cause=pagination uncertain=true http=0`.
+The failure follows acknowledgment of the multipart response.
+The exact rejected page or listing condition was unavailable.
+The controller exited 1 in 1850.17s. No final, GC or purge started.
+
+The offline host audit verified 6330 original entries, 160 matching
+source ownership receipts and 6125 staged records totaling 201310209
+bytes. The registered job has zero attempts. Volume and SDK version 4
+each retain the same pending block 123. No predecessor exists.
+The audit reconstructed all 4194304 pending bytes from 34 exact staged
+records covering 2621440 bytes and zeros in the other positions.
+The computed digest matched the prehashed SDK marker and manifest.
+The original mount and cgroup were absent, peak memory was 333565952
+bytes and all memory events were zero. Production remained active
+at PID 2123201 with zero restarts.
+
+The separate GET-only observer ran with the original state read-only
+and no SDK writer. It scanned four metadata pages across two complete
+listings and streamed exactly 4194304 bytes from provider ID 1519853312.
+The full SHA-256 and the identity observed before and after the
+download matched the pending claim. The invocation
+`b4192c827a2a488a8bdbc076ca267d5b` exited 0, and a separate host
+check rehashed all 6330 original entries. The unknown upload was
+observed in cloud storage. Both local markers and the original
+11010047963-byte, 4420-operation cumulative ledger remain frozen.
+The observer carries a separate 4194305-byte and 65-operation
+reservation for any later approved continuation.
+
+| Terminal evidence | SHA-256 |
+| --- | --- |
+| Controller | `75798f8bbefb6bb322b646593dde48adc3eb6ba609f749439d62dfea78a277af` |
+| Host terminal review | `0ae752ef88140061427c438f542880a6babbdcf4eaa96286bd117146322a01b0` |
+| Original inventory | `ad535d2fefee01c30885703b181b789eb15fe6dcf7a8bcd3363571e1e8fce2c7` |
+| Original ledger | `9be7d01a7260284c036dd5a9ad22c2c8aa8e8c1d044cf1b8b9523f847acff1fa` |
+| Observer action | `e893e1a78df56c05b7ceb98118969716d82aeb26259652d87de4c1a01c385129` |
+| Exact GET disposition | `fc3b987dd00a3b4308dc4cef19eaa6b6f8d461c2f9ee91c46b477dd8d6d4652d` |

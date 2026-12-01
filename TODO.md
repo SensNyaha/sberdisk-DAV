@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/04 VPS terminal checkpoint, 2026-12-01. The fresh `b043366`
+1 GiB actor stopped at 42.6 percent on a post-acknowledgment listing
+pagination failure. The original 160 receipts, 6125 staged records
+and one exact pending source remain frozen. An independent GET proved
+the whole 4 MiB pending object under the provider ID and full SHA.
+See [the terminal evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-visibility-failure-and-independent-get-disposition).
+
 P0-01/03/04 fresh VPS checkpoint, 2026-12-01. The sealed `b043366`
 one-owner 1 GiB actor started with separate GC proof and serial windows.
 The scope preflight, mount and prepaid observation ledger are verified.
