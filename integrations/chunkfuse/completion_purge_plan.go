@@ -43,6 +43,9 @@ func (p completionPurgePlan) sourceMap() map[string]completionGCObject {
 	return m
 }
 func (p completionPurgePlan) valid() bool {
+	if !p.Quota.Valid() {
+		return false
+	}
 	if p.Version != 1 || !p.DryRun || p.MutationAuthorized || !p.RequiresFreshReview || p.Backend != "sberdisk" || !filepath.IsAbs(p.State) || !filepath.IsAbs(p.Queue) || !validGCSHA(p.GCReceiptsSHA256) || !validGCSHA(p.PurgeHistorySHA256) || len(p.Contexts) == 0 || len(p.Contexts) > 64 || len(p.Sources) == 0 || len(p.Sources) > chunkfs.MaxCleanupReviewReferences || p.SourceObjects != len(p.Sources) {
 		return false
 	}
@@ -526,7 +529,7 @@ func planCompletionPurge(ctx context.Context, n *namespace, q *completionQueue, 
 		return completionPurgePlan{}, err
 	}
 	for _, obs := range states {
-		if !obs.ExpectedInTrash || obs.ExpectedStillActive || obs.PathReused || obs.AttemptRecorded || obs.CompletionRecorded || obs.PendingRecorded {
+		if !chunkfs.UntouchedOwnedPurge(obs) {
 			return completionPurgePlan{}, chunkfs.ErrPending
 		}
 	}

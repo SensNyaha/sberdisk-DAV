@@ -54,6 +54,14 @@ func ConfirmedOwnedPurge(obs sdk.PurgeObservation) bool {
 		!obs.ExpectedStillActive && !obs.ExpectedInTrash
 }
 
+// UntouchedOwnedPurge requires exact Trash presence without any prior
+// purge evidence or a conflicting active identity.
+func UntouchedOwnedPurge(obs sdk.PurgeObservation) bool {
+	return obs.ExpectedInTrash && !obs.ExpectedAbsent && !obs.ExpectedStillActive &&
+		!obs.PathReused && !obs.AttemptRecorded && !obs.CompletionRecorded &&
+		!obs.PendingRecorded && obs.PendingPathDigest == ""
+}
+
 // UntouchedPurgeBatchInspector verifies exact unattempted purge candidates
 // through one provider Trash listing and carries no mutation authority.
 type UntouchedPurgeBatchInspector interface {

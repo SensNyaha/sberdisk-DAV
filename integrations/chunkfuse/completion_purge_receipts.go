@@ -26,6 +26,16 @@ type completionPurgeTx struct {
 
 func purgeTxName(sha string) string { return "purge-tx-" + sha + ".json" }
 func (tx *completionPurgeTx) valid() bool {
+	if !tx.QuotaBefore.Valid() {
+		return false
+	}
+	if tx.QuotaObserved {
+		if tx.Phase != "complete" || !tx.QuotaAfter.Valid() {
+			return false
+		}
+	} else if tx.QuotaAfter != (chunkfs.QuotaSnapshot{}) {
+		return false
+	}
 	sha, err := purgePlanSHA(tx.Plan)
 	versionOK := tx.Version == 1 && tx.Scoped == nil || tx.Version == 2 && tx.Scoped != nil && tx.Scoped.valid()
 	if err != nil || !tx.Plan.valid() || sha != tx.PlanSHA256 || !versionOK || !validGCSHA(tx.ExecutionQueueSHA256) || tx.Attempts == nil {

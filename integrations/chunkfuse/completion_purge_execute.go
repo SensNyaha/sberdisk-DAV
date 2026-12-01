@@ -46,7 +46,7 @@ func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObser
 		}
 		switch tx.Attempts[source.Key] {
 		case "":
-			if !obs.ExpectedInTrash || obs.ExpectedAbsent || obs.PathReused || obs.AttemptRecorded || obs.PendingRecorded || obs.PendingPathDigest != "" || obs.CompletionRecorded {
+			if !chunkfs.UntouchedOwnedPurge(obs) {
 				return chunkfs.ErrPending
 			}
 		case "intent":
@@ -71,7 +71,13 @@ func finishPurgeTx(ctx context.Context, n *namespace, q *completionQueue, tx *co
 		quotaCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		quota, err := store.ReadQuota(quotaCtx)
 		cancel()
-		tx.QuotaAfter, tx.QuotaObserved = quota, err == nil
+		// Deletion receipts and quota are distinct evidence. A failed
+		// or inconsistent observation cannot establish returned capacity,
+		// but must not cause another permanent-delete request.
+		tx.QuotaAfter, tx.QuotaObserved = chunkfs.QuotaSnapshot{}, false
+		if err == nil && quota.Valid() {
+			tx.QuotaAfter, tx.QuotaObserved = quota, true
+		}
 		tx.Phase = "complete"
 		if err = q.savePurgeTx(ctx, tx); err != nil {
 			return err

@@ -506,7 +506,7 @@ func (w *completionOwnerPurgeWorker) plan(ctx context.Context, n *namespace, q *
 		return completionPurgePlan{}, e
 	}
 	for _, s := range states {
-		if !s.ExpectedInTrash || s.ExpectedStillActive || s.PathReused || s.PendingRecorded || s.AttemptRecorded || s.CompletionRecorded {
+		if !chunkfs.UntouchedOwnedPurge(s) {
 			return completionPurgePlan{}, chunkfs.ErrPending
 		}
 	}

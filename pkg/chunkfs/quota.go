@@ -15,6 +15,13 @@ type QuotaSnapshot struct {
 	AvailableBytes int64
 }
 
+// Valid checks the arithmetic of an explicitly observed account quota.
+// A zero snapshot denotes no observation, not an empty account.
+func (q QuotaSnapshot) Valid() bool {
+	return q.TotalBytes > 0 && q.UsedBytes >= 0 && q.UsedBytes <= q.TotalBytes &&
+		q.AvailableBytes == q.TotalBytes-q.UsedBytes
+}
+
 func (s *SberDiskAdapter) ReadQuota(ctx context.Context) (QuotaSnapshot, error) {
 	if s == nil || s.client == nil {
 		return QuotaSnapshot{}, ErrInvalid
