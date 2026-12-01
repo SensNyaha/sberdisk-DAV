@@ -367,7 +367,7 @@ type completionGCDeleteWindow struct {
 	timeout time.Duration
 }
 
-func (s *completionGCStore) CheckGCReady(ctx context.Context) error {
+func (s *completionGCStore) CheckGCDeleteReady(ctx context.Context) error {
 	if !s.stopBefore.IsZero() && !time.Now().Before(s.stopBefore) {
 		return errGCDeleteWindow
 	}

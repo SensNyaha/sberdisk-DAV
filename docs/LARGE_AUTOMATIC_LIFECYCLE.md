@@ -683,6 +683,13 @@ An independent host check confirmed both test cgroups were gone and
 the production read-only service still had its original PID, invocation
 and zero restarts.
 
+The follow-up gives the per-source cutoff its own optional GC store
+interface. The existing backing-store admission check runs once per
+source as before. Full ChunkFS race passed in 127.077s. The focused
+ChunkFUSE race matrix passed in 12.156s, including cutoff, recovered
+startup and lost-response no-replay. Both vet checks and the CLI build
+passed, with zero container memory events.
+
 | Native evidence | SHA-256 |
 | --- | --- |
 | Race test binary | `044de8ceafe3e4c1d6ad3671241eeeb59842ff7f1fec93f7203ce32545a9deff` |

@@ -32,6 +32,10 @@ type GCStore interface {
 // Network-backed stores can retain uncertainty outside the Volume journal.
 type GCPreflight interface{ CheckGCReady(context.Context) error }
 
+// GCDeletePreflight lets a reviewed GC store stop at a source boundary
+// before the Volume persists a delete intent.
+type GCDeletePreflight interface{ CheckGCDeleteReady(context.Context) error }
+
 func checkGCReady(ctx context.Context, store Store) error {
 	if ctx == nil {
 		return ErrInvalid
@@ -526,7 +530,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 	if maxSources > 0 {
 		count = min(count, maxSources)
 	}
-	gate, _ := gc.(GCPreflight)
+	gate, _ := gc.(GCDeletePreflight)
 	for _, key := range keys[:count] {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -535,7 +539,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 			return fmt.Errorf("%w: source cleanup admission refused: %w", ErrPending, err)
 		}
 		if gate != nil {
-			if err := gate.CheckGCReady(ctx); err != nil {
+			if err := gate.CheckGCDeleteReady(ctx); err != nil {
 				return err
 			}
 		}
