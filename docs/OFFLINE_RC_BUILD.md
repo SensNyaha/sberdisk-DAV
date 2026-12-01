@@ -93,6 +93,29 @@ Its full regression and package build use a separate sealed source.
 | Packaged ChunkFUSE owner | `a38516c0c30a148a38d90c07b192efb7c6f06453940ee816da4ec66a7efc18a5` |
 | Packaged read-only rclone plugin | `7bbc8e6a97a62cd96aa9619b6216a8f151f0cf5fd35d83f293d412908d93f06d` |
 
+## 2026-12-01 internal candidate from a60ffbb
+
+The candidate with the listing absence proof and private pending
+markers passed gofmt, full Linux race and vet in the root, rclone
+and ChunkFUSE modules. It recorded 996, 73 and 556 passes including
+subtests, with 14, 2 and 104 gated skips. ChunkFUSE took 1523.415s.
+The isolated one-CPU, 2 GiB build exited 0 with swap disabled,
+a 1277345792-byte peak and zero memory events.
+
+The 58477265-byte `dist/go-sberdisk-dav-rc-a60ffbb-linux-amd64.zip`
+passed both the six-artifact build audit and independent ZIP
+verification. Its packaged ChunkFUSE executable is byte-identical
+to the owner staged for the 608 MiB VPS profile.
+The later `82394b8` offline regression also covers the single
+post-acknowledgment GET retry and the terminal collector correction.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `e4c9f23b8cdecd2c9a2cbe8a390df3a2578a5a633d3723381360c4e02af17b5b` |
+| RC ZIP | `bbe34862750f8f5a7b6e133d7bd31657effdb17fd4b3964fff3244252964a27b` |
+| Packaged ChunkFUSE owner | `67661aecc2cbcd89ea642a8e6f100f70fbea5d8c25f947e6b53e2700b6dce5d2` |
+| Packaged read-only rclone plugin | `c13a3231ef4ddd7d2c0f1aa35b84f193bb127b800c1a4e1975e0c002feb39a48` |
+
 ## 2026-12-01 internal candidate from b043366
 
 The sealed source passed gofmt, full race and vet in all three modules.

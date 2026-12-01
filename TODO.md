@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-01. The `a60ffbb` Linux candidate
+passed full race and vet, the six-artifact build check and the ZIP
+audit. The packaged owner matches the staged 608 MiB VPS binary.
+The separate regression of the later `82394b8` source has started.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-a60ffbb).
+
 P0-02 post-acknowledgment visibility, 2026-12-01. One additional GET
 observation can recover a truncated listing while retaining the
 original session and multipart counts. Persistent failure keeps
