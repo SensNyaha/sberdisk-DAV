@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 VPS preparation, 2026-12-01. The current two-Transmission
+608 MiB bundle passed local review and native SHA and action format
+checks on the VPS. It remains prepared pending the 1 GiB terminal
+result and a fresh independent provider scope/quota preflight.
+See [staged native artifacts](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#current-native-artifacts-staged-on-the-vps).
+
 P0-02/P1-01 upload evidence, 2026-12-01. A repeated provider ID can
 invalidate absence even when the listing totals match. The regression
 now returns a definite non-dispatch result after four GETs and zero

@@ -95,6 +95,31 @@ account is available for an independent quota measurement.
 | Source archive | `77a1b62dc8688a9bdb29660e2a632a2b0ac908912c66b558a474e0bc4f3709f0` |
 | Prepared artifact review | `a8d28e1ea71ba460627ead875511a61a4994981653d2cdb387f23f33e8d72d85` |
 
+### Current native artifacts staged on the VPS
+
+The `a60ffbb` bundle includes the multipart acknowledgment, the
+repeated-provider-ID absence check and the private pending-marker
+check. Its preflight requires listing-proven absence. An HTTP 404 from
+the listing endpoint is a failure. The action serializes both VPS paths
+as POSIX paths when generated on Windows. The local check rejected
+Windows-shaped paths and retained the historical receipt controls.
+
+The one-CPU VPS confirmed ext4, a character `/dev/fuse` device and
+credential metadata mode 0600 on tmpfs. The five staged root-owned
+files passed individual SHA-256 checks and the Linux controller's
+prepared-action check. The runtime directory remains absent. Fresh
+provider admission and the one-use action will follow the running
+1 GiB actor's terminal result so each can measure account quota.
+
+| Staged or retained evidence | SHA-256 |
+| --- | --- |
+| Source archive | `e4c9f23b8cdecd2c9a2cbe8a390df3a2578a5a633d3723381360c4e02af17b5b` |
+| Preflight executable | `5d800fac129b95f1cc7bb4c5958aeac1c3d3804555d57dd87759ce615ddf19f7` |
+| Owner executable | `67661aecc2cbcd89ea642a8e6f100f70fbea5d8c25f947e6b53e2700b6dce5d2` |
+| Test executable | `816d1d406e840455cf7ccb4a3c06375da9e02b30fddcf586ce1b2ab592d3e8a2` |
+| Controller | `c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5` |
+| Prepared artifact review | `609c505937d2c2cba7852fcd638b407d4083a979c0f73049b550cb98ccbb4f21` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
