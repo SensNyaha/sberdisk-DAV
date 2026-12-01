@@ -953,14 +953,14 @@ root ownership and confirmed that the service account can execute
 the binaries and cannot modify them. The review remains prepared-only
 with no fresh preflight, live action, actor directory or service.
 The 608 MiB invocation held the quota window until its terminal
-visibility failure. The acknowledged upload remains frozen for
-independent observation before another provider run.
+visibility failure. An independent GET-only pass confirmed the exact
+acknowledged bytes after termination. The original checkpoint and
+pending markers remain frozen. See the [provider result](SHARED_STAGING_TWO_STOCK_LIVE.md#late-provider-visibility-confirmed-by-get).
 
 The separate `2047005` local 1 GiB actor verified the final and
 confirmed all 545 soft deletes at 11:33:52 UTC. Its ledger at that
-checkpoint was 29427236642 bytes and 9154 operations. Purge and the
-complete cold kernel read are still pending. The local actor used
-the loopback TLS emulator.
+checkpoint was 29427236642 bytes and 9154 operations. The local
+actor used the loopback TLS emulator.
 
 An independent local snapshot matched all 545 GC confirmations to
 the exact same unique IDs, keys, sizes and SHA-256 values in the
@@ -969,6 +969,21 @@ full identity of the protected final matched both plans. At collection,
 purge had no confirmed attempts and the ledger had reserved
 30912020221 bytes over 9354 operations. Both transaction copies and
 the observation are under `dist/large-lifecycle-1g-offline-2047005/exact-purge-plan-observation/`.
+
+The same actor completed purge at 12:03:04 UTC, confirming all
+545 source effects and 2285895680 bytes of returned fixture quota.
+The uninterrupted write owner preserved its already open descriptor.
+Independent ordinary SDK and cold FUSE reads checked all 1073741787
+bytes against the original SHA-256, with `EROFS` on write-open.
+The cold mount used 1025 payload GETs. The final ledger was
+33714110094 of 64000000000 bytes over 15778 operations.
+
+The kernel and stock test passed in 7565.95s on one vCPU with 2 GiB
+and no swap. The container exited 0 with no FUSE mount left. It
+recorded 2147909632 peak bytes, 47662 memory-limit events and zero
+OOM events. These counters include the disk-backed provider emulator.
+The terminal log SHA-256 is
+`5b5ff3a0d6e7a52ad3fa801ed5a0ace325926e72ca5be998239e4abdfb7dbb2b`.
 
 | Prepared 1 GiB input | SHA-256 |
 | --- | --- |

@@ -4,7 +4,9 @@ P0-02/P0-05/P1-04 terminal VPS, 2026-12-01. The second 608 MiB
 two-Transmission invocation stopped on post-acknowledgment visibility.
 The independent collector matched 869 receipts, 383 staged records and
 the linked SDK and Volume pending markers. Both original manifests and
-the ledger are frozen. See [the terminal result](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-visibility-failure-after-acknowledged-multipart).
+the ledger are frozen. Two independent full GETs later proved the
+original predecessor and the newly visible pending object against
+the same reconstructed SHA-256. See [the disposition](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#late-provider-visibility-confirmed-by-get).
 
 P0-02/P0-04 signed final range recovery, 2026-12-01. The bounded
 range GET retry uses its own TLS connection while another HTTP/2
@@ -34,10 +36,9 @@ See [the copy outcomes](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#read-only-mount-of
 
 P0-02/P0-04 1 GiB preparation, 2026-12-01. The sealed `d240b85`
 one-owner bundle passed the offline build and VPS artifact checks.
-Fresh provider work awaits read-only disposition of the latest
-608 MiB checkpoint. The separate `2047005` offline 1 GiB run
-verified its final and confirmed all 545 soft deletes. Purge and
-cold readback remain pending.
+The `2047005` offline 1 GiB run passed the complete stock/FUSE
+lifecycle, all 545 confirmed GC and purge effects, quota, full cold
+SHA-256 and EROFS. Fresh real 1 GiB acceptance remains open.
 See [prepared 1 GiB evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#current-one-owner-bundle-with-independent-signed-retry).
 
 P0-02/P1-01 retained block, 2026-12-01. The first 608 MiB trial's

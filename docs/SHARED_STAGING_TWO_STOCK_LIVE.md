@@ -413,6 +413,40 @@ RO remained active at PID 2123201 with zero restarts.
 | Inventory | `e91237fe9082f54d600001b6e683758792193b9e42559d260ac67e63799d319d` |
 | Review | `3834c021a5a97ed239de0efe6b2200d1a2038fcfb68901e5d3f141abf6ac32c0` |
 
+#### Late provider visibility confirmed by GET
+
+A separate read-only observer found provider ID 1520458401 under
+the exact acknowledged path. It downloaded all 2097152 bytes and
+matched the pending SHA-256. It also read the original predecessor
+under its receipt-bound ID 1520371425 and SHA-256. Overlaying the
+three retained records independently reconstructed the same pending
+SHA-256 `cdf1f8402b7a6fbe969dce551caec9879d4062bca26534f64821c3e974244984`.
+Two complete five-page listings bracketed both reads and matched the
+same provider identities and revisions. The check establishes eventual
+visibility, with no measurement of the first instant it was visible.
+
+The first observer unit stopped before exec with status 226 because
+its namespace setup attempted to traverse the production FUSE mount.
+An isolated negative-network check passed with a private read-only
+`/mnt` tmpfs instead. The second exact action exited 0 with two
+payload GETs, zero mutations, and both pending markers retained.
+All 1311 checkpoint entries matched before and after each attempt.
+The transient cgroups were absent and production RO stayed active
+at PID 2123201 with zero restarts.
+
+Both observer reservations remain accounted for. The original ledger
+stays at 4953473024 bytes and 2362 operations. Including both external
+reservations gives 4961861636 bytes and 2426 operations within the
+original 24 GB ceiling. The failed owner and both observer actions
+remain consumed. The durable acknowledgment and later exact payload
+provide evidence for reviewing the upload visibility window.
+
+| Retained observer evidence | SHA-256 |
+| --- | --- |
+| First reservation, pre-exec failure | `59cb6313fc344b465fad30c5d3bad6aea2c0d0eefcb56998922973b357d5f97a` |
+| Second reservation | `9fab11b8789efdc2a946904248ade90493c287698e7095b971a5f2cf1c6a2fa6` |
+| Exact GET result | `e1486a36b7a047371e1864f1348e42a83d0e5e6cadc1eaf6a07b44d055b98fe9` |
+
 The same invocation subsequently passed the earlier failed
 run's transfer positions. The two clients reached 9.7 and 11.9
 percent. There were 67 confirmed upload receipts and one SDK
