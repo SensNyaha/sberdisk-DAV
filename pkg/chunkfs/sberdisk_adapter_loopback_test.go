@@ -224,6 +224,9 @@ func newTrustedPublicationLoopbackClient(t *testing.T, server *httptest.Server) 
 	original := http.DefaultTransport
 	transport := original.(*http.Transport).Clone()
 	transport.Proxy = nil
+	if server.EnableHTTP2 {
+		transport.ForceAttemptHTTP2 = true
+	}
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
 	transport.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(endpoint)
@@ -343,7 +346,7 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := proof.openAt(4096, 1024)
+	r, err := proof.openAt(ctx, 4096, 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +461,7 @@ func TestSignedPublicationRangeProofRejectsChangedRevisionBeforeNextGet(t *testi
 	if n, err := cache.ReadPublishedAt(ctx, p, make([]byte, sector), publicationReadWindow); n != 0 || !errors.Is(err, ErrCorrupt) {
 		t.Fatal("cached data survived a changed provider revision", err)
 	}
-	if r, err = proof.openAt(0, 1024); !errors.Is(err, ErrCorrupt) || r != nil {
+	if r, err = proof.openAt(ctx, 0, 1024); !errors.Is(err, ErrCorrupt) || r != nil {
 		if r != nil {
 			_ = r.Close()
 		}
@@ -590,6 +593,136 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 			t.Fatal("unexpected direct range or automatic replay", ranges)
 		}
 	})
+}
+
+func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_rangestream"
+	const size, prefix = 16 << 10, 1024
+	data := bytes.Repeat([]byte{0x71}, size)
+	for _, mode := range []string{"direct interval", "stream remainder"} {
+		t.Run(mode, func(t *testing.T) {
+			stream := mode == "stream remainder"
+			mock := newLocalLoopbackCloud()
+			mock.signedReads, mock.changedAt = true, "original"
+			var mu sync.Mutex
+			var heldPeer string
+			var ranges, peers []string
+			release := make(chan struct{})
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/signed/peer" {
+					mu.Lock()
+					heldPeer = r.RemoteAddr
+					mu.Unlock()
+					_, _ = w.Write(data[:prefix])
+					w.(http.Flusher).Flush()
+					select {
+					case <-release:
+						_, _ = w.Write(data[prefix:])
+					case <-r.Context().Done():
+					}
+					return
+				}
+				if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") {
+					if r.ProtoMajor != 2 {
+						t.Error("range must use HTTP/2")
+					}
+					mu.Lock()
+					ranges = append(ranges, r.Header.Get("Range"))
+					peers = append(peers, r.RemoteAddr)
+					stall := r.RemoteAddr == heldPeer
+					mu.Unlock()
+					if stall {
+						offset := 0
+						if stream && r.Header.Get("Range") == fmt.Sprintf("bytes=%d-%d", prefix, size-1) {
+							offset = prefix
+						}
+						w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, size-1, size))
+						w.Header().Set("Content-Length", strconv.Itoa(size-offset))
+						w.WriteHeader(http.StatusPartialContent)
+						_, _ = w.Write(data[offset : offset+prefix])
+						w.(http.Flusher).Flush()
+						<-r.Context().Done()
+						return
+					}
+				}
+				mock.ServeHTTP(w, r)
+			}))
+			server.EnableHTTP2 = true
+			server.StartTLS()
+			defer server.Close()
+
+			client := newTrustedPublicationLoopbackClient(t, server)
+			journal := filepath.Join(t.TempDir(), "journal")
+			if err := os.Mkdir(journal, 0700); err != nil {
+				t.Fatal(err)
+			}
+			writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			p := Publication{strings.Repeat("d", 32), "files/a.bin", size, digest(data)}
+			author, err := NewSberDiskPublicationAdapter(client, writer, root, journal, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = author.PutPublishedOnce(ctx, p, bytes.NewReader(data)); err != nil {
+				t.Fatal(err)
+			}
+			observer, err := NewSberDiskPublicationAdapter(client, nil, root, journal, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			observer.publishedRangeStallTimeout = 250 * time.Millisecond
+			ledger, err := NewTransferBudget(observer, t.TempDir(), root, 2*size, 4096, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ledger.Close()
+			held, err := client.DownloadURL(ctx, "https://download.sberdisk.ru/signed/peer", 0)
+			if err != nil {
+				t.Fatal("open concurrent signed stream", err)
+			}
+			defer held.Body.Close()
+
+			out := make([]byte, size)
+			wantBytes, wantOps, offset := int64(2*size), uint64(2), 0
+			if stream {
+				body, _, openErr := ledger.openPublishedRangeRecovery(ctx, p, observer)
+				if openErr != nil {
+					t.Fatal(openErr)
+				}
+				_, err = io.ReadFull(body, out)
+				err = errors.Join(err, body.Close())
+				wantBytes, wantOps, offset = 2*size-prefix, 4, prefix
+			} else {
+				_, err = ledger.ReadPublishedAt(ctx, p, out, 0)
+			}
+			close(release)
+			if other, heldErr := io.ReadAll(held.Body); heldErr != nil || !bytes.Equal(other, data) {
+				t.Fatal("concurrent signed stream was interrupted", heldErr)
+			}
+			if err != nil || !bytes.Equal(out, data) {
+				t.Fatal("publication range did not recover", err)
+			}
+			mu.Lock()
+			wantRanges := []string{fmt.Sprintf("bytes=0-%d", size-1), fmt.Sprintf("bytes=%d-%d", offset, size-1)}
+			exact := reflect.DeepEqual(ranges, wantRanges) && len(peers) == 2 && peers[0] == heldPeer && peers[1] != heldPeer
+			mu.Unlock()
+			if !exact {
+				t.Fatal("wrong range or retry did not bypass the active connection")
+			}
+			if stats := ledger.Stats(); stats.ReservedBytes != wantBytes || stats.AttemptedOps != wantOps {
+				t.Fatal("range retry accounting differs", stats)
+			}
+			mock.mu.Lock()
+			defer mock.mu.Unlock()
+			if mock.uploads != 1 || mock.nextSession != 1 || mock.deletes != 0 {
+				t.Fatal("publication retry dispatched a mutation")
+			}
+		})
+	}
 }
 
 func TestMeteredDirectPublicationRangeRetry(t *testing.T) {

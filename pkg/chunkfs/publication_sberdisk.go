@@ -190,12 +190,12 @@ func (s *SberDiskAdapter) preparePublishedRangeRecovery(ctx context.Context, p P
 		return entry, err
 	}
 	return publishedRangeRecovery{
-		openAt: func(off, length int64) (io.ReadCloser, error) {
+		openAt: func(rangeCtx context.Context, off, length int64) (io.ReadCloser, error) {
 			entry, err := freshEntry()
 			if err != nil {
 				return nil, err
 			}
-			body, err := s.openBoundedPublishedRange(ctx, entry, p.Size, off, length)
+			body, err := s.openBoundedPublishedRange(rangeCtx, entry, p.Size, off, length)
 			if err != nil {
 				return nil, err
 			}
@@ -390,7 +390,8 @@ func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, ou
 	if !samePublishedEntry(entry, fresh) || expected != nil && revisionOfEntry(fresh) != *expected {
 		return n, errors.Join(publishedReadFailure("published_retry_lookup", ErrCorrupt), failure)
 	}
-	n, secondErr, closeErr := s.readPublishedInterval(ctx, p, fresh, out, off, expected)
+	retryCtx := publicationRangeRetryContext(ctx, readErr)
+	n, secondErr, closeErr := s.readPublishedInterval(retryCtx, p, fresh, out, off, expected)
 	if secondErr != nil || closeErr != nil {
 		return n, errors.Join(closeErr, directPublicationReadError(secondErr), failure)
 	}

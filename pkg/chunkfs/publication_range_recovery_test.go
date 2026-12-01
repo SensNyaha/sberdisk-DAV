@@ -34,7 +34,7 @@ type rangeRecoveryFixture struct {
 
 func (s *rangeRecoveryFixture) preparePublishedRangeRecovery(context.Context, Publication) (publishedRangeRecovery, error) {
 	return publishedRangeRecovery{
-		openAt: func(offset, length int64) (io.ReadCloser, error) {
+		openAt: func(_ context.Context, offset, length int64) (io.ReadCloser, error) {
 			s.opened = append(s.opened, [2]int64{offset, length})
 			if s.truncated && offset == publishedRecoveryRangeBytes {
 				length--
@@ -184,7 +184,7 @@ func TestPublishedRangeRetriesExactRemainderOnce(t *testing.T) {
 			var opened [][2]int64
 			var proofClosed int
 			proof := publishedRangeRecovery{
-				openAt: func(off, length int64) (io.ReadCloser, error) {
+				openAt: func(_ context.Context, off, length int64) (io.ReadCloser, error) {
 					opened = append(opened, [2]int64{off, length})
 					if mode == "persistent" || mode == "open 502" && len(opened) == 1 {
 						return nil, &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway}

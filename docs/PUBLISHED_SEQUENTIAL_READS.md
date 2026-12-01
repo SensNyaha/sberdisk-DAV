@@ -589,3 +589,40 @@ in the loopback test. The service used 75% of one CPU, 1 GiB and no swap,
 exited 0 with 333692928 peak bytes and zero memory events, and verified
 mount absence. The separate whole-file real 1 GiB read used its original
 sealed build.
+
+### Isolated signed range retry after a timeout
+
+A verified HTTP/2 fixture kept another signed response active on the
+same connection. The previous direct-range and streaming paths each
+reused that connection for their one allowed retry. Both hit a second
+deadline in all three race repetitions.
+
+After a signed range timeout, the existing repeat uses a separate TLS
+connection with reuse disabled. The direct read replaces the entire
+interval. Streaming verification requests the exact unread remainder.
+The same ledger charges, network permits and fresh receipt, ID and
+revision checks apply. The concurrently held stream retained its
+connection and returned all of its bytes.
+
+The focused Linux matrix passed five race repetitions in 22.443s.
+It covered direct and streaming recovery, exact byte and operation
+accounting, refusal when the ledger cannot fund a repeat, and a
+changed revision. The first fixed test build stopped on two stale
+calls to the range opener. The complete repeat used the corrected
+call sites.
+
+Full Linux ChunkFS race passed in 135.407s. The kernel FUSE race
+passed in 217.996s with a 33554469-byte stock Transmission final,
+15 confirmed source GC/purge effects, cold SHA-256 and `EROFS`.
+The injected truncated 1 MiB interval used exactly two attempts.
+ChunkFS and ChunkFUSE vet and the owner build passed. The one-CPU,
+2 GiB network-isolated container exited 0 with 1084133376 peak
+bytes and zero memory events. The HTTP/2 stall fixture and kernel
+truncation fixture are separate local checks.
+
+| Private validation log | SHA-256 |
+| --- | --- |
+| Negative race control | `95f5f649be9539785ed41a4e3fc6547eb294b63130c6f255af919c0a201a5e98` |
+| Five fixed race repetitions | `fe749a98ac53f00415c530cd5a9ae0555f8da8d5e2b660439684e5d4ccb76b77` |
+| Full ChunkFS race | `06e4c7c407a887c40112c30190a59dc09f23c1c7c3f53744aa0731ceb65183ab` |
+| Kernel FUSE race | `a8a03e0fa88bee6288fc0ee46acee9312abaa55d440a0ee923018db0a42d6cd4` |

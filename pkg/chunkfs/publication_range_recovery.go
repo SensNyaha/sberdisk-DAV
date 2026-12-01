@@ -16,7 +16,7 @@ const (
 )
 
 type publishedRangeRecovery struct {
-	openAt func(offset, length int64) (io.ReadCloser, error)
+	openAt func(ctx context.Context, offset, length int64) (io.ReadCloser, error)
 	close  func() error
 	settle func() error
 }
@@ -129,7 +129,7 @@ func (r *publishedRangeReader) openRemaining() error {
 	if err := r.budget.reserve(r.ctx, r.remaining); err != nil {
 		return err
 	}
-	body, err := r.proof.openAt(r.offset, r.remaining)
+	body, err := r.proof.openAt(publicationRangeRetryContext(r.ctx, r.rangeRetryCause), r.offset, r.remaining)
 	if err != nil {
 		return err
 	}
@@ -151,6 +151,15 @@ func retryablePublicationRange(err error) bool {
 	kind := sdk.TransportFailureKind(err)
 	return kind == "unexpected_eof" || kind == "timeout" || kind == "deadline" ||
 		errors.Is(err, syscall.ECONNRESET) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway)
+}
+
+func publicationRangeRetryContext(ctx context.Context, failure error) context.Context {
+	switch sdk.TransportFailureKind(failure) {
+	case "timeout", "deadline":
+		return sdk.WithFreshSignedDownloadConnection(ctx)
+	default:
+		return ctx
+	}
 }
 
 func (r *publishedRangeReader) finishRangeRead(err error) error {

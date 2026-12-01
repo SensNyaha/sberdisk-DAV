@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 signed final range recovery, 2026-12-01. The bounded
+range GET retry uses its own TLS connection while another HTTP/2
+stream continues. The fixture proves full interval replacement for
+FUSE and exact unread-remainder recovery for streaming verification.
+See [range retry evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#isolated-signed-range-retry-after-a-timeout).
+
 P0-02/P0-05 multiplexed GET recovery, 2026-12-01. The bounded
 signed-block GET retry uses its own TLS connection while another
 HTTP/2 read remains active. The focused race fixture reproduced the
