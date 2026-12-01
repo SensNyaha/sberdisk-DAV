@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 terminal VPS, 2026-12-01. The first 608 MiB
+two-Transmission invocation stopped on a signed download body
+deadline during block verification. Its exact original receipts,
+pending Volume block, 383 staged records and cumulative ledger
+remain intact. The original scope is consumed.
+See [failed terminal evidence](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#failed-terminal-disposition).
+
 P1-05 offline candidate, 2026-12-01. The `82394b8` Linux candidate
 passed full race and vet and independent ZIP verification.
 See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-82394b8).

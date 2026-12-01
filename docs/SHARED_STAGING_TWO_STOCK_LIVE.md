@@ -182,6 +182,39 @@ with zero restarts. Terminal acceptance remains pending.
 | Fresh GET preflight | `f873ff28f37dd33348855b1f8ccab3ca7f595bccbf2cf0786e3f41936d9a3a63` |
 | One-use action | `ab7f329759d32f3acb3be6766c09d721b639215bd0d8766f43104effac6180e1` |
 
+### Failed terminal disposition
+
+The original invocation stopped at 09:58:35 UTC after 329.20s.
+Transmission logged 7.8 and 10.7 percent. The kernel owner reported
+`operation=write cause=uncertain read_phase=download_body` with
+`stage=signed_download cause=deadline`. No final was published.
+The cgroup and test mount were absent. Peak memory was 120016896
+bytes and all memory events were zero. Production RO stayed active
+at PID 2123201 with zero restarts.
+
+The independent local audit bound the failed controller to the
+same systemd invocation and inventoried 480 entries. It verified
+383 staged records totaling 33488896 bytes and all 39 original
+upload receipts. One Volume intent has a matching confirmed SDK
+receipt. The audit reconstructed its exact 2097152 bytes and SHA
+from 524288 bytes of staged coverage plus zeros because the block
+had no predecessor. Both manifests and that intent are retained.
+The SDK has zero pending markers and there are no GC or purge
+transactions. The frozen ledger is 165675008 of 24000000000 bytes
+in 79 operations.
+
+The audit used local files and systemd. The terminal review copies
+are under `dist/native-live-shared-608-a60ffbb-41d2adb180264bbd/terminal/`.
+The original action remains consumed and the observed failure is
+the terminal result for this scope.
+
+| Terminal evidence | SHA-256 |
+| --- | --- |
+| Controller | `096beb86a0b5e0d2af080ddcfae750a28f622cb782068520f7d15808c8a82843` |
+| Journal | `a49e50dacb21f65a70aff8f461b2a3ab9d65c97926f55add5b61c3f31fb98e53` |
+| Inventory | `50478000d87a1d8f1ed057ccfd1cfe4fa054eafc4a8373f7e8ab88a2ab44e88b` |
+| Review | `7fd29eb5c38589d8f02a33bfbeb6ee79f0a59fde3ffb767b1111f8e78f3f6505` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
