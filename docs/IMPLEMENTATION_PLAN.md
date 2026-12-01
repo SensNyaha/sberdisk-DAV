@@ -1,23 +1,32 @@
 # План реализации полноценной v1
 
-Latest P0 block (2026-11-19): namespace3/default ordinary `files/` layout,
-sealed original paths, producer fencing, whole-list collision preflight and
-owner-context completion/GC/purge integration are implemented. Real stock
-automatic finals and ordinary RO rclone read passed; sources remain intact.
-New-scope live cleanup awaits exact approval required by automatic review;
-ordinary-layout crash/endurance and full production acceptance remain open.
-[Current evidence and upgrade contract](ORDINARY_PUBLICATION_NAMESPACE.md).
+## Текущая приёмка на 01.12.2026
 
-Текущая очередь работ и два независимых release gate A/B:
-[TODO.md](../TODO.md), [Torrent Storage](TODO_TORRENT_PIPELINE.md),
-[release](TODO_RELEASE.md). Новая [automatic completion приёмка](TORRENT_COMPLETION_ACCEPTANCE.md)
-прошла на реальном single/multifile Transmission без ручного finalize;
-sources retained. [Шесть queue crash cuts](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
-проверены на реальном SDK/FUSE; unknown-HTTP shutdown/GC/large-file gates открыты.
+После завершения раздачи в штатном Transmission FUSE публикует файлы по
+исходным путям в `files/`. Изолированные RW-тесты подтвердили работу SDK
+и FUSE, автоматическую
+финализация, адресная очистка собственных чанков и read-only проверка
+итоговых файлов. Четыре подтверждённых purge на VPS вернули 262 144 байта
+квоты и сохранили три проверенных итоговых файла.
+[Формат новых томов](ORDINARY_PUBLICATION_NAMESPACE.md) ·
+[Приёмка очистки на VPS](ORDINARY_PUBLICATION_RECOVERY.md#four-source-vps-deployment-cleanup).
 
-**Обновление статуса 16.11.2026:** ниже сохранён исходный план и
-исторические отчёты. Утверждения «схемы неизвестны» и «SDK upload не
-реализован» в старых разделах больше не описывают текущий код.
+Восстановленный файл 1 ГиБ прошёл отдельные GC и purge с возвратом квоты,
+полное чтение обычным rclone и холодное чтение через FUSE. Для приёмки
+на целевом VPS с одним vCPU ещё нужны непрерывный цикл 1 ГиБ и
+длительный двухклиентский прогон на 608 МиБ с проверкой обоих итоговых
+файлов, ресурсов и квоты.
+[Восстановленный 1 ГиБ](VPS_PENDING_RECOVERY_759EC306_20261129.md#permanent-purge-and-quota-return-confirmed) ·
+[Непрерывный 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#prepared-one-owner-bundle-with-the-http2-recovery) ·
+[Две раздачи на VPS](SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-provider-run-after-the-http2-change).
+
+Очередь работ и условия выпуска A/B ведутся в [TODO.md](../TODO.md#независимые-release-gates).
+Там учтены [Torrent Storage](TODO_TORRENT_PIPELINE.md) и
+[авторизация, развёртывание и выпуск](TODO_RELEASE.md).
+
+## Исходный план и исторические отчёты
+
+Состояние на 16.11.2026.
 Основной rclone backend остаётся RO; экспериментальная запись находится
 в SDK/chunkfuse. Последний этап и фактические проверки:
 [RW_V124_RCLONE_UPDATE.md](RW_V124_RCLONE_UPDATE.md).
@@ -94,7 +103,7 @@ race/vet-регрессия прошли. Единственный real API за
 - README install + operations + security + license review for reverse engineering/TOS.
 - `v1` is only complete when headless auto-renew works at least in controlled SSO cases, remote mode works through outbound-only networking, and rclone RO/RW tests pass. Document server-imposed reauth as an unavoidable fallback.
 
-## Обязательный порядок этапов (после read-only stress-test)
+## Исходный порядок этапов после read-only stress-test
 
 1. Read-only нагрузка Docker с ограничениями 2 vCPU / 2 ГиБ:
    выполнена, подробности в `docs/LOAD_TEST_2CPU_2G.md`.
@@ -108,7 +117,7 @@ race/vet-регрессия прошли. Единственный real API за
    целостности, восстановления и отсутствия затронутых личных файлов.
 5. Только после пунктов 2–4 обсуждать установку на VPS.
 
-В настоящий момент условие пункта 3 **не выполнено**:
+На момент составления плана условие пункта 3 ещё не было выполнено:
 `Put/Mkdir/Rmdir/Update/Remove/SetModTime` возвращают
 `ErrReadOnly`. Это подтверждено unit-тестом.
 
@@ -126,7 +135,7 @@ race/vet-регрессия прошли. Единственный real API за
   случайного содержимого: PASS. OOM=0.
 - **Не выполнено:** подтверждение полей POST, реальный SDK upload,
   реальный RW mount СберДиска, тесты сбоев реального API.
-  Доступ к VPS по-прежнему запрещён этим планом.
+  На этом этапе проверки выполнялись только локально.
 
 Полный отчёт: `docs/RW_DOCKER_ACCEPTANCE.md`.
 
