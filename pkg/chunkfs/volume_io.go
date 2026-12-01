@@ -316,7 +316,8 @@ const (
 
 // ReadImmutableBlock reads one exact immutable key with a bounded retry for
 // provider EOF, transient DNS failure, signed HTTP 502 or signed download
-// timeout before headers. Callers still verify the returned bytes.
+// timeout before headers, or signed connection reset. Callers still
+// verify the returned bytes.
 func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, error) {
 	return readImmutableBlockWithRetry(ctx, store, key, blockReadStandard)
 }
@@ -342,13 +343,14 @@ func retryBlockRead(ctx context.Context, retry blockReadRetry, read func(context
 	// Broader signed timeouts retain the existing verification/final policy.
 	signedTimeout := errors.Is(err, ErrSignedBlockReadTimeout) &&
 		(retry != blockReadStandard || BlockReadFailurePhase(err) == "download_headers")
+	signedReset := errors.Is(err, ErrSignedBlockReadReset)
 	retryable := errors.Is(err, ErrBlockReadInterrupted) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) ||
-		signedTimeout
+		signedTimeout || signedReset
 	if !retryable {
 		return data, err
 	}
 	retryCtx := ctx
-	if signedTimeout {
+	if signedTimeout || signedReset {
 		retryCtx = sdk.WithFreshSignedDownloadConnection(ctx)
 	}
 	data, retryErr := readImmutableBlockAfter(retryCtx, read, 200*time.Millisecond)

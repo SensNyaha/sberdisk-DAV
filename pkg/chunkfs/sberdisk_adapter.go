@@ -224,7 +224,7 @@ func (s *SberDiskAdapter) getChunk(ctx context.Context, key string, expected *Ob
 
 func (s *SberDiskAdapter) blockDownloadError(ctx context.Context, signed bool, phase string, err error) error {
 	err = providerBlockReadError(ctx, signed, err)
-	if errors.Is(err, ErrSignedBlockReadTimeout) {
+	if errors.Is(err, ErrSignedBlockReadTimeout) || errors.Is(err, ErrSignedBlockReadReset) {
 		s.client.CloseIdleReadConnections()
 	}
 	return &blockReadPhaseError{phase, err}
@@ -258,6 +258,10 @@ func BlockReadFailurePhase(err error) string {
 // while the caller's operation context was still live.
 var ErrSignedBlockReadTimeout = errors.New("signed block download timed out")
 
+// ErrSignedBlockReadReset identifies a reset during an immutable signed GET
+// while its parent operation context is still live.
+var ErrSignedBlockReadReset = errors.New("signed block download connection reset")
+
 // ErrBlockReadInterrupted marks provider EOF or transient DNS failure
 // during an immutable block lookup or download with a live context.
 var ErrBlockReadInterrupted = errors.New("provider block read ended unexpectedly")
@@ -269,6 +273,9 @@ func providerBlockReadError(ctx context.Context, signed bool, err error) error {
 	kind := sdk.TransportFailureKind(err)
 	if kind == "unexpected_eof" || isTransientDNSError(err) {
 		return errors.Join(ErrBlockReadInterrupted, err)
+	}
+	if signed && kind == "connection_reset" {
+		return errors.Join(ErrSignedBlockReadReset, err)
 	}
 	if signed && (kind == "timeout" || kind == "deadline") {
 		return errors.Join(ErrSignedBlockReadTimeout, err)
