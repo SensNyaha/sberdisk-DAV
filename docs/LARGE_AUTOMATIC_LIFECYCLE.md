@@ -770,3 +770,25 @@ reservation for any later approved continuation.
 | Original ledger | `9be7d01a7260284c036dd5a9ad22c2c8aa8e8c1d044cf1b8b9523f847acff1fa` |
 | Observer action | `e893e1a78df56c05b7ceb98118969716d82aeb26259652d87de4c1a01c385129` |
 | Exact GET disposition | `fc3b987dd00a3b4308dc4cef19eaa6b6f8d461c2f9ee91c46b477dd8d6d4652d` |
+
+### Bounded retries for post-acknowledgment list observations
+
+After an acknowledged multipart result, a pagination error now
+consumes one existing visibility poll and restarts the independent
+GET lookup at page one. Each scan keeps its original consistency
+checks. A successful lookup still needs the exact name, path,
+provider ID and size for durable ownership. Persistent pagination
+failure keeps both the classification and pending claim. The limit
+remains 12 observations and the upload session and multipart POST
+each dispatch once. The general lookup, upload preflight and other
+mutation visibility rules use their existing behavior.
+
+The focused SDK test returned inconsistent totals across two pages
+and then exposed the exact object on a fresh page one. It verified
+one session, one multipart request and the original ownership receipt.
+The persistent case used exactly 12 scans, retained the pending SHA
+and refused an attempted second upload. SDK and ChunkFS race passed
+in 66.282s and 143.225s. Focused stock FUSE, writer-free GC recovery,
+automatic purge and cold verification passed in 31.039s. Vet and CLI
+build passed with zero memory events in the isolated container.
+Fresh live acceptance of the changed upload path remains open.

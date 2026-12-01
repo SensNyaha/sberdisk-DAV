@@ -321,6 +321,77 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	}
 }
 
+func TestOwnedUploadRestartsInconsistentVisibilityListingWithoutRepeatingPOST(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		wantVisible bool
+	}{
+		{"transient", true},
+		{"persistent", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, full, data, posts := ownedUploadFixture(t, false)
+			transport := w.c.httpClient.Transport
+			var pages strings.Builder
+			w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet || req.URL.Path != "/files" || posts.Load() != 2 {
+					return transport.RoundTrip(req)
+				}
+				page := req.URL.Query().Get("page")
+				pages.WriteString(page)
+				entry := Entry{ID: 10, Name: "unrelated.bin", Bytes: 16}
+				meta := ListMeta{CurrentPage: 1, LastPage: 2, Total: 101}
+				switch {
+				case page == "2":
+					meta.CurrentPage, meta.Total = 2, 102
+				case page != "1":
+					t.Fatal("visibility read tried an unexpected page", page)
+				case tc.wantVisible && pages.Len() == 3:
+					entry = Entry{ID: 83, Name: path.Base(full), FilePath: path.Dir(full), Bytes: int64(len(data))}
+				}
+				raw, err := json.Marshal(ListResponse{Data: []Entry{entry}, Meta: meta})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+			})
+			entry, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
+			if posts.Load() != 2 {
+				t.Fatal("visibility polling sent a duplicate upload request", posts.Load())
+			}
+			if tc.wantVisible {
+				if err != nil || entry.ID != 83 || pages.String() != "121" {
+					t.Fatal("visibility did not restart from page one", pages.String(), err)
+				}
+				if _, err := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); err != nil {
+					t.Fatal("confirmed upload lacks an ownership receipt", err)
+				}
+				if _, err := os.Stat(w.journal.marker(full)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("confirmed upload did not retire the pending marker", err)
+				}
+				return
+			}
+			var failure *UploadProtocolError
+			if !errors.Is(err, ErrInvalidPagination) || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) ||
+				!errors.As(err, &failure) || failure.Stage != "visibility" || failure.Kind != "pagination" ||
+				pages.String() != strings.Repeat("12", 12) {
+				t.Fatal("persistent list inconsistency did not retain the bounded visibility failure", pages.String(), err)
+			}
+			sum := sha256.Sum256(data)
+			pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+			if err != nil || pending.SourceSHA256 != hex.EncodeToString(sum[:]) {
+				t.Fatal("persistent list inconsistency changed the pending source proof", err)
+			}
+			if _, err := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("persistent list inconsistency created an ownership receipt", err)
+			}
+			if _, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+				t.Fatal("pending visibility failure admitted a new upload", err)
+			}
+		})
+	}
+}
+
 func TestOwnedUploadVisibilityStopsAtExactMatch(t *testing.T) {
 	for _, matchPage := range []int{1, 2} {
 		t.Run(fmt.Sprint(matchPage), func(t *testing.T) {

@@ -181,29 +181,37 @@ func (w *SandboxWriter) lookup(ctx context.Context, p string) (Entry, error) {
 	return w.c.Find(ctx, p)
 }
 func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist bool) (Entry, error) {
-	return awaitMutationVisibility(ctx, p, shouldExist, w.c.Find)
+	return awaitMutationVisibility(ctx, p, shouldExist, w.c.Find, false)
 }
 
 var errMutationNotVisible = errors.New("cloud mutation was accepted but not yet visible")
 
-func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error)) (Entry, error) {
+func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error), retryInvalidPages bool) (Entry, error) {
 	var entry Entry
+	var lookupErr error
 	err := waitMutationVisibility(ctx, func() (bool, error) {
-		var err error
-		entry, err = find(ctx, p)
-		if shouldExist && err == nil {
+		entry, lookupErr = find(ctx, p)
+		if shouldExist && lookupErr == nil {
 			return true, nil
 		}
-		missing := IsPathMissing(err)
+		// After an acknowledged upload, retry an unavailable observation
+		// from page one within the existing GET poll budget.
+		if retryInvalidPages && errors.Is(lookupErr, ErrInvalidPagination) {
+			return false, nil
+		}
+		missing := IsPathMissing(lookupErr)
 		if !shouldExist && missing {
 			entry = Entry{}
 			return true, nil
 		}
-		if err != nil && !missing {
-			return false, err
+		if lookupErr != nil && !missing {
+			return false, lookupErr
 		}
 		return false, nil
 	})
+	if errors.Is(err, errMutationNotVisible) && errors.Is(lookupErr, ErrInvalidPagination) {
+		err = lookupErr
+	}
 	if err != nil {
 		return Entry{}, err
 	}
@@ -750,7 +758,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	if confirm.Message == "" {
 		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "confirmation"}
 	}
-	obj, err := awaitMutationVisibility(ctx, full, true, w.c.findUploadedObject)
+	obj, err := awaitMutationVisibility(ctx, full, true, w.c.findUploadedObject, true)
 	if err != nil {
 		kind := TransportFailureKind(err)
 		if errors.Is(err, errMutationNotVisible) {

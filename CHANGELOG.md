@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 — poll past inconsistent upload visibility pages
+
+- After an acknowledged multipart response, restart a failed pagination
+  observation at page one within the existing GET polling limit.
+- Preserve the pending marker and pagination diagnostic if no valid
+  observation arrives. Session and multipart dispatch stay single-attempt.
+
 ## 2026-12-01 — enforce GET at the transport for ChunkFUSE read-only roles
 
 - Construct a verified-TLS read-only SDK client for observation, recovery

@@ -7,6 +7,11 @@ and one exact pending source remain frozen. An independent GET proved
 the whole 4 MiB pending object under the provider ID and full SHA.
 See [the terminal evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-visibility-failure-and-independent-get-disposition).
 
+P0-02 follow-up, 2026-12-01. Inconsistent listing pages during
+acknowledged-upload visibility now use the remaining GET poll
+budget. The SDK keeps pending state on persistent error. Local
+race, stock/kernel and vet passed. See [the bounded observation changes](docs/LARGE_AUTOMATIC_LIFECYCLE.md#bounded-retries-for-post-acknowledgment-list-observations).
+
 P0-01/03/04 fresh VPS checkpoint, 2026-12-01. The sealed `b043366`
 one-owner 1 GiB actor started with separate GC proof and serial windows.
 The scope preflight, mount and prepaid observation ledger are verified.
