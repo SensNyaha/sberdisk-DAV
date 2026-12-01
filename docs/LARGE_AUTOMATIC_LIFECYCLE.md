@@ -960,6 +960,14 @@ checkpoint was 29427236642 bytes and 9154 operations. Purge and the
 complete cold kernel read are still pending. The local actor used
 the loopback TLS emulator.
 
+An independent local snapshot matched all 545 GC confirmations to
+the exact same unique IDs, keys, sizes and SHA-256 values in the
+prepared purge transaction. The 2285895680 source bytes and the
+full identity of the protected final matched both plans. At collection,
+purge had no confirmed attempts and the ledger had reserved
+30912020221 bytes over 9354 operations. Both transaction copies and
+the observation are under `dist/large-lifecycle-1g-offline-2047005/exact-purge-plan-observation/`.
+
 | Prepared 1 GiB input | SHA-256 |
 | --- | --- |
 | Source archive | `b514aef8a276d7b4c3dae270f626fb2a2b57dc374f0c7261075086420b53a3c8` |
