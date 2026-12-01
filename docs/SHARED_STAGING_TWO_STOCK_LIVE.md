@@ -48,6 +48,28 @@ receipt identity and a pending marker. No real 608 MiB action was
 sealed or dispatched. The later upload visibility fix is the current
 candidate for a fresh native bundle when the real account is free.
 
+### Complete local 608 MiB ext4 race result
+
+The sealed fixture passed in 1945.76s on one CPU and 2 GiB with swap
+disabled and external network unavailable. Both clients held at least
+16 confirmed blocks concurrently. The final plans matched 610 source
+references for each file. The writer-free cold kernel mount read all
+637534196 final bytes, matched both known SHA-256 values and returned
+`EROFS` for both write opens. Peak sampled staging allocation was
+34488320 bytes under the 50331648-byte guard. The ext4 mount and
+loop slot were released and the same container exited 0.
+
+There were 22868 cumulative `memory.events max` events and zero OOM
+events. The cgroup peak was 2147729408 bytes. Those counters cover the
+same container's short and long tests. This run establishes the staging
+and data integrity checks. Memory headroom and live quota retention on
+the VPS remain open.
+
+| Retained input or output | SHA-256 |
+| --- | --- |
+| Source snapshot | `4743de0913e43aba4bfe09dcd373c150c57d9eb51f1f4a8513fa3f023abdfc66` |
+| 608 MiB race log | `77dbc75b9eb22d40e60734c7085d13f03a95e251674df66b40c78f58faec9875` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
