@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-01. The durable multipart-acknowledgment
+build `95ad85c` passed the full Linux race and vet and independent
+ZIP audit. The later `a60ffbb` regression is running separately.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-95ad85c).
+
 P0-05/P1-04 VPS preparation, 2026-12-01. The current two-Transmission
 608 MiB bundle passed local review and native SHA and action format
 checks on the VPS. It remains prepared pending the 1 GiB terminal

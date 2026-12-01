@@ -72,6 +72,27 @@ retry. The subsequent durable multipart acknowledgment is in
 | Packaged ChunkFUSE owner | `98848c5e971630ad73ee5c3795861a5da1da004228c14fa40d0ec3d2f3f778e5` |
 | Packaged read-only rclone plugin | `83d0853d8a55c6c2e9a7b3816870288638441cde5d7ada91a5275be2debd5699` |
 
+## 2026-12-01 internal candidate from 95ad85c
+
+The durable multipart acknowledgment candidate passed gofmt, full
+Linux race and vet in the root, rclone and ChunkFUSE modules. It
+recorded 992, 73 and 556 passes including subtests, with 14, 2 and
+104 gated skips. ChunkFUSE took 1474.818s. The isolated 2 GiB build
+exited 0 with swap disabled, a 1249021952-byte peak and zero memory
+events.
+
+The 58469570-byte `dist/go-sberdisk-dav-rc-95ad85c-linux-amd64.zip`
+passed the independent six-binary and archive audits. The later
+`a60ffbb` candidate includes both listing and pending-marker fixes.
+Its full regression and package build use a separate sealed source.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `ed644d2f34e73dbfa092c1c6a8c7e5838f9c34a89f7080e128b2ca749df664ed` |
+| RC ZIP | `f1305950833c668b43567680fbe2b3ebc28474c55e094240afe5e1a06052d130` |
+| Packaged ChunkFUSE owner | `a38516c0c30a148a38d90c07b192efb7c6f06453940ee816da4ec66a7efc18a5` |
+| Packaged read-only rclone plugin | `7bbc8e6a97a62cd96aa9619b6216a8f151f0cf5fd35d83f293d412908d93f06d` |
+
 ## 2026-12-01 internal candidate from b043366
 
 The sealed source passed gofmt, full race and vet in all three modules.
