@@ -242,6 +242,25 @@ separate reviewed evidence.
 | Observer prepayment | `6a4ded80753870f2edc6ddabbf9f8804a40e5d5957873cb503d481487bbd86a9` |
 | Observer result | `d3780cea4d255f9dd6cf77263689767de009a54f25f2ddbcafafdc1cabc82f26` |
 
+### Read-only mount of a separate copy
+
+The first copy's local carry helper used a publication file limit
+above the offline store's supported limit. It refused before
+starting FUSE. The second copy carried the observer's reservation
+using `TransferBudget.CarryForwardSpend`, preserving 167772161
+reserved bytes and 92 operations. Its source, stage, queue and
+journal otherwise matched the terminal inventory. The owner
+refused at namespace selection because the supplied copied queue
+path differed from the absolute path sealed in the namespace.
+This check occurs before provider client construction.
+
+Automatic approval rejected the proposed third launch with a private
+queue bind and `ReadWritePaths` for the original absolute queue path
+because it could permit writes to the original evidence. The unit
+and runtime directory remained absent. All three attempts leave the
+original checkpoint and the independent GET-only result intact.
+This scenario still lacks a native FUSE recovery proof.
+
 ### Retiring idle GET connections after a signed deadline
 
 The local TLS HTTP/2 control reproduced a body stall on one connection,

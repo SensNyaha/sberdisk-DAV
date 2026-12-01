@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-01 retained 608 MiB copy, 2026-12-01. The copied ledger carried
+the exact observer reservation. Native startup retained the
+absolute completion-queue path fence. A proposed follow-up mount
+was rejected before execution by approval review. The verified
+GET-only disposition stands, and the copy mount proof remains open.
+See [the copy outcomes](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#read-only-mount-of-a-separate-copy).
+
 P0-02/P0-04 1 GiB preparation, 2026-12-01. The sealed `51f0940`
 one-owner bundle passed the offline build and VPS artifact checks.
 Fresh provider preflight and dispatch remain pending the active
