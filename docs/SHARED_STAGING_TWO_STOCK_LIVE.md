@@ -111,6 +111,19 @@ prepared-action check. The runtime directory remains absent. Fresh
 provider admission and the one-use action will follow the running
 1 GiB actor's terminal result so each can measure account quota.
 
+A separate transient native service ran the staged test binary
+under the `sberdav` UID/GID with one CPU, 2 GiB and zero swap.
+The service used loopback-only networking, private mounts and tmp,
+an ext4 state directory and a read-only credential directory.
+A private tmpfs at `/mnt` hid the production mount from the unit.
+The probe checked credential metadata and file access without
+reading its contents. Stock Transmission and local kernel FUSE
+completed the three-final/four-source fixture in 11.90s, including
+cold readback and `EROFS`. The service exited 0 with a cgroup peak
+of 15024128 bytes and zero OOM events. No probe mount or live
+608 MiB runtime remained. Production RO stayed at PID 2123201
+with zero restarts.
+
 | Staged or retained evidence | SHA-256 |
 | --- | --- |
 | Source archive | `e4c9f23b8cdecd2c9a2cbe8a390df3a2578a5a633d3723381360c4e02af17b5b` |
@@ -119,6 +132,8 @@ provider admission and the one-use action will follow the running
 | Test executable | `816d1d406e840455cf7ccb4a3c06375da9e02b30fddcf586ce1b2ab592d3e8a2` |
 | Controller | `c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5` |
 | Prepared artifact review | `609c505937d2c2cba7852fcd638b407d4083a979c0f73049b550cb98ccbb4f21` |
+| Native service probe script | `230673275406efdc98982e2b70a635e4b8c5c2986e9e23f18561ed4eae65845a` |
+| Native offline probe log | `fef3c24fc5f57f9a751298295cc04dadd43b3338f64f702936b7fc0e9d45a086` |
 
 ## 2026-11-24 live 232 MiB checkpoint
 

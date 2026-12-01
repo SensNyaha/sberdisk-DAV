@@ -7,8 +7,10 @@ See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidat
 
 P0-05/P1-04 VPS preparation, 2026-12-01. The current two-Transmission
 608 MiB bundle passed local review and native SHA and action format
-checks on the VPS. It remains prepared pending the 1 GiB terminal
-result and a fresh independent provider scope/quota preflight.
+checks on the VPS. The one-CPU, 2 GiB native service profile also
+passed an isolated loopback stock/kernel FUSE lifecycle. The live
+test remains prepared pending the 1 GiB terminal result and a
+fresh independent provider scope/quota preflight.
 See [staged native artifacts](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#current-native-artifacts-staged-on-the-vps).
 
 P0-02/P1-01 upload evidence, 2026-12-01. A repeated provider ID can
