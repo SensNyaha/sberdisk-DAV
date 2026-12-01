@@ -152,12 +152,27 @@ func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64
 // ReadAt includes dirty journal data and clean remote chunks and correctly
 // reads sparse holes. A pending uncertain upload does not hide local writes.
 func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error) {
+	return v.readAt(ctx, p, offset, false)
+}
+
+// ReadForVerificationAt reads an unpublished, non-pending snapshot range
+// with the same bounded signed body-timeout retry as reviewed chunk reads.
+// It does not change ordinary FUSE read policy or authorize publication.
+// Callers must exclude writers and compare the staged verification revision.
+func (v *Volume) ReadForVerificationAt(ctx context.Context, p []byte, offset int64) (int, error) {
+	return v.readAt(ctx, p, offset, true)
+}
+
+func (v *Volume) readAt(ctx context.Context, p []byte, offset int64, verify bool) (int, error) {
+	if ctx == nil {
+		return 0, ErrInvalid
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.closed {
 		return 0, os.ErrClosed
 	}
-	if v.poisoned {
+	if v.poisoned || verify && (v.m.Pending != nil || v.m.Final != nil) {
 		return 0, ErrPending
 	}
 	if offset < 0 {
@@ -197,7 +212,7 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 		if take > limit-int64(n) {
 			take = limit - int64(n)
 		}
-		span, err := v.blockBytesForRange(ctx, idx, local, local+take, false)
+		span, err := v.blockBytesForRange(ctx, idx, local, local+take, verify)
 		if err != nil {
 			return n, err
 		}
