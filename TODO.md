@@ -1,5 +1,9 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/02/03/04 fresh VPS checkpoint, 2026-12-01. The bounded upload
+visibility candidate `71e7113` started a new one-owner 1 GiB action
+with its own fresh provider scope and cumulative ledger. See [the fresh action](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-run-of-the-bounded-visibility-retry).
+
 P0-02/04 VPS terminal checkpoint, 2026-12-01. The fresh `b043366`
 1 GiB actor stopped at 42.6 percent on a post-acknowledgment listing
 pagination failure. The original 160 receipts, 6125 staged records

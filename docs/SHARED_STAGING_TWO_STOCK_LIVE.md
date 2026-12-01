@@ -38,6 +38,16 @@ Vet and CLI build passed. The native live test skipped without opt-in
 and refused an opt-in invocation with missing native paths before
 network access.
 
+The private native bundle built reproducibly from `97250eb` without
+network or credentials. Its preflight, owner and test binaries are
+sealed in `dist/native-live-shared-608-97250eb-8994723c3d4a4f7a/`.
+The terminal verifier accepted both historical real 232 MiB plans
+against all 132 retained ownership receipts. Ten negative controls
+rejected wrong scope or quota, missing cold or overlap proof, bad
+receipt identity and a pending marker. No real 608 MiB action was
+sealed or dispatched. The later upload visibility fix is the current
+candidate for a fresh native bundle when the real account is free.
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:

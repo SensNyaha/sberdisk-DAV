@@ -792,3 +792,23 @@ in 66.282s and 143.225s. Focused stock FUSE, writer-free GC recovery,
 automatic purge and cold verification passed in 31.039s. Vet and CLI
 build passed with zero memory events in the isolated container.
 Fresh live acceptance of the changed upload path remains open.
+
+### Fresh provider run of the bounded visibility retry
+
+The sealed `71e7113` build started a new real 1 GiB lifecycle at
+05:33:28 UTC on one CPU and 2 GiB with swap disabled. The verified-TLS
+GET-only preflight confirmed the fresh scope
+`/_go_sberdisk_rwtest_v151lifecycle_ae84e5e9bb0f4946` was absent
+and available quota exceeded the plan. Invocation
+`78e76d36ca3a4388a57388408adaeb56` ran as PID 3166867 and initialized
+the 9663676379-byte and 4099-operation observer reservation in its
+64 GB ledger. Both previous test runtimes were terminal.
+Production RO remained active at PID 2123201 with zero restarts.
+
+| Fresh evidence | SHA-256 |
+| --- | --- |
+| Source archive | `5871366b688d7146bbd28b75eac8e5f17839199563467fee368c563b85713432` |
+| GET-only preflight | `cebede1c1d09e4dd6c85595eafb08f7e0cc3a844526129cb9cc811256c20e5c6` |
+| One-use action | `2359d0440f609468c67504f316e742f1b69d65f5be9ea2996f6eb85cf7d6b8d3` |
+| Test binary | `a3b4450b6a9d422c8085d487a8d14472d06272e025841e16321be367ae3cdb8a` |
+| Owner binary | `98848c5e971630ad73ee5c3795861a5da1da004228c14fa40d0ec3d2f3f778e5` |
