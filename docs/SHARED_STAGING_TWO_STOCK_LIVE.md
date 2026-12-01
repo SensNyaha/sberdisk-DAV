@@ -319,6 +319,46 @@ race, vet and the CLI build passed. Focused FUSE race passed in 22.083s,
 including stock, signed source failure and GC interrupted-source proof.
 All cgroup memory events were zero.
 
+#### Retrying while another HTTP/2 stream remains active
+
+A verified TLS fixture held an unrelated signed download open on the
+same HTTP/2 connection as the stalled block. Idle retirement left
+that connection in use. The previous owner sent its next GET over the
+same connection and hit a second body deadline in all three race
+repetitions.
+
+A signed timeout now sends the existing bounded retry through a
+separate download transport with connection reuse disabled. The retry
+still resolves current identity and reserves traffic before download.
+The SDK retains the same pinned host, credential, TLS and redirect
+checks. The unrelated stream remains on its original connection and
+returns its full payload.
+
+The two focused matrices passed five race repetitions in 40.203s.
+The read-only concurrent case used two accounted block reads, kept the
+original stream readable, and sent zero mutations. In the confirmed-PUT
+matrix each case retained one session and one multipart request.
+Persistent stalls and budget refusal continue to preserve pending
+state. The sealed 608 MiB VPS invocation uses the earlier idle
+retirement build.
+
+Full root and rclone race and vet passed on a tracked-only source
+snapshot. The SDK and ChunkFS race suites took 66.778s and 163.933s.
+The focused FUSE race passed in 26.745s with one and two stock
+Transmission clients, signed publication source failure, and GC
+source interruption. ChunkFUSE vet and the owner build passed.
+The one-CPU, 2 GiB container used no swap and recorded 1260744704
+peak bytes with zero memory events. The initial wider command included
+private `dist` fixture packages and stopped on package setup errors.
+The repeat excluded that tree.
+
+| Private validation log | SHA-256 |
+| --- | --- |
+| Negative race control | `b46649997b49c0c4499ca0c65e34c8d66ae74493bb8698c50668143a7b10fb88` |
+| Five fixed race repetitions | `75983f9708581a202891cbdb63370192b89c51782481da8a9a692ba51beafa2c` |
+| Tracked-only root race | `6a64eedf136c3a582f2415931d491b8c7c738d42102e32916e4322f52595b89b` |
+| Focused FUSE race | `41087e35da096922801a7d02df903128dcebd64fdf4115d795b0b20eca90eda6` |
+
 ### Fresh provider run after the HTTP/2 change
 
 The `51f0940` build and its pinned auditor passed the Windows

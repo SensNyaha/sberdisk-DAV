@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,7 @@ func TestReviewedChunkSignedBodyDeadline(t *testing.T) {
 		cause                 error
 	}{
 		{"transient", 1, 2 * block, 2, 2, false, false, true, nil},
+		{"concurrent stream", 1, 2 * block, 2, 2, false, false, true, nil},
 		{"persistent", 2, 2 * block, 2, 2, false, false, false, ErrSignedBlockReadTimeout},
 		{"budget refused", 1, block, 1, 1, false, false, false, ErrBudget},
 		{"identity changed", 1, 2 * block, 2, 1, true, false, false, ErrBusy},
@@ -47,10 +49,23 @@ func TestReviewedChunkSignedBodyDeadline(t *testing.T) {
 			mock.dirs[path.Dir(full)] = 100
 			var metadata, mutations atomic.Int32
 			var body signedBodyStall
+			heldPeer := make(chan string, 1)
+			release := make(chan struct{})
 			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
 					mutations.Add(1)
 					http.Error(w, "GET only", 405)
+					return
+				}
+				if r.URL.Path == "/signed/202" {
+					heldPeer <- r.RemoteAddr
+					_, _ = w.Write(payload[:block/2])
+					w.(http.Flusher).Flush()
+					select {
+					case <-release:
+						_, _ = w.Write(payload[block/2:])
+					case <-r.Context().Done():
+					}
 					return
 				}
 				if r.URL.Path == "/files" {
@@ -97,11 +112,36 @@ func TestReviewedChunkSignedBodyDeadline(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer ledger.Close()
+			var held sdk.DownloadResponse
+			var activePeer string
+			if tc.name == "concurrent stream" {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				held, err = client.DownloadURL(ctx, "https://download.sberdisk.ru/signed/202", 0)
+				if err != nil {
+					t.Fatal("open concurrent signed stream", err)
+				}
+				defer held.Body.Close()
+				activePeer = <-heldPeer
+			}
 			var got []byte
 			if tc.ordinary {
 				got, err = ReadImmutableBlock(t.Context(), ledger, key)
 			} else {
 				got, err = ReadReviewedChunk(t.Context(), ledger, key, ObjectIdentity{ID: 101, Size: block})
+			}
+			if activePeer != "" {
+				body.mu.Lock()
+				firstPeer := body.failedPeer
+				body.mu.Unlock()
+				if firstPeer != activePeer {
+					t.Fatal("the stalled request did not share the active HTTP/2 connection")
+				}
+				close(release)
+				other, e := io.ReadAll(held.Body)
+				if e != nil || !bytes.Equal(other, payload) {
+					t.Fatal("concurrent signed stream was interrupted", e)
+				}
 			}
 			if tc.ok {
 				if err != nil || !bytes.Equal(got, payload) {

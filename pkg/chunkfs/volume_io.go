@@ -347,7 +347,11 @@ func retryBlockRead(ctx context.Context, retry blockReadRetry, read func(context
 	if !retryable {
 		return data, err
 	}
-	data, retryErr := readImmutableBlockAfter(ctx, read, 200*time.Millisecond)
+	retryCtx := ctx
+	if signedTimeout {
+		retryCtx = sdk.WithFreshSignedDownloadConnection(ctx)
+	}
+	data, retryErr := readImmutableBlockAfter(retryCtx, read, 200*time.Millisecond)
 	if retryErr == nil {
 		return data, nil
 	}

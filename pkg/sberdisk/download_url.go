@@ -17,6 +17,15 @@ const signedDownloadOperation = "signed download"
 
 var ErrUnsafeDownloadURL = errors.New("unsafe SberDisk download URL")
 
+type freshSignedDownloadConnectionKey struct{}
+
+// WithFreshSignedDownloadConnection makes signed downloads within ctx use a
+// separate, non-reusing transport. This allows a retry to open a new TLS
+// connection while another stream continues on the original connection.
+func WithFreshSignedDownloadConnection(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshSignedDownloadConnectionKey{}, true)
+}
+
 // IsSignedDownloadStatus distinguishes signed-URL HTTP responses from API
 // metadata and ID-based downloads, which have their own GET retry policy.
 func IsSignedDownloadStatus(err error, code int) bool {
@@ -99,7 +108,14 @@ func (c *Client) requestDownloadURL(ctx context.Context, raw, rangeHeader string
 	if rangeHeader != "" {
 		req.Header.Set("Range", rangeHeader)
 	}
-	res, err := c.httpClient.Do(req)
+	client := c.httpClient
+	if fresh, _ := ctx.Value(freshSignedDownloadConnectionKey{}).(bool); fresh {
+		client = c.freshDownloadHTTPClient
+		if client == nil {
+			return nil, errors.New("fresh SberDisk download transport unavailable")
+		}
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		// Never include the raw URL or its query parameters in errors.
 		return nil, fmt.Errorf("SberDisk signed download transport: %w", redactDownloadError(err))

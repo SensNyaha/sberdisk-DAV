@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-05 multiplexed GET recovery, 2026-12-01. The bounded
+signed-block GET retry uses its own TLS connection while another
+HTTP/2 read remains active. The focused race fixture reproduced the
+second timeout with idle retirement alone and verified both complete
+reads with the new transport. See [concurrent stream evidence](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#retrying-while-another-http2-stream-remains-active).
+
 P1-05 offline candidate, 2026-12-01. The `51f0940` Linux candidate
 passed full race and vet and independent ZIP verification.
 The packaged owner matches both native VPS bundles.
