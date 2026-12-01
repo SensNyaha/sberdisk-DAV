@@ -841,3 +841,23 @@ race, both vet runs and the CLI build passed. Focused FUSE race passed
 in 43.647s, including earlier request cuts, unknown-HTTP shutdown and
 ordinary automatic cleanup. Both containers ended with zero memory
 events. Live validation of the new journal field remains open.
+
+### Rejecting repeated provider IDs when proving absence
+
+Two listing pages can report the same total and repeat a positive provider ID
+when the listing shifts during a scan. The SDK now rejects that scan
+as invalid pagination if the requested basename was absent.
+The rule also applies when the provider omits the total. An exact
+presence match still uses the existing lookup rules.
+
+The upload preflight regression reproduces two pages with a consistent
+total of two and the same provider ID. Before the fix the SDK sent an
+upload-session POST. With the fix the two bounded GET scans return a
+definite non-dispatch result and release the pending claim. The test
+observes four GETs, zero POSTs and no source read.
+
+Full Linux root and rclone race and vet passed. The two focused FUSE
+tests passed in 17.651s, covering the ordinary stock automatic
+lifecycle and a failed lookup before session creation. ChunkFUSE vet
+and CLI build passed with zero cgroup memory events. The running VPS
+actor uses its earlier sealed binary.

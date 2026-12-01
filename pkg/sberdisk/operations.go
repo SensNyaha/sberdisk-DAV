@@ -237,11 +237,13 @@ func (c *Client) findInParent(ctx context.Context, full string, stopOnMatch bool
 	var match Entry
 	var found, listingChanged bool
 	var listed int
+	var seenIDs map[int64]struct{}
 	err := c.visitFilePages(ctx, parent, func(resp ListResponse) bool {
 		if resp.Meta.CurrentPage == 1 {
 			first = resp.Meta
 		} else if resp.Meta.LastPage != first.LastPage || resp.Meta.Total != first.Total {
 			listingChanged = true
+			seenIDs = nil
 		}
 		listed += len(resp.Data)
 		if found {
@@ -250,8 +252,21 @@ func (c *Client) findInParent(ctx context.Context, full string, stopOnMatch bool
 		for _, entry := range resp.Data {
 			if entry.Name == name {
 				match, found = entry, true
+				seenIDs = nil
 				return stopOnMatch
 			}
+			if listingChanged || entry.ID <= 0 {
+				continue
+			}
+			if _, repeated := seenIDs[entry.ID]; repeated {
+				listingChanged = true
+				seenIDs = nil
+				continue
+			}
+			if seenIDs == nil {
+				seenIDs = make(map[int64]struct{})
+			}
+			seenIDs[entry.ID] = struct{}{}
 		}
 		return false
 	})
@@ -261,8 +276,8 @@ func (c *Client) findInParent(ctx context.Context, full string, stopOnMatch bool
 	if found {
 		return match, nil
 	}
-	// Older list responses may omit total. If the provider supplies a
-	// positive count, only a complete and consistent scan proves absence.
+	// Older list responses may omit total. Still reject repeated IDs
+	// because a shifted page can repeat one object and skip another.
 	if listingChanged || first.Total < 0 || first.Total > 0 && listed != first.Total {
 		return Entry{}, fmt.Errorf("%w: inconsistent file listing during lookup", ErrInvalidPagination)
 	}

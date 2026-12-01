@@ -105,6 +105,43 @@ func TestSandboxUploadPreflightRestartsWholeListing(t *testing.T) {
 	}
 }
 
+func TestSandboxUploadPreflightRejectsRepeatedListingID(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/target.bin"
+	var pages, posts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Error("unexpected preflight request", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		page := r.URL.Query().Get("page")
+		if page != "1" && page != "2" {
+			t.Error("unexpected page", page)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		pages.Add(1)
+		fmt.Fprintf(w, `{"data":[{"id":7,"name":"other.bin"}],"meta":{"current_page":%s,"last_page":2,"total":2}}`, page)
+	}))
+	defer server.Close()
+	writer := persistentMockWriter(t, server.URL, t.TempDir())
+	_, err := writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadNotDispatched) || !errors.Is(err, ErrInvalidPagination) || IsPathMissing(err) {
+		t.Fatal("duplicate ID classified as valid absence or an attempted upload", err)
+	}
+	if pages.Load() != 4 || posts.Load() != 0 {
+		t.Fatal("expected two full GET scans and zero POSTs", pages.Load(), posts.Load())
+	}
+	if marker, err := writer.journal.contains(full); err != nil || marker {
+		t.Fatal("non-dispatched lookup left a marker", marker, err)
+	}
+}
+
 func TestSandboxUploadHTTP404DoesNotProveAbsence(t *testing.T) {
 	const full = safeConcurrentTestRoot + "/lookup-404.bin"
 	for _, missingPage := range []int{1, 2} {
