@@ -668,3 +668,24 @@ memory events. After bounding the local receipt separately, the exact
 final code passed the deadline regression, automatic GC/purge and
 recovered startup tests under race, along with vet and CLI build.
 Real-provider 1 GiB acceptance remains open.
+
+The native VPS race run of `394b2e6`, invocation
+`ab46bd9c339d436988eae5a221328c92`, passed the deadline regression
+and stock Transmission through automatic GC, purge and cold FUSE.
+The verified-TLS loopback provider confirmed 15 source deletes and
+purges. The mount read all 33554469 final bytes with full SHA and
+`EROFS`. It used 34 cold payload GETs. The kernel fixture passed in
+237.19s on one CPU and 2 GiB with swap disabled and credentials masked.
+The cgroup reported 338644992 peak bytes, zero memory events, and the
+test verified mount absence before its successful exit. The earlier
+candidate passed the same isolated profile in 237.37s with 13 sources.
+An independent host check confirmed both test cgroups were gone and
+the production read-only service still had its original PID, invocation
+and zero restarts.
+
+| Native evidence | SHA-256 |
+| --- | --- |
+| Race test binary | `044de8ceafe3e4c1d6ad3671241eeeb59842ff7f1fec93f7203ce32545a9deff` |
+| Owner binary | `328660d3927985974ca8560c68e040866f4901757edeb10cdb2a6752809f5aaa` |
+| Terminal log | `4c5c02d2111b017581bc6168704c4544f15a57d5aaaf6b49d5efa628f53701c3` |
+| Cgroup metrics | `5030c07b5a1d98d78aea6fd49b51c9117d5aa000944e8407fc34bd6987a38c09` |

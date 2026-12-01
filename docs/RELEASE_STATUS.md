@@ -1,5 +1,25 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-01 — mounted large GC deadline and VPS evidence
+
+The fresh real 1 GiB stock actor published a full SHA-verified ordinary
+file. Its GC pass stopped at the original deadline after 740 durable
+confirmations. Independent listing GETs later found the exact uncertain
+source in Trash. The original intent and 85 unattempted sources remain
+in the frozen transaction. See [the retained VPS evidence](LARGE_AUTOMATIC_LIFECYCLE.md#terminal-result-of-the-prepared-source-provider-actor).
+
+The updated owner gives the proof and deletion phases independent
+deadlines. It stops before the next durable source intent as the
+deletion window closes. Linux race, vet and CLI validation passed.
+The native loopback test on one CPU and 2 GiB completed automatic
+publication, GC, purge and cold FUSE readback with zero memory events.
+[Deadline regression and resource evidence](LARGE_AUTOMATIC_LIFECYCLE.md#separate-deadlines-for-mounted-large-gc).
+
+The separate approved four-source VPS purge matched the quota recovery
+and verified cold reads of all three protected finals. The complete
+fresh 1 GiB provider lifecycle and production release remain open.
+[VPS acceptance records](VPS_KERNEL_PREFLIGHT.md).
+
 ## 2026-11-30 — budget admission before the first manual purge pass
 
 In the loopback control, the previous code sent all five synthetic purge

@@ -16,10 +16,13 @@ Version 3 retains its 1000000000-byte ceiling. Mixed version/mode pairs are
 rejected. A new format cannot silently replace an existing policy ledger;
 old binaries reject it. The policy itself never grants permission to delete.
 
-Each version-4 job has a bounded two-hour proof/execution context, still
-cancelled immediately by its parent. Legacy jobs retain ten minutes. The
-larger window covers full independent source/final proof and serial scoped
-effects, not retries of unknown POSTs. No hard limit is expanded by a mount.
+Mounted version-4 jobs have separate two-hour proof and serial deletion
+windows under the same owner cancellation. The worker stops starting
+source deletions five minutes before the effective serial deadline.
+Recovered startup has a two-hour overall deadline. Legacy jobs retain
+ten minutes. The existing recovery fence preserves unknown POSTs and
+requires GET recovery before explicit resume.
+See [phase boundaries and regression evidence](LARGE_AUTOMATIC_LIFECYCLE.md#separate-deadlines-for-mounted-large-gc).
 See [large purge format](TORRENT_COMPLETION_OWNER_PURGE.md#explicit-large-source-policy-2026-11-28).
 The small loopback lifecycle validates this format and durable no-replay
 semantics; it does not stand in for the separate large real-provider gate.
