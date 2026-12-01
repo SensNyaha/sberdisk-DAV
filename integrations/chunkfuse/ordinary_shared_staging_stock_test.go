@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,7 +30,7 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 		sizes:      [2]int64{(40 << 20) + 17, (48 << 20) - 29},
 		imageBytes: 16 << 20, stageBytes: 6 << 20, maxSampled: 8 << 20,
 		blockBytes: 1 << 20, minOverlapBlocks: 1, timeout: 15 * time.Minute,
-	}, false)
+	}, nil)
 }
 
 func TestOrdinaryStockLargeSharedStagingOnExt4(t *testing.T) {
@@ -37,14 +38,14 @@ func TestOrdinaryStockLargeSharedStagingOnExt4(t *testing.T) {
 		sizes:      [2]int64{(144 << 20) + 17, (136 << 20) - 29},
 		imageBytes: 64 << 20, stageBytes: 24 << 20, maxSampled: 32 << 20,
 		blockBytes: 2 << 20, minOverlapBlocks: 8, timeout: 15 * time.Minute,
-	}, false)
+	}, nil)
 }
 
 func TestOrdinaryStockEnduranceSharedStagingOnExt4(t *testing.T) {
 	if os.Getenv("SBERDISK_SHARED_STAGING_ENDURANCE") != "1" {
 		t.Skip("explicit shared staging endurance profile")
 	}
-	testOrdinaryStockSharedStaging(t, sharedStagingEndurance, false)
+	testOrdinaryStockSharedStaging(t, sharedStagingEndurance, nil)
 }
 
 func TestOrdinaryStockEnduranceSharedStagingOnNativeExt4(t *testing.T) {
@@ -59,7 +60,7 @@ func TestOrdinaryStockEnduranceSharedStagingOnNativeExt4(t *testing.T) {
 	tier := sharedStagingEndurance
 	tier.imageBytes = 0
 	tier.timeout = 75 * time.Minute
-	testOrdinaryStockSharedStaging(t, tier, false)
+	testOrdinaryStockSharedStaging(t, tier, nil)
 }
 
 var sharedStagingEndurance = sharedStagingStockTier{
@@ -78,19 +79,51 @@ func TestOrdinaryStockSharedStagingNativeOffline(t *testing.T) {
 	if os.Getenv("SBERDISK_OFFLINE_TWO_STOCK_STAGING") != "1" {
 		t.Skip("explicit native-disk shared staging profile")
 	}
-	testOrdinaryStockSharedStaging(t, sharedStagingTwoStock, false)
+	testOrdinaryStockSharedStaging(t, sharedStagingTwoStock, nil)
 }
 
 func TestOrdinaryStockSharedStagingRealProvider(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_TWO_STOCK_STAGING") != "1" {
 		t.Skip("explicit fresh real-provider shared staging profile")
 	}
-	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || !regexp.MustCompile(`^/_go_sberdisk_rwtest_v149shared_[a-f0-9]{16}$`).MatchString(os.Getenv("SBERDISK_LIVE_TEST_ROOT")) {
-		t.Fatal("real shared staging requires write authorization and a fresh dedicated scope")
-	}
 	tier := sharedStagingTwoStock
 	tier.timeout = 4 * time.Hour
-	testOrdinaryStockSharedStaging(t, tier, true)
+	live := sharedStagingLiveConfig(t, "SBERDISK_LIVE_TWO_STOCK_STAGING", `^/_go_sberdisk_rwtest_v149shared_[a-f0-9]{16}$`, 6_000_000_000)
+	testOrdinaryStockSharedStaging(t, tier, &live)
+}
+
+func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
+	const profile = "SBERDISK_LIVE_TWO_STOCK_ENDURANCE"
+	if os.Getenv(profile) != "1" {
+		t.Skip("explicit fresh real-provider native ext4 endurance profile")
+	}
+	if os.Getenv(profile+"_PARENT") == "" || os.Getenv(profile+"_TOKEN") == "" {
+		t.Fatal("native live endurance requires explicit state and credential paths")
+	}
+	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, 24_000_000_000)
+	var fs syscall.Statfs_t
+	if syscall.Statfs(live.parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
+		t.Fatal("native live endurance requires a private ext4 state parent")
+	}
+	tier := sharedStagingEndurance
+	tier.imageBytes = 0
+	tier.timeout = 8 * time.Hour
+	testOrdinaryStockSharedStaging(t, tier, &live)
+}
+
+type sharedStagingLive struct {
+	parent, token, scope string
+	transferBytes        int64
+}
+
+func sharedStagingLiveConfig(t *testing.T, profile, scopePattern string, transferBytes int64) sharedStagingLive {
+	t.Helper()
+	scope := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || !regexp.MustCompile(scopePattern).MatchString(scope) {
+		t.Fatal("real shared staging requires write authorization and a fresh dedicated scope")
+	}
+	parent, token := stockLivePaths(t, profile)
+	return sharedStagingLive{parent: parent, token: token, scope: scope, transferBytes: transferBytes}
 }
 
 type sharedStagingStockTier struct {
@@ -103,10 +136,12 @@ type sharedStagingStockTier struct {
 	timeout          time.Duration
 }
 
-func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, live bool) {
+func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, live *sharedStagingLive) {
 	t.Helper()
-	base := "/data/shared-staging-stock"
-	if !live {
+	var base string
+	if live != nil {
+		base = filepath.Join(live.parent, "shared-staging-stock")
+	} else {
 		base = largeStockBase(t, "shared-stock")
 	}
 	state := base + "/state"
@@ -120,7 +155,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal("required kernel or stock client tool", name, err)
 		}
 	}
-	cli := currentCompletionCLI(t, live)
+	cli := currentCompletionCLI(t, live != nil)
 	ctx, cancel := context.WithTimeout(context.Background(), tier.timeout)
 	defer cancel()
 	queue, mnt, journal, cloud := base+"/queue", base+"/mnt", base+"/journal", base+"/cloud"
@@ -167,20 +202,20 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		"-network-max-requests=4", "-network-rate-mibps=8"}
 	var observer *chunkfs.SberDiskAdapter
 	var initialQuota chunkfs.QuotaSnapshot
-	if live {
-		const token, maxFile, ledger = "/run/sberdisk/token.json", 128 << 20, 6_000_000_000
-		scope := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	if live != nil {
+		maxFile := max(128<<20, tier.sizes[0], tier.sizes[1])
 		if err := validateCloudDNS(ctx); err != nil {
 			t.Fatal("verify shared staging provider DNS", err)
 		}
-		client, err := sdk.New(privateJSONCredentials{path: token})
+		credentials := privateJSONCredentials{path: live.token}
+		reader, err := sdk.NewReadOnly(credentials)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = client.ProfileReachable(ctx); err != nil {
+		if err = reader.ProfileReachable(ctx); err != nil {
 			t.Fatal("verified TLS shared staging profile", err)
 		}
-		observer, err = chunkfs.NewSberDiskPublicationAdapter(client, nil, scope, journal, block, maxFile)
+		observer, err = chunkfs.NewSberDiskPublicationAdapter(reader, nil, live.scope, journal, block, maxFile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,15 +223,19 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		if err != nil || initialQuota.AvailableBytes < 4*(tier.sizes[0]+tier.sizes[1]) {
 			t.Fatal("read-only shared staging quota preflight", err)
 		}
-		writer, err := sdk.NewSandboxWriterWithJournal(client, scope, journal)
+		client, err := sdk.New(credentials)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer, err := sdk.NewSandboxWriterWithJournal(client, live.scope, journal)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := writer.CreateSandboxRoot(ctx); err != nil {
 			t.Fatal("one-use shared staging scope setup", err)
 		}
-		args = append(args, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+scope, "-token-file="+token,
-			fmt.Sprintf("-max-live-file-bytes=%d", maxFile), fmt.Sprintf("-max-live-transfer-bytes=%d", int64(ledger)))
+		args = append(args, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+live.scope, "-token-file="+live.token,
+			fmt.Sprintf("-max-live-file-bytes=%d", maxFile), fmt.Sprintf("-max-live-transfer-bytes=%d", live.transferBytes))
 	} else {
 		args = append(args, "-backend=offline", "-offline-cloud="+cloud)
 	}
@@ -239,7 +278,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	}))
 	defer func() { cancel(); server.Close() }()
 	ownerArgs := append([]string{}, args...)
-	if live {
+	if live != nil {
 		ownerArgs = append(ownerArgs, "-approve-live-writes")
 	}
 	ownerDone, stop := startLargeStockOwner(t, ctx, cli, mnt, base+"/owner.log", ownerArgs)
@@ -256,9 +295,19 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		job.fairnessClient, job.entered, job.release, job.meta = startRegisteredStock(t, ctx, work, path, mnt, q, cli, i, 2)
 		defer job.stop(t)
 	}
+	var lastStockCheck time.Time
 	checkAlive := func() {
 		t.Helper()
+		checkStock := live != nil && time.Since(lastStockCheck) >= time.Second
+		if checkStock {
+			lastStockCheck = time.Now()
+		}
 		for _, job := range jobs {
+			if checkStock {
+				if failed, err := stockApplicationIOFailure(job.log.Name()); err != nil || failed {
+					t.Fatal("stock client I/O failure during shared staging", job.name, err)
+				}
+			}
 			select {
 			case <-job.done:
 				t.Fatal("stock client stopped before accepted results", job.name)
@@ -332,6 +381,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	}
 	stop()
 	sources := 0
+	var sourceBytes int64
 	for _, job := range jobs {
 		planPath := filepath.Join(base, job.name+".plan.json")
 		planArgs := append(append([]string{}, args...), "-action=plan-completion-gc", "-completion-infohash="+job.meta.InfoHash, "-gc-plan-output="+planPath)
@@ -344,8 +394,17 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal("shared staging independent proof differs", job.name, plan.SourceObjects, err)
 		}
 		checkSharedStagingSources(t, state, plan.Files[0], plan.SourceObjects)
+		if live != nil {
+			for _, source := range plan.Files[0].Sources {
+				receipt, err := sdk.ReadSandboxOwnedUpload(live.scope, journal, live.scope+"/"+source.Key, source.Identity.ID)
+				if err != nil || receipt.FileBytes != source.Identity.Size || receipt.SourceSHA256 != source.SHA256 {
+					t.Fatal("shared staging source differs from the original ownership receipt", job.name)
+				}
+			}
+		}
 		t.Logf("SHARED_STAGING_FINAL_VERIFIED bytes=%d sha256=%s sources=%d", plan.FinalBytes, job.sha, plan.SourceObjects)
 		sources += plan.SourceObjects
+		sourceBytes += plan.SourceBytes
 	}
 	_, stopCold := startLargeStockOwner(t, ctx, cli, mnt, base+"/cold.log", append(append([]string{}, args...), "-read-only"))
 	defer stopCold()
@@ -363,7 +422,12 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 				t.Fatal("cold shared staging bytes differ", job.name, at, err)
 			}
 		}
-		fd.Close()
+		digest := sha256.New()
+		full, err := io.CopyBuffer(digest, io.LimitReader(fd, job.seed.size+1), make([]byte, 1<<20))
+		closed := fd.Close()
+		if err != nil || closed != nil || full != job.seed.size || fmt.Sprintf("%x", digest.Sum(nil)) != job.sha {
+			t.Fatal("cold shared staging full SHA differs", job.name, full, err, closed)
+		}
 		w, err := os.OpenFile(path, os.O_WRONLY, 0)
 		if w != nil {
 			w.Close()
@@ -371,13 +435,15 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		if !errors.Is(err, syscall.EROFS) {
 			t.Fatal("cold shared staging write guard", job.name, err)
 		}
+		t.Logf("SHARED_STAGING_COLD_FULL bytes=%d sha256=%s erofs=true", full, job.sha)
 	}
 	stopCold()
 	sample()
-	if live {
+	if live != nil {
 		quota, err := observer.ReadQuota(ctx)
-		if err != nil {
-			t.Fatal("final shared staging quota observation", err)
+		want := tier.sizes[0] + tier.sizes[1] + sourceBytes
+		if err != nil || quota.UsedBytes-initialQuota.UsedBytes != want {
+			t.Fatal("final shared staging quota differs from retained finals and sources", err)
 		}
 		t.Logf("SHARED_STAGING_REAL_QUOTA_USED_DELTA bytes=%d", quota.UsedBytes-initialQuota.UsedBytes)
 	}

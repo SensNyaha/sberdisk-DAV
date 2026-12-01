@@ -1,5 +1,45 @@
 # Two simultaneous stock Transmission clients, shared staging — real SberDisk acceptance
 
+## Native ext4 endurance profile from 2026-12-01
+
+`TestOrdinaryStockEnduranceSharedStagingRealProvider` adds a 608 MiB
+profile for the target VPS. Two independent Transmission clients share
+one FUSE owner, a 32 MiB staged-payload ceiling and a 48 MiB sampled
+allocation limit. The deterministic finals are 335544337 and 301989859
+bytes. A single persistent ledger bounds source and final transfers
+and proof reads to 24 GB through the write owner and the read-only CLI
+processes.
+
+The profile requires explicit live-write consent, a fresh root
+`/_go_sberdisk_rwtest_shareden_<16 hex digits>`, and private native
+paths set by `SBERDISK_LIVE_TWO_STOCK_ENDURANCE_PARENT` and
+`SBERDISK_LIVE_TWO_STOCK_ENDURANCE_TOKEN`. State must be on ext4 and
+the credential file must be outside it on tmpfs. The file contents
+are verified against the deterministic seeds. Both independent plans
+prove exact source and final content. Each live source must also
+match its original provider ID, size and digest in the upload journal.
+
+The writer-free cold FUSE owner reads both whole files for SHA-256,
+checks six independent ranges and requires `EROFS` for both write
+opens. Final quota must equal the sum of the two retained finals and
+every retained source. The fixture retains its two finals and all
+sources. The run is scoped to creation and observation.
+
+The network-disabled ext4 fixture exercises the same shared staging
+and full cold reads. The live endurance check is a separate VPS gate.
+
+The 88 MiB race fixture passed in 210.43s in the one-CPU, 2 GiB
+container. Both clients advanced together, both final SHA-256 values
+matched through a cold kernel mount, and both write opens returned
+`EROFS`. The two independent reviews verified 216 sources. Peak
+sampled staging allocation was 6664192 bytes with a 6291456-byte
+payload limit. The private ext4 mount and loop device were released.
+Vet and CLI build passed. The native live test skipped without opt-in
+and refused an opt-in invocation with missing native paths before
+network access.
+
+## 2026-11-24 live 232 MiB checkpoint
+
 Date: **2026-11-24**. Dedicated real provider sandbox:
 `/_go_sberdisk_rwtest_v149shared_536a872ebd7747dd`.
 Repository fixture `TestOrdinaryStockSharedStagingRealProvider`, using

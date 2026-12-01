@@ -6,6 +6,12 @@ The scope preflight, mount and prepaid observation ledger are verified.
 The live end-to-end gate remains open until the same invocation reaches
 terminal proof. See [the fresh action](docs/LARGE_AUTOMATIC_LIFECYCLE.md#2026-12-01-fresh-real-1-gib-actor-with-separate-gc-deadlines).
 
+P0-05/P1-04 concurrent acceptance, 2026-12-01. The opt-in 608 MiB
+two-stock profile now has native ext4 credential/state admission, a
+24 GB cumulative transfer cap, exact source receipt and quota checks,
+and two complete cold kernel SHA checks. The local 88 MiB ext4 race
+fixture passed. See [the endurance profile](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-ext4-endurance-profile-from-2026-12-01).
+
 P0-03 follow-up, 2026-12-01. The ChunkFUSE SDK client for observation
 and recovery now enforces GET on the API transport and disables
 the upload transport. The local writer constructor refuses that client.
