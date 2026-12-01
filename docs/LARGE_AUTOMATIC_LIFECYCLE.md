@@ -934,3 +934,37 @@ present and OOM counters were zero. Full terminal proof is pending.
 | Test binary | `06a35c5c082182af4250ac11fb247084b5ba4f3e535a09a2e3248da91691a0f4` |
 | Preflight executable | `1a4ebb446fe3fb0b88f9d755b5c302f4a0af890e4f374da72c14a840ef8fb069` |
 | Controller | `e30ac8ebf8efade8b3ea56e51d4ca3edca3ab4a0385934334705a62a8d417a13` |
+
+### Current one-owner bundle with independent signed retry
+
+The `d240b85` native bundle includes the independent TLS connection
+for an admitted signed GET retry. It is staged on the VPS for fresh
+scope `/_go_sberdisk_rwtest_v151lifecycle_f9db64987ea24028`.
+The original file geometry and actor limits carry forward. The
+1073741787-byte fixture uses 4 MiB blocks, 192 MiB staged payload,
+one vCPU and 2 GiB with swap disabled. Its ceiling is 64 GB and
+50000 logical operations, including the original observer reservation.
+
+The network-disabled build exited 0 with zero memory events. The
+sealer accepted the exact prepared shape and refused five altered
+preflights. The terminal collector and journal verifier passed 45
+local tests. The VPS matched all seven staged file hashes, verified
+root ownership and confirmed that the service account can execute
+the binaries and cannot modify them. The review remains prepared-only
+with no fresh preflight, live action, actor directory or service.
+The active 608 MiB invocation still owns the account quota window.
+
+The separate `2047005` local 1 GiB actor verified the final and
+confirmed all 545 soft deletes at 11:33:52 UTC. Its ledger at that
+checkpoint was 29427236642 bytes and 9154 operations. Purge and the
+complete cold kernel read are still pending. The local actor used
+the loopback TLS emulator.
+
+| Prepared 1 GiB input | SHA-256 |
+| --- | --- |
+| Source archive | `b514aef8a276d7b4c3dae270f626fb2a2b57dc374f0c7261075086420b53a3c8` |
+| Artifact review | `98f713395c1c862b282c5aa235aa43788e3a1c44109ab0a8f5aca29767db3141` |
+| Owner | `8477fc81ab4abd94be49ba8462b3ab0f5a5e6f30575fd5906e2a8415fd279347` |
+| Test binary | `48e5b5486b9436f763638848bb29665a7b1256af12d15975fcec7f68a6f6729c` |
+| Preflight executable | `2373196fe9376aac71b56212d0ed8ccabfa2e78fd86fb8f57e56a4e0c67d47e3` |
+| Controller | `795ed534a27843ad4ab82f7c5b57f4e839bc9a06b5bc14a197681914a028daee` |
