@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-01. The `2047005` Linux candidate
+passed full race and vet and independent ZIP verification.
+The later `51f0940` full regression is active.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-2047005).
+
 P0-05/P1-04 live VPS, 2026-12-01. The `51f0940` two-Transmission
 608 MiB build started in a fresh scope after verified-TLS GET
 admission. Both clients and the durable ledger are active.

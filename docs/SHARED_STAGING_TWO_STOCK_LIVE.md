@@ -257,6 +257,13 @@ two source receipts, zero pending SDK markers, and 6291456 bytes
 across three operations. Production RO stayed active with the
 same PID and zero restarts. Terminal acceptance is pending.
 
+The same invocation subsequently passed the earlier failed
+run's transfer positions. The two clients reached 9.7 and 11.9
+percent. There were 67 confirmed upload receipts and one SDK
+pending marker at that observation. The cumulative ledger had
+283115520 bytes and 135 operations. Peak memory was 119398400
+bytes. These are active-transfer measurements.
+
 | Input | SHA-256 |
 | --- | --- |
 | Source archive | `1bb122d02025dde876732673e10877333b25dc8e2cd4b01928b27a42aeb1b4f5` |

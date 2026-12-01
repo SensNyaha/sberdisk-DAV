@@ -138,6 +138,29 @@ The reviewed source-read retry and terminal failure capture in
 | Packaged ChunkFUSE owner | `bdfa45168a46a3958256744d5d7f31ab5a9cb82a6156341c7f913d15b38fa1de` |
 | Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
 
+## 2026-12-01 internal candidate from 2047005
+
+The candidate including reviewed source body timeout recovery passed
+gofmt, full Linux race and vet in the root, rclone and ChunkFUSE
+modules. It recorded 1005, 73 and 556 passes including subtests, with
+14, 2 and 104 gated skips. ChunkFUSE took 1483.048s. The isolated
+one-CPU, 2 GiB build exited 0 with swap disabled, a 1765007360-byte
+peak and zero memory events.
+
+The 58494798-byte `dist/go-sberdisk-dav-rc-2047005-linux-amd64.zip`
+passed both independent build and ZIP audits. Its ChunkFUSE owner
+matches the separate pre-HTTP/2 native comparison build. The full
+live 608 MiB test uses the later `51f0940` source. The offline full
+regression of `51f0940` and the separate full 1 GiB offline lifecycle
+of `2047005` are running independently.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `72c56ecc52506bf681a943ba5d44e863fafdabb733f7ac38cfedc66eb460bb08` |
+| RC ZIP | `fb070ec8c30d3e087172fa75eb90d70f4121be884713062ed6af115e2f7f85a4` |
+| Packaged ChunkFUSE owner | `d8898f00f3826b2d7eabf853754b8f792c11ddd7e3ed6d3a62293f1b56b107a7` |
+| Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
+
 ## 2026-12-01 internal candidate from b043366
 
 The sealed source passed gofmt, full race and vet in all three modules.
