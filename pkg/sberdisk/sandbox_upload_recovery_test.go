@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,6 +63,55 @@ func TestSandboxRecoveryJournalV11CompatibilityAndPrivacy(t *testing.T) {
 	}
 	if _, err := ReadSandboxPendingUpload(safeConcurrentTestRoot, dir, "/outside.bin"); !errors.Is(err, ErrWriteContractUnverified) {
 		t.Fatalf("out-of-scope path was accepted: %v", err)
+	}
+}
+
+func TestSandboxRecoveryRejectsAliasedOrPublicMarkerBeforeGET(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX marker permissions and symlinks")
+	}
+	const full = safeConcurrentTestRoot + "/pending.bin"
+	var requests atomic.Int32
+	client := newMock(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		emptyRemoteList(w)
+	})
+	for _, kind := range []string{"symlink", "public"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Chmod(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			j, err := openSandboxUploadJournal(safeConcurrentTestRoot, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := j.acquire(full, 4); err != nil {
+				t.Fatal(err)
+			}
+			marker := j.marker(full)
+			if kind == "symlink" {
+				other := filepath.Join(t.TempDir(), "marker")
+				if err := os.Rename(marker, other); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(other, marker); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Chmod(marker, 0644); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = client.InspectSandboxPendingUploadVerified(t.Context(), j.root, dir, full, 4)
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("invalid marker passed read-only admission", err)
+			}
+			if _, err := os.Lstat(marker); err != nil {
+				t.Fatal("invalid marker was changed or removed", err)
+			}
+		})
+	}
+	if requests.Load() != 0 {
+		t.Fatal("invalid marker caused provider requests", requests.Load())
 	}
 }
 

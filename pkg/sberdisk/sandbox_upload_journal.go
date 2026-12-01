@@ -154,11 +154,22 @@ func validPendingDigest(digest string) bool {
 
 func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadInfo, error) {
 	result := PendingUploadInfo{PathDigest: digest, ExpectedSize: -1}
+	st, err := os.Lstat(marker)
+	if err != nil {
+		return result, err
+	}
+	if !st.Mode().IsRegular() || runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0 {
+		return result, ErrSandboxUploadOutcomeUncertain
+	}
 	f, err := os.Open(marker)
 	if err != nil {
 		return result, err
 	}
 	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) || st.Mode() != opened.Mode() {
+		return result, ErrSandboxUploadOutcomeUncertain
+	}
 	// Bound the untrusted local marker before allocating bytes.
 	body, err := io.ReadAll(io.LimitReader(f, 2049))
 	if err != nil {

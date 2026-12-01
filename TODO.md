@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P1-01 upload evidence, 2026-12-01. A repeated provider ID can
+invalidate absence even when the listing totals match. The regression
+now returns a definite non-dispatch result after four GETs and zero
+POSTs. Pending inspection also refuses symbolic links and public
+marker files before reaching the provider. Linux race, vet, stock and
+SIGKILL/cold FUSE passed. See [upload preflight](docs/LARGE_AUTOMATIC_LIFECYCLE.md#rejecting-repeated-provider-ids-when-proving-absence)
+and [pending inspection](docs/RW_RECOVERY_READONLY_V12.md#operator-cli).
+
 P0-01/02/03/04 fresh VPS checkpoint, 2026-12-01. The bounded upload
 visibility candidate `71e7113` started a new one-owner 1 GiB action
 with its own fresh provider scope and cumulative ledger. See [the fresh action](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-run-of-the-bounded-visibility-retry).

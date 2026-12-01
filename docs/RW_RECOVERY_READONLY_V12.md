@@ -80,6 +80,19 @@ Existing markers remain readable and bind their previous fields. A
 marker without this flag leaves the response boundary unproven.
 Ownership still requires the separate exact provider-ID receipt.
 
+Single-path inspection now checks that the pending marker is a private
+regular file and that the opened file matches the directory entry.
+Linux rejects a symlink or group/other access before any provider
+request. The existing journal formats and missing-marker result are
+preserved.
+
+The regression reproduced one GET for each invalid marker on the prior
+SDK. Both cases now cause zero requests and preserve the marker. SDK and
+rclone race and vet passed. The focused FUSE race passed in 22.088s,
+including the multipart response SIGKILL cuts, cold recovery after
+multipart HTTP 502 and the stock automatic lifecycle. ChunkFUSE vet and
+the CLI build passed with zero cgroup memory events.
+
 ## Operator CLI
 
 The separate `sberdisk-rwinspect` command is read-only, and
