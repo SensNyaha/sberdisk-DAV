@@ -51,6 +51,37 @@ func New(source CredentialSource) (*Client, error) {
 	return NewWithOptions(source, ClientOptions{})
 }
 
+// ErrReadOnlyClient is returned when a read-only client is used for a
+// non-GET API request, an upload request, or construction of a writer.
+var ErrReadOnlyClient = errors.New("SberDisk client is read-only")
+
+// NewReadOnly creates a verified-TLS client for observation and recovery.
+// The API transport allows only GET and the upload transport refuses every
+// request, including requests made outside the normal SDK read helpers.
+func NewReadOnly(source CredentialSource) (*Client, error) {
+	client, err := New(source)
+	if err != nil {
+		return nil, err
+	}
+	client.httpClient.Transport = readOnlyTransport{base: client.httpClient.Transport}
+	client.uploadHTTPClient.Transport = readOnlyTransport{}
+	return client, nil
+}
+
+type readOnlyTransport struct {
+	base http.RoundTripper
+}
+
+func (t readOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.base == nil || req.Method != http.MethodGet {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, ErrReadOnlyClient
+	}
+	return t.base.RoundTrip(req)
+}
+
 // NewWithOptions creates a client with explicit, per-client TLS settings.
 // Unlike rclone's global --no-check-certificate, this affects ONLY this
 // SDK client's requests to the pinned SberDisk API host.

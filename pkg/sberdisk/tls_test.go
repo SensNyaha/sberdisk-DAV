@@ -2,12 +2,67 @@ package sberdisk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+func TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != http.MethodGet || r.URL.Path != "/profile" {
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"data":{}}`)
+	}))
+	defer server.Close()
+	c, err := NewReadOnly(fakeSource{Credentials{Authorization: "example-test-credential"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := "/_go_sberdisk_rwtest_transportguard"
+	if writer, err := NewSandboxWriterWithJournal(c, root, t.TempDir()); writer != nil || !errors.Is(err, ErrReadOnlyClient) {
+		t.Fatal("read-only client admitted a sandbox writer", err)
+	}
+	api := c.httpClient.Transport.(readOnlyTransport).base.(*http.Transport)
+	api.TLSClientConfig = server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	c.endpoint = server.URL
+	if err := c.ProfileReachable(t.Context()); err != nil {
+		t.Fatal("read-only client failed a verified TLS GET", err)
+	}
+	for _, tc := range []struct {
+		client *http.Client
+		method string
+		path   string
+	}{
+		{c.httpClient, http.MethodPost, "/files/delete"},
+		{c.httpClient, http.MethodPost, "/files/remove"},
+		{c.httpClient, http.MethodDelete, "/files/123"},
+		{c.uploadHTTPClient, http.MethodPost, "/upload"},
+		{c.uploadHTTPClient, http.MethodGet, "/upload"},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), tc.method, server.URL+tc.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := tc.client.Do(req)
+		if res != nil {
+			_ = res.Body.Close()
+		}
+		if !errors.Is(err, ErrReadOnlyClient) {
+			t.Fatalf("%s %s was not refused at the transport: %v", tc.method, tc.path, err)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatal("guard delegated a forbidden request", calls.Load())
+	}
+}
 
 func TestTLSVerificationDefaultAndOptIn(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

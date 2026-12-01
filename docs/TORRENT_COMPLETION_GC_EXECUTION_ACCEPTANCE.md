@@ -21,6 +21,30 @@ P0-03 now has an explicit, **unmounted** source-cleanup executor. This is
 or `PRODUCTION_ACCEPTED`. No automatic GC, selective purge or quota
 reclamation is claimed. The ordinary rclone backend remains read-only.
 
+## 2026-12-01 — GET-only recovery transport
+
+The ChunkFUSE live backend selects the verified-TLS read-only SDK
+client for actions without a writer, including recovery and the
+read-only mount. The API transport rejects non-GET methods before
+network dispatch. The upload transport rejects every request.
+Sandbox writer construction also refuses this client before SDK
+journal admission. Exact plan and receipt checks still govern local
+reconciliation.
+
+The SDK regression exercises a normal verified-TLS profile GET,
+attempted delete and purge requests, and refused upload access.
+The GC recovery fixture now uses the read-only client for both
+applied and unapplied lost delete responses.
+
+Full SDK race passed in 60.518s and ChunkFS race in 146.577s. The
+focused ChunkFUSE suite passed in 249.723s, including verified-TLS
+GC and purge recovery and the stock/kernel lifecycle. The kernel
+case exercised 15 synthetic source deletes and purges and read back
+all 33554469 final bytes with full SHA and EROFS. Vet and CLI build
+passed. The one-CPU, 2 GiB network-isolated container exited 0 with
+zero memory events. The active real 1 GiB actor remains pinned to
+its original running build.
+
 ## 2026-11-30 removal confirmation
 
 On a reviewed source delete, ChunkFUSE now waits for the original provider

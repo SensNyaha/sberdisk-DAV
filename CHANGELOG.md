@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — enforce GET at the transport for ChunkFUSE read-only roles
+
+- Construct a verified-TLS read-only SDK client for observation, recovery
+  and read-only mounts. Its API transport allows GET and its upload
+  transport refuses every request.
+- Refuse sandbox writer construction for that client before journal
+  admission.
+
 ## 2026-12-01 — separate proof and deletion deadlines for large mounted GC
 
 - Start the serial GC window after independent final and source proof.

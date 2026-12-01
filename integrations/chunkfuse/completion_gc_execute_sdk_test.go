@@ -131,7 +131,11 @@ func TestGCExecutionSDKHTTPSExactReceiptsAndWriterFreeRecovery(t *testing.T) {
 			}
 			// Fresh process-equivalent store has NO SDK writer. It can only GET
 			// exact receipt/trash identity and locally commit the pending Volume.
-			readonly, err := chunkfs.NewSberDiskAdapter(client, nil, root, 4096, 1<<20)
+			readClient, err := sdk.NewReadOnly(v96Creds{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			readonly, err := chunkfs.NewSberDiskAdapter(readClient, nil, root, 4096, 1<<20)
 			if err != nil {
 				t.Fatal(err)
 			}

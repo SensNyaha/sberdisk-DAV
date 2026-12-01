@@ -215,13 +215,18 @@ func newLiveStore(ctx context.Context, c liveConfig) (*chunkfs.SberDiskAdapter, 
 		return nil, err
 	}
 	source := privateJSONCredentials{path: c.TokenFile}
-	client, err := sdk.New(source) // default secure TLS; HTTPS hosts hard-pinned
+	newClient := sdk.NewReadOnly
+	needsWriter := c.needsWriter()
+	if needsWriter {
+		newClient = sdk.New
+	}
+	client, err := newClient(source) // default secure TLS; HTTPS hosts hard-pinned
 	if err != nil {
 		return nil, err
 	}
 	var writer *sdk.SandboxWriter
 	// For read-only reconciliation, no mutation-capable SDK writer exists.
-	if c.needsWriter() {
+	if needsWriter {
 		writer, err = sdk.NewSandboxWriterWithJournal(client, c.SandboxRoot, c.JournalDir)
 		if err != nil {
 			return nil, err

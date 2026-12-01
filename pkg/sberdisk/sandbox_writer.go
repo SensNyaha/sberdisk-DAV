@@ -55,8 +55,11 @@ var ErrSandboxUploadOutcomeUncertain = errors.New("sandbox upload outcome uncert
 var ErrSandboxUploadNotDispatched = errors.New("sandbox upload was not dispatched")
 
 func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
-	if c == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
+	if c == nil || c.httpClient == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
 		return nil, ErrWriteContractUnverified
+	}
+	if _, readOnly := c.httpClient.Transport.(readOnlyTransport); readOnly {
+		return nil, ErrReadOnlyClient
 	}
 	if err := validateSandboxRoot(root); err != nil {
 		return nil, err
