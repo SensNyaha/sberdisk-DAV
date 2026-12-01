@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-01. The `51f0940` Linux candidate
+passed full race and vet and independent ZIP verification.
+The packaged owner matches both native VPS bundles.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-51f0940).
+
 P1-01 retained 608 MiB copy, 2026-12-01. The copied ledger carried
 the exact observer reservation. Native startup retained the
 absolute completion-queue path fence. A proposed follow-up mount
