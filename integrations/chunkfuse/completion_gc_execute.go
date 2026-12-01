@@ -353,6 +353,25 @@ type completionGCStore struct {
 	journal     string
 	allowDelete bool
 	confirmed   string // used only by the immediately following ChunkExists
+	stopBefore  time.Time
+}
+
+var errGCDeleteWindow = errors.New("source GC delete window has insufficient time for another source")
+
+// Keep time for the exact-ID delete, its independent confirmation and both
+// local commits. Expiry here precedes even the Volume's durable source key.
+const gcDeleteHeadroom = 5 * time.Minute
+
+type completionGCDeleteWindow struct {
+	parent  context.Context
+	timeout time.Duration
+}
+
+func (s *completionGCStore) CheckGCReady(ctx context.Context) error {
+	if !s.stopBefore.IsZero() && !time.Now().Before(s.stopBefore) {
+		return errGCDeleteWindow
+	}
+	return ctx.Err()
 }
 
 func (s *completionGCStore) DeleteChunk(ctx context.Context, key string) error {
@@ -609,18 +628,18 @@ func executeCompletionGC(ctx context.Context, n *namespace, q *completionQueue, 
 func executeCompletionGCBounded(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, maxSources int) error {
 	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, func(ctx context.Context) (completionGCPlan, error) {
 		return planCompletionGCReview(ctx, n, q, approved.InfoHash, proof, check, q.gcFence, n.gcReviewWorkers(), false, nil)
-	}, nil, false, nil, maxSources)
+	}, nil, false, nil, maxSources, nil)
 }
 
 func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error) error {
-	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, review, beforeEffects, false, nil, 0)
+	return executeCompletionGCMode(ctx, n, q, approved, sha, journal, proof, check, resume, recoverOnly, review, beforeEffects, false, nil, 0, nil)
 }
 
 // Scoped admission is selected only by the owner policy for a new tx. A
 // persisted tx chooses its own recovery validation; CLI recovery never converts
 // a v1 snapshot or upgrades an unknown attempt. admitted runs after local proof
 // while ioMu is still held, before any independent network proof/source POST.
-func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error, maxSources int) error {
+func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error, maxSources int, deleteWindow *completionGCDeleteWindow) error {
 	if check == nil || ctx == nil || n == nil || q == nil || approved.Version != 1 || !namespaceMatchesPublicationPlan(n, approved) {
 		return errNSInvalid
 	}
@@ -739,6 +758,19 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		return chunkfs.ErrInvalid
 	}
 	gc := &completionGCStore{store: store, q: q, tx: &tx, journal: journal, allowDelete: !recoverOnly}
+	if deleteWindow != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// The large mounted worker's proof can involve several complete
+		// reads. Give the serial effects phase its own monotonic deadline
+		// while keeping the owner context's cancellation and earlier limits.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(deleteWindow.parent, deleteWindow.timeout)
+		defer cancel()
+		deadline, _ := ctx.Deadline()
+		gc.stopBefore = deadline.Add(-gcDeleteHeadroom)
+	}
 	if !recoverOnly {
 		for _, r := range views {
 			if r.Final.GCKey != "" {

@@ -526,12 +526,18 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 	if maxSources > 0 {
 		count = min(count, maxSources)
 	}
+	gate, _ := gc.(GCPreflight)
 	for _, key := range keys[:count] {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if err := checkGCReady(ctx, v.store); err != nil {
 			return fmt.Errorf("%w: source cleanup admission refused: %w", ErrPending, err)
+		}
+		if gate != nil {
+			if err := gate.CheckGCReady(ctx); err != nil {
+				return err
+			}
 		}
 		current := *v.m.Final
 		current.GCKey = key

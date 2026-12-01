@@ -639,3 +639,32 @@ prepared CLI recovery has no dispatch marker. Neither runner is reusable.
 | --- | --- |
 | One-use action | `8654af1a3a06768109e25d1e09624e03d9145e7ee27037282359c6d9992d67b8` |
 | Terminal log | `8822598e4eac49dcb8f390952d96776ad591c4f574346edfd6d15c25beb7e59b` |
+
+### Separate deadlines for mounted large GC
+
+The mounted version 4 GC policy gives admission and the independent final
+and source proofs a two-hour window. The serial phase starts its own
+two-hour window after those proofs. It includes the Volume's final reread
+and each exact-ID DELETE, confirmation and durable local commit.
+Owner cancellation and any earlier caller deadline apply to both phases.
+The startup recovery caller still imposes its own two-hour overall limit.
+The final local cleanup receipt has a separate five-second bound under
+the same owner context.
+
+With five minutes left on the effective serial deadline, the worker stops
+before persisting the next source key or DELETE intent. Earlier confirmed
+effects stay durable. The stopped transaction stays behind its existing
+fence and uses the existing GET-only recovery and explicit resume flow.
+The fixed diagnostic is `cause=delete_window`. Provider errors after
+source admission continue to preserve any uncertain intent. Legacy GC
+and manual pass limits keep their existing deadlines and authority.
+
+The isolated regression verified a fresh delete deadline after proof,
+zero delete dispatch and no source intent at the cutoff, GET-only recovery
+and subsequent cleanup of the untouched sources. ChunkFS race passed in
+125.880s and focused ChunkFUSE race in 105.815s. Both vet checks and the
+CLI build passed with a one-CPU, 2 GiB and zero-swap container and zero
+memory events. After bounding the local receipt separately, the exact
+final code passed the deadline regression, automatic GC/purge and
+recovered startup tests under race, along with vet and CLI build.
+Real-provider 1 GiB acceptance remains open.

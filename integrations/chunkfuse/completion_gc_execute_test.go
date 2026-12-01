@@ -26,13 +26,13 @@ type gcExecutionStore struct {
 	deletes      []string
 	failAt       int
 	apply        bool
-	beforeDelete func()
+	beforeDelete func(context.Context)
 }
 
 func (s *gcExecutionStore) DeleteChunkExpected(ctx context.Context, key string, identity chunkfs.ObjectIdentity) error {
 	s.deletes = append(s.deletes, key)
 	if s.beforeDelete != nil {
-		s.beforeDelete()
+		s.beforeDelete(ctx)
 	}
 	if s.failAt == len(s.deletes) {
 		if s.apply {
@@ -59,6 +59,52 @@ func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue
 	return n, q, p, sha, store
 }
 func noGCQuarantine(ctx context.Context) error { return ctx.Err() }
+
+func TestGCExecutionDeleteWindowStartsAfterProof(t *testing.T) {
+	for _, timeout := range []time.Duration{2 * time.Hour, gcDeleteHeadroom} {
+		t.Run(timeout.String(), func(t *testing.T) {
+			parent := t.Context()
+			n, q, plan, sha, store := makeGCExecutionPlan(t, false)
+			proof, cancel := context.WithTimeout(parent, time.Minute)
+			defer cancel()
+			proofDeadline, _ := proof.Deadline()
+			store.beforeDelete = func(ctx context.Context) {
+				if deadline, ok := ctx.Deadline(); !ok || !deadline.After(proofDeadline) {
+					t.Fatal("source delete inherited the proof window")
+				}
+			}
+			err := executeCompletionGCMode(proof, n, q, plan, sha, "", store, noGCQuarantine, false, false,
+				func(context.Context) (completionGCPlan, error) { return plan, nil },
+				nil, false, nil, 0, &completionGCDeleteWindow{parent: parent, timeout: timeout})
+			if timeout > gcDeleteHeadroom {
+				if err != nil || len(store.deletes) != plan.SourceObjects {
+					t.Fatal("independent effects window did not finish GC", err, len(store.deletes))
+				}
+				return
+			}
+			if !errors.Is(err, errGCDeleteWindow) || len(store.deletes) != 0 {
+				t.Fatal("closing window must stop before any source delete", err, store.deletes)
+			}
+			tx, err := q.readGCTx(sha)
+			if err != nil || tx.Phase != "blocked" || len(tx.Attempts) != 0 {
+				t.Fatal("closing window left a source intent", err, tx.Phase, tx.Attempts)
+			}
+			file := plan.Files[0]
+			view, err := n.volume(file.ID).InspectReferences()
+			if err != nil || view.Final == nil || view.Final.GCKey != "" ||
+				view.Final.GCDone || len(view.References) != len(file.Sources) {
+				t.Fatal("closing window changed source references", err)
+			}
+			store.beforeDelete = nil
+			if err = executeCompletionGC(parent, n, q, plan, sha, "", store, noGCQuarantine, false, true); err != nil || len(store.deletes) != 0 {
+				t.Fatal("GET recovery dispatched a delete", err, store.deletes)
+			}
+			if err = executeCompletionGC(parent, n, q, plan, sha, "", store, noGCQuarantine, true, false); err != nil || len(store.deletes) != plan.SourceObjects {
+				t.Fatal("resume could not clean the untouched sources", err, len(store.deletes))
+			}
+		})
+	}
+}
 
 func TestManualGCExecutionPreflightsFirstPassBudget(t *testing.T) {
 	for _, tc := range []struct {

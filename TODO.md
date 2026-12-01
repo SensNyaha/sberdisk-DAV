@@ -12,6 +12,11 @@ See [fresh actor evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-result-of-
 [retained read evidence](docs/VPS_PENDING_RECOVERY_759EC306_20261129.md#native-full-cold-fuse-read-of-the-retained-1-gib-final)
 and [local compaction evidence](docs/ORDINARY_LARGE_FILE_TIER.md#paired-replay-using-native-staging-geometry).
 
+P0-03 follow-up, 2026-12-01. The mounted large GC worker starts a separate
+two-hour serial phase after its independent proofs and stops starting
+new source attempts five minutes before that phase's deadline. Focused
+Linux race, vet and CLI build passed. See [the deadline regression](docs/LARGE_AUTOMATIC_LIFECYCLE.md#separate-deadlines-for-mounted-large-gc).
+
 P0-05 cold FUSE checkpoint, 2026-11-30. An ordinary read-only SberDisk
 mount can negotiate 1 MiB direct requests. Two kernel runs compared
 454 to 197 final metadata GETs with the same 35 signed payload GETs,

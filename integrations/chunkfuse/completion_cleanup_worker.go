@@ -152,6 +152,8 @@ func logCleanupFailure(err error) {
 		cause = "cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
 		cause = "deadline"
+	case errors.Is(err, errGCDeleteWindow):
+		cause = "delete_window"
 	case errors.Is(err, chunkfs.ErrPending):
 		cause = "pending"
 	case errors.Is(err, chunkfs.ErrBusy), errors.Is(err, errNSBusy):
@@ -228,7 +230,14 @@ func cleanupSameTargets(a, b completionGCPlan) bool {
 // Caller is the one namespace owner. Existing manual complete GC is adopted
 // by exact target identity, not replayed. Unknown intents require separate
 // unmounted GET recovery/resume; this worker never retries or reconciles POST.
-func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *completionQueue, allowed completionGCPlan) (err error) {
+func (w *completionCleanupWorker) process(parent context.Context, n *namespace, q *completionQueue, allowed completionGCPlan) (err error) {
+	timeout := w.cfg.Policy.attemptTimeout()
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	var deleteWindow *completionGCDeleteWindow
+	if w.cfg.Policy.largeOwned() {
+		deleteWindow = &completionGCDeleteWindow{parent: parent, timeout: timeout}
+	}
 	stage := "guard"
 	defer func() {
 		if err != nil {
@@ -471,12 +480,19 @@ func (w *completionCleanupWorker) process(ctx context.Context, n *namespace, q *
 			locked = false
 		}
 		return nil
-	}, 0)
+	}, 0, deleteWindow)
 	if err != nil {
 		return err
 	}
 	result := completionCleanupResult{1, eventSHA, w.cfg.SHA256, sha, "soft-delete-complete"}
 	stage = "result"
+	if deleteWindow != nil {
+		// The initial proof deadline can elapse during successful deletion.
+		// Persist the local result under a fresh bound on the same owner.
+		resultCtx, stop := context.WithTimeout(parent, 5*time.Second)
+		defer stop()
+		ctx = resultCtx
+	}
 	return q.locked(ctx, func() error {
 		file := filepath.Join(q.dir, cleanupResultName(allowed.InfoHash))
 		var old completionCleanupResult
@@ -613,9 +629,7 @@ func (w *completionCleanupWorker) ready(ctx context.Context, n *namespace, q *co
 			w.stopped.Store(true)
 			return err
 		}
-		attempt, cancel := context.WithTimeout(ctx, w.cfg.Policy.attemptTimeout())
-		err = w.process(attempt, n, q, p)
-		cancel()
+		err = w.process(ctx, n, q, p)
 		if errors.Is(err, errCleanupNotOwned) {
 			w.done[p.InfoHash] = true
 			continue

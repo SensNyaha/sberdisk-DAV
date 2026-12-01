@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 — separate proof and deletion deadlines for large mounted GC
+
+- Start the serial GC window after independent final and source proof.
+- Stop before the next durable source intent when the serial window has
+  under five minutes remaining. Preserve the existing transaction fence
+  and GET-only recovery path.
+
 ## 2026-11-30 — check the budget before the first manual purge pass
 
 - New metered manual purge executions check the minimum for both exact
