@@ -821,6 +821,16 @@ of 64000000000 bytes in 4648 operations. Production RO still used
 PID 2123201 and zero restarts. Terminal final, source cleanup and
 cold-read proof are pending.
 
+The terminal collector now verifies the sealed controller in the
+tools directory used by native systemd. The older state-directory
+layout remains readable when the tools copy is absent. A mismatch in
+the tools copy stops collection even when a matching older copy
+exists. On the VPS the active PID's controller path, preflight and
+both binaries matched the sealed action. The collector's terminal
+gate refused the active invocation and created zero evidence files.
+The corrected collector is staged in the separate private audit
+directory for this invocation.
+
 ### Persisting the multipart response boundary
 
 The upload journal now records a complete successful multipart

@@ -74,6 +74,19 @@ def json_bytes(value):
     return (json.dumps(value, sort_keys=True)+"\n").encode()
 
 
+def verify_sealed_inputs(parent, tools, plan):
+    runner = tools/"live-run.py"
+    if not runner.exists() and not runner.is_symlink():
+        runner = parent/"live-run.py"
+    binaries = plan["binary_hashes"]
+    require(set(binaries) == {"owner", "lifecycle.test"}, "sealed binary names differ")
+    inputs = [(runner, plan["runner_sha256"]),
+              (parent/"preflight-v3.json", plan["preflight_sha256"])]
+    inputs.extend((tools/name, expected) for name, expected in binaries.items())
+    require(all(path.is_file() and not path.is_symlink() and sha(path) == expected
+                for path, expected in inputs), "sealed runtime input differs")
+
+
 def collect(parent, action_sha, invocation):
     require(os.geteuid() == 0 and parent.is_dir() and not parent.is_symlink(),
             "private native root directory and root caller required")
@@ -92,11 +105,7 @@ def collect(parent, action_sha, invocation):
     state = terminal_state(unit, base, invocation)  # before inventory or writes
     require(all(not (parent/name).exists() and not (parent/name).is_symlink() for name in OUTPUTS),
             "terminal collection already exists or was interrupted")
-    require(sha(parent/"live-run.py") == plan["runner_sha256"]
-            and sha(parent/"preflight-v3.json") == plan["preflight_sha256"]
-            and set(plan["binary_hashes"]) == {"owner", "lifecycle.test"}
-            and all(sha(tools/name) == expected for name,expected in plan["binary_hashes"].items()),
-            "sealed runtime input differs")
+    verify_sealed_inputs(parent, tools, plan)
     controller_path = parent/"controller-result.json"
     controller = read(controller_path) if controller_path.exists() else None
     raw = journal_bytes(unit)

@@ -6,8 +6,32 @@ import tempfile
 import unittest
 
 import audit_native_one_owner_lifecycle as a
+import collect_native_one_owner_lifecycle as c
 import native_terminal_unit_proof as j
 from audit_purge_receipt_chain import expected_sdk_purge_records
+
+
+class NativeRuntimeInputLayoutTest(unittest.TestCase):
+    def test_hashes_actual_tools_runner_and_preserves_old_layout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            parent, tools = root/"state", root/"tools"
+            parent.mkdir()
+            tools.mkdir()
+            old_runner, runner = parent/"live-run.py", tools/"live-run.py"
+            runner.write_bytes(b"sealed controller")
+            preflight = parent/"preflight-v3.json"
+            preflight.write_bytes(b"sealed provider preflight")
+            for name in ("owner", "lifecycle.test"):
+                (tools/name).write_bytes(name.encode())
+            plan = dict(runner_sha256=c.sha(runner), preflight_sha256=c.sha(preflight),
+                        binary_hashes={name: c.sha(tools/name) for name in ("owner", "lifecycle.test")})
+            c.verify_sealed_inputs(parent, tools, plan)
+            runner.rename(old_runner)
+            c.verify_sealed_inputs(parent, tools, plan)
+            runner.write_bytes(b"changed controller")
+            with self.assertRaisesRegex(ValueError, "sealed runtime input differs"):
+                c.verify_sealed_inputs(parent, tools, plan)
 
 
 class NativeOneOwnerAuditTest(unittest.TestCase):
