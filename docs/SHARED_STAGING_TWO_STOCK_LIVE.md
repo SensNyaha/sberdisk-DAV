@@ -239,6 +239,34 @@ race, vet and the CLI build passed. Focused FUSE race passed in 22.083s,
 including stock, signed source failure and GC interrupted-source proof.
 All cgroup memory events were zero.
 
+### Fresh provider run after the HTTP/2 change
+
+The `51f0940` build and its pinned auditor passed the Windows
+prepared-action check, historical ownership controls, and separate
+Linux SHA and format verification on the VPS. Verified-TLS GETs
+then proved scope `/_go_sberdisk_rwtest_shareden_85d8968fc2cf4fb1`
+absent and quota sufficient. The previous terminal review matched
+its retained digest.
+
+The new one-use invocation `92defa683da9473281735ed43bdeeaac`
+started at 10:19:58 UTC as PID 3226570 with one CPU, 2 GiB and
+swap disabled. Its independent ledger cap is 24 GB and 50000
+logical operations. The action admits test-object creation and
+observation. Both stock clients started and the owner recorded
+two source receipts, zero pending SDK markers, and 6291456 bytes
+across three operations. Production RO stayed active with the
+same PID and zero restarts. Terminal acceptance is pending.
+
+| Input | SHA-256 |
+| --- | --- |
+| Source archive | `1bb122d02025dde876732673e10877333b25dc8e2cd4b01928b27a42aeb1b4f5` |
+| Prepared artifact review | `d437c5f20bc7f051ef3aea2d615dc932e2ad1d2f07f412b516c31ddeb8936e40` |
+| Owner | `26d75b5214d458fa9af49e9eda25181dfc99ea13a048c6d936cc69edc43ca81b` |
+| Test binary | `06a35c5c082182af4250ac11fb247084b5ba4f3e535a09a2e3248da91691a0f4` |
+| Controller | `8a02fa10bf7d3b929e058e525860ea675a9898913bf013a9fee4784312874e69` |
+| Fresh GET preflight | `bab7d41e098c6201c1afd9cfbd8de603594ce7af1cf56d58e6a3f60ee01cb5d2` |
+| One-use action | `5fbd42ea70f4261636a259606e6a48e9d19519771974719d98bfe9879ff964b8` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:

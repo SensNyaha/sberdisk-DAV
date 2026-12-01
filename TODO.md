@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 live VPS, 2026-12-01. The `51f0940` two-Transmission
+608 MiB build started in a fresh scope after verified-TLS GET
+admission. Both clients and the durable ledger are active.
+The first failed scope remains sealed.
+See [the fresh action](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-provider-run-after-the-http2-change).
+
 P0-02/P0-05 signed GET recovery, 2026-12-01. A local TLS HTTP/2
 fixture reproduced a retry on the same stalled connection. ChunkFS
 now retires idle read connections on the classified signed deadline

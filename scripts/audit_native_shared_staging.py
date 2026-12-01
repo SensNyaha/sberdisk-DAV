@@ -13,7 +13,10 @@ from collect_native_one_owner_lifecycle import journal_bytes, terminal_state
 from native_terminal_unit_proof import verify_terminal_unit
 
 
-CONTROLLER_SHA256 = "c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5"
+REVIEWED_CONTROLLERS = {
+    "c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5",
+    "8a02fa10bf7d3b929e058e525860ea675a9898913bf013a9fee4784312874e69",
+}
 EVENTS = {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
 MEMORY_SAMPLE_FIELDS = {"current_bytes", "anon_bytes", "file_bytes", "kernel_bytes", "shmem_bytes"}
 
@@ -21,7 +24,8 @@ MEMORY_SAMPLE_FIELDS = {"current_bytes", "anon_bytes", "file_bytes", "kernel_byt
 def load_controller(tools, action):
     runner = tools / "live-run.py"
     require(runner.is_file() and not runner.is_symlink()
-            and action["controller_sha256"] == sha(runner) == CONTROLLER_SHA256,
+            and action["controller_sha256"] in REVIEWED_CONTROLLERS
+            and sha(runner) == action["controller_sha256"],
             "controller seal differs from the reviewed native bundle")
     # Only import the pinned controller. run_path does not invoke its main.
     return runpy.run_path(str(runner))
