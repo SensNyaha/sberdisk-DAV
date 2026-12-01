@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P1-01 retained block, 2026-12-01. The first 608 MiB trial's
+pending Volume block passed a separate native GET-only ID and full
+SHA proof under the original SDK receipt. The original 480-entry
+checkpoint is byte-identical and combined spend includes the
+observer reservation. See [retained block proof](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#exact-get-only-proof-of-the-retained-confirmed-block).
+
 P1-05 offline candidate, 2026-12-01. The `2047005` Linux candidate
 passed full race and vet and independent ZIP verification.
 The later `51f0940` full regression is active.

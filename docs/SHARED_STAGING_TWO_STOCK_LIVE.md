@@ -215,6 +215,33 @@ the terminal result for this scope.
 | Inventory | `50478000d87a1d8f1ed057ccfd1cfe4fa054eafc4a8373f7e8ab88a2ab44e88b` |
 | Review | `7fd29eb5c38589d8f02a33bfbeb6ee79f0a59fde3ffb767b1111f8e78f3f6505` |
 
+### Exact GET-only proof of the retained confirmed block
+
+A separate native observer used the original SDK receipt for the
+pending Volume block 10. Normal verified TLS confirmed the original
+provider ID 1520244651 and all 2097152 bytes. The SHA-256 matched
+`15090a6daef0772e4e8cbb53c3b08af57dabb5f4cb391f1828270fbf714edfa3`.
+Fresh parent listings before and after the single payload GET matched
+the identity and available revision. The observer saw two listing
+pages in total.
+
+The observer reserved 2097153 bytes and 13 operations before
+network access. Combined accounting is 167772161 bytes and 92
+operations out of the original 24 GB ceiling. The original ledger
+and all 480 terminal entries remained byte-identical. The observer
+left no cgroup. The separate active 608 MiB test uses its own scope
+and ledger.
+
+The result proves that the stored object matches the confirmed
+receipt and retained staging. The original invocation remains a
+failed checkpoint. A later mount or state continuation must use
+separate reviewed evidence.
+
+| Observation evidence | SHA-256 |
+| --- | --- |
+| Observer prepayment | `6a4ded80753870f2edc6ddabbf9f8804a40e5d5957873cb503d481487bbd86a9` |
+| Observer result | `d3780cea4d255f9dd6cf77263689767de009a54f25f2ddbcafafdc1cabc82f26` |
+
 ### Retiring idle GET connections after a signed deadline
 
 The local TLS HTTP/2 control reproduced a body stall on one connection,
