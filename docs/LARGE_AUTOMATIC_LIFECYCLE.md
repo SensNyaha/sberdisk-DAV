@@ -812,3 +812,32 @@ Production RO remained active at PID 2123201 with zero restarts.
 | One-use action | `2359d0440f609468c67504f316e742f1b69d65f5be9ea2996f6eb85cf7d6b8d3` |
 | Test binary | `a3b4450b6a9d422c8085d487a8d14472d06272e025841e16321be367ae3cdb8a` |
 | Owner binary | `98848c5e971630ad73ee5c3795861a5da1da004228c14fa40d0ec3d2f3f778e5` |
+
+### Persisting the multipart response boundary
+
+The upload journal now records a complete successful multipart
+response in the same pending marker before the first visibility
+lookup. One atomic rename and directory sync carry the prepared
+source digest and acknowledgment together. A truncated response
+or an additional JSON value leaves the old pending marker. All
+existing pending formats remain readable. The separate exact-ID
+ownership receipt still governs release and cleanup.
+
+The frozen `b043366` actor remains in its original format. Its
+read-only SHA proof and service diagnostic are the retained evidence
+for that earlier boundary.
+
+The SDK race matrix covers a complete response, a body interrupted
+after valid JSON and additional JSON. It checked the exact source SHA,
+pending disposition and single session and multipart counts. In the
+kernel fault matrix, the first multipart response byte kept the flag
+unset and the first visibility GET observed it set. Both owned
+SIGKILL cuts preserved the original marker on cold recovery and
+refused a new upload. The confirmed-marker case still settled only
+with the separate original ownership receipt.
+
+Full SDK and ChunkFS race passed in 64.387s and 135.427s. Full rclone
+race, both vet runs and the CLI build passed. Focused FUSE race passed
+in 43.647s, including earlier request cuts, unknown-HTTP shutdown and
+ordinary automatic cleanup. Both containers ended with zero memory
+events. Live validation of the new journal field remains open.

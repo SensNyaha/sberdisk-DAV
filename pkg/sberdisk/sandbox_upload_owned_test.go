@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 )
 
 func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, []byte, *atomic.Int32) {
@@ -298,6 +299,10 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	transport := w.c.httpClient.Transport
 	w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/files" && posts.Load() == 2 {
+			pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+			if err != nil || !pending.MultipartAcknowledged {
+				t.Fatal("multipart acknowledgment was not durable before visibility lookup", err)
+			}
 			return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("{}"))}, nil
 		}
 		return transport.RoundTrip(req)
@@ -310,7 +315,7 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	}
 	h := sha256.Sum256(data)
 	pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
-	if err != nil || pending.SourceSHA256 != hex.EncodeToString(h[:]) {
+	if err != nil || pending.SourceSHA256 != hex.EncodeToString(h[:]) || !pending.MultipartAcknowledged {
 		t.Fatal("readback failure changed the pending source proof", err)
 	}
 	if _, err = ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); !errors.Is(err, os.ErrNotExist) {
@@ -318,6 +323,66 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	}
 	if _, err = w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
 		t.Fatal("visibility failure admitted a second mutation", err)
+	}
+}
+
+func TestPreparedUploadOnlyRecordsCompleteMultipartAcknowledgment(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		trailer io.Reader
+		wantAck bool
+	}{
+		{"complete", strings.NewReader("\n"), true},
+		{"truncated_after_json", iotest.ErrReader(io.ErrUnexpectedEOF), false},
+		{"extra_json", strings.NewReader(` {}`), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, full, data, posts := ownedUploadFixture(t, false)
+			upload := w.c.uploadHTTPClient.Transport
+			w.c.uploadHTTPClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				res, err := upload.RoundTrip(req)
+				if err != nil || !strings.HasPrefix(req.URL.Path, "/upload/file/") {
+					return res, err
+				}
+				pending, readErr := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+				if readErr != nil || pending.Version != PendingUploadPrehashedVersion || pending.MultipartAcknowledged {
+					t.Fatal("partial response became an acknowledgment", readErr)
+				}
+				_ = res.Body.Close()
+				res.ContentLength = -1
+				res.Body = io.NopCloser(io.MultiReader(strings.NewReader(`{"message":"ok"}`), tc.trailer))
+				return res, nil
+			})
+			api := w.c.httpClient.Transport
+			visibility := 0
+			w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/files" && posts.Load() == 2 {
+					visibility++
+					return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+				}
+				return api.RoundTrip(req)
+			})
+			_, err := w.UploadOwnedBytes(t.Context(), full, "application/octet-stream", data)
+			var protocol *UploadProtocolError
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &protocol) || posts.Load() != 2 {
+				t.Fatal("unexpected multipart result", posts.Load(), err)
+			}
+			if tc.wantAck && (protocol.Stage != "visibility" || visibility != 1) ||
+				!tc.wantAck && (protocol.Stage != "multipart_response" || protocol.Kind != "json" || visibility != 0) {
+				t.Fatal("incorrect acknowledgment boundary", protocol, visibility)
+			}
+			pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+			sum := sha256.Sum256(data)
+			if err != nil || pending.MultipartAcknowledged != tc.wantAck || pending.SourceSHA256 != hex.EncodeToString(sum[:]) {
+				t.Fatal("pending result differs", pending, err)
+			}
+			if _, err := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("acknowledgment alone created ownership", err)
+			}
+			if _, err := w.UploadOwnedBytes(t.Context(), full, "application/octet-stream", data); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+				t.Fatal("acknowledgment alone allowed replay", err)
+			}
+		})
 	}
 }
 

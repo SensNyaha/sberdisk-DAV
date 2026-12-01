@@ -22,12 +22,13 @@ const PendingUploadPrehashedVersion = 4
 // PendingUploadInfo is safe for diagnostic output: it contains NO raw
 // cloud pathname, bearer token, signed URL or upload session ID.
 type PendingUploadInfo struct {
-	Version      int       `json:"version"`
-	PathDigest   string    `json:"pathDigest"`
-	ExpectedSize int64     `json:"expectedSize"`           // -1 for legacy v11 markers
-	SourceSHA256 string    `json:"sourceSha256,omitempty"` // after a complete source read, or prepared before dispatch in v4
-	CreatedAt    time.Time `json:"createdAt,omitempty"`
-	OwnerSHA256  string    `json:"ownerSha256,omitempty"` // opaque caller integrity context, never authorization
+	Version               int       `json:"version"`
+	PathDigest            string    `json:"pathDigest"`
+	ExpectedSize          int64     `json:"expectedSize"`           // -1 for legacy v11 markers
+	SourceSHA256          string    `json:"sourceSha256,omitempty"` // after a complete source read, or prepared before dispatch in v4
+	CreatedAt             time.Time `json:"createdAt,omitempty"`
+	OwnerSHA256           string    `json:"ownerSha256,omitempty"`           // opaque caller integrity context, never authorization
+	MultipartAcknowledged bool      `json:"multipartAcknowledged,omitempty"` // complete successful response, not an ownership receipt
 }
 
 type sandboxUploadJournal struct {
@@ -181,6 +182,9 @@ func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadI
 		(result.SourceSHA256 != "" && !validPendingDigest(result.SourceSHA256)) {
 		return PendingUploadInfo{}, errors.New("invalid journal metadata; quarantine retained")
 	}
+	if result.MultipartAcknowledged && (result.ExpectedSize < 0 || result.CreatedAt.IsZero() || !validPendingDigest(result.SourceSHA256)) {
+		return PendingUploadInfo{}, errors.New("invalid multipart acknowledgment; quarantine retained")
+	}
 	return result, nil
 }
 
@@ -264,10 +268,27 @@ func (j *sandboxUploadJournal) setSourceChecksum(full, digest string) error {
 	if err != nil {
 		return err
 	}
-	if info.Version != 2 && info.Version != 3 {
-		return errors.New("cannot update legacy journal entry")
+	if info.Version != 2 && info.Version != 3 || info.MultipartAcknowledged {
+		return errors.New("cannot update source checksum in this pending marker")
 	}
 	info.SourceSHA256 = digest
+	return j.replacePendingRecord(full, info)
+}
+
+func (j *sandboxUploadJournal) recordMultipartAcknowledgment(full string) error {
+	info, err := j.info(full)
+	if err != nil {
+		return err
+	}
+	if info.Version < 2 || info.ExpectedSize < 0 || info.CreatedAt.IsZero() ||
+		!validPendingDigest(info.SourceSHA256) || info.MultipartAcknowledged {
+		return errors.New("cannot record multipart acknowledgment in this pending marker")
+	}
+	info.MultipartAcknowledged = true
+	return j.replacePendingRecord(full, info)
+}
+
+func (j *sandboxUploadJournal) replacePendingRecord(full string, info PendingUploadInfo) error {
 	body, err := json.Marshal(info)
 	if err != nil {
 		return err

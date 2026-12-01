@@ -22,6 +22,11 @@ cap against the exact retained marker. A changed marker invalidates
 the proof. SDK/rclone race, vet and Linux CLI checks passed.
 See [writer-free inspection](docs/RW_RECOVERY_READONLY_V12.md#2026-12-01-writer-free-commands).
 
+P0-02/P1-01 crash evidence, 2026-12-01. The current pending marker
+records a complete multipart acknowledgment before visibility. The
+SDK and held-response kernel SIGKILL tests verified both sides of
+that boundary and retained quarantine. See [the response boundary](docs/LARGE_AUTOMATIC_LIFECYCLE.md#persisting-the-multipart-response-boundary).
+
 P0-01/03/04 fresh VPS checkpoint, 2026-12-01. The sealed `b043366`
 one-owner 1 GiB actor started with separate GC proof and serial windows.
 The scope preflight, mount and prepaid observation ledger are verified.

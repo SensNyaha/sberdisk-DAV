@@ -72,8 +72,13 @@ credential use. Its local marker bytes stayed identical.
 **Even verified content never clears the quarantine.** This does not
 prove that the provider released the upload session or that
 automatic retry would be safe. No undocumented session APIs used.
-Journal records only source bytes consumed by the client, not a proof
-of what the remote server acknowledged.
+
+Current writers can also record `multipartAcknowledged` after reading
+a complete successful multipart response. The flag is written and
+synced in the same pending marker before the first visibility GET.
+Existing markers remain readable and bind their previous fields. A
+marker without this flag leaves the response boundary unproven.
+Ownership still requires the separate exact provider-ID receipt.
 
 ## Operator CLI
 

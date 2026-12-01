@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — persist the multipart acknowledgment before visibility
+
+- Record `multipartAcknowledged` in the existing pending marker after
+  reading a complete successful multipart response and before looking
+  up the file. The existing ownership receipt still governs release.
+- Preserve the pending marker and response-stage diagnostic for an
+  interrupted or malformed acknowledgment.
+
 ## 2026-12-01 — writer-free pending upload inspection
 
 - Use the GET-only SDK transport for `sberdisk-rwinspect` and

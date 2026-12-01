@@ -127,7 +127,8 @@ func (p *completionCrashProbe) recreateConfirmedMarker() error {
 	}
 	journal := filepath.Join(p.cfg.Base, "journal")
 	pending, err := sdk.ListSandboxPendingUploads(p.cfg.Root, journal)
-	if err != nil || len(pending) != 0 || !validGCSHA(captured.Pending.PathDigest) || captured.Pending.SourceSHA256 != p.cfg.SHA256 {
+	if err != nil || len(pending) != 0 || !validGCSHA(captured.Pending.PathDigest) || captured.Pending.SourceSHA256 != p.cfg.SHA256 ||
+		!captured.Pending.MultipartAcknowledged {
 		return errors.New("expected original confirmed upload before reconstructing marker")
 	}
 	return completionCrashWrite(filepath.Join(journal, captured.Pending.PathDigest+".pending"), captured.Pending)
@@ -175,7 +176,9 @@ func crashAfterHeldResponse(t *testing.T, ctx context.Context, cfg completionCra
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	if held.Boundary.PID != cmd.Process.Pid || held.Boundary.Stage != cfg.Stage || held.Pending.SourceSHA256 != cfg.SHA256 || held.MultipartFirstByte != (cfg.Stage == multipartResponseStage) {
+	if held.Boundary.PID != cmd.Process.Pid || held.Boundary.Stage != cfg.Stage || held.Pending.SourceSHA256 != cfg.SHA256 ||
+		held.MultipartFirstByte != (cfg.Stage == multipartResponseStage) ||
+		held.Pending.MultipartAcknowledged == held.MultipartFirstByte {
 		t.Fatal("wrong held response boundary")
 	}
 	// This observer runs independently of the mounted owner's locked ledger.

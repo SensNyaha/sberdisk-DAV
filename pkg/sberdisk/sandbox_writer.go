@@ -752,11 +752,21 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		return Entry{}, &APIError{Operation: "/upload/file/{sessionId}", StatusCode: response.StatusCode}
 	}
 	var confirm UploadReceipt
-	if err := json.NewDecoder(io.LimitReader(response.Body, maxJSONBody+1)).Decode(&confirm); err != nil {
+	body := &io.LimitedReader{R: response.Body, N: maxJSONBody + 1}
+	decoder := json.NewDecoder(body)
+	if err := decoder.Decode(&confirm); err != nil {
+		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "json"}
+	}
+	if _, err := decoder.Token(); err != io.EOF || body.N == 0 {
 		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "json"}
 	}
 	if confirm.Message == "" {
 		return Entry{}, &UploadProtocolError{Stage: "multipart_response", Kind: "confirmation"}
+	}
+	if w.journal != nil {
+		if err := w.journal.recordMultipartAcknowledgment(full); err != nil {
+			return Entry{}, errors.Join(&UploadProtocolError{Stage: "multipart_acknowledgment", Kind: "local_io"}, err)
+		}
 	}
 	obj, err := awaitMutationVisibility(ctx, full, true, w.c.findUploadedObject, true)
 	if err != nil {

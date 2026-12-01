@@ -83,7 +83,8 @@ func checkPendingUnchanged(root, journalDir, full string, record PendingUploadIn
 	}
 	if latest.Version != record.Version || latest.PathDigest != record.PathDigest ||
 		latest.ExpectedSize != record.ExpectedSize || latest.SourceSHA256 != record.SourceSHA256 ||
-		latest.OwnerSHA256 != record.OwnerSHA256 || !latest.CreatedAt.Equal(record.CreatedAt) {
+		latest.OwnerSHA256 != record.OwnerSHA256 || latest.MultipartAcknowledged != record.MultipartAcknowledged ||
+		!latest.CreatedAt.Equal(record.CreatedAt) {
 		return errors.New("pending journal changed during read-only reconciliation")
 	}
 	return nil
