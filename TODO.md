@@ -1,10 +1,26 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 live VPS, 2026-12-01. The isolated `a60ffbb`
+608 MiB two-Transmission action passed fresh GET preflight and
+started. Independent terminal outcome is pending.
+See [native launch evidence](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#real-native-launch-on-december-1).
+
+P0-02/P0-04 terminal VPS, 2026-12-01. The earlier `71e7113` 1 GiB
+actor reached Seeding, then stopped during source verification
+before publication. The cause was unclassified. The original state
+and ledger are frozen. See [sealed terminal evidence](docs/VPS_PREPUBLICATION_REVIEW_20261201.md).
+
+P0-05/P1-04 terminal audit, 2026-12-01. The staged 608 MiB native
+audit binds the exact systemd invocation to the report and rechecks
+the two finals, resource and receipt evidence. Local tests and VPS
+matching of the pinned controller passed. The prepared-only action
+was refused. See [the audit boundary](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-audit-for-the-prepared-live-scope).
+
 P1-05 offline candidate, 2026-12-01. The `a60ffbb` Linux candidate
 passed full race and vet, the six-artifact build check and the ZIP
 audit. The packaged owner matches the staged 608 MiB VPS binary.
-The separate regression of the later `82394b8` source has started.
-See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-a60ffbb).
+The later `82394b8` package has its own completed audit.
+See [the matched VPS build](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-a60ffbb).
 
 P0-02 post-acknowledgment visibility, 2026-12-01. One additional GET
 observation can recover a truncated listing while retaining the
@@ -1470,13 +1486,13 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 квотой на staging. В реальной приёмке крупные параллельные передачи
 и автоматическую очистку предстоит проверить под нагрузкой.
 
-Текущая работа **P0-01–05** включает один непрерывный прогон 1 ГиБ
-на VPS и подготовленный тест двух Transmission на 608 МиБ. Прогон
-1 ГиБ должен доказать финал, очистку, квоту и холодное чтение в одной
-исходной последовательности. Для теста 608 МиБ готов изолированный
-профиль systemd. Отдельное измерение квоты начнётся после завершения
-1-ГиБ прогона. [1 ГиБ](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-run-of-the-bounded-visibility-retry)
-и [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#current-native-artifacts-staged-on-the-vps).
+Для **P0-01–05** начат изолированный тест двух Transmission на
+608 МиБ. Его исходные блоки, два финала, квота и холодные чтения
+проверяются в отдельном каталоге. Приёмка 1 ГиБ ещё должна доказать
+финал, очистку, квоту и холодное чтение в одной последовательности.
+Последний прогон 1 ГиБ остановился на проверке исходных блоков до
+публикации. [1 ГиБ](docs/VPS_PREPUBLICATION_REVIEW_20261201.md)
+и [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#real-native-launch-on-december-1).
 
 Малый healthy disjoint stock-client progress при admitted scoped
 purge и полный automatic lifecycle уже прошли на реальном API.

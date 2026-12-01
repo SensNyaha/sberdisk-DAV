@@ -135,6 +135,53 @@ with zero restarts.
 | Native service probe script | `230673275406efdc98982e2b70a635e4b8c5c2986e9e23f18561ed4eae65845a` |
 | Native offline probe log | `fef3c24fc5f57f9a751298295cc04dadd43b3338f64f702936b7fc0e9d45a086` |
 
+### Terminal audit for the prepared live scope
+
+The planned service name is
+`sberdav-shared-endurance-41d2adb180264bbd.service`. After the same
+invocation exits, `scripts/audit_native_shared_staging.py` takes the
+native state directory, the reviewed action SHA-256 and the recorded
+invocation ID. It checks systemd and the mount and cgroup paths,
+then binds the controller report to the exact terminal journal
+record. It reuses the pinned staged controller's evidence functions
+to verify the two final SHA values, cold reads and `EROFS`, staging
+overlap, quota, ledger and original SDK receipts. Memory pressure
+counts are retained and the audit requires zero OOM events.
+
+The verifier is staged under
+`/var/lib/sberdav-shared-audit-41d2adb180264bbd/`. VPS verification
+matched the six script checksums and the sealed Linux controller.
+The prepared-only action was rejected as live evidence and the
+native runtime directory was absent. Four local tests checked
+report mismatches, memory peak and OOM evidence, and refusal to load
+an unreviewed controller. The shared terminal verifier's 15 tests
+passed.
+
+### Real native launch on December 1
+
+The earlier 1 GiB invocation had stopped after the stock transfer
+and during source verification. Its cgroup was absent and the
+failed terminal evidence was sealed before starting the separate
+608 MiB quota measurement. [Earlier terminal evidence](VPS_PREPUBLICATION_REVIEW_20261201.md).
+
+Verified-TLS GET preflight confirmed the fresh scope and at least
+2550136784 available bytes. At 09:53:06 UTC, the sealed `a60ffbb`
+action started as invocation `97a338f28f424215801a33731316b459`,
+initial PID 3221147, with one CPU, 2 GiB and swap disabled.
+The action caps cumulative transfers at 24 GB and 50000 logical
+operations. It admits creation and observation in the new scope.
+
+The actual controller consumed its action once and initialized the
+test state. The first observation found four source ownership
+receipts, zero pending SDK markers, and 14680064 reserved bytes in
+seven operations. The production RO service retained PID 2123201
+with zero restarts. Terminal acceptance remains pending.
+
+| Input | SHA-256 |
+| --- | --- |
+| Fresh GET preflight | `f873ff28f37dd33348855b1f8ccab3ca7f595bccbf2cf0786e3f41936d9a3a63` |
+| One-use action | `ab7f329759d32f3acb3be6766c09d721b639215bd0d8766f43104effac6180e1` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
