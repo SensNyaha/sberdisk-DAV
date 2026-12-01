@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 post-acknowledgment visibility, 2026-12-01. One additional GET
+observation can recover a truncated listing while retaining the
+original session and multipart counts. Persistent failure keeps
+the pending marker. Linux race, vet and kernel stock/SIGKILL passed.
+See [the visibility regression](docs/LARGE_AUTOMATIC_LIFECYCLE.md#one-additional-observation-after-a-transport-failure).
+
 P1-05 offline candidate, 2026-12-01. The durable multipart-acknowledgment
 build `95ad85c` passed the full Linux race and vet and independent
 ZIP audit. The later `a60ffbb` regression is running separately.

@@ -869,3 +869,25 @@ tests passed in 17.651s, covering the ordinary stock automatic
 lifecycle and a failed lookup before session creation. ChunkFUSE vet
 and CLI build passed with zero cgroup memory events. The running VPS
 actor uses its earlier sealed binary.
+
+### One additional observation after a transport failure
+
+A transient metadata transport failure after a complete multipart
+response can use one additional observation from page one. The SDK
+uses the existing upload preflight transport classifier and the same
+12-observation visibility budget. HTTP 403, new write operations and
+other mutation types retain their existing handling.
+
+Two regression cases truncate the first `/files` response after a
+durable multipart acknowledgment. A successful second GET confirms
+the exact provider ID and writes the original SHA ownership receipt.
+Persistent truncation leaves the same declared SHA and acknowledgment
+in the pending marker and returns `visibility/unexpected_eof`. Both
+cases reach one session and one multipart POST. A repeat upload after
+the persistent failure is refused.
+
+Full Linux SDK race took 53.798s. Rclone race and both vet runs passed.
+The focused kernel race took 21.814s, covering the multipart-response
+SIGKILL and cold recovery boundaries and the stock automatic lifecycle.
+ChunkFUSE vet and CLI build passed with zero cgroup memory events.
+This change was tested offline.

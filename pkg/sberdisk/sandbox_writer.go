@@ -186,9 +186,10 @@ func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist b
 
 var errMutationNotVisible = errors.New("cloud mutation was accepted but not yet visible")
 
-func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error), retryInvalidPages bool) (Entry, error) {
+func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error), retryAcknowledgedUpload bool) (Entry, error) {
 	var entry Entry
 	var lookupErr error
+	transportRetryAvailable := retryAcknowledgedUpload
 	err := waitMutationVisibility(ctx, func() (bool, error) {
 		entry, lookupErr = find(ctx, p)
 		if shouldExist && lookupErr == nil {
@@ -196,7 +197,11 @@ func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, fi
 		}
 		// After an acknowledged upload, retry an unavailable observation
 		// from page one within the existing GET poll budget.
-		if retryInvalidPages && errors.Is(lookupErr, ErrInvalidPagination) {
+		if retryAcknowledgedUpload && errors.Is(lookupErr, ErrInvalidPagination) {
+			return false, nil
+		}
+		if transportRetryAvailable && lookupErr != nil && transientUploadLookupError(lookupErr) {
+			transportRetryAvailable = false
 			return false, nil
 		}
 		missing := IsPathMissing(lookupErr)
@@ -209,7 +214,7 @@ func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, fi
 		}
 		return false, nil
 	})
-	if errors.Is(err, errMutationNotVisible) && errors.Is(lookupErr, ErrInvalidPagination) {
+	if errors.Is(err, errMutationNotVisible) && retryAcknowledgedUpload && lookupErr != nil && !IsPathMissing(lookupErr) {
 		err = lookupErr
 	}
 	if err != nil {

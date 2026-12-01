@@ -297,8 +297,10 @@ func TestOwnedUploadReceiptFailureRetainsUnknownOutcomeNoReplay(t *testing.T) {
 func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	w, full, data, posts := ownedUploadFixture(t, false)
 	transport := w.c.httpClient.Transport
+	visibilityGETs := 0
 	w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/files" && posts.Load() == 2 {
+			visibilityGETs++
 			pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
 			if err != nil || !pending.MultipartAcknowledged {
 				t.Fatal("multipart acknowledgment was not durable before visibility lookup", err)
@@ -310,7 +312,8 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	_, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
 	var failure *UploadProtocolError
 	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusForbidden) ||
-		!errors.As(err, &failure) || failure.Stage != "visibility" || failure.Kind != "metadata" || posts.Load() != 2 {
+		!errors.As(err, &failure) || failure.Stage != "visibility" || failure.Kind != "metadata" ||
+		posts.Load() != 2 || visibilityGETs != 1 {
 		t.Fatal("post-multipart metadata failure lost stage or quarantine", err)
 	}
 	h := sha256.Sum256(data)
@@ -323,6 +326,52 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	}
 	if _, err = w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
 		t.Fatal("visibility failure admitted a second mutation", err)
+	}
+}
+
+func TestOwnedUploadReobservesTruncatedVisibilityBody(t *testing.T) {
+	for _, name := range []string{"recovers", "persistent"} {
+		t.Run(name, func(t *testing.T) {
+			w, full, data, posts := ownedUploadFixture(t, false)
+			transport := w.c.httpClient.Transport
+			visibilityGETs := 0
+			w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/files" && posts.Load() == 2 {
+					if req.URL.Query().Get("page") != "1" {
+						t.Fatal("visibility check did not start at page one")
+					}
+					visibilityGETs++
+					if visibilityGETs == 1 || name == "persistent" {
+						return trashReply(http.StatusOK, `{"data":[`)
+					}
+				}
+				return transport.RoundTrip(req)
+			})
+
+			entry, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), bytes.NewReader(data))
+			if posts.Load() != 2 || visibilityGETs != 2 {
+				t.Fatal("expected one session, one multipart and two observations", posts.Load(), visibilityGETs, err)
+			}
+			receipt, receiptErr := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83)
+			pending, pendingErr := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+			sum := sha256.Sum256(data)
+			sha := hex.EncodeToString(sum[:])
+			if name == "recovers" {
+				if err != nil || entry.ID != 83 || receiptErr != nil || receipt.SourceSHA256 != sha || !errors.Is(pendingErr, os.ErrNotExist) {
+					t.Fatal("complete visibility proof did not settle ownership", entry.ID, receiptErr, pendingErr, err)
+				}
+				return
+			}
+			var protocol *UploadProtocolError
+			if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &protocol) ||
+				protocol.Stage != "visibility" || protocol.Kind != "unexpected_eof" || !errors.Is(receiptErr, os.ErrNotExist) ||
+				pendingErr != nil || !pending.MultipartAcknowledged || pending.SourceSHA256 != sha {
+				t.Fatal("persistent truncation changed the pending proof", receiptErr, pendingErr, err)
+			}
+			if _, err := w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
+				t.Fatal("pending visibility failure admitted a new upload", err)
+			}
+		})
 	}
 }
 
