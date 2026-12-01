@@ -70,6 +70,31 @@ the VPS remain open.
 | Source snapshot | `4743de0913e43aba4bfe09dcd373c150c57d9eb51f1f4a8513fa3f023abdfc66` |
 | 608 MiB race log | `77dbc75b9eb22d40e60734c7085d13f03a95e251674df66b40c78f58faec9875` |
 
+### Updated native bundle with cgroup sampling
+
+The immutable `73037ea` source includes the bounded visibility retry
+and writer-free pending inspection. Its opt-in 608 MiB bundle is
+prepared for fresh scope `/_go_sberdisk_rwtest_shareden_41d2adb180264bbd`
+under `dist/native-live-shared-608-73037ea-41d2adb180264bbd/`.
+The isolated build verified the three executable hashes. The local
+controller check accepted the 132 original historical receipt
+bindings and refused all ten altered evidence cases.
+
+The new controller samples cgroup anonymous, file, kernel and shared
+memory once per second and retains the breakdown for the highest
+observed `memory.current` sample. The separate kernel
+`memory.peak` and cumulative events remain in the terminal report.
+The local controller check verified the field mapping.
+
+The artifact review is for local preparation. The actual launch seal
+requires a fresh GET-only scope and quota proof after the provider
+account is available for an independent quota measurement.
+
+| Retained input or output | SHA-256 |
+| --- | --- |
+| Source archive | `77a1b62dc8688a9bdb29660e2a632a2b0ac908912c66b558a474e0bc4f3709f0` |
+| Prepared artifact review | `a8d28e1ea71ba460627ead875511a61a4994981653d2cdb387f23f33e8d72d85` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
