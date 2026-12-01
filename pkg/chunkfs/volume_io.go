@@ -321,10 +321,12 @@ func ReadImmutableBlock(ctx context.Context, store Store, key string) ([]byte, e
 	return readImmutableBlockWithRetry(ctx, store, key, blockReadStandard)
 }
 
-// ReadReviewedChunk applies the ordinary immutable GET retry policy. Every
-// attempt resolves the same expected provider identity and reserves traffic.
+// ReadReviewedChunk permits one retry of a signed body timeout as well as
+// the ordinary immutable GET retry cases. No partial payload escapes the
+// proof, and every attempt resolves the same expected identity and reserves
+// traffic. This is a read-only review, not a confirmed-PUT recovery path.
 func ReadReviewedChunk(ctx context.Context, store ChunkReviewStore, key string, expected ObjectIdentity) ([]byte, error) {
-	return retryBlockRead(ctx, blockReadStandard, func(ctx context.Context) ([]byte, error) {
+	return retryBlockRead(ctx, blockReadWithSignedTimeout, func(ctx context.Context) ([]byte, error) {
 		return store.GetChunkForReview(ctx, key, expected)
 	})
 }

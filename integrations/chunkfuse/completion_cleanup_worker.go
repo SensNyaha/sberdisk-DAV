@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 // Exact-ID allowlist for this first experimental consumer. The policy hash is
@@ -150,6 +151,10 @@ func logCleanupFailure(err error) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		cause = "cancelled"
+	case errors.Is(err, chunkfs.ErrSignedBlockReadTimeout):
+		cause = "timeout"
+	case errors.Is(err, sdk.ErrInvalidPagination):
+		cause = "pagination"
 	case errors.Is(err, context.DeadlineExceeded):
 		cause = "deadline"
 	case errors.Is(err, errGCDeleteWindow):
@@ -190,6 +195,10 @@ func logCleanupFailure(err error) {
 	var refs *chunkfs.ReferenceReviewLimitError
 	if errors.As(err, &refs) {
 		log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s observed_source_references=%d max_source_references=%d", stage, cause, object, step, refs.Observed, refs.Limit)
+		return
+	}
+	if phase := chunkfs.BlockReadFailurePhase(err); phase != "" {
+		log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s read_phase=%s", stage, cause, object, step, phase)
 		return
 	}
 	log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s", stage, cause, object, step)

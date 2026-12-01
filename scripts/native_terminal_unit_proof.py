@@ -7,6 +7,8 @@ import re
 
 STARTED = "39f53479d3a045ac8e11786248231fbf"
 DEACTIVATED = "7ad2d189f7e94e70a38c781354912448"
+PROCESS_EXITED = "98e322203f7a4ed290d09fe03c09fe15"
+UNIT_FAILED = "d9b373ed55a64feb8242e02dbe79a49c"
 UNIT_NAME = re.compile(r"sberdav-[a-zA-Z0-9_-]+\.service")
 INVOCATION = re.compile(r"[0-9a-f]{32}")
 
@@ -52,11 +54,37 @@ def verify_terminal_unit(state, raw, unit, invocation, controller=None, *,
     if success:
         terminal = successes[0]
     else:
-        require(state["ActiveState"] == "failed" and state["LoadState"] == "loaded"
-                and state["Result"] != "success" and state["InvocationID"] == invocation
-                and len(failures) == 1 and not successes, "journal terminal result ambiguous")
+        loaded_failure = (state["ActiveState"] == "failed" and state["LoadState"] == "loaded"
+                          and state["Result"] != "success" and state["InvocationID"] == invocation)
+        require(len(failures) == 1 and not successes, "journal terminal result ambiguous")
         terminal = failures[0]
-    require(all(starts[0] < i < terminal for i,_ in actor), "actor records outside lifecycle")
+        if not loaded_failure:
+            # CollectMode=inactive-or-failed can unload a failed transient
+            # unit. Its reset systemctl properties prove neither success nor
+            # failure. Require the exact trusted manager exit and failure
+            # records, plus the failed controller report bound below.
+            require(state["LoadState"] == "not-found" and state["ActiveState"] == "inactive"
+                    and state["InvocationID"] == "" and state["Result"] == "success"
+                    and state["ExecMainStatus"] == "0",
+                    "journal terminal result ambiguous")
+            failed = rows[terminal]
+            require(failed.get("MESSAGE_ID") == UNIT_FAILED
+                    and failed.get("UNIT_RESULT") == "exit-code"
+                    and failed["MESSAGE"] == unit+": Failed with result 'exit-code'.",
+                    "unloaded failure lacks trusted manager disposition")
+            exits = [(i,r) for i,r in managed if r.get("MESSAGE_ID") == PROCESS_EXITED]
+            require(len(exits) == 1, "unloaded failure lacks unique process exit")
+            i, exited = exits[0]
+            status = exited.get("EXIT_STATUS")
+            require(starts[0] < i < terminal and exited.get("EXIT_CODE") == "exited"
+                    and isinstance(status, str) and re.fullmatch(r"[1-9][0-9]{0,2}", status)
+                    and int(status) <= 255,
+                    "unloaded failure process exit differs")
+            require(isinstance(controller, dict) and controller.get("pass_result") is False
+                    and type(controller.get("test_exit")) is int and controller["test_exit"] != 0,
+                    "unloaded failure lacks failed controller report")
+    require(starts[0] < terminal and all(starts[0] < i < terminal for i,_ in actor),
+            "actor records outside lifecycle")
     bound = False
     if controller is not None:
         candidates = []

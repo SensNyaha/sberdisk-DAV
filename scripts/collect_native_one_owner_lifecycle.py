@@ -18,7 +18,8 @@ from native_terminal_unit_proof import verify_terminal_unit
 HEX = re.compile(r"[0-9a-f]{64}")
 KEYS = ("LoadState", "ActiveState", "MainPID", "InvocationID", "Result",
         "ExecMainStatus", "NRestarts")
-JOURNAL_FIELDS = "MESSAGE,MESSAGE_ID,INVOCATION_ID,_SYSTEMD_INVOCATION_ID,UNIT,_SYSTEMD_UNIT,_PID"
+JOURNAL_FIELDS = ("MESSAGE,MESSAGE_ID,INVOCATION_ID,_SYSTEMD_INVOCATION_ID,UNIT,_SYSTEMD_UNIT,_PID,"
+                  "EXIT_CODE,EXIT_STATUS,UNIT_RESULT")
 OUTPUTS = ("terminal-journal.jsonl", "terminal-inventory.json", "terminal-review.json")
 
 

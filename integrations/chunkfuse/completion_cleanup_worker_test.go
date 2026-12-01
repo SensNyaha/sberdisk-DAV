@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 func consumerConfig(t *testing.T, f *purgeFixture, completed bool) completionCleanupConfig {
@@ -444,6 +445,21 @@ func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.
 	logCleanupFailure(err)
 	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.Contains(output.String(), "cause=unexpected_eof object=source step=payload") || strings.Contains(output.String(), "secret") {
 		t.Fatal("review cause hidden or leaked")
+	}
+	for _, c := range []struct {
+		cause       error
+		step, label string
+	}{
+		{sdk.ErrInvalidPagination, "metadata_before", "pagination"},
+		{errors.Join(chunkfs.ErrSignedBlockReadTimeout, context.DeadlineExceeded), "payload", "timeout"},
+	} {
+		output.Reset()
+		err = &cleanupStageError{"review", &gcObjectReviewError{"source", c.step, fmt.Errorf("secret-url: %w", c.cause)}}
+		logCleanupFailure(err)
+		want := "stage=review cause=" + c.label + " object=source step=" + c.step
+		if !errors.Is(err, c.cause) || !strings.Contains(output.String(), want) || strings.Contains(output.String(), "secret") {
+			t.Fatal("review classification absent or unsafe")
+		}
 	}
 	for _, step := range []string{"payload_open", "payload_read", "payload_close"} {
 		output.Reset()

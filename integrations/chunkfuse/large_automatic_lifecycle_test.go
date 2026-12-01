@@ -485,7 +485,9 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		t.Fatal(e)
 	}
 	if e = proveCompletionGCSources(ctx, completionGCPlan{Scope: root, Backend: "sberdisk"}, sources, proof, proof, min(4, int((8<<20)/tier.block)), false); e != nil {
-		t.Fatal("independent prepublication full source GET", e)
+		logCleanupFailure(&cleanupStageError{"review", e})
+		logProviderFailure(e)
+		t.Fatal("independent prepublication full source GET failed")
 	}
 	identities := map[int64]bool{}
 	for _, s := range sources {
