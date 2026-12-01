@@ -161,6 +161,28 @@ of `2047005` are running independently.
 | Packaged ChunkFUSE owner | `d8898f00f3826b2d7eabf853754b8f792c11ddd7e3ed6d3a62293f1b56b107a7` |
 | Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
 
+## 2026-12-01 internal candidate from d240b85
+
+The independent signed block retry build passed gofmt and full Linux
+race and vet in the root, rclone and ChunkFUSE modules. It recorded
+1006, 73 and 556 passes including subtests, with 14, 2 and 104 gated
+skips. ChunkFUSE took 1538.983s. The isolated one-CPU, 2 GiB build
+exited 0 with swap disabled, a 1348194304-byte peak and zero memory
+events.
+
+The 58509929-byte `dist/go-sberdisk-dav-rc-d240b85-linux-amd64.zip`
+passed both the independent binary check and ZIP audit. Its owner
+matches the prepared 1 GiB VPS artifact byte for byte. The later signed
+final range fix in `cd78c68` has its own full regression in progress.
+The real provider lifecycle gate remains open.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `b514aef8a276d7b4c3dae270f626fb2a2b57dc374f0c7261075086420b53a3c8` |
+| RC ZIP | `cde5bfe80bd71c35668e35e1810e6bd7581f098543b72f866ff9699a59138258` |
+| Packaged ChunkFUSE owner | `8477fc81ab4abd94be49ba8462b3ab0f5a5e6f30575fd5906e2a8415fd279347` |
+| Packaged read-only rclone plugin | `cb366884a74cc86e60774b741171b944b202dbed3012f6dcb85ccbe0c5c157e4` |
+
 ## 2026-12-01 internal candidate from 51f0940
 
 The candidate including idle signed-read connection retirement

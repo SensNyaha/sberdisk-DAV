@@ -11,10 +11,10 @@
 [авторизация и выпуск](docs/TODO_RELEASE.md). Проверенные сценарии и открытые
 условия выпуска собраны в [статусе релиза](docs/RELEASE_STATUS.md).
 
-Внутренний Linux/amd64 ZIP-кандидат `51f0940` содержит зафиксированные
+Внутренний Linux/amd64 ZIP-кандидат `d240b85` содержит зафиксированные
 исходники, сборочный скрипт и шесть проверенных бинарников. Бинарник FUSE
-совпадает с бинарником текущего двухклиентского прогона на VPS.
-[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-51f0940).
+совпадает с бинарником подготовленного прогона 1 ГиБ на VPS.
+[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-d240b85).
 
 New CLI `-multi` namespaces publish completed torrents under `files/` with
 their original paths and require a separate private `-completion-queue`.

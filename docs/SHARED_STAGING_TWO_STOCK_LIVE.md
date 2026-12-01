@@ -377,6 +377,42 @@ two source receipts, zero pending SDK markers, and 6291456 bytes
 across three operations. Production RO stayed active with the
 same PID and zero restarts. Terminal acceptance is pending.
 
+#### Terminal visibility failure after acknowledged multipart
+
+The `51f0940` invocation ended at 11:51:33 UTC after 5495.18s.
+Transmission recorded 62.0 and 70.3 percent. The owner logged
+`uncertain=true stage=visibility cause=not_visible`. The durable
+SDK marker records a complete successful multipart acknowledgment.
+It has no corresponding ownership receipt. The observation establishes
+the post-acknowledgment lookup failure. The later provider disposition
+has not yet been observed.
+
+The independent collector verified the exact failed systemd invocation,
+mount and cgroup absence, 869 unique original receipts against every
+current and retired reference, and all 383 staged record SHA-256 values
+covering 33438416 bytes. The SDK and Volume markers agree on block 76,
+2097152 bytes and the declared SHA-256. Only 262144 bytes of that block
+are staged, so local full reconstruction requires its original
+predecessor. There are no finals, GC transactions or purge transactions.
+
+The frozen ledger is 4953473024 of 24000000000 bytes over 2362
+operations. Peak memory was 138240000 bytes and every memory event
+counter was zero. Both inventory reads matched all 1311 entries.
+The collection used only local files and systemd. The verifier
+distinguished namespace IDs from Volume IDs, matched the SDK's
+ID-suffixed receipt names and compared parsed journal records.
+Leave the consumed actor and the uncertain upload frozen. Production
+RO remained active at PID 2123201 with zero restarts.
+
+| Retained evidence | SHA-256 |
+| --- | --- |
+| Action | `5fbd42ea70f4261636a259606e6a48e9d19519771974719d98bfe9879ff964b8` |
+| Controller | `a3ecdac76be0d1359b618126e27e8ecdb6c72be68a9a897e490909a85b96bb21` |
+| Owner log | `c099a0e5fc231e8ec1ea2bf1fbdcfbd857cbfd1c90eb45ccb54d52f165a6af0a` |
+| Journal | `a53e63410ba78285c4e85cd9b0c12108a2475b61665fbd4c7e5b10abb062bbcd` |
+| Inventory | `e91237fe9082f54d600001b6e683758792193b9e42559d260ac67e63799d319d` |
+| Review | `3834c021a5a97ed239de0efe6b2200d1a2038fcfb68901e5d3f141abf6ac32c0` |
+
 The same invocation subsequently passed the earlier failed
 run's transfer positions. The two clients reached 9.7 and 11.9
 percent. There were 67 confirmed upload receipts and one SDK

@@ -952,7 +952,9 @@ local tests. The VPS matched all seven staged file hashes, verified
 root ownership and confirmed that the service account can execute
 the binaries and cannot modify them. The review remains prepared-only
 with no fresh preflight, live action, actor directory or service.
-The active 608 MiB invocation still owns the account quota window.
+The 608 MiB invocation held the quota window until its terminal
+visibility failure. The acknowledged upload remains frozen for
+independent observation before another provider run.
 
 The separate `2047005` local 1 GiB actor verified the final and
 confirmed all 545 soft deletes at 11:33:52 UTC. Its ledger at that

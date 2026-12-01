@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-05/P1-04 terminal VPS, 2026-12-01. The second 608 MiB
+two-Transmission invocation stopped on post-acknowledgment visibility.
+The independent collector matched 869 receipts, 383 staged records and
+the linked SDK and Volume pending markers. Both original manifests and
+the ledger are frozen. See [the terminal result](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-visibility-failure-after-acknowledged-multipart).
+
 P0-02/P0-04 signed final range recovery, 2026-12-01. The bounded
 range GET retry uses its own TLS connection while another HTTP/2
 stream continues. The fixture proves full interval replacement for
@@ -12,10 +18,10 @@ HTTP/2 read remains active. The focused race fixture reproduced the
 second timeout with idle retirement alone and verified both complete
 reads with the new transport. See [concurrent stream evidence](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#retrying-while-another-http2-stream-remains-active).
 
-P1-05 offline candidate, 2026-12-01. The `51f0940` Linux candidate
+P1-05 offline candidate, 2026-12-01. The `d240b85` Linux candidate
 passed full race and vet and independent ZIP verification.
-The packaged owner matches both native VPS bundles.
-See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-51f0940).
+The packaged owner matches the staged 1 GiB VPS bundle.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-d240b85).
 
 P1-01 retained 608 MiB copy, 2026-12-01. A local network-isolated
 FUSE race test recovered the exact pending 2 MiB block with the
@@ -28,8 +34,8 @@ See [the copy outcomes](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#read-only-mount-of
 
 P0-02/P0-04 1 GiB preparation, 2026-12-01. The sealed `d240b85`
 one-owner bundle passed the offline build and VPS artifact checks.
-Fresh provider preflight and dispatch remain pending the active
-608 MiB quota window. The separate `2047005` offline 1 GiB run
+Fresh provider work awaits read-only disposition of the latest
+608 MiB checkpoint. The separate `2047005` offline 1 GiB run
 verified its final and confirmed all 545 soft deletes. Purge and
 cold readback remain pending.
 See [prepared 1 GiB evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#current-one-owner-bundle-with-independent-signed-retry).
