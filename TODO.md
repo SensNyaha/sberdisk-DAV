@@ -2,9 +2,10 @@
 
 P0-01/03/04 VPS terminal checkpoint, 2026-12-01. The prepared-source
 stock actor published a verified 1 GiB final and reached the two-hour
-GC deadline after 740 confirmed deletes of 826. It retains one
-uncertain DELETE and 85 unattempted sources. The original actor
-remains failed and frozen. A separate earlier retained final passed
+GC deadline after 740 confirmed deletes of 826. Independent GETs found
+the exact source from the remaining intent in Trash. Local recovery is
+pending and 85 sources remain unattempted. The original actor remains
+failed and frozen. A separate earlier retained final passed
 whole-kernel SHA/EROFS, and the isolated one-vCPU stock compaction
 profile completed all 537 source purges and cold 1 GiB readback.
 See [fresh actor evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-result-of-the-prepared-source-provider-actor),

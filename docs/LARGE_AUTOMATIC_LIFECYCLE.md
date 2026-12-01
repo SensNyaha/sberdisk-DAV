@@ -619,3 +619,23 @@ the exact embedded GC plan from the transaction. Automatic approval review
 rejected dispatch of the recovery command with the live credential and
 unknown DELETE intent. The original actor and its evidence remain frozen.
 The prepared recovery has no provider execution or disposition proof.
+
+A separate verified-TLS observer confirmed that the exact original
+1519415424 is in Trash with its original name and 4194304-byte size.
+Complete parent listings bracketed the Trash proof and confirmed active
+absence. The same observer matched the protected final ID and size.
+Its transport allowed only the scoped listing GETs, with no writer,
+file download or local GC reconciliation. Invocation
+`3a9b1abcec3c46f589a1745a7c26555e` passed in 6.01s using 13 GETs.
+The separate 96-GET reservation must be carried forward before any
+continuation. Peak memory was 31346688 bytes with zero memory events.
+
+The post-run inventory again matched all 1622 original entries and the
+original ledger. Local state still contains 740 confirmed attempts,
+one intent now observed in Trash, and 85 unattempted sources. The
+prepared CLI recovery has no dispatch marker. Neither runner is reusable.
+
+| Observer evidence | SHA-256 |
+| --- | --- |
+| One-use action | `8654af1a3a06768109e25d1e09624e03d9145e7ee27037282359c6d9992d67b8` |
+| Terminal log | `8822598e4eac49dcb8f390952d96776ad591c4f574346edfd6d15c25beb7e59b` |
