@@ -96,3 +96,29 @@ paths and need a reviewed continuation namespace before writing.
 Private helper sources in dist/fbcc820-recovery-da7d84aea2f44208/.
 Other developer's two uncommitted integration fixtures are untouched.
 Fresh uninterrupted 1 GiB lifecycle and v1 remain open.
+
+## Terminal pre-resume audit: mismatch, do not resume
+
+The exact claim invocation 6757db6c3f174c278e9491cc4d2364c6
+exited 1 after 66.040s. It verified 8112 claimed blocks, then stopped
+at claimed 16 KiB block 8144 (torrent piece 509, absolute offset
+133431296, logical 4 MiB group 31, offset in group 3407872).
+No successful claim-audit result exists. The original actor remains
+unchanged. Group 31 and its overlapping record set are identical in
+the original and the recovered manifest; there are no overlapping
+staging records. The repair touched only group 74. Thus this mismatch
+cannot be attributed to that local recovery. The group 31 immutable
+reference is bound to the exact SDK receipt for ID 1520754286,
+4194304 bytes, SHA fb43b9dfabc4f4639e2beee946f89aa3d95ab911c389a1bb8b1c30c8827d1a31.
+The underlying cause of the wrong received claim remains unproved.
+The audit itself verified bytes through Volume.ReadAt; a received
+claim is not proof of correct content.
+
+Final copied ledger 14122221531 / 64000000000 bytes, 6182 ops,
+SHA 7a971d750d3679480daf504988ef4570b01a2a11fbb2ae36d2f3cbf10191583a.
+The recovered manifest SHA is unchanged. The original 6585-entry
+inventory was reverified after the audit. No writer or cloud mutation.
+Do not start Transmission using the original received-block claims;
+an explicitly reviewed re-verification or claim reset on a separate
+continuation, preserving cumulative spend, is required. No replay or
+new write actor is authorized by this result. Production RO unchanged.
