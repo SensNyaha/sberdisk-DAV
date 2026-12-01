@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-05 upload visibility, 2026-12-01. Acknowledged multipart
+reuses the existing 12-lookups ceiling, spreading successive
+complete missing-path observations over a longer bounded window.
+The delayed SDK fixture, deadline and non-replay controls, full
+root/rclone and focused kernel regressions passed. A native VPS
+loopback check passed. See [upload visibility validation](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#longer-bounded-waits-for-acknowledged-upload-visibility).
+
 P0-02/P0-05/P1-04 terminal VPS, 2026-12-01. The second 608 MiB
 two-Transmission invocation stopped on post-acknowledgment visibility.
 The independent collector matched 869 receipts, 383 staged records and

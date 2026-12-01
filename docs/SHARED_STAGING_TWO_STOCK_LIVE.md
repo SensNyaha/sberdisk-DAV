@@ -447,6 +447,47 @@ provide evidence for reviewing the upload visibility window.
 | Second reservation | `9fab11b8789efdc2a946904248ade90493c287698e7095b971a5f2cf1c6a2fa6` |
 | Exact GET result | `e1486a36b7a047371e1864f1348e42a83d0e5e6cadc1eaf6a07b44d055b98fe9` |
 
+#### Longer bounded waits for acknowledged upload visibility
+
+The original SDK exhausted 12 lookups in 4.8s of fixture time
+and returned `visibility/not_visible` when the exact name appeared
+later. The acknowledged upload now increases the pause following
+each complete missing-path observation. The maximum pause is 8s.
+The same 12 lookups can span up to 52.8s of pauses plus the GET
+durations, subject to the caller's context. Transport and pagination
+failures retain the short polling cadence and existing admission
+rules. Folder and other mutation lookups still use 400ms between
+polls. No wait is added after the last exhausted lookup.
+
+The delayed fixture proved the precise original path, provider ID
+and SHA-bound receipt after one session and one multipart request.
+The virtual clock checks exhaust all 12 observations on persistent
+absence and stop at the caller's deadline without another GET.
+Unknown outcomes still retain their durable marker.
+
+Three focused Linux race repetitions passed in 37.630s. Full root
+and rclone race and vet passed. The SDK and ChunkFS race suites
+took 75.237s and 156.563s. The focused stock, two-client, exact GC
+and publication SIGKILL suite passed in 33.225s. ChunkFUSE vet and
+the owner build passed. Peak memory in the network-isolated
+one-CPU, 2 GiB regression was 1320443904 bytes with zero events.
+
+The separate one-vCPU VPS check used only loopback, 512 MiB and
+no swap. It passed the delayed upload and all focused boundary
+cases, with 25247744 peak bytes and zero events. The test binary
+could not access the provider credential or production mount.
+The original local native build command failed to pass its shell
+quoting. Building from a separate shell file succeeded. This
+change still needs the fresh real-provider actor.
+
+| Private validation log | SHA-256 |
+| --- | --- |
+| Negative race control | `cdd090b0990e7c7cb27292c3ca4057f97c5d41cb7c9e2179d0a46517a5cec09c` |
+| Three fixed repetitions | `b910aa3d62b54b00412941c08823fff4cef0a8bedaa45326638c04484399d642` |
+| Full root race | `30c6b935009263e1d33267db03faa0db9b4e65fad41a1faf1fac21f1acfa43eb` |
+| Focused FUSE race | `938faca374765756f0f84f4d97c714b90472cebf01c61838dbc308e14bfef4f9` |
+| VPS loopback native run | `35d94bd9f7775b0071f202d9489039e328c7b092f2a598e1b94e81847fd34532` |
+
 The same invocation subsequently passed the earlier failed
 run's transfer positions. The two clients reached 9.7 and 11.9
 percent. There were 67 confirmed upload receipts and one SDK

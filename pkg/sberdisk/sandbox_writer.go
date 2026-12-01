@@ -186,6 +186,12 @@ func (w *SandboxWriter) awaitObject(ctx context.Context, p string, shouldExist b
 
 var errMutationNotVisible = errors.New("cloud mutation was accepted but not yet visible")
 
+const (
+	mutationVisibilityPolls                 = 12
+	mutationVisibilityInterval              = 400 * time.Millisecond
+	acknowledgedUploadVisibilityMaxInterval = 8 * time.Second
+)
+
 func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error), retryAcknowledgedUpload bool) (Entry, error) {
 	var entry Entry
 	var lookupErr error
@@ -213,6 +219,13 @@ func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, fi
 			return false, lookupErr
 		}
 		return false, nil
+	}, func(poll int) time.Duration {
+		if retryAcknowledgedUpload && IsPathMissing(lookupErr) {
+			// A complete listing can still lag the successful multipart
+			// response. Spread the same reads across a longer window.
+			return min(mutationVisibilityInterval<<max(poll-1, 0), acknowledgedUploadVisibilityMaxInterval)
+		}
+		return mutationVisibilityInterval
 	})
 	if errors.Is(err, errMutationNotVisible) && retryAcknowledgedUpload && lookupErr != nil && !IsPathMissing(lookupErr) {
 		err = lookupErr
@@ -223,13 +236,23 @@ func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, fi
 	return entry, nil
 }
 
-func waitMutationVisibility(ctx context.Context, visible func() (bool, error)) error {
-	for i := 0; i < 12; i++ {
+func waitMutationVisibility(ctx context.Context, visible func() (bool, error), pause func(int) time.Duration) error {
+	for i := 0; i < mutationVisibilityPolls; i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		ok, err := visible()
 		if err != nil || ok {
 			return err
 		}
-		timer := time.NewTimer(400 * time.Millisecond)
+		if i+1 == mutationVisibilityPolls {
+			break
+		}
+		delay := mutationVisibilityInterval
+		if pause != nil {
+			delay = pause(i)
+		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

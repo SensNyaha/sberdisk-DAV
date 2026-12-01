@@ -159,7 +159,7 @@ func (c *Client) inspectOwnedSoftDelete(ctx context.Context, root, journalDir, f
 			var err error
 			out, err = c.inspectActiveRemoval(ctx, full, id, size)
 			return !out.ExpectedStillActive && !out.PathReused, err
-		})
+		}, nil)
 	} else {
 		out, err = c.inspectActiveRemoval(ctx, full, id, size)
 	}

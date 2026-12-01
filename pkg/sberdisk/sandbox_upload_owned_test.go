@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
+	"time"
 )
 
 func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, []byte, *atomic.Int32) {
@@ -326,6 +328,78 @@ func TestOwnedUploadAfterMultipartIdentifiesVisibilityFailure(t *testing.T) {
 	}
 	if _, err = w.UploadOwned(t.Context(), full, "application/octet-stream", int64(len(data)), forbiddenInputReader{}); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 2 {
 		t.Fatal("visibility failure admitted a second mutation", err)
+	}
+}
+
+func TestAcknowledgedUploadVisibilityPolls(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		acknowledged bool
+		visibleAfter time.Duration
+		timeout      time.Duration
+		wantPolls    int
+		wantErr      error
+	}{
+		{"late visibility", true, 9 * time.Second, time.Minute, 7, nil},
+		{"still absent", true, time.Hour, time.Minute, 12, errMutationNotVisible},
+		{"caller deadline", true, time.Hour, 5 * time.Second, 5, context.DeadlineExceeded},
+		{"ordinary mutation", false, 9 * time.Second, time.Minute, 12, errMutationNotVisible},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), tc.timeout)
+				defer cancel()
+				start := time.Now()
+				polls := 0
+				entry, err := awaitMutationVisibility(ctx, "/fixture/data", true, func(ctx context.Context, _ string) (Entry, error) {
+					if ctx.Err() != nil {
+						t.Fatal("lookup after caller cancellation")
+					}
+					polls++
+					if time.Since(start) >= tc.visibleAfter {
+						return Entry{ID: 83}, nil
+					}
+					return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
+				}, tc.acknowledged)
+				if !errors.Is(err, tc.wantErr) || polls != tc.wantPolls || (err == nil && entry.ID != 83) {
+					t.Fatal("visibility disposition or poll budget differs", entry.ID, polls, time.Since(start), err)
+				}
+			})
+		})
+	}
+}
+
+func TestOwnedUploadConfirmsLateVisibilityWithoutRepeatingPOST(t *testing.T) {
+	w, full, data, posts := ownedUploadFixture(t, false)
+	transport := w.c.httpClient.Transport
+	var firstLookup time.Time
+	visibilityGETs := 0
+	w.c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.Path != "/files" || posts.Load() != 2 {
+			return transport.RoundTrip(req)
+		}
+		visibilityGETs++
+		pending, err := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+		if err != nil || !pending.MultipartAcknowledged {
+			t.Fatal("late observation lacks a durable acknowledgment", err)
+		}
+		if firstLookup.IsZero() {
+			firstLookup = time.Now()
+		}
+		if time.Since(firstLookup) < 6*time.Second {
+			return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+		}
+		return transport.RoundTrip(req)
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	entry, err := w.UploadOwnedBytes(ctx, full, "application/octet-stream", data)
+	receipt, receiptErr := ReadSandboxOwnedUpload(w.root, w.journal.dir, full, 83)
+	_, pendingErr := ReadSandboxPendingUpload(w.root, w.journal.dir, full)
+	sum := sha256.Sum256(data)
+	if err != nil || entry.ID != 83 || posts.Load() != 2 || visibilityGETs > 12 ||
+		receiptErr != nil || receipt.SourceSHA256 != hex.EncodeToString(sum[:]) || !errors.Is(pendingErr, os.ErrNotExist) {
+		t.Fatal("late visibility failed to settle the exact original upload", posts.Load(), visibilityGETs, err, receiptErr, pendingErr)
 	}
 }
 
