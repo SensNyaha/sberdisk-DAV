@@ -137,6 +137,23 @@ func stockVerifyStaleClaimsScenario(t *testing.T, verify, clear, kernel bool) {
 		if err != nil || !bytes.Equal(initial, expected) {
 			t.Fatal("initial sparse FUSE bytes differ", err)
 		}
+		pieceMeta, err := chunkmerge.ParseTorrentV1SingleFile(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.Open(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audit, auditErr := chunkmerge.AuditTorrentV1Stream(ctx, pieceMeta, before)
+		if err := errors.Join(auditErr, before.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if audit.VerifiedPieces != 1 || audit.VerifiedBytes != int64(piece) || len(audit.Verified) != 4 ||
+			audit.Verified[0] || !audit.Verified[1] || audit.Verified[2] || audit.Verified[3] {
+			t.Fatal("sparse kernel piece audit differs", audit)
+		}
+		t.Log("KERNEL_SPARSE_PIECE_AUDIT_PASS verified=1 missing=3")
 	} else {
 		ordinaryExclusiveBytes(t, file, actual)
 		if err := os.Chtimes(file, mtime, mtime); err != nil {
@@ -212,7 +229,15 @@ func stockVerifyStaleClaimsScenario(t *testing.T, verify, clear, kernel bool) {
 		if err != nil || nr != len(want) || !bytes.Equal(cold, want) {
 			t.Fatal("cold content differs", nr, err)
 		}
-		t.Log("KERNEL_SPARSE_RESUME_COLD_PASS piece_bytes=262144")
+		pieceMeta, err := chunkmerge.ParseTorrentV1SingleFile(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audit, err := chunkmerge.AuditTorrentV1Stream(ctx, pieceMeta, bytes.NewReader(cold))
+		if err != nil || audit.VerifiedPieces != 4 || audit.VerifiedBytes != int64(len(want)) {
+			t.Fatal("cold piece audit differs", audit, err)
+		}
+		t.Log("KERNEL_SPARSE_RESUME_COLD_PASS piece_bytes=262144 verified=4 missing=0")
 	}
 	t.Logf("STOCK_STALE_RESUME_CONTROL_PASS forced_verify=%t cleared=%t repaired=%t callback_held=true provider_requests=0", verify, clear, bytes.Equal(got, want))
 }
