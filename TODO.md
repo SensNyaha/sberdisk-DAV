@@ -27,10 +27,9 @@ HTTP/2 read remains active. The focused race fixture reproduced the
 second timeout with idle retirement alone and verified both complete
 reads with the new transport. See [concurrent stream evidence](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#retrying-while-another-http2-stream-remains-active).
 
-P1-05 offline candidate, 2026-12-01. The `d240b85` Linux candidate
-passed full race and vet and independent ZIP verification.
-The packaged owner matches the staged 1 GiB VPS bundle.
-See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-d240b85).
+P1-05 offline candidate, 2026-12-01. The `cd78c68` Linux candidate
+passed full race and vet and independent ZIP verification. It
+includes the signed range retry. See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-cd78c68).
 
 P1-01 retained 608 MiB copy, 2026-12-01. A local network-isolated
 FUSE race test recovered the exact pending 2 MiB block with the
