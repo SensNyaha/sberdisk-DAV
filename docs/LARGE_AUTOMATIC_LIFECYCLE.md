@@ -696,3 +696,36 @@ passed, with zero container memory events.
 | Owner binary | `328660d3927985974ca8560c68e040866f4901757edeb10cdb2a6752809f5aaa` |
 | Terminal log | `4c5c02d2111b017581bc6168704c4544f15a57d5aaaf6b49d5efa628f53701c3` |
 | Cgroup metrics | `5030c07b5a1d98d78aea6fd49b51c9117d5aa000944e8407fc34bd6987a38c09` |
+
+## 2026-12-01 fresh real 1 GiB actor with separate GC deadlines
+
+The sealed `b043366` native build started a fresh one-owner stock
+lifecycle at 04:45:20 UTC. The proposed scope was absent in the live
+GET-only preflight and the provider reported sufficient available
+quota. The test received the existing tmpfs credential through a
+read-only bind and ran as the private service user on one CPU and
+2 GiB without swap. The working read-only mount kept its original PID
+2123201 and zero restarts.
+
+The one-use scope is `/_go_sberdisk_rwtest_v151lifecycle_0af4c89ff90340b1`.
+The action admits one 1073741787-byte retained final and at most
+1024 owned 4 MiB sources. The transfer ledger starts with the
+9663676379-byte and 4099-operation independent observation reservation
+under its 64 GB and 50000-operation limits. GC and selective purge
+are scoped to exact owned sources. The previous actors and their
+ledgers remain separate.
+
+The original systemd invocation
+`7ea317f583c54618be9c8a2b0ea72dfc` started as PID 3157800 and
+consumed the action. The verified startup sample recorded stock
+progress of 17.0 percent, no source receipts yet, and 258478080
+peak memory bytes. Acceptance requires its terminal final SHA,
+owned GC and purge receipts, net quota, and cold FUSE SHA and EROFS.
+
+| Fresh evidence | SHA-256 |
+| --- | --- |
+| Source archive | `bafa9f76da8d0eb3e19a9e94fa2a3b196bfe9274f53b14a4695c107372da0c1f` |
+| Read-only preflight proof | `0a2f3f9f5f31e2c1a88f62d5a26f4c32fc6332c41be16bddeebcaf9482237b80` |
+| One-use action | `5a5f2d2ebaef798ea7a7a39b102f15572de4e2aa08a1e78aa5309a0f6d0ce154` |
+| Test binary | `30445997233432348a2fcdbaa3fe5121acb08af526390d0c63ff018871d02110` |
+| Owner binary | `4bfaf7ba235d0cf8f52cd7a0a7abba5ecdafd3d445484b2b3840ff19f9691303` |

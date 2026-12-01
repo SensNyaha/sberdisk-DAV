@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-01/03/04 fresh VPS checkpoint, 2026-12-01. The sealed `b043366`
+one-owner 1 GiB actor started with separate GC proof and serial windows.
+The scope preflight, mount and prepaid observation ledger are verified.
+The live end-to-end gate remains open until the same invocation reaches
+terminal proof. See [the fresh action](docs/LARGE_AUTOMATIC_LIFECYCLE.md#2026-12-01-fresh-real-1-gib-actor-with-separate-gc-deadlines).
+
 P0-01/03/04 VPS terminal checkpoint, 2026-12-01. The prepared-source
 stock actor published a verified 1 GiB final and reached the two-hour
 GC deadline after 740 confirmed deletes of 826. Independent GETs found

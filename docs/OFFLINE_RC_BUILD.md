@@ -51,6 +51,27 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-01 internal candidate from 971c7d7
+
+The sealed source passed formatting, full race and vet in the root,
+rclone and ChunkFUSE modules with 983, 73 and 553 passes including
+subtests. The respective gated skips were 14, 2 and 103. ChunkFUSE took
+1452.345s. The isolated two-CPU, 2 GiB builder exited 0 with no swap,
+1741029376 peak bytes and zero memory events.
+
+The 58423834-byte `dist/go-sberdisk-dav-rc-971c7d7-linux-amd64.zip` passed
+the independent six-binary and archive audits. It includes the larger
+native read-only FUSE requests and the delayed metadata preflight
+recovery. The later large GC deadline changes are in the sealed
+`b043366` offline regression and VPS lifecycle.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `12218077a0c54473e63ab4ca317ecd8d69a714235ba066ce735417ebaa4e96c3` |
+| RC ZIP | `50f58fe0cf19afd7bc38657617f7dbf4a3c4786961f7aad19179a35bc82b2be0` |
+| Packaged ChunkFUSE owner | `61566817c678bcb17b9661b0cbc2e077f87a4683a3756bcb798bda7859e622db` |
+| Packaged read-only rclone plugin | `2a999732f3a2ef2263c4e097baf40f72db5e0c6983ebaf94e5832ddefe307652` |
+
 ## 2026-11-30 internal candidates from ae153ff and bddc47b
 
 Both sealed sources passed formatting, full race and vet in the root,
