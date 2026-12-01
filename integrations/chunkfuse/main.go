@@ -123,7 +123,7 @@ func (f *fileNode) Read(ctx context.Context, fh fs.FileHandle, buf []byte, off i
 }
 func (f *fileNode) Write(ctx context.Context, fh fs.FileHandle, p []byte, off int64) (uint32, syscall.Errno) {
 	n, err := f.vol.WriteAt(ctx, p, off)
-	return uint32(n), treeErr(err)
+	return treeWriteResult(off, len(p), n, err)
 }
 func (f *fileNode) Fsync(ctx context.Context, fh fs.FileHandle, flags uint32) syscall.Errno {
 	if err := f.vol.Sync(ctx); err != nil {

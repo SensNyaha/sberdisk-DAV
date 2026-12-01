@@ -1,6 +1,7 @@
 package chunkmerge
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
 	"testing"
@@ -34,6 +35,37 @@ func TestTransmissionResumeUsesReceivedBlocksNotCheckedPieces(t *testing.T) {
 	}
 }
 
+func TestClearTransmissionResumeProgress(t *testing.T) {
+	const prefix = "d11:destination4:/mnt4:name4:file8:progress"
+	const suffix = "8:uploadedi1ee"
+	for _, progress := range []string{
+		"d6:blocks3:all6:mtimesli1700000000ee6:pieces3:alle",
+		"d4:have3:all6:pieces3:alle",
+		"d6:blocks1:\xa06:pieces3:alle",
+		"d6:blocks4:none6:pieces4:nonee",
+	} {
+		raw := []byte(prefix + progress + suffix)
+		original := bytes.Clone(raw)
+		got, err := ClearTransmission4ResumeProgress(raw, 4*TransmissionResumeBlockBytes)
+		want := prefix + "d6:blocks4:none6:pieces4:nonee" + suffix
+		if err != nil || string(got) != want || !bytes.Equal(raw, original) {
+			t.Fatal("progress or unrelated resume fields differ", err)
+		}
+		again, err := ClearTransmission4ResumeProgress(got, 4*TransmissionResumeBlockBytes)
+		if err != nil || !bytes.Equal(again, got) {
+			t.Fatal("clear not idempotent", err)
+		}
+		claims, err := ParseTransmission4ResumeBlocks(got, 4*TransmissionResumeBlockBytes)
+		if err != nil || !reflect.DeepEqual(claims, []bool{false, false, false, false}) {
+			t.Fatal("claims retained", err)
+		}
+		got[0] = 'x'
+		if !bytes.Equal(raw, original) {
+			t.Fatal("returned bytes alias original")
+		}
+	}
+}
+
 func TestTransmissionResumeRejectsAmbiguousOrUnboundedClaims(t *testing.T) {
 	for _, raw := range []string{
 		"", "de", "d8:progressde", "d8:progressd6:pieces3:allee",
@@ -43,6 +75,9 @@ func TestTransmissionResumeRejectsAmbiguousOrUnboundedClaims(t *testing.T) {
 	} {
 		if _, err := ParseTransmission4ResumeBlocks([]byte(raw), TransmissionResumeBlockBytes); err == nil {
 			t.Fatal("invalid claim accepted", fmt.Sprintf("%q", raw))
+		}
+		if got, err := ClearTransmission4ResumeProgress([]byte(raw), TransmissionResumeBlockBytes); got != nil || err == nil {
+			t.Fatal("invalid resume accepted for rewrite")
 		}
 	}
 	for _, size := range []int64{0, -1, TransmissionResumeBlockBytes*(1<<20) + 1} {

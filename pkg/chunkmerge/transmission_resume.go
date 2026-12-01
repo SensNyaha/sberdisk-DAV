@@ -1,5 +1,36 @@
 package chunkmerge
 
+// ClearTransmission4ResumeProgress returns a new resume document with all
+// received and checked progress invalidated. It is an offline transformation,
+// not authorization to resume a stopped writer. Callers must bind the input
+// to the exact torrent and an independently owned, stopped checkpoint,
+// retain the original, and force disk verification before restarting stock.
+// Replacing the complete progress dictionary also discards stale mtimes and
+// legacy have claims; unrelated top-level fields remain byte-identical.
+func ClearTransmission4ResumeProgress(data []byte, totalBytes int64) ([]byte, error) {
+	if _, err := ParseTransmission4ResumeBlocks(data, totalBytes); err != nil {
+		return nil, err
+	}
+	p := torrentParser{data: data}
+	root, err := p.parse(0)
+	if err != nil || p.offset != len(data) {
+		return nil, ErrInvalid
+	}
+	progress := root.dict["progress"]
+	if progress.kind != 'd' || progress.start < 0 || progress.end <= progress.start || progress.end > len(data) {
+		return nil, ErrInvalid
+	}
+	const cleared = "d6:blocks4:none6:pieces4:nonee"
+	out := make([]byte, 0, len(data)-(progress.end-progress.start)+len(cleared))
+	out = append(out, data[:progress.start]...)
+	out = append(out, cleared...)
+	out = append(out, data[progress.end:]...)
+	if _, err := ParseTransmission4ResumeBlocks(out, totalBytes); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TransmissionResumeBlockBytes is the data unit used by Transmission 4.x
 // resume progress.blocks, independently of torrent piece length.
 const TransmissionResumeBlockBytes int64 = 16 << 10

@@ -218,10 +218,7 @@ func (n *treeFile) Write(ctx context.Context, fh fs.FileHandle, p []byte, offset
 		return 0, treeIOErr("write", os.ErrNotExist)
 	}
 	count, err := n.ns.WriteAt(ctx, n.id, p, offset)
-	if err != nil {
-		return uint32(count), treeIOErr("write", err)
-	}
-	return uint32(count), 0
+	return treeWriteResult(offset, len(p), count, err)
 }
 func (n *treeFile) Fsync(ctx context.Context, fh fs.FileHandle, flags uint32) syscall.Errno {
 	v := n.vol()

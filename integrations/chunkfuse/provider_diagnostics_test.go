@@ -109,6 +109,7 @@ func TestKernelFUSEPendingWritesPreserveOriginalHTTPFailure(t *testing.T) {
 			t.Fatal("uncertain write was not rejected as EIO", count, err)
 		}
 		if got := output.String(); !strings.Contains(got, "http=500 uncertain=true stage=multipart cause=http") ||
+			!strings.Contains(got, "CHUNKFS_FUSE_WRITE_REJECTED offset=4096 requested=1 committed_prefix=0 errno=5") ||
 			strings.Contains(got, "fixture-private") || strings.Contains(got, "fixture-secret") {
 			t.Fatal("repeated kernel failure lost original stage/status or exposed private values")
 		}
@@ -117,6 +118,62 @@ func TestKernelFUSEPendingWritesPreserveOriginalHTTPFailure(t *testing.T) {
 			t.Fatal("rejected kernel write changed pending manifest or replayed upload", err)
 		}
 		checkpoint = after
+	}
+}
+
+func TestKernelFUSEPartialWriteReportsRejectedRange(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	base, mnt := t.TempDir(), t.TempDir()
+	const block = 4096
+	store := &pendingDiagnosticStore{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}}
+	n, err := openNamespaceWithConfig(filepath.Join(base, "state"), store.OfflineStore, block, block, block, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	entry, err := n.create(nsRoot, "fixture-private-name", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.volumes[entry.ID].Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(entry.ID), Store: store, BlockBytes: block, MaxStageBytes: block})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.volumes[entry.ID] = v
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Unmount(); server.Wait() }()
+	fd, err := os.OpenFile(filepath.Join(mnt, entry.Name), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fd.Close()
+	var output pendingDiagnosticLog
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	payload := bytes.Repeat([]byte{0x71}, 2*block)
+	count, err := fd.WriteAt(payload, 0)
+	if count != 0 || !errors.Is(err, syscall.EIO) {
+		t.Fatal("kernel falsely acknowledged a failed request", count, err)
+	}
+	if got := output.String(); !strings.Contains(got, "CHUNKFS_FUSE_WRITE_REJECTED offset=0 requested=8192 committed_prefix=4096 errno=5") ||
+		strings.Contains(got, entry.Name) || strings.Contains(got, "fixture-secret") {
+		t.Fatal("partial-write evidence differs or exposed private values")
+	}
+	if v.StageBytes() != block || v.Size() != block || !v.HasPending() || store.puts.Load() != 1 {
+		t.Fatal("durable prefix or pending state differs")
+	}
+	got := make([]byte, block)
+	if nr, err := fd.ReadAt(got, 0); nr != block || err != nil || !bytes.Equal(got, payload[:block]) {
+		t.Fatal("acknowledged staging prefix unavailable", nr, err)
 	}
 }
 

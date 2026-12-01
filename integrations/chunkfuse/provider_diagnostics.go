@@ -116,6 +116,22 @@ func logProviderFailure(err error) {
 	log.Printf("CHUNKFS_PROVIDER_FAILURE http=%d uncertain=%t stage=%s cause=%s%s", status, uncertain, stage, kind, suffix)
 }
 
+// A nonzero FUSE status rejects the entire callback; count describes only
+// the locally committed prefix, not a successful kernel write reply.
+// Keep enough numeric evidence to correlate failed ranges with torrent
+// pieces without logging file names, payloads, or provider URLs.
+func treeWriteResult(offset int64, requested, count int, err error) (uint32, syscall.Errno) {
+	if err == nil && count == requested {
+		return uint32(count), 0
+	}
+	if err == nil {
+		err = io.ErrShortWrite
+	}
+	status := treeIOErr("write", err)
+	log.Printf("CHUNKFS_FUSE_WRITE_REJECTED offset=%d requested=%d committed_prefix=%d errno=%d", offset, requested, count, status)
+	return 0, status
+}
+
 // Report the FUSE operation when its error reaches the application as EIO.
 // Operation labels come from the file callbacks, with causes chosen locally.
 func treeIOErr(operation string, err error) syscall.Errno {
