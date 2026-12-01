@@ -1,5 +1,9 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-01. The `82394b8` Linux candidate
+passed full race and vet and independent ZIP verification.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-82394b8).
+
 P0-05/P1-04 live VPS, 2026-12-01. The isolated `a60ffbb`
 608 MiB two-Transmission action passed fresh GET preflight and
 started. Independent terminal outcome is pending.

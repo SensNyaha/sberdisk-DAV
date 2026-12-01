@@ -116,6 +116,28 @@ post-acknowledgment GET retry and the terminal collector correction.
 | Packaged ChunkFUSE owner | `67661aecc2cbcd89ea642a8e6f100f70fbea5d8c25f947e6b53e2700b6dce5d2` |
 | Packaged read-only rclone plugin | `c13a3231ef4ddd7d2c0f1aa35b84f193bb127b800c1a4e1975e0c002feb39a48` |
 
+## 2026-12-01 internal candidate from 82394b8
+
+The candidate with the post-acknowledgment GET retry and the
+controller-path correction passed gofmt, full Linux race and vet
+in the root, rclone and ChunkFUSE modules. It recorded 999, 73 and
+556 passes including subtests, with 14, 2 and 104 gated skips.
+ChunkFUSE took 1516.875s. The isolated one-CPU, 2 GiB build exited
+0 with swap disabled, a 1298415616-byte peak and zero memory events.
+
+The 58483324-byte `dist/go-sberdisk-dav-rc-82394b8-linux-amd64.zip`
+passed the six-artifact build check and a separate ZIP verification.
+The reviewed source-read retry and terminal failure capture in
+`ff4467e` were added later and have their own validation record.
+[Native source-verification work](VPS_PREPUBLICATION_REVIEW_20261201.md).
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `60c819971647d1cf983ad2b23bd64cbbd69adcfb98a0163775d8c1188f1e428f` |
+| RC ZIP | `beb4d322600da62b159a8c27f4f31b32d10a7ca2a7f42c70e84577ed95039422` |
+| Packaged ChunkFUSE owner | `bdfa45168a46a3958256744d5d7f31ab5a9cb82a6156341c7f913d15b38fa1de` |
+| Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
+
 ## 2026-12-01 internal candidate from b043366
 
 The sealed source passed gofmt, full race and vet in all three modules.
