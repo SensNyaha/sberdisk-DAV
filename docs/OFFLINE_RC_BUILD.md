@@ -51,6 +51,30 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-02 internal candidate from d06161d
+
+The sealed source includes multipart producer cancellation and
+diagnostics at the transport failure boundary. Gofmt, full race
+and vet passed in all three Go modules. Root, rclone and ChunkFUSE
+recorded 1107, 73 and 598 passes including subtests and 14, 2 and
+104 gated skips. ChunkFUSE took 1611.725s. The isolated one-CPU,
+2 GiB container exited 0 with no swap, 1416011776 peak bytes and
+all memory events at zero. The separate Python run completed
+307 tests including two skips.
+
+The 58597055-byte `dist/go-sberdisk-dav-rc-d06161d-linux-amd64.zip`
+passed the independent six-binary and archive audits. It contains
+902 source files and predates the subsequent publication request
+gate. The retained build and test outputs are under
+`dist/d06161d-v1-regression/`.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `f21de8cef59a08bbf7372438c9b3e00d5c34989e2c077559232de0e230f33b42` |
+| RC ZIP | `4763176cdd1d359a522759592b2d027a53e8cea40c8dc228359ba808d2f25bbc` |
+| Packaged ChunkFUSE owner | `5695062e0230dfad1cb71ea512c3cddd0eb994b4d7245117fffedfd58ff9a5d1` |
+| Packaged read-only rclone plugin | `0ad20ef176b23a54580a15d5a0eed126ad337ba28df103e158ca74a64a7c0223` |
+
 ## 2026-12-01 internal candidate from 71e7113
 
 The sealed source passed gofmt, full race and vet in the root, rclone

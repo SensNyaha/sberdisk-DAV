@@ -4,12 +4,12 @@
 
 | Milestone | Implemented and tested | Acceptance still open |
 | --- | --- | --- |
-| M0 Starter and regression | The sealed `a81f52e` tree passed full Linux race, vet and format checks. [Regression](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-a81f52e) | Hosted CI run |
+| M0 Starter and regression | The sealed `d06161d` tree passed full Linux race, vet and format checks and the separate Python suite. [Regression](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-d06161d) | Hosted CI run |
 | M1 SDK and Torrent Storage | Mocked API contracts, exact live source and final checks, completed smaller lifecycles and bounded owned GC/purge. The latest 1 GiB run verified all 548 source IDs and hashes and the entire original FUSE file before its multipart write timed out. [Terminal proof](LARGE_AUTOMATIC_LIFECYCLE.md#terminal-multipart-timeout-after-full-source-proof) | Uninterrupted 1 GiB lifecycle, provider-backed 3 GiB publication, crash and endurance gates |
 | M2 Auth | Manual import, existing-session browser renewal, mTLS handoff and same-mount JWT update have recorded tests. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Fresh interactive bootstrap and expiry/fallback plus the real outbound-only private overlay |
 | M3 rclone | Native RO host and plugin passed real listing, copy and FUSE. Scoped RW uses the guarded test plugin and the separate ChunkFUSE owner. [Deployment proof](VPS_KERNEL_PREFLIGHT.md) | Production write and replacement recovery acceptance |
 | M4 Operations | Build, service and credential templates exist. The production VPS RO mount is active. The 608 MiB two-client run stopped on source visibility after a multipart acknowledgment. A separate GET verified the original pending chunk at its later-visible provider ID and full SHA-256. [VPS readback](SHARED_STAGING_TWO_STOCK_LIVE.md#exact-get-after-the-december-2-visibility-failure) | Successful two-client run, upgrade/reboot acceptance, hosted CI and live network topology |
-| M5 Release | The `a81f52e` internal Linux ZIP passed independent verification. [Package](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-a81f52e) | The remaining A/B gates and public release review |
+| M5 Release | The `d06161d` internal Linux ZIP passed independent verification. [Package](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-d06161d) | The remaining A/B gates and public release review |
 
 ## 2026-12-02 — earlier Linux candidates and VPS preparation
 
