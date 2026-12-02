@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 quota handoff, 2026-12-02. The read-only VPS check binds
+the exact predecessor invocation and its sealed evidence before
+a new quota baseline. It refused the running 1 GiB writer on the
+VPS. See [the verified quota handoff](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#verify-the-predecessor-before-taking-a-new-quota-baseline).
+
 P0-05/P1-04 native endurance, 2026-12-02. The `3103bac` 608 MiB
 build matches the 24 GB metered payload ceiling to its initial free
 quota check. The prepared bundle and terminal auditor passed VPS

@@ -634,6 +634,38 @@ local regression was started separately.
 | Controller | `05732056993724feb326a59e583ac6a3bead76b44c00a63766290bef39972d3a` |
 | Terminal auditor | `59981ddf442454e00c4e6ba4623af8847af5e058375065e9b68fe5255dc3dbe9` |
 
+### Verify the predecessor before taking a new quota baseline
+
+The local quota-window check binds the preceding 1 GiB action SHA-256
+and exact systemd invocation to its successful terminal controller
+report. It checks the sealed runtime inputs, terminal cgroup and
+mount state, and the known native provider-writer services before
+and after reviewing the report. A failed predecessor needs a
+separate disposition of its provider effects before the next
+account quota baseline.
+
+```sh
+python3 -B scripts/check_native_quota_window.py "$predecessor_parent" \
+  --action-sha "$predecessor_action_sha" --invocation "$predecessor_invocation"
+```
+
+The result `local_quota_window_clear=true` records a snapshot of
+the managed writers on this VPS. Take the fresh verified-TLS GET
+preflight and scope proof after this result.
+
+The five local tests passed. They covered an exact terminal
+invocation, a running predecessor, a writer appearing during the
+check, a failed or rebound report and a changed terminal state.
+The 23 terminal-journal proof tests also passed. On the VPS the
+checker in `/var/lib/sberdav-quota-window-b381e67783a84f3c/`
+refused the active invocation `1da9430801b64ef4a5a6c68850f4212f`.
+The separate service scan found the managed writer too.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Staged quota-window checker | `c2dda86b5148f9a9b563a26b23ab4b3fb86379dfadae5d597cd719d81734ce0f` |
+| Native active-writer refusal | `d82bebd65e208ec23be33c9a54ec43702cf2869ab3cd7c05a57e44d130e99f64` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
