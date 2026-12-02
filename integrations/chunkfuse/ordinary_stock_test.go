@@ -25,17 +25,28 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type ordinaryStockFault int
+
+const (
+	ordinaryStockNoFault ordinaryStockFault = iota
+	ordinaryStockLateVisibility
+	ordinaryStockSignedReset
+)
+
 func TestOrdinaryStockSDKKernelAutomaticLifecycle(t *testing.T) {
-	ordinaryStockLifecycle(t, false, true, false, 0)
+	ordinaryStockLifecycle(t, false, true, false, ordinaryStockNoFault)
 }
 func TestOrdinaryStockSDKKernelLateChunkVisibility(t *testing.T) {
-	ordinaryStockLifecycle(t, false, true, false, 7*time.Second)
+	ordinaryStockLifecycle(t, false, true, false, ordinaryStockLateVisibility)
+}
+func TestOrdinaryStockSDKKernelSignedChunkReset(t *testing.T) {
+	ordinaryStockLifecycle(t, false, true, false, ordinaryStockSignedReset)
 }
 func TestOrdinaryStockSDKKernelRetainedPreparation(t *testing.T) {
-	ordinaryStockLifecycle(t, false, false, false, 0)
+	ordinaryStockLifecycle(t, false, false, false, ordinaryStockNoFault)
 }
 func TestOrdinaryStockKernelProgressBetweenStagingTurns(t *testing.T) {
-	ordinaryStockLifecycle(t, false, false, true, 0)
+	ordinaryStockLifecycle(t, false, false, true, ordinaryStockNoFault)
 }
 func TestOrdinaryStockRealProgressBetweenStagingTurns(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STAGING_PROGRESS") != "1" {
@@ -44,7 +55,7 @@ func TestOrdinaryStockRealProgressBetweenStagingTurns(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_CLEANUP") != "" || os.Getenv("SBERDISK_APPROVE_OWNED_PURGE") != "" {
 		t.Fatal("staging progress requires writes and forbids deletion or purge approvals")
 	}
-	ordinaryStockLifecycle(t, true, false, true, 0)
+	ordinaryStockLifecycle(t, true, false, true, ordinaryStockNoFault)
 }
 func TestOrdinaryStockRealRetainedPreparation(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STOCK_PREPARE") != "1" {
@@ -53,7 +64,7 @@ func TestOrdinaryStockRealRetainedPreparation(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_CLEANUP") != "" || os.Getenv("SBERDISK_APPROVE_OWNED_PURGE") != "" {
 		t.Fatal("preparation requires writes and forbids deletion/purge approvals")
 	}
-	ordinaryStockLifecycle(t, true, false, false, 0)
+	ordinaryStockLifecycle(t, true, false, false, ordinaryStockNoFault)
 }
 func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STOCK") != "1" {
@@ -64,7 +75,7 @@ func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 			t.Fatal("owned disposable lifecycle authority required")
 		}
 	}
-	ordinaryStockLifecycle(t, true, true, false, 0)
+	ordinaryStockLifecycle(t, true, true, false, ordinaryStockNoFault)
 }
 
 const stockDockerToken = "/run/sberdisk/token.json"
@@ -102,7 +113,7 @@ func stockCgroupMemoryPeak() string {
 	return ""
 }
 
-func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, visibilityDelay time.Duration) {
+func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, fault ordinaryStockFault) {
 	t.Helper()
 	for _, bin := range []string{"transmission-cli", "transmission-create", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -164,8 +175,11 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, v
 		}
 	} else {
 		cloud = newV96Cloud()
-		if visibilityDelay > 0 {
-			cloud.visibilityDelay = &v96ChunkVisibilityDelay{duration: visibilityDelay}
+		switch fault {
+		case ordinaryStockLateVisibility:
+			cloud.visibilityDelay = &v96ChunkVisibilityDelay{duration: 7 * time.Second}
+		case ordinaryStockSignedReset:
+			cloud.signedReset = &v96ChunkSignedReset{}
 		}
 		server := httptest.NewTLSServer(cloud)
 		defer server.Close()
@@ -607,7 +621,8 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, v
 	if cloud != nil && (cloud.deletes != objects || cloud.purges != objects) {
 		t.Fatal("SDK effect scope counts")
 	}
-	if visibilityDelay > 0 {
+	switch fault {
+	case ordinaryStockLateVisibility:
 		cloud.mu.Lock()
 		delay := *cloud.visibilityDelay
 		cloud.mu.Unlock()
@@ -619,6 +634,18 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, v
 			t.Fatal("late source did not retain the exact original ownership receipt", err)
 		}
 		t.Logf("ORDINARY_STOCK_LATE_VISIBILITY_PASS missing_listings=%d mutation_replays=%d", delay.misses, delay.replays)
+	case ordinaryStockSignedReset:
+		cloud.mu.Lock()
+		reset := *cloud.signedReset
+		cloud.mu.Unlock()
+		if reset.err != nil || reset.gets < 2 || reset.first == "" || reset.second == "" || reset.first == reset.second || reset.replays != 0 {
+			t.Fatal("signed source reset did not recover on another connection without mutation replay", reset.gets, reset.replays, reset.err)
+		}
+		receipt, err := sdk.ReadSandboxOwnedUpload(root, journal, reset.file, reset.id)
+		if err != nil || receipt.FileID != reset.id || receipt.FileBytes != block || receipt.SourceSHA256 != reset.sha {
+			t.Fatal("signed source reset did not retain the exact original ownership receipt", err)
+		}
+		t.Logf("ORDINARY_STOCK_SIGNED_RESET_PASS signed_gets=%d new_connection=true mutation_replays=%d", reset.gets, reset.replays)
 	}
 	t.Logf("ORDINARY_STOCK_AUTOMATIC_FINAL_GC_PURGE_COLD_PASS files=3 jobs=2 source_objects=%d same_basename=true actual_cli=%t", objects, live)
 }

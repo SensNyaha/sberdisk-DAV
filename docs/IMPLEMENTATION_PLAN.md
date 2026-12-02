@@ -1,6 +1,6 @@
 # План реализации полноценной v1
 
-## Текущая приёмка на 01.12.2026
+## Текущая приёмка на 02.12.2026
 
 После завершения раздачи в штатном Transmission FUSE публикует файлы по
 исходным путям в `files/`. Изолированные RW-тесты подтвердили работу SDK
@@ -17,7 +17,7 @@
 длительный двухклиентский прогон на 608 МиБ с проверкой обоих итоговых
 файлов, ресурсов и квоты.
 [Восстановленный 1 ГиБ](VPS_PENDING_RECOVERY_759EC306_20261129.md#permanent-purge-and-quota-return-confirmed) ·
-[Непрерывный 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#prepared-one-owner-bundle-with-the-http2-recovery) ·
+[Текущий прогон 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-signed-get-reset-recovery) ·
 [Две раздачи на VPS](SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-provider-run-after-the-http2-change).
 
 Очередь работ и условия выпуска A/B ведутся в [TODO.md](../TODO.md#независимые-release-gates).

@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 signed source reset, 2026-12-02. A verified-TLS
+loopback cut reproduced the provider reset through stock
+Transmission and kernel FUSE. The second GET used a different
+connection, the original receipt matched, and finalization through
+purge and cold readback passed. The negative control stayed pending.
+See [the signed reset regression](docs/VPS_SIGNED_RESET_RECOVERY_20261201.md#stock-transmission-and-kernel-fuse-regression).
+
 P0-02/P0-04 native lifecycle, 2026-12-02. The fresh `8fc8160`
 1 GiB run started on the one-vCPU VPS with a 2 GiB limit and
 zero swap. The private FUSE mount and stock Transmission startup

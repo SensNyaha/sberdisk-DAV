@@ -48,6 +48,38 @@ Previous fbcc820 quota-guard extended tests also finished: purge race
 0, all memory events zero. Tests gated on live/kernel availability
 remain distinct; no claim that every gated test ran.
 
+## Stock Transmission and kernel FUSE regression
+
+The 2026-12-02 test overlays the two integration fixtures on `37f9cf1`.
+The verified-TLS loopback provider resets the first signed source GET
+after a successful multipart upload and before response headers. The
+second GET reached a different TCP connection. The original source
+ID, size and SHA matched the durable SDK receipt. The provider saw
+zero replayed session or multipart requests for that source.
+
+Stock Transmission completed both jobs. The owner published and
+verified three files, soft-deleted and purged four owned sources, and
+the cold FUSE mount checked all final bytes and `EROFS`. The reset
+case passed in 14.19s within a five-test race run of 70.716s. ChunkFUSE
+vet passed. The one-vCPU container had a 2 GiB limit and no swap,
+peaked at 200515584 bytes, recorded zero memory events and exited 0
+with no remaining FUSE mounts.
+
+Disabling only the signed-reset classification in a separate source
+copy reproduced the expected failure in 4.71s. Verification remained
+pending with a classified connection reset. The log had no verified
+final, soft-delete completion or purge completion. The first runner
+expected a read-phase field that this diagnostic does not emit. The
+corrected runner checked the actual pending and provider diagnostics
+and revalidated the complete matrix.
+
+Logs are in `dist/ordinary-kernel-signed-reset-37f9cf1-verified/`.
+The SHA-256 values are `7c3f0916c3c64def9e15dee96a260b917ee468e9e1568c6b124623e70b5fed29`
+for `kernel.log` and `6e1ee904264359687c9b1c7c237955d6c5af3d4ce1be681b589d094a18b87ed7`
+for `negative.log`. This regression used an emulator for the
+provider. The separate [real API run](LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-signed-get-reset-recovery)
+has its own ledger and terminal acceptance criteria.
+
 ## GET-only recovery of block 74
 
 Separate copy /var/lib/sberdav-recovery-da7d84aea2f44208-fbcc820,

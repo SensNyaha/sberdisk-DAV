@@ -60,6 +60,7 @@ type v96Cloud struct {
 	coldCutGETs    int
 
 	visibilityDelay *v96ChunkVisibilityDelay
+	signedReset     *v96ChunkSignedReset
 }
 
 // Covered by v96Cloud.mu. Only the first successful source multipart is
@@ -70,6 +71,25 @@ type v96ChunkVisibilityDelay struct {
 	file, session, sha string
 	id                 int64
 	misses, replays    int
+}
+
+// Covered by v96Cloud.mu. Only the first signed read of the first source
+// upload is reset, after dispatch and before response headers.
+type v96ChunkSignedReset struct {
+	file, session, sha string
+	id                 int64
+	gets, replays      int
+	first, second      string
+	err                error
+}
+
+func resetFixtureTLSConnection(w http.ResponseWriter) error {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		return err
+	}
+	raw := conn.(*tls.Conn).NetConn().(*net.TCPConn)
+	return errors.Join(raw.SetLinger(0), raw.Close())
 }
 
 const v96ColdCutRange = "bytes=1048576-2097151"
@@ -88,9 +108,9 @@ func (m *v96Cloud) fileSize(name string) int64 {
 	return int64(len(m.files[name]))
 }
 func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	signedID, signed := strings.CutPrefix(r.URL.Path, "/signed/")
 	if _, err := r.Cookie("Authorization"); err != nil ||
-		r.Header.Get("Origin") != "https://files.sberdisk.ru" ||
-		r.Header.Get("Language") != "ru" {
+		(!signed && (r.Header.Get("Origin") != "https://files.sberdisk.ru" || r.Header.Get("Language") != "ru")) {
 		http.Error(w, "mock credentials or header missing", 401)
 		return
 	}
@@ -178,8 +198,12 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					delay.misses++
 					continue
 				}
-				data = append(data, sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
-					FilePath: parent, Bytes: m.fileSize(name), IsFolder: false, CreatedAt: m.createdAt})
+				entry := sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
+					FilePath: parent, Bytes: m.fileSize(name), IsFolder: false, CreatedAt: m.createdAt}
+				if fault := m.signedReset; fault != nil && name == fault.file {
+					entry.DownloadURL = fmt.Sprintf("https://download.sberdisk.ru/signed/%d", entry.ID)
+				}
+				data = append(data, entry)
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data,
@@ -206,8 +230,12 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.dirs[name] = m.next
 		w.WriteHeader(201)
 		_, _ = w.Write([]byte(`{"operationId":"mock-mkdir","payload":{"message":"ok"}}`))
-	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/download/file/"):
-		id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/download/file/"), 10, 64)
+	case r.Method == "GET" && (signed || strings.HasPrefix(r.URL.Path, "/download/file/")):
+		idText := strings.TrimPrefix(r.URL.Path, "/download/file/")
+		if signed {
+			idText = signedID
+		}
+		id, err := strconv.ParseInt(idText, 10, 64)
 		if err != nil {
 			w.WriteHeader(404)
 			return
@@ -229,6 +257,23 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			w.WriteHeader(404)
 			return
+		}
+		fault := m.signedReset
+		hasSignedURL := fault != nil && id == fault.id
+		if signed != hasSignedURL {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if signed {
+			fault.gets++
+			switch fault.gets {
+			case 1:
+				fault.first = r.RemoteAddr
+				fault.err = resetFixtureTLSConnection(w)
+				return
+			case 2:
+				fault.second = r.RemoteAddr
+			}
 		}
 		if id == m.coldCutFinalID && r.Header.Get("Range") == v96ColdCutRange {
 			m.coldCutGETs++
@@ -264,6 +309,9 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		request := b.Files[0]
 		if delay := m.visibilityDelay; delay != nil && request.FilePath == delay.file {
 			delay.replays++
+		}
+		if fault := m.signedReset; fault != nil && request.FilePath == fault.file {
+			fault.replays++
 		}
 		if _, ok := m.dirs[filepath.Dir(request.FilePath)]; !ok {
 			w.WriteHeader(422)
@@ -332,6 +380,9 @@ func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	if delay := m.visibilityDelay; delay != nil && sid == delay.session {
 		delay.replays++
+	}
+	if fault := m.signedReset; fault != nil && sid == fault.session {
+		fault.replays++
 	}
 	name, found := m.sessions[sid]
 	size := m.sizes[sid]
@@ -420,6 +471,10 @@ func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 		delay.file, delay.session, delay.id = name, sid, m.next
 		delay.sha = reviewSHA(data)
 		delay.until = time.Now().Add(delay.duration)
+	}
+	if fault := m.signedReset; fault != nil && fault.file == "" && strings.Contains(name, "/chunkfs/") {
+		fault.file, fault.session, fault.id = name, sid, m.next
+		fault.sha = reviewSHA(data)
 	}
 	delete(m.sessions, sid)
 	delete(m.sizes, sid)
