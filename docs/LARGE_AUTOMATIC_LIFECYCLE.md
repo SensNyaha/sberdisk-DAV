@@ -1080,6 +1080,17 @@ production read-only unit still reported PID 2123201 and zero
 restarts. This is a transfer checkpoint. Publication, ownership
 checks, cleanup and independent cold readback are still pending.
 
+At 09:03:55 UTC the same VPS invocation was active with Transmission at
+100.0% and the completion callback held for independent source GETs.
+The local manifest contained 232 current and 316 retired blocks,
+5974 staged records, and no pending write or final. The SDK journal
+contained 548 upload receipts with zero pending markers. The ledger
+recorded 15590227931 of 64000000000 bytes and 5512 operations, including
+the original observer reservation. Cgroup memory peaked at 360669184
+bytes with all memory events zero. The production read-only unit
+reported zero restarts. The independent proof file had yet to be
+written and publication and cleanup remained pending.
+
 | Input | SHA-256 |
 | --- | --- |
 | Source archive | `c48dce1ad655a433eeffacda59e335497c91664c9f8c4b4756ee4dad3b63ae7f` |

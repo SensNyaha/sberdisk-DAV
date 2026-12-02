@@ -536,6 +536,15 @@ tests passed, including refusal of a mismatching cold digest.
 The focused log SHA-256 is
 `3896ddc699bfdb267244b6b4355d89ee2eaee480ced41181c327badd9166c686`.
 
+The full offline repetition started from `2051376` on 2026-12-02.
+The isolated ext4 actor `sberdav-ordinary3g-coldfull-37468e63896b463f`
+passed its preflight and entered the stock test with one CPU,
+2 GiB and no swap or external network. The expected seed SHA-256
+is `68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+The action SHA-256 is
+`6ccf3a67ac03684fcacfa0dcaf9c4a095ad1bb69dc8876ad04e643778ae860cd`.
+The terminal test and independent audit are pending.
+
 Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
 `TestLargeOrdinaryStock3GiBFourMiBKernelOffline` on native ext4.
 The 768 MiB staging budget permits 6144 records on the current build.
