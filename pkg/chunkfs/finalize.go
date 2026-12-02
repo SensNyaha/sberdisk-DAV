@@ -10,6 +10,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 // FinalStore accepts a full file as a STREAM with a known exact length,
@@ -236,6 +238,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	}
 	intent := FinalRecord{Key: key, Size: size, SHA256: expectedSHA}
 	var uploadSource io.Reader
+	uploadCtx := ctx
 	var consumed func() bool
 	var finish func()
 	if size > FinalPrefetchBytes && size <= FinalDiskSpoolMaxBytes {
@@ -268,6 +271,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		// A larger block falls back to the existing sequential Stream.
 		// Neither path scales its local buffers with torrent size.
 		prefetchCtx, prefetchCancel := context.WithCancel(ctx)
+		uploadCtx = sdk.WithMultipartSourceCancel(ctx, prefetchCancel)
 		remoteSource, err := v.finalSourceLocked(prefetchCtx, limitedStore, parallel)
 		if err != nil {
 			prefetchCancel()
@@ -299,7 +303,7 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 		return err
 	}
 	uploadHash := sha256.New()
-	err = v.putFinal(ctx, intent, io.TeeReader(uploadSource, uploadHash))
+	err = v.putFinal(uploadCtx, intent, io.TeeReader(uploadSource, uploadHash))
 	if err != nil {
 		if errors.Is(err, errPutNotDispatched) {
 			m.Final = nil

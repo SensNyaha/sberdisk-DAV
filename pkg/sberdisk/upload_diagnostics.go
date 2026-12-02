@@ -57,6 +57,16 @@ type multipartSourceReader struct {
 	readErr error
 }
 
+type multipartSourceCancelKey struct{}
+
+// WithMultipartSourceCancel supplies the cancel function for a dedicated
+// upload source, such as a context-aware read-ahead producer. If writing the
+// multipart request fails, the writer cancels that source before joining the
+// producer. The upload context and the durable pending decision survive.
+func WithMultipartSourceCancel(ctx context.Context, cancel context.CancelFunc) context.Context {
+	return context.WithValue(ctx, multipartSourceCancelKey{}, cancel)
+}
+
 func (r *multipartSourceReader) Read(p []byte) (int, error) {
 	n, err := r.reader.Read(p)
 	r.read += int64(n)

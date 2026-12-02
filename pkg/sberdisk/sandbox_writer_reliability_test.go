@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,6 +110,84 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 }
 
 const safeConcurrentTestRoot = "/_go_sberdisk_rwtest_testconcurrency2026"
+
+type blockedUploadSource struct {
+	ctx     context.Context
+	entered chan struct{}
+}
+
+func (s *blockedUploadSource) Read([]byte) (int, error) {
+	close(s.entered)
+	<-s.ctx.Done()
+	return 0, s.ctx.Err()
+}
+
+func TestMultipartTransportFailureCancelsOwnedSourceBeforeJoining(t *testing.T) {
+	owner := strings.Repeat("a", 64)
+	writer, full, payload, posts := ownedUploadFixtureWithOwner(t, false, owner)
+	sourceCtx, cancelSource := context.WithCancel(t.Context())
+	defer cancelSource()
+	source := &blockedUploadSource{ctx: sourceCtx, entered: make(chan struct{})}
+	next := writer.c.uploadHTTPClient.Transport
+	failed := make(chan struct{})
+	var multipartRequests atomic.Int32
+	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if !strings.HasPrefix(r.URL.Path, "/upload/file/") {
+			return next.RoundTrip(r)
+		}
+		multipartRequests.Add(1)
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			return nil, err
+		}
+		if _, err := multipart.NewReader(r.Body, params["boundary"]).NextPart(); err != nil {
+			return nil, err
+		}
+		select {
+		case <-source.entered:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+		close(failed)
+		return nil, os.ErrDeadlineExceeded
+	})
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+	upload := WithMultipartSourceCancel(ctx, cancelSource)
+	result := make(chan error, 1)
+	go func() {
+		_, err := writer.UploadOwnedFor(upload, full, "application/octet-stream", owner, int64(len(payload)), source)
+		result <- err
+	}()
+	select {
+	case <-failed:
+	case err := <-result:
+		t.Fatal("multipart did not start", err)
+	case <-ctx.Done():
+		t.Fatal("multipart did not reach the failure boundary")
+	}
+	select {
+	case err := <-result:
+		var transport *UploadTransportError
+		if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &transport) ||
+			transport.Stage != "multipart" || transport.Kind != "timeout" ||
+			ctx.Err() != nil || sourceCtx.Err() != context.Canceled {
+			t.Fatalf("transport failure or source cancellation lost: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		cancelSource()
+		<-result
+		t.Fatal("upload waited for a source read after the transport failed")
+	}
+	pending, err := ReadSandboxPendingUpload(writer.journal.root, writer.journal.dir, full)
+	if err != nil || pending.Version != 3 || pending.OwnerSHA256 != owner || pending.SourceSHA256 != "" {
+		t.Fatal("uncertain pending evidence changed", err)
+	}
+	_, err = writer.UploadOwnedFor(ctx, full, "application/octet-stream", owner, int64(len(payload)), forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || posts.Load() != 1 || multipartRequests.Load() != 1 {
+		t.Fatal("uncertain multipart was replayed", err)
+	}
+}
 
 func offlineUploadWriter(t *testing.T, url string) *SandboxWriter {
 	t.Helper()

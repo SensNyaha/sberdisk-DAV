@@ -762,6 +762,9 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	response, err := w.sendUpload(ctx, "multipart", "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
 		pipeR.CloseWithError(err)
+		if stop, _ := ctx.Value(multipartSourceCancelKey{}).(context.CancelFunc); stop != nil {
+			stop()
+		}
 		<-done
 		return Entry{}, errors.Join(err, fileSource.progress(size))
 	}

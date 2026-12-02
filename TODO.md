@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 multipart failure cancellation, 2026-12-02. A transport
+failure now cancels the dedicated ChunkFS source before the SDK
+joins the producer. The uncertain pending marker and retry fence
+passed offline, with full SDK/ChunkFS race and a kernel lifecycle
+control. [Results](docs/LARGE_AUTOMATIC_LIFECYCLE.md#cancel-the-source-after-a-multipart-transport-failure).
+
 P0-05/P1-04 concurrent acceptance, 2026-12-02. The 608 MiB VPS
 fixture is active with two stock clients and one private FUSE
 mount. The sealed handoff includes an exact accounting review of

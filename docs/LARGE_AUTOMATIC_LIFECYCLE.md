@@ -1153,6 +1153,40 @@ inventory. The result SHA-256 is
 `502346520f178b88fbf78f95061e600bc67881d5179257d9ce94e45796ef7de9`.
 The original multipart remains unresolved.
 
+### Cancel the source after a multipart transport failure
+
+The retained pending marker was last written at 09:34:55 UTC.
+The transport reported the write timeout at 09:57:09 UTC. The
+timing and request phase leave the network cause unclassified.
+
+ChunkFS now supplies cancellation for its dedicated prefetched
+source. When the SDK receives a multipart transport failure, it
+closes the pipe and cancels that source before joining the producer.
+The finalizer can release its network and memory resources when
+the context-aware reads observe cancellation. The upload retains
+its unknown outcome and durable intent.
+
+The offline negative control left the source blocked after a
+simulated transport timeout until the test canceled it explicitly.
+With the change, the same writer returned with the parent context
+live. The pending3 record kept its exact expected owner and no
+source digest. Trying the same path again reached no session or
+multipart request.
+
+Full SDK and ChunkFS race passed in 73.430s and 159.826s,
+respectively, with 750 named passes including subtests. The
+Linux kernel stock fixture verified its 33554469-byte final,
+17 source purges, cold full SHA-256 and `EROFS` in 233.21s.
+Vet passed. The one-CPU, 2 GiB network-disabled container exited 0
+with peak memory 1556484096 bytes, zero memory events and no
+remaining FUSE mount.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Previous blocked source join | `43e9ce36266a39fe53b131524294fa92681efb3ee182469a3842083c4d29aaaa` |
+| SDK and ChunkFS race | `d8acf8b26779119a0fc6ebbc1794dcc0cbb07e910508e44f594cf6e60d7980ba` |
+| Kernel stock FUSE race | `7911eb9c8747cb116b1a00861a1d87d95595343421686df41bce9351b0b2b7d2` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
