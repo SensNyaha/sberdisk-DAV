@@ -41,6 +41,7 @@ type largeStockTier struct {
 	directStage  int64
 	ledger       int64
 	timeout      time.Duration
+	coldFull     bool
 }
 
 var largeStock112MiB = largeStockTier{
@@ -107,6 +108,7 @@ var largeStock3GiBFourMiB = largeStockTier{
 	directStage:  768 << 20,
 	ledger:       64_000_000_000,
 	timeout:      220 * time.Minute,
+	coldFull:     true,
 }
 
 // The webseed and metainfo generator share a deterministic byte source. It
@@ -160,7 +162,9 @@ func largeStockMetainfo(t *testing.T, baseURL, name string, seed largeStockSeed)
 }
 
 func TestLargeOrdinaryStockKernelOffline(t *testing.T) {
-	runLargeOrdinaryStock(t, largeStock112MiB, false)
+	tier := largeStock112MiB
+	tier.coldFull = true
+	runLargeOrdinaryStock(t, tier, false)
 }
 
 func TestLargeOrdinaryStock256MiBKernelOffline(t *testing.T) {
@@ -551,7 +555,17 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 			t.Fatal("cold kernel range differs", at, e)
 		}
 	}
-	fd.Close()
+	if tier.coldFull {
+		digest := sha256.New()
+		n, readErr := io.CopyBuffer(digest, io.LimitReader(fd, seed.size+1), make([]byte, 1<<20))
+		if readErr != nil || n != seed.size || hex.EncodeToString(digest.Sum(nil)) != wantSHA {
+			fd.Close()
+			t.Fatal("cold kernel full SHA differs", n, readErr)
+		}
+	}
+	if err := fd.Close(); err != nil {
+		t.Fatal("close cold kernel file", err)
+	}
 	w, err := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
 	if w != nil {
 		w.Close()
@@ -568,6 +582,10 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 		"staged_records_at_hook": stagedAtHook, "final_manifest_version": version,
 		"per_file_stage_ceiling_bytes": tier.stage, "total_stage_ceiling_bytes": tier.stage + tier.block,
 		"memory_peak_bytes": stockCgroupMemoryPeak(), "metadata_sha256": wantSHA,
+	}
+	if tier.coldFull {
+		result["cold_full_sha"] = true
+		t.Logf("LARGE_ORDINARY_COLD_FULL bytes=%d sha256=%s erofs=true", seed.size, wantSHA)
 	}
 	if live {
 		quota, err := adapter.ReadQuota(ctx)

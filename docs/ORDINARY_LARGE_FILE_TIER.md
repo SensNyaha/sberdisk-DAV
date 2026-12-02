@@ -517,6 +517,25 @@ reads three ranges on a cold kernel mount with an `EROFS` check.
 Its extended GC report permits inspection of up to 8192 source
 references and carries observation-only authority.
 
+The 3 GiB profile now additionally streams the entire final through
+the fresh read-only kernel mount with a 1 MiB application buffer.
+It checks the exact length and original SHA-256, then verifies
+`EROFS`. The offline auditor requires the full-read record for
+actions that select this check and adds all 3221225435 cold bytes
+to the three range reads and the independent final and source
+proofs. Applying that extra read to the earlier 35265806227-byte
+projection yields 38487031662 bytes before retries. The live
+ledger still meters actual operations.
+
+The shorter 117440549-byte stock fixture passed this check in
+159.26s under Linux race, including 55 source proofs, the entire
+cold SHA-256 and `EROFS`. The one-CPU, 2 GiB test container
+exited 0 with peak memory 878206976 bytes, zero memory events
+and no remaining FUSE mount. Vet and all 13 large-tier audit
+tests passed, including refusal of a mismatching cold digest.
+The focused log SHA-256 is
+`3896ddc699bfdb267244b6b4355d89ee2eaee480ced41181c327badd9166c686`.
+
 Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
 `TestLargeOrdinaryStock3GiBFourMiBKernelOffline` on native ext4.
 The 768 MiB staging budget permits 6144 records on the current build.

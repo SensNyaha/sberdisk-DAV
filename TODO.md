@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 full cold kernel read, 2026-12-02. The 3 GiB stock profile
+now requires an exact SHA-256 across the entire cold mount. The
+projection includes that full read. The shorter stock/kernel FUSE
+race control and a negative digest audit passed.
+See [the stock test profile](docs/ORDINARY_LARGE_FILE_TIER.md#reproducible-3-gib-stock-scenario).
+
 P0-05/P1-04 quota admission, 2026-12-02. One VPS attempt now binds
 predecessor and provider reports to the 608 MiB action. The staged
 launcher and sealer refused the active predecessor and missing attempt.

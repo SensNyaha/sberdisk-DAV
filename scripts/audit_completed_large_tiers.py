@@ -191,11 +191,14 @@ def audit_standard_three_gib(directory):
     action = read(directory / "action.json")
     case = "TestLargeOrdinaryStock3GiBFourMiBKernelOffline"
     size, block = (3 << 30) - 37, 4 << 20
+    cold_full = action.get("require_full_cold", False)
     require(action["test"] == case and action["network"] == "none"
             and action["provider_calls"] == 0 and action["extended_review_only"] is True
             and action["fixture_bytes"] == size and action["block_bytes"] == block
             and action["staging_payload_ceiling"] == (768 << 20)
-            and action["cpu_count"] == 2 and action["memory_limit"] == (2 << 30)
+            and type(cold_full) is bool
+            and type(action["cpu_count"]) is int and action["cpu_count"] in ((1, 2) if cold_full else (2,))
+            and action["memory_limit"] == (2 << 30)
             and action["volume"] == action["container"] + "-data"
             and re.fullmatch(r"[0-9a-f]{40}", action["source_commit"]),
             "unexpected standard 3 GiB action")
@@ -241,17 +244,26 @@ def audit_standard_three_gib(directory):
         r"rate_bytes_per_second=8388608$", log, re.MULTILINE)
     owner_bytes = int(actor_payload)
     require(owner_bytes >= final_bytes, "invalid owner payload")
-    steps = ("LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE", "CHUNKFS_NETWORK_ADMISSION_STATS",
+    steps = ["LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE", "CHUNKFS_NETWORK_ADMISSION_STATS",
              "LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN", "LARGE_ORDINARY_INDEPENDENT_REVIEW_COMPLETE",
-             "LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS")
+             "LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS"]
+    cold_bytes = 3 * (32 << 10)
+    if cold_full:
+        expected = action["expected_sha256"]
+        require(HEX.fullmatch(expected) and re.findall(
+            r"LARGE_ORDINARY_COLD_FULL bytes=(\d+) sha256=([0-9a-f]{64}) erofs=true$",
+            log, re.MULTILINE) == [(str(size), expected)], "full cold kernel proof differs")
+        steps.insert(-1, "LARGE_ORDINARY_COLD_FULL")
+        cold_bytes += size
     positions = [log.find(step) for step in steps]
     require(all(log.count(step) == 1 for step in steps) and positions == sorted(positions),
             "incomplete or out-of-order publication proof")
-    minimum_review = final_bytes + sources * block + 3 * (32 << 10)
+    minimum_review = final_bytes + sources * block + cold_bytes
     projected = owner_bytes + minimum_review
     ceiling = 64_000_000_000
     return dict(passed=True, real_provider=False, live_3gib_acceptance=False,
                 source_commit=action["source_commit"], final_bytes=final_bytes, source_objects=sources,
+                cold_full_sha_verified=cold_full,
                 owner_application_payload_bytes=owner_bytes, minimum_review_payload_bytes=minimum_review,
                 projected_no_retry_application_payload_bytes=projected, live_payload_ceiling_bytes=ceiling,
                 headroom_before_retries_bytes=ceiling - projected, memory_peak_bytes=peak,

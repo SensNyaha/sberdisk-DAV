@@ -126,7 +126,8 @@ class LargeTierEvidenceTest(unittest.TestCase):
 
 
 class StandardThreeGiBEvidenceTest(unittest.TestCase):
-    def fixture(self, *, remove_step=False, archive_changed=False, oom=False):
+    def fixture(self, *, remove_step=False, archive_changed=False, oom=False,
+                cold_full=False, corrupt_cold=False):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name)
@@ -137,12 +138,18 @@ class StandardThreeGiBEvidenceTest(unittest.TestCase):
                       cpu_count=2, memory_limit=2 << 30, container="three-gib-offline",
                       volume="three-gib-offline-data", source_commit="a" * 40,
                       source_archive_sha256=a.sha(archive))
+        cold_proof = ""
+        if cold_full:
+            action.update(require_full_cold=True, cpu_count=1, expected_sha256="b" * 64)
+            digest = "c" * 64 if corrupt_cold else action["expected_sha256"]
+            cold_proof = f"LARGE_ORDINARY_COLD_FULL bytes=3221225435 sha256={digest} erofs=true\n"
         log = (
             "LARGE_ORDINARY_AUTOMATIC_FINAL_COMPLETE\n"
             "CHUNKFS_NETWORK_ADMISSION_STATS active=0 peak=3 admitted_application_bytes=30000000000 "
             "rate_bytes_per_second=8388608\n"
             "LARGE_ORDINARY_INDEPENDENT_REVIEW_BEGIN\n"
             "LARGE_ORDINARY_INDEPENDENT_REVIEW_COMPLETE\n"
+            f"{cold_proof}"
             "LARGE_ORDINARY_STOCK_FINAL_GET_AND_COLD_RANGES_PASS bytes=3221225435 sources=1200 "
             "staged_at_hook=4401 manifest_version=4 peak_sampled_state=550001234 real=false\n"
             f"--- PASS: {case} (1000.00s)\nPASS\n"
@@ -166,6 +173,14 @@ class StandardThreeGiBEvidenceTest(unittest.TestCase):
         self.assertEqual(got["headroom_before_retries_bytes"], 64000000000 - expected)
         self.assertEqual(got["memory_limit_events"], 123)
         self.assertFalse(got["live_3gib_acceptance"])
+
+    def test_full_cold_proof_charges_a_second_full_file(self):
+        got = a.audit_standard_three_gib(self.fixture(cold_full=True))
+        expected = 30000000000 + 2 * 3221225435 + 1200 * (4 << 20) + 3 * (32 << 10)
+        self.assertTrue(got["cold_full_sha_verified"])
+        self.assertEqual(got["projected_no_retry_application_payload_bytes"], expected)
+        with self.assertRaisesRegex(ValueError, "full cold kernel proof differs"):
+            a.audit_standard_three_gib(self.fixture(cold_full=True, corrupt_cold=True))
 
     def test_refuse_incomplete_artifacts_even_with_successful_controller(self):
         for change in ("remove_step", "archive_changed", "oom"):
