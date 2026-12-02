@@ -338,12 +338,15 @@ func TestAcknowledgedUploadVisibilityPolls(t *testing.T) {
 		visibleAfter time.Duration
 		timeout      time.Duration
 		wantPolls    int
+		wantElapsed  time.Duration
 		wantErr      error
 	}{
-		{"late visibility", true, 9 * time.Second, time.Minute, 7, nil},
-		{"still absent", true, time.Hour, time.Minute, 12, errMutationNotVisible},
-		{"caller deadline", true, time.Hour, 5 * time.Second, 5, context.DeadlineExceeded},
-		{"ordinary mutation", false, 9 * time.Second, time.Minute, 12, errMutationNotVisible},
+		{"late visibility", true, 9 * time.Second, time.Minute, 7, 12800 * time.Millisecond, nil},
+		{"visible after VPS failure window", true, 90 * time.Second, 3 * time.Minute, 11, 97600 * time.Millisecond, nil},
+		{"still absent", true, time.Hour, 3 * time.Minute, 12, 121600 * time.Millisecond, errMutationNotVisible},
+		{"caller deadline", true, time.Hour, 5 * time.Second, 5, 5 * time.Second, context.DeadlineExceeded},
+		{"deadline during longer pause", true, time.Hour, 70 * time.Second, 9, 70 * time.Second, context.DeadlineExceeded},
+		{"ordinary mutation", false, 9 * time.Second, time.Minute, 12, 4400 * time.Millisecond, errMutationNotVisible},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -361,7 +364,8 @@ func TestAcknowledgedUploadVisibilityPolls(t *testing.T) {
 					}
 					return Entry{}, &APIError{Operation: "find", StatusCode: http.StatusNotFound}
 				}, tc.acknowledged)
-				if !errors.Is(err, tc.wantErr) || polls != tc.wantPolls || (err == nil && entry.ID != 83) {
+				if !errors.Is(err, tc.wantErr) || polls != tc.wantPolls ||
+					time.Since(start) != tc.wantElapsed || err == nil && entry.ID != 83 {
 					t.Fatal("visibility disposition or poll budget differs", entry.ID, polls, time.Since(start), err)
 				}
 			})

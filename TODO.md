@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 acknowledged upload visibility, 2026-12-02. Twelve
+observations now cover up to 121.6s of pauses after a multipart
+acknowledgment. SDK race, vet and kernel FUSE cases passed.
+The prior 608 MiB scope has a separate exact quota disposition
+for all 324 retained objects. [Visibility tests](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#spread-acknowledged-upload-observations-over-a-longer-window) ·
+[Quota](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#retained-quota-after-the-december-2-two-client-failure).
+
 P0-02 streamed publication admission, 2026-12-02. When sources
 and an upload share a network gate, large streamed finals leave
 a request slot for the source GETs. A one-request setting refuses

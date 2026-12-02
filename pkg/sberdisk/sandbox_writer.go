@@ -189,7 +189,7 @@ var errMutationNotVisible = errors.New("cloud mutation was accepted but not yet 
 const (
 	mutationVisibilityPolls                 = 12
 	mutationVisibilityInterval              = 400 * time.Millisecond
-	acknowledgedUploadVisibilityMaxInterval = 8 * time.Second
+	acknowledgedUploadVisibilityMaxInterval = 24 * time.Second
 )
 
 func awaitMutationVisibility(ctx context.Context, p string, shouldExist bool, find func(context.Context, string) (Entry, error), retryAcknowledgedUpload bool) (Entry, error) {

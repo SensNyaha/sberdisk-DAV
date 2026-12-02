@@ -803,6 +803,61 @@ has been consumed.
 | Observer action | `d3ed5d5238d92d70aec2d2d48f437bf9a239963ecff2e59152bc70dc69e2b926` |
 | GET result | `b9f4de115a6de8d75ccf0af67493261ade38026b8270b2fda2a10e46f6f09721` |
 
+#### Retained quota after the December 2 two-client failure
+
+A separate verified-TLS GET observer matched all 324 retained
+object IDs and their exact sizes against the original 323 SDK
+receipts and the later-visible acknowledged chunk. Seven listing
+pages covered the owned scope, both chunk directories and the
+empty final namespace. The two quota observations matched
+1038437799492 available bytes, exactly 679477248 below the
+original preflight. The earlier unresolved 1 GiB final still
+requires 1073741787 bytes of headroom in a later admission.
+
+The observer used no payload downloads or mutations. It exited 0
+with its cgroup absent. The original 657 local files matched
+before and after. The separate reservations now leave cumulative
+admission at 1654652929 bytes and 852 operations, with the
+original actor ledger unchanged. Production RO stayed active
+at PID 2123201 with zero restarts. The observer action is consumed.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Exact object review | `a5c68bf5c6680ccaa1b5949204329f0337f7fc22f5345bf7fe3469775fbcfff5` |
+| Observer action | `eeaeb5d05018268cbeb792fb4bc1279a375d6ec7f9ae56b63cc3c40fcea5ef53` |
+| GET result | `4e10acedf59aed9ec2a71cac3b284d871d340300f5c767d99435ad0bad723983` |
+
+#### Spread acknowledged upload observations over a longer window
+
+The acknowledged upload path now caps the pause between complete
+missing-path observations at 24 seconds. Twelve observations span
+up to 121.6 seconds of pauses plus the GET durations. The first
+seven observation times and all caller deadlines keep their
+existing behavior. Other mutations
+and transient or inconsistent listings retain their short cadence.
+The successful multipart acknowledgment remains durable before
+lookup, and GET exhaustion keeps the pending marker.
+
+With the earlier schedule, the simulated object appearing at 90s
+remained absent at the final GET at 52.8s. The same test on the
+new schedule found it on observation 11 at 97.6s. The virtual-clock
+tests also verified a 70s caller cancellation and the twelve-GET
+limit at persistent absence. This controls the client lookup
+window. The provider's actual first visibility time remains
+unmeasured.
+
+Three focused Linux race repetitions passed in 1.033s. The full
+SDK race suite passed in 62.102s and vet passed. The two ChunkFUSE
+kernel scenarios passed in 253.598s, with stock Transmission,
+exact publication, cleanup and cold readback. The delayed
+loopback scenario recorded six absent observations and zero
+replayed mutations. ChunkFUSE vet and the owner build passed.
+The one-CPU container exited 0 with a 708968448-byte peak, zero
+memory events and no remaining test mounts. The Windows focused
+recheck passed in 13.068s after the first runner reported a
+temporary-directory cleanup error. Both outputs are retained.
+A fresh real-provider run remains open.
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
