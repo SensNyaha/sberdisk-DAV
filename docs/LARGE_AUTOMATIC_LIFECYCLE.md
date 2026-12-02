@@ -1294,6 +1294,49 @@ Both exited 0 with every memory event at zero. The measurements
 show allocation traffic in the test fixtures. The earlier real
 1 GiB timeout remains unresolved.
 
+### Combined 112 MiB kernel check of both allocation changes
+
+The sealed `6eaadf8` SDK and ChunkFS stock test passed in 882.17s
+on one CPU and 2 GiB. It confirmed the 117440549-byte ordinary
+final, full cold kernel readback with EROFS and 100 owned source
+soft-deletes and selective purges. The final ledger had
+3611328882 reserved bytes and 3500 operations. The container
+exited 0 with no test mounts, an 825606144-byte memory peak and
+zero memory events. The fixture used verified TLS loopback.
+Terminal log SHA-256 is
+`7d16173f065919c1458da7b9a1559adc4282344b15d8f43d3b6750403a04a4a0`.
+
+### Next prepared native 1 GiB bundle
+
+The VPS has the sealed `161c5a3` bundle for
+`/_go_sberdisk_rwtest_v151lifecycle_a8969cb83ad34bdc`.
+It includes the allocation changes, the pre-create GET error
+disposition, bounded acknowledgment re-observation and the
+multipart transport diagnostics. The one-CPU, 2 GiB offline
+build exited 0 with no memory events.
+
+The plan keeps the original 1073741787-byte stock fixture,
+4 MiB blocks, 192 MiB staged-payload ceiling and 64 GB transfer
+cap. The review requires 6442450870 available bytes, including
+1073741787 bytes of headroom for the earlier unresolved final.
+The sealer rejected five changed preflights. The VPS matched
+all staged hashes. Its unprivileged user can execute the binaries
+and cannot write them or the tools directory. The binary lists
+the exact opt-in test. The scope has prepared-only files.
+The fresh GET preflight, live action, runtime directory and
+unit are absent. The active 608 MiB invocation still owns the
+quota window.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `217f5008904c7f767579a4f5915a9ab3ac0387a1bd83c5ab31399a332e41ac59` |
+| Prepared review | `f5a50471b9581c245f669b02b0ca741278830514a09a409ac0b51aac38fd231e` |
+| Native owner | `5a11099191a6b58ed1761f4c1e239fe90440988e37e41a74b79973fb407c6175` |
+| Native test | `603a15bb12db5584ae3874a972cd3f03aaf67b525d6cf6de37a3e20ebc5d7fe7` |
+| Preflight executable | `41422d312c3ff53c8ce2cead42b9c8be7c34d2ae3a4a22afad8337cb112a0f48` |
+| Controller | `4780421993b7d8eb62db9ef03bf9cc248bed30f9f086deabe3e7fcd65cebca10` |
+| Terminal auditor manifest | `33ab9f7b04f9edaa45bec6f41df74fe84b9fd06c483d06d9674072cb9644f7e8` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

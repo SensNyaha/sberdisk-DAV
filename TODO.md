@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 native preparation, 2026-12-02. The next 1 GiB build
+and auditor passed VPS staging checks. The combined 112 MiB
+TLS-loopback kernel lifecycle passed publication, all 100
+purges and full cold readback. The live 1 GiB action remains
+pending while the active 608 MiB test holds the quota window.
+[Bundle and test](docs/LARGE_AUTOMATIC_LIFECYCLE.md#next-prepared-native-1-gib-bundle).
+
 P0-02 parent lookup failure, 2026-12-02. A verified pre-create
 GET failure now clears a file intent through the existing
 undispatched path. An uncertain directory POST retains the

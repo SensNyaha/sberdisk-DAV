@@ -879,6 +879,13 @@ ledger sample recorded 2097152 bytes in one logical operation.
 Production RO remained at PID 2123201 with zero restarts.
 Terminal evidence remains pending.
 
+At 14:38:38 UTC, the same invocation reached 33.5% and 39.5%.
+Both clients passed the progress points of the previous failure.
+The private FUSE mount remained active. Its ledger had
+2168455168 of 24000000000 bytes over 1034 operations. Peak
+memory was 132382720 bytes with all events at zero. Production
+RO still had the same PID and zero restarts.
+
 The prepared bundle passed 11 refusal controls and its historical
 plan parser matched all 132 original receipts. The terminal
 auditor now binds the same preflight and prior quota report to
