@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 range audit recovery, 2026-12-02. A local evidence verifier
+imports an exact saved prefix and preserves the latest cumulative GET
+ledger, including charged attempts without a selected interval.
+The complete 4096-piece review and a shorter-prefix control passed
+against the retained VPS reports. See [the retained audit workflow](docs/VPS_RANGE_PIECE_AUDIT_20261201.md#import-a-reviewed-audit-prefix).
+
 P0-02/P0-04 signed source reset, 2026-12-02. A verified-TLS
 loopback cut reproduced the provider reset through stock
 Transmission and kernel FUSE. The second GET used a different

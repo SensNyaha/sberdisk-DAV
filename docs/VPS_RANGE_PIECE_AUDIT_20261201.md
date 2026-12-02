@@ -114,3 +114,50 @@ The terminal report and per-range receipts are retained in
 | --- | --- |
 | Complete range result | `b4c5e3c465e365a10f929aaa8cb57274508fa68b2b1f65d6cc4f85bbb4ef6e59` |
 | Cumulative copy ledger | `1d3acda8a754a397f602b3019e38d1bba19c1fb4fdcc760864dc55a6c6e369d6` |
+
+## Import a reviewed audit prefix
+
+`scripts/audit_torrent_range_checkpoint.py` checks the saved receipts
+locally and reports the next half-open piece interval. Run it on a
+stopped audit's evidence directory. Keep `transfer-budget.json` and
+the committed range receipts in that directory. The review JSON has
+the following fields:
+
+- `version` set to 1, plus the test `scope`, `file_bytes`,
+  `piece_bytes`, `block_bytes` and `range_pieces`.
+- `snapshot` with `manifest_sha`, `torrent_sha`, `resume_sha` and
+  `candidate_sha` from the exact frozen source review.
+- `maximum_bytes`, `maximum_operations` and `maximum_audit_gets`.
+  The GET ceiling covers the reviewed audit history from its
+  starting ledger, including attempts that recorded no interval.
+- `starting_ledger` and `starting_ledger_sha256` for the reviewed
+  baseline, plus `current_ledger_sha256` for the exact saved ledger.
+- `receipts` listing ordered `name` and `sha256` pairs from the
+  reviewed receipt inventory, beginning at piece zero.
+
+```sh
+python3 scripts/audit_torrent_range_checkpoint.py \
+  --evidence "$evidence_dir" --review "$review_json" \
+  --review-sha256 "$review_sha"
+```
+
+The verifier checks the file pins, common snapshot, interval
+geometry, bitmap counters and ledger chain. A monotonic ledger gap
+must carry one exact block reservation per charged operation. Such
+gaps consume the remaining GET allowance and add no verified pieces.
+The output preserves the latest cumulative bytes and operations.
+An independent continuation still has to recheck the actual frozen
+source and owner fence before reading from the provider. The verifier
+only reads evidence and reports coverage and budget.
+
+On the 16 retained VPS receipts it reproduced all 4096 scanned
+pieces, 3335 matches and 761 mismatches. A second review imported
+only the first two receipts using the same latest cumulative ledger.
+It selected `[512, 768)` and kept 189 charged reads outside the
+imported intervals. Both retained 15346958299 bytes and 7492 operations.
+The reviews and outputs are in `dist/reviewed-piece-range-checkpoint-dec02/`.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Complete check | `9b3c8afb18986917919f123aa6bf634266208d4681885e35046340b452f92220` |
+| Shorter receipt prefix against the latest ledger | `99218bfe8abf6ee9750de00c89d1678327e80ba3ddf76f13600220901bbb05c4` |
