@@ -378,6 +378,16 @@ rclone module changes recorded in `OVERLAY.SHA256`.
 | Windows auth CLI | `e4c5715ea7f96d376a961db571df1ff072868e6283780f4f1dd1238672825b60` |
 | Windows chunkmerge CLI | `3eaea834a7ec3544dd5ecc97ecd826b9671e083307bafb067f3e8a09acad9836` |
 
+The clean build from commit `fe3ce9e` reproduced all three native-tested
+binaries byte-for-byte. The source archive SHA-256 was
+`8e4e72df0094e3c8f7449f1c2e64b4d8a45905e3164b23920f4f92702ce53bd0`.
+Two assemblies of `dist/go-sberdisk-dav-tools-fe3ce9e-windows-amd64.zip`
+produced the same 26327705 bytes with SHA-256
+`e97c237981b4ba639d2c532a472dc1b4ee79219203f625f1586db442729204b4`.
+The archive passed entry and checksum verification. The extracted binaries
+passed native CLI start and rclone provider-registration checks with an
+empty config. It contains the executables, usage notes, manifest and checksums.
+
 ## 2026-12-02 internal candidate from 8fc8160
 
 The signed connection-reset recovery candidate passed gofmt and
