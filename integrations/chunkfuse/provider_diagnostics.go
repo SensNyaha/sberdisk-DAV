@@ -102,10 +102,16 @@ func logProviderFailure(err error) {
 		if connection := transport.ConnectionReuse(); connection != "" {
 			suffix += " connection=" + connection
 		}
+		if alpn := transport.TLSALPN(); alpn != "" {
+			suffix += " tls_alpn=" + alpn
+		}
 	}
 	var source *sdk.MultipartSourceProgress
 	if errors.As(err, &source) {
 		suffix += fmt.Sprintf(" source_read_bytes=%d source_expected_bytes=%d", source.ReadBytes, source.ExpectedBytes)
+		if reading, observed := source.ReadingAtTransportFailure(); observed {
+			suffix += fmt.Sprintf(" source_read_at_failure=%t", reading)
+		}
 		if cause, status := source.SourceFailure(); cause != "" {
 			suffix += " source_cause=" + safeProviderLabel(cause)
 			if status >= 100 && status <= 599 {

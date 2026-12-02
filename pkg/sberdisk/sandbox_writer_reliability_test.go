@@ -169,10 +169,14 @@ func TestMultipartTransportFailureCancelsOwnedSourceBeforeJoining(t *testing.T) 
 	select {
 	case err := <-result:
 		var transport *UploadTransportError
+		var progress *MultipartSourceProgress
 		if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &transport) ||
 			transport.Stage != "multipart" || transport.Kind != "timeout" ||
-			ctx.Err() != nil || sourceCtx.Err() != context.Canceled {
+			!errors.As(err, &progress) || ctx.Err() != nil || sourceCtx.Err() != context.Canceled {
 			t.Fatalf("transport failure or source cancellation lost: %v", err)
+		}
+		if reading, observed := progress.ReadingAtTransportFailure(); !observed || !reading {
+			t.Fatal("source read was not sampled before the SDK canceled it")
 		}
 	case <-time.After(2 * time.Second):
 		cancelSource()
@@ -684,6 +688,9 @@ func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
 				s.ID, secretSessionID, s.Size, s.FilePath)
 		case "/upload/file/" + secretSessionID:
 			files.Add(1)
+			if _, err := io.Copy(io.Discard, r.Body); err != nil {
+				t.Error("multipart request did not reach the response boundary", err)
+			}
 			conn, _, err := w.(http.Hijacker).Hijack()
 			if err != nil {
 				t.Errorf("failed hijack: %v", err)
@@ -708,6 +715,13 @@ func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
 	var diagnostic *UploadTransportError
 	if !errors.As(err, &diagnostic) || diagnostic.Stage != "multipart" {
 		t.Fatalf("multipart failure lost its safe stage: %v", err)
+	}
+	var progress *MultipartSourceProgress
+	if !errors.As(err, &progress) || progress.ReadBytes != 8 {
+		t.Fatal("completed local source count missing", err)
+	}
+	if reading, observed := progress.ReadingAtTransportFailure(); !observed || reading {
+		t.Fatal("lost response was reported as an unfinished source read")
 	}
 	_, err = writer.Upload(context.Background(), file, "application/octet-stream", 8, forbiddenInputReader{})
 	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) ||

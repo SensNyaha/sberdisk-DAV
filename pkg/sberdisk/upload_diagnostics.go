@@ -24,6 +24,7 @@ type UploadTransportError struct {
 	Kind         string
 	requestPhase uint32
 	connection   uint32
+	tlsALPN      uint32
 }
 
 // MultipartSourceProgress reports bytes read by the file producer. The
@@ -32,12 +33,21 @@ type MultipartSourceProgress struct {
 	ReadBytes, ExpectedBytes int64
 	cause                    string
 	httpStatus               int
+	transportFailed          bool
+	readingAtFailure         bool
 }
 
 // SourceFailure describes an input read failure in fixed terms. An empty
 // cause means the producer did not observe a failing read before it stopped.
 func (e *MultipartSourceProgress) SourceFailure() (cause string, status int) {
 	return e.cause, e.httpStatus
+}
+
+// ReadingAtTransportFailure reports whether the producer was inside a
+// source Read when the transport returned an error, before any local
+// cancellation. It does not identify the cause of the transport failure.
+func (e *MultipartSourceProgress) ReadingAtTransportFailure() (reading, observed bool) {
+	return e.readingAtFailure, e.transportFailed
 }
 
 func (e *MultipartSourceProgress) Error() string {
@@ -48,6 +58,9 @@ func (e *MultipartSourceProgress) Error() string {
 	if e.httpStatus != 0 {
 		summary += fmt.Sprintf(" http=%d", e.httpStatus)
 	}
+	if reading, observed := e.ReadingAtTransportFailure(); observed {
+		summary += fmt.Sprintf(" reading_at_failure=%t", reading)
+	}
 	return summary
 }
 
@@ -55,6 +68,7 @@ type multipartSourceReader struct {
 	reader  io.Reader
 	read    int64
 	readErr error
+	reading atomic.Bool
 }
 
 type multipartSourceCancelKey struct{}
@@ -68,7 +82,9 @@ func WithMultipartSourceCancel(ctx context.Context, cancel context.CancelFunc) c
 }
 
 func (r *multipartSourceReader) Read(p []byte) (int, error) {
+	r.reading.Store(true)
 	n, err := r.reader.Read(p)
+	r.reading.Store(false)
 	r.read += int64(n)
 	r.readErr = err
 	return n, err
@@ -100,6 +116,30 @@ const (
 	uploadNewConnection uint32 = iota + 1
 	uploadReusedConnection
 )
+
+const (
+	uploadALPNNone uint32 = iota + 1
+	uploadALPNHTTP1
+	uploadALPNHTTP2
+	uploadALPNOther
+)
+
+func uploadConnectionALPN(conn net.Conn) uint32 {
+	tlsConn, ok := conn.(interface{ ConnectionState() tls.ConnectionState })
+	if !ok {
+		return 0
+	}
+	switch tlsConn.ConnectionState().NegotiatedProtocol {
+	case "":
+		return uploadALPNNone
+	case "http/1.1":
+		return uploadALPNHTTP1
+	case "h2":
+		return uploadALPNHTTP2
+	default:
+		return uploadALPNOther
+	}
+}
 
 func retryUploadDial(dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -221,6 +261,23 @@ func (e *UploadTransportError) ConnectionReuse() string {
 	}
 }
 
+// TLSALPN reports a fixed diagnostic label for the last observed connection.
+// An empty result means the transport did not expose a TLS connection.
+func (e *UploadTransportError) TLSALPN() string {
+	switch e.tlsALPN {
+	case uploadALPNNone:
+		return "none"
+	case uploadALPNHTTP1:
+		return "http1"
+	case uploadALPNHTTP2:
+		return "h2"
+	case uploadALPNOther:
+		return "other"
+	default:
+		return ""
+	}
+}
+
 // UploadProtocolError identifies a failed response, source or receipt check
 // without retaining response values. An acknowledged session remains quarantined.
 type UploadProtocolError struct{ Stage, Kind string }
@@ -237,6 +294,9 @@ func (e *UploadTransportError) Error() string {
 	if connection := e.ConnectionReuse(); connection != "" {
 		suffix += " connection=" + connection
 	}
+	if alpn := e.TLSALPN(); alpn != "" {
+		suffix += " tls_alpn=" + alpn
+	}
 	return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s%s", e.Stage, e.Kind, suffix)
 }
 
@@ -245,7 +305,7 @@ func safeUploadTransportError(stage string, err error) *UploadTransportError {
 }
 
 func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentType string, body io.Reader, knownLength ...int64) (*http.Response, error) {
-	var observed, connection atomic.Uint32
+	var observed, connection, alpn atomic.Uint32
 	note := func(next uint32) {
 		for previous := observed.Load(); next > previous; previous = observed.Load() {
 			if observed.CompareAndSwap(previous, next) {
@@ -265,6 +325,7 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 		GetConn:           func(string) { note(uploadGettingConnection) },
 		TLSHandshakeStart: func() { note(uploadTLSHandshake) },
 		GotConn: func(info httptrace.GotConnInfo) {
+			alpn.Store(uploadConnectionALPN(info.Conn))
 			if info.Reused {
 				connection.Store(uploadReusedConnection)
 			} else {
@@ -286,6 +347,7 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 	failure := safeUploadTransportError(stage, err)
 	failure.requestPhase = observed.Load()
 	failure.connection = connection.Load()
+	failure.tlsALPN = alpn.Load()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, errors.Join(failure, ctxErr)
 	}

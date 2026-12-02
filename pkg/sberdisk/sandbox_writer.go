@@ -761,12 +761,15 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	}()
 	response, err := w.sendUpload(ctx, "multipart", "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
+		reading := fileSource.reading.Load()
 		pipeR.CloseWithError(err)
 		if stop, _ := ctx.Value(multipartSourceCancelKey{}).(context.CancelFunc); stop != nil {
 			stop()
 		}
 		<-done
-		return Entry{}, errors.Join(err, fileSource.progress(size))
+		progress := fileSource.progress(size)
+		progress.transportFailed, progress.readingAtFailure = true, reading
+		return Entry{}, errors.Join(err, progress)
 	}
 	defer response.Body.Close()
 	if producer := <-done; producer.err != nil {

@@ -1187,6 +1187,35 @@ remaining FUSE mount.
 | SDK and ChunkFS race | `d8acf8b26779119a0fc6ebbc1794dcc0cbb07e910508e44f594cf6e60d7980ba` |
 | Kernel stock FUSE race | `7911eb9c8747cb116b1a00861a1d87d95595343421686df41bce9351b0b2b7d2` |
 
+### Sample the source at the transport failure boundary
+
+The next build logs the negotiated TLS ALPN using fixed labels.
+When the transport reports a multipart error, the writer samples
+whether the producer is inside its source read before the writer
+cancels it. The source byte counters still measure local reads.
+Together the fields distinguish an observed source wait from a
+failure after the producer supplied the full input. They leave the
+provider receipt and the cause of the earlier timeout unresolved.
+
+The focused fixtures use verified HTTP/2 for response-header timeout
+and reproduce a transport error while a source read is held. A
+separate lost-response fixture consumes the whole multipart request
+before closing the connection and proves the sampled read is idle.
+Unknown ALPN values map to a fixed label. The fixtures retain the
+original pending decisions and their retry fences.
+
+Three focused race runs passed in 4.672s. Full SDK race passed
+394 named tests and subtests in 62.029s. The ten focused ChunkFUSE
+checks passed in 1.078s. SDK and ChunkFUSE vet passed. The one-CPU,
+2 GiB network-disabled container exited 0 with a 729636864-byte
+peak and zero memory events.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Focused TLS and source race | `f9cef3a9c014098a4f5b44417cf7ff3d9296362a28f75b714525c000985bc5e9` |
+| Full SDK race | `013f29fee7faa55021df1bf531863f02779fa73ae3c95986680b3999fa907ac1` |
+| ChunkFUSE diagnostic race | `7b1e49df4d1987b8583ce132b936ef5392edb4b1999274aecb47473903bcf19d` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

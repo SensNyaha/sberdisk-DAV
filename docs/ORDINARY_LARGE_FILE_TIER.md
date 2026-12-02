@@ -555,6 +555,12 @@ the same 1 CPU, 2 GiB and network-disabled profile. Its name is
 `e25a3c3e5c4b4454a80c5b3063764ce44387baab75f976a272c6434a901046f8`.
 The original exited actor and volume are retained.
 
+On 2026-12-02 around 13:14 UTC, the new actor reached the stock
+completion callback and remained active. Its cgroup showed no OOM.
+The sampled 2144124928 current bytes included 1947041792 file-cache
+bytes and 111702016 anonymous bytes. Publication, independent
+proof and full cold readback were still pending.
+
 Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
 `TestLargeOrdinaryStock3GiBFourMiBKernelOffline` on native ext4.
 The 768 MiB staging budget permits 6144 records on the current build.

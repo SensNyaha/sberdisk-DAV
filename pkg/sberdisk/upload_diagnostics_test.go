@@ -50,6 +50,26 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 	}
 }
 
+type diagnosticALPNConn struct {
+	net.Conn
+	protocol string
+}
+
+func (c diagnosticALPNConn) ConnectionState() tls.ConnectionState {
+	return tls.ConnectionState{NegotiatedProtocol: c.protocol}
+}
+
+func TestUploadTransportALPNLabelsAreFixed(t *testing.T) {
+	for protocol, label := range map[string]string{
+		"": "none", "h2": "h2", "http/1.1": "http1", "fixture-private-protocol": "other",
+	} {
+		failure := &UploadTransportError{tlsALPN: uploadConnectionALPN(diagnosticALPNConn{protocol: protocol})}
+		if failure.TLSALPN() != label || strings.Contains(failure.Error(), "fixture-private") {
+			t.Fatal("unexpected ALPN diagnostic", failure)
+		}
+	}
+}
+
 type multipartFailureReader struct {
 	ctx     context.Context
 	entered <-chan struct{}
@@ -472,16 +492,17 @@ func TestV112SessionTransportFailureKeepsQuarantineAndSafeStage(t *testing.T) {
 func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.T) {
 	for _, tc := range []struct {
 		name, phase, connection string
-		warm                    bool
+		warm, http2             bool
 	}{
 		{name: "tls_handshake", phase: "tls_handshake"},
 		{name: "response_headers", phase: "response_headers", connection: "new"},
+		{name: "response_headers_h2", phase: "response_headers", connection: "new", http2: true},
 		{name: "fresh_response_eof_after_probe", phase: "response_headers", connection: "new", warm: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var gets, posts, uploadDials atomic.Int32
 			release := make(chan struct{})
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case r.Method == http.MethodGet && r.URL.Path == "/files":
 					gets.Add(1)
@@ -511,6 +532,8 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 					w.WriteHeader(http.StatusNotFound)
 				}
 			}))
+			server.EnableHTTP2 = tc.http2
+			server.StartTLS()
 			defer server.Close()
 			defer close(release)
 			transport := server.Client().Transport.(*http.Transport).Clone()
@@ -566,6 +589,12 @@ func TestUploadSessionTimeoutReportsObservedPhaseAndKeepsReservation(t *testing.
 			}
 			if tc.connection != "" && !strings.Contains(err.Error(), "connection="+tc.connection) {
 				t.Fatal("formatted diagnosis lacks connection reuse", err)
+			}
+			if tc.http2 && (failure.TLSALPN() != "h2" || !strings.Contains(err.Error(), "tls_alpn=h2")) {
+				t.Fatal("verified HTTP/2 connection lacked a safe ALPN diagnostic", err)
+			}
+			if tc.connection == "" && failure.TLSALPN() != "" {
+				t.Fatal("TLS protocol was reported before a connection was observed", err)
 			}
 			if tc.warm && failure.Kind != "unexpected_eof" {
 				t.Fatal("missing response EOF classification", err)

@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 multipart diagnostics, 2026-12-02. Transport errors now
+record a fixed ALPN label and sample the source reader before local
+cancellation. Controlled TLS and pending-journal tests verify the
+observations. [Evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#sample-the-source-at-the-transport-failure-boundary).
+
 P0-02 multipart failure cancellation, 2026-12-02. A transport
 failure now cancels the dedicated ChunkFS source before the SDK
 joins the producer. The uncertain pending marker and retry fence
