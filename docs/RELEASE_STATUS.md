@@ -4,12 +4,12 @@
 
 | Milestone | Implemented and tested | Acceptance still open |
 | --- | --- | --- |
-| M0 Starter and regression | The sealed `d06161d` tree passed full Linux race, vet and format checks and the separate Python suite. [Regression](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-d06161d) | Hosted CI run |
+| M0 Starter and regression | The sealed `3eff407` tree passed full Linux race, vet and format checks. The separate Python auditor suite passed. [Regression](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-3eff407) | Hosted CI run |
 | M1 SDK and Torrent Storage | Mocked API contracts, exact live source and final checks, completed smaller lifecycles and bounded owned GC/purge. The 3 GiB offline kernel run passed stock publication and full cold SHA-256 at one CPU and 2 GiB. The latest 1 GiB VPS run verified all 548 source IDs and hashes and the original FUSE file before a multipart timeout. [Full cold proof](ORDINARY_LARGE_FILE_TIER.md#2026-12-02--full-cold-3-gib-kernel-read) · [VPS terminal proof](LARGE_AUTOMATIC_LIFECYCLE.md#terminal-multipart-timeout-after-full-source-proof) | Uninterrupted 1 GiB lifecycle, provider-backed 3 GiB publication, crash and endurance gates |
 | M2 Auth | Manual import, existing-session browser renewal, mTLS handoff and same-mount JWT update have recorded tests. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) | Fresh interactive bootstrap and expiry/fallback plus the real outbound-only private overlay |
 | M3 rclone | Native RO host and plugin passed real listing, copy and FUSE. Scoped RW uses the guarded test plugin and the separate ChunkFUSE owner. [Deployment proof](VPS_KERNEL_PREFLIGHT.md) | Production write and replacement recovery acceptance |
 | M4 Operations | Build, service and credential templates exist. The production VPS RO mount is active. A private baseline, upgrade and rollback rehearsal passed full cold readback and EROFS in all three stages. A fresh 608 MiB two-client real-provider test is active. [Upgrade proof](OFFLINE_RC_BUILD.md#native-read-only-upgrade-and-rollback-rehearsal) · [VPS test](SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-608-mib-runtime-with-the-longer-visibility-window) | Successful two-client run, actual production activation and reboot, hosted CI and live network topology |
-| M5 Release | The `d06161d` internal Linux ZIP passed independent verification. [Package](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-d06161d) | The remaining A/B gates and public release review |
+| M5 Release | The `3eff407` internal Linux ZIP passed independent verification and matches the active VPS test owner. [Package](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-3eff407) | The remaining A/B gates and public release review |
 
 ## 2026-12-02 — earlier Linux candidates and VPS preparation
 

@@ -51,6 +51,30 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-02 internal candidate from 3eff407
+
+The sealed source includes the wider acknowledged-upload visibility
+window and streamed publication request gate. Formatting, full Linux
+race and vet passed in all three Go modules. Root, rclone and ChunkFUSE
+recorded 1112, 73 and 598 passes including subtests, with 14, 2 and
+104 gated skips. ChunkFUSE took 1591.406s. The isolated one-CPU,
+2 GiB and zero-swap container exited 0 with a 1242783744-byte peak
+and zero memory events. The separate current Python auditor suite
+ran 308 tests including two skips.
+
+The 58602848-byte `dist/go-sberdisk-dav-rc-3eff407-linux-amd64.zip`
+passed independent verification of its six binaries and archive.
+Its ChunkFUSE owner is byte-identical to the active native 608 MiB
+owner. The archive precedes the buffer reuse and parent preflight
+changes. [Native runtime](SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-608-mib-runtime-with-the-longer-visibility-window).
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `d935e32d30a7cb995e31d202bf307f110bc5bd52627a9d1946409bd301c041ed` |
+| RC ZIP | `60e1f1fb9bdf01cf0cf813d78d264ec70e875f750d6f3d125148dc528338a0d0` |
+| Packaged ChunkFUSE owner | `15e585727e85da429898c0198085aeadf11c7d65764b60e4e5da726e5b68f6d3` |
+| Packaged read-only rclone plugin | `cfce49a17f570dd68171de551e28feb2622935deb165f907c8b34c49e7976b78` |
+
 ## 2026-12-02 internal candidate from d06161d
 
 The sealed source includes multipart producer cancellation and
