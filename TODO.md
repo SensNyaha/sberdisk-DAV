@@ -14,8 +14,9 @@ control. [Results](docs/LARGE_AUTOMATIC_LIFECYCLE.md#cancel-the-source-after-a-m
 P0-05/P1-04 concurrent acceptance, 2026-12-02. The 608 MiB VPS
 fixture stopped on source visibility after a complete multipart
 acknowledgment. The local audit matched the SDK and Volume markers,
-323 receipts and 320 staged records. A separate exact GET
-observation remains open. See [the VPS result](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-result-of-the-december-2-two-client-run).
+323 receipts and 320 staged records. A separate GET verified the
+later-visible original chunk and its full SHA-256. See
+[the VPS readback](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#exact-get-after-the-december-2-visibility-failure).
 
 P0-02/P0-04 1 GiB VPS terminal result, 2026-12-02. Independent
 proof matched all 548 source IDs and hashes and the entire

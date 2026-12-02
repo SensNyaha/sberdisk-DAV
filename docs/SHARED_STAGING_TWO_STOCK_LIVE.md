@@ -754,7 +754,7 @@ Transmission recorded 23.6% and 37.7%. The owner reported
 `visibility/not_visible` during a block upload. The SDK's retained
 version-4 marker records a successful multipart acknowledgment.
 It matches the Volume intent for block 88, 2097152 bytes and the
-same expected SHA-256. The provider's later visibility remains open.
+same expected SHA-256.
 
 A local audit matched all 182 current and 141 retired references
 to their 323 original SDK receipts. It checked the SHA-256 of all
@@ -774,6 +774,34 @@ acknowledgment supports a separate exact GET observation.
 | Controller | `6fffc28e76b9da04b94a2364500b85ff7c169433ea48847096c85c1ce3c793ed` |
 | Owner log | `eb971c0c8e9c006a8824bc53a33bb2e93a800f64b51d18d32b067fb67604f29d` |
 | Local audit | `7649eb7dfb22248c8614d5af20fc675d98061ddbd965e18455d64837d2bbdf07` |
+
+#### Exact GET after the December 2 visibility failure
+
+The separate unprivileged observer reconstructed the original
+2097152-byte block from a zero base and the three SHA-verified
+staged extents. A network-isolated run with the credential hidden
+proved the reconstruction before the live observation.
+
+The verified-TLS GET-only run found provider ID 1523034709 under
+the exact path. It read all 2097152 bytes and matched SHA-256
+`401279bd12ca878fbde9761bf09914c571cf371c989e62de0f8e0d6e46e6d185`.
+Four listing pages bracketed the single payload GET and confirmed
+stable ID, size and timestamps. The first instant of visibility
+was outside the observation.
+
+The observer exited 0 with no remaining cgroup. The original 657
+files, both pending markers and the original ledger were byte
+identical. The external prepaid reservation stays recorded as
+2097153 bytes and 32 operations. Cumulative admission is
+1654652929 of 24000000000 bytes across 820 operations. The
+production RO mount remained at PID 2123201 with zero restarts.
+The original two-client run remains failed. The observer action
+has been consumed.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Observer action | `d3ed5d5238d92d70aec2d2d48f437bf9a239963ecff2e59152bc70dc69e2b926` |
+| GET result | `b9f4de115a6de8d75ccf0af67493261ade38026b8270b2fda2a10e46f6f09721` |
 
 ## 2026-11-24 live 232 MiB checkpoint
 
