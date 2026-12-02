@@ -101,6 +101,10 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 		t.Fatal("native live endurance requires explicit state and credential paths")
 	}
 	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, 24_000_000_000)
+	// This profile retains all uploaded generations and both finals.
+	// The transfer ledger charges every uploaded byte before dispatch,
+	// so its ceiling also bounds the new payload retained by this run.
+	live.quotaMinimumBytes = live.transferBytes
 	var fs syscall.Statfs_t
 	if syscall.Statfs(live.parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
 		t.Fatal("native live endurance requires a private ext4 state parent")
@@ -114,6 +118,7 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 type sharedStagingLive struct {
 	parent, token, scope string
 	transferBytes        int64
+	quotaMinimumBytes    int64
 }
 
 func sharedStagingLiveConfig(t *testing.T, profile, scopePattern string, transferBytes int64) sharedStagingLive {
@@ -220,8 +225,13 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal(err)
 		}
 		initialQuota, err = observer.ReadQuota(ctx)
-		if err != nil || initialQuota.AvailableBytes < 4*(tier.sizes[0]+tier.sizes[1]) {
+		if err != nil {
 			t.Fatal("read-only shared staging quota preflight", err)
+		}
+		minimumQuota := max(live.quotaMinimumBytes, 4*(tier.sizes[0]+tier.sizes[1]))
+		if initialQuota.AvailableBytes < minimumQuota {
+			t.Fatalf("shared staging quota preflight requires %d available bytes, found %d",
+				minimumQuota, initialQuota.AvailableBytes)
 		}
 		client, err := sdk.New(credentials)
 		if err != nil {
