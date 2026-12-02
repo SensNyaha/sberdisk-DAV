@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 read-only upgrade rehearsal, 2026-12-02. The private
+VPS mount verified the same file ID, all 70001 bytes and EROFS
+before upgrading, on the candidate and after rollback.
+[Native proof](docs/OFFLINE_RC_BUILD.md#native-read-only-upgrade-and-rollback-rehearsal).
+
 P0-02/P0-04 streaming allocations, 2026-12-02. Reused multipart
 packets and a single bounded source GET buffer reduce allocation
 traffic. Exact-body, failure, full ChunkFS race/vet and the

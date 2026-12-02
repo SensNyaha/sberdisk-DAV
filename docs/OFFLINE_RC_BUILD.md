@@ -980,6 +980,37 @@ read. Keep the previous version directory until the new mount has
 passed. The staging command leaves service configuration, credentials
 and mount directories outside the release tree.
 
+### Native read-only upgrade and rollback rehearsal
+
+The VPS staged `d06161d` from its verified ZIP into a private
+release tree. An atomic local selector chose the already staged
+`dac73fa` pair, the new pair and the original pair again. Both
+packages had the same rclone executable hash and distinct
+read-only plugin hashes. Each kernel mount confirmed its actual
+loaded plugin path for the selected release.
+
+Three unprivileged transient systemd runs used verified TLS,
+one protected test path and the existing credential through a
+read-only binding. Each native mount verified provider ID
+1511715005, all 70001 bytes, the original SHA-256 and `EROFS`.
+All three owners exited 0 with mounts and cgroups absent and
+zero memory events. The highest peak was 17752064 bytes. The
+private selector ended on the original release. The production
+mount remained at PID 2123201 with zero restarts. This is the
+read-only interruption and rollback rehearsal on an isolated
+mount. Host reboot and production activation remain open.
+
+| Phase | Invocation | Result SHA-256 |
+| --- | --- | --- |
+| Original | `da4ea6fc442b4da5ae4bf182ba02cf2a` | `6fbd781b0679308ca36712414c91f8efdc1e15730eb694c46e67a2dafd7178ae` |
+| Candidate | `2a7a047b9550488ba6d07df5b2434b86` | `98bc27b32ac59e9a20b0119ea6ca191b6b6aefedf77d8e6551e2fb3cf0f35a16` |
+| Rollback | `33bfb285fde94df7a6aea21f321924e6` | `3810717b6a8c9b9cfde2a662cb13a000c1b44961efad7367aac1524fc0315943` |
+
+The action SHA-256 is
+`75721e18dd483565b8a6ac1a31fa3ad7693a9ec15977ff8c14bbc4bd5205e98e`.
+The candidate release receipt SHA-256 is
+`0de2616dfaa320a2b3a97a9eb11cf0d26882d251f1a0b6b3242b0511f9bee24f`.
+
 ### Start when the tmpfs credential arrives
 
 For the native `sberdav-mount.service` profile, the service should have
