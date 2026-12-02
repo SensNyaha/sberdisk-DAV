@@ -1,5 +1,6 @@
 import json
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+import tempfile
 import unittest
 from unittest import mock
 
@@ -85,6 +86,73 @@ class NativeQuotaWindowTest(unittest.TestCase):
         self.terminal.side_effect = [self.state, dict(self.state, NRestarts="1")]
         with self.assertRaisesRegex(ValueError, "evidence changed"):
             self.check()
+
+
+    def test_failed_predecessor_requires_explicit_review(self):
+        self.controller.update(pass_result=False, test_exit=1)
+        proof = dict(success=False, controller_bound=True)
+        with mock.patch.object(review, "verify_terminal_unit", return_value=proof):
+            with self.assertRaisesRegex(ValueError, "separate quota disposition"):
+                self.check()
+            review_path = Path("quota-result.json")
+            failure = dict(available_bytes=32_000_000_000, unresolved_bytes=1073741787, review_sha256="7"*64)
+            with mock.patch.object(review, "review_failed_quota", return_value=failure) as verified:
+                result = review.check_quota_window(self.parent, self.action_sha, self.invocation,
+                                                   (review_path, failure["review_sha256"]))
+                self.assertEqual(result["accounted_failure"], failure)
+                verified.assert_called_once_with(self.parent, self.plan, self.controller, proof,
+                                                 review_path, failure["review_sha256"])
+
+
+class FailedQuotaReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.parent = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        base = self.parent / "large-automatic-lifecycle"
+        base.mkdir()
+        self.plan = dict(scope="/_go_sberdisk_rwtest_v151lifecycle_"+"1"*16, block_bytes=4<<20,
+                         file_bytes=1073741787, max_source_objects=1024, expected_sha256="2"*64)
+        self.controller = dict(ledger={"ReservedBytes": 15100000000}, action_sha256="3"*64)
+        (base / "state").mkdir()
+        self.put(base / "state" / "transfer-budget.json", self.controller["ledger"])
+        self.proof = dict(success=False, controller_bound=True)
+        self.source_bytes = 2 * self.plan["block_bytes"]
+        source_proof = base / "prepublication-sources.json"
+        self.put(source_proof, dict(sources=[{}, {}], source_bytes=self.source_bytes,
+                                    sha256=self.plan["expected_sha256"]))
+        self.put(self.parent / "terminal-review.json", dict(
+            journal_proof=self.proof, controller_result=self.controller, mount_absent=True,
+            cgroup_absent=True, source_refs=2, source_receipts_proved_locally=2,
+            sdk_upload_receipts=2, sdk_pending=1, final_present=True, gc_transactions=0,
+            purge_transactions=0, action_sha256=self.controller["action_sha256"],
+            ledger=self.controller["ledger"], scope=self.plan["scope"]))
+        available = 32_000_000_000
+        prior = available + self.source_bytes
+        self.put(self.parent / "preflight-v3.json", dict(scope=self.plan["scope"], available_bytes=prior))
+        quota = dict(AvailableBytes=available, TotalBytes=prior, UsedBytes=self.source_bytes)
+        self.path = self.parent / "provider-result.json"
+        self.observation = dict(scope=self.plan["scope"], terminal_source_proof_sha256=review.sha(source_proof),
+                                sources_identity_size_matched=2, retained_source_bytes=self.source_bytes,
+                                whole_empty_final_listings=2, final_folder_id=10, unresolved_final_bytes=self.plan["file_bytes"],
+                                unknown_post_replay=False, logical_metadata_gets=7, mutations=0, payload_bytes=0,
+                                quota_before=quota, quota_after=quota, quota_stable=True,
+                                source_bytes_explain_initial_drift=True, prior_available_bytes=prior,
+                                prior_available_decrease=self.source_bytes)
+
+    def put(self, path, value):
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    def verify(self, **overrides):
+        self.put(self.path, dict(self.observation, **overrides))
+        return review.review_failed_quota(self.parent, self.plan, self.controller, self.proof,
+                                          self.path, review.sha(self.path))
+
+    def test_requires_exact_retained_bytes_and_no_changes(self):
+        self.assertEqual(self.verify()["available_bytes"], 32_000_000_000)
+        for overrides in (dict(prior_available_decrease=0), dict(quota_stable=False),
+                          dict(whole_empty_final_listings=1), dict(payload_bytes=1),
+                          dict(terminal_source_proof_sha256="5"*64)):
+            with self.subTest(**overrides), self.assertRaisesRegex(ValueError, "retained sources"):
+                self.verify(**overrides)
 
 
 if __name__ == "__main__":

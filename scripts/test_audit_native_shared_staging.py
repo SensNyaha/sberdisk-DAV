@@ -141,6 +141,27 @@ class SharedStagingAdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "live scope or quota proof differs"):
             self.seal(receipt_sha=audit.sha(self.receipt))
 
+    def test_accounted_failure_requires_a_matching_fresh_quote_with_headroom(self):
+        baseline = 25_073_741_787
+        handoff = audit.read(self.handoff)
+        handoff["accounted_failure"] = dict(available_bytes=baseline, unresolved_bytes=1073741787,
+                                            review_sha256="7"*64)
+        self.put(self.handoff, handoff)
+        preflight = audit.read(self.preflight)
+        self.put(self.preflight, dict(preflight, available_bytes=baseline))
+        self.record_receipt()
+        self.seal(receipt_sha=audit.sha(self.receipt))
+        self.put(self.preflight, dict(preflight, available_bytes=baseline+1))
+        self.record_receipt()
+        with self.assertRaisesRegex(ValueError, "fresh quota differs or lacks headroom"):
+            self.seal(receipt_sha=audit.sha(self.receipt))
+        handoff["accounted_failure"]["available_bytes"] = baseline - 1
+        self.put(self.handoff, handoff)
+        self.put(self.preflight, dict(preflight, available_bytes=baseline-1))
+        self.record_receipt()
+        with self.assertRaisesRegex(ValueError, "fresh quota differs or lacks headroom"):
+            self.seal(receipt_sha=audit.sha(self.receipt))
+
 
 if __name__ == "__main__":
     unittest.main()

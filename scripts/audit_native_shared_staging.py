@@ -43,24 +43,35 @@ def read_sealed_report(path, expected_sha):
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
-def verify_provider_preflight(preflight_path, action):
+def verify_provider_preflight(preflight_path, action, handoff=None):
     preflight = read_sealed_report(preflight_path, action["preflight_sha256"])
     require(preflight["scope"] == action["scope"]
             and preflight["scope_absent"] is True and preflight["profile_reachable"] is True
             and integer(preflight["cloud_mutations"], 0, 0)
             and integer(preflight["available_bytes"], action["quota_minimum_bytes"], (1 << 63)-1),
             "live scope or quota proof differs")
+    if handoff and (failure := handoff.get("accounted_failure")):
+        require(preflight["available_bytes"] == failure["available_bytes"]
+                and preflight["available_bytes"] - failure["unresolved_bytes"] >= action["quota_minimum_bytes"],
+                "fresh quota differs or lacks headroom for the unresolved predecessor")
 
 
 def verify_quota_handoff(path, expected_sha):
     handoff = read_sealed_report(path, expected_sha)
-    require(set(handoff) == {"local_quota_window_clear", "unit", "invocation", "action_sha256",
-                            "controller_sha256"}
+    require(set(handoff) - {"accounted_failure"} == {
+                "local_quota_window_clear", "unit", "invocation", "action_sha256", "controller_sha256"}
             and handoff["local_quota_window_clear"] is True
             and re.fullmatch(r"sberdav-one-owner-live1g-[0-9a-f]{16}\.service", handoff["unit"])
             and INVOCATION.fullmatch(handoff["invocation"])
             and HEX.fullmatch(handoff["action_sha256"]) and HEX.fullmatch(handoff["controller_sha256"]),
             "quota predecessor handoff differs")
+    if "accounted_failure" in handoff:
+        failure = handoff["accounted_failure"]
+        require(set(failure) == {"review_sha256", "available_bytes", "unresolved_bytes"}
+                and HEX.fullmatch(failure["review_sha256"])
+                and integer(failure["available_bytes"], 1, (1 << 63)-1)
+                and integer(failure["unresolved_bytes"], 1, 1 << 30),
+                "failed quota disposition differs")
     return handoff
 
 
@@ -83,13 +94,14 @@ def verify_inputs(parent, tools, action):
         (tools / name).is_file() and not (tools / name).is_symlink()
         and HEX.fullmatch(digest) and sha(tools / name) == digest
         for name, digest in binaries.items()), "native binary seal differs")
-    verify_provider_preflight(parent / "preflight.json", action)
+    handoff = None
     if action["controller_sha256"] == QUOTA_HANDOFF_CONTROLLER:
         receipt = read_admission_receipt(parent / "quota-admission.json", action["quota_admission_sha256"])
         require(receipt["preflight_sha256"] == action["preflight_sha256"]
                 and receipt["handoff_sha256"] == action["quota_handoff_sha256"],
                 "action does not use the same preflight attempt")
-        verify_quota_handoff(parent / "quota-handoff.json", action["quota_handoff_sha256"])
+        handoff = verify_quota_handoff(parent / "quota-handoff.json", action["quota_handoff_sha256"])
+    verify_provider_preflight(parent / "preflight.json", action, handoff)
     return runner
 
 

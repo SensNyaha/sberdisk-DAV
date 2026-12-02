@@ -34,7 +34,7 @@ def seal(review_path, attempt, *, review_sha, receipt_sha,
               if key not in ("prepared_only", "preflight_pending", "dispatch_authorized")}
     action.update(preflight_sha256=receipt["preflight_sha256"],
                   quota_handoff_sha256=receipt["handoff_sha256"], quota_admission_sha256=receipt_sha)
-    verify_provider_preflight(attempt / "provider-preflight.json", action)
+    verify_provider_preflight(attempt / "provider-preflight.json", action, handoff)
     return action
 
 

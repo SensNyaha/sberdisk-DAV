@@ -1141,6 +1141,18 @@ outcome stays uncertain and its action remains consumed.
 | Terminal journal | `74b098a9bb78932258e37e17fdd32e0033b1523f5db9e815590b241cb5b6389d` |
 | Independent provider listing | `371525a2fcf95871841ee9fd3f4105070323d09650234d7a68b404697a238c59` |
 
+The separate quota observer matched the IDs and sizes of all 548
+original objects in a complete six-page provider listing. The same
+final directory was empty in two complete listings. Both quota
+reads reported 1039117276740 available bytes. The decrease from
+the original 1041415755332 available bytes was exactly 2298478592,
+the size of the retained sources. The service made 12 logical
+metadata GETs and recorded zero payload and mutations. The
+original ledger and pending marker still match the terminal
+inventory. The result SHA-256 is
+`502346520f178b88fbf78f95061e600bc67881d5179257d9ce94e45796ef7de9`.
+The original multipart remains unresolved.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

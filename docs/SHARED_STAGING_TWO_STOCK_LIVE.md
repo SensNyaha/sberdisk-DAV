@@ -706,6 +706,42 @@ attempt or writing service started. The predecessor's separate
 point-in-time GET observation is recorded in the
 [terminal report](LARGE_AUTOMATIC_LIFECYCLE.md#terminal-multipart-timeout-after-full-source-proof).
 
+### Fresh 608 MiB runtime after the quota review
+
+The explicit failed-predecessor handoff verifies the terminal
+invocation, original ledger, retained source proof and sealed
+provider review. The live preflight must agree with the reviewed
+available quota and cover the 24 GB ceiling plus the 1073741787
+unresolved bytes. The original authority, journals and pending
+upload remain retained. The local Python suite ran 307 tests with
+two skips, including refusals for a changed quote, incomplete
+observations and an insufficient reserve.
+
+Preflight attempt `PZLSM2Mr` matched both quota readings, confirmed
+the new scope absent and sealed the one-use action below. At
+12:54:01 UTC, invocation `d725bf65bffa4adcb1946f961dfb02de` was
+active as PID 3525101 with the private kernel FUSE mount and both
+stock Transmission clients. They had reached 5.6% and 6.5%.
+The transfer ledger had reserved 20971520 of 24000000000 bytes
+in 10 logical operations. The 1 CPU, 2 GiB and zero-swap service
+had peaked at 90583040 bytes, with zero memory events. The production
+read-only mount stayed active at PID 2123201 with zero restarts.
+Finals and the end-to-end resource and quota result are pending.
+
+The scope is `/_go_sberdisk_rwtest_shareden_b381e67783a84f3c`.
+The sealed profile retains both finals and their source generations.
+The terminal verifier is staged under
+`/var/lib/sberdav-quota-window-b381e67783a84f3c/bound-admission-v2/`.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Terminal quota read for the failed predecessor | `502346520f178b88fbf78f95061e600bc67881d5179257d9ce94e45796ef7de9` |
+| Handoff | `20af0202e2c9cb7d03595dd64c8f5377b0ccc035a6e5db2259160abd3d377ff3` |
+| Verified-TLS preflight | `3b85c37c201b5bc23f695f2125fcdb1d49ded23c66d8d6a417a290607672c0f8` |
+| Admission receipt | `1e5328129b548598397c27476d70d7f177e9a420cd2ade13611576a1324f375a` |
+| One-use action | `67bd1f1bf18a8cea6ce2ad22a995fb9dc11bb4cf6cd57bc46a958dbe5b95be4a` |
+| Staged admission tool manifest | `b522350fb3b0d04d5dc8668ec8183068f3d5a5cbd5f47fec337c8b03b704bc97` |
+
 | Staged input | SHA-256 |
 | --- | --- |
 | Bound preflight launcher | `67527dd1592ec1b4e262e7cd43fad29fe2392ced7994191712af9485a2e5c7ff` |
