@@ -3,6 +3,7 @@ package chunkfs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 // Rate excludes TLS, HTTP metadata, retries and provider-side transfers.
 type NetworkBudget struct {
 	permits       chan struct{}
+	streaming     chan struct{}
 	mu            sync.Mutex
 	rate          int64
 	burst         int64
@@ -39,8 +41,34 @@ func NewNetworkBudget(maxConcurrent int, bytesPerSecond int64) (*NetworkBudget, 
 	if maxConcurrent < 1 || maxConcurrent > 64 || bytesPerSecond < 64<<10 || bytesPerSecond > 1<<30 {
 		return nil, ErrInvalid
 	}
-	return &NetworkBudget{permits: make(chan struct{}, maxConcurrent), rate: bytesPerSecond,
+	return &NetworkBudget{permits: make(chan struct{}, maxConcurrent),
+		streaming: make(chan struct{}, maxConcurrent-1), rate: bytesPerSecond,
 		burst: NetworkPaceChunk, tokens: NetworkPaceChunk, last: time.Now()}, nil
+}
+
+// A streaming final holds a request permit while its body may need another
+// permit for a source GET. Keep one slot available to those GETs across volumes.
+func (b *NetworkBudget) reserveStreamingFinal(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		return nil, ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if cap(b.streaming) == 0 {
+		return nil, fmt.Errorf("%w: streaming publication from remote chunks needs at least two network requests", ErrBudget)
+	}
+	select {
+	case b.streaming <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	release := func() { <-b.streaming }
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }
 func (b *NetworkBudget) Stats() NetworkBudgetStats {
 	if b == nil {
@@ -204,6 +232,21 @@ type NetworkStore struct {
 	underlying Store
 	budget     *NetworkBudget
 	blockBytes int64
+}
+
+// Both source and destination may have the namespace cache or durable
+// transfer ledger wrapped around their network gate.
+func storeNetworkBudget(store any) *NetworkBudget {
+	switch s := store.(type) {
+	case *ReadCache:
+		return storeNetworkBudget(s.underlying)
+	case *TransferBudget:
+		return storeNetworkBudget(s.underlying)
+	case *NetworkStore:
+		return s.budget
+	default:
+		return nil
+	}
 }
 
 func NewNetworkStore(store Store, b *NetworkBudget, blockBytes int64) (*NetworkStore, error) {

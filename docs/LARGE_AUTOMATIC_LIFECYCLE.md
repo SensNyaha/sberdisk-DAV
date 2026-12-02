@@ -1216,6 +1216,38 @@ peak and zero memory events.
 | Full SDK race | `013f29fee7faa55021df1bf531863f02779fa73ae3c95986680b3999fa907ac1` |
 | ChunkFUSE diagnostic race | `7b1e49df4d1987b8583ce132b936ef5392edb4b1999274aecb47473903bcf19d` |
 
+### Leave a source GET slot during streamed publication
+
+Above 32 MiB, an upload holds a network permit while the bounded
+prefetcher can still need that same network gate for source GETs.
+With one request permit, the old Linux control ran out of ready
+bytes and timed out after writing a final intent.
+
+When the source and final store share a gate, streaming finals with
+remote blocks now reserve one of at most `network-max-requests - 1`
+places before cloud preflight or a durable intent. At a limit of one,
+this case returns a budget error before any network call. At a limit
+of two, two ordinary finals can both complete through the same gate.
+A cancelled admission leaves the other reservation and the journal
+intact. A single request still suffices for a spooled final.
+
+The Linux negative control reproduced the original uncertain intent
+in 7.89s. Three focused race repetitions passed in 56.405s, followed
+by the full ChunkFS race in 162.120s and vet. The first positive
+runner's spooled fixture needed an explicit Sync after partial-block
+truncate before it could bind a publication. The corrected fixture
+passed all three repetitions.
+
+The separate kernel and TLS-loopback lifecycle passed in 233.21s
+with stock Transmission, a SHA-verified 33554469-byte final,
+19 confirmed source purges and cold readback. ChunkFUSE vet and the
+owner build passed. Peak memory in the network-isolated one-CPU,
+2 GiB runner was 1125425152 bytes with zero memory events.
+
+These controls cover local request admission. The distinct 608 MiB
+VPS failure happened during source upload visibility.
+[VPS readback](SHARED_STAGING_TWO_STOCK_LIVE.md#exact-get-after-the-december-2-visibility-failure).
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

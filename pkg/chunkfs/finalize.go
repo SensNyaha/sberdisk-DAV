@@ -206,6 +206,16 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	if staged && v.streamReaders != 0 {
 		return ErrBusy
 	}
+	if size > FinalDiskSpoolMaxBytes && len(v.m.Blocks) != 0 {
+		sourceBudget := storeNetworkBudget(v.store)
+		if sourceBudget != nil && sourceBudget == storeNetworkBudget(v.finalStore) {
+			release, err := sourceBudget.reserveStreamingFinal(ctx)
+			if err != nil {
+				return err
+			}
+			defer release()
+		}
+	}
 	if v.m.PublicationKey != "" {
 		if err := v.finalStore.(PublicationStore).PreflightPublication(ctx, Publication{VolumeID: v.m.VolumeID, Key: key, Size: size, SHA256: expectedSHA}, false); err != nil {
 			return err

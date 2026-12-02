@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 streamed publication admission, 2026-12-02. When sources
+and an upload share a network gate, large streamed finals leave
+a request slot for the source GETs. A one-request setting refuses
+before the final intent. Focused and full ChunkFS race, vet and
+the stock/kernel lifecycle passed. [Evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#leave-a-source-get-slot-during-streamed-publication).
+
 P0-02 multipart diagnostics, 2026-12-02. Transport errors now
 record a fixed ALPN label and sample the source reader before local
 cancellation. Controlled TLS and pending-journal tests verify the
