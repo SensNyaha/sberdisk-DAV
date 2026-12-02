@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-02 — signed read recovery during the torrent lifecycle
+
+- Retry a classified TCP reset on a fresh TLS connection when reading
+  an immutable source block or an exact published range.
+- Use the bounded signed body-timeout retry in clean and staged torrent
+  verification streams. Each retry carries its own transfer reservation
+  and runs under the original context.
+
 ## 2026-12-01 — persist the multipart acknowledgment before visibility
 
 - Record `multipartAcknowledged` in the existing pending marker after

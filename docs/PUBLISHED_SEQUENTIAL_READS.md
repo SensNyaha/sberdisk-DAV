@@ -626,3 +626,36 @@ truncation fixture are separate local checks.
 | Five fixed race repetitions | `fe749a98ac53f00415c530cd5a9ae0555f8da8d5e2b660439684e5d4ccb76b77` |
 | Full ChunkFS race | `06e4c7c407a887c40112c30190a59dc09f23c1c7c3f53744aa0731ceb65183ab` |
 | Kernel FUSE race | `a8a03e0fa88bee6288fc0ee46acee9312abaa55d440a0ee923018db0a42d6cd4` |
+
+### Isolated signed range retry after a TCP reset
+
+A classified connection reset now selects the independent signed
+TLS transport for the existing range retry. Direct reads replace
+the requested interval. Streaming verification reads the unread
+remainder. Both paths retain their original admission, exact range
+and ownership checks.
+
+The verified HTTP/2 control held an active signed peer. An ordinary
+probe used that peer's connection. The old retry policy selected the
+same socket after a typed reset. The fixed policy used a different
+connection, returned the exact five requested bytes and completed the
+held peer with its original bytes. The retry context test injects the
+typed reset at the classification boundary. The adjacent direct-range
+test resets an actual TLS TCP connection and verifies the retry counts.
+
+Five focused Linux race repetitions passed in 12.398s. Full ChunkFS
+race passed in 146.870s (357 passes including subtests). The
+stock and cold kernel FUSE run passed in 221.673s. It verified the
+33554469-byte final and `EROFS`, confirmed 16 source purges and
+recovered the separate truncated 1 MiB cold interval in two attempts.
+Both vet checks and the owner build passed. The one-CPU, 2 GiB
+network-disabled container exited 0 with 1127718912 peak bytes, zero
+memory events and no remaining FUSE mounts.
+
+| Private validation log | SHA-256 |
+| --- | --- |
+| Old HTTP/2 policy | `c529ed2fedeb99fe412891e63fbfa0a87875e160123c8cd62191631dbf8025d8` |
+| Five fixed race repetitions | `78ff8af87e7c3da90b30a3a5c0a881ea22d95866b038f4b6b2c9a96386732b62` |
+| Full ChunkFS race | `ee7a85bf5a83e7c892c18f3b6149e17667e7a0abe5c91d8de5e29b2a02e2fa43` |
+| Focused FUSE race | `abb9c92f251832bd14286bac3d2fff1d253c445adfd0875d46dc1923032e1050` |
+| Built owner | `a2549b2c54025869eb935f5b8154ea7ae9feda2de23c984a49d225a7ff1cd93a` |

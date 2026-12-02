@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 signed final range, 2026-12-02. A classified TCP reset
+selects an independent TLS connection for the existing signed range
+retry. The HTTP/2 control kept another signed stream active and
+verified exact bytes from both streams. See [the range retry evidence](docs/PUBLISHED_SEQUENTIAL_READS.md#isolated-signed-range-retry-after-a-tcp-reset).
+
 P0-02/P0-04 verification stream, 2026-12-02. Clean and staged
 torrent verification use the existing bounded signed body-timeout
 retry. Serial and parallel tests prove exact data, separate charges

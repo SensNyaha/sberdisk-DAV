@@ -155,7 +155,7 @@ func retryablePublicationRange(err error) bool {
 
 func publicationRangeRetryContext(ctx context.Context, failure error) context.Context {
 	switch sdk.TransportFailureKind(failure) {
-	case "timeout", "deadline":
+	case "timeout", "deadline", "connection_reset":
 		return sdk.WithFreshSignedDownloadConnection(ctx)
 	default:
 		return ctx

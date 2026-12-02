@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -722,6 +723,70 @@ func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) 
 				t.Fatal("publication retry dispatched a mutation")
 			}
 		})
+	}
+}
+
+func TestPublicationRangeResetSelectsIndependentSignedTLSConnection(t *testing.T) {
+	data := []byte("signed range")
+	var mu sync.Mutex
+	var peer string
+	var rangeConnections []string
+	release := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Error("signed request must use HTTP/2")
+		}
+		switch r.URL.Path {
+		case "/signed/peer":
+			mu.Lock()
+			peer = r.RemoteAddr
+			mu.Unlock()
+			_, _ = w.Write(data[:1])
+			w.(http.Flusher).Flush()
+			select {
+			case <-release:
+				_, _ = w.Write(data[1:])
+			case <-r.Context().Done():
+			}
+		case "/signed/range":
+			mu.Lock()
+			rangeConnections = append(rangeConnections, r.RemoteAddr)
+			mu.Unlock()
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	client := newTrustedPublicationLoopbackClient(t, server)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	held, err := client.DownloadURL(ctx, "https://download.sberdisk.ru/signed/peer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Body.Close()
+	failure := publishedReadFailure("published_range_body", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET})
+	for _, readCtx := range []context.Context{ctx, publicationRangeRetryContext(ctx, failure)} {
+		resp, err := client.DownloadURLRange(readCtx, "https://download.sberdisk.ru/signed/range", 3, 5, int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(resp.Body)
+		if err := errors.Join(err, resp.Body.Close()); err != nil || !bytes.Equal(got, data[3:8]) {
+			t.Fatal("signed range differs", err)
+		}
+	}
+	close(release)
+	if got, err := io.ReadAll(held.Body); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("held stream failed", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(rangeConnections) != 2 || rangeConnections[0] != peer || rangeConnections[1] == peer {
+		t.Fatal("reset retry reused the original HTTP/2 connection")
 	}
 }
 
