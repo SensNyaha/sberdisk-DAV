@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 parent lookup failure, 2026-12-02. A verified pre-create
+GET failure now clears a file intent through the existing
+undispatched path. An uncertain directory POST retains the
+intent. Block sync and ordinary publication passed SDK and
+ChunkFS race, rclone race and the native VPS control.
+[Evidence](docs/ORDINARY_PUBLICATION_RECOVERY.md#parent-lookup-failure-before-create).
+
 P1-05 read-only upgrade rehearsal, 2026-12-02. The private
 VPS mount verified the same file ID, all 70001 bytes and EROFS
 before upgrading, on the candidate and after rollback.

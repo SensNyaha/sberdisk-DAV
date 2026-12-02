@@ -143,6 +143,11 @@ func (s *SberDiskAdapter) ensureParents(ctx context.Context, full string) error 
 			continue
 		}
 		if err := s.writer.EnsureDirectory(ctx, current); err != nil {
+			// A GET-only failure cannot strand an upload intent. Keep the
+			// intent if a parent create may have reached the provider.
+			if errors.Is(err, sdk.ErrSandboxDirectoryCreateNotDispatched) {
+				return errors.Join(errPutNotDispatched, err)
+			}
 			return err
 		}
 		if s.parents == nil {

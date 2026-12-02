@@ -294,6 +294,10 @@ func (w *SandboxWriter) CreateSandboxRoot(ctx context.Context) (MutationReceipt,
 	return receipt, nil
 }
 
+// ErrSandboxDirectoryCreateNotDispatched reports that a directory lookup
+// failed before any create request for that path was dispatched.
+var ErrSandboxDirectoryCreateNotDispatched = errors.New("SberDisk directory create not dispatched")
+
 // EnsureDirectory provides rclone's idempotent mkdir semantics while
 // preserving the write sandbox boundary. It never creates the sandbox
 // itself (that requires the separately approved CreateSandboxRoot).
@@ -309,7 +313,7 @@ func (w *SandboxWriter) EnsureDirectory(ctx context.Context, full string) error 
 		return nil
 	}
 	if !IsPathMissing(err) {
-		return err
+		return errors.Join(ErrSandboxDirectoryCreateNotDispatched, err)
 	}
 	if full == w.root {
 		return errors.New("sandbox root not found: only explicit approved setup may create it")
@@ -327,7 +331,7 @@ func (w *SandboxWriter) Mkdir(ctx context.Context, full string) (MutationReceipt
 		return MutationReceipt{}, errors.New("target already exists")
 	}
 	if !IsPathMissing(err) {
-		return MutationReceipt{}, err
+		return MutationReceipt{}, errors.Join(ErrSandboxDirectoryCreateNotDispatched, err)
 	}
 	parent := path.Dir(full)
 	if !w.scope(parent) {

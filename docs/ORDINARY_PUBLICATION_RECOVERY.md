@@ -105,6 +105,44 @@ The subsequent full default ChunkFUSE race suite on `e8390f2` passed in
 1083.877s with 372 named passes and 69 gated skips. Vet and the CLI build
 passed on the same source.
 
+## Parent lookup failure before create
+
+A parent directory is checked before its create POST and before
+the file-upload session. If the initial lookup or the second
+lookup inside mkdir fails, the SDK now marks that directory POST
+as undispatched. ChunkFS can clear the upload intent through the
+existing undispatched path and return the original GET error.
+A failed response after a directory create is sent keeps the
+file intent quarantined.
+
+The verified-TLS loopback fixture covered both block sync and
+ordinary final publication. With the old adapter, four exhausted
+GET cases produced uncertain file intents despite zero create
+and upload POSTs. With the change, each case preserved the
+acknowledged bytes and a subsequent explicit attempt completed
+one file upload. The two create-response failures retained their
+intents and a second attempt sent no POST. No SDK file-upload
+marker was created during the failed parent preparation.
+
+The initial negative runner returned to normal after one
+recoverable HTTP 502. The corrected fixture holds the failure
+through the current lookup's GET retries. Its negative control
+completed in 4.74s and four focused race repetitions passed in
+20.838s. Full SDK and ChunkFS race passed in 74.792s and 183.742s.
+Rclone race, both module vets and ChunkFUSE vet and CLI build
+passed. The one-CPU, 2 GiB runner exited 0 with a 1236455424-byte
+peak and zero memory events.
+
+The first native run stopped at fixture setup because its
+temporary journal lacked explicit 0700 permissions. After the
+fixture correction, the Linux race recheck passed in 5.967s.
+All six native VPS cases passed in 4.45s under invocation
+`f2424b6ea0d9490588866198dadbc2e4` with half a CPU, 512 MiB,
+an isolated network and credentials inaccessible. Peak was
+7413760 bytes, every memory event was zero and its cgroup was
+absent after exit 0. The terminal log SHA-256 is
+`c13ebc5c5587239dba104d7fbec3cf522edd3aab351b18252ecdfcdc2e3e00cd`.
+
 ## Applied multipart before durable confirmation
 
 The response test installs a request-scoped trace on the ordinary final
