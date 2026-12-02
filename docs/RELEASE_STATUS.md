@@ -2,17 +2,24 @@
 
 ## 2026-12-02 — verified Linux candidate and native acceptance
 
+The internal `c4d43f8` Linux/amd64 candidate includes the bounded
+signed body retry in torrent verification streams. Full race and
+vet, the six-file build audit and the independent ZIP audit passed.
+[Package evidence](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-c4d43f8).
+
 The internal `8fc8160` Linux/amd64 candidate passed full root,
 rclone and ChunkFUSE race and vet, the six-file build audit and
 the independent ZIP audit. Its ChunkFUSE owner matches the live
 one-vCPU 1 GiB VPS test binary. [Package evidence](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-8fc8160).
 
-The real 1 GiB provider lifecycle is active. The 608 MiB staged
+The real 1 GiB provider lifecycle is active. The `593e422` 608 MiB
 bundle passed the two-Transmission offline ext4 rehearsal,
-including both full cold SHA-256 values. VPS provider acceptance
-for both sizes remains open.
+including both full cold SHA-256 values. The updated `3103bac`
+bundle is staged with the metered quota floor. VPS provider
+acceptance for both sizes remains open.
 [VPS 1 GiB checkpoint](LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-signed-get-reset-recovery) ·
-[Two-Transmission rehearsal](SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-native-ext4-rehearsal-completed).
+[Two-Transmission rehearsal](SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-native-ext4-rehearsal-completed) ·
+[Updated native bundle](SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-quota-bounded-native-bundle).
 
 ## 2026-12-01 — mounted large GC deadline and VPS evidence
 

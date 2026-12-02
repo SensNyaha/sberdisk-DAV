@@ -1,5 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 native endurance, 2026-12-02. The `3103bac` 608 MiB
+build matches the 24 GB metered payload ceiling to its initial free
+quota check. The prepared bundle and terminal auditor passed VPS
+artifact checks. Provider admission waits for the 1 GiB quota window.
+See [the updated native bundle](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-quota-bounded-native-bundle).
+
+P1-05 offline candidate, 2026-12-02. The `c4d43f8` Linux package
+passed full race and vet and independent ZIP verification.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-c4d43f8).
+
 P0-02/P0-04 signed final streaming, 2026-12-02. A clean early EOF
 with missing range bytes uses the existing one-retry path for the
 exact remainder. Verified HTTP/2 control, full ChunkFS race and

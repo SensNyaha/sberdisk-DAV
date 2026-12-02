@@ -599,6 +599,41 @@ below this offline retention measurement.
 | Beta plan | `4477258b8bf394d4d16999380196373d79bb0fb8596cc25d9d6c32f13c1dfa75` |
 | Independent manifest and plan audit | `b3318b493e5d4423fcd9c9bda2725fe92f2eacdaafba815acc3ff3d78506023f` |
 
+### December 2 quota-bounded native bundle
+
+The 608 MiB run retains every uploaded source generation as well
+as both finals. Its previous free-quota floor was below the
+rehearsal's 3267362804 retained bytes. The endurance profile now
+checks the existing 24 GB metered payload ceiling against free quota
+before the first sandbox write. The ledger reserves every source
+and final upload before dispatch. The separate preflight and its
+action verifier use the same floor.
+
+The `3103bac` bundle also carries the signed verification-stream
+timeout retry, independent TLS after a final range reset and retry
+of a short final range. The Linux opt-in gates, focused FUSE race
+(18.307s) and ChunkFUSE vet passed. The local bundle controls
+accepted exactly 24000000000 available bytes and refused one byte
+less. The terminal proof suites passed 27 tests. On the VPS the
+five artifacts and six audit files matched their hashes and the
+auditor refused the prepared-only review as live evidence.
+
+The prepared scope is `/_go_sberdisk_rwtest_shareden_b381e67783a84f3c`.
+The 1 GiB predecessor invocation was still active at staging.
+Fresh provider admission follows its terminal quota window. The
+new service and state directory were absent. This build's full
+local regression was started separately.
+
+| Prepared input | SHA-256 |
+| --- | --- |
+| Source archive | `2a558833469c978e2296f905339f5b707a351e01f4ad378dc10b9ed1bd758f84` |
+| Artifact review | `d444ed06c62897bd7a4b23efe1c28862d4c0992925bc9893e80e6ba2d5dded35` |
+| Owner | `fc3450074e199e94105917941b210412db259b6d8aa06c839402a62d220a53cf` |
+| Test binary | `a38a8076627789cf744af13b6d4adb4c70923f6144fd8c2704b2380791e476f9` |
+| Preflight executable | `b5a2a003caab0f0a90a7f9edccca5778880e283053181ef5b8aa9c98d883f4c5` |
+| Controller | `05732056993724feb326a59e583ac6a3bead76b44c00a63766290bef39972d3a` |
+| Terminal auditor | `59981ddf442454e00c4e6ba4623af8847af5e058375065e9b68fe5255dc3dbe9` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:

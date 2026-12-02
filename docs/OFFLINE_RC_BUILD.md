@@ -161,6 +161,28 @@ of `2047005` are running independently.
 | Packaged ChunkFUSE owner | `d8898f00f3826b2d7eabf853754b8f792c11ddd7e3ed6d3a62293f1b56b107a7` |
 | Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
 
+## 2026-12-02 internal candidate from c4d43f8
+
+The verification-stream signed body-timeout candidate passed gofmt,
+full Linux race and vet in the root, rclone and ChunkFUSE modules.
+It recorded 1101, 73 and 591 passes including subtests and
+14, 2 and 104 gated skips. ChunkFUSE took 1573.414s. The
+one-CPU, 2 GiB container exited 0 with swap disabled and reached
+a 1337040896-byte peak with zero memory events.
+
+The 58559810-byte `dist/go-sberdisk-dav-rc-c4d43f8-linux-amd64.zip`
+passed independent build and ZIP audits. Its ChunkFUSE owner
+matches the focused verification-stream proof. The active 1 GiB
+VPS test uses the sealed `8fc8160` owner.
+[Stream verification evidence](LARGE_AUTOMATIC_LIFECYCLE.md#retry-a-signed-body-timeout-during-torrent-verification).
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `1097cf631634fea7b3dd3567988cb591eacdcc1c0189b9145ee01876a51d3d49` |
+| RC ZIP | `eaabb90292691ccd41dc0fe47797ed33d6e463ca8bb2bad7626515c665d63e1e` |
+| Packaged ChunkFUSE owner | `8aaa00afa02cb1bd6df5fbc6059bb5f863cc7e779844fd407c2302f5038f4545` |
+| Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
+
 ## 2026-12-02 internal candidate from 8fc8160
 
 The signed connection-reset recovery candidate passed gofmt and
