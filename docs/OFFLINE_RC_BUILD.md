@@ -51,6 +51,35 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-02 internal candidate from 30da7f1
+
+The candidate confines the metadata reset retry to immutable block
+lookups. Formatting, race and vet passed in all three Go modules.
+Root, rclone and ChunkFUSE recorded 1134, 73 and 603 passes including
+subtests, with 14, 2 and 104 gated skips. ChunkFUSE ran in 1492.450s.
+The one-CPU, 2 GiB and zero-swap container exited 0 with a
+1347772416-byte peak and zero memory events. The original
+`a3e3bb2` failure in the writer's earlier retry controls remains
+in its separate regression log.
+
+The verified 58624374-byte archive is
+`dist/go-sberdisk-dav-rc-30da7f1-linux-amd64.zip`. A second
+assembly reproduced its SHA-256. A fresh offline Linux extract
+preserved executable modes, ran the ChunkFUSE help command and
+loaded each matching rclone plugin. The read-only plugin exposed
+only the read-only SberDisk backend. The archived ChunkFUSE binary
+matches the owner executable of the staged 608 MiB bundle.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `cb352252775fd42b13d260821afb1a2639cf3b280694821f861e4391c8139db2` |
+| Build and regression runner | `f449ccd780ce8a6663dc104979f43176fca6ecc6b071507c6b01223364fa944b` |
+| ChunkFUSE race log | `ee8fcd4ea3294e4de81284bfbb19844929811b390e0288e8208f5418b764ff28` |
+| Verified ZIP | `1e1e6cd853ff6d66d17ffe61999cca57b962590ff958cb2151d1965dae832ebf` |
+
+This archive covers `30da7f1`. The current replacement recovery revision
+`4775edd` has its own full regression in progress.
+
 ## 2026-12-02 internal candidate from 3eff407
 
 The sealed source includes the wider acknowledged-upload visibility

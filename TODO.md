@@ -19,6 +19,11 @@ before the first rename. Eight actual Linux SIGKILL repetitions
 recovered the same candidate and backup through loopback.
 [Replacement evidence](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md#resume-before-the-first-rename).
 
+P1-05 offline candidate, 2026-12-02. The full `30da7f1` race
+and vet checks passed. The internal Linux archive reproduced
+its SHA-256 and loaded the packed rclone plugins after extraction.
+[Build and archive](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-30da7f1).
+
 P0-02 metadata reset, 2026-12-02. The immutable block presence
 lookup retries one verified TLS connection reset. The fixed path
 committed the identical block and preserved the intent on two
