@@ -1244,6 +1244,16 @@ with stock Transmission, a SHA-verified 33554469-byte final,
 owner build passed. Peak memory in the network-isolated one-CPU,
 2 GiB runner was 1125425152 bytes with zero memory events.
 
+On the VPS, all three cases passed from `e4354da` in 19.20s
+of test time. Invocation `61520437f8e74be8b5e7845e06313473`
+ran as the unprivileged service account with one CPU, 1 GiB and
+zero swap, an isolated network and the credential hidden. Peak
+memory was 165814272 bytes with all events at zero. The test
+exited 0 and its cgroup was absent. The native test binary SHA-256
+was `8f5a3658e671f3d670bb4ba457fa98859d345b38b64238d6d27d58d4ec3156e2`.
+The terminal log SHA-256 was
+`60415e12a26b6bdc3d9e94838f84f7f21dfa1123b3a4deef994a2a1189a12946`.
+
 These controls cover local request admission. The distinct 608 MiB
 VPS failure happened during source upload visibility.
 [VPS readback](SHARED_STAGING_TWO_STOCK_LIVE.md#exact-get-after-the-december-2-visibility-failure).
