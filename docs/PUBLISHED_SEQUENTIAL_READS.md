@@ -659,3 +659,36 @@ memory events and no remaining FUSE mounts.
 | Full ChunkFS race | `ee7a85bf5a83e7c892c18f3b6149e17667e7a0abe5c91d8de5e29b2a02e2fa43` |
 | Focused FUSE race | `abb9c92f251832bd14286bac3d2fff1d253c445adfd0875d46dc1923032e1050` |
 | Built owner | `a2549b2c54025869eb935f5b8154ea7ae9feda2de23c984a49d225a7ff1cd93a` |
+
+### Retry an early EOF in a lengthless range
+
+A streamed 206 response can carry an exact `Content-Range` with
+no `Content-Length`. When the body returns EOF with missing bytes,
+the streaming verifier treats it as an interrupted range and uses
+the existing single retry. The body close checks ownership before
+the retry. A fresh range observation and reservation cover only
+the unread bytes. A repeated early EOF remains terminal.
+
+The verified HTTP/2 control sent a 1024-byte prefix for an announced
+16384-byte range and ended the body cleanly. The old reader stopped
+with unexpected EOF after one GET. The fixed reader completed the
+full bytes with exactly one GET for the unread 15360 bytes and four
+ledger operations including the two identity pins. The separate
+persistent-short-range fixture stopped with unexpected EOF after
+the retry. The provider emulator saw a single initial upload.
+
+Five focused Linux race repetitions passed in 9.419s. Full ChunkFS
+race passed in 148.064s (358 passes including subtests). Focused
+ChunkFUSE race passed in 6.034s, including large GC range accounting,
+the cold owner purge and published diagnostics. Both vet checks and
+the owner build passed. The one-CPU, 2 GiB network-disabled container
+exited 0 with 1027350528 peak bytes, zero memory events and no remaining
+FUSE mounts.
+
+| Private validation log | SHA-256 |
+| --- | --- |
+| Old EOF behavior | `d8d61a16714ba4fea2313939dc8e4b9dce570592f08cd7a546fd3c505e5d47ec` |
+| Focused Linux race | `cf91677357a94207024b1fb5959547e4b302034f3dae41bac16528f76b4761e3` |
+| Full ChunkFS race | `fddc94cce75290cd7f038d48b757681269519f442699a4435c3669f1f1436ab9` |
+| Focused FUSE race | `65b72885776a460bfb4ab68809607e72b3dd947cbe7a35f00ec63c8ff5180968` |
+| Built owner | `fc3450074e199e94105917941b210412db259b6d8aa06c839402a62d220a53cf` |

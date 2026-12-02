@@ -7,6 +7,8 @@
 - Use the bounded signed body-timeout retry in clean and staged torrent
   verification streams. Each retry carries its own transfer reservation
   and runs under the original context.
+- When a streamed range ends before its declared length, reserve and
+  read the exact missing bytes once before completing the final proof.
 
 ## 2026-12-01 — persist the multipart acknowledgment before visibility
 

@@ -103,7 +103,12 @@ func (r *publishedRangeReader) Read(out []byte) (int, error) {
 		n, err := r.body.Read(out[:min(int64(len(out)), r.remaining)])
 		r.offset += int64(n)
 		r.remaining -= int64(n)
-		if r.remaining > 0 && err != io.EOF && r.canRetry(err) {
+		if err == io.EOF && r.remaining > 0 {
+			// A range with unknown Content-Length can end cleanly before
+			// the byte count declared in Content-Range.
+			err = io.ErrUnexpectedEOF
+		}
+		if r.remaining > 0 && r.canRetry(err) {
 			// A retry must establish fresh ownership for the exact remainder.
 			// Preserve a failed close, including any changed identity proof.
 			if closeErr := r.closeBody(); closeErr != nil {
@@ -163,9 +168,6 @@ func publicationRangeRetryContext(ctx context.Context, failure error) context.Co
 }
 
 func (r *publishedRangeReader) finishRangeRead(err error) error {
-	if err == io.EOF && r.remaining != 0 {
-		return io.ErrUnexpectedEOF
-	}
 	if err != nil && err != io.EOF || r.remaining != 0 {
 		return err
 	}

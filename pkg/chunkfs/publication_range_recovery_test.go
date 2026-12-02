@@ -36,7 +36,7 @@ func (s *rangeRecoveryFixture) preparePublishedRangeRecovery(context.Context, Pu
 	return publishedRangeRecovery{
 		openAt: func(_ context.Context, offset, length int64) (io.ReadCloser, error) {
 			s.opened = append(s.opened, [2]int64{offset, length})
-			if s.truncated && offset == publishedRecoveryRangeBytes {
+			if s.truncated && offset >= publishedRecoveryRangeBytes && offset < 2*publishedRecoveryRangeBytes {
 				length--
 			}
 			if s.oversizedAt == offset {
@@ -136,7 +136,12 @@ func TestBudgetedPublicationRecoveryStreamsPinnedRanges(t *testing.T) {
 				length := min(publishedRecoveryRangeBytes, size-offset)
 				ranges = append(ranges, [2]int64{offset, length})
 				bytes += length
-				if offset == oversizedAt || (mode == "truncated" && len(ranges) == 2) {
+				if mode == "truncated" && offset == publishedRecoveryRangeBytes {
+					ranges = append(ranges, [2]int64{offset + length - 1, 1})
+					bytes++
+					break
+				}
+				if offset == oversizedAt {
 					break
 				}
 			}

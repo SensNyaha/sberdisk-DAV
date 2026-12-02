@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 signed final streaming, 2026-12-02. A clean early EOF
+with missing range bytes uses the existing one-retry path for the
+exact remainder. Verified HTTP/2 control, full ChunkFS race and
+focused FUSE race passed. See [the range proof](docs/PUBLISHED_SEQUENTIAL_READS.md#retry-an-early-eof-in-a-lengthless-range).
+
+P0-05/P1-04 native endurance, 2026-12-02. The same-binary local
+608 MiB ext4 rehearsal verified both full finals, 1254 retained
+sources and cold EROFS in 1925.27s. The container recorded
+23677 memory-limit events and zero OOM events. The live quota
+test remains open. See [the rehearsal result](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-native-ext4-rehearsal-completed).
+
 P0-02/P0-04 signed final range, 2026-12-02. A classified TCP reset
 selects an independent TLS connection for the existing signed range
 retry. The HTTP/2 control kept another signed stream active and
@@ -18,8 +29,7 @@ See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidat
 
 P0-05/P1-04 native endurance, 2026-12-02. The fresh `593e422`
 608 MiB two-Transmission bundle and terminal auditor passed VPS
-artifact checks. A same-binary offline native-ext4 rehearsal is
-running. Fresh provider admission waits for the 1 GiB accounting
+artifact checks. Fresh provider admission waits for the 1 GiB accounting
 window to close. See [the prepared endurance bundle](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-bundle-staged-for-the-next-native-run).
 
 P0-04 range audit recovery, 2026-12-02. A local evidence verifier

@@ -7,11 +7,12 @@ rclone and ChunkFUSE race and vet, the six-file build audit and
 the independent ZIP audit. Its ChunkFUSE owner matches the live
 one-vCPU 1 GiB VPS test binary. [Package evidence](OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-8fc8160).
 
-The real provider lifecycle is active. The separate 608 MiB
-two-Transmission bundle is staged and its same-binary ext4 replay
-uses the local emulator. The complete native runs remain open.
+The real 1 GiB provider lifecycle is active. The 608 MiB staged
+bundle passed the two-Transmission offline ext4 rehearsal,
+including both full cold SHA-256 values. VPS provider acceptance
+for both sizes remains open.
 [VPS 1 GiB checkpoint](LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-signed-get-reset-recovery) ·
-[Two-Transmission checkpoint](SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-bundle-staged-for-the-next-native-run).
+[Two-Transmission rehearsal](SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-native-ext4-rehearsal-completed).
 
 ## 2026-12-01 — mounted large GC deadline and VPS evidence
 

@@ -556,12 +556,11 @@ were absent and no live action or provider preflight had been
 created.
 
 A separate network-disabled Docker run started the full 608 MiB
-emulator workload on a disposable native ext4 volume with the
+offline-store workload on a disposable native ext4 volume with the
 same owner and test binaries. The binary skipped the live test
 without opt-in and refused an opt-in with missing native paths
 before starting the offline workload. One private FUSE mount
-and both stock client processes were observed. Its full cold-read
-and resource results are pending.
+and both stock client processes were observed.
 
 | Prepared input | SHA-256 |
 | --- | --- |
@@ -572,6 +571,33 @@ and resource results are pending.
 | Preflight executable | `f6a5e5cca35ea3035d67da8debf2da3bd2efb2e06307ccc92ae9bba264376061` |
 | Controller | `ce8c68d49c4d2388dc95ec7f947a3cd885611534aac599cb80db93f515843e4b` |
 | Terminal auditor | `e44e8ae6f287e8033b226e64c23f87a33a5011a91e99b13c83e27d8510f8408b` |
+
+### December 2 native ext4 rehearsal completed
+
+The same-binary 608 MiB local run passed in 1925.27s. Both
+Transmission clients advanced concurrently. The overlap snapshot
+held 16 and 35 committed blocks. Independent CLI proof matched
+614 alpha and 640 beta source objects. Both cold kernel reads
+matched the original SHA-256 values across 637534196 final bytes
+and both write opens returned `EROFS`. The reassessment of the saved
+plans matched the canonical manifest digests and all 1254 source
+keys, sizes and SHA-256 values.
+
+The one-CPU container exited 0 with no FUSE mount remaining and
+zero OOM events. Sampled staging peaked at 34480128 bytes within
+the 50331648-byte guard. The cgroup reported 2147909632
+peak bytes and 23677 memory-limit events, including the offline
+store's file cache. The retained finals and source copies totalled
+3267362804 bytes. Apply fresh account quota evidence to the real
+provider run. Its original 2550136784-byte admission floor is
+below this offline retention measurement.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Terminal test log | `4c2229df22cc5f4f691349c63d739b02454273fefb7966e7667518d11e505711` |
+| Alpha plan | `b86b6c0eee1b1af939a4b54372e83a023b9d1b81f98492b111ee208ffd943976` |
+| Beta plan | `4477258b8bf394d4d16999380196373d79bb0fb8596cc25d9d6c32f13c1dfa75` |
+| Independent manifest and plan audit | `b3318b493e5d4423fcd9c9bda2725fe92f2eacdaafba815acc3ff3d78506023f` |
 
 ## 2026-11-24 live 232 MiB checkpoint
 

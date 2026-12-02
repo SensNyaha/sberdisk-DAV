@@ -596,6 +596,88 @@ func TestSignedPublicationRangeRetriesActiveBodyStallAndAllowsIdleCaller(t *test
 	})
 }
 
+func TestPublishedRangeRetriesCleanEarlyEOF(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_cleanrangeeof"
+	const size, prefix = 16 << 10, 1024
+	data := bytes.Repeat([]byte{0x39}, size)
+	mock := newLocalLoopbackCloud()
+	mock.signedReads, mock.changedAt = true, "original"
+	var gets atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") {
+			attempt := gets.Add(1)
+			if r.ProtoMajor != 2 {
+				t.Error("range must use HTTP/2")
+			}
+			switch attempt {
+			case 1:
+				if r.Header.Get("Range") != fmt.Sprintf("bytes=0-%d", size-1) {
+					t.Error("unexpected initial range", r.Header.Get("Range"))
+				}
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", size-1, size))
+				w.WriteHeader(http.StatusPartialContent)
+				w.(http.Flusher).Flush() // Send the headers without a Content-Length.
+				_, _ = w.Write(data[:prefix])
+				return
+			case 2:
+				if r.Header.Get("Range") != fmt.Sprintf("bytes=%d-%d", prefix, size-1) {
+					t.Error("retry must request only the unread remainder", r.Header.Get("Range"))
+				}
+			default:
+				t.Error("unexpected additional range attempt")
+			}
+		}
+		mock.ServeHTTP(w, r)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	client := newTrustedPublicationLoopbackClient(t, server)
+	journal := filepath.Join(t.TempDir(), "journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	p := Publication{strings.Repeat("d", 32), "files/a.bin", size, digest(data)}
+	author, err := NewSberDiskPublicationAdapter(client, writer, root, journal, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := author.PutPublishedOnce(ctx, p, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewSberDiskPublicationAdapter(client, nil, root, journal, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget, err := NewTransferBudget(observer, t.TempDir(), root, 2*size-prefix, 4096, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer budget.Close()
+	body, _, err := budget.openPublishedRangeRecovery(ctx, p, observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(body)
+	if err := errors.Join(err, body.Close()); err != nil || !bytes.Equal(got, data) || gets.Load() != 2 {
+		t.Fatalf("short range did not recover: bytes=%d gets=%d err=%v", len(got), gets.Load(), err)
+	}
+	if stats := budget.Stats(); stats.ReservedBytes != 2*size-prefix || stats.AttemptedOps != 4 {
+		t.Fatal("retry did not charge just the unread remainder", stats)
+	}
+	mock.mu.Lock()
+	defer mock.mu.Unlock()
+	if mock.uploads != 1 || mock.nextSession != 1 || mock.deletes != 0 {
+		t.Fatal("range recovery replayed a mutation")
+	}
+}
+
 func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) {
 	const root = "/_go_sberdisk_rwtest_rangestream"
 	const size, prefix = 16 << 10, 1024
