@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03 exact per-source GC proof, 2026-12-02. A small SberDisk
+source set now uses the observed provider ID and size for its
+payload GET and one charged signed-timeout retry. Changed identity
+and insufficient ledger coverage stop proof. Focused race and vet
+passed. See [the proof and controls](docs/VPS_PREPUBLICATION_REVIEW_20261201.md#identity-bound-proof-for-small-cleanup-sets).
+
 P0-04 full cold kernel read, 2026-12-02. The 3 GiB stock profile
 now requires an exact SHA-256 across the entire cold mount. The
 projection includes that full read. The shorter stock/kernel FUSE

@@ -74,6 +74,103 @@ func completedGCFixture(t *testing.T, multi bool) (*namespace, *completionQueue,
 	return n, q, m, &gcProofStore{OfflineStore: chunkfs.OfflineStore{Root: n.scope}}
 }
 
+type gcSingleSourceReviewStore struct {
+	gcProofStore
+	identity              chunkfs.ObjectIdentity
+	data                  []byte
+	timeouts, boundReads  int
+	replaceDuringFirstGET bool
+}
+
+func (s *gcSingleSourceReviewStore) SupportsChunkMetadataBatch() bool { return true }
+func (s *gcSingleSourceReviewStore) SupportsChunkReview() bool        { return true }
+
+func (s *gcSingleSourceReviewStore) InspectChunkMetadataBatch(context.Context, []string) ([]chunkfs.ObjectIdentity, error) {
+	return nil, errors.New("unexpected batch")
+}
+
+func (s *gcSingleSourceReviewStore) InspectObject(context.Context, string) (chunkfs.ObjectIdentity, error) {
+	return s.identity, nil
+}
+
+func (s *gcSingleSourceReviewStore) Get(context.Context, string) ([]byte, error) {
+	s.reads++
+	return nil, chunkfs.ErrSignedBlockReadTimeout
+}
+
+func (s *gcSingleSourceReviewStore) GetChunkForReview(_ context.Context, _ string, expected chunkfs.ObjectIdentity) ([]byte, error) {
+	s.boundReads++
+	if expected != s.identity {
+		return nil, chunkfs.ErrBusy
+	}
+	if s.boundReads <= s.timeouts {
+		if s.replaceDuringFirstGET && s.boundReads == 1 {
+			s.identity.ID++
+		}
+		return nil, chunkfs.ErrSignedBlockReadTimeout
+	}
+	return s.data, nil
+}
+
+func TestGCSingleSourceUsesBoundedIdentityProof(t *testing.T) {
+	const bytesPerBlock = 4096
+	const key = "chunkfs/0123456789abcdef0123456789abcdef/block-000000000000-gen-00000000000000000001"
+	plan := completionGCPlan{Scope: "/_go_sberdisk_rwtest_single_source", Backend: "sberdisk"}
+	data := bytes.Repeat([]byte{7}, bytesPerBlock)
+	digest := sha256.Sum256(data)
+	identity := chunkfs.ObjectIdentity{ID: 42, Size: bytesPerBlock}
+	for _, tc := range []struct {
+		name                string
+		timeouts, capBlocks int
+		changeDuringGET     bool
+		approvedChanged     bool
+		wantErr             error
+		wantReads           int
+		wantOps             uint64
+	}{
+		{"healthy", 0, 2, false, false, nil, 1, 3},
+		{"one timeout", 1, 2, false, false, nil, 2, 4},
+		{"repeated timeout", 2, 2, false, false, chunkfs.ErrSignedBlockReadTimeout, 2, 3},
+		{"retry denied by ledger", 1, 1, false, false, chunkfs.ErrBudget, 1, 2},
+		{"different ID on retry", 1, 2, true, false, chunkfs.ErrBusy, 2, 3},
+		{"different ID before an approved review", 0, 2, false, true, chunkfs.ErrCorrupt, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &gcSingleSourceReviewStore{identity: identity, data: data, timeouts: tc.timeouts,
+				replaceDuringFirstGET: tc.changeDuringGET}
+			expected := reviewedGCObject(plan.Scope, key, hex.EncodeToString(digest[:]), identity)
+			before := completionGCObject{Key: key, SHA256: expected.SHA256,
+				Identity: chunkfs.ObjectIdentity{Size: bytesPerBlock}}
+			if tc.approvedChanged {
+				before = expected
+				store.identity.ID++
+			}
+			sources := []completionGCObject{before}
+			budget, err := chunkfs.NewTransferBudget(store, t.TempDir(), plan.Scope,
+				int64(tc.capBlocks)*bytesPerBlock, bytesPerBlock, bytesPerBlock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer budget.Close()
+			err = proveCompletionGCSources(t.Context(), plan, sources, budget, budget, 1, tc.approvedChanged)
+			stats := budget.Stats()
+			if !errors.Is(err, tc.wantErr) || store.boundReads != tc.wantReads || store.reads != 0 ||
+				store.mutations != 0 || stats.AttemptedOps != tc.wantOps ||
+				stats.ReservedBytes != int64(tc.wantReads)*bytesPerBlock {
+				t.Fatalf("unexpected source review: error=%v bound=%d unbound=%d mutations=%d budget=%+v",
+					err, store.boundReads, store.reads, store.mutations, stats)
+			}
+			want := before
+			if tc.wantErr == nil {
+				want = expected
+			}
+			if sources[0] != want {
+				t.Fatal("source proof changed unexpectedly")
+			}
+		})
+	}
+}
+
 func privateGCOutput(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "plans")

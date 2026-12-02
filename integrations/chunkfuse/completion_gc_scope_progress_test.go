@@ -534,7 +534,7 @@ func scopedStockProgress(t *testing.T, f scopedProgressFixture) {
 		}
 	}
 	newSHA := sha256.Sum256(data)
-	newFinal, err := reviewGCObject(coldCtx, proof, cold.scope, cold.backend, newReview.Final.Key, int64(len(data)), hex.EncodeToString(newSHA[:]), func() (int64, string, error) {
+	newFinal, err := reviewGCObject(coldCtx, proof, cold.scope, cold.backend, newReview.Final.Key, int64(len(data)), hex.EncodeToString(newSHA[:]), func(_ chunkfs.ObjectIdentity) (int64, string, error) {
 		r, e := proof.OpenFinal(coldCtx, newReview.Final.Key)
 		if e != nil {
 			return 0, "", e

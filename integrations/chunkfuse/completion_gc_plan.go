@@ -430,7 +430,7 @@ func proveCompletionGCObjects(ctx context.Context, out *completionGCPlan, proofS
 
 func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file completionGCFile, inspect chunkfs.ObjectInspector, proofStore chunkfs.Store) (completionGCObject, error) {
 	obj := file.Final
-	return reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
+	return reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func(_ chunkfs.ObjectIdentity) (int64, string, error) {
 		buffer := make([]byte, 256<<10)
 		for attempt := 0; ; attempt++ {
 			r, err := openGCFinal(ctx, proofStore, plan, file)
@@ -489,12 +489,25 @@ func proveCompletionGCSources(ctx context.Context, plan completionGCPlan, source
 	if review, ok := gcSourceBatch(plan.Backend, len(sources), proofStore); ok {
 		return proveCompletionGCBatchedSources(ctx, plan.Scope, sources, review, workers, verifyApproved)
 	}
+	review, supportsIdentity := chunkfs.SupportedChunkReview(proofStore)
 	return runCleanupChecks(ctx, len(sources), workers, func(ctx context.Context, i int) error {
 		obj := sources[i]
-		actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func() (int64, string, error) {
-			data, err := chunkfs.ReadImmutableBlock(ctx, proofStore, obj.Key)
+		actual, err := reviewGCObject(ctx, inspect, plan.Scope, plan.Backend, obj.Key, obj.Identity.Size, obj.SHA256, func(before chunkfs.ObjectIdentity) (int64, string, error) {
+			var data []byte
+			var err error
+			if plan.Backend == "sberdisk" && supportsIdentity {
+				if verifyApproved && before != obj.Identity {
+					return 0, "", chunkfs.ErrCorrupt
+				}
+				data, err = chunkfs.ReadReviewedChunk(ctx, review, obj.Key, before)
+			} else {
+				data, err = chunkfs.ReadImmutableBlock(ctx, proofStore, obj.Key)
+			}
+			if err != nil {
+				return 0, "", err
+			}
 			h := sha256.Sum256(data)
-			return int64(len(data)), hex.EncodeToString(h[:]), err
+			return int64(len(data)), hex.EncodeToString(h[:]), nil
 		})
 		if err != nil {
 			return err
@@ -676,7 +689,7 @@ type gcObjectReviewError struct {
 func (e *gcObjectReviewError) Error() string { return "cleanup object review failed" }
 func (e *gcObjectReviewError) Unwrap() error { return e.cause }
 
-func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope, backend, key string, size int64, expected string, read func() (int64, string, error)) (out completionGCObject, err error) {
+func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope, backend, key string, size int64, expected string, read func(chunkfs.ObjectIdentity) (int64, string, error)) (out completionGCObject, err error) {
 	kind, step := "other", "metadata_before"
 	if strings.HasPrefix(key, "chunkfs/") {
 		kind = "source"
@@ -697,7 +710,7 @@ func reviewGCObject(ctx context.Context, inspect chunkfs.ObjectInspector, scope,
 		return out, chunkfs.ErrCorrupt
 	}
 	step = "payload"
-	n, hash, err := read()
+	n, hash, err := read(before)
 	if err != nil {
 		return out, err
 	}

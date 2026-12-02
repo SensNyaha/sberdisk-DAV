@@ -89,6 +89,31 @@ The latter included the concurrent developer's separate shared audit
 work in the working tree; only the explicitly changed files in this
 document belong to this patch.
 
+## Identity-bound proof for small cleanup sets
+
+The per-object source path used below the batch threshold now passes the
+observed provider ID and size to the same reviewed-read operation used by
+the batched path. It still checks the full SHA-256 and rechecks metadata
+after the read. An already approved ID mismatch fails before reserving
+payload. A signed timeout can use one new charged GET under the original
+context. A changed ID or denied transfer reservation stops the proof.
+
+The regression reproduced an unbound GET on the earlier code. The new
+controls cover a healthy read, one timeout, persistent timeouts, an exhausted
+ledger, an identity change before the retry and a changed approved ID.
+The existing active 1 GiB VPS observer uses its original sealed build
+and the batched path.
+
+The focused Linux run passed 92 tests including subtests under race in
+97.239s, covering the real planner and GC execution paths. Vet passed.
+The one-CPU, 2 GiB network-disabled container exited 0 with peak memory
+750944256 bytes, zero memory events and no remaining FUSE mount.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Previous unbound behavior | `0ae66d4cde8f090ef7ba4bc892941bc1a49b7baeb7d0b148ff9b4835cc4a02fd` |
+| Focused Linux race | `0604257f48c8f49dcf15ca892c937235ffee221607aed8a1508e5577745b2c32` |
+
 ## Other observed release evidence
 
 The earlier recovered `759ec30623794cd3` claim audit confirmed all

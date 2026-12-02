@@ -152,7 +152,7 @@ func auditApprovedCleanupCold(t *testing.T, purged bool) {
 			if err != nil || int64(len(seed)) != f.Final.Identity.Size || hex.EncodeToString(h[:]) != f.Final.SHA256 || len(seed) > 1<<20 {
 				t.Fatal("independent original disagrees with approved final")
 			}
-			actual, err := reviewGCObject(ctx, proof, approved.Root, "sberdisk", f.Final.Key, f.Final.Identity.Size, f.Final.SHA256, func() (int64, string, error) {
+			actual, err := reviewGCObject(ctx, proof, approved.Root, "sberdisk", f.Final.Key, f.Final.Identity.Size, f.Final.SHA256, func(_ chunkfs.ObjectIdentity) (int64, string, error) {
 				stream, err := proof.OpenFinal(ctx, f.Final.Key)
 				if err != nil {
 					return 0, "", err

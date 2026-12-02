@@ -131,7 +131,7 @@ func TestGCExecutionRetainedFinalReadOnlyAudit(t *testing.T) {
 	if json.Unmarshal(before, &pending) != nil || pending.ExpectedSize != m.Final.Size || pending.SourceSHA256 != m.Final.SHA256 {
 		t.Fatal("manifest and source digest disagree")
 	}
-	observed, readErr := reviewGCObject(ctx, a, root, "sberdisk", m.Final.Key, m.Final.Size, m.Final.SHA256, func() (int64, string, error) {
+	observed, readErr := reviewGCObject(ctx, a, root, "sberdisk", m.Final.Key, m.Final.Size, m.Final.SHA256, func(_ chunkfs.ObjectIdentity) (int64, string, error) {
 		r, err := a.OpenFinal(ctx, m.Final.Key)
 		if err != nil {
 			return 0, "", err
