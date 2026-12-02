@@ -1,5 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 1 GiB VPS terminal result, 2026-12-02. Independent
+proof matched all 548 source IDs and hashes and the entire
+original kernel file. The multipart request then timed out during
+body write. The unverified intent and pending3 remain. Two
+independent GETs observed an empty final directory.
+See [the terminal report](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-multipart-timeout-after-full-source-proof).
+
+P1-05 offline candidate, 2026-12-02. The `a81f52e` source passed
+full Linux race and vet. The separate Python and build runs
+completed, and the ZIP passed independent verification.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-a81f52e).
+
 P0-03 exact per-source GC proof, 2026-12-02. A small SberDisk
 source set now uses the observed provider ID and size for its
 payload GET and one charged signed-timeout retry. Changed identity

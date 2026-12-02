@@ -543,7 +543,17 @@ passed its preflight and entered the stock test with one CPU,
 is `68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
 The action SHA-256 is
 `6ccf3a67ac03684fcacfa0dcaf9c4a095ad1bb69dc8876ad04e643778ae860cd`.
-The terminal test and independent audit are pending.
+Transmission reached its callback before Docker recorded exit 137 at
+09:55:05 UTC with `OOMKilled=false`. The timer and physical cause of
+termination are unproven. An independent read-only attachment confirmed
+the retained volume had one manifest and no fixture result. The first
+attempt supplies no full cold hash.
+
+A separate actor from `a81f52e` started on a new ext4 volume with
+the same 1 CPU, 2 GiB and network-disabled profile. Its name is
+`sberdav-ordinary3g-coldfull-6f08a3e7834746fc` and action SHA-256 is
+`e25a3c3e5c4b4454a80c5b3063764ce44387baab75f976a272c6434a901046f8`.
+The original exited actor and volume are retained.
 
 Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
 `TestLargeOrdinaryStock3GiBFourMiBKernelOffline` on native ext4.

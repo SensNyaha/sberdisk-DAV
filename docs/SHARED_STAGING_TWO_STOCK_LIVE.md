@@ -699,6 +699,13 @@ staged launcher refused the active 1 GiB writer before creating an
 attempt, and the staged sealer refused to create an action without
 that attempt. A successful real provider preflight is pending.
 
+After the 1 GiB predecessor terminated with an uncertain multipart
+outcome, the launcher refused its terminal failure with
+`predecessor needs a separate quota disposition`. No new preflight
+attempt or writing service started. The predecessor's separate
+point-in-time GET observation is recorded in the
+[terminal report](LARGE_AUTOMATIC_LIFECYCLE.md#terminal-multipart-timeout-after-full-source-proof).
+
 | Staged input | SHA-256 |
 | --- | --- |
 | Bound preflight launcher | `67527dd1592ec1b4e262e7cd43fad29fe2392ced7994191712af9485a2e5c7ff` |

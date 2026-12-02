@@ -1102,6 +1102,45 @@ written and publication and cleanup remained pending.
 | GET-only preflight | `d2d5244b01510093dd94e5129870bc55b523e7d3c330dc61a4a601e6db48b6cb` |
 | One-use action | `0324de192928ba0264c66c297c14d97cb7ca3bd89cd4a5ab4e0d990074864c10` |
 
+### Terminal multipart timeout after full source proof
+
+The `8fc8160` invocation `1da9430801b64ef4a5a6c68850f4212f`
+completed independent provider ID, size and whole SHA-256 checks for
+548 source objects (2298478592 bytes). The same owner read all
+1073741787 original bytes through the kernel mount and matched the
+seed digest. Publication then failed with an uncertain multipart
+timeout in `request_write` on a fresh connection, with no HTTP
+status. The producer had read 903151616 of 1073741787 bytes.
+This counter records local reads. Provider receipt is unproven.
+
+The test failed after 10256.23s. The unverified final intent and
+one SDK pending3 marker remain, without a completed source digest
+or final receipt. No GC or purge transaction started. The terminal
+collector matched 548 source receipt identities and all 5974 staged
+record digests (200032219 bytes) in a 6571-entry inventory. The
+ledger ended at 20484980662 of 64000000000 bytes and 6426 operations.
+The cgroup and mount were absent, peak memory was 378048512 bytes,
+all memory events were zero and production RO stayed at PID 2123201
+with zero restarts.
+
+An independent service used a read-only SDK and verified TLS with a
+read-only credential binding. Its two logical metadata GETs found
+the original publication directory and a complete empty listing.
+The service downloaded zero payload and sent zero mutations. The
+original action, controller result, source proof, transfer ledger,
+manifest and pending marker matched the terminal inventory before
+and after. This is a point-in-time absence observation. The upload
+outcome stays uncertain and its action remains consumed.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Controller | `e3a0ce2803716d627524504149e18e1e9a518c7baf53da7f3b0d8344c13d88bf` |
+| Prepublication proof | `c7d4ef4e7005244ae79aa1ed63e906a1946b8be774409f389dee41208ea050a2` |
+| Terminal review | `80ca5112cc3c6d1f883b9e8832766806b67b2df1b7b0b633e85f369f18c5daaa` |
+| Terminal inventory | `055132c44cff59af1b3322cf868cd7d3b7d9b88fb35e0265ef3f0917a0a06ab7` |
+| Terminal journal | `74b098a9bb78932258e37e17fdd32e0033b1523f5db9e815590b241cb5b6389d` |
+| Independent provider listing | `371525a2fcf95871841ee9fd3f4105070323d09650234d7a68b404697a238c59` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

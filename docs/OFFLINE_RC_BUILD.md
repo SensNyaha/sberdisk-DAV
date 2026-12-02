@@ -183,6 +183,30 @@ VPS test uses the sealed `8fc8160` owner.
 | Packaged ChunkFUSE owner | `8aaa00afa02cb1bd6df5fbc6059bb5f863cc7e779844fd407c2302f5038f4545` |
 | Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
 
+## 2026-12-02 internal candidate from a81f52e
+
+The sealed source passed gofmt and full Linux race and vet across the
+root, rclone and ChunkFUSE modules. It recorded 1104, 73 and 598 passes
+including subtests, with 14, 2 and 104 gated skips. ChunkFUSE took
+1551.099s. The regression container recorded 1370988544 peak bytes and
+zero memory events. Its combined wrapper stopped after Go validation
+because the Go image lacks Python. The separate host audit ran 304
+Python tests with two skips. The first separate Go build stopped
+before compiling because its cache variable was unset. A separate
+one-CPU, 2 GiB build with the bound cache passed the six-binary and
+loader checks, with 759504896 peak bytes and zero memory events.
+
+The 58579495-byte `dist/go-sberdisk-dav-rc-a81f52e-linux-amd64.zip`
+passed independent ZIP verification. It contains the exact release
+builder from the sealed source archive.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `92d992e7a14470f77b254d130d6b3995dafe208bf5244c92253533f669b6b7d8` |
+| RC ZIP | `b8f5aa82dd819c3c5e193fce912a6816d6dad62fbd73086bd5eb9481cf7a00cb` |
+| Packaged ChunkFUSE owner | `ba30be5325080c31463ab31322a88ea89c09a3a58be4bc6fc09ae758df69bc06` |
+| Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
+
 ## 2026-12-02 internal candidate from 3103bac
 
 The sealed source passed gofmt and full Linux race and vet in the
