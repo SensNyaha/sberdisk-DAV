@@ -12,10 +12,10 @@ passed offline, with full SDK/ChunkFS race and a kernel lifecycle
 control. [Results](docs/LARGE_AUTOMATIC_LIFECYCLE.md#cancel-the-source-after-a-multipart-transport-failure).
 
 P0-05/P1-04 concurrent acceptance, 2026-12-02. The 608 MiB VPS
-fixture is active with two stock clients and one private FUSE
-mount. The sealed handoff includes an exact accounting review of
-the predecessor's 548 retained objects and requires free capacity for
-its unresolved final. See [the VPS runtime](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-608-mib-runtime-after-the-quota-review).
+fixture stopped on source visibility after a complete multipart
+acknowledgment. The local audit matched the SDK and Volume markers,
+323 receipts and 320 staged records. A separate exact GET
+observation remains open. See [the VPS result](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-result-of-the-december-2-two-client-run).
 
 P0-02/P0-04 1 GiB VPS terminal result, 2026-12-02. Independent
 proof matched all 548 source IDs and hashes and the entire

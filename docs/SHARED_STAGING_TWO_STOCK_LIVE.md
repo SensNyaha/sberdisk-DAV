@@ -747,6 +747,34 @@ The terminal verifier is staged under
 | Bound preflight launcher | `67527dd1592ec1b4e262e7cd43fad29fe2392ced7994191712af9485a2e5c7ff` |
 | Admission tool manifest | `8c698676cc34f4a28ecfccf3b54582303e631b879e26c0fdc1d5f850a8702f9e` |
 
+#### Terminal result of the December 2 two-client run
+
+The `3103bac` invocation stopped after 1742.83s at 13:22:27 UTC.
+Transmission recorded 23.6% and 37.7%. The owner reported
+`visibility/not_visible` during a block upload. The SDK's retained
+version-4 marker records a successful multipart acknowledgment.
+It matches the Volume intent for block 88, 2097152 bytes and the
+same expected SHA-256. The provider's later visibility remains open.
+
+A local audit matched all 182 current and 141 retired references
+to their 323 original SDK receipts. It checked the SHA-256 of all
+320 staged records covering 33456128 bytes. Both volumes had no
+final intent. All 657 state, queue and journal files matched before
+and after the audit, with zero provider calls. The original ledger
+retains 1652555776 of 24000000000 bytes across 788 operations.
+
+The test mount and cgroup were absent. The service peaked at
+124956672 bytes with all memory events at zero. Production RO
+continued at PID 2123201 with zero restarts. The failed
+invocation and its one-use action are consumed. The durable
+acknowledgment supports a separate exact GET observation.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Controller | `6fffc28e76b9da04b94a2364500b85ff7c169433ea48847096c85c1ce3c793ed` |
+| Owner log | `eb971c0c8e9c006a8824bc53a33bb2e93a800f64b51d18d32b067fb67604f29d` |
+| Local audit | `7649eb7dfb22248c8614d5af20fc675d98061ddbd965e18455d64837d2bbdf07` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
