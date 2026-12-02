@@ -13,6 +13,12 @@ balance, the fresh preflight and its metadata reservation. The
 EROFS. The VPS launcher refused while the 1 GiB writer was active.
 [Controls and staged bundle](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#prepare-the-next-native-608-mib-bundle).
 
+P1-02 early replacement recovery, 2026-12-02. Resume can use the
+exact transaction-owned candidate receipt or the verified v2 state
+before the first rename. Eight actual Linux SIGKILL repetitions
+recovered the same candidate and backup through loopback.
+[Replacement evidence](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md#resume-before-the-first-rename).
+
 P0-02 metadata reset, 2026-12-02. The immutable block presence
 lookup retries one verified TLS connection reset. The fixed path
 committed the identical block and preserved the intent on two

@@ -205,7 +205,7 @@ func (w *SandboxWriter) hashReplacementObject(ctx context.Context, full string, 
 	if err != nil {
 		return Entry{}, "", err
 	}
-	if !valid(after) || e.ChangedAt != "" && after.ChangedAt != e.ChangedAt {
+	if !replacementIdentityUnchanged(after, e, full) {
 		return Entry{}, "", errors.New("replacement object changed during readback")
 	}
 	return after, hex.EncodeToString(h.Sum(nil)), nil
@@ -268,48 +268,47 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 			err = errors.Join(ErrReplacementPending, err)
 		}
 	}()
-	h := sha256.New()
-	candidate, err := w.Upload(ctx, r.Candidate, mime, size, io.TeeReader(source, h))
+	candidate, err := w.UploadOwnedFor(ctx, r.Candidate, mime, r.Transaction, size, source)
 	if err != nil {
 		return receipt, err
 	}
-	r.CandidateID, r.SHA256 = candidate.ID, hex.EncodeToString(h.Sum(nil))
-	_, got, err := w.hashReplacementObject(ctx, r.Candidate, candidate.ID, size)
+	candidate, err = w.recordReplacementCandidate(ctx, &r, candidate.ID)
 	if err != nil {
 		return receipt, err
 	}
-	if got != r.SHA256 {
-		return receipt, errors.New("replacement candidate digest differs")
-	}
-	r.Phase = "candidate_verified"
-	if err = w.saveReplacement(r, false); err != nil {
+	owned, err := w.replacementReservations(r)
+	if err != nil {
 		return receipt, err
 	}
-	// Reserve all names before the first rename. SDK operations that inspect
-	// these existing path reservations cannot create/delete/move through the
-	// publication gap. External cloud clients still require exclusive use.
-	for _, p := range []struct {
-		name string
-		size int64
-	}{{full, original.Bytes}, {r.Backup, original.Bytes}, {r.Candidate, size}} {
-		if err = w.journal.acquireWithOwner(p.name, p.size, r.Transaction); err != nil {
-			return receipt, err
-		}
-	}
-	if _, got, err = w.hashReplacementObject(ctx, full, original.ID, original.Bytes); err != nil {
+	original, got, err := w.hashReplacementObject(ctx, full, original.ID, original.Bytes)
+	if err != nil {
 		return receipt, err
 	}
 	if got != oldSHA {
 		return receipt, errors.New("replacement original content changed")
 	}
-	if _, e := w.c.Find(ctx, r.Backup); !IsPathMissing(e) {
-		return receipt, errors.New("replacement backup name not confirmed absent")
-	}
-	r.Phase = "reserved"
-	if err = w.saveReplacement(r, false); err != nil {
+	return w.backupReplacement(ctx, r, owned, ReplacementReceipt{
+		Transaction: r.Transaction, Current: candidate, Backup: original,
+	})
+}
+
+// The caller holds the target guard and has the complete proof of both
+// objects. Only phases before the first intent have a backup dispatch slot.
+func (w *SandboxWriter) backupReplacement(ctx context.Context, r replacementRecord, owned []string, proof ReplacementReceipt) (ReplacementReceipt, error) {
+	var receipt ReplacementReceipt
+	if err := w.confirmReplacementLayout(ctx, r, r.Candidate, r.Target, r.Backup, proof); err != nil {
 		return receipt, err
 	}
-	mutation, err := BuildRenameMutation(original.ID, path.Base(r.Backup), false)
+	if err := ctx.Err(); err != nil {
+		return receipt, err
+	}
+	if r.Phase != "reserved" {
+		r.Phase = "reserved"
+		if err := w.saveReplacement(r, false); err != nil {
+			return receipt, err
+		}
+	}
+	mutation, err := BuildRenameMutation(r.PreviousID, path.Base(r.Backup), false)
 	if err != nil {
 		return receipt, err
 	}
@@ -322,20 +321,25 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 	if _, err = w.sendMutation(ctx, mutation); err != nil {
 		return receipt, err
 	}
-	if _, err = w.awaitObject(ctx, full, false); err != nil {
+	if _, err = w.awaitObject(ctx, r.Target, false); err != nil {
 		return receipt, err
 	}
-	if _, got, err = w.hashReplacementObject(ctx, r.Backup, original.ID, original.Bytes); err != nil {
+	backup, got, err := w.hashReplacementObject(ctx, r.Backup, r.PreviousID, r.PreviousSize)
+	if err != nil {
 		return receipt, err
 	}
-	if got != oldSHA {
+	if got != r.PreviousSHA256 {
 		return receipt, errors.New("replacement backup differs")
 	}
 	r.Phase = "old_renamed"
 	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
-	return w.publishReplacement(ctx, r, []string{r.Candidate, r.Backup, full})
+	proof.Backup = backup
+	if err = w.confirmReplacementLayout(ctx, r, r.Candidate, r.Backup, r.Target, proof); err != nil {
+		return receipt, err
+	}
+	return w.publishReplacement(ctx, r, owned)
 }
 
 // The caller holds the target guard and has proved that publication was
@@ -366,11 +370,11 @@ func (w *SandboxWriter) publishReplacement(ctx context.Context, r replacementRec
 	if err = w.saveReplacement(r, false); err != nil {
 		return receipt, err
 	}
-	verified, err := w.verifyReplacementContents(ctx, r, r.Target)
+	verified, err := w.verifyReplacementContents(ctx, r, r.Target, r.Backup)
 	if err != nil {
 		return receipt, err
 	}
-	if err = w.confirmReplacementLayout(ctx, r, r.Target, r.Candidate, verified); err != nil {
+	if err = w.confirmReplacementLayout(ctx, r, r.Target, r.Backup, r.Candidate, verified); err != nil {
 		return receipt, err
 	}
 	if err = w.completeReplacement(r, owned); err != nil {

@@ -2,12 +2,170 @@ package sberdisk
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path"
 	"strings"
 	"testing"
 )
+
+func TestResumeReplacementBeforeFirstRename(t *testing.T) {
+	for _, cut := range []struct {
+		name, phase string
+		residual    bool
+		claims      int
+	}{
+		{name: "owned upload", phase: "preparing"},
+		{name: "receipt before marker release", phase: "preparing", residual: true},
+		{name: "partial reservations", phase: "candidate_verified", claims: 1},
+		{name: "complete reservations", phase: "reserved", claims: 3},
+	} {
+		t.Run(cut.name, func(t *testing.T) {
+			w, f, r, id := replacementBeforeBackupFixture(t, cut.phase, cut.claims)
+			if cut.residual {
+				receipt, err := w.journal.readOwnedUpload(r.Candidate, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pending, err := json.Marshal(PendingUploadInfo{
+					Version: 3, PathDigest: receipt.PathDigest, ExpectedSize: r.Size,
+					CreatedAt: receipt.CreatedAt, OwnerSHA256: r.Transaction, SourceSHA256: receipt.SourceSHA256,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = os.WriteFile(w.journal.marker(r.Candidate), pending, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.onRename = func(step int) {
+				intent, err := w.loadReplacement(r.Target)
+				want := map[int]string{1: "old_rename_intent", 2: "publish_rename_intent"}[step]
+				if err != nil || want == "" || intent.Phase != want || intent.Transaction != r.Transaction ||
+					intent.PreviousID != r.PreviousID || intent.CandidateID != id {
+					t.Error("rename arrived without the original dispatch intent", step, err)
+				}
+			}
+			fresh := &SandboxWriter{c: w.c, root: w.root, offlineTest: true, journal: w.journal}
+			got, err := fresh.ResumeReplacement(t.Context(), r.Target, r.Transaction)
+			if err != nil || got.Current.ID != id || got.Backup.ID != r.PreviousID || got.Transaction != r.Transaction {
+				t.Fatal("resumed replacement differs", err)
+			}
+			if _, err = fresh.ResumeReplacement(t.Context(), r.Target, r.Transaction); !errors.Is(err, ErrReplacementPending) {
+				t.Fatal("complete transaction was accepted again", err)
+			}
+			pending, err := w.journal.hasAnyPending(t.Context())
+			f.mu.Lock()
+			uploads, renames, deletes := f.uploads, f.renames, f.deletes
+			f.mu.Unlock()
+			if err != nil || pending || uploads != 1 || renames != 2 || deletes != 0 {
+				t.Fatal("unexpected mutations or residual claims", uploads, renames, deletes, err)
+			}
+		})
+	}
+}
+
+func TestResumeReplacementBeforeBackupRefusesUnprovedCandidateOrLayout(t *testing.T) {
+	for _, condition := range []string{"missing receipt", "changed original", "occupied backup", "foreign claim", "missing reserved claim"} {
+		t.Run(condition, func(t *testing.T) {
+			phase, claims := "candidate_verified", 0
+			if condition == "missing receipt" {
+				phase = "preparing"
+			}
+			if condition == "missing reserved claim" {
+				phase, claims = "reserved", 2
+			}
+			w, f, r, id := replacementBeforeBackupFixture(t, phase, claims)
+			switch condition {
+			case "missing receipt":
+				if err := os.Remove(w.journal.ownedUploadPath(r.Candidate, id)); err != nil {
+					t.Fatal(err)
+				}
+			case "changed original":
+				f.bytes[r.PreviousID] = []byte("old-contenc")
+			case "occupied backup":
+				f.entries[r.Backup] = Entry{ID: 50, Name: path.Base(r.Backup), FilePath: f.root, Bytes: 1}
+			case "foreign claim":
+				if err := w.journal.acquireWithOwner(r.Backup, r.PreviousSize, strings.Repeat("b", 64)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(w.replacementPath(r.Target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = w.ResumeReplacement(t.Context(), r.Target, r.Transaction); !errors.Is(err, ErrReplacementPending) {
+				t.Fatal("resumed without a complete proof", condition, err)
+			}
+			after, err := os.ReadFile(w.replacementPath(r.Target))
+			if err != nil || !bytes.Equal(before, after) || f.renames != 0 || f.uploads != 1 || f.deletes != 0 {
+				t.Fatal("changed the original transaction or sent a mutation", err)
+			}
+			if condition != "missing reserved claim" {
+				if _, err = w.journal.info(r.Target); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("created a target reservation after a failed proof", err)
+				}
+			}
+		})
+	}
+}
+
+func TestResumeReplacementBeforeBackupNeverRepeatsAnUncertainFirstRename(t *testing.T) {
+	w, f, r, _ := replacementBeforeBackupFixture(t, "reserved", 3)
+	f.rejectRename = 1
+	if _, err := w.ResumeReplacement(t.Context(), r.Target, r.Transaction); !IsStatus(err, 503) {
+		t.Fatal("first attempt did not retain the uncertain response", err)
+	}
+	intent, err := w.loadReplacement(r.Target)
+	if err != nil || intent.Phase != "old_rename_intent" {
+		t.Fatal("backup intent lost", err)
+	}
+	if _, err = w.ResumeReplacement(t.Context(), r.Target, r.Transaction); !errors.Is(err, ErrReplacementPending) || f.renames != 1 {
+		t.Fatal("replayed the uncertain backup rename", err)
+	}
+}
+
+func replacementBeforeBackupFixture(t *testing.T, phase string, claims int) (*SandboxWriter, *replaceFixture, replacementRecord, int64) {
+	t.Helper()
+	w, f := newReplaceFixture(t, 0, false)
+	full := path.Join(f.root, "file.bin")
+	tx := strings.Repeat("a", 64)
+	r := replacementRecord{Version: 2, Transaction: tx, Target: full, Candidate: path.Join(f.root, ".go-sberdisk-new-"+tx+".bin"),
+		Backup: path.Join(f.root, ".go-sberdisk-previous-"+tx+".bin"), PreviousID: 10, PreviousSize: 11,
+		Size: 1, Phase: "preparing"}
+	_, oldSHA, err := w.hashReplacementObject(t.Context(), full, r.PreviousID, r.PreviousSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PreviousSHA256 = oldSHA
+	if err = w.saveReplacement(r, true); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := w.UploadOwnedFor(t.Context(), r.Candidate, "application/octet-stream", tx, r.Size, strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if phase != "preparing" {
+		_, digest, err := w.hashReplacementObject(t.Context(), r.Candidate, candidate.ID, r.Size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.CandidateID, r.SHA256, r.Phase = candidate.ID, digest, phase
+		if err = w.saveReplacement(r, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, marker := range []struct {
+		name string
+		size int64
+	}{{r.Target, r.PreviousSize}, {r.Backup, r.PreviousSize}, {r.Candidate, r.Size}}[:claims] {
+		if err = w.journal.acquireWithOwner(marker.name, marker.size, tx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w, f, r, candidate.ID
+}
 
 func TestResumeReplacementPublishesOnlyTheUnattemptedRename(t *testing.T) {
 	for _, phase := range []string{"old_rename_intent", "old_renamed"} {

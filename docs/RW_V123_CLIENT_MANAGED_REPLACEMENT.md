@@ -219,8 +219,52 @@ unconfirmed first rename, an occupied target, changed content, missing
 ownership proof or an older journal stops the operation with its evidence
 intact. Offline tests cover a lost first response followed by a single
 publication, both outcomes of a lost second response and refusal cases.
-The original-to-backup dispatch from earlier phases still requires
-operator review.
+
+## Resume before the first rename
+
+A new replacement upload records the candidate's provider ID, size and
+source SHA-256 in a durable receipt owned by the replacement transaction.
+In `preparing`, `replacement resume` requires this receipt and an exact
+full candidate readback. A residual upload marker can be released after
+the exact receipt, marker and cloud object agree. A missing receipt leaves
+the transaction in quarantine.
+
+In `candidate_verified` or `reserved`, the existing v2 journal already
+contains both expected hashes and provider IDs. Resume verifies the
+original and candidate in full and checks a fresh, complete parent listing
+for their identities and the vacant backup name. A partially reserved
+transaction may acquire its missing reservations. A foreign claim or
+changed object stops the operation. Before the first rename, the SDK
+saves its intent. It then verifies the backup and checks the candidate's
+identity again before saving and sending the publication intent.
+
+Use the same options as in the commands above, with `resume` and the
+exact `--transaction`. If the first rename already has a durable intent,
+the existing backup-and-vacancy proof determines whether publication can
+continue. An earlier upload with an uncertain outcome and no confirmed
+receipt stays quarantined. Legacy version 1 records remain inspectable.
+
+Three focused SDK race repetitions passed in 8.035s. They covered
+receipt-before-release, partially acquired reservations, a fully reserved
+transaction, conflicting evidence and an uncertain first rename. The old
+SDK refused the owned candidate cut. The fixed SDK, CLI and rclone RW
+race suites and vet passed, with Linux CLI build and Windows SDK test
+cross-build. Eight actual SIGKILL repetitions on a loopback provider
+passed in 1.868s. The replacement child stopped after the durable
+candidate receipt and before either rename. The observer resumed the
+same transaction, preserved both exact IDs and contents, and observed
+one upload, two renames and zero deletes in total. The real-provider
+acceptance of the earlier phases remains open.
+
+The same Linux binary passed three native VPS repetitions under
+systemd at half a CPU and 256 MiB with zero swap. The unit had only
+loopback, with the credential path hidden. Peak memory was 9306112
+bytes and all memory events were zero. The test service and cgroup
+exited, and production read-only kept PID 2123201 and zero restarts.
+The native log SHA-256 is
+`e5130f15056f809093a84f636a1ba976ebe87ca48874e000f063f26a7ddd9376`.
+
+## Native interruption checks after rename
 
 The native VPS test `TestRealReplacementSIGKILLAfterPublication` exercises
 the cut after the second verified-TLS response has arrived and before the

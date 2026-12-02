@@ -205,6 +205,87 @@ func TestRealReplacementSIGKILLAfterBackup(t *testing.T) {
 	testRealReplacementSIGKILL(t, 1)
 }
 
+func TestReplacementSIGKILLAfterCandidateReceipt(t *testing.T) {
+	const helper = "SBERDISK_TEST_REPLACEMENT_CANDIDATE_CUT"
+	type fixture struct {
+		Endpoint, Root, Journal string
+	}
+	if raw := os.Getenv(helper); raw != "" {
+		var config fixture
+		if err := json.Unmarshal([]byte(raw), &config); err != nil ||
+			!isOfflineMutationEndpoint(config.Endpoint) || !filepath.IsAbs(config.Journal) {
+			t.Fatal("invalid loopback child setup")
+		}
+		c, err := New(fakeSource{c: Credentials{Authorization: "offline-only"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.endpoint, c.uploadEndpoint = config.Endpoint, config.Endpoint
+		journal, err := openSandboxUploadJournal(config.Root, config.Journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := &SandboxWriter{c: c, root: config.Root, offlineTest: true, journal: journal}
+		target := config.Root + "/file.bin"
+		next := c.httpClient.Transport
+		c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodGet || req.URL.Path != "/download/file/11" {
+				return next.RoundTrip(req)
+			}
+			record, err := w.loadReplacement(target)
+			if err != nil || record.Phase != "preparing" {
+				return nil, errors.New("candidate GET did not follow preparation")
+			}
+			receipt, err := w.journal.readOwnedUpload(record.Candidate, 11)
+			if err != nil || receipt.Version != 2 || receipt.OwnerSHA256 != record.Transaction {
+				return nil, errors.New("candidate upload receipt unavailable at cut")
+			}
+			return nil, syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		})
+		_, err = w.ReplaceWithBackup(t.Context(), target, 10, "application/octet-stream", 1, strings.NewReader("x"))
+		t.Fatal("child reached replacement return instead of SIGKILL", err)
+	}
+	w, cloud := newReplaceFixture(t, 0, false)
+	raw, err := json.Marshal(fixture{w.c.endpoint, w.root, w.journal.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReplacementSIGKILLAfterCandidateReceipt$")
+	cmd.Env = append(os.Environ(), helper+"="+string(raw))
+	output, err := cmd.CombinedOutput()
+	var exited *exec.ExitError
+	if !errors.As(err, &exited) {
+		t.Fatal("child did not terminate at the candidate receipt", err, string(output))
+	}
+	status, ok := exited.Sys().(syscall.WaitStatus)
+	if ctx.Err() != nil || !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatal("child did not receive the expected SIGKILL", status, string(output))
+	}
+	target := w.root + "/file.bin"
+	record, err := w.loadReplacement(target)
+	if err != nil || record.Phase != "preparing" {
+		t.Fatal("writer did not retain the pre-rename phase", err)
+	}
+	cloud.mu.Lock()
+	uploaded, renames := cloud.uploads, cloud.renames
+	cloud.mu.Unlock()
+	if uploaded != 1 || renames != 0 {
+		t.Fatal("writer passed the cut", uploaded, renames)
+	}
+	proof, err := w.ResumeReplacement(t.Context(), target, record.Transaction)
+	if err != nil || proof.Current.ID != 11 || proof.Backup.ID != 10 {
+		t.Fatal("fresh process did not recover the exact transaction", err)
+	}
+	cloud.mu.Lock()
+	defer cloud.mu.Unlock()
+	if cloud.uploads != 1 || cloud.renames != 2 || cloud.deletes != 0 ||
+		string(cloud.bytes[proof.Current.ID]) != "x" || string(cloud.bytes[proof.Backup.ID]) != "old-content" {
+		t.Fatal("unexpected object or mutation after resume")
+	}
+}
+
 func testRealReplacementSIGKILL(t *testing.T, ordinal int) {
 	if os.Getenv("SBERDISK_LIVE_REPLACEMENT_CRASH") != "1" {
 		t.Skip("explicit live replacement crash test")
