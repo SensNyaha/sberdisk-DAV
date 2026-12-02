@@ -182,6 +182,23 @@ still running. [Fresh VPS evidence](LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-
 | Packaged ChunkFUSE owner | `e118aefcba891e3289cdc24d1618f53fa36b7f2be3b6a27f8a9430c275d91cc4` |
 | Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
 
+The exact ZIP passed `stage-ro` into a separate native VPS review
+directory. The staged executable and read-only plugin matched the
+archive hashes and root-owned modes 0755 and 0644. The release
+receipt SHA-256 is
+`0225e2ce21b2bce40cbd932b598e71f92fd75d1b894004a4c03dd1100aa5031f`.
+
+Systemd invocation `577db8ef8579491b862b9cd49713dbc9` ran as
+`sberdav` with loopback only, the credential path inaccessible and
+the production mount hidden. The same rclone host reported
+`rclone v1.75.2-DEV` and added only `sberdisk` to its provider
+baseline. The known provider-overview diagnostic was emitted.
+The invocation exited successfully after 0.363s, with 13918208
+peak memory bytes, zero memory events and no remaining cgroup.
+The production read-only service was active at PID 2123201
+with zero restarts. The native probe report SHA-256 is
+`fc0a6dead447ab65d43afb978e094f45186d7474199747a5442a6e477f081766`.
+
 ## 2026-12-02 internal candidate from 4fee90a
 
 The acknowledged visibility-window build passed gofmt and full
