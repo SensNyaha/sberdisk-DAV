@@ -5,7 +5,7 @@ from pathlib import Path
 
 from audit_native_one_owner_lifecycle import verify_quota_preflight_reservation
 from audit_native_shared_staging import (
-    PREFLIGHT_ATTEMPT, QUOTA_HANDOFF_CONTROLLERS, read_admission_receipt,
+    PREFLIGHT_ATTEMPT, QUOTA_HANDOFF_CONTROLLERS, QUOTA_WINDOW_CONTROLLER, read_admission_receipt,
     read_sealed_report, verify_provider_preflight, verify_quota_handoff,
 )
 from collect_native_one_owner_lifecycle import json_bytes, require, sha, write_new
@@ -26,6 +26,8 @@ def seal(review_path, attempt, *, review_sha, receipt_sha,
     require(exit_path.is_file() and not exit_path.is_symlink()
             and exit_path.read_bytes() == b"0\n", "native preflight did not finish successfully")
     strict = review.get("quota_window_required", False)
+    if review["controller_sha256"] == QUOTA_WINDOW_CONTROLLER:
+        require(strict is True, "reviewed two-client actor requires the complete quota window")
     receipt = read_admission_receipt(attempt / "receipt.json", receipt_sha, strict)
     require(receipt["attempt"] == attempt.name, "quota admission receipt is from another attempt")
     if strict:

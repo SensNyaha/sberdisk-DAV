@@ -187,7 +187,11 @@ class SharedStagingAdmissionTest(unittest.TestCase):
 
     def test_new_action_binds_exact_completed_quota_and_preserves_older_reserve(self):
         baseline = 25_073_741_787
-        review = dict(audit.read(self.review_path), quota_window_required=True)
+        review = dict(audit.read(self.review_path), controller_sha256=audit.QUOTA_WINDOW_CONTROLLER)
+        self.put(self.review_path, review)
+        with self.assertRaisesRegex(ValueError, "requires the complete quota window"):
+            self.seal(review_sha=audit.sha(self.review_path))
+        review["quota_window_required"] = True
         self.put(self.review_path, review)
         review_sha = audit.sha(self.review_path)
         with self.assertRaisesRegex(ValueError, "admission receipt differs"):

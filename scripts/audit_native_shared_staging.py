@@ -16,7 +16,8 @@ from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
 
 QUOTA_HANDOFF_CONTROLLER = "05732056993724feb326a59e583ac6a3bead76b44c00a63766290bef39972d3a"
-QUOTA_HANDOFF_CONTROLLERS = {QUOTA_HANDOFF_CONTROLLER}
+QUOTA_WINDOW_CONTROLLER = "edbc13e340eaf5dcde7f9ca3b80c0e301fbab808eca058cb47bb25fe0a1ed403"
+QUOTA_HANDOFF_CONTROLLERS = {QUOTA_HANDOFF_CONTROLLER, QUOTA_WINDOW_CONTROLLER}
 RETAINED_QUOTA_CONTROLLER = "7916da03f089ace7ee63ced6e3eadfe63800e84fa3070d8074ba4138a5dba8af"
 RETAINED_QUOTA_REVIEW = "4e10acedf59aed9ec2a71cac3b284d871d340300f5c767d99435ad0bad723983"
 REVIEWED_CONTROLLERS = {
@@ -98,6 +99,8 @@ def read_admission_receipt(path, expected_sha, strict=False):
 
 def verify_bound_preflight(parent, action):
     strict = action.get("quota_window_required", False)
+    if action["controller_sha256"] == QUOTA_WINDOW_CONTROLLER:
+        require(strict is True, "reviewed two-client actor requires the complete quota window")
     receipt = read_admission_receipt(parent / "quota-admission.json", action["quota_admission_sha256"], strict)
     require(receipt["preflight_sha256"] == action["preflight_sha256"]
             and receipt["handoff_sha256"] == action["quota_handoff_sha256"],

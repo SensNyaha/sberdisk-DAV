@@ -1298,3 +1298,39 @@ rejected a different quota snapshot, a changed capacity, another
 retained-byte delta and an altered reservation. Four race runs
 of the initial and final quota unit controls passed in 1.137s.
 The current 1 GiB invocation keeps its sealed `a3e3bb2` artifacts.
+
+#### Prepare the next native 608 MiB bundle
+
+The `3b86181` fixture and owner built offline on one CPU and
+2 GiB with all memory events zero. The separate 88 MiB race test
+passed in 210.06s using two stock Transmission clients, a kernel
+FUSE mount and a private ext4 image. Both clients advanced
+before either finished. The two finals totaled 92274676 bytes
+across 219 retained sources. The cold mount matched both full
+SHA-256 digests and enforced EROFS. Sampled staging allocation
+peaked at 6672384 bytes under the 8388608-byte test ceiling.
+The runner exited 0 after releasing the mount and loop device.
+ChunkFUSE vet passed.
+
+The VPS has the prepared-only bundle for
+`/_go_sberdisk_rwtest_shareden_4b49bf12157e48f9`. Its binaries,
+controller, launchers and quota verifier matched their hashes.
+The native unit controls passed with a private network namespace
+and credentials hidden. The mock admission using the exact
+prepared plan accepted its sealed attempt and rejected a changed
+provider report. On the VPS the preflight launcher refused the
+active 1 GiB invocation `d0ff815c41914e0aab30031d7a2d803e`.
+The new attempt directory, action, runtime state and service
+were absent. Production read-only kept PID 2123201 and zero
+restarts.
+
+| Private result | SHA-256 |
+| --- | --- |
+| ext4 race log | `65e173eeba7f665b14fdbbab4518d3effe047cf960b66a32f2342e2962ff153a` |
+| Candidate source archive | `1bdc4b4c067ed56161f3bda956256c2f6c023cefebeff7f0a737ead6799e2abd` |
+| Prepared review | `e16f4e36cbe8de359cd46d9660bd94b92ddfc024ed2e3fd3bfc8faa0663eac06` |
+| Controller | `edbc13e340eaf5dcde7f9ca3b80c0e301fbab808eca058cb47bb25fe0a1ed403` |
+| Preflight launcher | `128393218918e621d0c57784f40902a78140d44ced4323e6dd197d0b8e184746` |
+| Live launcher | `ebb6d4a0b7e31edc2f3240be2050c86fbf8b4f335cb71fd708dce59d539a84ff` |
+| Quota verifier manifest | `9982516f2e216ecdedfce1bddd699d97a6789c33024bd666a067d2814c042148` |
+| Native active-writer refusal | `1e0547b1efa747863ae65b2fdd783f79f91e4d11d492929aa42ac4e6fb1e2e75` |

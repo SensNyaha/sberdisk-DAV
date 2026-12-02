@@ -6,12 +6,12 @@ preflight balance before its first write. The failed 608 MiB
 run's 748 retained objects account for the exact quota delta.
 [Native runtime](docs/LARGE_AUTOMATIC_LIFECYCLE.md#native-1-gib-run-with-the-admitted-balance).
 
-P0-04/P0-05 quota handoff, 2026-12-02. The next two-client
-fixture saves the initial and final quota observations. Its
-admission binds the predecessor's audited balance, the fresh
-preflight and its metadata reservation. The earlier unresolved
-final reserve carries forward.
-[Controls](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#verify-the-full-quota-window-for-the-next-two-client-test).
+P0-04/P0-05 quota handoff, 2026-12-02. The next 608 MiB
+bundle is staged on the VPS. It binds the predecessor's audited
+balance, the fresh preflight and its metadata reservation. The
+88 MiB two-client kernel test passed both full cold reads and
+EROFS. The VPS launcher refused while the 1 GiB writer was active.
+[Controls and staged bundle](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#prepare-the-next-native-608-mib-bundle).
 
 P0-02 metadata reset, 2026-12-02. The immutable block presence
 lookup retries one verified TLS connection reset. The fixed path
