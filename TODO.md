@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 verification stream, 2026-12-02. Clean and staged
+torrent verification use the existing bounded signed body-timeout
+retry. Serial and parallel tests prove exact data, separate charges
+and persistent-failure and budget refusal. Full ChunkFS race, focused
+FUSE race, both vet checks and owner build passed. See [the stream policy](docs/LARGE_AUTOMATIC_LIFECYCLE.md#retry-a-signed-body-timeout-during-torrent-verification).
+
 P1-05 offline candidate, 2026-12-02. The `8fc8160` Linux package
 passed full race and vet and independent ZIP verification. Its
 ChunkFUSE binary matches the active 1 GiB VPS owner.

@@ -1081,3 +1081,36 @@ quota, cleanup and cold readback results are pending.
 | Controller | `b1927a8c18819f41fa7f660558efdc7e7bfd8377c8a241e020fdab17b2194431` |
 | GET-only preflight | `d2d5244b01510093dd94e5129870bc55b523e7d3c330dc61a4a601e6db48b6cb` |
 | One-use action | `0324de192928ba0264c66c297c14d97cb7ca3bd89cd4a5ab4e0d990074864c10` |
+
+### Retry a signed body timeout during torrent verification
+
+The mounted completion worker opens the clean or staged verification
+stream before sealing and publishing a torrent. Those streams previously
+used the narrower read policy for a signed body timeout. The updated
+streams opt into the existing one-retry verification policy. A classified
+body timeout admits a fresh signed TLS connection and a separate durable
+GET reservation under the original context. The recovered block still
+requires its original length and SHA-256 before any bytes are returned.
+
+The comparison used a sealed `2e28257` source and a classified body-timeout
+fixture. The ordinary stream control passed on both versions. On the old
+version all six verification controls stopped after one GET. The fixed
+version recovered the exact clean and staged blocks with and without
+read-ahead, stopped after two failures in the persistent case, and
+refused a retry beyond the ledger. The test matched the admitted GET
+counts, charged bytes and stable source revision in every case.
+
+The new matrix passed in 1.61s within the full ChunkFS race run
+(356 passes including subtests, 133.024s). Focused kernel FUSE,
+stock lifecycle and signed reset checks passed in 33.141s.
+ChunkFS and ChunkFUSE vet and the owner build passed. The network-disabled
+one-CPU, 2 GiB container exited 0 with 1145704448 peak bytes, zero
+memory events and no remaining FUSE mount. The current native 1 GiB
+action still uses its own sealed `8fc8160` binary.
+
+| Private regression output | SHA-256 |
+| --- | --- |
+| Old behavior | `d6bc65bedcff40060a55da254cbcd9d664601635aa81ad3456118de3855bbfea` |
+| Fixed ChunkFS race | `2b6b7f56c4a5b2b568490d955a110caccc23fba97d77b566b1188c30465a7265` |
+| Focused FUSE race | `dacaebbce19255c1640e6ae4c3c026d0fb652916e7925005022fe7dc7dff1a04` |
+| Built owner | `8aaa00afa02cb1bd6df5fbc6059bb5f863cc7e779844fd407c2302f5038f4545` |

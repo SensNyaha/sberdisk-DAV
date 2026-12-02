@@ -37,6 +37,7 @@ func (v *Volume) OpenStream(ctx context.Context) (*Stream, error) {
 
 // OpenVerificationStream uses bounded, ordered read-ahead for large clean
 // files while retaining the same snapshot checks and source-generation pin.
+// It allows one budgeted retry for a signed download body timeout.
 // The caller must Close even after EOF or cancellation.
 func (v *Volume) OpenVerificationStream(ctx context.Context) (*Stream, error) {
 	return v.openStream(ctx, true, false)
@@ -72,7 +73,7 @@ func (v *Volume) verificationRevision(includeStaging bool) (uint64, error) {
 	return v.revision, nil
 }
 
-func (v *Volume) openStream(ctx context.Context, readAhead, includeStaging bool) (*Stream, error) {
+func (v *Volume) openStream(ctx context.Context, verify, includeStaging bool) (*Stream, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.closed {
@@ -91,7 +92,7 @@ func (v *Volume) openStream(ctx context.Context, readAhead, includeStaging bool)
 	if (!includeStaging && len(v.m.Records) != 0) || v.finalReadRequired() {
 		return nil, ErrInvalid
 	}
-	parallel := readAhead && v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
+	parallel := verify && v.m.Size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
 	if parallel || staged {
 		releaseRAM, err := v.finalRAMBudget.reserve(v.finalRAMBytesLocked(staged))
 		if err != nil {
@@ -99,6 +100,7 @@ func (v *Volume) openStream(ctx context.Context, readAhead, includeStaging bool)
 		}
 		store := finalReadLimitedStore{Store: v.store, budget: v.finalRAMBudget}
 		snapshot := snapshotBlocks(v.m.Blocks, v.m.Records, v.stage)
+		snapshot.retrySignedTimeout = verify
 		var source io.ReadCloser
 		if parallel {
 			source, err = newParallelBlockStream(ctx, store, snapshot, v.m.Size, v.m.BlockBytes)
@@ -117,7 +119,9 @@ func (v *Volume) openStream(ctx context.Context, readAhead, includeStaging bool)
 			return errors.Join(source.Close(), v.releaseStream())
 		}}, nil
 	}
-	s := v.snapshotStreamLocked(ctx, snapshotBlocks(v.m.Blocks, nil, ""))
+	snapshot := snapshotBlocks(v.m.Blocks, nil, "")
+	snapshot.retrySignedTimeout = verify
+	s := v.snapshotStreamLocked(ctx, snapshot)
 	v.streamReaders++
 	s.onClose = v.releaseStream
 	return s, nil
