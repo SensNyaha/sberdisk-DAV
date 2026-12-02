@@ -229,6 +229,7 @@ class NativeOneOwnerAuditTest(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual(result["source_objects"], 2)
         self.assertEqual(result["sdk_purge_records"], 4)
+        self.assertFalse(result["quota_window_verified"])
         self.assertFalse(result["production_accepted"])
         self.assertFalse(result["mutation_authorized"])
 
@@ -277,6 +278,34 @@ class NativeOneOwnerAuditTest(unittest.TestCase):
         self.purge["QuotaAfter"]["UsedBytes"] += 1
         self.put(self.purge_path, self.purge)
         self.rejected()
+
+    def test_persisted_quota_window_requires_exact_baseline_and_terminal_observation(self):
+        first, last = self.base/"quota-before.json", self.base/"quota-after.json"
+        terminal = self.purge["QuotaAfter"]
+        initial = dict(terminal, UsedBytes=0, AvailableBytes=terminal["TotalBytes"])
+        self.result["quota_window_recorded"] = True
+        self.put(first, initial)
+        self.put(last, terminal)
+
+        def verify():
+            return a.verify_lifecycle_files(self.base, self.scope, self.sources, self.result)
+
+        self.assertTrue(verify()["quota_window_verified"])
+        for path, wrong in ((first, dict(initial, UsedBytes=1, AvailableBytes=initial["TotalBytes"]-1)),
+                            (last, dict(terminal, TotalBytes=terminal["TotalBytes"]+1,
+                                        AvailableBytes=terminal["AvailableBytes"]+1))):
+            with self.subTest(path=path.name):
+                original = a.read(path)
+                self.put(path, wrong)
+                with self.assertRaisesRegex(ValueError, "whole lifecycle quota differs"):
+                    verify()
+                self.put(path, original)
+        last.unlink()
+        with self.assertRaisesRegex(ValueError, "missing or unsafe evidence file"):
+            verify()
+        del self.result["quota_window_recorded"]
+        with self.assertRaisesRegex(ValueError, "not bound to the controller"):
+            verify()
 
     def test_missing_native_absence(self):
         next(self.journal.glob("*.trash-purge-absent")).unlink()

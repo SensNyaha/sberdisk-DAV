@@ -210,6 +210,30 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
             "invocation": invocation, "action_sha256": action_sha}
 
 
+def verify_quota_snapshot(quota):
+    require(integer(quota["TotalBytes"], SIZE, (1 << 63)-1)
+            and integer(quota["UsedBytes"], 0, quota["TotalBytes"])
+            and integer(quota["AvailableBytes"], 0, quota["TotalBytes"])
+            and quota["AvailableBytes"] == quota["TotalBytes"] - quota["UsedBytes"],
+            "quota observation invalid")
+
+
+def verify_quota_window(base, result, after_purge):
+    first, last = base/"quota-before.json", base/"quota-after.json"
+    if "quota_window_recorded" not in result and not any(
+            path.exists() or path.is_symlink() for path in (first, last)):
+        return False  # Historical reports retained only the final net delta.
+    require(result.get("quota_window_recorded") is True,
+            "quota window is not bound to the controller report")
+    before, after = read(first), read(last)
+    for quota in (before, after):
+        verify_quota_snapshot(quota)
+    require(after == after_purge and before["TotalBytes"] == after["TotalBytes"]
+            and after["UsedBytes"] - before["UsedBytes"] == SIZE == result["quota_net_used_bytes"],
+            "whole lifecycle quota differs")
+    return True
+
+
 def verify_lifecycle_files(base, scope, observed_sources, result):
     """Check the durable final and exact source effects for either native actor."""
     manifest = read(one((base/"state"/"volumes").glob("*/manifest.json"), "manifest count differs"))
@@ -260,13 +284,11 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
             "purge final identity differs")
     before, after = purge["QuotaBefore"], purge["QuotaAfter"]
     for quota in (before, after):
-        require(integer(quota["TotalBytes"], SIZE, (1 << 63)-1)
-                and integer(quota["UsedBytes"], 0, quota["TotalBytes"])
-                and quota["AvailableBytes"] == quota["TotalBytes"] - quota["UsedBytes"],
-                "quota observation invalid")
+        verify_quota_snapshot(quota)
     require(purge["QuotaObserved"] is True and before["TotalBytes"] == after["TotalBytes"]
             and before["UsedBytes"]-after["UsedBytes"] == after["AvailableBytes"]-before["AvailableBytes"] == n*BLOCK,
             "purge quota delta differs")
+    quota_window_verified = verify_quota_window(base, result, after)
     uploads, trash = set(), set()
     for row in sources.values():
         upload, path_digest = verify_upload(journal, scope, row)
@@ -280,7 +302,8 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
             "terminal ownership or fence evidence differs")
     native_records = verify_sdk_purge_journal(journal, scope, list(sources.values()))
     return {"source_objects": n, "source_bytes": n*BLOCK,
-            "sdk_purge_records": native_records, "final_bytes": SIZE}
+            "sdk_purge_records": native_records, "final_bytes": SIZE,
+            "quota_window_verified": quota_window_verified}
 
 
 def main():

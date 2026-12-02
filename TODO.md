@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03/P0-04 whole-lifecycle quota, 2026-12-02. The next one-owner
+fixture saves the initial quota before the first provider mutation
+and binds both end-to-end observations to the durable purge proof.
+The stock/kernel FUSE race and independent audit controls passed.
+See [the quota evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#persist-whole-lifecycle-quota-observations).
+
 P1-05 Windows platform checks, 2026-12-02. Native offline auth,
 SDK reads, browser launcher ACLs and single-file/multifile torrent
 verification passed. The full Windows test failure remains recorded.

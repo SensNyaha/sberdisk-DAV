@@ -165,13 +165,6 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		if err = client.ProfileReachable(ctx); err != nil {
 			t.Fatal("normal TLS authority", err)
 		}
-		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
-			t.Fatal("fresh root, preserve uncertain evidence", err)
-		}
 	} else {
 		cloud = newV96Cloud()
 		cloud.maxUploadBytes = tier.maxFile
@@ -199,8 +192,20 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		t.Fatal(err)
 	}
 	beforeQuota, err := reader.ReadQuota(ctx)
-	if err != nil || beforeQuota.AvailableBytes < maxSourceBytes+tier.size {
+	if err != nil || !beforeQuota.Valid() || beforeQuota.AvailableBytes < maxSourceBytes+tier.size {
 		t.Fatal("quota preflight", err)
+	}
+	if err = completionCrashWrite(base+"/quota-before.json", beforeQuota); err != nil {
+		t.Fatal("persist quota before the first provider mutation", err)
+	}
+	if live {
+		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = writer.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("fresh root, preserve uncertain evidence", err)
+		}
 	}
 	q, err := openCompletionQueue(queue)
 	if err != nil {
@@ -662,8 +667,15 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	sample()
 	logSpend("cold_complete")
 	afterQuota, e := reader.ReadQuota(ctx)
-	if e != nil || afterQuota.UsedBytes-beforeQuota.UsedBytes != tier.size {
-		t.Fatal("whole lifecycle quota must retain only final", e)
+	if e != nil {
+		t.Fatal("read terminal quota", e)
+	}
+	if e = completionCrashWrite(base+"/quota-after.json", afterQuota); e != nil {
+		t.Fatal("persist terminal quota", e)
+	}
+	if !afterQuota.Valid() || afterQuota.TotalBytes != beforeQuota.TotalBytes ||
+		afterQuota.UsedBytes-beforeQuota.UsedBytes != tier.size || afterQuota != purgeTx.QuotaAfter {
+		t.Fatal("whole lifecycle quota must retain only final")
 	}
 	var after struct {
 		Blocks  map[string]chunkfs.BlockRef
@@ -697,7 +709,17 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 			t.Fatal("mock effect counts differ")
 		}
 	}
-	if e = completionCrashWrite(base+"/result.json", map[string]any{"real_provider": live, "stock": true, "uninterrupted_rw_owners": 1, "file_bytes": tier.size, "sha256": wantSHA, "source_objects": len(sources), "source_bytes": gcTx.Plan.SourceBytes, "gc_confirmed": len(gcTx.Attempts), "purge_confirmed": len(purgeTx.Attempts), "quota_net_used_bytes": afterQuota.UsedBytes - beforeQuota.UsedBytes, "normal_sdk_full_sha": true, "cold_full_kernel_sha": true, "cold_erofs": true, "old_fd": true, "seed_disk_bytes": 0, "prepaid_observer_bytes": reserveBytes, "prepaid_observer_ops": reserveOps, "ledger": json.RawMessage(ledger), "sampled_state_peak": peakState, "memory_peak_bytes": stockCgroupMemoryPeak()}); e != nil {
+	result := map[string]any{
+		"real_provider": live, "stock": true, "uninterrupted_rw_owners": 1,
+		"file_bytes": tier.size, "sha256": wantSHA, "source_objects": len(sources),
+		"source_bytes": gcTx.Plan.SourceBytes, "gc_confirmed": len(gcTx.Attempts),
+		"purge_confirmed": len(purgeTx.Attempts), "quota_net_used_bytes": afterQuota.UsedBytes - beforeQuota.UsedBytes,
+		"quota_window_recorded": true, "normal_sdk_full_sha": true, "cold_full_kernel_sha": true,
+		"cold_erofs": true, "old_fd": true, "seed_disk_bytes": 0, "prepaid_observer_bytes": reserveBytes,
+		"prepaid_observer_ops": reserveOps, "ledger": json.RawMessage(ledger),
+		"sampled_state_peak": peakState, "memory_peak_bytes": stockCgroupMemoryPeak(),
+	}
+	if e = completionCrashWrite(base+"/result.json", result); e != nil {
 		t.Fatal(e)
 	}
 	t.Logf("LARGE_ONE_OWNER_STOCK_FINAL_GC_PURGE_COLD_PASS bytes=%d sources=%d real=%t", tier.size, len(sources), live)

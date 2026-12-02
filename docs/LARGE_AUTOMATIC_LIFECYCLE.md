@@ -1143,3 +1143,29 @@ The checked collector is staged separately in
 `/var/lib/sberdav-terminal-mount-proof-06d44e132176/`.
 Its SHA-256 is
 `06d44e1321769e852a9adb6448cf61d4704747ef9f54817f3f707a15593074b5`.
+
+### Persist whole-lifecycle quota observations
+
+The one-owner fixture writes `quota-before.json` before creating the
+provider test root. This leaves an observed account baseline if a
+later upload or cleanup fails. After the cold readback it records
+`quota-after.json` and checks the capacity, the exact final-byte
+increase, and equality with the observed purge result.
+
+The independent auditor checks both files against the purge receipt
+and bound controller result. A reported quota window requires both
+observations, and a complete older report without these files still
+verifies its original evidence. The active VPS invocation uses the
+original `8fc8160` fixture.
+
+The network-disabled Linux kernel test with stock Transmission passed
+in 217.12s under race. It verified all 33554469 final bytes, confirmed
+GC and purge of 16 source objects, matched the quota observations and
+cold-read the final with EROFS enforcement. Vet passed. The one-CPU,
+2 GiB container exited 0 with no FUSE mount left, peak memory
+672739328 bytes and zero memory events. The Python tool suite ran 298
+tests with two skips. The audit controls rejected a shifted baseline,
+a changed capacity, a missing snapshot and an unbound snapshot.
+
+Focused kernel log SHA-256:
+`b0d30130d7a584481bcf80fdcd28bdab43b3a55a0034d5f93abfd38a1f31c2bd`.
