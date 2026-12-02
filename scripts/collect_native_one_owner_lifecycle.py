@@ -46,14 +46,36 @@ def props(unit, keys):
         args, text=True, timeout=15).splitlines())
 
 
+def verify_mount_absent(target, mountinfo):
+    """Check the exact mount path and any mounts below it in this namespace."""
+    require(target.is_absolute() and target.name and ".." not in target.parts,
+            "invalid test mount path")
+    root = os.fsencode(target.as_posix())
+    for original, escaped in ((b"\\", br"\134"), (b" ", br"\040"),
+                              (b"\t", br"\011"), (b"\n", br"\012")):
+        root = root.replace(original, escaped)
+    require(len(mountinfo) > 1 and mountinfo.endswith(b"\n"), "mount namespace evidence missing or incomplete")
+    for line in mountinfo[:-1].split(b"\n"):
+        fields = line.split(b" ")
+        require(len(fields) >= 10 and fields[0].isdigit() and fields[1].isdigit()
+                and fields[4].startswith(b"/") and b"-" in fields[6:],
+                "invalid mount namespace evidence")
+        mount = fields[4]
+        require(mount != root and not mount.startswith(root + b"/"), "test mount remains")
+
+
 def terminal_state(unit, base, invocation):
     state = props(unit, KEYS)
     require(state["MainPID"] == "0" and state["ActiveState"] in ("inactive", "failed")
             and state["NRestarts"] == "0"
             and state["InvocationID"] in ("", invocation), "unit is active or identity differs")
     require(not (Path("/sys/fs/cgroup/system.slice")/unit).exists(), "unit cgroup remains")
-    require(subprocess.run(["mountpoint", "-q", str(base/"mnt")], timeout=15).returncode == 32,
-            "test mount remains or cannot be checked")
+    target = base / "mnt"
+    require(target.resolve() == target, "unsafe test mount path")
+    with Path("/proc/self/mountinfo").open("rb") as stream:
+        mounts = stream.read((16 << 20) + 1)
+    require(len(mounts) <= 16 << 20, "mount namespace evidence oversized")
+    verify_mount_absent(target, mounts)
     return state
 
 

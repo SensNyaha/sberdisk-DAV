@@ -1114,3 +1114,23 @@ action still uses its own sealed `8fc8160` binary.
 | Fixed ChunkFS race | `2b6b7f56c4a5b2b568490d955a110caccc23fba97d77b566b1188c30465a7265` |
 | Focused FUSE race | `dacaebbce19255c1640e6ae4c3c026d0fb652916e7925005022fe7dc7dff1a04` |
 | Built owner | `8aaa00afa02cb1bd6df5fbc6059bb5f863cc7e779844fd407c2302f5038f4545` |
+
+### Terminal mount evidence when the directory is absent
+
+The collector checks the exact test mount path and its descendants
+against the kernel mount table. This works for a stopped test that
+never created the mount directory. It also checks the terminal unit,
+cgroup absence, sealed inputs and journal before collecting evidence.
+The inventory and independent acceptance audit remain required.
+
+On the VPS the old mountpoint command returned 1 for the as-yet
+absent shared-staging mount path. The collector's new check confirmed
+absence from the kernel table, refused the existing production
+read-only mount and refused collection for the active 1 GiB unit.
+The 204-test local audit suite passed, including child mounts,
+escaped path components and malformed mount table evidence.
+
+The checked collector is staged separately in
+`/var/lib/sberdav-terminal-mount-proof-06d44e132176/`.
+Its SHA-256 is
+`06d44e1321769e852a9adb6448cf61d4704747ef9f54817f3f707a15593074b5`.

@@ -1,7 +1,7 @@
 """Mutation tests for the terminal one-owner acceptance auditor; no API."""
 import copy
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import tempfile
 import unittest
 
@@ -9,6 +9,34 @@ import audit_native_one_owner_lifecycle as a
 import collect_native_one_owner_lifecycle as c
 import native_terminal_unit_proof as j
 from audit_purge_receipt_chain import expected_sdk_purge_records
+
+
+class NativeMountAbsenceTest(unittest.TestCase):
+    root = b"10 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n"
+    target = PurePosixPath("/var/lib/isolated-test/mnt")
+
+    def mount(self, path):
+        return b"20 10 0:42 / " + path + b" rw,relatime - fuse.chunkfs none rw\n"
+
+    def test_absence_does_not_depend_on_the_mount_directory_existing(self):
+        c.verify_mount_absent(self.target, self.root + self.mount(b"/var/lib/isolated-test/mnt-old"))
+
+    def test_exact_and_nested_mounts_are_refused(self):
+        for path in (b"/var/lib/isolated-test/mnt", b"/var/lib/isolated-test/mnt/nested"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "test mount remains"):
+                c.verify_mount_absent(self.target, self.root + self.mount(path))
+
+    def test_escaped_mount_path_is_matched(self):
+        target = PurePosixPath("/var/lib/a b\tline\nname\\file/mnt")
+        with self.assertRaisesRegex(ValueError, "test mount remains"):
+            c.verify_mount_absent(target, self.root + self.mount(br"/var/lib/a\040b\011line\012name\134file/mnt"))
+
+    def test_missing_or_malformed_namespace_evidence_is_refused(self):
+        for evidence in (b"", self.root + b"incomplete mountinfo row\n"):
+            with self.subTest(evidence=evidence), self.assertRaisesRegex(ValueError, "mount namespace evidence"):
+                c.verify_mount_absent(self.target, evidence)
+        with self.assertRaisesRegex(ValueError, "invalid test mount path"):
+            c.verify_mount_absent(PurePosixPath("relative/mnt"), self.root)
 
 
 class NativeRuntimeInputLayoutTest(unittest.TestCase):
