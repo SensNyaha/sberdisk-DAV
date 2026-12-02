@@ -90,3 +90,27 @@ whole-file final proof remain open. No Transmission restart or
 cloud mutation. Original 6585-entry frozen inventory verified
 unchanged. Production RO PID 2123201 active, no restarts.
 No change to the earlier checkpoint admission rules or v1 status.
+
+## Terminal audit verified on 2026-12-02
+
+The original range-audit invocation exited successfully after 501.816s
+according to the PID 1 start and terminal records. Its cgroup and test
+mount were absent. This is completion of the GET-only audit.
+
+The 16 saved reports form consecutive nonoverlapping ranges covering
+all 4096 pieces. The independent bitmap and ledger check reproduced
+3335 matching pieces covering 874250240 bytes, with 761 mismatches.
+Four mismatching pieces had all blocks marked received by the old
+resume. The result marks the file incomplete and records zero cloud
+mutations. The prepared cleared resume remains separate.
+
+There were 221 admitted 4 MiB reads. The copy ledger is 15346958299 of
+64000000000 bytes over 7492 operations. The copied manifest and all
+6585 entries in the original terminal inventory matched their hashes.
+The terminal report and per-range receipts are retained in
+`dist/fbcc820-recovery-da7d84aea2f44208/range-terminal/`.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Complete range result | `b4c5e3c465e365a10f929aaa8cb57274508fa68b2b1f65d6cc4f85bbb4ef6e59` |
+| Cumulative copy ledger | `1d3acda8a754a397f602b3019e38d1bba19c1fb4fdcc760864dc55a6c6e369d6` |

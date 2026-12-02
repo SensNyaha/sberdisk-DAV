@@ -26,13 +26,16 @@ import (
 )
 
 func TestOrdinaryStockSDKKernelAutomaticLifecycle(t *testing.T) {
-	ordinaryStockLifecycle(t, false, true, false)
+	ordinaryStockLifecycle(t, false, true, false, 0)
+}
+func TestOrdinaryStockSDKKernelLateChunkVisibility(t *testing.T) {
+	ordinaryStockLifecycle(t, false, true, false, 7*time.Second)
 }
 func TestOrdinaryStockSDKKernelRetainedPreparation(t *testing.T) {
-	ordinaryStockLifecycle(t, false, false, false)
+	ordinaryStockLifecycle(t, false, false, false, 0)
 }
 func TestOrdinaryStockKernelProgressBetweenStagingTurns(t *testing.T) {
-	ordinaryStockLifecycle(t, false, false, true)
+	ordinaryStockLifecycle(t, false, false, true, 0)
 }
 func TestOrdinaryStockRealProgressBetweenStagingTurns(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STAGING_PROGRESS") != "1" {
@@ -41,7 +44,7 @@ func TestOrdinaryStockRealProgressBetweenStagingTurns(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_CLEANUP") != "" || os.Getenv("SBERDISK_APPROVE_OWNED_PURGE") != "" {
 		t.Fatal("staging progress requires writes and forbids deletion or purge approvals")
 	}
-	ordinaryStockLifecycle(t, true, false, true)
+	ordinaryStockLifecycle(t, true, false, true, 0)
 }
 func TestOrdinaryStockRealRetainedPreparation(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STOCK_PREPARE") != "1" {
@@ -50,7 +53,7 @@ func TestOrdinaryStockRealRetainedPreparation(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" || os.Getenv("SBERDISK_APPROVE_LIVE_CLEANUP") != "" || os.Getenv("SBERDISK_APPROVE_OWNED_PURGE") != "" {
 		t.Fatal("preparation requires writes and forbids deletion/purge approvals")
 	}
-	ordinaryStockLifecycle(t, true, false, false)
+	ordinaryStockLifecycle(t, true, false, false, 0)
 }
 func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 	if os.Getenv("SBERDISK_LIVE_ORDINARY_STOCK") != "1" {
@@ -61,7 +64,7 @@ func TestOrdinaryStockRealAutomaticLifecycle(t *testing.T) {
 			t.Fatal("owned disposable lifecycle authority required")
 		}
 	}
-	ordinaryStockLifecycle(t, true, true, false)
+	ordinaryStockLifecycle(t, true, true, false, 0)
 }
 
 const stockDockerToken = "/run/sberdisk/token.json"
@@ -99,7 +102,7 @@ func stockCgroupMemoryPeak() string {
 	return ""
 }
 
-func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
+func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, visibilityDelay time.Duration) {
 	t.Helper()
 	for _, bin := range []string{"transmission-cli", "transmission-create", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -161,6 +164,9 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 		}
 	} else {
 		cloud = newV96Cloud()
+		if visibilityDelay > 0 {
+			cloud.visibilityDelay = &v96ChunkVisibilityDelay{duration: visibilityDelay}
+		}
 		server := httptest.NewTLSServer(cloud)
 		defer server.Close()
 		gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
@@ -600,6 +606,19 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool) {
 	}
 	if cloud != nil && (cloud.deletes != objects || cloud.purges != objects) {
 		t.Fatal("SDK effect scope counts")
+	}
+	if visibilityDelay > 0 {
+		cloud.mu.Lock()
+		delay := *cloud.visibilityDelay
+		cloud.mu.Unlock()
+		if delay.file == "" || delay.misses == 0 || delay.replays != 0 {
+			t.Fatal("late source fixture missed its fault boundary or replayed a mutation", delay.misses, delay.replays)
+		}
+		receipt, err := sdk.ReadSandboxOwnedUpload(root, journal, delay.file, delay.id)
+		if err != nil || receipt.FileID != delay.id || receipt.FileBytes != block || receipt.SourceSHA256 != delay.sha {
+			t.Fatal("late source did not retain the exact original ownership receipt", err)
+		}
+		t.Logf("ORDINARY_STOCK_LATE_VISIBILITY_PASS missing_listings=%d mutation_replays=%d", delay.misses, delay.replays)
 	}
 	t.Logf("ORDINARY_STOCK_AUTOMATIC_FINAL_GC_PURGE_COLD_PASS files=3 jobs=2 source_objects=%d same_basename=true actual_cli=%t", objects, live)
 }

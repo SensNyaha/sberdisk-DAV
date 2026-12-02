@@ -161,6 +161,27 @@ of `2047005` are running independently.
 | Packaged ChunkFUSE owner | `d8898f00f3826b2d7eabf853754b8f792c11ddd7e3ed6d3a62293f1b56b107a7` |
 | Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
 
+## 2026-12-02 internal candidate from 4fee90a
+
+The acknowledged visibility-window build passed gofmt and full
+Linux race and vet in the root, rclone and ChunkFUSE modules.
+It recorded 1015, 73 and 556 passes including subtests, with 14, 2
+and 104 gated skips. ChunkFUSE took 1526.119s. The isolated one-CPU,
+2 GiB container exited 0 with swap disabled and reached a
+1209135104-byte peak with zero memory events.
+
+The 58520899-byte archive passed the build and ZIP audits. Its
+ChunkFUSE owner matches the original VPS run, which later stopped
+during a signed GET connection reset. This remains an internal
+candidate. See [the VPS diagnosis](VPS_SIGNED_RESET_RECOVERY_20261201.md).
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `0cce09995e7075c3212a1b50162600da4825775559c9e8dbc58539905144bb33` |
+| RC ZIP | `11655e7cc3cc12e1f4599ea2e85bd4bc7642cbcce78c167f103f25ad18c90b9a` |
+| Packaged ChunkFUSE owner | `c6ba26af508bd9330a23886d41744d5ac08ab3a0b4fdde14e9ea81c2d0ef441c` |
+| Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
+
 ## 2026-12-01 internal candidate from cd78c68
 
 The independent signed final range retry build passed gofmt and

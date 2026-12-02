@@ -11,10 +11,10 @@
 [авторизация и выпуск](docs/TODO_RELEASE.md). Проверенные сценарии и открытые
 условия выпуска собраны в [статусе релиза](docs/RELEASE_STATUS.md).
 
-Внутренний Linux/amd64 ZIP-кандидат `cd78c68` содержит зафиксированные
+Внутренний Linux/amd64 ZIP-кандидат `4fee90a` содержит зафиксированные
 исходники, сборочный скрипт и шесть проверенных бинарников. Эта сборка
-включает исправление повторного чтения диапазонов итоговых файлов.
-[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-01-internal-candidate-from-cd78c68).
+включает исправления чтения диапазонов и ожидания появления загруженного чанка.
+[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-4fee90a).
 
 New CLI `-multi` namespaces publish completed torrents under `files/` with
 their original paths and require a separate private `-completion-queue`.

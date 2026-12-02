@@ -1,11 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-02/P0-04 native lifecycle, 2026-12-01. The sealed `4fee90a`
-one-owner 1 GiB actor passed fresh verified-TLS GET preflight and
-started stock Transmission on a new VPS scope. The ledger contains
-the initial observer prepayment. Terminal publication, cleanup,
-quota and cold readback remain pending.
-See [the fresh native invocation](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-the-wider-visibility-window).
+P0-02/P0-04 native lifecycle, 2026-12-02. The `4fee90a` real
+1 GiB actor failed at 81.4% on a signed GET connection reset.
+The independent read-only audit of a recovered copy verified
+3335 of 4096 pieces. Four mismatches were already marked received.
+The original terminal inventory matched all 6585 entries.
+See [the terminal range audit](docs/VPS_RANGE_PIECE_AUDIT_20261201.md#terminal-audit-verified-on-2026-12-02).
+
+P1-05 offline candidate, 2026-12-02. The `4fee90a` package
+passed full race and vet and independent ZIP verification.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-4fee90a).
 
 P0-02/P0-05 upload visibility, 2026-12-01. Acknowledged multipart
 reuses the existing 12-lookups ceiling, spreading successive

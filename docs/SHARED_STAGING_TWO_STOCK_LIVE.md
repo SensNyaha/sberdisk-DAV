@@ -488,6 +488,29 @@ change still needs the fresh real-provider actor.
 | Focused FUSE race | `938faca374765756f0f84f4d97c714b90472cebf01c61838dbc308e14bfef4f9` |
 | VPS loopback native run | `35d94bd9f7775b0071f202d9489039e328c7b092f2a598e1b94e81847fd34532` |
 
+#### Stock Transmission with one delayed source listing
+
+The TLS emulator kept one acknowledged source absent from complete
+listings for seven seconds. With the earlier polling schedule, stock
+stopped before publication with `visibility/not_visible` in 11.48s.
+The same fixture on the fixed source observed six missing listings,
+then retained the original exact source receipt. It recorded zero
+replayed session or multipart requests.
+
+The unchanged stock/FUSE path then published three finals from two
+registered jobs, purged four owned sources and checked cold readback
+and EROFS. The delayed case passed under race in 28.37s on the original
+fixed baseline and 27.27s on `45fc9ba`. The current-source healthy
+control and delayed case together passed in 45.777s. The isolated
+one-CPU, 2 GiB container used 761815040 peak bytes with zero memory
+events and no remaining test mount.
+
+| Private validation log | SHA-256 |
+| --- | --- |
+| Old kernel control | `4aa7dc3902be8d0ef8e71d420cb38356a9c89812a2b566fd1ebcda159c483e71` |
+| Fixed kernel control | `c676c18a7048509bb9bea675971fd2854da3424043d48b70986f6ee3bf63b957` |
+| Current-source kernel race | `9466b76a60600ce2723aa2027431d9a89145bf41e8d09dad29e14e4fb302e6e5` |
+
 The same invocation subsequently passed the earlier failed
 run's transfer positions. The two clients reached 9.7 and 11.9
 percent. There were 67 confirmed upload receipts and one SDK

@@ -58,6 +58,18 @@ type v96Cloud struct {
 	finalReads     int
 	coldCutFinalID int64
 	coldCutGETs    int
+
+	visibilityDelay *v96ChunkVisibilityDelay
+}
+
+// Covered by v96Cloud.mu. Only the first successful source multipart is
+// hidden from listing. Its bytes and normal acknowledgment are retained.
+type v96ChunkVisibilityDelay struct {
+	duration           time.Duration
+	until              time.Time
+	file, session, sha string
+	id                 int64
+	misses, replays    int
 }
 
 const v96ColdCutRange = "bytes=1048576-2097151"
@@ -161,6 +173,11 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		for name := range m.files {
 			if filepath.Dir(name) == parent {
+				delay := m.visibilityDelay
+				if delay != nil && name == delay.file && time.Now().Before(delay.until) {
+					delay.misses++
+					continue
+				}
 				data = append(data, sdk.Entry{ID: m.ids[name], Name: filepath.Base(name),
 					FilePath: parent, Bytes: m.fileSize(name), IsFolder: false, CreatedAt: m.createdAt})
 			}
@@ -245,6 +262,9 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		request := b.Files[0]
+		if delay := m.visibilityDelay; delay != nil && request.FilePath == delay.file {
+			delay.replays++
+		}
 		if _, ok := m.dirs[filepath.Dir(request.FilePath)]; !ok {
 			w.WriteHeader(422)
 			return
@@ -310,6 +330,9 @@ func (m *v96Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 	sid := strings.TrimPrefix(r.URL.Path, "/upload/file/")
 	m.mu.Lock()
+	if delay := m.visibilityDelay; delay != nil && sid == delay.session {
+		delay.replays++
+	}
 	name, found := m.sessions[sid]
 	size := m.sizes[sid]
 	m.mu.Unlock()
@@ -393,6 +416,11 @@ func (m *v96Cloud) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	m.ids[name] = m.next
 	m.uploads++
+	if delay := m.visibilityDelay; delay != nil && delay.file == "" && strings.Contains(name, "/chunkfs/") {
+		delay.file, delay.session, delay.id = name, sid, m.next
+		delay.sha = reviewSHA(data)
+		delay.until = time.Now().Add(delay.duration)
+	}
 	delete(m.sessions, sid)
 	delete(m.sizes, sid)
 	w.Header().Set("Content-Type", "application/json")
