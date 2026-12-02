@@ -19,6 +19,12 @@ before the first rename. Eight actual Linux SIGKILL repetitions
 recovered the same candidate and backup through loopback.
 [Replacement evidence](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md#resume-before-the-first-rename).
 
+P1-02 provider candidate receipt cut, 2026-12-02. The next
+real-provider SIGKILL fixture is staged on the VPS. It carries
+the original budget and admits the two exact renames in order
+after a separate read-only proof. Native loopback controls passed.
+[Prepared test](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md#prepare-the-real-provider-candidate-receipt-cut).
+
 P1-05 offline candidate, 2026-12-02. The full `30da7f1` race
 and vet checks passed. The internal Linux archive reproduced
 its SHA-256 and loaded the packed rclone plugins after extraction.

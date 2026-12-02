@@ -37,15 +37,17 @@ type replacementCrashAttempt struct {
 }
 
 type replacementCrashGate struct {
-	mu         sync.Mutex
-	log        *os.File
-	counts     map[string]int
-	last       replacementCrashAttempt
-	readOnly   bool
-	stopped    bool
-	onlyRename *ObservedMutation
-	cutOrdinal int
-	cut        func(*http.Request, *http.Response) error
+	mu          sync.Mutex
+	log         *os.File
+	counts      map[string]int
+	last        replacementCrashAttempt
+	readOnly    bool
+	stopped     bool
+	onlyRenames []ObservedMutation
+	denyRename  bool
+	cutOrdinal  int
+	cut         func(*http.Request, *http.Response) error
+	before      func(*http.Request) error
 }
 
 func (g *replacementCrashGate) wrap(next http.RoundTripper) http.RoundTripper {
@@ -53,6 +55,11 @@ func (g *replacementCrashGate) wrap(next http.RoundTripper) http.RoundTripper {
 		attempt, err := g.reserve(req)
 		if err != nil {
 			return nil, err
+		}
+		if g.before != nil {
+			if err := g.before(req); err != nil {
+				return nil, err
+			}
 		}
 		res, err := next.RoundTrip(req)
 		if err != nil {
@@ -101,17 +108,23 @@ func (g *replacementCrashGate) reserve(req *http.Request) (string, error) {
 		if g.readOnly || req.ContentLength <= 0 || req.ContentLength > replacementCrashChunk {
 			return "", ErrWriteContractUnverified
 		}
-		if g.onlyRename != nil && !replacementCrashMatchesRename(req, *g.onlyRename) {
-			return "", ErrWriteContractUnverified
+		if g.onlyRenames != nil {
+			next := g.counts["rename"]
+			if next >= len(g.onlyRenames) || !replacementCrashMatchesRename(req, g.onlyRenames[next]) {
+				return "", ErrWriteContractUnverified
+			}
 		}
 		payload = req.ContentLength
 		switch {
 		case req.URL.Host == "apigw.sberdisk.ru" && req.URL.Path == "/files/create":
 			kind, max = "root", 1
 		case req.URL.Host == "apigw.sberdisk.ru" && strings.HasPrefix(req.URL.Path, "/files/rename/"):
+			if g.denyRename {
+				return "", ErrWriteContractUnverified
+			}
 			kind, max = "rename", 2
-			if g.onlyRename != nil {
-				max = 1
+			if g.onlyRenames != nil {
+				max = len(g.onlyRenames)
 			}
 		case req.URL.Host == "upload.sberdisk.ru" && req.URL.Path == "/upload/multisessions":
 			kind, max = "session", 2
@@ -193,8 +206,13 @@ func replacementCrashClient(t *testing.T, base, actor string, initial replacemen
 }
 
 type replacementCrashBoundary struct {
-	Record  replacementRecord
-	Attempt replacementCrashAttempt
+	Record           replacementRecord
+	Attempt          replacementCrashAttempt
+	CandidateReceipt *OwnedUploadInfo `json:",omitempty"`
+}
+
+func TestRealReplacementSIGKILLAfterCandidateReceipt(t *testing.T) {
+	testRealReplacementSIGKILL(t, 0)
 }
 
 func TestRealReplacementSIGKILLAfterPublication(t *testing.T) {
@@ -236,8 +254,8 @@ func TestReplacementSIGKILLAfterCandidateReceipt(t *testing.T) {
 			if err != nil || record.Phase != "preparing" {
 				return nil, errors.New("candidate GET did not follow preparation")
 			}
-			receipt, err := w.journal.readOwnedUpload(record.Candidate, 11)
-			if err != nil || receipt.Version != 2 || receipt.OwnerSHA256 != record.Transaction {
+			receipt, err := replacementCrashOwnedCandidate(w, record)
+			if err != nil || receipt.FileID != 11 {
 				return nil, errors.New("candidate upload receipt unavailable at cut")
 			}
 			return nil, syscall.Kill(os.Getpid(), syscall.SIGKILL)
@@ -307,6 +325,8 @@ func testRealReplacementSIGKILL(t *testing.T, ordinal int) {
 	old := bytes.Repeat([]byte{0x65, 0x8a, 0x16}, 5467)
 	newBody := bytes.Repeat([]byte{0x1a, 0xb0, 0x03}, 21904)
 	journal, target := filepath.Join(base, "journal"), root+"/payload.bin"
+	newDigest := sha256.Sum256(newBody)
+	newSHA := hex.EncodeToString(newDigest[:])
 	switch os.Getenv("SBERDISK_REPLACEMENT_CRASH_HELPER") {
 	case "writer":
 		c, gate := replacementCrashClient(t, base, "writer", replacementCrashAttempt{})
@@ -315,6 +335,12 @@ func testRealReplacementSIGKILL(t *testing.T, ordinal int) {
 			t.Fatal("replacement crash writer unavailable", err)
 		}
 		gate.cutOrdinal = ordinal
+		if ordinal == 0 {
+			gate.denyRename = true
+			gate.before = func(req *http.Request) error {
+				return replacementCrashCandidateCut(req, gate, w, base, target, newSHA)
+			}
+		}
 		gate.cut = func(req *http.Request, response *http.Response) error {
 			var receipt MutationReceipt
 			err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&receipt)
@@ -333,7 +359,7 @@ func testRealReplacementSIGKILL(t *testing.T, ordinal int) {
 				!countsMatch {
 				return errors.New("exact successful rename receipt and durable intent required")
 			}
-			if err := replacementCrashWrite(base, "boundary.json", replacementCrashBoundary{r, last}); err != nil {
+			if err := replacementCrashWrite(base, "boundary.json", replacementCrashBoundary{Record: r, Attempt: last}); err != nil {
 				return err
 			}
 			if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
@@ -366,7 +392,7 @@ func testRealReplacementSIGKILL(t *testing.T, ordinal int) {
 	if err := replacementCrashWrite(base, "admitted.json", map[string]any{
 		"root": root, "payload_ceiling": replacementCrashBytes, "attempts_ceiling": replacementCrashOps,
 		"root_posts": 1, "session_posts": 2, "multipart_posts": 2, "rename_posts": 2,
-		"kill_after_rename": ordinal,
+		"kill_after_rename": ordinal, "kill_after_candidate_receipt": ordinal == 0,
 	}); err != nil {
 		t.Fatal("exact replacement crash plan unavailable", err)
 	}
@@ -393,13 +419,74 @@ func testRealReplacementSIGKILL(t *testing.T, ordinal int) {
 	}
 	boundaryBytes, err := os.ReadFile(filepath.Join(base, "boundary.json"))
 	var boundary replacementCrashBoundary
-	oldDigest, newDigest := sha256.Sum256(old), sha256.Sum256(newBody)
+	oldDigest := sha256.Sum256(old)
 	if err != nil || json.Unmarshal(boundaryBytes, &boundary) != nil || boundary.Record.Target != target ||
 		boundary.Record.PreviousSize != int64(len(old)) || boundary.Record.Size != int64(len(newBody)) ||
-		boundary.Record.PreviousSHA256 != hex.EncodeToString(oldDigest[:]) || boundary.Record.SHA256 != hex.EncodeToString(newDigest[:]) {
+		boundary.Record.PreviousSHA256 != hex.EncodeToString(oldDigest[:]) {
 		t.Fatal("durable crash boundary or original content evidence differs", err)
 	}
+	if ordinal == 0 {
+		if receipt := boundary.CandidateReceipt; receipt == nil || receipt.SourceSHA256 != newSHA {
+			t.Fatal("original candidate receipt differs")
+		}
+	} else if boundary.CandidateReceipt != nil || boundary.Record.SHA256 != newSHA {
+		t.Fatal("durable rename boundary or candidate digest differs")
+	}
 	replacementCrashObserve(t, ctx, root, journal, base, boundary, ordinal)
+}
+
+func replacementCrashCandidateCut(req *http.Request, gate *replacementCrashGate, w *SandboxWriter, base, target, wantSHA string) error {
+	if req.Method != http.MethodGet || req.URL.Host != "apigw.sberdisk.ru" || req.URL.Path != "/files" ||
+		req.URL.Query().Get("parent") != w.root {
+		return nil
+	}
+	gate.mu.Lock()
+	uploaded := gate.counts["root"] == 1 && gate.counts["session"] == 2 &&
+		gate.counts["multipart"] == 2 && gate.counts["rename"] == 0
+	last := gate.last
+	gate.mu.Unlock()
+	if !uploaded {
+		return nil
+	}
+	r, err := w.loadReplacement(target)
+	if err != nil || r.Phase != "preparing" {
+		return errors.New("candidate cut requires the original preparing transaction")
+	}
+	if _, err := w.journal.info(r.Candidate); err == nil {
+		return nil // Upload visibility checks still hold the pending marker.
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	receipt, err := replacementCrashOwnedCandidate(w, r)
+	if err != nil || receipt.SourceSHA256 != wantSHA {
+		return errors.New("candidate cut requires the exact durable upload receipt")
+	}
+	if err := replacementCrashWrite(base, "boundary.json", replacementCrashBoundary{
+		Record: r, Attempt: last, CandidateReceipt: &receipt,
+	}); err != nil {
+		return err
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		return err
+	}
+	select {}
+}
+
+func replacementCrashOwnedCandidate(w *SandboxWriter, r replacementRecord) (OwnedUploadInfo, error) {
+	prefix := w.journal.digest(r.Candidate) + "-"
+	files, err := filepath.Glob(filepath.Join(w.journal.dir, prefix+"*.upload-owned"))
+	if err != nil || len(files) != 1 {
+		return OwnedUploadInfo{}, ErrReplacementPending
+	}
+	id, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(files[0]), prefix), ".upload-owned"), 10, 64)
+	if err != nil || id == r.PreviousID {
+		return OwnedUploadInfo{}, ErrReplacementPending
+	}
+	receipt, err := w.journal.readOwnedUpload(r.Candidate, id)
+	if err != nil || receipt.Version != 2 || receipt.OwnerSHA256 != r.Transaction || receipt.FileBytes != r.Size {
+		return OwnedUploadInfo{}, ErrReplacementPending
+	}
+	return receipt, nil
 }
 
 func replacementCrashObserve(t *testing.T, ctx context.Context, root, journal, base string, boundary replacementCrashBoundary, ordinal int) {
@@ -413,23 +500,47 @@ func replacementCrashObserve(t *testing.T, ctx context.Context, root, journal, b
 	phase, visible := "publish_rename_intent", r.Target
 	if ordinal == 1 {
 		phase, visible = "old_rename_intent", r.Backup
+	} else if ordinal == 0 {
+		phase = "preparing"
 	}
 	local, err := w.loadReplacement(r.Target)
 	if err != nil || local != r || local.Phase != phase {
 		t.Fatal("rename intent did not survive the kill", err)
 	}
-	if reservations, err := w.replacementReservations(r); err != nil || len(reservations) != 3 {
-		t.Fatal("publication reservations did not survive the kill", err)
+	if ordinal == 0 {
+		receipt, err := replacementCrashOwnedCandidate(w, r)
+		pending, pendingErr := w.journal.hasAnyPending(ctx)
+		if err != nil || boundary.CandidateReceipt == nil || receipt != *boundary.CandidateReceipt ||
+			pendingErr != nil || pending {
+			t.Fatal("candidate receipt did not survive the kill exactly", err, pendingErr)
+		}
+		r.CandidateID, r.SHA256 = receipt.FileID, receipt.SourceSHA256
+		proof, err := w.verifyReplacementContents(ctx, r, r.Candidate, r.Target)
+		if err != nil {
+			t.Fatal("read-only proof before the first rename failed", err)
+		}
+		if err = w.confirmReplacementLayout(ctx, r, r.Candidate, r.Target, r.Backup, proof); err != nil {
+			t.Fatal("the two original names and vacant backup were not confirmed", err)
+		}
+		backup, err := BuildRenameMutation(r.PreviousID, filepath.Base(r.Backup), false)
+		if err != nil {
+			t.Fatal("backup rename plan unavailable", err)
+		}
+		observer.onlyRenames = []ObservedMutation{backup}
+	} else {
+		if reservations, err := w.replacementReservations(r); err != nil || len(reservations) != 3 {
+			t.Fatal("publication reservations did not survive the kill", err)
+		}
+		if _, err = w.awaitObject(ctx, visible, true); err != nil {
+			t.Fatal("confirmed rename result was not visible after the kill", err)
+		}
 	}
-	if _, err = w.awaitObject(ctx, visible, true); err != nil {
-		t.Fatal("confirmed rename result was not visible after the kill", err)
-	}
-	if ordinal == 1 {
+	if ordinal < 2 {
 		publication, err := BuildRenameMutation(r.CandidateID, filepath.Base(r.Target), false)
 		if err != nil {
 			t.Fatal("candidate rename plan unavailable", err)
 		}
-		observer.onlyRename = &publication
+		observer.onlyRenames = append(observer.onlyRenames, publication)
 		observer.readOnly = false
 		resumed, err := w.ResumeReplacement(ctx, r.Target, r.Transaction)
 		observer.readOnly = true
@@ -446,12 +557,17 @@ func replacementCrashObserve(t *testing.T, ctx context.Context, root, journal, b
 	if err != nil || state.Phase != "complete" || pending || pendingErr != nil || observer.counts["rename"] != 2-ordinal {
 		t.Fatal("replacement journal did not settle exactly", err, pendingErr)
 	}
-	if err = replacementCrashWrite(base, "result.json", map[string]any{
+	result := map[string]any{
 		"writer_sigkill": true, "verified_publication_response": ordinal == 2, "read_only_recovery": true,
 		"resumed_from_backup": ordinal == 1, "observer_rename_posts": observer.counts["rename"],
 		"previous_id": r.PreviousID, "current_id": r.CandidateID, "previous_sha256": r.PreviousSHA256,
 		"current_sha256": r.SHA256, "total_reserved_bytes": observer.last.ReservedBytes, "total_attempts": observer.last.AttemptedOps,
-	}); err != nil {
+	}
+	if ordinal == 0 {
+		result["verified_candidate_receipt"] = true
+		result["resumed_before_first_rename"] = true
+	}
+	if err = replacementCrashWrite(base, "result.json", result); err != nil {
 		t.Fatal("exact replacement crash result unavailable", err)
 	}
 	t.Logf("REPLACEMENT_SIGKILL_GET_RECOVERY_PASS bytes=%d attempts=%d observer_rename_posts=%d",
@@ -500,7 +616,7 @@ func TestReplacementCrashGateAdmitsOnlyTheExactCandidatePublication(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate := &replacementCrashGate{onlyRename: &mutation, log: log, counts: make(map[string]int),
+	gate := &replacementCrashGate{onlyRenames: []ObservedMutation{mutation}, log: log, counts: make(map[string]int),
 		last: replacementCrashAttempt{"rename", 23, replacementCrashChunk}}
 	makeRequest := func(path string, body []byte) *http.Request {
 		t.Helper()
@@ -521,5 +637,45 @@ func TestReplacementCrashGateAdmitsOnlyTheExactCandidatePublication(t *testing.T
 	}
 	if _, err := gate.reserve(makeRequest(mutation.Route.Path, mutation.Body)); err == nil || gate.last.AttemptedOps != 24 {
 		t.Fatal("observer did not consume its only publication slot", err)
+	}
+}
+
+func TestReplacementCrashGateAdmitsBackupAndPublicationInOrder(t *testing.T) {
+	log, err := os.CreateTemp(t.TempDir(), "attempts-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	backup, err := BuildRenameMutation(10, ".go-sberdisk-previous-"+strings.Repeat("a", 64)+".bin", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publication, err := BuildRenameMutation(11, "payload.bin", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &replacementCrashGate{onlyRenames: []ObservedMutation{backup, publication}, log: log, counts: make(map[string]int)}
+	call := func(mutation ObservedMutation, allowed bool) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, "https://apigw.sberdisk.ru"+mutation.Route.Path,
+			bytes.NewReader(mutation.Body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind, err := g.reserve(req)
+		if allowed && (err != nil || kind != "rename") || !allowed && err == nil {
+			t.Fatal("rename order/authorization differs", allowed, kind, err)
+		}
+	}
+	g.denyRename = true
+	call(backup, false)
+	g.denyRename = false
+	call(publication, false)
+	call(backup, true)
+	call(backup, false)
+	call(publication, true)
+	call(publication, false)
+	if g.last.AttemptedOps != 2 || g.last.ReservedBytes != int64(len(backup.Body)+len(publication.Body)) {
+		t.Fatal("rename budget did not account for exactly the admitted mutations")
 	}
 }

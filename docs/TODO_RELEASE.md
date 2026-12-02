@@ -38,6 +38,9 @@
   имя backup. Для стадии подготовки требуется подтверждённая квитанция
   кандидата, связанная с исходной транзакцией. Linux loopback SIGKILL после
   записи этой квитанции пройден. [Проверки ранних стадий](RW_V123_CLIENT_MANAGED_REPLACEMENT.md#resume-before-the-first-rename).
+- Подготовлен реальный сценарий обрыва после квитанции кандидата.
+  Проверки на VPS прошли в loopback. Его облачный запуск ждёт окна
+  после текущей приёмки. [План](RW_V123_CLIENT_MANAGED_REPLACEMENT.md#prepare-the-real-provider-candidate-receipt-cut).
 - Действия: provider crash acceptance на оставшихся границах.
   Исследовать server rename/move
   гарантии только по primary/real evidence; документировать gap отсутствия

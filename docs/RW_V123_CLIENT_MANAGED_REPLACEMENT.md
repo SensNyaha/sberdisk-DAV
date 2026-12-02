@@ -264,6 +264,39 @@ exited, and production read-only kept PID 2123201 and zero restarts.
 The native log SHA-256 is
 `e5130f15056f809093a84f636a1ba976ebe87ca48874e000f063f26a7ddd9376`.
 
+### Prepare the real-provider candidate receipt cut
+
+`TestRealReplacementSIGKILLAfterCandidateReceipt` uses the scoped
+verified-TLS transport and the cumulative 8 MiB and 128-operation
+budget. The writer has one root creation, two upload sessions and
+two multipart requests. The transport stops it by SIGKILL after the
+exact candidate receipt is durable and before candidate readback.
+At this point the original replacement record remains `preparing`
+and the writer has no rename slot.
+
+The observer reopens the original journal and proves the same receipt,
+both full files and a vacant backup name with GET requests. It admits
+the exact original-to-backup rename followed by the exact
+candidate-to-target rename. Each attempted slot is recorded before
+dispatch. A final GET-only reconciliation checks both retained files,
+the completed transaction and the released reservations.
+
+Six race repetitions of the loopback cut and transport gates passed
+in 1.875s, with SDK vet passing. The ordered gate refused publication
+before backup and refused a repeated request. The prepared binary
+passed three more repetitions on the VPS at half a CPU and 256 MiB
+with only loopback and the credential path hidden. Peak memory was
+5591040 bytes with zero memory events. The live scope
+`/_go_sberdisk_rwtest_v1replacecrash_f31db0896dca4097` is prepared
+for a later provider preflight. Its runtime directory and service
+were absent while the separate 1 GiB writer was active.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Prepared review | `b406414e6d208a3a6ec27aa22451b04450aaa99ec8ba92bdfe34fbc8483ada43` |
+| Native test binary | `7a54d75cdff6731a3181aba08b3a22ccbac866e644a5c923886e82f869e2203d` |
+| Native loopback log | `951f4ef98baf6a734eda24c23cc75f7bc9e59a6a679016620fed374195762f79` |
+
 ## Native interruption checks after rename
 
 The native VPS test `TestRealReplacementSIGKILLAfterPublication` exercises
