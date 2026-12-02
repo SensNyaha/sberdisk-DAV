@@ -77,8 +77,15 @@ matches the owner executable of the staged 608 MiB bundle.
 | ChunkFUSE race log | `ee8fcd4ea3294e4de81284bfbb19844929811b390e0288e8208f5418b764ff28` |
 | Verified ZIP | `1e1e6cd853ff6d66d17ffe61999cca57b962590ff958cb2151d1965dae832ebf` |
 
-This archive covers `30da7f1`. The current replacement recovery revision
-`4775edd` has its own full regression in progress.
+This archive covers `30da7f1`. The subsequent replacement recovery
+revision `4775edd` passed formatting, full race and vet across the root,
+rclone and ChunkFUSE modules with 1147, 73 and 608 passes and 14, 2 and
+104 gated skips, counting subtests. ChunkFUSE took 1510.537s. The
+offline build produced six verified binaries, with a 1326620672-byte
+peak and zero memory events. The source archive SHA-256 was
+`c65517c94e616dce31631c54a000ea9abd3259a47b94340f2963831c4081026b`.
+The ChunkFUSE race log SHA-256 was
+`6f46642c442f6334c237e1e2ecea85ae3979f44c117eb842d6a268b6067b2ae9`.
 
 ## 2026-12-02 internal candidate from 3eff407
 
@@ -364,6 +371,11 @@ the current native auth, CLI, focused SDK and rclone backend runs
 reported 34, 8, 112 and 28 passes including subtests, with five
 auth opt-in skips. An earlier Windows run of the auth suite
 reported an intermittent `TempDir` cleanup failure and is retained.
+The same native **non-401 renewal** test repeated 256 times passed
+254 times and reported two `The directory is not empty` cleanup
+errors after its credential assertions. Both reported directories
+were empty on subsequent inspection. The repeated test log SHA-256
+was `6c9c7632de79e7e6c40eed191e058df2d348f466477d448afba38a39c9dc153d`.
 The host build and smoke checks use test data and loopback fixtures.
 
 The outputs and evidence are under
