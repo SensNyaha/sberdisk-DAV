@@ -1,5 +1,37 @@
 # Ordinary large-file tiers
 
+## 2026-12-02 — full cold 3 GiB kernel read
+
+The `a81f52e` offline ext4 run passed in 5129.71s with stock
+Transmission and the production CLI through kernel FUSE. It
+published and independently verified a 3221225435-byte final
+and all 934 current and retired source objects. A fresh cold
+read-only mount verified the full final SHA-256
+`68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`,
+three short ranges and `EROFS`. The owner reported 6140 staged
+records at the hook and a peak sampled state of 816873472 bytes.
+
+The one-CPU container exited 0 with its mounts removed. Its
+2 GiB, zero-swap cgroup recorded 220782 memory-limit events
+and zero OOM events. Measured memory peak was 2147741696 bytes.
+The earlier exited-137 local attempt remains retained. This
+successful run used offline storage and no provider calls.
+
+The independent audit counted 23286775736 application payload
+bytes from the owner. Its minimum review projection adds the
+complete independent final, all 934 source blocks, the complete
+cold read and the three cold ranges. The combined projection is
+33646804846 bytes before retries, leaving 30353195154 of the
+experimental 64 GB cap for additional I/O. Live SberDisk
+acceptance at 3 GiB remains open.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Action | `e25a3c3e5c4b4454a80c5b3063764ce44387baab75f976a272c6434a901046f8` |
+| Log | `517718d2b2cf9bef68114a7d42c91a236f4946b4935785ba1eb83d56f3683bbf` |
+| Container terminal record | `9143cac870d75bd4d95656d90c0b5bb3913ef801852ab328dc2243f1bb685fe9` |
+| Independent audit | `f720528bb2dc0e59304ea22c314a89c038268be91641afa623ddeb0275f58311` |
+
 ## 2026-11-27 — real 256 MiB publication on the native VPS
 
 Stock Transmission completed a fresh 268435419-byte publication on

@@ -55,11 +55,12 @@ payload GET and one charged signed-timeout retry. Changed identity
 and insufficient ledger coverage stop proof. Focused race and vet
 passed. See [the proof and controls](docs/VPS_PREPUBLICATION_REVIEW_20261201.md#identity-bound-proof-for-small-cleanup-sets).
 
-P0-04 full cold kernel read, 2026-12-02. The 3 GiB stock profile
-now requires an exact SHA-256 across the entire cold mount. The
-projection includes that full read. The shorter stock/kernel FUSE
-race control and a negative digest audit passed.
-See [the stock test profile](docs/ORDINARY_LARGE_FILE_TIER.md#reproducible-3-gib-stock-scenario).
+P0-04 full cold kernel read, 2026-12-02. The one-CPU, 2 GiB
+offline ext4 profile passed stock publication, the independent
+934-source audit and an exact SHA-256 across the entire 3 GiB
+cold mount. The projection includes that full read. The
+real-provider 3 GiB gate stays open.
+[Kernel result](docs/ORDINARY_LARGE_FILE_TIER.md#2026-12-02--full-cold-3-gib-kernel-read).
 
 P0-05/P1-04 quota admission, 2026-12-02. One VPS attempt now binds
 predecessor and provider reports to the 608 MiB action. The staged
