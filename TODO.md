@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 native endurance, 2026-12-02. The fresh `593e422`
+608 MiB two-Transmission bundle and terminal auditor passed VPS
+artifact checks. A same-binary offline native-ext4 rehearsal is
+running. Fresh provider admission waits for the 1 GiB accounting
+window to close. See [the prepared endurance bundle](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#december-2-bundle-staged-for-the-next-native-run).
+
 P0-04 range audit recovery, 2026-12-02. A local evidence verifier
 imports an exact saved prefix and preserves the latest cumulative GET
 ledger, including charged attempts without a selected interval.

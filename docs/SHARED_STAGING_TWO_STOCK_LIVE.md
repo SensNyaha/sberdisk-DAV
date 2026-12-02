@@ -45,8 +45,9 @@ The terminal verifier accepted both historical real 232 MiB plans
 against all 132 retained ownership receipts. Ten negative controls
 rejected wrong scope or quota, missing cold or overlap proof, bad
 receipt identity and a pending marker. No real 608 MiB action was
-sealed or dispatched. The later upload visibility fix is the current
-candidate for a fresh native bundle when the real account is free.
+sealed or dispatched. The
+[December 2 bundle](#december-2-bundle-staged-for-the-next-native-run)
+includes the later upload visibility and signed GET recovery fixes.
 
 ### Complete local 608 MiB ext4 race result
 
@@ -527,6 +528,50 @@ bytes. These are active-transfer measurements.
 | Controller | `8a02fa10bf7d3b929e058e525860ea675a9898913bf013a9fee4784312874e69` |
 | Fresh GET preflight | `bab7d41e098c6201c1afd9cfbd8de603594ce7af1cf56d58e6a3f60ee01cb5d2` |
 | One-use action | `5fbd42ea70f4261636a259606e6a48e9d19519771974719d98bfe9879ff964b8` |
+
+### December 2 bundle staged for the next native run
+
+The `593e422` source was built in a network-disabled Linux
+container under one CPU, 2 GiB and zero swap. The prepared profile
+retains the two deterministic finals totalling 637534196 bytes,
+the original 32 MiB stage and 48 MiB sampled allocation limits,
+and 24 GB and 50000 logical operations for the new scope. The
+controller permits creation and observation inside that scope.
+
+The local preflight and controller checks matched both historical
+plans and all 132 original ownership receipts. Ten changed inputs
+were refused. The terminal proof suites passed 27 tests. On the VPS,
+all five prepared artifacts and six auditor files matched their
+SHA-256 values. The test account can execute the three binaries
+and cannot write the binaries or tools directory. The VPS auditor
+recognized the pinned controller and refused the prepared-only
+review as live evidence.
+
+The new scope is `/_go_sberdisk_rwtest_shareden_50a009a0aabf4709`.
+The 1 GiB invocation `1da9430801b64ef4a5a6c68850f4212f`
+was active at staging. A fresh quota and scope preflight belongs
+after its terminal result so the two tests have separate account
+quota windows. At staging, the new service and state directory
+were absent and no live action or provider preflight had been
+created.
+
+A separate network-disabled Docker run started the full 608 MiB
+emulator workload on a disposable native ext4 volume with the
+same owner and test binaries. The binary skipped the live test
+without opt-in and refused an opt-in with missing native paths
+before starting the offline workload. One private FUSE mount
+and both stock client processes were observed. Its full cold-read
+and resource results are pending.
+
+| Prepared input | SHA-256 |
+| --- | --- |
+| Source archive | `ee8c8274e9c9454ce8ffdcd2b313d5178d91ec437d3f342bd2f245b3024dbdd9` |
+| Artifact review | `a455f0967e4a37e43853bd12b740eebecfc4579a442127fa7e77ad2b7acff4b8` |
+| Owner | `e118aefcba891e3289cdc24d1618f53fa36b7f2be3b6a27f8a9430c275d91cc4` |
+| Test binary | `ce013f956e31275ded01a6e61b983bfe594b40b42158b493450df582f96277fa` |
+| Preflight executable | `f6a5e5cca35ea3035d67da8debf2da3bd2efb2e06307ccc92ae9bba264376061` |
+| Controller | `ce8c68d49c4d2388dc95ec7f947a3cd885611534aac599cb80db93f515843e4b` |
+| Terminal auditor | `e44e8ae6f287e8033b226e64c23f87a33a5011a91e99b13c83e27d8510f8408b` |
 
 ## 2026-11-24 live 232 MiB checkpoint
 

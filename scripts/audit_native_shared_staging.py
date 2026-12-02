@@ -16,6 +16,7 @@ from native_terminal_unit_proof import verify_terminal_unit
 REVIEWED_CONTROLLERS = {
     "c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5",
     "8a02fa10bf7d3b929e058e525860ea675a9898913bf013a9fee4784312874e69",
+    "ce8c68d49c4d2388dc95ec7f947a3cd885611534aac599cb80db93f515843e4b",
 }
 EVENTS = {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
 MEMORY_SAMPLE_FIELDS = {"current_bytes", "anon_bytes", "file_bytes", "kernel_bytes", "shmem_bytes"}
