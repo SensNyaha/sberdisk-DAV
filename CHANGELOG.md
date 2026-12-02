@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-03 — Windows tools and token import
+
+- Pin the Windows rclone transitive requirements at the versions already
+  recorded in `go.sum` and check the Windows build with `-mod=readonly` in CI.
+- Reject malformed JWT input and JWTs without a readable expiration before
+  replacing the saved credential.
+- Verify the Windows/amd64 tools from a clean build and record the
+  reproducible archive and its native smoke checks.
+
 ## 2026-12-02 — signed read recovery during the torrent lifecycle
 
 - Retry a classified TCP reset on a fresh TLS connection when reading
