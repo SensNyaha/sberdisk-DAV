@@ -1028,8 +1028,9 @@ original 608 MiB checkpoint and all previous actions are preserved.
 | GET-only preflight | `473b4dee40ae869bd1ab3ad7899897da473a18beeadb3922598f1e8e208f74ff` |
 | One-use action | `989f3cf244dfbc089a87a7cf013e0a30ef0cfd9cd5a351a7ab4dbdb92c270e00` |
 
-Terminal publication, cleanup, quota and cold readback remain
-pending. Observe this exact invocation without redispatch.
+The invocation terminated at 81.4 percent on a signed GET connection
+reset. The original state is preserved. See [the terminal incident and
+read-only recovery evidence](VPS_SIGNED_RESET_RECOVERY_20261201.md).
 
 | Prepared 1 GiB input | SHA-256 |
 | --- | --- |
@@ -1039,3 +1040,44 @@ pending. Observe this exact invocation without redispatch.
 | Test binary | `48e5b5486b9436f763638848bb29665a7b1256af12d15975fcec7f68a6f6729c` |
 | Preflight executable | `2373196fe9376aac71b56212d0ed8ccabfa2e78fd86fb8f57e56a4e0c67d47e3` |
 | Controller | `795ed534a27843ad4ab82f7c5b57f4e839bc9a06b5bc14a197681914a028daee` |
+
+### Fresh provider lifecycle with signed GET reset recovery
+
+The `8fc8160` source includes recovery for typed signed GET resets on
+a fresh TLS connection, the bounded verification body-timeout retry
+and invalidation of stale Transmission resume claims. The prior
+failed actor and its independent piece-audit copy remain preserved.
+
+An offline build under one CPU and 2 GiB exited successfully with zero
+memory events. The sealer refused five changed preflights. The VPS
+matched all nine staged input hashes, including the verified-TLS GET
+preflight and one-use action. The preflight confirmed the test scope
+`/_go_sberdisk_rwtest_v151lifecycle_e45ab2855e3a4ab4` absent,
+the profile reachable, sufficient quota and zero mutations.
+
+Native invocation `1da9430801b64ef4a5a6c68850f4212f` started on
+2026-12-02 at 07:06:13 UTC as PID 3437863. The first observation
+confirmed the consumed action marker, private RW FUSE mount and
+stock Transmission process. The ledger reserved 9663676379 bytes
+over 4099 operations for the independent observer. Peak memory was
+49766400 bytes with zero memory events. The production read-only
+unit was active at PID 2123201 with zero restarts.
+
+The test uses one CPU, 2 GiB and zero swap. The 1073741787-byte
+fixture uses 4 MiB blocks, a 192 MiB staged-payload limit and a
+64 GB cumulative budget for up to 50000 logical operations.
+The cleanup policy admits one job and up to 1024 owned sources
+totalling at most 4 GiB. Cleanup binds to the confirmed source
+identities and preserves the verified final. The terminal publication,
+quota, cleanup and cold readback results are pending.
+
+| Input | SHA-256 |
+| --- | --- |
+| Source archive | `c48dce1ad655a433eeffacda59e335497c91664c9f8c4b4756ee4dad3b63ae7f` |
+| Artifact review | `8141351d28832d16b0247b7aaf1e568455b183625e9268ed0c70de997f427198` |
+| Owner | `e118aefcba891e3289cdc24d1618f53fa36b7f2be3b6a27f8a9430c275d91cc4` |
+| Test binary | `743dd0de02c591f518552014c9a51c9601b6abc37b6626f63590c06961657054` |
+| Preflight executable | `059b2ac42553d0309a55f60cd9d120af76536b0f2ce35c3c617f06551b4569b3` |
+| Controller | `b1927a8c18819f41fa7f660558efdc7e7bfd8377c8a241e020fdab17b2194431` |
+| GET-only preflight | `d2d5244b01510093dd94e5129870bc55b523e7d3c330dc61a4a601e6db48b6cb` |
+| One-use action | `0324de192928ba0264c66c297c14d97cb7ca3bd89cd4a5ab4e0d990074864c10` |

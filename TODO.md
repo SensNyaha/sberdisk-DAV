@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 native lifecycle, 2026-12-02. The fresh `8fc8160`
+1 GiB run started on the one-vCPU VPS with a 2 GiB limit and
+zero swap. The private FUSE mount and stock Transmission startup
+were confirmed. Publication, purge, quota and cold full-file verification
+are pending. See [the fresh provider checkpoint](docs/LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-signed-get-reset-recovery).
+
 P0-02/P0-04 native lifecycle, 2026-12-02. The `4fee90a` real
 1 GiB actor failed at 81.4% on a signed GET connection reset.
 The independent read-only audit of a recovered copy verified
