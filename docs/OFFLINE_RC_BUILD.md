@@ -183,6 +183,37 @@ VPS test uses the sealed `8fc8160` owner.
 | Packaged ChunkFUSE owner | `8aaa00afa02cb1bd6df5fbc6059bb5f863cc7e779844fd407c2302f5038f4545` |
 | Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
 
+## 2026-12-02 native Windows checks from 3103bac
+
+The Windows amd64 runs used Go 1.27.4 and an archived source tree.
+The focused CLI and auth suite reported 42 passes. The focused SDK
+read suite reported 13 passes, including subtests. Root vet passed.
+The built CLIs imported and inspected a synthetic token, rejected an
+invalid replacement while preserving the original file, and verified
+all three pieces of an independent 32771-byte torrent. The Windows
+browser launcher passed its login and renewal check-only modes under
+a disposable LOCALAPPDATA with three SID-restricted directories. No
+browser was launched and the launcher created no token.
+
+The original full Windows suite exited 1. Its log records failures
+in ChunkFS, chunkmerge, the chunkmerge CLI and the SDK write tests,
+including Linux writer locking, directory sync, POSIX permissions,
+and extensionless child executable paths. The two offline torrent
+CLI tests now build a native executable filename. Their Windows run
+passed single-file and multifile verification and corruption refusal.
+Only the directory-sync-dependent sparse-stage subtest is skipped
+on Windows. Both tests also passed with the Linux race detector,
+including the sparse-stage subtest. Live browser SSO and Linux
+FUSE acceptance remain release checks.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Focused supported-path evidence | `359b708f0c8dcc108bd1b2182246d7abd6d48f001823405f5528b180de44c952` |
+| Browser launcher check-only | `4941691d94b97bfdd7475b3634e4573e98b23273a055dd17cf91729f53242065` |
+| Original full Windows failure log | `f8804ece8489ed7714a247899721ff00915a48d7cdee3ad0c3c045b817d682ff` |
+| Updated torrent CLI tests, Windows | `b0ccd64b2e0910ea874ddf5403fcf0ff97b2f90645f604691e5bceb5da07f630` |
+| Updated torrent CLI race tests, Linux | `704edb7077fbcf07021fc6bc07ad0efb6cfacaddb1a60464c29b30b080eea556` |
+
 ## 2026-12-02 internal candidate from 8fc8160
 
 The signed connection-reset recovery candidate passed gofmt and

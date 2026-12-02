@@ -1,9 +1,15 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 Windows platform checks, 2026-12-02. Native offline auth,
+SDK reads, browser launcher ACLs and single-file/multifile torrent
+verification passed. The full Windows test failure remains recorded.
+See [the platform evidence](docs/OFFLINE_RC_BUILD.md#2026-12-02-native-windows-checks-from-3103bac).
+
 P0-05/P1-04 quota handoff, 2026-12-02. The read-only VPS check binds
 the exact predecessor invocation and its sealed evidence before
 a new quota baseline. It refused the running 1 GiB writer on the
-VPS. See [the verified quota handoff](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#verify-the-predecessor-before-taking-a-new-quota-baseline).
+VPS. The full preflight launcher also refused it before creating an
+attempt or unit. See [the verified quota handoff](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#verify-the-predecessor-before-taking-a-new-quota-baseline).
 
 P0-05/P1-04 native endurance, 2026-12-02. The `3103bac` 608 MiB
 build matches the 24 GB metered payload ceiling to its initial free

@@ -47,11 +47,7 @@ func TestV65OfflineMultiFileCLINoCloudOrManifest(t *testing.T) {
 	if err := os.WriteFile(meta, torrent, 0600); err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(root, "sberdisk-chunkmerge-cli")
-	build := exec.Command("go", "build", "-o", bin, ".")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("compile failed: %v %s", err, out)
-	}
+	bin := buildTorrentTestCLI(t, root)
 	infoCmd := exec.Command(bin, "-mode", "torrent-multi-info", "-torrent-file", meta)
 	out, err := infoCmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "TORRENT_V1_MULTI") ||

@@ -661,10 +661,20 @@ checker in `/var/lib/sberdav-quota-window-b381e67783a84f3c/`
 refused the active invocation `1da9430801b64ef4a5a6c68850f4212f`.
 The separate service scan found the managed writer too.
 
+The staged `run-quota-preflight.sh` in the same private VPS directory
+checks the pinned binaries and invokes the quota-window check before
+creating an attempt directory. A successful handoff permits only
+the verified-TLS read preflight in a separate systemd unit with a
+512 MiB memory limit and a read-only credential binding. The native
+negative control ran the full launcher and refused the active writer.
+The refusal left no attempt directory or new service.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Staged quota-window checker | `c2dda86b5148f9a9b563a26b23ab4b3fb86379dfadae5d597cd719d81734ce0f` |
 | Native active-writer refusal | `d82bebd65e208ec23be33c9a54ec43702cf2869ab3cd7c05a57e44d130e99f64` |
+| Staged read-only preflight launcher | `8fd1aa49831c8a3e8b007811aefdc14560dc95d4e159f8fbe0c1433e5d4e2b06` |
+| Native launcher refusal | `12f56ea92232d4cfdf2133953cbb934c760dbc812732c232e2252589f99b8a2a` |
 
 ## 2026-11-24 live 232 MiB checkpoint
 

@@ -1071,6 +1071,15 @@ totalling at most 4 GiB. Cleanup binds to the confirmed source
 identities and preserves the verified final. The terminal publication,
 quota, cleanup and cold readback results are pending.
 
+On 2026-12-02 around 08:29 UTC the same invocation reached 81.5% in
+stock Transmission, past the 81.4% transfer failure of the previous
+actor. The ledger recorded 13862174683 of 64000000000 bytes and
+5100 operations. Peak cgroup memory was 354058240 bytes, with all
+memory event counters zero. The test was still active and the
+production read-only unit still reported PID 2123201 and zero
+restarts. This is a transfer checkpoint. Publication, ownership
+checks, cleanup and independent cold readback are still pending.
+
 | Input | SHA-256 |
 | --- | --- |
 | Source archive | `c48dce1ad655a433eeffacda59e335497c91664c9f8c4b4756ee4dad3b63ae7f` |

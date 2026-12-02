@@ -6,14 +6,29 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	merge "example.com/go-sberdisk/pkg/chunkmerge"
 )
+
+func buildTorrentTestCLI(t *testing.T, dir string) string {
+	t.Helper()
+	bin := filepath.Join(dir, "sberdisk-chunkmerge-cli")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("CLI compile failed: %v %s", err, out)
+	}
+	return bin
+}
 
 func TestV64OfflineCLINoManifestOrCloudToken(t *testing.T) {
 	dir := t.TempDir()
@@ -39,11 +54,7 @@ func TestV64OfflineCLINoManifestOrCloudToken(t *testing.T) {
 	if err := os.WriteFile(metaFile, torrent, 0600); err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(dir, "sberdisk-chunkmerge-cli")
-	cmd := exec.Command("go", "build", "-o", bin, ".")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("CLI compile failed: %v %s", err, out)
-	}
+	bin := buildTorrentTestCLI(t, dir)
 	infoCmd := exec.Command(bin, "-mode", "torrent-info", "-torrent-file", metaFile)
 	out, err := infoCmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "TORRENT_V1_SINGLE") ||
@@ -55,8 +66,25 @@ func TestV64OfflineCLINoManifestOrCloudToken(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), "TORRENT_V1_PIECES_VERIFIED count=3") {
 		t.Fatalf("CLI verify failed: %v %s", err, out)
 	}
-	// The CLI can also read already verified local v56 sparse blocks for
-	// one exactly aligned piece, without invoking the cloud SDK.
+	t.Run("sparse stage", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("durable sparse staging requires directory sync")
+		}
+		verifyOfflineTorrentStage(t, dir, bin, metaFile, payload)
+	})
+	payload[16384] ^= 1
+	if err := os.WriteFile(dataFile, payload, 0600); err != nil {
+		t.Fatal(err)
+	}
+	bad := exec.Command(bin, "-mode", "torrent-verify", "-torrent-file", metaFile, "-torrent-data-file", dataFile)
+	out, err = bad.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "torrent piece 1") {
+		t.Fatalf("CLI failed to reject corrupted second piece: %v %s", err, out)
+	}
+}
+
+func verifyOfflineTorrentStage(t *testing.T, dir, bin, metaFile string, payload []byte) {
+	t.Helper()
 	stageDir := filepath.Join(dir, "stage")
 	if err := os.Mkdir(stageDir, 0700); err != nil {
 		t.Fatal(err)
@@ -75,17 +103,8 @@ func TestV64OfflineCLINoManifestOrCloudToken(t *testing.T) {
 	}
 	stageVerify := exec.Command(bin, "-mode", "torrent-verify-stage", "-torrent-file", metaFile,
 		"-torrent-piece-index", "1", "-stage-dir", stageDir)
-	out, err = stageVerify.CombinedOutput()
+	out, err := stageVerify.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "TORRENT_V1_STAGE_VERIFIED piece=1") {
 		t.Fatalf("CLI stage verify failed: %v %s", err, out)
-	}
-	payload[16384] ^= 1
-	if err := os.WriteFile(dataFile, payload, 0600); err != nil {
-		t.Fatal(err)
-	}
-	bad := exec.Command(bin, "-mode", "torrent-verify", "-torrent-file", metaFile, "-torrent-data-file", dataFile)
-	out, err = bad.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "torrent piece 1") {
-		t.Fatalf("CLI failed to reject corrupted second piece: %v %s", err, out)
 	}
 }
