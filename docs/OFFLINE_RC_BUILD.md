@@ -183,6 +183,27 @@ VPS test uses the sealed `8fc8160` owner.
 | Packaged ChunkFUSE owner | `8aaa00afa02cb1bd6df5fbc6059bb5f863cc7e779844fd407c2302f5038f4545` |
 | Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
 
+## 2026-12-02 internal candidate from 3103bac
+
+The sealed source passed gofmt and full Linux race and vet in the
+root, rclone and ChunkFUSE modules. It recorded 1103, 73 and 591
+passes including subtests and 14, 2 and 104 gated skips. ChunkFUSE
+took 1579.440s. The isolated one-CPU, 2 GiB container exited 0 with
+swap disabled, peak memory 1194778624 bytes and zero memory events.
+
+The 58564733-byte `dist/go-sberdisk-dav-rc-3103bac-linux-amd64.zip`
+passed independent six-binary and archive verification. The
+packaged ChunkFUSE binary matches the owner staged for the 608 MiB
+VPS profile. The production read-only mount and the active 1 GiB
+trial use their existing binaries.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `2a558833469c978e2296f905339f5b707a351e01f4ad378dc10b9ed1bd758f84` |
+| RC ZIP | `e7bb50e1a7676cfd2ac2cbc765cf464ef67365c8cf23e9b266071e8db0a49852` |
+| Packaged ChunkFUSE owner | `fc3450074e199e94105917941b210412db259b6d8aa06c839402a62d220a53cf` |
+| Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
+
 ## 2026-12-02 native Windows checks from 3103bac
 
 The Windows amd64 runs used Go 1.27.4 and an archived source tree.

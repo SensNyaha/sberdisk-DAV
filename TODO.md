@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-02. The `3103bac` Linux package
+passed full race and vet and independent ZIP verification. Its owner
+matches the staged 608 MiB VPS binary.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-3103bac).
+
 P0-03/P0-04 whole-lifecycle quota, 2026-12-02. The next one-owner
 fixture saves the initial quota before the first provider mutation
 and binds both end-to-end observations to the durable purge proof.
