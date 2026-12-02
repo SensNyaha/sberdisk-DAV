@@ -1322,7 +1322,7 @@ cap. The review requires 6442450870 available bytes, including
 The sealer rejected five changed preflights. The VPS matched
 all staged hashes. Its unprivileged user can execute the binaries
 and cannot write them or the tools directory. The binary lists
-the exact opt-in test. The scope has prepared-only files.
+the exact opt-in test. The bundle remains prepared-only.
 The fresh GET preflight, live action, runtime directory and
 unit are absent. The active 608 MiB invocation still owns the
 quota window.
@@ -1336,6 +1336,27 @@ quota window.
 | Preflight executable | `41422d312c3ff53c8ce2cead42b9c8be7c34d2ae3a4a22afad8337cb112a0f48` |
 | Controller | `4780421993b7d8eb62db9ef03bf9cc248bed30f9f086deabe3e7fcd65cebca10` |
 | Terminal auditor manifest | `33ab9f7b04f9edaa45bec6f41df74fe84b9fd06c483d06d9674072cb9644f7e8` |
+
+#### Close the shared writer's quota window before preflight
+
+The fresh 1 GiB preflight launcher uses the native two-client
+terminal auditor on the exact preceding action and invocation.
+After a successful terminal audit it subtracts the verified
+retained quota delta from the sealed preflight balance. The
+new provider GET has to match that expected balance and still
+have the required headroom. It checks for managed writers before
+and after the terminal audit and rechecks the handoff after the
+provider probe. A failed predecessor needs its own quota review.
+
+The targeted handoff and two-client auditor suites passed 21
+tests. On the VPS, the staged launcher refused the still-active
+invocation `0ceef7848c734edcbbdcaaf2551c5cdd` before an attempt
+directory, provider GET, preflight unit or new live state. The
+original invocation and production RO PID stayed the same.
+The launcher has SHA-256
+`eb411cdfeeee04b826de85157ee7a2ba286ec60fef354125c46cf5bb7b5d4c4f`.
+Its gate manifest has SHA-256
+`7dc5b2f2313163beb3caa84de8e745206234c5a541e69d49e035cc1af6525201`.
 
 ### Retry a signed body timeout during torrent verification
 

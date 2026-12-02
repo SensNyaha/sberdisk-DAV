@@ -104,6 +104,51 @@ class NativeQuotaWindowTest(unittest.TestCase):
                                                  review_path, failure["review_sha256"])
 
 
+class SharedQuotaWindowTest(unittest.TestCase):
+    def setUp(self):
+        self.parent = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        preflight = self.parent / "preflight.json"
+        preflight.write_text(json.dumps(dict(available_bytes=32_000_000_000)), encoding="utf-8")
+        action = self.parent / "action.json"
+        action.write_text(json.dumps(dict(preflight_sha256=review.sha(preflight))), encoding="utf-8")
+        self.action_sha, self.invocation = review.sha(action), "6"*32
+        self.unit = "sberdav-shared-endurance-" + "7"*16 + ".service"
+        self.audit = self.enterContext(mock.patch.object(review, "audit_shared_staging", return_value=dict(
+            unit=self.unit, controller_result_sha256="8"*64, quota_used_delta=3_000_000_000)))
+        self.writers = self.enterContext(mock.patch.object(review, "require_no_managed_writers"))
+
+    def check(self):
+        return review.check_shared_quota_window(self.parent, self.action_sha, self.invocation)
+
+    def test_completed_shared_predecessor_supplies_expected_remaining_quota(self):
+        result = self.check()
+        self.assertEqual(result, dict(local_quota_window_clear=True, unit=self.unit, invocation=self.invocation,
+                                      action_sha256=self.action_sha, controller_sha256="8"*64,
+                                      preflight_available_bytes=32_000_000_000, retained_bytes=3_000_000_000,
+                                      expected_available_bytes=29_000_000_000))
+        self.audit.assert_called_once_with(self.parent, self.action_sha, self.invocation)
+        self.assertEqual(self.writers.call_count, 2)
+
+    def test_a_writer_refuses_admission_before_or_after_the_audit(self):
+        err = ValueError("a managed provider writer still holds the quota window")
+        self.writers.side_effect = err
+        with self.assertRaisesRegex(ValueError, "still holds the quota window"):
+            self.check()
+        self.audit.assert_not_called()
+        self.writers.side_effect = [None, err]
+        with self.assertRaisesRegex(ValueError, "still holds the quota window"):
+            self.check()
+        self.audit.assert_called_once()
+
+    def test_untrusted_or_changed_terminal_evidence_cannot_open_a_window(self):
+        self.audit.return_value["quota_used_delta"] = 32_000_000_001
+        with self.assertRaisesRegex(ValueError, "exceeds the shared predecessor quota baseline"):
+            self.check()
+        (self.parent / "preflight.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "admission report SHA-256 differs"):
+            self.check()
+
+
 class FailedQuotaReviewTest(unittest.TestCase):
     def setUp(self):
         self.parent = Path(self.enterContext(tempfile.TemporaryDirectory()))

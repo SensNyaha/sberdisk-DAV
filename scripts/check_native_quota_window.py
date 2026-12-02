@@ -1,4 +1,4 @@
-"""Verify that the retained native 1 GiB run has released its quota window."""
+"""Verify that a native provider writer has released its quota window."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ import re
 import subprocess
 
 from audit_native_one_owner_lifecycle import integer, verify_quota_snapshot
+from audit_native_shared_staging import audit as audit_shared_staging, read_sealed_report
 from collect_native_one_owner_lifecycle import (
     HEX, journal_bytes, read, require, sha, terminal_state, verify_sealed_inputs,
 )
@@ -119,6 +120,23 @@ def check_quota_window(parent, action_sha, invocation, failed_review=None):
                 action_sha256=action_sha, controller_sha256=controller_sha, **disposition)
 
 
+def check_shared_quota_window(parent, action_sha, invocation):
+    require(HEX.fullmatch(action_sha) and INVOCATION.fullmatch(invocation),
+            "invalid predecessor action or invocation seal")
+    require_no_managed_writers()
+    plan = read_sealed_report(parent / "action.json", action_sha)
+    proof = audit_shared_staging(parent, action_sha, invocation)
+    preflight = read_sealed_report(parent / "preflight.json", plan["preflight_sha256"])
+    available, retained = preflight["available_bytes"], proof["quota_used_delta"]
+    require(integer(available, 1, (1 << 63)-1) and integer(retained, 1, available),
+            "retained data exceeds the shared predecessor quota baseline")
+    require_no_managed_writers()
+    return dict(local_quota_window_clear=True, unit=proof["unit"], invocation=invocation,
+                action_sha256=action_sha, controller_sha256=proof["controller_result_sha256"],
+                preflight_available_bytes=available, retained_bytes=retained,
+                expected_available_bytes=available-retained)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parent", type=Path)
@@ -126,12 +144,17 @@ def main():
     parser.add_argument("--invocation", required=True)
     parser.add_argument("--failed-quota-review", type=Path)
     parser.add_argument("--failed-quota-review-sha")
+    parser.add_argument("--shared", action="store_true", help="verify a completed native two-client predecessor")
     args = parser.parse_args()
     try:
         require(bool(args.failed_quota_review) == bool(args.failed_quota_review_sha),
                 "failed quota review path and seal must be provided together")
         failed_review = (args.failed_quota_review, args.failed_quota_review_sha) if args.failed_quota_review else None
-        result = check_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
+        if args.shared:
+            require(failed_review is None, "a failed shared predecessor needs a separate quota disposition")
+            result = check_shared_quota_window(args.parent, args.action_sha, args.invocation)
+        else:
+            result = check_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"QUOTA_WINDOW_REFUSED: {error}\n")
     print(json.dumps(result, sort_keys=True))
