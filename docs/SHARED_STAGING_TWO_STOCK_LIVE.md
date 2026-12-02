@@ -1220,3 +1220,46 @@ Private evidence under `dist/rc-rclone-postpurge-live/`:
 | `result.json` | `9b576db74ad2311c7b9bff2364edf7acfe7212e10fdd0840198e6022f0bb4a5d` |
 | `independent-native-check.json` | `ee3ca45f0b3854c0195021d06dc4c830e32e97cecd627aff0c3f221eb5423099` |
 | `mount.log` | `3e41411b55966799a6513f1c6d861d87a87471c3ee865323bef10955e4e1bd06` |
+### Terminal result of the extended-visibility 608 MiB run
+
+The `3eff407` invocation `0ceef7848c734edcbbdcaaf2551c5cdd`
+failed after 4424.6s. The two stock clients last reported 53.5%
+and 63.7%. The first recorded FUSE write failure was a TCP reset
+during the metadata GET that verifies an already confirmed block.
+The controller exited with the test mount and cgroup absent.
+Peak memory was 134074368 bytes, with all memory events zero.
+The production read-only owner kept PID 2123201 and zero restarts.
+
+The independent local audit sealed 1170 original files. The two
+registered jobs had zero finalization attempts. There were 747
+current or retired references and one Volume intent with its exact
+SDK upload receipt. All 748 receipt IDs and hashes matched their
+references, with zero SDK pending markers. The 384 staged records
+matched all 33521664 bytes and recorded hashes. The original ledger
+stopped at 4213178368 of 24000000000 bytes and 2009 operations.
+
+A separate read-only observer matched all 748 provider IDs and
+2 MiB sizes, found no finals and obtained two stable quota readings.
+Available quota fell by exactly 1568669696 bytes from 1038437799492
+to 1036869129796. The observer used 12 verified TLS connections,
+zero payload bytes and zero mutations. Its separate 32-operation
+reservation brings the cumulative total to 2041 operations. The
+original actor remains failed and its Volume intent stays in place.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Original inventory | `66ffac3dbd3a042c65eecae2ae4b45ac0f26e7eeb4158da202801fd105786a0b` |
+| Local terminal audit | `f428bac80fd314cca001846f0f01b2c37de3d44da90df4315604124be123e7f2` |
+| Provider quota observation | `eba0dd7ab0fa25500e262c757a9a095021e7e4d1e9901c5f57bb3bf0644599d6` |
+
+#### Retry a reset during the metadata GET
+
+The SDK now shares its single pre-response GET retry among TCP resets,
+timeouts and EOF. It retires idle read connections on reset. An actual
+TLS loopback reset after the exact receipt was durable reproduced the
+pending Volume intent on the old SDK. The fixed path committed the
+identical block with one upload and one logical verification GET.
+Two resets preserved the intent and staged bytes after two metadata
+requests and one upload. Four race repetitions of the SDK and ChunkFS
+matrices passed in 10.489s and 10.611s. The SDK and ChunkFS vet passed.
+Fresh 608 MiB two-client acceptance with this build remains open.

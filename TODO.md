@@ -1,11 +1,19 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-04 native preparation, 2026-12-02. The next 1 GiB build
-and auditor passed VPS staging checks. The combined 112 MiB
-TLS-loopback kernel lifecycle passed publication, all 100
-purges and full cold readback. The live 1 GiB action remains
-pending while the active 608 MiB test holds the quota window.
-[Bundle and test](docs/LARGE_AUTOMATIC_LIFECYCLE.md#next-prepared-native-1-gib-bundle).
+P0-04 native preparation, 2026-12-02. The failed 608 MiB run's
+748 retained objects account for the exact provider quota delta.
+The next 1 GiB fixture binds one preflight receipt and rechecks
+that balance before creating its scope. The corrected 32 MiB
+TLS-loopback stock/kernel test passed finalization, all 14
+cleanup pairs and full cold readback.
+[Admission and tests](docs/LARGE_AUTOMATIC_LIFECYCLE.md#bind-one-preflight-receipt-to-the-launch-and-first-quota-snapshot).
+
+P0-02 metadata reset, 2026-12-02. A verified TLS connection
+reset after a confirmed upload now gets one retry for metadata.
+The older control retained the pending intent on the first reset.
+The corrected path committed the identical block and preserved
+the intent on two resets. Both exercised one upload.
+[Failure and regression](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-result-of-the-extended-visibility-608-mib-run).
 
 P0-02 parent lookup failure, 2026-12-02. A verified pre-create
 GET failure now clears a file intent through the existing

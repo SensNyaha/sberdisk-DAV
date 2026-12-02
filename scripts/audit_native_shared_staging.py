@@ -8,7 +8,7 @@ import re
 import runpy
 import subprocess
 
-from audit_native_one_owner_lifecycle import HEX, integer, read, require, sha, unique_object
+from audit_native_one_owner_lifecycle import HEX, integer, read, read_sealed_report, require, sha
 from collect_native_one_owner_lifecycle import journal_bytes, terminal_state
 from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
@@ -36,14 +36,6 @@ def load_controller(tools, action):
             "controller seal differs from the reviewed native bundle")
     # Only import the pinned controller. run_path does not invoke its main.
     return runpy.run_path(str(runner))
-
-
-def read_sealed_report(path, expected_sha):
-    require(HEX.fullmatch(expected_sha) and path.is_file() and not path.is_symlink(),
-            "missing or unsafe admission report")
-    raw = path.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == expected_sha, "admission report SHA-256 differs")
-    return json.loads(raw, object_pairs_hook=unique_object)
 
 
 def verify_provider_preflight(preflight_path, action, handoff=None):

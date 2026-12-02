@@ -200,5 +200,83 @@ class FailedQuotaReviewTest(unittest.TestCase):
                 self.verify(**overrides)
 
 
+class FailedSharedQuotaReviewTest(unittest.TestCase):
+    def test_terminal_failure_and_exact_read_only_observation_open_the_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            parent, observation = root / "state", root / "observation"
+            base = parent / "shared-staging-stock"
+            (base / "state").mkdir(parents=True)
+            (observation / "request").mkdir(parents=True)
+            (observation / "request/exit").write_bytes(b"0\n")
+            suffix, invocation = "7"*16, "8"*32
+            scope = "/_go_sberdisk_rwtest_shareden_" + suffix
+            unit = "sberdav-shared-endurance-" + suffix + ".service"
+            available, retained = 32_000_000_000, 4 << 20
+
+            def put(path, data):
+                path.write_bytes(json.dumps(data, sort_keys=True).encode())
+                return review.sha(path)
+
+            ledger = dict(Scope=scope, ReservedBytes=100, AttemptedOps=40)
+            put(base / "state/transfer-budget.json", ledger)
+            preflight_sha = put(parent / "preflight.json", dict(available_bytes=available))
+            plan = dict(scope=scope, block_bytes=2<<20, source_commit="abc1234",
+                        payload_ceiling=24_000_000_000, maximum_transfer_operations=50_000,
+                        preflight_sha256=preflight_sha)
+            action_sha = put(parent / "action.json", plan)
+            controller = dict(pass_result=False, test_exit=1, mount_absent=True,
+                              action_sha256=action_sha, source_commit=plan["source_commit"])
+            controller_sha = put(parent / "controller-result.json", controller)
+            inventory = {p.relative_to(parent).as_posix(): [p.stat().st_size, review.sha(p)]
+                         for p in parent.rglob("*") if p.is_file()}
+            inventory_sha = put(observation / "inventory.json", inventory)
+            proof = dict(controller_bound=True, success=False)
+            quota = dict(scope=scope, original_available_bytes=available, retained_bytes=retained)
+            local_sha = put(observation / "local-audit.json", dict(
+                quota, invocation=invocation, action_sha256=action_sha, terminal=proof,
+                controller=controller, controller_sha256=controller_sha, local_inventory_files=len(inventory),
+                inventory_sha256=inventory_sha, ledger=ledger, sdk_receipts=2, sdk_pending=0,
+                expected_available_bytes=available-retained))
+            objects_sha = put(observation / "objects.json", dict(
+                quota, ids={"volume1": {"block1": 1}, "volume2": {"block2": 2}},
+                inventory_sha256=inventory_sha))
+            prepaid_sha = put(observation / "request/prepaid.json", dict(
+                scope=scope, action_sha256=action_sha, invocation=invocation,
+                retained_inventory_sha256=inventory_sha, cumulative_operations=72,
+                cumulative_reserved_payload_bytes=100, objects_sha256=objects_sha,
+                retained_ids=2, retained_bytes=retained, prepaid_metadata_operations=32,
+                max_https_connections=32, prepaid_payload_bytes=0, unknown_post_replay=False,
+                cloud_mutations_authorized=False))
+            provider = dict(quota, retained_ids=2, recorded_available_bytes=available-retained,
+                            quota_stable=True, no_final=True, plan_sha256=objects_sha,
+                            listing_pages=4, verified_tls_connections=6, payload_bytes=0, cloud_mutations=0)
+            proof_path = observation / "review.json"
+
+            def check(**overrides):
+                provider_sha = put(observation / "provider-result.json", dict(provider, **overrides))
+                receipt_sha = put(proof_path, {"inventory.json": inventory_sha, "local-audit.json": local_sha,
+                                               "objects.json": objects_sha, "request/prepaid.json": prepaid_sha,
+                                               "provider-result.json": provider_sha})
+                return review.check_shared_quota_window(parent, action_sha, invocation, (proof_path, receipt_sha))
+
+            with mock.patch.object(review, "Path", side_effect=lambda p: parent if p.endswith("-live") else Path(p)), \
+                    mock.patch.object(review, "terminal_state", return_value={"ActiveState": "inactive"}), \
+                    mock.patch.object(review, "verify_shared_inputs"), mock.patch.object(review, "journal_bytes"), \
+                    mock.patch.object(review, "verify_terminal_unit", return_value=proof), \
+                    mock.patch.object(review, "require_no_managed_writers"):
+                result = check()
+                self.assertEqual(result["unit"], unit)
+                self.assertEqual(result["expected_available_bytes"], available-retained)
+                self.assertEqual(result["retained_quota_review_sha256"], review.sha(proof_path))
+                for overrides in (dict(retained_ids=1), dict(payload_bytes=1), dict(no_final=False),
+                                  dict(recorded_available_bytes=available), dict(listing_pages=2)):
+                    with self.subTest(**overrides), self.assertRaisesRegex(ValueError, "provider observation"):
+                        check(**overrides)
+                (parent / "unexpected.json").write_bytes(b"{}")
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    check()
+
+
 if __name__ == "__main__":
     unittest.main()

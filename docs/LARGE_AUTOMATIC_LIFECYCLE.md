@@ -1358,6 +1358,35 @@ The launcher has SHA-256
 Its gate manifest has SHA-256
 `7dc5b2f2313163beb3caa84de8e745206234c5a541e69d49e035cc1af6525201`.
 
+#### Bind one preflight receipt to the launch and first quota snapshot
+
+The 608 MiB runtime stopped during post-upload verification. Its
+separate retained-object review accounts for the complete quota
+delta. The admission gate can use a sealed failed-run review when
+the original unit is terminal, its private files still match their
+inventory, the exact retained provider IDs account for the quota
+change and no managed writer holds the quota window.
+[Predecessor evidence](SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-result-of-the-extended-visibility-608-mib-run).
+
+The next 1 GiB action binds the exact receipt from one successful
+preflight to the predecessor action and invocation. The fixture
+saves its initial quota observation and requires the admitted
+balance before it creates the scope. The collector and terminal
+audit check the same receipt and quota snapshot. Historical
+actions remain readable.
+
+The `161c5a3` full regression exposed a test race between the
+initial prepared GC receipt and the worker's subsequent owner
+policy binding. The fixture now accepts the unbound prepared
+snapshot only while it has zero attempts. Every later phase
+still requires the exact owner policy and original source set.
+The corrected TLS loopback stock/kernel run passed in 225.60s.
+It proved the full 33554469-byte final, all 14 cleanup pairs,
+full cold readback and EROFS. Vet and the owner build passed
+under one CPU and 2 GiB with a 949227520-byte peak and zero
+memory events. Its log SHA-256 is
+`70bdf3790a5a0aa06345eb85fd9dc6e02fa6d77c82b46693adf3b0903231c7b3`.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

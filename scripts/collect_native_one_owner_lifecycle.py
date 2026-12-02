@@ -108,6 +108,9 @@ def verify_sealed_inputs(parent, tools, plan):
     inputs.extend((tools/name, expected) for name, expected in binaries.items())
     require(all(path.is_file() and not path.is_symlink() and sha(path) == expected
                 for path, expected in inputs), "sealed runtime input differs")
+    if "quota_admission" in plan:
+        from audit_native_one_owner_lifecycle import verify_one_owner_quota_admission
+        verify_one_owner_quota_admission(parent, plan)
 
 
 def collect(parent, action_sha, invocation):

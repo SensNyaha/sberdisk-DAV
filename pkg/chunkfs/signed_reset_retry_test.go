@@ -20,29 +20,46 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
-// Abort the actual TLS TCP connection after receiving the signed GET,
-// before response headers. There must be no second upload.
+// Abort the actual TLS TCP connection before GET response headers, after
+// the upload receipt exists. There must be no second upload.
 func TestSignedResetAfterConfirmedPut(t *testing.T) {
 	const block = 4096
 	const root = "/_go_sberdisk_rwtest_signedreset"
 	for _, tc := range []struct {
-		name   string
-		resets int32
-		budget int64
-		gets   int32
-		ok     bool
+		name        string
+		metadata    bool
+		resets      int32
+		budget      int64
+		gets        int32
+		logicalGets uint64
+		ok          bool
 	}{
-		{"transient", 1, 3 * block, 2, true},
-		{"persistent", 2, 3 * block, 2, false},
-		{"budget", 1, 2 * block, 1, false},
+		{"transient", false, 1, 3 * block, 2, 2, true},
+		{"persistent", false, 2, 3 * block, 2, 2, false},
+		{"budget", false, 1, 2 * block, 1, 1, false},
+		{"metadata transient", true, 1, 2 * block, 2, 1, true},
+		{"metadata persistent", true, 2, 2 * block, 2, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			payload := bytes.Repeat([]byte{0x73}, block)
 			mock := newLocalLoopbackCloud()
 			mock.signedReads = true
+			base := t.TempDir()
+			journal := filepath.Join(base, "journal")
+			if e := os.Mkdir(journal, 0700); e != nil {
+				t.Fatal(e)
+			}
 			var gets atomic.Int32
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/signed/") && gets.Add(1) <= tc.resets {
+				target := strings.HasPrefix(r.URL.Path, "/signed/")
+				if tc.metadata {
+					receipts, e := filepath.Glob(filepath.Join(journal, "*.upload-owned"))
+					if e != nil {
+						t.Error(e)
+					}
+					target = r.URL.Path == "/files" && len(receipts) == 1
+				}
+				if r.Method == http.MethodGet && target && gets.Add(1) <= tc.resets {
 					conn, _, e := w.(http.Hijacker).Hijack()
 					if e != nil {
 						t.Error("hijack failed")
@@ -65,6 +82,9 @@ func TestSignedResetAfterConfirmedPut(t *testing.T) {
 			orig := http.DefaultTransport
 			tr := orig.(*http.Transport).Clone()
 			tr.Proxy = nil
+			// A reused transport connection could transparently retry a GET
+			// before the SDK sees the fault.
+			tr.DisableKeepAlives = tc.metadata
 			tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "example.com"}
 			tr.DialContext = func(ctx context.Context, network, endpoint string) (net.Conn, error) {
 				switch endpoint {
@@ -78,11 +98,6 @@ func TestSignedResetAfterConfirmedPut(t *testing.T) {
 			client, e := sdk.New(noNetworkSource{})
 			http.DefaultTransport = orig
 			if e != nil {
-				t.Fatal(e)
-			}
-			base := t.TempDir()
-			journal := filepath.Join(base, "journal")
-			if e = os.Mkdir(journal, 0700); e != nil {
 				t.Fatal(e)
 			}
 			writer, e := sdk.NewSandboxWriterWithJournal(client, root, journal)
@@ -111,7 +126,12 @@ func TestSignedResetAfterConfirmedPut(t *testing.T) {
 				}
 				key = v.m.Blocks["0"].Key
 			} else {
-				if !errors.Is(e, ErrPending) || !errors.Is(e, ErrSignedBlockReadReset) || !errors.Is(e, syscall.ECONNRESET) || BlockReadFailurePhase(e) != "download_headers" || !v.HasPending() || v.StageBytes() != block {
+				phase := "download_headers"
+				if tc.metadata {
+					phase = "metadata"
+				}
+				if !errors.Is(e, ErrPending) || errors.Is(e, ErrSignedBlockReadReset) != !tc.metadata ||
+					!errors.Is(e, syscall.ECONNRESET) || BlockReadFailurePhase(e) != phase || !v.HasPending() || v.StageBytes() != block {
 					t.Fatal("pending or classified reset lost", e)
 				}
 				if tc.name == "budget" && !errors.Is(e, ErrBudget) {
@@ -130,7 +150,7 @@ func TestSignedResetAfterConfirmedPut(t *testing.T) {
 				t.Fatal("upload receipt differs", e)
 			}
 			stats := ledger.Stats()
-			if uploads != 1 || sessions != 1 || gets.Load() != tc.gets || stats.AttemptedOps != uint64(1+tc.gets) || stats.ReservedBytes != int64(1+tc.gets)*block {
+			if uploads != 1 || sessions != 1 || gets.Load() != tc.gets || stats.AttemptedOps != 1+tc.logicalGets || stats.ReservedBytes != int64(1+tc.logicalGets)*block {
 				t.Fatalf("request count mismatch uploads=%d sessions=%d gets=%d ledger=%+v", uploads, sessions, gets.Load(), stats)
 			}
 		})

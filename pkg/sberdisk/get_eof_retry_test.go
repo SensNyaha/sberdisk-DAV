@@ -8,11 +8,12 @@ import (
 	"net/url"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
-func TestMetadataGETRetriesOnePreResponseEOF(t *testing.T) {
-	for _, failure := range []error{io.EOF, io.ErrUnexpectedEOF} {
+func TestMetadataGETRetriesOnePreResponseInterruption(t *testing.T) {
+	for _, failure := range []error{io.EOF, io.ErrUnexpectedEOF, syscall.ECONNRESET} {
 		t.Run(failure.Error(), func(t *testing.T) {
 			var calls atomic.Int32
 			c, e := New(fakeSource{c: Credentials{Authorization: "offline-placeholder"}})
@@ -37,8 +38,8 @@ func TestMetadataGETRetriesOnePreResponseEOF(t *testing.T) {
 	}
 }
 
-func TestMetadataGETEOFAndTimeoutShareOneRetryAndRedactURL(t *testing.T) {
-	for _, second := range []error{io.ErrUnexpectedEOF, context.DeadlineExceeded} {
+func TestMetadataGETInterruptionsShareOneRetryAndRedactURL(t *testing.T) {
+	for _, second := range []error{io.ErrUnexpectedEOF, context.DeadlineExceeded, syscall.ECONNRESET} {
 		t.Run(second.Error(), func(t *testing.T) {
 			var calls atomic.Int32
 			c, e := New(fakeSource{c: Credentials{Authorization: "offline-placeholder"}})
@@ -49,7 +50,7 @@ func TestMetadataGETEOFAndTimeoutShareOneRetryAndRedactURL(t *testing.T) {
 			c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
 				failure := second
 				if calls.Add(1) == 1 {
-					failure = io.EOF
+					failure = syscall.ECONNRESET
 				}
 				return nil, &url.Error{Op: "Get", URL: r.URL.String(), Err: failure}
 			})

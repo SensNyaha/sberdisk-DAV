@@ -8,6 +8,7 @@ import unittest
 import audit_native_one_owner_lifecycle as a
 import collect_native_one_owner_lifecycle as c
 import native_terminal_unit_proof as j
+import seal_native_one_owner_action as sealer
 from audit_purge_receipt_chain import expected_sdk_purge_records
 
 
@@ -60,6 +61,98 @@ class NativeRuntimeInputLayoutTest(unittest.TestCase):
             runner.write_bytes(b"changed controller")
             with self.assertRaisesRegex(ValueError, "sealed runtime input differs"):
                 c.verify_sealed_inputs(parent, tools, plan)
+
+
+class SharedQuotaAdmissionTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.attempt = self.root / "preflight-attempt"
+        self.attempt.mkdir()
+        (self.attempt / "exit").write_bytes(b"0\n")
+        self.scope = "/_go_sberdisk_rwtest_v151lifecycle_" + "1"*16
+        self.binding = dict(predecessor_unit="sberdav-shared-endurance-"+"2"*16+".service",
+                            predecessor_action_sha256="3"*64, predecessor_invocation="4"*32)
+        self.handoff = dict(local_quota_window_clear=True, unit=self.binding["predecessor_unit"],
+            invocation=self.binding["predecessor_invocation"], action_sha256=self.binding["predecessor_action_sha256"],
+            controller_sha256="5"*64, preflight_available_bytes=32_000_000_000,
+            retained_bytes=3_000_000_000, expected_available_bytes=29_000_000_000)
+        self.preflight = dict(scope=self.scope, scope_absent=True, profile_reachable=True,
+                              cloud_mutations=0, available_bytes=29_000_000_000)
+        self.prepaid = dict(scope=self.scope, maximum_https_connections=32, reserved_payload_bytes=0,
+                           reserved_logical_operations=32, cloud_mutations_authorized=False)
+
+    def seal(self):
+        receipt = {}
+        for name in ("handoff", "preflight", "prepaid"):
+            path = self.attempt / (name+".json")
+            path.write_bytes(c.json_bytes(getattr(self, name)))
+            receipt[name+"_sha256"] = a.sha(path)
+        path = self.attempt / "receipt.json"
+        path.write_bytes(c.json_bytes(receipt))
+        return dict(self.binding, receipt_sha256=a.sha(path)), receipt
+
+    def verify(self):
+        binding, _ = self.seal()
+        return a.verify_shared_quota_admission(self.attempt, binding, self.scope, 6_442_450_870)
+
+    def test_exact_receipt_and_live_copy_are_required(self):
+        binding, receipt = self.seal()
+        live_copy = self.root / "preflight-v3.json"
+        live_copy.write_bytes(c.json_bytes(self.preflight))
+        action = dict(scope=self.scope, quota_admission=binding, preflight_sha256=receipt["preflight_sha256"],
+                      read_only_quota_minimum_bytes=5_368_709_083, unresolved_predecessor_bytes=a.SIZE)
+        self.assertEqual(a.verify_one_owner_quota_admission(self.root, action), 29_000_000_000)
+        live_copy.write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "admission report SHA-256 differs"):
+            a.verify_one_owner_quota_admission(self.root, action)
+
+    def test_refuses_a_resealed_mixed_or_unaccounted_attempt(self):
+        for record, field, wrong, message in (
+            (self.handoff, "invocation", "7"*32, "bound to another predecessor"),
+            (self.handoff, "retained_bytes", 3_000_000_001, "quota arithmetic differs"),
+            (self.preflight, "available_bytes", 29_000_000_001, "fresh quota preflight differs"),
+            (self.prepaid, "reserved_logical_operations", 31, "preflight reservation differs"),
+        ):
+            with self.subTest(field=field):
+                initial = record[field]
+                record[field] = wrong
+                with self.assertRaisesRegex(ValueError, message):
+                    self.verify()
+                record[field] = initial
+        (self.attempt / "exit").write_bytes(b"1\n")
+        with self.assertRaisesRegex(ValueError, "did not finish successfully"):
+            self.verify()
+
+    def test_sealer_joins_prepared_artifacts_and_one_completed_attempt(self):
+        binding, receipt = self.seal()
+        hashes = {}
+        for name in ("source.tar", "owner", "lifecycle.test", "preflight", "live-run.py"):
+            path = self.root / name
+            path.write_bytes(name.encode())
+            hashes[name] = a.sha(path)
+        limits = dict(file_bytes=a.SIZE, expected_sha256=a.FINAL_SHA, block_bytes=a.BLOCK,
+                      stage_bytes=192 << 20, total_stage_bytes=196 << 20,
+                      max_lifetime_jobs=1, max_source_objects=1024, max_source_bytes=4 << 30,
+                      max_soft_delete_posts=1024, max_selective_purge_posts=1024,
+                      payload_ceiling=a.BUDGET, maximum_transfer_operations=50000,
+                      read_only_quota_minimum_bytes=5_368_709_083, unresolved_predecessor_bytes=a.SIZE,
+                      cpu=1, memory_max=2 << 30, memory_swap_max=0, hard_runtime_seconds=44100)
+        review = self.root / "artifact-review.json"
+        review.write_bytes(c.json_bytes(dict(scope=self.scope, limits=limits, source_commit="6"*40,
+                              hashes=hashes, prepared_only=True, preflight_pending=True,
+                              dispatch_authorized=False)))
+        args = dict(review_sha=a.sha(review), receipt_sha=binding["receipt_sha256"],
+                    predecessor_unit=binding["predecessor_unit"],
+                    predecessor_invocation=binding["predecessor_invocation"],
+                    predecessor_action_sha=binding["predecessor_action_sha256"])
+        action = sealer.seal(review, self.attempt, **args)
+        self.assertEqual(action["quota_admission"], binding)
+        self.assertEqual(action["preflight_sha256"], receipt["preflight_sha256"])
+        self.assertEqual(action["binary_hashes"]["owner"], hashes["owner"])
+        self.assertEqual(action["source_commit_full"], "6"*40)
+        (self.root / "owner").write_bytes(b"substituted bytes")
+        with self.assertRaisesRegex(ValueError, "native build artifact differs"):
+            sealer.seal(review, self.attempt, **args)
 
 
 class NativeOneOwnerAuditTest(unittest.TestCase):

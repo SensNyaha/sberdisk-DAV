@@ -18,6 +18,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -28,10 +29,11 @@ import (
 )
 
 type largeLifecycleProfile struct {
-	tier          largeStockTier
-	maxSources    int
-	revisionCache bool
-	coldRangeCut  bool
+	tier                   largeStockTier
+	maxSources             int
+	revisionCache          bool
+	coldRangeCut           bool
+	admittedAvailableBytes int64
 }
 
 func largeLifecycleSmokeProfile() largeLifecycleProfile {
@@ -97,7 +99,59 @@ func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
 			t.Fatal("independent owned lifecycle approvals required")
 		}
 	}
-	runLargeAutomaticLifecycle(t, largeLifecycle1GiBProfile(), true)
+	profile := largeLifecycle1GiBProfile()
+	if value, present := os.LookupEnv("SBERDISK_LARGE_LIFECYCLE_EXPECT_AVAILABLE_BYTES"); present {
+		var err error
+		profile.admittedAvailableBytes, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || profile.admittedAvailableBytes <= 0 {
+			t.Fatal("invalid admitted quota balance")
+		}
+	}
+	runLargeAutomaticLifecycle(t, profile, true)
+}
+
+func recordInitialLifecycleQuota(path string, quota chunkfs.QuotaSnapshot, minimum, admitted int64) error {
+	if !quota.Valid() || quota.AvailableBytes < minimum {
+		return errors.New("invalid or insufficient initial quota")
+	}
+	if err := completionCrashWrite(path, quota); err != nil {
+		return fmt.Errorf("persist quota before the first provider mutation: %w", err)
+	}
+	if admitted != 0 && quota.AvailableBytes != admitted {
+		return fmt.Errorf("initial quota differs from admission: got %d bytes, expected %d",
+			quota.AvailableBytes, admitted)
+	}
+	return nil
+}
+
+func TestLargeLifecycleInitialQuotaMatchesAdmission(t *testing.T) {
+	quota := chunkfs.QuotaSnapshot{TotalBytes: 120, UsedBytes: 30, AvailableBytes: 90}
+	for _, tt := range []struct {
+		name                string
+		minimum, admitted   int64
+		wantErr, wantRecord bool
+	}{
+		{name: "exact admitted balance", minimum: 80, admitted: 90, wantRecord: true},
+		{name: "drift above the admission floor", minimum: 80, admitted: 91, wantErr: true, wantRecord: true},
+		{name: "below minimum", minimum: 92, admitted: 92, wantErr: true},
+		{name: "no sealed admission", minimum: 80, wantRecord: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "quota-before.json")
+			err := recordInitialLifecycleQuota(path, quota, tt.minimum, tt.admitted)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("initial quota disposition: %v", err)
+			}
+			var got chunkfs.QuotaSnapshot
+			err = completionRead(path, &got)
+			if tt.wantRecord && (err != nil || got != quota) {
+				t.Fatalf("initial quota was not retained: %+v, %v", got, err)
+			}
+			if !tt.wantRecord && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unexpected initial quota file: %v", err)
+			}
+		})
+	}
 }
 
 // Observe all original sources while stock's callback is held, before any
@@ -192,11 +246,12 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		t.Fatal(err)
 	}
 	beforeQuota, err := reader.ReadQuota(ctx)
-	if err != nil || !beforeQuota.Valid() || beforeQuota.AvailableBytes < maxSourceBytes+tier.size {
+	if err != nil {
 		t.Fatal("quota preflight", err)
 	}
-	if err = completionCrashWrite(base+"/quota-before.json", beforeQuota); err != nil {
-		t.Fatal("persist quota before the first provider mutation", err)
+	if err = recordInitialLifecycleQuota(base+"/quota-before.json", beforeQuota, maxSourceBytes+tier.size,
+		profile.admittedAvailableBytes); err != nil {
+		t.Fatal(err)
 	}
 	if live {
 		writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
@@ -548,8 +603,14 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 			if e := completionRead(gcs[0], &gcTx); e != nil {
 				t.Fatal(e)
 			}
-			if len(gcTx.Plan.Files) != 1 || !sameLargeLifecycleSources(gcTx.Plan.Files[0].Sources, sources) || gcTx.Plan.SourceBytes != int64(len(sources))*tier.block || gcTx.OwnedPolicySHA256 != gcSHA {
+			if len(gcTx.Plan.Files) != 1 || !sameLargeLifecycleSources(gcTx.Plan.Files[0].Sources, sources) || gcTx.Plan.SourceBytes != int64(len(sources))*tier.block {
 				t.Fatalf("automatic GC differs from independent sources: before=%d after=%d files=%d bytes_before=%d bytes_after=%d", len(sources), gcTx.Plan.SourceObjects, len(gcTx.Plan.Files), int64(len(sources))*tier.block, gcTx.Plan.SourceBytes)
+			}
+			// The executor first saves a prepared plan, then the owner binds
+			// its policy before any attempt. Polling can see either snapshot.
+			unboundPreparation := gcTx.OwnedPolicySHA256 == "" && gcTx.Phase == "prepared" && len(gcTx.Attempts) == 0
+			if gcTx.OwnedPolicySHA256 != gcSHA && !unboundPreparation {
+				t.Fatal("automatic GC is missing the reviewed owner policy")
 			}
 		}
 		if len(pts) == 1 {

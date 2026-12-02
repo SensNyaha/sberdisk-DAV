@@ -7,7 +7,9 @@ import re
 import subprocess
 
 from audit_native_one_owner_lifecycle import integer, verify_quota_snapshot
-from audit_native_shared_staging import audit as audit_shared_staging, read_sealed_report
+from audit_native_shared_staging import (
+    audit as audit_shared_staging, read_sealed_report, verify_inputs as verify_shared_inputs,
+)
 from collect_native_one_owner_lifecycle import (
     HEX, journal_bytes, read, require, sha, terminal_state, verify_sealed_inputs,
 )
@@ -120,21 +122,111 @@ def check_quota_window(parent, action_sha, invocation, failed_review=None):
                 action_sha256=action_sha, controller_sha256=controller_sha, **disposition)
 
 
-def check_shared_quota_window(parent, action_sha, invocation):
+def review_failed_shared_quota(parent, plan, action_sha, invocation, available, review_path, review_sha):
+    review = read_sealed_report(review_path, review_sha)
+    directory = review_path.parent
+    names = {"inventory.json", "local-audit.json", "objects.json", "provider-result.json",
+             "request/prepaid.json"}
+    exit_path = directory / "request/exit"
+    require(set(review) == names and not exit_path.is_symlink() and exit_path.read_bytes() == b"0\n",
+            "retained shared quota observation failed")
+    documents = {name: read_sealed_report(directory / name, digest) for name, digest in review.items()}
+    local, provider = documents["local-audit.json"], documents["provider-result.json"]
+    objects, prepaid = documents["objects.json"], documents["request/prepaid.json"]
+    scope = re.fullmatch(r"/_go_sberdisk_rwtest_shareden_([0-9a-f]{16})", plan["scope"])
+    require(scope and parent == Path(f"/var/lib/sberdav-shared-endurance-{scope[1]}-live"),
+            "wrong retained shared staging scope")
+    unit = f"sberdav-shared-endurance-{scope[1]}.service"
+    base = parent / "shared-staging-stock"
+    state = terminal_state(unit, base, invocation)
+    verify_shared_inputs(parent, Path(f"/var/lib/sberdav-shared-endurance-tools-{scope[1]}"), plan)
+    controller_path = parent / "controller-result.json"
+    controller = read(controller_path)
+    proof = verify_terminal_unit(state, journal_bytes(unit), unit, invocation, controller)
+    controller_sha = sha(controller_path)
+    require(proof["controller_bound"] is True and proof["success"] is False
+            and controller["pass_result"] is False and integer(controller["test_exit"], 1, 255)
+            and controller["mount_absent"] is True and controller["action_sha256"] == action_sha
+            and controller["source_commit"] == plan["source_commit"] and local["terminal"] == proof
+            and local["invocation"] == invocation and local["action_sha256"] == action_sha
+            and local["controller_sha256"] == controller_sha and local["controller"] == controller,
+            "retained shared terminal proof differs")
+
+    inventory = documents["inventory.json"]
+    actual = {}
+    for path in parent.rglob("*"):
+        require(not path.is_symlink() and (path.is_dir() or path.is_file()),
+                "unsafe retained shared evidence path")
+        if path.is_file():
+            require(len(actual) < len(inventory) < 100000, "retained shared inventory exceeds seal")
+            actual[path.relative_to(parent).as_posix()] = [path.stat().st_size, sha(path)]
+    require(inventory == actual and local["local_inventory_files"] == len(inventory)
+            and local["inventory_sha256"] == objects["inventory_sha256"] == prepaid["retained_inventory_sha256"]
+            == review["inventory.json"], "retained shared inventory changed")
+
+    count = local["sdk_receipts"]
+    block = plan["block_bytes"]
+    require(integer(block, 2 << 20, 2 << 20) and integer(count, 1, 2048)
+            and integer(local["sdk_pending"], 0, 0), "retained shared source bounds differ")
+    retained = count * block
+    object_dirs = objects["ids"]
+    ids = [file_id for rows in object_dirs.values() for file_id in rows.values()]
+    pages = 2 + sum((len(rows)+99)//100 for rows in object_dirs.values())
+    ledger = read(base / "state/transfer-budget.json")
+    require(ledger == local["ledger"] and ledger["Scope"] == plan["scope"]
+            and integer(ledger["ReservedBytes"], 1, plan["payload_ceiling"])
+            and integer(ledger["AttemptedOps"], 1, plan["maximum_transfer_operations"]-32)
+            and prepaid["cumulative_reserved_payload_bytes"] == ledger["ReservedBytes"]
+            and prepaid["cumulative_operations"] == ledger["AttemptedOps"]+32
+            and len(object_dirs) == 2 and len(ids) == len(set(ids)) == count
+            and all(integer(i, 1, (1 << 63)-1) for i in ids),
+            "retained shared ledger or source inventory differs")
+    require(local["scope"] == provider["scope"] == objects["scope"] == prepaid["scope"] == plan["scope"]
+            and available == local["original_available_bytes"] == provider["original_available_bytes"]
+            == objects["original_available_bytes"]
+            and retained == local["retained_bytes"] == provider["retained_bytes"]
+            == objects["retained_bytes"] == prepaid["retained_bytes"]
+            and provider["retained_ids"] == prepaid["retained_ids"] == count
+            and provider["recorded_available_bytes"] == local["expected_available_bytes"] == available-retained
+            and provider["quota_stable"] is True and provider["no_final"] is True
+            and prepaid["action_sha256"] == action_sha and prepaid["invocation"] == invocation
+            and provider["plan_sha256"] == prepaid["objects_sha256"] == review["objects.json"]
+            and integer(provider["payload_bytes"], 0, 0) and integer(provider["cloud_mutations"], 0, 0)
+            and integer(prepaid["prepaid_payload_bytes"], 0, 0)
+            and integer(prepaid["max_https_connections"], 32, 32)
+            and integer(prepaid["prepaid_metadata_operations"], 32, 32)
+            and integer(provider["listing_pages"], pages, pages+1)
+            and integer(provider["verified_tls_connections"], 1, 32)
+            and prepaid["unknown_post_replay"] is False and prepaid["cloud_mutations_authorized"] is False,
+            "retained shared quota does not match the reviewed provider observation")
+    require(terminal_state(unit, base, invocation) == state and sha(controller_path) == controller_sha
+            and sha(parent / "action.json") == action_sha and sha(review_path) == review_sha,
+            "retained shared terminal evidence changed")
+    return dict(unit=unit, controller_result_sha256=controller_sha, quota_used_delta=retained)
+
+
+def check_shared_quota_window(parent, action_sha, invocation, failed_review=None):
     require(HEX.fullmatch(action_sha) and INVOCATION.fullmatch(invocation),
             "invalid predecessor action or invocation seal")
     require_no_managed_writers()
     plan = read_sealed_report(parent / "action.json", action_sha)
-    proof = audit_shared_staging(parent, action_sha, invocation)
     preflight = read_sealed_report(parent / "preflight.json", plan["preflight_sha256"])
-    available, retained = preflight["available_bytes"], proof["quota_used_delta"]
+    available = preflight["available_bytes"]
+    if failed_review is None:
+        proof = audit_shared_staging(parent, action_sha, invocation)
+    else:
+        proof = review_failed_shared_quota(parent, plan, action_sha, invocation, available, *failed_review)
+    retained = proof["quota_used_delta"]
     require(integer(available, 1, (1 << 63)-1) and integer(retained, 1, available),
             "retained data exceeds the shared predecessor quota baseline")
     require_no_managed_writers()
-    return dict(local_quota_window_clear=True, unit=proof["unit"], invocation=invocation,
-                action_sha256=action_sha, controller_sha256=proof["controller_result_sha256"],
-                preflight_available_bytes=available, retained_bytes=retained,
-                expected_available_bytes=available-retained)
+    handoff = dict(local_quota_window_clear=True, unit=proof["unit"], invocation=invocation,
+                   action_sha256=action_sha, controller_sha256=proof["controller_result_sha256"],
+                   preflight_available_bytes=available, retained_bytes=retained,
+                   expected_available_bytes=available-retained)
+    if failed_review is not None:
+        handoff["retained_quota_review_sha256"] = failed_review[1]
+    return handoff
 
 
 def main():
@@ -144,15 +236,14 @@ def main():
     parser.add_argument("--invocation", required=True)
     parser.add_argument("--failed-quota-review", type=Path)
     parser.add_argument("--failed-quota-review-sha")
-    parser.add_argument("--shared", action="store_true", help="verify a completed native two-client predecessor")
+    parser.add_argument("--shared", action="store_true", help="verify a terminal native two-client predecessor")
     args = parser.parse_args()
     try:
         require(bool(args.failed_quota_review) == bool(args.failed_quota_review_sha),
                 "failed quota review path and seal must be provided together")
         failed_review = (args.failed_quota_review, args.failed_quota_review_sha) if args.failed_quota_review else None
         if args.shared:
-            require(failed_review is None, "a failed shared predecessor needs a separate quota disposition")
-            result = check_shared_quota_window(args.parent, args.action_sha, args.invocation)
+            result = check_shared_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
         else:
             result = check_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:

@@ -13,7 +13,7 @@ import re
 import stat
 
 from audit_purge_receipt_chain import verify_sdk_purge_journal
-from native_terminal_unit_proof import verify_terminal_unit
+from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
 HEX = re.compile(r"[0-9a-f]{64}")
 SIZE = 1073741787
@@ -69,6 +69,65 @@ def read(path):
 
 def integer(value, low, high):
     return type(value) is int and low <= value <= high
+
+
+def read_sealed_report(path, expected_sha):
+    require(HEX.fullmatch(expected_sha) and path.is_file() and not path.is_symlink(),
+            "missing or unsafe admission report")
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == expected_sha, "admission report SHA-256 differs")
+    return json.loads(raw, object_pairs_hook=unique_object)
+
+
+def verify_shared_quota_admission(attempt, binding, scope, minimum_available_bytes):
+    require(attempt.is_dir() and not attempt.is_symlink(), "unsafe native preflight attempt")
+    exit_path = attempt / "exit"
+    require(exit_path.is_file() and not exit_path.is_symlink() and exit_path.read_bytes() == b"0\n",
+            "native quota preflight did not finish successfully")
+    require(set(binding) == {"receipt_sha256", "predecessor_unit", "predecessor_invocation",
+                             "predecessor_action_sha256"}
+            and re.fullmatch(r"sberdav-shared-endurance-[0-9a-f]{16}\.service", binding["predecessor_unit"])
+            and INVOCATION.fullmatch(binding["predecessor_invocation"])
+            and HEX.fullmatch(binding["predecessor_action_sha256"]),
+            "invalid shared predecessor binding")
+    receipt = read_sealed_report(attempt / "receipt.json", binding["receipt_sha256"])
+    require(set(receipt) == {"handoff_sha256", "preflight_sha256", "prepaid_sha256"},
+            "invalid native quota receipt")
+    handoff = read_sealed_report(attempt / "handoff.json", receipt["handoff_sha256"])
+    require(handoff["local_quota_window_clear"] is True
+            and handoff["unit"] == binding["predecessor_unit"]
+            and handoff["invocation"] == binding["predecessor_invocation"]
+            and handoff["action_sha256"] == binding["predecessor_action_sha256"]
+            and HEX.fullmatch(handoff["controller_sha256"]),
+            "quota receipt is bound to another predecessor")
+    available, retained = handoff["preflight_available_bytes"], handoff["retained_bytes"]
+    expected = handoff["expected_available_bytes"]
+    require(integer(minimum_available_bytes, 1, (1 << 63)-1)
+            and integer(available, 1, (1 << 63)-1) and integer(retained, 1, available)
+            and integer(expected, minimum_available_bytes, available)
+            and expected == available-retained, "shared predecessor quota arithmetic differs")
+    prepaid = read_sealed_report(attempt / "prepaid.json", receipt["prepaid_sha256"])
+    require(prepaid["scope"] == scope and integer(prepaid["maximum_https_connections"], 32, 32)
+            and integer(prepaid["reserved_payload_bytes"], 0, 0)
+            and integer(prepaid["reserved_logical_operations"], 32, 32)
+            and prepaid["cloud_mutations_authorized"] is False, "native preflight reservation differs")
+    confirmed = read_sealed_report(attempt / "preflight.json", receipt["preflight_sha256"])
+    require(confirmed["scope"] == scope and confirmed["scope_absent"] is True
+            and confirmed["profile_reachable"] is True and integer(confirmed["cloud_mutations"], 0, 0)
+            and integer(confirmed["available_bytes"], expected, expected), "fresh quota preflight differs")
+    return expected, receipt["preflight_sha256"]
+
+
+def verify_one_owner_quota_admission(root, action):
+    if "quota_admission" not in action:
+        return None  # Preserve older terminal evidence.
+    minimum = action["read_only_quota_minimum_bytes"] + action["unresolved_predecessor_bytes"]
+    expected, preflight_sha = verify_shared_quota_admission(
+        root / "preflight-attempt", action["quota_admission"], action["scope"], minimum)
+    require(action["preflight_sha256"] == preflight_sha,
+            "live action preflight differs from its admission receipt")
+    read_sealed_report(root / "preflight-v3.json", preflight_sha)
+    return expected
 
 
 def one(paths, message):
@@ -131,12 +190,7 @@ def verify_upload(journal, scope, row, final_owner=None):
     return filename, path_digest
 
 
-def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
-    for path, expected in (("action.json", action_sha), ("terminal-review.json", review_sha),
-                           ("terminal-inventory.json", inventory_sha)):
-        require(HEX.fullmatch(expected) and not (root/path).is_symlink()
-                and sha(root/path) == expected, "external evidence seal differs")
-    action, review = read(root/"action.json"), read(root/"terminal-review.json")
+def verify_actor_profile(action):
     scope = action["scope"]
     require(re.fullmatch(r"/_go_sberdisk_rwtest_v151lifecycle_[0-9a-f]{16}", scope)
             and action["phase"] == "fresh-native-one-owner-stock-final-gc-purge-cold"
@@ -153,6 +207,16 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
             and action["unknown_post_replay"] is False
             and action["preexisting_object_mutation"] is False,
             "launch profile differs")
+
+
+def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
+    for path, expected in (("action.json", action_sha), ("terminal-review.json", review_sha),
+                           ("terminal-inventory.json", inventory_sha)):
+        require(HEX.fullmatch(expected) and not (root/path).is_symlink()
+                and sha(root/path) == expected, "external evidence seal differs")
+    action, review = read(root/"action.json"), read(root/"terminal-review.json")
+    verify_actor_profile(action)
+    scope = action["scope"]
     state = review["unit"]
     require(review["action_sha256"] == action_sha and review["scope"] == scope,
             "collector action binding differs")
@@ -199,6 +263,11 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
             and pre["source_bytes"] == result["source_bytes"],
             "original source inventory differs")
     native = verify_lifecycle_files(base, scope, pre["sources"], result)
+    admitted = verify_one_owner_quota_admission(root, action)
+    if admitted is not None:
+        require(native["quota_window_verified"]
+                and read(base / "quota-before.json")["AvailableBytes"] == admitted,
+                "first lifecycle quota differs from its admission")
     require(review["sdk_upload_receipts"] == native["source_objects"]+1
             and review["sdk_pending"] == 0
             and review["source_refs"] == review["source_receipts_proved_locally"] ==
