@@ -161,6 +161,27 @@ of `2047005` are running independently.
 | Packaged ChunkFUSE owner | `d8898f00f3826b2d7eabf853754b8f792c11ddd7e3ed6d3a62293f1b56b107a7` |
 | Packaged read-only rclone plugin | `b6bacb4a79ba7bb8346a98487243f61fb79a8849e2abde4b2b5811cc5486ffd3` |
 
+## 2026-12-02 internal candidate from 8fc8160
+
+The signed connection-reset recovery candidate passed gofmt and
+full Linux race and vet in the root, rclone and ChunkFUSE modules.
+It recorded 1093, 73 and 590 passes including subtests and
+14, 2 and 104 gated skips. ChunkFUSE took 1563.628s. The
+one-CPU, 2 GiB container exited 0 with swap disabled and reached
+a 1361043456-byte peak with zero memory events.
+
+The 58549810-byte `dist/go-sberdisk-dav-rc-8fc8160-linux-amd64.zip`
+passed the independent build and ZIP audits. Its ChunkFUSE binary
+matches the native 1 GiB VPS test owner. The provider lifecycle is
+still running. [Fresh VPS evidence](LARGE_AUTOMATIC_LIFECYCLE.md#fresh-provider-lifecycle-with-signed-get-reset-recovery).
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Source archive | `c48dce1ad655a433eeffacda59e335497c91664c9f8c4b4756ee4dad3b63ae7f` |
+| RC ZIP | `3facf44f74b3a5b1f581dc0540371d803ecff4031835fbf6e24a13158d5cc9c4` |
+| Packaged ChunkFUSE owner | `e118aefcba891e3289cdc24d1618f53fa36b7f2be3b6a27f8a9430c275d91cc4` |
+| Packaged read-only rclone plugin | `f050d077a4a7879c188e815335d804a669dee051eacfe8c9297c223e888e545c` |
+
 ## 2026-12-02 internal candidate from 4fee90a
 
 The acknowledged visibility-window build passed gofmt and full

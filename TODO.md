@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 offline candidate, 2026-12-02. The `8fc8160` Linux package
+passed full race and vet and independent ZIP verification. Its
+ChunkFUSE binary matches the active 1 GiB VPS owner.
+See [the verified package](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-8fc8160).
+
 P0-05/P1-04 native endurance, 2026-12-02. The fresh `593e422`
 608 MiB two-Transmission bundle and terminal auditor passed VPS
 artifact checks. A same-binary offline native-ext4 rehearsal is
