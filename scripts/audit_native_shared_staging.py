@@ -14,11 +14,14 @@ from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
 
 QUOTA_HANDOFF_CONTROLLER = "05732056993724feb326a59e583ac6a3bead76b44c00a63766290bef39972d3a"
+RETAINED_QUOTA_CONTROLLER = "7916da03f089ace7ee63ced6e3eadfe63800e84fa3070d8074ba4138a5dba8af"
+RETAINED_QUOTA_REVIEW = "4e10acedf59aed9ec2a71cac3b284d871d340300f5c767d99435ad0bad723983"
 REVIEWED_CONTROLLERS = {
     "c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5",
     "8a02fa10bf7d3b929e058e525860ea675a9898913bf013a9fee4784312874e69",
     "ce8c68d49c4d2388dc95ec7f947a3cd885611534aac599cb80db93f515843e4b",
     QUOTA_HANDOFF_CONTROLLER,
+    RETAINED_QUOTA_CONTROLLER,
 }
 EVENTS = {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
 MEMORY_SAMPLE_FIELDS = {"current_bytes", "anon_bytes", "file_bytes", "kernel_bytes", "shmem_bytes"}
@@ -54,6 +57,7 @@ def verify_provider_preflight(preflight_path, action, handoff=None):
         require(preflight["available_bytes"] == failure["available_bytes"]
                 and preflight["available_bytes"] - failure["unresolved_bytes"] >= action["quota_minimum_bytes"],
                 "fresh quota differs or lacks headroom for the unresolved predecessor")
+    return preflight
 
 
 def verify_quota_handoff(path, expected_sha):
@@ -101,7 +105,11 @@ def verify_inputs(parent, tools, action):
                 and receipt["handoff_sha256"] == action["quota_handoff_sha256"],
                 "action does not use the same preflight attempt")
         handoff = verify_quota_handoff(parent / "quota-handoff.json", action["quota_handoff_sha256"])
-    verify_provider_preflight(parent / "preflight.json", action, handoff)
+    preflight = verify_provider_preflight(parent / "preflight.json", action, handoff)
+    if action["controller_sha256"] == RETAINED_QUOTA_CONTROLLER:
+        require(action["prior_quota_sha256"] == RETAINED_QUOTA_REVIEW, "prior quota review seal differs")
+        prior = read_sealed_report(parent / "prior-quota.json", RETAINED_QUOTA_REVIEW)
+        runner["verify_prior_quota"](preflight, prior)
     return runner
 
 

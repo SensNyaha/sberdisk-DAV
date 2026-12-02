@@ -122,6 +122,26 @@ class SharedStagingAdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "admission report SHA-256 differs"):
             self.seal()
 
+    def test_retained_quota_controller_binds_the_original_review(self):
+        quota = self.parent / "prior-quota.json"
+        self.put(quota, {"available_bytes": 24_000_000_000})
+        shutil.copyfile(self.preflight, self.parent / "preflight.json")
+        action = audit.read(self.review_path)
+        for field in ("prepared_only", "preflight_pending", "dispatch_authorized"):
+            del action[field]
+        action.update(controller_sha256=audit.RETAINED_QUOTA_CONTROLLER,
+                      prior_quota_sha256=audit.sha(quota), preflight_sha256=audit.sha(self.preflight))
+        runner = {"verify_action": mock.Mock(), "verify_prior_quota": mock.Mock()}
+        with (mock.patch.object(audit, "load_controller", return_value=runner),
+              mock.patch.object(audit, "RETAINED_QUOTA_REVIEW", audit.sha(quota))):
+            self.assertIs(audit.verify_inputs(self.parent, self.tools, action), runner)
+            runner["verify_prior_quota"].assert_called_once_with(audit.read(self.preflight), audit.read(quota))
+            with self.assertRaisesRegex(ValueError, "prior quota review seal differs"):
+                audit.verify_inputs(self.parent, self.tools, dict(action, prior_quota_sha256="b"*64))
+            self.put(quota, {"available_bytes": 24_000_000_001})
+            with self.assertRaisesRegex(ValueError, "admission report SHA-256 differs"):
+                audit.verify_inputs(self.parent, self.tools, action)
+
     def test_rejects_another_predecessor_and_unsuccessful_preflight(self):
         with self.assertRaisesRegex(ValueError, "another predecessor"):
             self.seal(predecessor_invocation="6"*32)

@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 concurrent acceptance, 2026-12-02. The fresh
+608 MiB VPS actor with the extended visibility window has both
+stock clients and a private FUSE mount active. The sealed
+preflight matches the separate retained quota proof.
+[VPS runtime](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-608-mib-runtime-with-the-longer-visibility-window).
+
 P0-02 acknowledged upload visibility, 2026-12-02. Twelve
 observations now cover up to 121.6s of pauses after a multipart
 acknowledgment. SDK race, vet and kernel FUSE cases passed.

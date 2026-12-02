@@ -858,6 +858,45 @@ recheck passed in 13.068s after the first runner reported a
 temporary-directory cleanup error. Both outputs are retained.
 A fresh real-provider run remains open.
 
+#### Fresh 608 MiB runtime with the longer visibility window
+
+The `3eff407` build incorporates the wider acknowledged-upload
+window and the streamed publication request gate. The new
+verified-TLS preflight confirmed the fresh scope
+`/_go_sberdisk_rwtest_shareden_acc073ccaf5c4702` and matched
+1038437799492 available bytes from the retained quota review.
+The 24 GB live cap and the earlier unresolved 1073741787-byte
+final both fit. The separate preflight reserved 32 metadata
+operations and zero payload bytes. The live ledger has its own
+24 GB and 50000-operation limits. The new scope retains its
+finals and sources.
+
+Invocation `0ceef7848c734edcbbdcaaf2551c5cdd` started as PID
+3538755. Its private FUSE mount and both stock clients were
+active at 14:03:33 UTC. The one-CPU, 2 GiB and zero-swap service
+had peaked at 74784768 bytes with all events at zero. The first
+ledger sample recorded 2097152 bytes in one logical operation.
+Production RO remained at PID 2123201 with zero restarts.
+Terminal evidence remains pending.
+
+The prepared bundle passed 11 refusal controls and its historical
+plan parser matched all 132 original receipts. The terminal
+auditor now binds the same preflight and prior quota report to
+the new pinned controller. Its 11 focused tests passed. The
+auditor is staged in
+`/var/lib/sberdav-shared-audit-acc073ccaf5c4702/`.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `d935e32d30a7cb995e31d202bf307f110bc5bd52627a9d1946409bd301c041ed` |
+| Native owner | `15e585727e85da429898c0198085aeadf11c7d65764b60e4e5da726e5b68f6d3` |
+| Native test | `1c30d7dce859cd7938b1d36cfe249258b5f47cea795fdbadfec86f3fb7356b13` |
+| Controller | `7916da03f089ace7ee63ced6e3eadfe63800e84fa3070d8074ba4138a5dba8af` |
+| Prepared review | `d131ad5c838bf52a12a8746a1cedd5efe79e43178a64f34c7ea55878e3f8fc33` |
+| Fresh preflight | `43eb8a160107bc1d89c0676d81de1e6071c207a44fea8ca418880d0115c03239` |
+| One-use live action | `256452dfdf604821751888b5148e74d72c85307d659dbf251b2b4bae9bcaaf98` |
+| Terminal auditor manifest | `1acd445ae0d1ba58e414b712682f928d7b13593506a1e14a90476d530e99bf31` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
