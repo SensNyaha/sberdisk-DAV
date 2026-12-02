@@ -167,5 +167,8 @@ func importToken(input io.Reader, file string) error {
 	if token == "" || strings.ContainsAny(token, "\x00\r\n \t") {
 		return errors.New("expected a single nonempty JWT on stdin")
 	}
+	if _, err := auth.Times(token); err != nil {
+		return errors.New("expected a JWT with a readable expiration on stdin")
+	}
 	return auth.Save(file, sberdisk.Credentials{Authorization: token})
 }

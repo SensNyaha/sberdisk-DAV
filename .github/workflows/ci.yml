@@ -126,3 +126,6 @@ jobs:
           mkdir -p /tmp/no-plugin-dir
           RCLONE_PLUGIN_PATH=/tmp/no-plugin-dir /tmp/sberdisk-plugin-ci/rclone config providers > /tmp/no-plugin-providers.json
           if grep -q '"Name": "sberdisk"' /tmp/no-plugin-providers.json; then exit 1; fi
+      - name: Cross-compile the Windows read-only rclone
+        working-directory: integrations/rclone
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/rclone-sberdisk.exe ./cmd/rclone-sberdisk

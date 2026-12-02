@@ -30,6 +30,12 @@ and vet checks passed. The internal Linux archive reproduced
 its SHA-256 and loaded the packed rclone plugins after extraction.
 [Build and archive](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-30da7f1).
 
+P1-03/P1-05 Windows CLI, 2026-12-03. The Windows read-only
+rclone builds with pinned Go and `-mod=readonly`. Native
+auth, SDK and rclone controls passed. Malformed JWT input
+preserves the original credential on both Linux and Windows.
+[Native checks](docs/OFFLINE_RC_BUILD.md#2026-12-03-native-windows-checks-with-pinned-go).
+
 P0-02 metadata reset, 2026-12-02. The immutable block presence
 lookup retries one verified TLS connection reset. The fixed path
 committed the identical block and preserved the intent on two

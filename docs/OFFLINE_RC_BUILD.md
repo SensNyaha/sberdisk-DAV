@@ -336,6 +336,48 @@ FUSE acceptance remain release checks.
 | Updated torrent CLI tests, Windows | `b0ccd64b2e0910ea874ddf5403fcf0ff97b2f90645f604691e5bceb5da07f630` |
 | Updated torrent CLI race tests, Linux | `704edb7077fbcf07021fc6bc07ad0efb6cfacaddb1a60464c29b30b080eea556` |
 
+## 2026-12-03 native Windows checks with pinned Go
+
+The Windows/amd64 rclone read-only build initially requested a
+`go.mod` update under `-mod=readonly`. A separate offline dependency
+diagnosis found three Windows transitive requirements with hashes
+already present in `go.sum`. The updated module pins those versions
+and leaves `go.sum` byte-identical. The Windows build passed with
+Go 1.26.10, as did the Linux rclone race and vet suites and the
+matching host's loading of both plugins. The CI job now checks the
+Windows cross-build with `-mod=readonly`.
+
+The original Windows CLI accepted a non-JWT string and replaced
+the synthetic credential. The new import checks the JWT's
+expiration claim before saving. The same regression failed
+against the old code and passed twice with the corrected Linux
+CLI and auth race suites. On Windows, the compiled CLI imported
+and inspected a synthetic JWT, refused malformed input, and
+preserved the saved file byte-for-byte. The CLI printed no token
+in any of these cases.
+
+The native smoke test also verified all three pieces of an
+independent 32771-byte torrent. The Windows rclone registered
+`sberdisk` as its sole SberDisk backend, listed a private local
+fixture and copied it byte-for-byte. From the pinned test binaries
+the current native auth, CLI, focused SDK and rclone backend runs
+reported 34, 8, 112 and 28 passes including subtests, with five
+auth opt-in skips. An earlier Windows run of the auth suite
+reported an intermittent `TempDir` cleanup failure and is retained.
+The host build and smoke checks use test data and loopback fixtures.
+
+The outputs and evidence are under
+`dist/windows-native-token-validation-ef0f4b3/`. This build
+starts from `ef0f4b3` and applies the exact token-import and
+rclone module changes recorded in `OVERLAY.SHA256`.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Native smoke report | `c879627a0e654e96ebfca7cbb76581297b1419d3d32b67ca691884cf2e980f83` |
+| Windows rclone | `c43cd6ec878a9e0030b5e2d1cbb745c10b6908442e9fb5afa3ee4f2dbde38b60` |
+| Windows auth CLI | `e4c5715ea7f96d376a961db571df1ff072868e6283780f4f1dd1238672825b60` |
+| Windows chunkmerge CLI | `3eaea834a7ec3544dd5ecc97ecd826b9671e083307bafb067f3e8a09acad9836` |
+
 ## 2026-12-02 internal candidate from 8fc8160
 
 The signed connection-reset recovery candidate passed gofmt and

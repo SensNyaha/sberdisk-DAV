@@ -16,15 +16,14 @@ plugin was successfully tested against a real SberDisk FUSE mount
 
 ## Build (Linux/amd64)
 
-Pin rclone **v1.75.2** and **Go 1.26.x**. Prefer the verified native
+Pin rclone **v1.75.2** and **Go 1.26.10**. Prefer the verified native
 plugin plus a matching rclone host compiled with exactly the same
 compiler and Go dependency graph. Avoid loading the `.so` into an
 independently built or differently versioned rclone executable.
 
 ```bash
 cd integrations/rclone
-go mod tidy
-CGO_ENABLED=0 go build -o ../../bin/rclone-sberdisk ./cmd/rclone-sberdisk
+CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../../bin/rclone-sberdisk ./cmd/rclone-sberdisk
 ../../bin/rclone-sberdisk version
 ```
 
@@ -42,6 +41,22 @@ off-the-shelf rclone binary. The supported dynamic-plugin test uses
 `cmd/rclone-host` without embedding SberDisk and the separate
 `librcloneplugin_backend_sberdisk.so`. Never overwrite the loaded .so
 while rclone is running; use immutable versioned deployment directories.
+
+## Build (Windows/amd64)
+
+Use the same pinned Go and rclone versions. The Windows executable
+embeds the read-only SberDisk backend.
+
+```powershell
+Set-Location integrations/rclone
+$env:CGO_ENABLED = '0'
+go build -mod=readonly -trimpath -o ../../bin/rclone-sberdisk.exe ./cmd/rclone-sberdisk
+../../bin/rclone-sberdisk.exe config providers
+```
+
+The native Windows verification covers provider registration, local
+listing and copying, and simulated SberDisk reads. The Linux VPS uses
+the matching host and plugin for its FUSE mount.
 
 ## Config
 
