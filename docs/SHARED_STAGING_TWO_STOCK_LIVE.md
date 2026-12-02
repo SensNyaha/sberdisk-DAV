@@ -1263,3 +1263,13 @@ Two resets preserved the intent and staged bytes after two metadata
 requests and one upload. Four race repetitions of the SDK and ChunkFS
 matrices passed in 10.489s and 10.611s. The SDK and ChunkFS vet passed.
 Fresh 608 MiB two-client acceptance with this build remains open.
+
+The full SDK regression of `a3e3bb2` exposed an extra retry in
+upload preflight. The low-level reset retry stacked with the
+writer's whole-list retry. Two controls reached the session POST
+where the writer's existing rule required it to stop. The fix
+places reset recovery only on `FindFirst`, the presence lookup used
+by immutable block readers. Full `Find` and upload acknowledgment
+polls keep their original retry paths. Three SDK race repetitions
+passed the shared retry and preflight controls in 23.980s.
+The three ChunkFS TLS reset repetitions passed in 8.438s.

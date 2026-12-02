@@ -1387,6 +1387,37 @@ under one CPU and 2 GiB with a 949227520-byte peak and zero
 memory events. Its log SHA-256 is
 `70bdf3790a5a0aa06345eb85fd9dc6e02fa6d77c82b46693adf3b0903231c7b3`.
 
+#### Native 1 GiB run with the admitted balance
+
+The VPS ran the quota control without network access and checked
+the sealed `a3e3bb2` Linux binaries. The separate GET-only
+preflight confirmed authorization, scope absence and exactly
+1036869129796 available bytes. The plan bound that receipt and
+the terminal 608 MiB audit. The original bundle for `161c5a3`
+remains prepared-only.
+
+The new actor started on 2026-12-02 at 19:03 UTC, in unit
+`sberdav-one-owner-live1g-a8969cb83ad34bdc.service` with invocation
+`d0ff815c41914e0aab30031d7a2d803e` and initial PID 3590491.
+The newly created scope is
+`/_go_sberdisk_rwtest_v151lifecycle_a8969cb83ad34bdc`.
+The original action reserves 9663676379 bytes and 4099 operations
+for independent verification, with a cumulative 64 GB limit.
+The fixture saved the admitted quota before the first write.
+The VPS reported one CPU, 2 GiB and zero swap for the actor.
+The private kernel mount and stock client were active at the
+first progress check. The production read-only PID was 2123201
+with zero restarts. Terminal acceptance remains pending.
+
+| Private result | SHA-256 |
+| --- | --- |
+| 608 MiB retained quota review | `c87f617c94ad3140888af6840d74d91b0e8f1fe3aa70def4f15dc58f20e7c1f5` |
+| Fresh quota receipt | `fe0612985cf944db49cf40c42ad8a5c8c34df287448aff49e9a555c5360e1394` |
+| Sealed live action | `09545ab79e7dd635dcb5a12bf6dfe5ebdf7b0005423703237197ddd99f488aaa` |
+| Native owner | `3a625cad1c26948654cdcdde54b1a737aca867ea76448234da701c4d262bf305` |
+| Native test | `ac3b41ab06a1fa5b0e1f7a504783143cacdbf8a5470cf4cbde4692bdc5ba3ee3` |
+| Launcher | `d8bb89ef952747e60e9a0ee6329bfc647b708cc5362fdca9c1ac37dd61b8518a` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

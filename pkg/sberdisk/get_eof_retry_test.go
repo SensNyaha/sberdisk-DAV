@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-func TestMetadataGETRetriesOnePreResponseInterruption(t *testing.T) {
-	for _, failure := range []error{io.EOF, io.ErrUnexpectedEOF, syscall.ECONNRESET} {
+func TestMetadataGETRetriesOnePreResponseEOF(t *testing.T) {
+	for _, failure := range []error{io.EOF, io.ErrUnexpectedEOF} {
 		t.Run(failure.Error(), func(t *testing.T) {
 			var calls atomic.Int32
 			c, e := New(fakeSource{c: Credentials{Authorization: "offline-placeholder"}})
@@ -38,8 +38,8 @@ func TestMetadataGETRetriesOnePreResponseInterruption(t *testing.T) {
 	}
 }
 
-func TestMetadataGETInterruptionsShareOneRetryAndRedactURL(t *testing.T) {
-	for _, second := range []error{io.ErrUnexpectedEOF, context.DeadlineExceeded, syscall.ECONNRESET} {
+func TestMetadataGETEOFAndTimeoutShareOneRetryAndRedactURL(t *testing.T) {
+	for _, second := range []error{io.ErrUnexpectedEOF, context.DeadlineExceeded} {
 		t.Run(second.Error(), func(t *testing.T) {
 			var calls atomic.Int32
 			c, e := New(fakeSource{c: Credentials{Authorization: "offline-placeholder"}})
@@ -50,13 +50,62 @@ func TestMetadataGETInterruptionsShareOneRetryAndRedactURL(t *testing.T) {
 			c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
 				failure := second
 				if calls.Add(1) == 1 {
-					failure = syscall.ECONNRESET
+					failure = io.EOF
 				}
 				return nil, &url.Error{Op: "Get", URL: r.URL.String(), Err: failure}
 			})
 			_, e = c.List(context.Background(), "/private-cloud-path-never-log", 1, 100)
 			if !errors.Is(e, second) || calls.Load() != 2 || strings.Contains(e.Error(), "private-cloud-path") || strings.Contains(e.Error(), "example.invalid") {
 				t.Fatal("unbounded/misclassified/private GET failure", calls.Load(), e)
+			}
+		})
+	}
+}
+
+func TestMetadataGETResetSharesImmutableLookupRetry(t *testing.T) {
+	const target = "/private-cloud-directory/test.bin"
+	for _, tc := range []struct {
+		name        string
+		usePresence bool
+		second      error
+		calls       int
+	}{
+		{"immutable recovery", true, nil, 2},
+		{"immutable persistent", true, syscall.ECONNRESET, 2},
+		{"immutable mixed EOF", true, io.ErrUnexpectedEOF, 2},
+		{"immutable mixed timeout", true, context.DeadlineExceeded, 2},
+		{"full listing", false, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := New(fakeSource{c: Credentials{Authorization: "only-local-fixture"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.endpoint = "https://example.invalid"
+			calls := 0
+			client.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if calls == 1 {
+					return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: syscall.ECONNRESET}
+				}
+				if tc.second != nil {
+					return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: tc.second}
+				}
+				return trashReply(http.StatusOK, `{"data":[{"id":42,"name":"test.bin"}],"meta":{"current_page":1,"last_page":1,"total":1}}`)
+			})
+			lookup := client.Find
+			if tc.usePresence {
+				lookup = client.FindFirst
+			}
+			file, err := lookup(t.Context(), target)
+			want := tc.second
+			if !tc.usePresence {
+				want = syscall.ECONNRESET
+			}
+			if calls != tc.calls || !errors.Is(err, want) ||
+				err == nil && file.ID != 42 ||
+				err != nil && (strings.Contains(err.Error(), "private-cloud-directory") || strings.Contains(err.Error(), "example.invalid")) {
+				t.Fatalf("unexpected reset result: calls=%d id=%d err=%v", calls, file.ID, err)
 			}
 		})
 	}

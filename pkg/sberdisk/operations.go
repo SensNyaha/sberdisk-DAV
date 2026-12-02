@@ -32,6 +32,8 @@ func IsStatus(err error, code int) bool {
 
 var ErrRangeUnsupported = errors.New("server ignored HTTP Range; refusing incomplete resume")
 
+type immutableLookupResetRetryKey struct{}
+
 // Retrying operations here are GET only. Never replay unverified write operations.
 func (c *Client) request(ctx context.Context, method, resource string, q url.Values, rangeHeader string) (*http.Response, error) {
 	if method != http.MethodGet {
@@ -71,15 +73,15 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		}
 		res, err := c.httpClient.Do(req)
 		if err != nil {
-			// Only GET requests reach this method. Retry at most one
-			// timeout, EOF or connection reset before an HTTP response. The same
-			// budget covers mixed failures; no response body has escaped
-			// to the caller and mutation requests never enter this path.
+			// GETs share one retry for pre-response timeout and EOF.
+			// Immutable read lookups also admit a reset within that budget.
+			// Writer lookups have their own bounded whole-list retry.
 			var netErr net.Error
 			retryTimeout := errors.Is(err, context.DeadlineExceeded) ||
 				(errors.As(err, &netErr) && netErr.Timeout())
 			retryEOF := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
-			retryReset := TransportFailureKind(err) == "connection_reset"
+			retryReset := ctx.Value(immutableLookupResetRetryKey{}) == true &&
+				TransportFailureKind(err) == "connection_reset"
 			if (retryTimeout || retryReset) && ctx.Err() == nil {
 				// HTTP/2 can retain a live connection whose streams no
 				// longer receive headers. A second GET on that same idle
@@ -218,11 +220,12 @@ func IsPathMissing(err error) bool {
 // its first observed match. It does not establish a whole-parent snapshot.
 // Absence still exhausts pagination, and malformed pages are never absence.
 // Immutable readers must independently verify their expected content SHA.
+// Each metadata GET allows one pre-response retry across timeout, EOF and reset.
 func (c *Client) FindFirst(ctx context.Context, fullPath string) (Entry, error) {
 	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
 		return Entry{}, errors.New("expected absolute non-root path")
 	}
-	return c.findUploadedObject(ctx, path.Clean(fullPath))
+	return c.findInParent(context.WithValue(ctx, immutableLookupResetRetryKey{}, true), path.Clean(fullPath), true)
 }
 
 // A bounded presence check for an acknowledged upload. The provider sorts

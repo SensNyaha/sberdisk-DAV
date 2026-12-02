@@ -1,18 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-04 native preparation, 2026-12-02. The failed 608 MiB run's
-748 retained objects account for the exact provider quota delta.
-The next 1 GiB fixture binds one preflight receipt and rechecks
-that balance before creating its scope. The corrected 32 MiB
-TLS-loopback stock/kernel test passed finalization, all 14
-cleanup pairs and full cold readback.
-[Admission and tests](docs/LARGE_AUTOMATIC_LIFECYCLE.md#bind-one-preflight-receipt-to-the-launch-and-first-quota-snapshot).
+P0-04 native 1 GiB, 2026-12-02. The `a3e3bb2` actor is running
+on the VPS with one CPU and 2 GiB after matching the fresh
+preflight balance before its first write. The failed 608 MiB
+run's 748 retained objects account for the exact quota delta.
+[Native runtime](docs/LARGE_AUTOMATIC_LIFECYCLE.md#native-1-gib-run-with-the-admitted-balance).
 
-P0-02 metadata reset, 2026-12-02. A verified TLS connection
-reset after a confirmed upload now gets one retry for metadata.
-The older control retained the pending intent on the first reset.
-The corrected path committed the identical block and preserved
-the intent on two resets. Both exercised one upload.
+P0-02 metadata reset, 2026-12-02. The immutable block presence
+lookup retries one verified TLS connection reset. The fixed path
+committed the identical block and preserved the intent on two
+resets with one upload. Upload preflight retained its existing
+request count after the reset retry was scoped to immutable reads.
 [Failure and regression](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-result-of-the-extended-visibility-608-mib-run).
 
 P0-02 parent lookup failure, 2026-12-02. A verified pre-create
@@ -32,11 +30,11 @@ packets and a single bounded source GET buffer reduce allocation
 traffic. Exact-body, failure, full ChunkFS race/vet and the
 stock/kernel lifecycle passed. [Benchmarks and checks](docs/LARGE_AUTOMATIC_LIFECYCLE.md#reuse-upload-buffers-and-reserve-the-listed-source-block-size).
 
-P0-05/P1-04 concurrent acceptance, 2026-12-02. The fresh
-608 MiB VPS actor with the extended visibility window has both
-stock clients and a private FUSE mount active. The sealed
-preflight matches the separate retained quota proof.
-[VPS runtime](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#fresh-608-mib-runtime-with-the-longer-visibility-window).
+P0-05/P1-04 concurrent acceptance, 2026-12-02. The 608 MiB
+VPS actor reached 53.5% and 63.7% before a metadata reset
+stopped both clients. The independent GET audit matched all
+748 retained IDs and the exact quota change.
+[VPS result](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#terminal-result-of-the-extended-visibility-608-mib-run).
 
 P0-02 acknowledged upload visibility, 2026-12-02. Twelve
 observations now cover up to 121.6s of pauses after a multipart
