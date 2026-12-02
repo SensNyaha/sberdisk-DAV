@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-05/P1-04 quota admission, 2026-12-02. One VPS attempt now binds
+predecessor and provider reports to the 608 MiB action. The staged
+launcher and sealer refused the active predecessor and missing attempt.
+See [the admission checks](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#bind-one-preflight-attempt-to-the-608-mib-action).
+
 P1-05 offline candidate, 2026-12-02. The `3103bac` Linux package
 passed full race and vet and independent ZIP verification. Its owner
 matches the staged 608 MiB VPS binary.

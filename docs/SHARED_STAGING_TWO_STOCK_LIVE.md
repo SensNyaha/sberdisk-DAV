@@ -676,6 +676,34 @@ The refusal left no attempt directory or new service.
 | Staged read-only preflight launcher | `8fd1aa49831c8a3e8b007811aefdc14560dc95d4e159f8fbe0c1433e5d4e2b06` |
 | Native launcher refusal | `12f56ea92232d4cfdf2133953cbb934c760dbc812732c232e2252589f99b8a2a` |
 
+### Bind one preflight attempt to the 608 MiB action
+
+The staged `run-bound-quota-preflight.sh` uses the same quota-window
+and verified-TLS checks. A successful attempt produces `receipt.json`
+with its directory name and the SHA-256 of both the predecessor
+handoff and the provider preflight. Use the receipt hash emitted by
+the native launcher with `scripts/seal_native_shared_action.py`. The
+sealer also requires the prepared review hash and exact predecessor
+unit, invocation and action hash. It creates a new action file.
+
+Stage the original provider preflight, handoff and receipt alongside
+the sealed action as `preflight.json`, `quota-handoff.json` and
+`quota-admission.json`. Use the bound auditor staged in
+`/var/lib/sberdav-quota-window-b381e67783a84f3c/bound-admission-v1/`
+to check those inputs and the terminal shared-staging result.
+
+The 303-test Python suite completed with two skips. The admission
+tests accepted a matching attempt and refused mixed reports, another
+predecessor, a failed preflight and insufficient quota. On the VPS the
+staged launcher refused the active 1 GiB writer before creating an
+attempt, and the staged sealer refused to create an action without
+that attempt. A successful real provider preflight is pending.
+
+| Staged input | SHA-256 |
+| --- | --- |
+| Bound preflight launcher | `67527dd1592ec1b4e262e7cd43fad29fe2392ced7994191712af9485a2e5c7ff` |
+| Admission tool manifest | `8c698676cc34f4a28ecfccf3b54582303e631b879e26c0fdc1d5f850a8702f9e` |
+
 ## 2026-11-24 live 232 MiB checkpoint
 
 Date: **2026-11-24**. Dedicated real provider sandbox:
