@@ -20,20 +20,22 @@ type prefetchPacket struct {
 }
 
 // PrefetchedReader owns its source, supports one sequential consumer, and
-// never retains more than windowBytes plus one in-flight 256-KiB read.
+// reuses buffers for the queued window, one consumer packet and one in-flight
+// 256-KiB read. Buffers belong to this reader for its lifetime.
 // The explicit Warm step must finish before an uncertain cloud POST starts.
 type PrefetchedReader struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	source     io.ReadCloser
 	packets    chan prefetchPacket
+	free       chan []byte
 	warm       chan struct{}
 	done       chan struct{}
 	mu         sync.Mutex
 	warmErr    error
 	remaining  int64
 	current    []byte
-	currentErr error
+	currentPos int
 	closeOnce  sync.Once
 }
 
@@ -48,7 +50,13 @@ func NewPrefetchedReader(ctx context.Context, src io.ReadCloser, size, windowByt
 	slots := int(windowBytes / prefetchPartBytes)
 	p := &PrefetchedReader{
 		ctx: pctx, cancel: cancel, source: src, packets: make(chan prefetchPacket, slots),
+		free: make(chan []byte, slots+2),
 		warm: make(chan struct{}), done: make(chan struct{}), remaining: size,
+	}
+	// Each nil token grants one lazy allocation. The consumer returns
+	// that buffer only after copying the entire packet to its output.
+	for range cap(p.free) {
+		p.free <- nil
 	}
 	go p.produce(size, slots)
 	return p, nil
@@ -82,7 +90,17 @@ func (p *PrefetchedReader) produce(size int64, slots int) {
 		if size-produced < take {
 			take = size - produced
 		}
-		data := make([]byte, int(take))
+		var data []byte
+		select {
+		case data = <-p.free:
+		case <-p.ctx.Done():
+			p.publishWarm(p.ctx.Err())
+			return
+		}
+		if int64(cap(data)) < take {
+			data = make([]byte, take)
+		}
+		data = data[:take]
 		_, err := io.ReadFull(p.source, data)
 		if err != nil {
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
@@ -149,9 +167,14 @@ func (p *PrefetchedReader) Read(dst []byte) (int, error) {
 			return 0, pkt.err
 		}
 		p.current = pkt.data
+		p.currentPos = 0
 	}
-	n := copy(dst, p.current)
-	p.current = p.current[n:]
+	n := copy(dst, p.current[p.currentPos:])
+	p.currentPos += n
+	if p.currentPos == len(p.current) {
+		p.free <- p.current
+		p.current = nil
+	}
 	p.remaining -= int64(n)
 	return n, nil
 }

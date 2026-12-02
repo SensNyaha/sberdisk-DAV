@@ -1258,6 +1258,42 @@ These controls cover local request admission. The distinct 608 MiB
 VPS failure happened during source upload visibility.
 [VPS readback](SHARED_STAGING_TWO_STOCK_LIVE.md#exact-get-after-the-december-2-visibility-failure).
 
+### Reuse upload buffers and reserve the listed source block size
+
+The multipart prefetcher now reuses packet buffers within each
+reader. Its allocation cap is the queued window plus one packet
+being filled and one being consumed. The producer allocates lazily
+and reuses a packet only after its consumer has copied all bytes.
+The source warm-up, bounded requests and durable upload ordering
+are unchanged.
+
+The old control needed 50 different buffers to produce 12845173
+bytes. Three repetitions of the new race test delivered the same
+bytes, including the final partial packet, with at most six buffers
+for a four-packet window. A standalone 128 MiB benchmark measured
+134228925 to 134231573 allocated bytes per operation before the
+change and 8919957 to 8922442 after it. Full ChunkFS race passed
+in 159.395s and the stock/kernel TLS-loopback lifecycle passed
+in 221.70s, including its 33554469-byte final, 15 source purges
+and cold readback. Vet and CLI build passed.
+
+The source GET also reserves the listed block size once, within
+the existing per-block ceiling. It accepts the original exact
+length, reads at most one extra byte and preserves transport and
+short-body distinctions. The 4 MiB signed-TLS loopback benchmark
+measured 10136304 to 10144844 allocated bytes per GET before and
+4343712 to 4350469 after. The initial reserve is made once the
+response opens, so an interrupted response can use a full block
+buffer. The existing network and finalizer limits bound concurrency.
+
+Three focused race repetitions passed the exact, clean-short,
+oversized and interrupted GET cases in 28.205s. The full ChunkFS
+race passed in 168.096s and vet passed. The two isolated one-CPU,
+2 GiB runners peaked at 1042259968 and 1061261312 bytes.
+Both exited 0 with every memory event at zero. The measurements
+show allocation traffic in the test fixtures. The earlier real
+1 GiB timeout remains unresolved.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

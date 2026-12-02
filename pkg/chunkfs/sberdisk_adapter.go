@@ -1,6 +1,7 @@
 package chunkfs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -211,15 +212,20 @@ func (s *SberDiskAdapter) getChunk(ctx context.Context, key string, expected *Ob
 	if err != nil {
 		return nil, s.blockDownloadError(ctx, e.DownloadURL != "", "download_headers", err)
 	}
-	p, err := io.ReadAll(io.LimitReader(reader, e.Bytes+1))
+	// Reserve the listed size once, with room for the oversize probe
+	// and ReadFrom's final read. Avoid growing and copying each block
+	// repeatedly while keeping the reader's original error semantics.
+	var body bytes.Buffer
+	body.Grow(int(e.Bytes) + bytes.MinRead + 1)
+	n, err := body.ReadFrom(io.LimitReader(reader, e.Bytes+1))
 	_ = reader.Close()
 	if err != nil {
 		return nil, s.blockDownloadError(ctx, e.DownloadURL != "", "download_body", err)
 	}
-	if int64(len(p)) != e.Bytes {
+	if n != e.Bytes {
 		return nil, ErrCorrupt
 	}
-	return p, nil
+	return body.Bytes(), nil
 }
 
 func (s *SberDiskAdapter) blockDownloadError(ctx context.Context, signed bool, phase string, err error) error {

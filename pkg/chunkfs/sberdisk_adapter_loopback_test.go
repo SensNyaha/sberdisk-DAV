@@ -1133,6 +1133,51 @@ func TestBlockVerificationRetriesTransientSignedDownloadFailure(t *testing.T) {
 	}
 }
 
+func TestSberDiskChunkBodyMustMatchListedSize(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_chunkbodysize"
+	const block = 4 << 20
+	const key = "chunkfs/0123456789abcdef0123456789abcdef/block-000000000000-gen-00000000000000000001"
+	payload := bytes.Repeat([]byte{0x7e}, block+1)
+	for _, tc := range []struct {
+		name string
+		size int
+	}{
+		{"exact", block},
+		{"clean short response", block - 1},
+		{"extra byte", block + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cloud := newLocalLoopbackCloud()
+			cloud.signedReads = true
+			cloud.data[root+"/"+key] = payload[:block]
+			cloud.ids[root+"/"+key] = 101
+			cloud.dirs[path.Dir(root+"/"+key)] = 100
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/signed/101" {
+					w.Header().Set("Content-Length", strconv.Itoa(tc.size))
+					_, _ = w.Write(payload[:tc.size])
+					return
+				}
+				cloud.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			client := newTrustedPublicationLoopbackClient(t, server)
+			store, err := NewSberDiskAdapter(client, nil, root, block, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := store.Get(t.Context(), key)
+			if tc.size == block {
+				if err != nil || !bytes.Equal(got, payload[:block]) {
+					t.Fatal("exact block read differed", err)
+				}
+			} else if got != nil || !errors.Is(err, ErrCorrupt) {
+				t.Fatal("mismatched body size accepted", err)
+			}
+		})
+	}
+}
+
 func TestReadImmutableBlockRetriesTruncatedProviderBody(t *testing.T) {
 	const root = "/_go_sberdisk_rwtest_chunkreadretry"
 	const block = 4096

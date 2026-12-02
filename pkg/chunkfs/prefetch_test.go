@@ -66,6 +66,67 @@ func TestV105FixedWindowPrimeAndExactStreamingLargerThanWindow(t *testing.T) {
 	}
 	t.Log("V105_PREFETCH_FIXED_WINDOW_OVER_NINE_BLOCKS_BYTE_EXACT_PASS")
 }
+
+type prefetchBufferProbe struct {
+	buffers map[*byte]struct{}
+	offset  int64
+}
+
+func (r *prefetchBufferProbe) Read(p []byte) (int, error) {
+	r.buffers[&p[0]] = struct{}{}
+	for i := range p {
+		p[i] = byte((r.offset + int64(i)) % 251)
+	}
+	r.offset += int64(len(p))
+	return len(p), nil
+}
+
+func (r *prefetchBufferProbe) Close() error { return nil }
+
+func TestPrefetchReusesPayloadBuffersThroughoutStream(t *testing.T) {
+	const slots = 4
+	const size = 49*prefetchPartBytes + 117
+	probe := &prefetchBufferProbe{buffers: make(map[*byte]struct{})}
+	p, err := NewPrefetchedReader(t.Context(), probe, size, slots*prefetchPartBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	if err := p.Warm(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Arbitrary short reads may keep a packet live while the queue refills.
+	buf := make([]byte, 7043)
+	var offset int64
+	for {
+		n, err := p.Read(buf)
+		for i, got := range buf[:n] {
+			if got != byte((offset+int64(i))%251) {
+				t.Fatalf("recycled buffer changed byte at %d", offset+int64(i))
+			}
+		}
+		offset += int64(n)
+		if err == io.EOF {
+			break
+		}
+		if err != nil || n == 0 {
+			t.Fatalf("incomplete read at %d: %v", offset, err)
+		}
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if offset != size || probe.offset != size {
+		t.Fatalf("read %d bytes from a %d-byte stream, source supplied %d", offset, size, probe.offset)
+	}
+	// Count distinct buffers handed to the source with references kept
+	// alive, so allocator reuse cannot hide an allocation on every packet.
+	if got := len(probe.buffers); got > slots+2 {
+		t.Fatalf("source used %d buffers for a window with %d queued packets", got, slots)
+	}
+	t.Logf("prefetch source reused %d buffers for %d bytes", len(probe.buffers), size)
+}
+
 func TestV105TruncatedCloudSourceRefusedBeforeMultipartIntent(t *testing.T) {
 	original := bytes.Repeat([]byte{0x7e}, int(prefetchPartBytes))
 	p, err := NewPrefetchedReader(context.Background(), io.NopCloser(bytes.NewReader(original)),

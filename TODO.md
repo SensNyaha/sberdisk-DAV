@@ -1,5 +1,10 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02/P0-04 streaming allocations, 2026-12-02. Reused multipart
+packets and a single bounded source GET buffer reduce allocation
+traffic. Exact-body, failure, full ChunkFS race/vet and the
+stock/kernel lifecycle passed. [Benchmarks and checks](docs/LARGE_AUTOMATIC_LIFECYCLE.md#reuse-upload-buffers-and-reserve-the-listed-source-block-size).
+
 P0-05/P1-04 concurrent acceptance, 2026-12-02. The fresh
 608 MiB VPS actor with the extended visibility window has both
 stock clients and a private FUSE mount active. The sealed
