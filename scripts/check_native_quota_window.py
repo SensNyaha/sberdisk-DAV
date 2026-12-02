@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from audit_native_one_owner_lifecycle import integer, verify_quota_snapshot
+from audit_native_one_owner_lifecycle import audit as audit_one_owner, integer, verify_quota_snapshot
 from audit_native_shared_staging import (
     audit as audit_shared_staging, read_sealed_report, verify_inputs as verify_shared_inputs,
 )
@@ -73,10 +73,27 @@ def review_failed_quota(parent, plan, controller, proof, review_path, review_sha
             and observation["prior_available_bytes"] == before["available_bytes"]
             and before["available_bytes"] - available == observation["prior_available_decrease"] == source_bytes
             and sha(review_path) == review_sha, "failed predecessor quota does not match retained sources")
-    return dict(review_sha256=review_sha, available_bytes=available, unresolved_bytes=limit)
+    inherited = plan.get("unresolved_predecessor_bytes", 0)
+    require(integer(inherited, 0, 1 << 30), "invalid older unresolved quota reserve")
+    return dict(review_sha256=review_sha, available_bytes=available, unresolved_bytes=inherited+limit)
 
 
-def check_quota_window(parent, action_sha, invocation, failed_review=None):
+def review_completed_quota(parent, base, plan, action_sha, invocation, review_sha, inventory_sha):
+    evidence = audit_one_owner(parent, action_sha=action_sha, invocation=invocation,
+                               review_sha=review_sha, inventory_sha=inventory_sha)
+    require(evidence["passed"] is True and evidence["quota_window_verified"] is True,
+            "completed predecessor has no verified quota snapshot")
+    inventory = read_sealed_report(parent / "terminal-inventory.json", inventory_sha)
+    quota_path = base / "quota-after.json"
+    quota = read_sealed_report(quota_path, inventory[quota_path.relative_to(parent).as_posix()]["sha256"])
+    verify_quota_snapshot(quota)
+    unresolved = plan.get("unresolved_predecessor_bytes", 0)
+    require(integer(unresolved, 0, 1 << 30), "invalid older unresolved quota reserve")
+    return dict(review_sha256=review_sha, inventory_sha256=inventory_sha,
+                available_bytes=quota["AvailableBytes"], unresolved_bytes=unresolved)
+
+
+def check_quota_window(parent, action_sha, invocation, failed_review=None, completed_review=None):
     require(HEX.fullmatch(action_sha) and INVOCATION.fullmatch(invocation),
             "invalid predecessor action or invocation seal")
     action_path = parent / "action.json"
@@ -108,8 +125,11 @@ def check_quota_window(parent, action_sha, invocation, failed_review=None):
     if proof["success"] is True:
         require(failed_review is None and controller["pass_result"] is True
                 and controller["test_exit"] == 0, "predecessor needs a separate quota disposition")
+        if completed_review is not None:
+            disposition["completed_quota"] = review_completed_quota(
+                parent, base, plan, action_sha, invocation, *completed_review)
     else:
-        require(failed_review is not None and controller["pass_result"] is False
+        require(completed_review is None and failed_review is not None and controller["pass_result"] is False
                 and controller["test_exit"] != 0, "predecessor needs a separate quota disposition")
         disposition["accounted_failure"] = review_failed_quota(parent, plan, controller, proof, *failed_review)
 
@@ -236,16 +256,23 @@ def main():
     parser.add_argument("--invocation", required=True)
     parser.add_argument("--failed-quota-review", type=Path)
     parser.add_argument("--failed-quota-review-sha")
+    parser.add_argument("--completed-quota-review-sha")
+    parser.add_argument("--completed-quota-inventory-sha")
     parser.add_argument("--shared", action="store_true", help="verify a terminal native two-client predecessor")
     args = parser.parse_args()
     try:
         require(bool(args.failed_quota_review) == bool(args.failed_quota_review_sha),
                 "failed quota review path and seal must be provided together")
         failed_review = (args.failed_quota_review, args.failed_quota_review_sha) if args.failed_quota_review else None
+        require(bool(args.completed_quota_review_sha) == bool(args.completed_quota_inventory_sha),
+                "completed quota review and inventory seals must be provided together")
+        completed_review = ((args.completed_quota_review_sha, args.completed_quota_inventory_sha)
+                            if args.completed_quota_review_sha else None)
         if args.shared:
+            require(completed_review is None, "completed quota seals apply to one-owner predecessors")
             result = check_shared_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
         else:
-            result = check_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
+            result = check_quota_window(args.parent, args.action_sha, args.invocation, failed_review, completed_review)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"QUOTA_WINDOW_REFUSED: {error}\n")
     print(json.dumps(result, sort_keys=True))

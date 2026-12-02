@@ -3,8 +3,9 @@
 import argparse
 from pathlib import Path
 
+from audit_native_one_owner_lifecycle import verify_quota_preflight_reservation
 from audit_native_shared_staging import (
-    PREFLIGHT_ATTEMPT, QUOTA_HANDOFF_CONTROLLER, read_admission_receipt,
+    PREFLIGHT_ATTEMPT, QUOTA_HANDOFF_CONTROLLERS, read_admission_receipt,
     read_sealed_report, verify_provider_preflight, verify_quota_handoff,
 )
 from collect_native_one_owner_lifecycle import json_bytes, require, sha, write_new
@@ -15,7 +16,7 @@ def seal(review_path, attempt, *, review_sha, receipt_sha,
     review = read_sealed_report(review_path, review_sha)
     require(review["prepared_only"] is True and review["preflight_pending"] is True
             and review["dispatch_authorized"] is False
-            and review["controller_sha256"] == QUOTA_HANDOFF_CONTROLLER
+            and review["controller_sha256"] in QUOTA_HANDOFF_CONTROLLERS
             and not {"preflight_sha256", "quota_handoff_sha256", "quota_admission_sha256"} & review.keys(),
             "expected the pinned prepared-only bundle")
     require(attempt.is_dir() and not attempt.is_symlink()
@@ -24,8 +25,11 @@ def seal(review_path, attempt, *, review_sha, receipt_sha,
     exit_path = attempt / "exit"
     require(exit_path.is_file() and not exit_path.is_symlink()
             and exit_path.read_bytes() == b"0\n", "native preflight did not finish successfully")
-    receipt = read_admission_receipt(attempt / "receipt.json", receipt_sha)
+    strict = review.get("quota_window_required", False)
+    receipt = read_admission_receipt(attempt / "receipt.json", receipt_sha, strict)
     require(receipt["attempt"] == attempt.name, "quota admission receipt is from another attempt")
+    if strict:
+        verify_quota_preflight_reservation(attempt / "prepaid.json", review["scope"], receipt["prepaid_sha256"])
     handoff = verify_quota_handoff(attempt / "handoff.json", receipt["handoff_sha256"])
     require((handoff["unit"], handoff["invocation"], handoff["action_sha256"]) ==
             (predecessor_unit, predecessor_invocation, predecessor_action_sha),

@@ -1273,3 +1273,28 @@ by immutable block readers. Full `Find` and upload acknowledgment
 polls keep their original retry paths. Three SDK race repetitions
 passed the shared retry and preflight controls in 23.980s.
 The three ChunkFS TLS reset repetitions passed in 8.438s.
+
+### Verify the full quota window for the next two-client test
+
+The quota handoff can now take its expected available balance
+from the independently audited final snapshot of a successful
+1 GiB predecessor. The handoff binds both terminal evidence
+seals and carries the reserve for an older unresolved final.
+A failed predecessor still needs a separate read-only disposition.
+When both generations have unresolved finals, the handoff carries
+both reservations.
+
+The next 608 MiB plan binds its exact preflight, handoff and
+32-operation metadata reservation. Before creating the sandbox,
+the fixture seals the observed quota and compares available bytes
+to the admission. After both cold reads it saves another snapshot
+and checks that the account capacity stayed constant and used
+bytes increased by the exact size of the two finals and all
+retained source generations. The terminal review independently
+verifies both snapshot hashes and their arithmetic.
+
+The Python suite ran 320 tests with two skips. The controls
+rejected a different quota snapshot, a changed capacity, another
+retained-byte delta and an altered reservation. Four race runs
+of the initial and final quota unit controls passed in 1.137s.
+The current 1 GiB invocation keeps its sealed `a3e3bb2` artifacts.

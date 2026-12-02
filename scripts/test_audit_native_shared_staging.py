@@ -96,8 +96,11 @@ class SharedStagingAdmissionTest(unittest.TestCase):
         path.write_text(json.dumps(value), encoding="utf-8")
 
     def record_receipt(self):
-        self.put(self.receipt, dict(attempt=self.attempt.name, preflight_sha256=audit.sha(self.preflight),
-                                    handoff_sha256=audit.sha(self.handoff)))
+        receipt = dict(attempt=self.attempt.name, preflight_sha256=audit.sha(self.preflight),
+                       handoff_sha256=audit.sha(self.handoff))
+        if (prepaid := self.attempt / "prepaid.json").exists():
+            receipt["prepaid_sha256"] = audit.sha(prepaid)
+        self.put(self.receipt, receipt)
 
     def seal(self, **overrides):
         return sealer.seal(self.review_path, self.attempt, **dict(self.args, **overrides))
@@ -181,6 +184,74 @@ class SharedStagingAdmissionTest(unittest.TestCase):
         self.record_receipt()
         with self.assertRaisesRegex(ValueError, "fresh quota differs or lacks headroom"):
             self.seal(receipt_sha=audit.sha(self.receipt))
+
+    def test_new_action_binds_exact_completed_quota_and_preserves_older_reserve(self):
+        baseline = 25_073_741_787
+        review = dict(audit.read(self.review_path), quota_window_required=True)
+        self.put(self.review_path, review)
+        review_sha = audit.sha(self.review_path)
+        with self.assertRaisesRegex(ValueError, "admission receipt differs"):
+            self.seal(review_sha=review_sha)
+        self.put(self.attempt / "prepaid.json", dict(
+            scope=self.scope, maximum_https_connections=32, reserved_payload_bytes=0,
+            reserved_logical_operations=32, cloud_mutations_authorized=False))
+        self.record_receipt()
+        with self.assertRaisesRegex(ValueError, "needs the predecessor"):
+            self.seal(review_sha=review_sha, receipt_sha=audit.sha(self.receipt))
+        completed = dict(available_bytes=baseline, unresolved_bytes=1073741787,
+                         review_sha256="7"*64, inventory_sha256="8"*64)
+        handoff = dict(audit.read(self.handoff), completed_quota=completed)
+        self.put(self.handoff, handoff)
+        preflight = dict(audit.read(self.preflight), available_bytes=baseline)
+        self.put(self.preflight, preflight)
+        self.record_receipt()
+        action = self.seal(review_sha=review_sha, receipt_sha=audit.sha(self.receipt))
+        self.assertTrue(action["quota_window_required"])
+        for source, target in ((self.handoff, "quota-handoff.json"), (self.preflight, "preflight.json"),
+                               (self.receipt, "quota-admission.json"),
+                               (self.attempt / "prepaid.json", "preflight-prepaid.json")):
+            shutil.copyfile(source, self.parent / target)
+        self.assertEqual(audit.verify_bound_preflight(self.parent, action)["available_bytes"], baseline)
+        (self.parent / "preflight-prepaid.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+            audit.verify_bound_preflight(self.parent, action)
+        self.put(self.preflight, dict(preflight, available_bytes=baseline+1))
+        self.record_receipt()
+        with self.assertRaisesRegex(ValueError, "fresh quota differs"):
+            self.seal(review_sha=review_sha, receipt_sha=audit.sha(self.receipt))
+        self.put(self.handoff, dict(handoff, accounted_failure={}))
+        self.record_receipt()
+        with self.assertRaisesRegex(ValueError, "predecessor handoff differs"):
+            self.seal(review_sha=review_sha, receipt_sha=audit.sha(self.receipt))
+
+    def test_bound_final_window_matches_the_admitted_balance_and_retained_bytes(self):
+        baseline = 24_000_000_000
+        total, retained = 32_000_000_000, 637534196 + (1220 << 21)
+        shutil.copyfile(self.preflight, self.parent / "preflight.json")
+        base = self.parent / "shared-staging-stock"
+        base.mkdir()
+        before, after = base / "quota-before.json", base / "quota-after.json"
+        first = dict(TotalBytes=total, UsedBytes=total-baseline, AvailableBytes=baseline)
+        last = dict(TotalBytes=total, UsedBytes=total-baseline+retained, AvailableBytes=baseline-retained)
+        action = dict(quota_window_required=True, preflight_sha256=audit.sha(self.preflight))
+        proof = dict(quota_used_delta=retained)
+        self.put(before, first)
+        self.put(after, last)
+
+        def verify():
+            return audit.verify_shared_quota_window(self.parent, base, action, proof,
+                       dict(quota_before_sha256=audit.sha(before), quota_after_sha256=audit.sha(after)))
+
+        self.assertEqual(verify(), baseline-retained)
+        for changed in (dict(last, UsedBytes=last["UsedBytes"]+1, AvailableBytes=last["AvailableBytes"]-1),
+                        dict(last, TotalBytes=total+1, AvailableBytes=last["AvailableBytes"]+1)):
+            self.put(after, changed)
+            with self.assertRaisesRegex(ValueError, "quota differs"):
+                verify()
+        self.put(after, last)
+        self.put(before, dict(first, UsedBytes=first["UsedBytes"]+1, AvailableBytes=baseline-1))
+        with self.assertRaisesRegex(ValueError, "quota differs"):
+            verify()
 
 
 if __name__ == "__main__":

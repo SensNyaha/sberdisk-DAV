@@ -105,6 +105,7 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 	// The transfer ledger charges every uploaded byte before dispatch,
 	// so its ceiling also bounds the new payload retained by this run.
 	live.quotaMinimumBytes = live.transferBytes
+	live.admittedAvailableBytes = admittedQuotaFromEnv(t, profile+"_EXPECT_AVAILABLE_BYTES")
 	var fs syscall.Statfs_t
 	if syscall.Statfs(live.parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
 		t.Fatal("native live endurance requires a private ext4 state parent")
@@ -116,9 +117,10 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 }
 
 type sharedStagingLive struct {
-	parent, token, scope string
-	transferBytes        int64
-	quotaMinimumBytes    int64
+	parent, token, scope   string
+	transferBytes          int64
+	quotaMinimumBytes      int64
+	admittedAvailableBytes int64
 }
 
 func sharedStagingLiveConfig(t *testing.T, profile, scopePattern string, transferBytes int64) sharedStagingLive {
@@ -229,9 +231,9 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal("read-only shared staging quota preflight", err)
 		}
 		minimumQuota := max(live.quotaMinimumBytes, 4*(tier.sizes[0]+tier.sizes[1]))
-		if initialQuota.AvailableBytes < minimumQuota {
-			t.Fatalf("shared staging quota preflight requires %d available bytes, found %d",
-				minimumQuota, initialQuota.AvailableBytes)
+		if err = recordInitialLifecycleQuota(filepath.Join(base, "quota-before.json"), initialQuota,
+			minimumQuota, live.admittedAvailableBytes); err != nil {
+			t.Fatal("read-only shared staging quota preflight", err)
 		}
 		client, err := sdk.New(credentials)
 		if err != nil {
@@ -452,8 +454,11 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	if live != nil {
 		quota, err := observer.ReadQuota(ctx)
 		want := tier.sizes[0] + tier.sizes[1] + sourceBytes
-		if err != nil || quota.UsedBytes-initialQuota.UsedBytes != want {
-			t.Fatal("final shared staging quota differs from retained finals and sources", err)
+		if err != nil {
+			t.Fatal("read-only final shared staging quota", err)
+		}
+		if err = recordSharedStagingFinalQuota(filepath.Join(base, "quota-after.json"), initialQuota, quota, want); err != nil {
+			t.Fatal(err)
 		}
 		t.Logf("SHARED_STAGING_REAL_QUOTA_USED_DELTA bytes=%d", quota.UsedBytes-initialQuota.UsedBytes)
 	}
@@ -462,6 +467,48 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		label = "SHARED_STAGING_EXT4_FINALS_PASS"
 	}
 	t.Logf("%s bytes=%d sources=%d staged_payload_limit=%d peak_physical_bytes=%d initial_free_bytes=%d", label, jobs[0].seed.size+jobs[1].seed.size, sources, stage, peak, initialFree)
+}
+
+func recordSharedStagingFinalQuota(path string, initial, final chunkfs.QuotaSnapshot, retainedBytes int64) error {
+	if !initial.Valid() || !final.Valid() {
+		return errors.New("invalid shared staging quota observation")
+	}
+	if err := completionCrashWrite(path, final); err != nil {
+		return fmt.Errorf("persist final shared staging quota: %w", err)
+	}
+	if initial.TotalBytes != final.TotalBytes || final.UsedBytes-initial.UsedBytes != retainedBytes {
+		return errors.New("shared staging quota differs from retained finals and sources")
+	}
+	return nil
+}
+
+func TestSharedStagingFinalQuotaWindow(t *testing.T) {
+	initial := chunkfs.QuotaSnapshot{TotalBytes: 120, UsedBytes: 30, AvailableBytes: 90}
+	for _, tt := range []struct {
+		name                string
+		final               chunkfs.QuotaSnapshot
+		wantErr, wantRecord bool
+	}{
+		{name: "exact", final: chunkfs.QuotaSnapshot{TotalBytes: 120, UsedBytes: 40, AvailableBytes: 80}, wantRecord: true},
+		{name: "changed capacity", final: chunkfs.QuotaSnapshot{TotalBytes: 121, UsedBytes: 40, AvailableBytes: 81}, wantErr: true, wantRecord: true},
+		{name: "changed delta", final: chunkfs.QuotaSnapshot{TotalBytes: 120, UsedBytes: 41, AvailableBytes: 79}, wantErr: true, wantRecord: true},
+		{name: "invalid snapshot", final: chunkfs.QuotaSnapshot{TotalBytes: 120, UsedBytes: 40, AvailableBytes: 81}, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "quota-after.json")
+			if err := recordSharedStagingFinalQuota(path, initial, tt.final, 10); (err != nil) != tt.wantErr {
+				t.Fatalf("final quota disposition: %v", err)
+			}
+			var got chunkfs.QuotaSnapshot
+			err := completionRead(path, &got)
+			if tt.wantRecord && (err != nil || got != tt.final) {
+				t.Fatalf("final quota observation was not retained: %+v, %v", got, err)
+			}
+			if !tt.wantRecord && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unexpected final quota file: %v", err)
+			}
+		})
+	}
 }
 
 func checkSharedStagingSources(t *testing.T, state string, file completionGCFile, count int) {

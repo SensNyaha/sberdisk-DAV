@@ -57,6 +57,21 @@ class NativeQuotaWindowTest(unittest.TestCase):
         self.assertEqual(self.writers.call_args.args[0][-len(review.WRITER_UNITS):], list(review.WRITER_UNITS))
         self.seals.assert_called_once()
 
+    def test_completed_quota_requires_a_bound_successful_invocation(self):
+        quota = dict(available_bytes=25_000_000_000, unresolved_bytes=1073741787,
+                     review_sha256="7"*64, inventory_sha256="8"*64)
+        seals = (quota["review_sha256"], quota["inventory_sha256"])
+        with mock.patch.object(review, "review_completed_quota", return_value=quota) as verify:
+            result = review.check_quota_window(self.parent, self.action_sha, self.invocation, completed_review=seals)
+            self.assertEqual(result["completed_quota"], quota)
+            verify.assert_called_once_with(self.parent, self.parent/"large-automatic-lifecycle", self.plan,
+                                           self.action_sha, self.invocation, *seals)
+            self.controller.update(pass_result=False, test_exit=1)
+            with mock.patch.object(review, "verify_terminal_unit", return_value=dict(success=False, controller_bound=True)):
+                with self.assertRaisesRegex(ValueError, "separate quota disposition"):
+                    review.check_quota_window(self.parent, self.action_sha, self.invocation, completed_review=seals)
+            self.assertEqual(verify.call_count, 1)
+
     def test_active_predecessor_cannot_open_another_baseline(self):
         self.terminal.side_effect = ValueError("unit is active or identity differs")
         with self.assertRaisesRegex(ValueError, "unit is active"):
@@ -198,6 +213,41 @@ class FailedQuotaReviewTest(unittest.TestCase):
                           dict(terminal_source_proof_sha256="5"*64)):
             with self.subTest(**overrides), self.assertRaisesRegex(ValueError, "retained sources"):
                 self.verify(**overrides)
+
+    def test_keeps_the_older_unresolved_reserve_after_a_second_failure(self):
+        self.plan["unresolved_predecessor_bytes"] = 1073741787
+        self.assertEqual(self.verify()["unresolved_bytes"], 2 * self.plan["file_bytes"])
+
+
+class CompletedQuotaReviewTest(unittest.TestCase):
+    def test_uses_only_the_exact_snapshot_from_the_audited_inventory(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root)
+            base = parent / "large-automatic-lifecycle"
+            base.mkdir()
+            after = base / "quota-after.json"
+            available = 32_000_000_000
+            after.write_text(json.dumps(dict(TotalBytes=available+1, UsedBytes=1, AvailableBytes=available)),
+                             encoding="utf-8")
+            inventory = parent / "terminal-inventory.json"
+            inventory.write_text(json.dumps({"large-automatic-lifecycle/quota-after.json": dict(
+                sha256=review.sha(after), bytes=after.stat().st_size)}), encoding="utf-8")
+            inv_sha = review.sha(inventory)
+            with mock.patch.object(review, "audit_one_owner", return_value=dict(
+                    passed=True, quota_window_verified=True)) as audit:
+                reserve = 1073741787
+                args = (parent, base, dict(unresolved_predecessor_bytes=reserve), "2"*64, "3"*32, "4"*64, inv_sha)
+                result = review.review_completed_quota(*args)
+                self.assertEqual(result["available_bytes"], available)
+                self.assertEqual(result["unresolved_bytes"], reserve)
+                audit.assert_called_once_with(parent, action_sha="2"*64, invocation="3"*32,
+                                              review_sha="4"*64, inventory_sha=inv_sha)
+                after.write_bytes(b"{}")
+                with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+                    review.review_completed_quota(*args)
+                audit.return_value["quota_window_verified"] = False
+                with self.assertRaisesRegex(ValueError, "no verified quota"):
+                    review.review_completed_quota(*args)
 
 
 class FailedSharedQuotaReviewTest(unittest.TestCase):

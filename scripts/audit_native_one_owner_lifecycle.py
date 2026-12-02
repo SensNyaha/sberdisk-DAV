@@ -79,6 +79,14 @@ def read_sealed_report(path, expected_sha):
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
+def verify_quota_preflight_reservation(path, scope, expected_sha):
+    prepaid = read_sealed_report(path, expected_sha)
+    require(prepaid["scope"] == scope and integer(prepaid["maximum_https_connections"], 32, 32)
+            and integer(prepaid["reserved_payload_bytes"], 0, 0)
+            and integer(prepaid["reserved_logical_operations"], 32, 32)
+            and prepaid["cloud_mutations_authorized"] is False, "native preflight reservation differs")
+
+
 def verify_shared_quota_admission(attempt, binding, scope, minimum_available_bytes):
     require(attempt.is_dir() and not attempt.is_symlink(), "unsafe native preflight attempt")
     exit_path = attempt / "exit"
@@ -106,11 +114,7 @@ def verify_shared_quota_admission(attempt, binding, scope, minimum_available_byt
             and integer(available, 1, (1 << 63)-1) and integer(retained, 1, available)
             and integer(expected, minimum_available_bytes, available)
             and expected == available-retained, "shared predecessor quota arithmetic differs")
-    prepaid = read_sealed_report(attempt / "prepaid.json", receipt["prepaid_sha256"])
-    require(prepaid["scope"] == scope and integer(prepaid["maximum_https_connections"], 32, 32)
-            and integer(prepaid["reserved_payload_bytes"], 0, 0)
-            and integer(prepaid["reserved_logical_operations"], 32, 32)
-            and prepaid["cloud_mutations_authorized"] is False, "native preflight reservation differs")
+    verify_quota_preflight_reservation(attempt / "prepaid.json", scope, receipt["prepaid_sha256"])
     confirmed = read_sealed_report(attempt / "preflight.json", receipt["preflight_sha256"])
     require(confirmed["scope"] == scope and confirmed["scope_absent"] is True
             and confirmed["profile_reachable"] is True and integer(confirmed["cloud_mutations"], 0, 0)

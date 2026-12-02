@@ -8,21 +8,23 @@ import re
 import runpy
 import subprocess
 
-from audit_native_one_owner_lifecycle import HEX, integer, read, read_sealed_report, require, sha
+from audit_native_one_owner_lifecycle import (
+    HEX, integer, read, read_sealed_report, require, sha, verify_quota_preflight_reservation, verify_quota_snapshot,
+)
 from collect_native_one_owner_lifecycle import journal_bytes, terminal_state
 from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
 
 QUOTA_HANDOFF_CONTROLLER = "05732056993724feb326a59e583ac6a3bead76b44c00a63766290bef39972d3a"
+QUOTA_HANDOFF_CONTROLLERS = {QUOTA_HANDOFF_CONTROLLER}
 RETAINED_QUOTA_CONTROLLER = "7916da03f089ace7ee63ced6e3eadfe63800e84fa3070d8074ba4138a5dba8af"
 RETAINED_QUOTA_REVIEW = "4e10acedf59aed9ec2a71cac3b284d871d340300f5c767d99435ad0bad723983"
 REVIEWED_CONTROLLERS = {
     "c019c2e1c589f41938299c27e8f2bd8d064e54cabd1990a3facbff081fa9c1c5",
     "8a02fa10bf7d3b929e058e525860ea675a9898913bf013a9fee4784312874e69",
     "ce8c68d49c4d2388dc95ec7f947a3cd885611534aac599cb80db93f515843e4b",
-    QUOTA_HANDOFF_CONTROLLER,
     RETAINED_QUOTA_CONTROLLER,
-}
+} | QUOTA_HANDOFF_CONTROLLERS
 EVENTS = {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
 MEMORY_SAMPLE_FIELDS = {"current_bytes", "anon_bytes", "file_bytes", "kernel_bytes", "shmem_bytes"}
 PREFLIGHT_ATTEMPT = re.compile(r"preflight-attempt-[a-zA-Z0-9]{8}")
@@ -45,16 +47,20 @@ def verify_provider_preflight(preflight_path, action, handoff=None):
             and integer(preflight["cloud_mutations"], 0, 0)
             and integer(preflight["available_bytes"], action["quota_minimum_bytes"], (1 << 63)-1),
             "live scope or quota proof differs")
-    if handoff and (failure := handoff.get("accounted_failure")):
-        require(preflight["available_bytes"] == failure["available_bytes"]
-                and preflight["available_bytes"] - failure["unresolved_bytes"] >= action["quota_minimum_bytes"],
+    disposition = (handoff or {}).get("completed_quota") or (handoff or {}).get("accounted_failure")
+    require(not action.get("quota_window_required") or disposition,
+            "bound preflight needs the predecessor's exact available quota")
+    if disposition:
+        require(preflight["available_bytes"] == disposition["available_bytes"]
+                and preflight["available_bytes"] - disposition["unresolved_bytes"] >= action["quota_minimum_bytes"],
                 "fresh quota differs or lacks headroom for the unresolved predecessor")
     return preflight
 
 
 def verify_quota_handoff(path, expected_sha):
     handoff = read_sealed_report(path, expected_sha)
-    require(set(handoff) - {"accounted_failure"} == {
+    quota_fields = {"accounted_failure", "completed_quota"}
+    require(len(quota_fields & handoff.keys()) <= 1 and set(handoff) - quota_fields == {
                 "local_quota_window_clear", "unit", "invocation", "action_sha256", "controller_sha256"}
             and handoff["local_quota_window_clear"] is True
             and re.fullmatch(r"sberdav-one-owner-live1g-[0-9a-f]{16}\.service", handoff["unit"])
@@ -66,18 +72,40 @@ def verify_quota_handoff(path, expected_sha):
         require(set(failure) == {"review_sha256", "available_bytes", "unresolved_bytes"}
                 and HEX.fullmatch(failure["review_sha256"])
                 and integer(failure["available_bytes"], 1, (1 << 63)-1)
-                and integer(failure["unresolved_bytes"], 1, 1 << 30),
+                and integer(failure["unresolved_bytes"], 1, 2 << 30),
                 "failed quota disposition differs")
+    if "completed_quota" in handoff:
+        completed = handoff["completed_quota"]
+        require(set(completed) == {"review_sha256", "inventory_sha256", "available_bytes", "unresolved_bytes"}
+                and HEX.fullmatch(completed["review_sha256"]) and HEX.fullmatch(completed["inventory_sha256"])
+                and integer(completed["available_bytes"], 1, (1 << 63)-1)
+                and integer(completed["unresolved_bytes"], 0, 1 << 30),
+                "completed quota disposition differs")
     return handoff
 
 
-def read_admission_receipt(path, expected_sha):
+def read_admission_receipt(path, expected_sha, strict=False):
     receipt = read_sealed_report(path, expected_sha)
-    require(set(receipt) == {"attempt", "handoff_sha256", "preflight_sha256"}
+    fields = {"attempt", "handoff_sha256", "preflight_sha256"}
+    if strict:
+        fields.add("prepaid_sha256")
+    require(set(receipt) == fields
             and PREFLIGHT_ATTEMPT.fullmatch(receipt["attempt"])
-            and HEX.fullmatch(receipt["handoff_sha256"]) and HEX.fullmatch(receipt["preflight_sha256"]),
+            and all(HEX.fullmatch(receipt[k]) for k in fields - {"attempt"}),
             "native quota admission receipt differs")
     return receipt
+
+
+def verify_bound_preflight(parent, action):
+    strict = action.get("quota_window_required", False)
+    receipt = read_admission_receipt(parent / "quota-admission.json", action["quota_admission_sha256"], strict)
+    require(receipt["preflight_sha256"] == action["preflight_sha256"]
+            and receipt["handoff_sha256"] == action["quota_handoff_sha256"],
+            "action does not use the same preflight attempt")
+    if strict:
+        verify_quota_preflight_reservation(parent / "preflight-prepaid.json", action["scope"], receipt["prepaid_sha256"])
+    handoff = verify_quota_handoff(parent / "quota-handoff.json", action["quota_handoff_sha256"])
+    return verify_provider_preflight(parent / "preflight.json", action, handoff)
 
 
 def verify_inputs(parent, tools, action):
@@ -90,19 +118,32 @@ def verify_inputs(parent, tools, action):
         (tools / name).is_file() and not (tools / name).is_symlink()
         and HEX.fullmatch(digest) and sha(tools / name) == digest
         for name, digest in binaries.items()), "native binary seal differs")
-    handoff = None
-    if action["controller_sha256"] == QUOTA_HANDOFF_CONTROLLER:
-        receipt = read_admission_receipt(parent / "quota-admission.json", action["quota_admission_sha256"])
-        require(receipt["preflight_sha256"] == action["preflight_sha256"]
-                and receipt["handoff_sha256"] == action["quota_handoff_sha256"],
-                "action does not use the same preflight attempt")
-        handoff = verify_quota_handoff(parent / "quota-handoff.json", action["quota_handoff_sha256"])
-    preflight = verify_provider_preflight(parent / "preflight.json", action, handoff)
+    if action["controller_sha256"] in QUOTA_HANDOFF_CONTROLLERS:
+        preflight = verify_bound_preflight(parent, action)
+    else:
+        require(not action.get("quota_window_required"), "bound quota requires a reviewed admission controller")
+        preflight = verify_provider_preflight(parent / "preflight.json", action)
     if action["controller_sha256"] == RETAINED_QUOTA_CONTROLLER:
         require(action["prior_quota_sha256"] == RETAINED_QUOTA_REVIEW, "prior quota review seal differs")
         prior = read_sealed_report(parent / "prior-quota.json", RETAINED_QUOTA_REVIEW)
         runner["verify_prior_quota"](preflight, prior)
     return runner
+
+
+def verify_shared_quota_window(parent, base, action, observed, controller):
+    if not action.get("quota_window_required"):
+        return
+    before_path, after_path = base / "quota-before.json", base / "quota-after.json"
+    before = read_sealed_report(before_path, controller["quota_before_sha256"])
+    after = read_sealed_report(after_path, controller["quota_after_sha256"])
+    preflight = read_sealed_report(parent / "preflight.json", action["preflight_sha256"])
+    verify_quota_snapshot(before)
+    verify_quota_snapshot(after)
+    require(before["TotalBytes"] == after["TotalBytes"]
+            and before["AvailableBytes"] == preflight["available_bytes"]
+            and after["UsedBytes"] - before["UsedBytes"] == observed["quota_used_delta"],
+            "shared staging recorded quota differs from admission or retained bytes")
+    return after["AvailableBytes"]
 
 
 def verify_result(controller, action, action_sha, observed):
@@ -155,6 +196,9 @@ def audit(parent, action_sha, invocation):
     observed = runner["verify_log"](log.decode("utf-8"))
     observed.update(runner["verify_plans"](base, observed))
     verify_result(controller, action, action_sha, observed)
+    remaining = verify_shared_quota_window(parent, base, action, observed, controller)
+    if remaining is not None:
+        observed["final_available_bytes"] = remaining
     state = terminal_state(unit, base, invocation)
     terminal = verify_terminal_unit(state, journal_bytes(unit), unit, invocation, controller)
     require(terminal["success"] is True and read(controller_path) == controller

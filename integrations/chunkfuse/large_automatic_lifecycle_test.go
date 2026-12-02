@@ -100,14 +100,21 @@ func TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider(t *testing.T) {
 		}
 	}
 	profile := largeLifecycle1GiBProfile()
-	if value, present := os.LookupEnv("SBERDISK_LARGE_LIFECYCLE_EXPECT_AVAILABLE_BYTES"); present {
-		var err error
-		profile.admittedAvailableBytes, err = strconv.ParseInt(value, 10, 64)
-		if err != nil || profile.admittedAvailableBytes <= 0 {
-			t.Fatal("invalid admitted quota balance")
-		}
-	}
+	profile.admittedAvailableBytes = admittedQuotaFromEnv(t, "SBERDISK_LARGE_LIFECYCLE_EXPECT_AVAILABLE_BYTES")
 	runLargeAutomaticLifecycle(t, profile, true)
+}
+
+func admittedQuotaFromEnv(t *testing.T, name string) int64 {
+	t.Helper()
+	value, present := os.LookupEnv(name)
+	if !present {
+		return 0
+	}
+	admitted, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || admitted <= 0 {
+		t.Fatal("invalid admitted quota balance")
+	}
+	return admitted
 }
 
 func recordInitialLifecycleQuota(path string, quota chunkfs.QuotaSnapshot, minimum, admitted int64) error {
