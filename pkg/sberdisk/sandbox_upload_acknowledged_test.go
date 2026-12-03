@@ -11,6 +11,8 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+
+	"example.com/go-sberdisk/internal/testtemp"
 )
 
 func TestRecoverAcknowledgedSandboxUpload(t *testing.T) {
@@ -37,7 +39,7 @@ func TestRecoverAcknowledgedSandboxUpload(t *testing.T) {
 		{name: "replaced marker", downloads: 1, metadata: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testtemp.Dir(t)
 			if err := os.Chmod(dir, 0700); err != nil {
 				t.Fatal(err)
 			}

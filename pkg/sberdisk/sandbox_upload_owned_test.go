@@ -21,6 +21,8 @@ import (
 	"testing/iotest"
 	"testing/synctest"
 	"time"
+
+	"example.com/go-sberdisk/internal/testtemp"
 )
 
 func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, []byte, *atomic.Int32) {
@@ -31,7 +33,7 @@ func ownedUploadFixtureWithOwner(t *testing.T, collision bool, expectedOwner str
 	t.Helper()
 	full := safeConcurrentTestRoot + "/owned.bin"
 	data := []byte("private source with cookies/session/Authorization text; never persist these bytes")
-	dir := t.TempDir()
+	dir := testtemp.Dir(t)
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +244,7 @@ func TestPreparedMultipartDeadlineReportsRequestAndLastSourceRead(t *testing.T) 
 	for _, readSource := range []bool{false, true} {
 		t.Run(fmt.Sprintf("readSource=%t", readSource), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				dir := t.TempDir()
+				dir := testtemp.Dir(t)
 				if err := os.Chmod(dir, 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -321,7 +323,7 @@ func TestPreparedMultipartDeadlineReportsRequestAndLastSourceRead(t *testing.T) 
 }
 
 func TestOwnedReceiptNeverReleasesPendingQuarantine(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtemp.Dir(t)
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
