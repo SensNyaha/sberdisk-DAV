@@ -32,12 +32,12 @@ type CredentialSource interface {
 }
 
 type Client struct {
-	endpoint                string
-	uploadEndpoint          string
-	httpClient              *http.Client
-	freshDownloadHTTPClient *http.Client
-	uploadHTTPClient        *http.Client
-	source                  CredentialSource
+	endpoint         string
+	uploadEndpoint   string
+	httpClient       *http.Client
+	freshHTTPClient  *http.Client
+	uploadHTTPClient *http.Client
+	source           CredentialSource
 }
 
 // ClientOptions controls opt-in transport behavior.
@@ -65,7 +65,7 @@ func NewReadOnly(source CredentialSource) (*Client, error) {
 		return nil, err
 	}
 	client.httpClient.Transport = readOnlyTransport{base: client.httpClient.Transport}
-	client.freshDownloadHTTPClient.Transport = readOnlyTransport{base: client.freshDownloadHTTPClient.Transport}
+	client.freshHTTPClient.Transport = readOnlyTransport{base: client.freshHTTPClient.Transport}
 	client.uploadHTTPClient.Transport = readOnlyTransport{}
 	return client, nil
 }
@@ -121,10 +121,10 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 			return http.ErrUseLastResponse // never forward cookies to redirected hosts
 		},
 	}
-	freshDownloadTransport := transport.Clone()
-	freshDownloadTransport.DisableKeepAlives = true
-	freshDownloadClient := &http.Client{
-		Transport:     freshDownloadTransport,
+	freshTransport := transport.Clone()
+	freshTransport.DisableKeepAlives = true
+	freshClient := &http.Client{
+		Transport:     freshTransport,
 		CheckRedirect: apiClient.CheckRedirect,
 	}
 	// Uploading large objects may take far longer than a normal JSON GET.
@@ -148,10 +148,10 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 	}
 	enableUploadTLSRetry(uploadTransport)
 	return &Client{
-		endpoint:                APIEndpoint,
-		uploadEndpoint:          UploadAPIEndpoint,
-		httpClient:              apiClient,
-		freshDownloadHTTPClient: freshDownloadClient,
+		endpoint:        APIEndpoint,
+		uploadEndpoint:  UploadAPIEndpoint,
+		httpClient:      apiClient,
+		freshHTTPClient: freshClient,
 		uploadHTTPClient: &http.Client{
 			Transport: uploadTransport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {

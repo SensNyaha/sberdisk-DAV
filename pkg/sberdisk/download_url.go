@@ -110,7 +110,7 @@ func (c *Client) requestDownloadURL(ctx context.Context, raw, rangeHeader string
 	}
 	client := c.httpClient
 	if fresh, _ := ctx.Value(freshSignedDownloadConnectionKey{}).(bool); fresh {
-		client = c.freshDownloadHTTPClient
+		client = c.freshHTTPClient
 		if client == nil {
 			return nil, errors.New("fresh SberDisk download transport unavailable")
 		}

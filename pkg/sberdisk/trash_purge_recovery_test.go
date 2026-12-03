@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path"
 	"path/filepath"
@@ -163,6 +165,88 @@ func TestOwnedPurgeResponseReadFailureReportsSafeCauseWithoutReplay(t *testing.T
 	}
 	if err = f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
 		t.Fatal("purge replayed the unknown request")
+	}
+}
+
+func TestOwnedPurgeLostResponseUsesFreshTLSWithoutReplay(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		t.Run(strconv.FormatBool(http2), func(t *testing.T) {
+			f := newOwnedPurgeFixture(t)
+			var posts, metadataDials, purgeDials atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Host != "apigw.sberdisk.ru" || r.TLS == nil || (r.ProtoMajor == 2) != http2 {
+					t.Errorf("purge test used protocol %s and TLS=%t", r.Proto, r.TLS != nil)
+				}
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/files":
+					entries := []Entry{}
+					if r.URL.Query().Get("filesGroups[]") == "Trash" && posts.Load() == 0 {
+						entries = append(entries, Entry{ID: 701, Name: path.Base(f.full), FilePath: "/", Bytes: 4096})
+					}
+					_ = json.NewEncoder(w).Encode(ListResponse{Data: entries, Meta: ListMeta{
+						CurrentPage: 1, LastPage: 1, Total: len(entries),
+					}})
+				case r.Method == http.MethodPost && r.URL.Path == trashPurgeRoute:
+					if data, err := io.ReadAll(r.Body); err != nil || string(data) != `{"fileIds":["701"]}` {
+						t.Error("unexpected permanent-delete target")
+					}
+					posts.Add(1)
+					// Apply the effect but terminate the response before headers.
+					panic(http.ErrAbortHandler)
+				default:
+					t.Error("unexpected method or route")
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			}))
+			server.EnableHTTP2 = http2
+			server.StartTLS()
+			defer server.Close()
+			client, err := New(trashTestCredentials{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			loopback := func(configured *http.Client, calls *atomic.Int32) *http.Transport {
+				transport := server.Client().Transport.(*http.Transport).Clone()
+				transport.Proxy = nil
+				transport.TLSClientConfig.ServerName = "example.com"
+				transport.DisableKeepAlives = configured.Transport.(*http.Transport).DisableKeepAlives
+				transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+					if address != "apigw.sberdisk.ru:443" {
+						return nil, errors.New("test refuses external destination")
+					}
+					calls.Add(1)
+					return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, server.Listener.Addr().String())
+				}
+				t.Cleanup(transport.CloseIdleConnections)
+				return transport
+			}
+			client.httpClient.Transport = loopback(client.httpClient, &metadataDials)
+			fresh := loopback(client.freshHTTPClient, &purgeDials)
+			client.freshHTTPClient.Transport = trashTestRoundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.GetBody != nil || r.Method != http.MethodPost || r.URL.Path != trashPurgeRoute {
+					t.Error("purge request is rewindable or escaped its exact route")
+				}
+				return fresh.RoundTrip(r)
+			})
+			writer, err := NewSandboxWriterWithJournal(client, f.root, f.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("lost response did not retain the unknown outcome")
+			}
+			if posts.Load() != 1 || purgeDials.Load() != 1 || metadataDials.Load() != 1 {
+				t.Fatalf("unexpected TLS or POST counts: metadata=%d purge=%d posts=%d",
+					metadataDials.Load(), purgeDials.Load(), posts.Load())
+			}
+			if err := writer.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+				t.Fatal("same writer retried a quarantined purge")
+			}
+			proof, err := client.RecoverOwnedTrashPurge(t.Context(), f.root, f.dir, f.full, 701, 4096)
+			if err != nil || !proof.ExpectedAbsent || !proof.CompletionRecorded || proof.PendingRecorded || posts.Load() != 1 {
+				t.Fatal("GET recovery did not confirm the single effect")
+			}
+		})
 	}
 }
 

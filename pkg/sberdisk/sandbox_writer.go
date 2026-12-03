@@ -143,7 +143,16 @@ func (w *SandboxWriter) send(ctx context.Context, host, route, contentType strin
 	req.Header.Set("platform", "web")
 	req.Header.Set("language", "ru")
 	httpClient := w.c.httpClient
-	if host == w.c.uploadEndpoint {
+	switch {
+	case host == APIEndpoint && route == trashPurgeRoute:
+		// The prior Trash and parent GETs may leave an idle connection.
+		// Use a fresh TLS connection and remove the transport's ability
+		// to rewind this one-shot purging request.
+		req.GetBody = nil
+		if w.c.freshHTTPClient != nil {
+			httpClient = w.c.freshHTTPClient
+		}
+	case host == w.c.uploadEndpoint:
 		httpClient = w.c.uploadHTTPClient
 	}
 	res, err := httpClient.Do(req)

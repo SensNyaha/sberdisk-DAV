@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const trashPurgeRoute = "/trash/files/delete"
+
 // FindTrashedObjectByID reads the actual frontend Trash virtual group.
 // It does not use the normal /files parent=/trash (which returns HTTP 422).
 func (c *Client) FindTrashedObjectByID(ctx context.Context, id int64) (Entry, error) {
@@ -111,14 +113,14 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	if err != nil {
 		return err
 	}
-	res, err := w.send(ctx, w.c.endpoint, "/trash/files/delete", "application/json", strings.NewReader(string(body)))
+	res, err := w.send(ctx, w.c.endpoint, trashPurgeRoute, "application/json", strings.NewReader(string(body)))
 	if err != nil {
 		return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge", err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusNoContent {
 		return errors.Join(ErrSandboxUploadOutcomeUncertain,
-			&APIError{Operation: "/trash/files/delete", StatusCode: res.StatusCode})
+			&APIError{Operation: trashPurgeRoute, StatusCode: res.StatusCode})
 	}
 	// Do not trust HTTP 200 alone. Keep the quarantine until read-only
 	// absence is observed; never resend the POST.

@@ -18,11 +18,15 @@
 
 Восстановленный файл 1 ГиБ прошёл отдельные GC и purge с возвратом
 квоты, полное чтение обычным rclone и холодное чтение через FUSE.
-Текущий прогон проверяет публикацию, очистку, квоту и холодное чтение
-на одном свежем торренте с одним владельцем записи. Повторная длительная
-нагрузка с очисткой остаётся открытой.
+Свежий тест 1 ГиБ опубликовал финал. rclone подтвердил весь файл по
+ID и SHA-256. Очистка остановилась после 492 удалений, а отдельный GET
+нашёл объект с незакрытой попыткой в корзине. На VPS идёт отдельный
+тест 3 ГиБ со штатным Transmission и сохранением источников.
+Полный непрерывный цикл 1 ГиБ и длительная нагрузка с очисткой остаются
+открытыми.
 [Восстановленный 1 ГиБ](VPS_PENDING_RECOVERY_759EC306_20261129.md#permanent-purge-and-quota-return-confirmed) ·
-[Текущий прогон 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#start-the-fresh-native-1-gib-lifecycle).
+[Чтение свежего финала 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#full-rclone-read-of-the-retained-1-gib-publication) ·
+[Текущий прогон 3 ГиБ](ORDINARY_LARGE_FILE_TIER.md#start-the-retained-source-3-gib-test-after-the-1-gib-purge-stop).
 
 Очередь работ и условия выпуска A/B ведутся в [TODO.md](../TODO.md#независимые-release-gates).
 Там учтены [Torrent Storage](TODO_TORRENT_PIPELINE.md) и

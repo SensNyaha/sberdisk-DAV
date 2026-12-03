@@ -86,6 +86,38 @@ Network-none Docker runs use 2 CPU / 2 GiB and retained caches.
   1.068s**. The first interrupted auto-remove run had no delivered result;
   only these separately saved final results are claimed.
 
+## 2026-12-03 — fresh TLS for the selective purge request
+
+The exact-ID permanent-delete request uses the verified, non-reusing TLS
+transport. Its request body cannot be rewound. Metadata lookups retain their
+existing connection pool. A lost response retains the original attempt
+receipt and pending marker. GET reconciliation can still confirm the effect
+when the exact ID is absent from both the original parent and Trash.
+
+The HTTP/1.1 and HTTP/2 loopback controls applied the one POST and cut the
+response before headers. Both old controls used the warmed metadata
+connection. The updated SDK used one separate connection for the POST,
+retained the intent, refused a repeated request and confirmed the applied
+effect through GET. The read-only transport test refuses a POST on the
+fresh connection pool. The focused SDK and ChunkFUSE Linux race suites
+passed in 3.081s and 154.512s. The full root race suite, vet on both
+modules, and both CLI builds passed. Linux verification used one CPU,
+2 GiB and an isolated network.
+
+The next Linux owner and 1 GiB fixture are staged on the VPS under
+`/var/lib/sberdav-1g-fresh-purge-candidate-a901831e080d`. Both binary
+hashes matched and the isolated fixture listed its intended test.
+A new real test has yet to exercise this transport. The original
+[1 GiB failure and exact Trash observation](LARGE_AUTOMATIC_LIFECYCLE.md#get-only-recovery-of-the-exact-purge-on-an-isolated-copy)
+retain their original verdict. This fixture remains staged while the
+independently scoped 3 GiB provider writer runs.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Loopback negative controls | `f69596e3b14b65713588a8fb34ed13f119339c6e0abafcda04cc8a07e86734e5` |
+| Native owner | `4feb00093e578ca381fe605c7a64e8ecbedacec2a6447628df87728120203bf2` |
+| Native lifecycle fixture | `d394ea3c7a2947160322a32bf7b925a7c1a16c2768cf0189fdea3bbddea20e9e` |
+
 ## Real GET-only observation
 
 The new SDK inspector examined the four owned trash objects from

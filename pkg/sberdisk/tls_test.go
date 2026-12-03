@@ -44,6 +44,7 @@ func TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork(t *testing.T) {
 		{c.httpClient, http.MethodPost, "/files/delete"},
 		{c.httpClient, http.MethodPost, "/files/remove"},
 		{c.httpClient, http.MethodDelete, "/files/123"},
+		{c.freshHTTPClient, http.MethodPost, trashPurgeRoute},
 		{c.uploadHTTPClient, http.MethodPost, "/upload"},
 		{c.uploadHTTPClient, http.MethodGet, "/upload"},
 	} {
