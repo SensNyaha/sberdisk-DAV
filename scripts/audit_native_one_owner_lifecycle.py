@@ -10,9 +10,9 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 
 from audit_purge_receipt_chain import verify_sdk_purge_journal
+from collect_native_one_owner_lifecycle import checkpoint_inventory
 from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -143,21 +143,7 @@ def one(paths, message):
 
 def verify_inventory(root, expected):
     require(root.is_dir() and not root.is_symlink(), "unsafe snapshot root")
-    actual = {}
-    for folder, dirs, files in os.walk(root, followlinks=False):
-        for name in sorted(dirs + files):
-            path = Path(folder) / name
-            rel = path.relative_to(root).as_posix()
-            if rel in ("terminal-inventory.json", "terminal-review.json"):
-                continue
-            info = path.lstat()
-            require(not stat.S_ISLNK(info.st_mode), "symlink in evidence")
-            if stat.S_ISDIR(info.st_mode):
-                actual[rel] = {"directory": True}
-            else:
-                require(stat.S_ISREG(info.st_mode), "non-regular evidence")
-                actual[rel] = {"bytes": info.st_size, "sha256": sha(path)}
-            require(len(actual) < 100000, "inventory exceeds limit")
+    actual = checkpoint_inventory(root, exclude=("terminal-inventory.json", "terminal-review.json"))
     require(actual == expected, "snapshot inventory differs from collector")
 
 

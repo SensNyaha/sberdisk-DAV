@@ -779,6 +779,34 @@ waits for the exact stock unit and saves the independent audit under
 `/var/lib/sberdav-stock3gib-watch-11733d3cda9ec129`. If the stock
 test fails, the watcher retains its terminal journal and evidence hashes.
 
+#### Retain a native 3 GiB terminal checkpoint
+
+The local collector binds the terminal systemd invocation and controller
+journal to the sealed 3 GiB action. It checks the absence of the test
+mount and cgroup before hashing the runtime tree. The original actor
+directory stays read-only. The collector saves the inventory, journal and
+local verification report in a separate directory.
+
+The report verifies staged record lengths and SHA-256, current and retired
+source ownership receipts, the cumulative transfer ledger and a verified
+final receipt when present. It records pending markers and preserves the
+inventory if staged data or a receipt fails verification. The collector
+establishes local checkpoint evidence. The existing terminal acceptance
+auditor still evaluates the full provider and cold-read result.
+
+On the VPS the collector refused the active invocation before writing a
+checkpoint. The isolated Linux suite ran 25 tests in 1.550s with the
+network and token directory inaccessible. Controls cover valid retained
+bytes and receipts, damage preserved without acceptance, active-unit
+refusal and repeat-output refusal. The full local Python suite ran
+346 tests with three skips.
+
+Watcher invocation `641218bc06674c41bb5ef897599d012d` is attached to
+the exact existing 3 GiB unit. It writes the terminal checkpoint under
+`/var/lib/sberdav-stock3gib-checkpoint-11733d3cda9ec129/report`.
+The tools manifest SHA-256 is
+`9f32a67e290d725dd835558a0f7e7afb143e5a0e9f2164d694b5d7c61700f4ff`.
+
 #### Bind the next 1 GiB run to the 3 GiB quota window
 
 The quota guard now recognizes the native retained-source 3 GiB writer.

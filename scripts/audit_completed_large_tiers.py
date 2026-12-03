@@ -453,7 +453,7 @@ def verify_three_gib_retained_files(base, scope, result):
     return len(receipts)
 
 
-def audit_native_three_gib(parent, action_sha, invocation):
+def native_three_gib_paths(parent, action_sha):
     action_path = parent / "action.json"
     action = read_sealed_report(action_path, action_sha)
     scope = re.fullmatch(r"/_go_sberdisk_rwtest_v150large_([0-9a-f]{16})", action["scope"])
@@ -463,29 +463,42 @@ def audit_native_three_gib(parent, action_sha, invocation):
             and parent == Path(f"/var/lib/sberdav-v1-stock3gib-{scope[1]}-live")
             and action["unit"] == f"sberdav-v1-stock3gib-{scope[1]}-live"
             and action["phase"] == "native-real-stock-3GiB-retained"
+            and integer(action["file_bytes"], (3 << 30)-37, (3 << 30)-37)
+            and integer(action["block_bytes"], 4 << 20, 4 << 20)
+            and integer(action["delete_posts"], 0, 0) and integer(action["purge_posts"], 0, 0)
             and action["cpu"] == 1 and action["memory_bytes"] == 2 << 30 and action["swap_bytes"] == 0
             and action["stage_bytes"] == 768 << 20 and action["total_stage_bytes"] == 772 << 20,
             "wrong native 3 GiB state or resource profile")
-    unit, base = action["unit"] + ".service", parent / "large-ordinary"
-    state = terminal_state(unit, base, invocation)
     tools = Path(f"/var/lib/sberdav-stock3gib-tools-{commit[:7]}-{scope[1]}")
     if "repeat_preflight_sha256" in action:
         tools = Path(f"/var/lib/sberdav-stock3gib-retained-{scope[1]}")
+    return action, parent / "large-ordinary", tools
+
+
+def verify_native_three_gib_build(tools, action):
     prepared = read_sealed_report(tools / "prepared-review.json", action["prepared_review_sha256"])
     hashes = prepared["hashes"]
-    require(prepared["scope"] == action["scope"] and prepared["source_commit"] == commit
+    require(prepared["scope"] == action["scope"] and prepared["source_commit"] == action["source_commit"]
             and set(hashes) == {"owner", "stock.test", "preflight", "run-quota-preflight.sh"}
             and all(not (tools / name).is_symlink() and file_sha(tools / name) == digest
                     for name, digest in hashes.items())
             and not (tools / "run-native.py").is_symlink()
             and file_sha(tools / "run-native.py") == action["controller_sha256"], "runtime input seals differ")
+
+
+def audit_native_three_gib(parent, action_sha, invocation):
+    action_path = parent / "action.json"
+    action, base, tools = native_three_gib_paths(parent, action_sha)
+    unit = action["unit"] + ".service"
+    state = terminal_state(unit, base, invocation)
+    verify_native_three_gib_build(tools, action)
     controller_path = parent / "controller-result.json"
     controller_sha = file_sha(controller_path)
     controller = read_sealed_report(controller_path, controller_sha)
     events = controller["memory_events"]
     peak = controller["memory_peak_bytes"]
     require(controller["pass_result"] is True and controller["mount_absent"] is True
-            and controller["action_sha256"] == action_sha and controller["source_commit"] == commit
+            and controller["action_sha256"] == action_sha and controller["source_commit"] == action["source_commit"]
             and integer(controller["test_exit"], 0, 0) and integer(peak, 1, action["memory_bytes"])
             and set(events) == {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
             and all(integer(value, 0, (1 << 63)-1) for value in events.values())

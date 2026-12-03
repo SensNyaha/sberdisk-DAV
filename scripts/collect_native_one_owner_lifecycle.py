@@ -113,6 +113,30 @@ def verify_sealed_inputs(parent, tools, plan):
         verify_one_owner_quota_admission(parent, plan)
 
 
+def checkpoint_inventory(parent, *, exclude=()):
+    inventory = {}
+    for folder, dirs, files in os.walk(parent, followlinks=False):
+        for name in sorted(dirs+files):
+            path = Path(folder)/name
+            relative = path.relative_to(parent).as_posix()
+            if relative in exclude:
+                continue
+            info = path.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                inventory[relative] = {"directory":True}
+            else:
+                require(stat.S_ISREG(info.st_mode), "non-regular checkpoint file")
+                digest = sha(path)
+                after = path.lstat()
+                require(os.path.samestat(info, after) and
+                        (info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns) ==
+                        (after.st_mode, after.st_size, after.st_mtime_ns, after.st_ctime_ns),
+                        "checkpoint file changed while hashing")
+                inventory[relative] = {"bytes":info.st_size, "sha256":digest}
+            require(len(inventory) < 99999, "inventory exceeds limit")
+    return inventory
+
+
 def collect(parent, action_sha, invocation):
     require(os.geteuid() == 0 and parent.is_dir() and not parent.is_symlink(),
             "private native root directory and root caller required")
@@ -136,19 +160,7 @@ def collect(parent, action_sha, invocation):
     controller = read(controller_path) if controller_path.exists() else None
     raw = journal_bytes(unit)
     proof = verify_terminal_unit(state, raw, unit, invocation, controller)
-    inventory = {}
-    for folder, dirs, files in os.walk(parent, followlinks=False):
-        for name in sorted(dirs+files):
-            path = Path(folder)/name
-            relative = path.relative_to(parent).as_posix()
-            info = path.lstat()
-            require(not stat.S_ISLNK(info.st_mode), "symlink in original checkpoint")
-            if stat.S_ISDIR(info.st_mode):
-                inventory[relative] = {"directory":True}
-            else:
-                require(stat.S_ISREG(info.st_mode), "non-regular checkpoint file")
-                inventory[relative] = {"bytes":info.st_size, "sha256":sha(path)}
-            require(len(inventory) < 99999, "inventory exceeds limit")
+    inventory = checkpoint_inventory(parent)
     ledger = read(base/"state"/"transfer-budget.json")
     require(ledger["Scope"] == plan["scope"] and ledger["MaximumBytes"] == plan["payload_ceiling"]
             and plan["prepaid_external_observer_bytes"] <= ledger["ReservedBytes"] <= plan["payload_ceiling"]
