@@ -25,6 +25,10 @@ type UploadTransportError struct {
 	requestPhase uint32
 	connection   uint32
 	tlsALPN      uint32
+	started      bool
+	elapsed      time.Duration
+	startBudget  time.Duration
+	withDeadline bool
 }
 
 // MultipartSourceProgress reports bytes read by the file producer. The
@@ -35,6 +39,8 @@ type MultipartSourceProgress struct {
 	httpStatus               int
 	transportFailed          bool
 	readingAtFailure         bool
+	sinceSourceProgress      time.Duration
+	observedSourceProgress   bool
 }
 
 // SourceFailure describes an input read failure in fixed terms. An empty
@@ -50,6 +56,12 @@ func (e *MultipartSourceProgress) ReadingAtTransportFailure() (reading, observed
 	return e.readingAtFailure, e.transportFailed
 }
 
+// SourceProgressAge reports time since the last local read returned bytes
+// before the transport failure. It does not measure provider receipt.
+func (e *MultipartSourceProgress) SourceProgressAge() (time.Duration, bool) {
+	return e.sinceSourceProgress, e.observedSourceProgress
+}
+
 func (e *MultipartSourceProgress) Error() string {
 	summary := fmt.Sprintf("sberdisk multipart source: read_bytes=%d expected_bytes=%d", e.ReadBytes, e.ExpectedBytes)
 	if e.cause != "" {
@@ -61,14 +73,19 @@ func (e *MultipartSourceProgress) Error() string {
 	if reading, observed := e.ReadingAtTransportFailure(); observed {
 		summary += fmt.Sprintf(" reading_at_failure=%t", reading)
 	}
+	if age, observed := e.SourceProgressAge(); observed {
+		summary += fmt.Sprintf(" source_progress_age_ms=%d", age.Milliseconds())
+	}
 	return summary
 }
 
 type multipartSourceReader struct {
-	reader  io.Reader
-	read    int64
-	readErr error
-	reading atomic.Bool
+	reader       io.Reader
+	started      time.Time
+	read         int64
+	readErr      error
+	reading      atomic.Bool
+	lastProgress atomic.Int64 // monotonic elapsed nanoseconds plus one
 }
 
 type multipartSourceCancelKey struct{}
@@ -84,6 +101,9 @@ func WithMultipartSourceCancel(ctx context.Context, cancel context.CancelFunc) c
 func (r *multipartSourceReader) Read(p []byte) (int, error) {
 	r.reading.Store(true)
 	n, err := r.reader.Read(p)
+	if n > 0 {
+		r.lastProgress.Store(int64(time.Since(r.started)) + 1)
+	}
 	r.reading.Store(false)
 	r.read += int64(n)
 	r.readErr = err
@@ -297,7 +317,24 @@ func (e *UploadTransportError) Error() string {
 	if alpn := e.TLSALPN(); alpn != "" {
 		suffix += " tls_alpn=" + alpn
 	}
+	if elapsed, ok := e.RequestElapsed(); ok {
+		suffix += fmt.Sprintf(" request_elapsed_ms=%d", elapsed.Milliseconds())
+	}
+	if budget, ok := e.StartDeadlineBudget(); ok {
+		suffix += fmt.Sprintf(" request_start_budget_ms=%d", budget.Milliseconds())
+	}
 	return fmt.Sprintf("sberdisk upload transport: stage=%s kind=%s%s", e.Stage, e.Kind, suffix)
+}
+
+// RequestElapsed reports the duration of this POST transport attempt.
+func (e *UploadTransportError) RequestElapsed() (time.Duration, bool) {
+	return e.elapsed, e.started
+}
+
+// StartDeadlineBudget reports the caller's remaining deadline when the
+// transport attempt began. No caller deadline means no observation.
+func (e *UploadTransportError) StartDeadlineBudget() (time.Duration, bool) {
+	return e.startBudget, e.withDeadline
 }
 
 func safeUploadTransportError(stage string, err error) *UploadTransportError {
@@ -340,6 +377,8 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 		},
 		GotFirstResponseByte: func() { note(uploadResponseStarted) },
 	})
+	started := time.Now()
+	deadline, bounded := ctx.Deadline()
 	res, err := w.send(traced, w.c.uploadEndpoint, route, contentType, body, knownLength...)
 	if err == nil {
 		return res, nil
@@ -348,6 +387,12 @@ func (w *SandboxWriter) sendUpload(ctx context.Context, stage, route, contentTyp
 	failure.requestPhase = observed.Load()
 	failure.connection = connection.Load()
 	failure.tlsALPN = alpn.Load()
+	failure.started = true
+	failure.elapsed = time.Since(started)
+	if bounded {
+		failure.startBudget = max(0, deadline.Sub(started))
+		failure.withDeadline = true
+	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, errors.Join(failure, ctxErr)
 	}

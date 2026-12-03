@@ -737,7 +737,7 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		kind  string
 	}
 	done := make(chan multipartProducerResult, 1)
-	fileSource := multipartSourceReader{reader: source}
+	fileSource := multipartSourceReader{reader: source, started: time.Now()}
 	go func() {
 		result := multipartProducerResult{stage: "multipart_header", kind: "write"}
 		h := sha256.New()
@@ -779,6 +779,8 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	response, err := w.sendUpload(ctx, "multipart", "/upload/file/"+s.SessionID, multi.FormDataContentType(), pipeR, bodyLength)
 	if err != nil {
 		reading := fileSource.reading.Load()
+		lastProgress := fileSource.lastProgress.Load()
+		failedAt := time.Since(fileSource.started)
 		pipeR.CloseWithError(err)
 		if stop, _ := ctx.Value(multipartSourceCancelKey{}).(context.CancelFunc); stop != nil {
 			stop()
@@ -786,6 +788,10 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 		<-done
 		progress := fileSource.progress(size)
 		progress.transportFailed, progress.readingAtFailure = true, reading
+		if lastProgress != 0 {
+			progress.sinceSourceProgress = failedAt - time.Duration(lastProgress-1)
+			progress.observedSourceProgress = true
+		}
 		return Entry{}, errors.Join(err, progress)
 	}
 	defer response.Body.Close()

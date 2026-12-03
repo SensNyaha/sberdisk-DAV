@@ -105,12 +105,21 @@ func logProviderFailure(err error) {
 		if alpn := transport.TLSALPN(); alpn != "" {
 			suffix += " tls_alpn=" + alpn
 		}
+		if elapsed, ok := transport.RequestElapsed(); ok {
+			suffix += fmt.Sprintf(" request_elapsed_ms=%d", elapsed.Milliseconds())
+		}
+		if budget, ok := transport.StartDeadlineBudget(); ok {
+			suffix += fmt.Sprintf(" request_start_budget_ms=%d", budget.Milliseconds())
+		}
 	}
 	var source *sdk.MultipartSourceProgress
 	if errors.As(err, &source) {
 		suffix += fmt.Sprintf(" source_read_bytes=%d source_expected_bytes=%d", source.ReadBytes, source.ExpectedBytes)
 		if reading, observed := source.ReadingAtTransportFailure(); observed {
 			suffix += fmt.Sprintf(" source_read_at_failure=%t", reading)
+		}
+		if age, observed := source.SourceProgressAge(); observed {
+			suffix += fmt.Sprintf(" source_progress_age_ms=%d", age.Milliseconds())
 		}
 		if cause, status := source.SourceFailure(); cause != "" {
 			suffix += " source_cause=" + safeProviderLabel(cause)

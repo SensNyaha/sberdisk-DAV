@@ -238,6 +238,88 @@ func TestOwnedByteUploadPreparesSourceBeforeSession(t *testing.T) {
 	}
 }
 
+func TestPreparedMultipartDeadlineReportsRequestAndLastSourceRead(t *testing.T) {
+	for _, readSource := range []bool{false, true} {
+		t.Run(fmt.Sprintf("readSource=%t", readSource), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				if err := os.Chmod(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				writer := persistentMockWriter(t, "http://127.0.0.1:1", dir)
+				full := safeConcurrentTestRoot + "/partial-block.bin"
+				data := bytes.Repeat([]byte{0x3c}, 4<<20)
+				writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+					if r.Method != http.MethodGet || r.URL.Path != "/files" {
+						t.Fatal("unexpected metadata call")
+					}
+					return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+				})
+				sessions, bodies := 0, 0
+				writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+					defer r.Body.Close()
+					switch r.URL.Path {
+					case "/upload/multisessions":
+						sessions++
+						var request struct{ Files []UploadFileSpec }
+						if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Files) != 1 {
+							return nil, errors.New("invalid fixture session")
+						}
+						time.Sleep(40 * time.Second)
+						file := request.Files[0]
+						return trashReply(http.StatusOK, fmt.Sprintf(`{"sessions":[{"id":%d,"sessionId":"fixture-session","size":%d,"filePath":%q,"fileId":"83"}]}`, file.ID, file.Size, file.FilePath))
+					case "/upload/file/fixture-session":
+						bodies++
+						if readSource {
+							time.Sleep(5 * time.Second)
+							parts, err := r.MultipartReader()
+							if err != nil {
+								return nil, err
+							}
+							part, err := parts.NextPart()
+							if err != nil {
+								return nil, err
+							}
+							if _, err := io.CopyN(io.Discard, part, 1); err != nil {
+								return nil, err
+							}
+						}
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					default:
+						return nil, errors.New("unexpected fixture POST")
+					}
+				})
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				_, err := writer.UploadOwnedBytes(ctx, full, "application/octet-stream", data)
+				var transport *UploadTransportError
+				var progress *MultipartSourceProgress
+				if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.Is(err, context.DeadlineExceeded) ||
+					!errors.As(err, &transport) || transport.Stage != "multipart" || !errors.As(err, &progress) {
+					t.Fatal("lost multipart deadline or quarantine", err)
+				}
+				elapsed, observed := transport.RequestElapsed()
+				budget, bounded := transport.StartDeadlineBudget()
+				age, read := progress.SourceProgressAge()
+				if !observed || !bounded || elapsed != 20*time.Second || budget != elapsed || read != readSource ||
+					read && (age != 15*time.Second || progress.ReadBytes <= 0 || progress.ReadBytes >= int64(len(data))) ||
+					!read && (age != 0 || progress.ReadBytes != 0) {
+					t.Fatal("incorrect request timing or local progress", elapsed, budget, age, progress)
+				}
+				marker, err := ReadSandboxPendingUpload(writer.root, writer.journal.dir, full)
+				if err != nil || marker.MultipartAcknowledged || marker.Version != PendingUploadPrehashedVersion ||
+					marker.SourceSHA256 != fmt.Sprintf("%x", sha256.Sum256(data)) {
+					t.Fatal("unexpected prepared intent", marker, err)
+				}
+				if _, err := writer.UploadOwnedBytes(t.Context(), full, "application/octet-stream", data); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || sessions != 1 || bodies != 1 {
+					t.Fatal("uncertain POST was replayed", err, sessions, bodies)
+				}
+			})
+		})
+	}
+}
+
 func TestOwnedReceiptNeverReleasesPendingQuarantine(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {

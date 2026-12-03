@@ -1113,6 +1113,40 @@ action. The superseded intent continues to fence source cleanup.
 | Updated copied manifest | `939bb5791973e1444c7fc638ef80a52f79f57bcda648053e42173133bf9c0edf` |
 | Independent acceptance | `6320e415108b96ba3d2f2d4525cadc27e3390869924ccbb132554333aa5a029c` |
 
+#### Timing the immutable multipart deadline
+
+The original SDK marker dates to 18:16:41.577 UTC. The owner logged the
+first multipart failure at 18:26:41 UTC, consistent with the detached
+ten-minute commit deadline that covers preflight, upload and verification.
+The original journal records the number of source bytes read at failure.
+It has no timestamp for the last read or for the start of the multipart
+request, so it leaves the elapsed first-send window and stall duration
+unresolved.
+
+The SDK now reports `request_elapsed_ms` and, with a caller deadline,
+`request_start_budget_ms` for a failed POST. On multipart transport
+failure, `source_progress_age_ms` measures the time since a local read
+last returned bytes. The SDK samples it before closing the pipe and
+canceling the dedicated source. It omits the field if it observed no
+source bytes before the failure. FUSE logs these fixed numeric fields.
+They measure local timing. The original deadlines, pending journal and
+no-replay policy still apply.
+
+A deterministic regression spent 40 seconds on the session and showed
+20 seconds remaining when multipart began. It measured 15 seconds since
+the last local read in the partial-body case and omitted progress age
+when the body had never been read. Both cases retained the version-4
+marker and rejected replay before any additional POST. The regression
+passed 40 repeats on Windows. The full Linux SDK and ChunkFS race suites
+passed in 62.070s and 146.317s with 814 named passes including subtests.
+The focused ChunkFUSE race passed 11 cases in 6.428s. Vet and CLI build
+passed. The SDK race binary then passed 24 additional repeats and the
+verified TLS transport checks on the one-CPU VPS with external networking
+and credential access disabled. Invocation
+`904978aeb12d46d8a324b424c8828ba5` exited with 58912768 peak bytes and
+zero memory events. The production read-only service kept PID 2123201
+and zero restarts.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
