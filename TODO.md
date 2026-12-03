@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 prepublication evidence, 2026-12-03. The fixture retains
+the source ID, size and digest proof before full kernel readback.
+A forced kernel EIO preserved the proof, manifest and held callback.
+The healthy automatic lifecycle and both focused race cases were checked.
+[Kernel fault and lifecycle](docs/LARGE_AUTOMATIC_LIFECYCLE.md#retain-the-source-proof-before-the-prepublication-kernel-read).
+
 P0-04 independent cold source read, 2026-12-03. The corrected
 owner and exact 1 GiB state clone passed the offline VPS mount-namespace
 probe. The cold reader inherits the original spend and has a cap of

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — keep prepublication source verification evidence
+
+- Persist independent source and ownership proof before the separate full
+  FUSE read. A failed kernel read keeps the callback held and reports the
+  number of bytes read.
+
 ## 2026-12-03 — quota handoff after a prepublication failure
 
 - Verify a sealed source-only provider observation against the original

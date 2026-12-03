@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -33,6 +34,7 @@ type largeLifecycleProfile struct {
 	maxSources             int
 	revisionCache          bool
 	coldRangeCut           bool
+	prepublicationReadCut  bool
 	admittedAvailableBytes int64
 }
 
@@ -42,6 +44,15 @@ func largeLifecycleSmokeProfile() largeLifecycleProfile {
 
 func TestLargeOrdinaryAutomaticLifecycleSDKKernel(t *testing.T) {
 	runLargeAutomaticLifecycle(t, largeLifecycleSmokeProfile(), false)
+}
+
+func TestLargeLifecycleKeepsSourceProofAfterKernelReadFailure(t *testing.T) {
+	if os.Getenv("SBERDISK_LARGE_LIFECYCLE_SOURCE_PROOF") != "1" {
+		t.Skip("explicit held-callback kernel read interruption")
+	}
+	profile := largeLifecycleSmokeProfile()
+	profile.prepublicationReadCut = true
+	runLargeAutomaticLifecycle(t, profile, false)
 }
 
 func TestLargeOrdinaryAutomaticLifecycleRevisionCacheSDKKernel(t *testing.T) {
@@ -214,6 +225,8 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	}
 	var client *sdk.Client
 	var cloud *v96Cloud
+	var cutSourceReads atomic.Bool
+	var cutSourceGETs atomic.Int32
 	if live {
 		if err := validateCloudDNS(ctx); err != nil {
 			t.Fatal(err)
@@ -237,7 +250,14 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		if profile.revisionCache {
 			cloud.createdAt = "2026-11-28T00:00:00Z"
 		}
-		server := httptest.NewTLSServer(cloud)
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if cutSourceReads.Load() && r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/download/file/") {
+				cutSourceGETs.Add(1)
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			cloud.ServeHTTP(w, r)
+		}))
 		defer server.Close()
 		gate := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
 		restore := gate.transport(server)
@@ -567,24 +587,71 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if fresh, e := largeStockManifestBytes(ctx, state); e != nil || !reflect.DeepEqual(fresh, snapshot) {
 		t.Fatal("callback source snapshot changed", e)
 	}
-	verifyKernel := func(bufferOffset int) {
+	// Preserve the independent source checks while the callback is still
+	// held. A later kernel read can fail without invalidating this evidence.
+	sourceProofPath := base + "/prepublication-sources.json"
+	manifestSHA := fmt.Sprintf("%x", sha256.Sum256(snapshot))
+	type prepublicationProof struct {
+		Sources      []completionGCObject `json:"sources"`
+		SourceBytes  int64                `json:"source_bytes"`
+		SHA256       string               `json:"sha256"`
+		ManifestSHA  string               `json:"source_manifest_sha256"`
+		StageRecords int                  `json:"staged_records"`
+	}
+	sourceProof := prepublicationProof{sources, int64(len(sources)) * tier.block, wantSHA, manifestSHA, len(before.Records)}
+	if err = completionCrashWrite(sourceProofPath, sourceProof); err != nil {
+		t.Fatal(err)
+	}
+	logSpend("independent_sources_verified")
+	verifyKernel := func(bufferOffset int) error {
 		f, e := os.Open(mnt + "/" + largeStockName)
 		if e != nil {
-			t.Fatal(e)
+			return e
 		}
 		h := sha256.New()
 		buffer := make([]byte, (256<<10)+bufferOffset)[bufferOffset:]
 		n, e := io.CopyBuffer(h, io.LimitReader(f, tier.size+1), buffer)
-		closed := f.Close()
-		if e != nil || closed != nil || n != tier.size || hex.EncodeToString(h.Sum(nil)) != wantSHA {
-			t.Fatal("full kernel bytes differ", e, closed)
+		if e = errors.Join(e, f.Close()); e != nil {
+			return fmt.Errorf("kernel read stopped at %d bytes: %w", n, e)
 		}
+		if n != tier.size || hex.EncodeToString(h.Sum(nil)) != wantSHA {
+			return fmt.Errorf("kernel size or SHA-256 differs after reading %d bytes", n)
+		}
+		return nil
 	}
-	verifyKernel(0)
-	logSpend("independent_sources_and_kernel_verified")
-	if err = completionCrashWrite(base+"/prepublication-sources.json", map[string]any{"sources": sources, "source_bytes": int64(len(sources)) * tier.block, "sha256": wantSHA, "source_manifest_sha256": fmt.Sprintf("%x", sha256.Sum256(snapshot)), "staged_records": len(before.Records)}); err != nil {
+	cutSourceReads.Store(profile.prepublicationReadCut)
+	err = verifyKernel(0)
+	if profile.prepublicationReadCut {
+		if !errors.Is(err, syscall.EIO) || cutSourceGETs.Load() == 0 {
+			t.Fatal("expected interrupted kernel read after source proof", err)
+		}
+		var retained prepublicationProof
+		if err = completionRead(sourceProofPath, &retained); err != nil || !reflect.DeepEqual(retained, sourceProof) {
+			t.Fatal("original source proof lost after kernel read failure", err)
+		}
+		if fresh, e := largeStockManifestBytes(ctx, state); e != nil || !reflect.DeepEqual(fresh, snapshot) {
+			t.Fatal("source manifest changed after kernel read failure", e)
+		}
+		if _, e := os.Stat(release); !errors.Is(e, os.ErrNotExist) {
+			t.Fatal("completion callback released despite kernel read failure", e)
+		}
+		if e := q.locked(ctx, func() error {
+			job, e := q.readJob(meta.InfoHash)
+			if e == nil && (job.State != "registered" || job.Attempts != 0) {
+				return errors.New("publication started after failed kernel proof")
+			}
+			return e
+		}); e != nil {
+			t.Fatal(e)
+		}
+		t.Logf("LARGE_LIFECYCLE_SOURCE_PROOF_RETAINED sources=%d source_bytes=%d denied_gets=%d",
+			len(retained.Sources), retained.SourceBytes, cutSourceGETs.Load())
+		return
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
+	logSpend("independent_sources_and_kernel_verified")
 	held, err = os.Open(mnt + "/" + largeStockName)
 	if err != nil {
 		t.Fatal(err)
@@ -707,7 +774,9 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		// short fragment when the kernel reaches its page limit.
 		coldBufferOffset = 37
 	}
-	verifyKernel(coldBufferOffset)
+	if err := verifyKernel(coldBufferOffset); err != nil {
+		t.Fatal(err)
+	}
 	write, e := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
 	if write != nil {
 		write.Close()

@@ -1520,6 +1520,33 @@ Private files are in `dist/vps-cold-read-a8969cb83ad34bdc/` and
 | Offline namespace probe | `d010222eda792122847b69223b0515616279a1da7ea65c474a29426a37ab6738` |
 | Live launcher | `e48b4f581ce06ef2fe9a5fcb26e1fe661a3e4076d3ed28b69e7038ab18555b86` |
 
+#### Retain the source proof before the prepublication kernel read
+
+The lifecycle fixture now persists the original SHA-256, provider ID
+and size for every checked source after matching its SDK receipt and
+rechecking the held manifest. It records that checkpoint before the
+first byte of the separate full kernel read. The kernel read must
+still verify the full logical size and SHA-256 before the callback is
+released. A kernel error records the number of bytes read.
+
+The loopback control enables a provider HTTP 403 only after the
+independent source verification. It requires kernel EIO, the original
+source proof on disk, an unchanged manifest and a still-registered
+job with zero finalization attempts. With the old checkpoint order
+the same control reached kernel EIO and found the proof file missing.
+
+The corrected fault case retained 15 source proofs covering 31457280
+bytes and counted one denied GET. It passed under race in 58.52s.
+The same build completed the ordinary stock, publication, GC, purge and
+cold FUSE control in 229.69s. Vet and the kernel mount absence check
+passed. The one-CPU, 2 GiB runner exited 0 with peak memory 733315072
+bytes and zero memory events.
+
+| Private regression output | SHA-256 |
+| --- | --- |
+| Old checkpoint order | `b5ead31dbde831c6d67353af99df69defa7bb3b35da2b0a1916b52dfbe97a54d` |
+| Corrected fault and normal lifecycle | `1811bcefe57cae49d403b5f2b39a760e9f0c7302ff75dd646fbc43dd215811da` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
