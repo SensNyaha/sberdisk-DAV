@@ -1083,6 +1083,36 @@ The production read-only service kept PID 2123201 and zero restarts.
 | Exact predecessor bytes | `739df34bb514bbfe4c1ac07f756efd9788fa0f35a703d14288dd79e2c1ac298e` |
 | Cumulative observer ledger | `d61bdf350e55930fe5ca8ba29cbd7a0d4df37b9fac669deaffd50470d94d6bea` |
 
+#### Offline generation rotation for the retained 1 GiB state
+
+The native CLI planned and applied the block 140 rotation on a separate
+VPS copy. The service bound the three copied directories at the original
+absolute state, queue and journal paths inside its own mount namespace.
+It verified the mount identities and carried forward the observer ledger.
+Both runs used a private network namespace, allowed only Unix sockets,
+and had no access to the credential. The first two inventory prechecks
+accounted for directories incorrectly and stopped before running the CLI.
+The corrected check matched all 6425 copied entries within the three
+directories, with only the ledger advanced from the original.
+
+Apply invocation `c84e262cab3846118cf7dd50b5823c1b` matched the sealed
+plan. The manifest advanced from sequence 39750 to 39751, making 39752
+the earliest generation for a subsequent block write. It retained generation 39751
+and the original SDK marker fingerprint as a superseded intent. The
+post-run audit matched all 6137 staged records, the original queue, SDK
+journal and cumulative ledger. Only the copied manifest changed. All
+6461 original inventory entries still matched. Apply peaked at 22716416
+bytes with zero memory events. Its cgroup and all test mounts were absent
+after exit. The production read-only service still had zero restarts.
+Any follow-up using the rotated copy requires a separate bounded writer
+action. The superseded intent continues to fence source cleanup.
+
+| Rotation evidence | SHA-256 |
+| --- | --- |
+| Sealed local plan | `eaf19a5d2a3ab4934e73fc8fd495d786c11df3c1aaab901eb87867d7ab45cfc9` |
+| Updated copied manifest | `939bb5791973e1444c7fc638ef80a52f79f57bcda648053e42173133bf9c0edf` |
+| Independent acceptance | `6320e415108b96ba3d2f2d4525cadc27e3390869924ccbb132554333aa5a029c` |
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
