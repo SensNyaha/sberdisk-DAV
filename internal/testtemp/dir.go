@@ -4,38 +4,44 @@ package testtemp
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"runtime"
 	"syscall"
 	"testing"
 	"time"
 )
 
-// Dir arranges a bounded retry for ERROR_DIR_NOT_EMPTY on Windows. The
-// standard testing cleanup still reports failures that leave files behind.
+// Dir arranges a bounded retry for ERROR_DIR_NOT_EMPTY on Windows.
 func Dir(t testing.TB) string {
 	t.Helper()
-	dir := t.TempDir()
 	if runtime.GOOS != "windows" {
-		return dir
+		return t.TempDir()
 	}
-	root, err := filepath.EvalSymlinks(dir)
-	if err != nil || !filepath.IsAbs(root) {
-		return dir
+	// Own the whole tree. With t.TempDir the testing package can hit the
+	// same Windows removal race again while removing its outer directory.
+	dir, err := os.MkdirTemp("", "sberdisk-test-")
+	if err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		current, err := filepath.EvalSymlinks(dir)
-		if err != nil || current != root {
-			return
-		}
-		const directoryNotEmpty = syscall.Errno(145)
-		// Windows can briefly report a directory as nonempty after deleting
-		// its last file. The testing package retries other transient errors.
-		for _, delay := range []time.Duration{0, time.Millisecond, 5 * time.Millisecond, 20 * time.Millisecond, 50 * time.Millisecond} {
-			time.Sleep(delay)
-			if err := os.RemoveAll(root); !errors.Is(err, directoryNotEmpty) {
+		const (
+			accessDenied      = syscall.Errno(5)
+			sharingViolation  = syscall.Errno(32)
+			directoryNotEmpty = syscall.Errno(145)
+		)
+		// Keep the Windows testing package's retries for transient sharing
+		// errors and also handle delayed removal of a directory's last file.
+		deadline := time.Now().Add(2 * time.Second)
+		for delay := time.Millisecond; ; delay = min(2*delay, 100*time.Millisecond) {
+			err := os.RemoveAll(dir)
+			if err == nil {
 				return
 			}
+			retryable := errors.Is(err, accessDenied) || errors.Is(err, sharingViolation) || errors.Is(err, directoryNotEmpty)
+			if !retryable || time.Until(deadline) <= delay {
+				t.Errorf("temporary directory cleanup: %v", err)
+				return
+			}
+			time.Sleep(delay)
 		}
 	})
 	return dir
