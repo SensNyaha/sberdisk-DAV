@@ -558,6 +558,10 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 			wait = 200 * time.Millisecond
 		case attempt == 1 && firstTransient && transientUploadLookupError(err):
 			wait = 2 * time.Second
+			// A connection can stay in use through other HTTP/2 streams
+			// after its listing responses start failing. Run the final
+			// complete GET lookup through the force-fresh transport.
+			ctx = context.WithValue(ctx, freshUploadPreflightKey{}, true)
 		default:
 			return false, err
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,92 @@ import (
 	"syscall"
 	"testing"
 )
+
+func TestSandboxUploadPreflightEscapesAnHTTP2ConnectionWithAnActiveStream(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/preflight-fresh.bin"
+	type connectionKey struct{}
+	var connections, sharedConnection, sharedGETs, freshGETs, sessions atomic.Int32
+	profileClosed := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		connection := r.Context().Value(connectionKey{}).(int32)
+		if r.Method != http.MethodGet || r.ProtoMajor != 2 {
+			t.Errorf("unexpected request method or protocol: %s %s", r.Method, r.Proto)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		switch r.URL.Path {
+		case "/profile":
+			defer close(profileClosed)
+			sharedConnection.Store(connection)
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		case "/files":
+			if connection == sharedConnection.Load() {
+				sharedGETs.Add(1)
+				w.Header().Set("Content-Length", "128")
+				fmt.Fprint(w, `{"data":[]`)
+				return
+			}
+			freshGETs.Add(1)
+			fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
+		default:
+			t.Errorf("unexpected API request: %s", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	server.EnableHTTP2 = true
+	server.Config.ConnContext = func(ctx context.Context, _ net.Conn) context.Context {
+		return context.WithValue(ctx, connectionKey{}, connections.Add(1))
+	}
+	server.StartTLS()
+	defer server.Close()
+
+	upload := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/upload/multisessions" {
+			t.Errorf("preflight dispatched an unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		sessions.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer upload.Close()
+	writer := persistentMockWriter(t, upload.URL, t.TempDir())
+	writer.c.endpoint = server.URL
+	shared := server.Client().Transport.(*http.Transport).Clone()
+	shared.ForceAttemptHTTP2 = true
+	fresh := shared.Clone()
+	fresh.DisableKeepAlives = true
+	writer.c.httpClient.Transport = shared
+	writer.c.freshHTTPClient.Transport = fresh
+	defer shared.CloseIdleConnections()
+	defer fresh.CloseIdleConnections()
+	profile, err := writer.c.request(t.Context(), http.MethodGet, "/profile", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer profile.Body.Close()
+	_, err = writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{})
+	if sharedGETs.Load() != 2 || freshGETs.Load() != 1 || connections.Load() != 2 || sessions.Load() != 1 ||
+		!errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusServiceUnavailable) {
+		t.Fatalf("preflight did not use one fresh GET before dispatch: shared=%d fresh=%d connections=%d sessions=%d err=%v",
+			sharedGETs.Load(), freshGETs.Load(), connections.Load(), sessions.Load(), err)
+	}
+	if exists, err := writer.journal.contains(full); err != nil || !exists {
+		t.Fatal("uncertain session lost its durable marker", err)
+	}
+	select {
+	case <-profileClosed:
+		t.Fatal("preflight closed the original active stream")
+	default:
+	}
+	_, err = writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{})
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 ||
+		sharedGETs.Load() != 2 || freshGETs.Load() != 1 {
+		t.Fatal("repeat upload bypassed the original quarantine", err)
+	}
+}
 
 func TestSandboxUploadPreflightRetriesOnlyMetadataGET(t *testing.T) {
 	const full = safeConcurrentTestRoot + "/lookup-retry.bin"
@@ -244,7 +331,7 @@ func TestSandboxUploadPreflightOneDelayedTransientGET(t *testing.T) {
 			writer := persistentMockWriter(t, "http://127.0.0.1:1", t.TempDir())
 			gets, sessions := 0, 0
 			var claim os.FileInfo
-			writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+			metadata := testRoundTrip(func(r *http.Request) (*http.Response, error) {
 				if r.Method != http.MethodGet || r.URL.Path != "/files" || r.URL.Query().Get("page") != "1" {
 					t.Fatal("retry did not restart from the first metadata page", r.Method, r.URL.Path)
 				}
@@ -265,6 +352,8 @@ func TestSandboxUploadPreflightOneDelayedTransientGET(t *testing.T) {
 				}
 				return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
 			})
+			writer.c.httpClient.Transport = metadata
+			writer.c.freshHTTPClient.Transport = metadata
 			writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
 				if r.Method != http.MethodPost || r.URL.Path != "/upload/multisessions" {
 					t.Fatal("unexpected upload request", r.Method, r.URL.Path)

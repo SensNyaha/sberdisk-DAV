@@ -33,6 +33,7 @@ func IsStatus(err error, code int) bool {
 var ErrRangeUnsupported = errors.New("server ignored HTTP Range; refusing incomplete resume")
 
 type immutableLookupResetRetryKey struct{}
+type freshUploadPreflightKey struct{}
 
 // Retrying operations here are GET only. Never replay unverified write operations.
 func (c *Client) request(ctx context.Context, method, resource string, q url.Values, rangeHeader string) (*http.Response, error) {
@@ -45,6 +46,10 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	}
 	base.Path = resource
 	base.RawQuery = q.Encode()
+	client := c.httpClient
+	if ctx.Value(freshUploadPreflightKey{}) == true && c.freshHTTPClient != nil {
+		client = c.freshHTTPClient
+	}
 	unauthorizedRefreshUsed := false
 	transportRetries := 0
 	for attempt := 0; attempt < 4; attempt++ {
@@ -71,7 +76,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		if rangeHeader != "" {
 			req.Header.Set("Range", rangeHeader)
 		}
-		res, err := c.httpClient.Do(req)
+		res, err := client.Do(req)
 		if err != nil {
 			// GETs share one retry for pre-response timeout and EOF.
 			// Immutable read lookups also admit a reset within that budget.
@@ -88,7 +93,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				// connection merely repeats the timeout. Retire idle GET
 				// connections before retry/return; active response bodies
 				// and the separate non-replayable upload pool stay intact.
-				c.CloseIdleReadConnections()
+				client.CloseIdleConnections()
 			}
 			if !(retryTimeout || retryEOF || retryReset) || transportRetries >= 1 || attempt == 3 || ctx.Err() != nil {
 				// net/http wraps transport failures in *url.Error, whose

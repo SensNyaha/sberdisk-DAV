@@ -914,6 +914,43 @@ SIGKILL and cold recovery boundaries and the stock automatic lifecycle.
 ChunkFUSE vet and CLI build passed with zero cgroup memory events.
 This change was tested offline.
 
+### Fresh connection for the final upload preflight
+
+An active HTTP/2 stream can keep a shared connection in use while its
+file listings return truncated response bodies. A controlled verified
+TLS fixture reproduced this before the upload session. The old SDK
+made three metadata GETs on that connection and started zero sessions.
+
+When two complete preflight scans fail with recognized transient errors,
+the existing delayed scan now starts at page one on the separate fresh
+read client. It keeps the same TLS settings and retry limit. The fixture
+observed two GETs on the original connection and one fresh GET. It then
+reached the first session POST, retained the original pending marker
+after HTTP 503, and refused a repeated upload. The original active
+stream stayed open throughout the proof.
+
+All focused upload-preflight tests passed twice under Linux race in
+18.188s. The first corrected-transport run is retained because its TLS
+fixture address violated the test-only HTTP upload endpoint contract.
+The final fixture gives the synthetic session its own loopback endpoint.
+The same focused tests passed on the target VPS with loopback networking,
+credentials inaccessible, a quarter CPU and a 256 MiB memory limit.
+Its cgroup peaked at 3682304 bytes with zero memory events. The active
+provider run continues using its sealed earlier owner binary.
+
+The full SDK and ChunkFS race suites passed in 72.950s and 161.692s.
+Rclone race, vet in all three modules and the owner CLI build passed.
+The two focused FUSE checks covered source preservation before session
+dispatch and the stock automatic lifecycle. The Linux regression
+container recorded zero memory events.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Focused Linux race log | `0b18d23d9a7cd521b913f125a6dd9d2e697fc8ad045e5fd630417314bf8d7567` |
+| Initial fixture refusal | `06b781dd921b4b8255d245fadd6539e0f1db53b8a8e676c70d91546388c1e154` |
+| VPS SDK test binary | `20b43c4e470b5a2012a85f1bf895cf20198ab9c77be0832362837622c5ff8717` |
+| VPS loopback log | `ad26d41636c0806d478da634e42fe7ab6dfacfaa5d25f578a77ddec35dccc433` |
+
 ### Prepared one-owner bundle with the HTTP/2 recovery
 
 The `51f0940` source includes the reviewed body timeout retry and
