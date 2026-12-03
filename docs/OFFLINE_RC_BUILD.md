@@ -51,6 +51,34 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-03 internal candidate from cd59c80
+
+The clean `cd59c80` tree passed formatting, Linux race and vet
+across the root, rclone and ChunkFUSE modules with 1150, 73 and 611
+passes and 15, 2 and 105 gated skips, counting subtests. ChunkFUSE
+took 1729.200s. The additional test retained the exact prepublication
+manifest after a kernel read error and passed in 51.67s. The isolated
+one-CPU, 2 GiB and zero-swap container exited 0 with a 1721233408-byte
+peak and zero memory events.
+
+The independent build audit matched all six executable and plugin
+hashes to the preceding `0fe299e` candidate. Two ZIP assemblies
+from the tested build produced the same 58699059 bytes. A separate
+Linux container extracted the archive, ran the ChunkFUSE help
+command and loaded the RO and experimental RW plugins separately.
+It exited 0. The custom providers still emit their known missing
+overview diagnostic. The archive documents the remaining production
+acceptance gates.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `ef7b3834dc010b17f8984ea6d7d4988cd3eba65f48d15b721b0f4e3e6b61cb22` |
+| Regression runner | `1a52398df862f2b3e21a39984b98d6c28ba39f4bae8227bb18d1ab3a21ad3bc9` |
+| ChunkFUSE race log | `d736b5b5b67407f5763b46c49361c98c852db06e8ea568093a7d597a332b8cac` |
+| Build audit | `e5dd318ce3ca019d91c37d5f5d2bccde65662b93e403e70f1f20a277a2b54dc7` |
+| Verified ZIP | `f4dcc98b96915e3e18729514494881700cab598ab8b4fe7591d7a7f21db7c23d` |
+| Archive smoke runner | `b187963a29d651997efff36d0e13e2f4f254b7bfd9cd1b7ad4321c294d4d1dc3` |
+
 ## 2026-12-03 internal candidate from 0fe299e
 
 The sealed candidate includes the ordinary FUSE signed response-body
