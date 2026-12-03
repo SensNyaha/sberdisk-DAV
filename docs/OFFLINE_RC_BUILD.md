@@ -159,10 +159,45 @@ and the native report to the manifest. The internal archive contains
 | Native test report | `9340d8f183712c0e8b61d0e12332f6f4fa424709d81fc98ecda22441b7c3767d` |
 | Windows ZIP | `d1527dd87107a8b432318a89df619799215a33669e58a572ad49e2335425f956` |
 
-The full offline Linux regression of `5014308` is running in container
-`eb2395d9d9e185230aa0e0f7c69e750f20610578113175a423c9c833b427a440`.
-It uses one CPU, 2 GiB and a separate FUSE device with networking disabled.
-Root and rclone race and vet completed. The kernel FUSE stage is pending.
+### Linux candidate from 5014308
+
+An independent offline Go 1.26.10 build from `5014308` produced six Linux
+artifacts. The build audit verified their hashes, dynamic dependencies
+and plugin registration. The packaging audit checked 921 source files.
+Two ZIP assemblies produced the same 58826689 bytes. The extracted copy
+loaded the read-only and test rclone plugins in their intended directories
+and found the ChunkFUSE recovery command in its help output. The packaged
+ChunkFUSE binary matches the SHA-256 of the owner in native invocation
+`419f5cc41886449fa64f49741ac15044`.
+
+The full Linux regression passed formatting, race and vet. It recorded
+1169 root passes, 73 rclone passes and 617 ChunkFUSE passes, counting
+subtests. The corresponding skips were 15, two and 105. The kernel cases
+included stock Transmission crash recovery, automatic publication and
+cleanup, and source proof retention after a kernel read failure. Container
+`eb2395d9d9e185230aa0e0f7c69e750f20610578113175a423c9c833b427a440`
+exited 0 with one CPU, 2 GiB, networking disabled and zero memory events
+at a peak of 1690116096 bytes. The independent audit matched the six
+regression binaries to the ZIP. A PowerShell quoting error affected the
+first metadata capture. The audit passed after reading the same terminal
+container with a corrected JSON format.
+
+A VPS service staged the exact rclone host and read-only plugin from the
+ZIP and copied a local 32771-byte fixture with matching SHA-256. It ran
+in a private network namespace with credential access disabled. The
+service exited with a peak of 7864320 memory bytes and zero memory
+events. The production read-only service still had PID 2123201 and zero
+restarts. The registry emitted the existing external-backend overview
+diagnostic and listed the expected `sberdisk` provider.
+
+| Linux candidate | SHA-256 |
+| --- | --- |
+| Source archive | `8bcd564ed503191acb840350a158eda3a94d2364ebb435b0d94efa6feee8c5d9` |
+| Offline build script | `9c195446cdee0a786fb89b6756eb3803f90eb3afc0ce8d9ac658890409596c05` |
+| Linux ZIP | `f9e80f44a94d0d963ff39547c0d12a8e49edbf422f77ec547e62da9e425b759a` |
+| Linux extraction runner | `9654b943175f523feb19dbe511695d87e34a1605dfbac83bfe1b05b24ff80a2f` |
+| Full Linux regression audit | `54e60f516840e5fbc225f9c59530b08beab42b02ba37a93e3d78993c1a7ac7b4` |
+| VPS read-only pair smoke | `d7c16f6e34c9cef3482cb1a6a1bbb7b370db4d1cf5f14747ff36c40ed2d7bb13` |
 
 ### Windows fixture cleanup after atomic replacement
 
