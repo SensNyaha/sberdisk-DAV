@@ -1026,6 +1026,33 @@ script SHA-256 is
 At the observer's first check, Transmission had reached 54.9% and the
 original production service still had PID 2123201 and zero restarts.
 
+#### Terminal multipart deadline at 59.6 percent
+
+The successor exited after 3792.99s at 59.6 percent. The owner reported
+`uncertain=true stage=multipart cause=deadline phase=request_write` on a
+new HTTP/2 connection. The multipart producer had read 3440640 of 4194304
+source bytes and was outside the source read when the deadline fired.
+Those counters describe local reads. The provider outcome remains
+unresolved. Block 140 retained its prepared version-4 SDK marker and
+the Volume intent. The marker has no multipart acknowledgment.
+
+The independent collector and a second offline audit matched 6461 sealed
+inventory entries, 6137 staged records spanning 201310209 bytes, and all
+272 source references and original receipts. The job remains registered
+at the prepublication boundary. The cumulative ledger retains
+12264144859/64000000000 bytes and 4719 operations. The writer and observer
+are terminal, their cgroups and the test mount are absent, and the writer
+recorded 348344320 peak bytes with zero memory events. The production
+read-only mount still had PID 2123201 and zero restarts.
+
+| Original terminal evidence | SHA-256 |
+| --- | --- |
+| Controller result | `6a2100965076ecffc1caee9f2250255b2dd06280a6fec3411a627721edb880d7` |
+| Observer collection | `a2739494ad520a3136b6c162abff827fa9f72531944e86c429a63c9b150f56d0` |
+| Terminal review | `5f3c0681511acea25c1ec40c7ca371afee4909cb244ef52461fcc7c5accd14c4` |
+| Terminal inventory | `354541eab6be741b3a53dc2de87721f18ee425e05f0c08e4c7cc0397f5ddb318` |
+| Expected SHA-256 of block 140 | `9b241678ba054ef6203e72b0a287f51a82e2b085eacab621d08da1fbef095f25` |
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
