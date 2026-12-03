@@ -36,6 +36,7 @@ type largeLifecycleProfile struct {
 	coldRangeCut           bool
 	prepublicationReadCut  bool
 	admittedAvailableBytes int64
+	quotaCapacityIncrease  int64
 }
 
 func largeLifecycleSmokeProfile() largeLifecycleProfile {
@@ -43,7 +44,9 @@ func largeLifecycleSmokeProfile() largeLifecycleProfile {
 }
 
 func TestLargeOrdinaryAutomaticLifecycleSDKKernel(t *testing.T) {
-	runLargeAutomaticLifecycle(t, largeLifecycleSmokeProfile(), false)
+	profile := largeLifecycleSmokeProfile()
+	profile.quotaCapacityIncrease = 15 << 30
+	runLargeAutomaticLifecycle(t, profile, false)
 }
 
 func TestLargeLifecycleKeepsSourceProofAfterKernelReadFailure(t *testing.T) {
@@ -140,6 +143,47 @@ func recordInitialLifecycleQuota(path string, quota chunkfs.QuotaSnapshot, minim
 			quota.AvailableBytes, admitted)
 	}
 	return nil
+}
+
+func lifecycleQuotaCapacityDelta(initial, beforePurge, afterPurge, terminal chunkfs.QuotaSnapshot, finalBytes, sourceBytes int64) (int64, error) {
+	if !initial.Valid() || !beforePurge.Valid() || !afterPurge.Valid() || terminal != afterPurge {
+		return 0, errors.New("invalid or inconsistent lifecycle quota snapshots")
+	}
+	if beforePurge.TotalBytes != afterPurge.TotalBytes ||
+		beforePurge.UsedBytes-afterPurge.UsedBytes != sourceBytes ||
+		afterPurge.AvailableBytes-beforePurge.AvailableBytes != sourceBytes {
+		return 0, errors.New("purge quota must return exactly the original source bytes")
+	}
+	if terminal.UsedBytes-initial.UsedBytes != finalBytes {
+		return 0, errors.New("whole lifecycle quota must retain only final")
+	}
+	return terminal.TotalBytes - initial.TotalBytes, nil
+}
+
+func TestLargeLifecycleQuotaSeparatesAccountCapacityFromPurge(t *testing.T) {
+	quota := func(total, used int64) chunkfs.QuotaSnapshot {
+		return chunkfs.QuotaSnapshot{TotalBytes: total, UsedBytes: used, AvailableBytes: total - used}
+	}
+	const increase = int64(15) << 30
+	for _, tt := range []struct {
+		name                             string
+		initial, before, after, terminal chunkfs.QuotaSnapshot
+		wantDelta                        int64
+		wantErr                          bool
+	}{
+		{"stable capacity", quota(100, 10), quota(100, 45), quota(100, 15), quota(100, 15), 0, false},
+		{"independent capacity increase", quota(100, 10), quota(increase+100, 45), quota(increase+100, 15), quota(increase+100, 15), increase, false},
+		{"capacity change during purge", quota(100, 10), quota(100, 45), quota(increase+100, 15), quota(increase+100, 15), 0, true},
+		{"unrelated spent bytes", quota(100, 10), quota(increase+100, 46), quota(increase+100, 16), quota(increase+100, 16), 0, true},
+		{"terminal quota drift", quota(100, 10), quota(increase+100, 45), quota(increase+100, 15), quota(increase+101, 15), 0, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := lifecycleQuotaCapacityDelta(tt.initial, tt.before, tt.after, tt.terminal, 5, 30)
+			if (err != nil) != tt.wantErr || got != tt.wantDelta {
+				t.Fatalf("capacity delta = %d, err = %v, want delta %d and error %t", got, err, tt.wantDelta, tt.wantErr)
+			}
+		})
+	}
 }
 
 func TestLargeLifecycleInitialQuotaMatchesAdmission(t *testing.T) {
@@ -665,6 +709,11 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if _, err = held.ReadAt(oldFD, 0); err != nil {
 		t.Fatal(err)
 	}
+	if cloud != nil && profile.quotaCapacityIncrease != 0 {
+		cloud.mu.Lock()
+		cloud.quotaBytes += profile.quotaCapacityIncrease
+		cloud.mu.Unlock()
+	}
 	ordinaryExclusiveBytes(t, release, []byte("release"))
 	var gcTx completionGCTx
 	var purgeTx completionPurgeTx
@@ -815,9 +864,9 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	if e = completionCrashWrite(base+"/quota-after.json", afterQuota); e != nil {
 		t.Fatal("persist terminal quota", e)
 	}
-	if !afterQuota.Valid() || afterQuota.TotalBytes != beforeQuota.TotalBytes ||
-		afterQuota.UsedBytes-beforeQuota.UsedBytes != tier.size || afterQuota != purgeTx.QuotaAfter {
-		t.Fatal("whole lifecycle quota must retain only final")
+	capacityDelta, e := lifecycleQuotaCapacityDelta(beforeQuota, purgeTx.QuotaBefore, purgeTx.QuotaAfter, afterQuota, tier.size, gcTx.Plan.SourceBytes)
+	if e != nil {
+		t.Fatal(e)
 	}
 	var after struct {
 		Blocks  map[string]chunkfs.BlockRef
@@ -847,8 +896,8 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		cloud.mu.Lock()
 		correct := cloud.deletes == len(sources) && cloud.purges == len(sources)
 		cloud.mu.Unlock()
-		if !correct {
-			t.Fatal("mock effect counts differ")
+		if !correct || capacityDelta != profile.quotaCapacityIncrease {
+			t.Fatal("mock effect counts or capacity change differ")
 		}
 	}
 	result := map[string]any{
@@ -856,7 +905,7 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		"file_bytes": tier.size, "sha256": wantSHA, "source_objects": len(sources),
 		"source_bytes": gcTx.Plan.SourceBytes, "gc_confirmed": len(gcTx.Attempts),
 		"purge_confirmed": len(purgeTx.Attempts), "quota_net_used_bytes": afterQuota.UsedBytes - beforeQuota.UsedBytes,
-		"quota_window_recorded": true, "prepublication_manifest_recorded": true,
+		"quota_window_recorded": true, "quota_capacity_delta_bytes": capacityDelta, "prepublication_manifest_recorded": true,
 		"normal_sdk_full_sha": true, "cold_full_kernel_sha": true,
 		"cold_erofs": true, "old_fd": true, "seed_disk_bytes": 0, "prepaid_observer_bytes": reserveBytes,
 		"prepaid_observer_ops": reserveOps, "ledger": json.RawMessage(ledger),

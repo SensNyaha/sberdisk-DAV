@@ -445,6 +445,19 @@ class NativeOneOwnerAuditTest(unittest.TestCase):
         next(self.journal.glob("*.trash-purge-absent")).unlink()
         self.rejected()
 
+    def test_quota_capacity_increase_outside_purge_requires_exact_disclosure(self):
+        terminal = self.purge["QuotaAfter"]
+        initial_total = terminal["TotalBytes"] - (15 << 30)
+        self.put(self.base/"quota-before.json", dict(TotalBytes=initial_total, UsedBytes=0, AvailableBytes=initial_total))
+        self.put(self.base/"quota-after.json", terminal)
+        self.result["quota_window_recorded"] = True
+        with self.assertRaisesRegex(ValueError, "whole lifecycle quota differs"):
+            a.verify_lifecycle_files(self.base, self.scope, self.sources, self.result)
+        self.result["quota_capacity_delta_bytes"] = 15 << 30
+        proof = a.verify_lifecycle_files(self.base, self.scope, self.sources, self.result)
+        self.assertTrue(proof["quota_window_verified"])
+        self.assertEqual(proof["quota_capacity_delta_bytes"], 15 << 30)
+
     def test_substituted_native_receipt(self):
         path = next(self.journal.glob("*.trash-purge-attempted"))
         row = a.read(path)

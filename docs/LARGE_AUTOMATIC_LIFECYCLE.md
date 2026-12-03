@@ -1936,6 +1936,48 @@ The cumulative ledger was 29813112610 of 64000000000 bytes and
 still with no purge transaction or quota return recorded. Production
 RO remained active at PID 2123201 with zero restarts.
 
+#### The bound purge started after an account capacity increase
+
+The prepared purge plan SHA-256 is
+`8543904baf2cccf11405a23ca43f5ce95e390ed7077d016c983eac63a98678c3`.
+The original owner's policy, complete GC plan, 551 exact source IDs and
+protected final all matched. The copied prepared transaction SHA-256 is
+`03cf92b637aaa35b34d3da469cf5bfdf429cfb587c734866e1a82d9646ba5822`.
+
+The two quota snapshots before purge dispatch agree. Their used bytes
+grew by exactly 3384803291 since startup, the sum of the final and the
+confirmed sources. The provider reported a separate increase of
+16106127360 bytes in total capacity. The original controller requires
+constant total capacity from startup through the terminal check.
+
+At 10:37:02 UTC the original actor had eight confirmed permanent
+deletions, covering 33554432 bytes. Both attempted and absent SDK
+receipts for those eight matched the original IDs and sizes. The one
+sampled pending marker matched a distinct purge purpose in the exact
+source set. The final remained verified and no quota return had yet
+been observed. The ledger reached 31960596184 bytes and 9558 operations.
+
+#### Record capacity changes outside the exact purge window
+
+The later lifecycle test records the signed capacity delta from its
+initial to terminal snapshot. It requires stable total capacity across
+the purge itself, an exact source-size decrease in used bytes, the
+same increase in available bytes, and exact agreement between the
+post-purge and terminal snapshots. Across the whole run, the net used
+bytes must equal the final size. An older result without an explicit
+capacity delta still requires equal initial and terminal capacity.
+The original active VPS binary retains its startup-to-terminal
+capacity check.
+
+The isolated stock/SDK/kernel test reproduced a 15 GiB capacity increase
+before publication, then verified 33554469 final bytes, 15 source
+deletions and purges, exact quota return, full cold SHA-256 and EROFS.
+It passed in 219.59s. The focused Linux race suite took 220.670s and vet
+passed, with 671256576 peak bytes and zero memory events. The controls
+reject a capacity change during purge, unrelated used-byte drift and a
+different terminal snapshot. The Python suite ran 337 tests with two
+skips. Its audit rejects a capacity difference absent from the result.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

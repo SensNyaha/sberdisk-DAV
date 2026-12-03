@@ -302,7 +302,9 @@ def verify_quota_window(base, result, after_purge):
     before, after = read(first), read(last)
     for quota in (before, after):
         verify_quota_snapshot(quota)
-    require(after == after_purge and before["TotalBytes"] == after["TotalBytes"]
+    capacity_delta = result.get("quota_capacity_delta_bytes", 0)
+    require(after == after_purge and type(capacity_delta) is int
+            and capacity_delta == after["TotalBytes"] - before["TotalBytes"]
             and after["UsedBytes"] - before["UsedBytes"] == SIZE == result["quota_net_used_bytes"],
             "whole lifecycle quota differs")
     return True
@@ -402,6 +404,7 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
             "sdk_purge_records": native_records, "final_bytes": SIZE,
             "final_provider_id": final_object["Identity"]["ID"], "final_sha256": final_object["SHA256"],
             "quota_window_verified": quota_window_verified,
+            "quota_capacity_delta_bytes": result.get("quota_capacity_delta_bytes", 0),
             "prepublication_manifest_verified": prepublication_manifest_verified}
 
 
