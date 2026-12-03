@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -416,6 +417,10 @@ func TestMountedOwnedCleanupChecksCombinedTransferBudget(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := f.budget.Stats()
+			var progress bytes.Buffer
+			previous := log.Writer()
+			log.SetOutput(&progress)
+			defer log.SetOutput(previous)
 			if err = w.ready(ctx, f.n, f.q); err != nil || w.stopped.Load() {
 				t.Fatal("preflight should release the owner to other candidates", err)
 			}
@@ -432,7 +437,20 @@ func TestMountedOwnedCleanupChecksCombinedTransferBudget(t *testing.T) {
 					w.completed.Load() != 1 || after.RemainingBytes != 0 || after.AttemptedOps != chunkfs.MaxLiveTransferOps {
 					t.Fatal("exact budget must complete mounted cleanup", after)
 				}
+				fields := fmt.Sprintf(" source_objects=%d source_bytes=%d final_bytes=%d", sources, sources*block, len(data))
+				var phases []string
+				for _, line := range strings.Split(progress.String(), "\n") {
+					if _, message, found := strings.Cut(line, "CHUNKFS_GC_PROGRESS phase="); found {
+						phases = append(phases, message)
+					}
+				}
+				if !slices.Equal(phases, []string{"verification" + fields, "executing" + fields}) {
+					t.Fatal("expected only the ordered aggregate verification and execution events", phases)
+				}
 				return
+			}
+			if strings.Contains(progress.String(), "CHUNKFS_GC_PROGRESS") {
+				t.Fatal("refused cleanup emitted execution progress")
 			}
 			txs, err := filepath.Glob(filepath.Join(f.q.dir, "gc-tx-*.json"))
 			if err != nil || len(txs) != 0 || len(ownedLedger(t, f.q).Admissions) != 0 ||

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -726,6 +727,10 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			return err
 		}
 	}
+	if deleteWindow != nil {
+		log.Printf("CHUNKFS_GC_PROGRESS phase=verification source_objects=%d source_bytes=%d final_bytes=%d",
+			tx.Plan.SourceObjects, tx.Plan.SourceBytes, tx.Plan.FinalBytes)
+	}
 	// The exclusive single-file resume can prove the final as part of the
 	// Volume's full read. A multi-file pass still proves every final before
 	// touching any source, including sources belonging to another file.
@@ -785,6 +790,10 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			return err
 		}
 		started = true
+		if deleteWindow != nil {
+			log.Printf("CHUNKFS_GC_PROGRESS phase=executing source_objects=%d source_bytes=%d final_bytes=%d",
+				tx.Plan.SourceObjects, tx.Plan.SourceBytes, tx.Plan.FinalBytes)
+		}
 		return nil
 	}
 	if !singleFinal {

@@ -669,6 +669,18 @@ final code passed the deadline regression, automatic GC/purge and
 recovered startup tests under race, along with vet and CLI build.
 Real-provider 1 GiB acceptance remains open.
 
+On 2026-12-03, mounted large GC gained `CHUNKFS_GC_PROGRESS`. It records
+`phase=verification` after the transaction's local admission and before
+its final and source proofs. `phase=executing` follows the durable
+execution transition. The Volume still verifies the final before its
+first source intent. Both events carry only aggregate source counts and
+byte totals. Confirmed deletions are recorded in the existing receipts.
+The focused Linux race suite passed in 10.150s, including budget
+refusals, the independent delete deadline, exact final identity, and
+lost-response recovery. Vet and the CLI build passed in the same
+offline one-CPU, 2 GiB test with all memory events at zero. The active
+native 1 GiB test uses its original sealed binary.
+
 The native VPS race run of `394b2e6`, invocation
 `ab46bd9c339d436988eae5a221328c92`, passed the deadline regression
 and stock Transmission through automatic GC, purge and cold FUSE.
