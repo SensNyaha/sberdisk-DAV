@@ -307,6 +307,28 @@ def verify_quota_window(base, result, after_purge):
     return True
 
 
+def verify_prepublication_manifest(base, volume, sources, result):
+    path = base / "prepublication-manifest.json"
+    if "prepublication_manifest_recorded" not in result and not (path.exists() or path.is_symlink()):
+        return False  # Historical runs retained the source proof only.
+    require(result.get("prepublication_manifest_recorded") is True,
+            "source manifest is not bound to the controller report")
+    proof = read(base / "prepublication-sources.json")
+    require(proof["sha256"] == FINAL_SHA and proof["source_bytes"] == len(sources) * BLOCK,
+            "source manifest proof describes another file")
+    manifest = read_sealed_report(path, proof["source_manifest_sha256"])
+    require(manifest["VolumeID"] == volume and manifest["Size"] == SIZE and manifest["BlockBytes"] == BLOCK
+            and manifest["Final"] is None and manifest["Pending"] is None
+            and integer(proof["staged_records"], 0, 6144)
+            and len(manifest["Records"] or []) == proof["staged_records"],
+            "prepublication manifest identity or staging differs")
+    refs = [*(manifest["Blocks"] or {}).values(), *(manifest["Retired"] or [])]
+    original = {ref["Key"]: ref["SHA256"] for ref in refs}
+    require(len(original) == len(refs) and original == {key: obj["SHA256"] for key, obj in sources.items()},
+            "prepublication manifest sources differ from cleanup")
+    return True
+
+
 def verify_lifecycle_files(base, scope, observed_sources, result):
     """Check the durable final and exact source effects for either native actor."""
     manifest = read(one((base/"state"/"volumes").glob("*/manifest.json"), "manifest count differs"))
@@ -320,6 +342,7 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
             and manifest["Size"] == SIZE and final["Pruning"] is True
             and final["GCKey"] == "", "manifest not final-only")
     sources = source_map(observed_sources, volume, scope)
+    prepublication_manifest_verified = verify_prepublication_manifest(base, volume, sources, result)
     n = len(sources)
     require(result["source_bytes"] == n*BLOCK and result["source_objects"] ==
                 result["gc_confirmed"] == result["purge_confirmed"] == n,
@@ -376,7 +399,8 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
     native_records = verify_sdk_purge_journal(journal, scope, list(sources.values()))
     return {"source_objects": n, "source_bytes": n*BLOCK,
             "sdk_purge_records": native_records, "final_bytes": SIZE,
-            "quota_window_verified": quota_window_verified}
+            "quota_window_verified": quota_window_verified,
+            "prepublication_manifest_verified": prepublication_manifest_verified}
 
 
 def main():

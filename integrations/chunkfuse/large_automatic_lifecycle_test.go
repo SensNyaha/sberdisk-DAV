@@ -590,6 +590,7 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	// Preserve the independent source checks while the callback is still
 	// held. A later kernel read can fail without invalidating this evidence.
 	sourceProofPath := base + "/prepublication-sources.json"
+	sourceManifestPath := base + "/prepublication-manifest.json"
 	manifestSHA := fmt.Sprintf("%x", sha256.Sum256(snapshot))
 	type prepublicationProof struct {
 		Sources      []completionGCObject `json:"sources"`
@@ -599,6 +600,7 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		StageRecords int                  `json:"staged_records"`
 	}
 	sourceProof := prepublicationProof{sources, int64(len(sources)) * tier.block, wantSHA, manifestSHA, len(before.Records)}
+	ordinaryExclusiveBytes(t, sourceManifestPath, snapshot)
 	if err = completionCrashWrite(sourceProofPath, sourceProof); err != nil {
 		t.Fatal(err)
 	}
@@ -628,6 +630,9 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		var retained prepublicationProof
 		if err = completionRead(sourceProofPath, &retained); err != nil || !reflect.DeepEqual(retained, sourceProof) {
 			t.Fatal("original source proof lost after kernel read failure", err)
+		}
+		if retained, e := os.ReadFile(sourceManifestPath); e != nil || !reflect.DeepEqual(retained, snapshot) {
+			t.Fatal("persisted source manifest differs after kernel read failure", e)
 		}
 		if fresh, e := largeStockManifestBytes(ctx, state); e != nil || !reflect.DeepEqual(fresh, snapshot) {
 			t.Fatal("source manifest changed after kernel read failure", e)
@@ -851,7 +856,8 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		"file_bytes": tier.size, "sha256": wantSHA, "source_objects": len(sources),
 		"source_bytes": gcTx.Plan.SourceBytes, "gc_confirmed": len(gcTx.Attempts),
 		"purge_confirmed": len(purgeTx.Attempts), "quota_net_used_bytes": afterQuota.UsedBytes - beforeQuota.UsedBytes,
-		"quota_window_recorded": true, "normal_sdk_full_sha": true, "cold_full_kernel_sha": true,
+		"quota_window_recorded": true, "prepublication_manifest_recorded": true,
+		"normal_sdk_full_sha": true, "cold_full_kernel_sha": true,
 		"cold_erofs": true, "old_fd": true, "seed_disk_bytes": 0, "prepaid_observer_bytes": reserveBytes,
 		"prepaid_observer_ops": reserveOps, "ledger": json.RawMessage(ledger),
 		"sampled_state_peak": peakState, "memory_peak_bytes": stockCgroupMemoryPeak(),

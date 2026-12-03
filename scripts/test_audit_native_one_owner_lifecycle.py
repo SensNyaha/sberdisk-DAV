@@ -323,8 +323,45 @@ class NativeOneOwnerAuditTest(unittest.TestCase):
         self.assertEqual(result["source_objects"], 2)
         self.assertEqual(result["sdk_purge_records"], 4)
         self.assertFalse(result["quota_window_verified"])
+        self.assertFalse(result["prepublication_manifest_verified"])
         self.assertFalse(result["production_accepted"])
         self.assertFalse(result["mutation_authorized"])
+
+    def test_exact_prepublication_manifest(self):
+        manifest_path = self.base / "prepublication-manifest.json"
+        refs = [dict(Key=obj["Key"], SHA256=obj["SHA256"]) for obj in self.sources]
+        source_manifest = dict(VolumeID=self.volume, Size=a.SIZE, BlockBytes=a.BLOCK,
+                               Blocks={"0": refs[0]}, Retired=[refs[1]], Records=[],
+                               Pending=None, Final=None)
+        proof = a.read(self.pre_path)
+        proof["staged_records"] = 0
+        result = dict(self.result, prepublication_manifest_recorded=True)
+
+        def verify():
+            return a.verify_lifecycle_files(self.base, self.scope, self.sources, result)
+
+        def seal_source_manifest(manifest):
+            self.put(manifest_path, manifest)
+            proof["source_manifest_sha256"] = a.sha(manifest_path)
+            self.put(self.pre_path, proof)
+
+        with self.assertRaisesRegex(ValueError, "missing or unsafe admission report"):
+            verify()
+        seal_source_manifest(source_manifest)
+        self.assertTrue(verify()["prepublication_manifest_verified"])
+        self.put(manifest_path, dict(source_manifest, Size=a.SIZE-1))
+        with self.assertRaisesRegex(ValueError, "admission report SHA-256 differs"):
+            verify()
+        for manifest, reason in (
+            (dict(source_manifest, VolumeID="a"*32), "identity or staging differs"),
+            (dict(source_manifest, Records=[{"Seq": 1}]), "identity or staging differs"),
+            (dict(source_manifest, Retired=[refs[0]]), "sources differ from cleanup"),
+            (dict(source_manifest, Retired=[dict(refs[1], SHA256="a"*64)]), "sources differ from cleanup"),
+        ):
+            with self.subTest(reason=reason, manifest=manifest):
+                seal_source_manifest(manifest)
+                with self.assertRaisesRegex(ValueError, reason):
+                    verify()
 
     def test_running_unit(self):
         self.review["unit"]["ActiveState"] = "active"

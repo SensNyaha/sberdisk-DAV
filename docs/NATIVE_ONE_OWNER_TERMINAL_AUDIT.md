@@ -48,6 +48,29 @@ mutations, or accept v1 production. Independent normal rclone readback,
 larger real tiers, recovery/endurance, final regression and deployment/auth
 gates remain distinct.
 
+### Original manifest proof after cleanup
+
+The large lifecycle fixture writes the exact prepublication manifest
+while the stock callback is held. The terminal audit matches its saved
+SHA-256, volume, logical length, block size and staged record count.
+The original current and retired references must match the keys and
+SHA-256 digests in the independently verified cleanup inventory.
+The snapshot remains available after GC removes those references from
+the current manifest. Historical reports retain their original scope of
+verification. Their audit reports the manifest snapshot as unverified.
+
+The local Python suite ran 325 tests with two skips. The audit accepted
+the exact manifest and rejected a missing snapshot, changed bytes,
+a different volume or stage count, and changed or duplicate references.
+The one-CPU, 2 GiB loopback kernel run passed the stock lifecycle in
+226.09s and the injected HTTP 403 read failure in 52.62s under race.
+The latter verified that the original manifest and source proof survived
+kernel EIO with the callback held. Vet and mount teardown checks passed.
+Peak memory was 693198848 bytes and memory events were zero.
+
+Kernel race log SHA-256
+`459eca58f46cc549da2a270a1c71eac2b76fac65a9d99f9b31b518a5933e7d35`.
+
 ## Execution (only after the existing actor is terminal)
 
 The current isolated VPS audit-tool directory is
