@@ -1777,6 +1777,22 @@ showed 19830669238 of 64000000000 bytes and 6270 operations.
 The original provider actor was still active and production RO kept
 PID 2123201 and zero restarts.
 
+#### SberDisk returned the owned final upload receipt
+
+The same native owner advanced its largest outgoing TCP stream
+from 366087653 acknowledged bytes at 08:43:47 UTC to 1001476325
+at 08:48:07 UTC. The SDK pending marker had cleared by 08:49:20.
+The exact version-2 receipt at 08:50:08 matched provider ID
+1524437596, 1073741787 bytes, the original SHA-256 and publication
+owner context. Receipt SHA-256
+`9bc0025562fb9d6d881fa28317fedc8d968374301ddb9c2256704a1c30dc80f3`.
+
+The mount was reading the uploaded file for full verification.
+The manifest still showed the unverified final intent and all
+551 source receipts. GC and purge transactions were absent.
+The ledger reached 21030240182 bytes and 6515 operations.
+Production RO remained active at PID 2123201 with zero restarts.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
