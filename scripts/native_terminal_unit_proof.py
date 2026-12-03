@@ -19,7 +19,7 @@ def require(ok, message):
 
 
 def verify_terminal_unit(state, raw, unit, invocation, controller=None, *,
-                         require_controller=True):
+                         require_controller=True, controller_field="pass_result"):
     require(UNIT_NAME.fullmatch(unit) and INVOCATION.fullmatch(invocation),
             "invalid unit/invocation")
     require(state["MainPID"] == "0" and state["NRestarts"] == "0"
@@ -96,7 +96,7 @@ def verify_terminal_unit(state, raw, unit, invocation, controller=None, *,
                 value = json.loads(msg)
             except ValueError:
                 continue
-            if isinstance(value,dict) and "action_sha256" in value and "pass_result" in value:
+            if isinstance(value,dict) and "action_sha256" in value and controller_field in value:
                 candidates.append(value)
         require(candidates == [controller], "controller file is not the unique journal report")
         bound = True

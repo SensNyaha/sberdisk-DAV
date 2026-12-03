@@ -1718,6 +1718,27 @@ loopback and the credential directory inaccessible. Invocation
 `5d6554daeba7491f9012f302f5d28228` exited successfully, with the scratch
 directory and cgroup removed. Live rclone readback is still pending.
 
+The independent terminal audit rechecks the original actor's sealed
+inventory, the reader's exact transfer reservation and its full-file
+SHA-256 result. It matches that result to the successful systemd
+invocation and checks for remaining mounts or scratch files. The
+auditor is staged in the prepared readback directory at
+`terminal-audit-4809448adf42905a/audit_native_rclone_readback.py`.
+
+```sh
+python3 -B audit_native_rclone_readback.py \
+    --actor ACTOR --tools READBACK_TOOLS \
+    --action-sha256 READBACK_ACTION_SHA256 --invocation READER_INVOCATION
+```
+
+The local Python suite ran 336 tests with two skips. The isolated VPS
+package passed 26 targeted tests. A separate local service emitted a
+test result into the real systemd journal. The auditor matched its
+unique result and successful terminal records under invocation
+`6f7f32fd1168404cb60a8f9c52b42860`. Both VPS controls hid the credential
+directory and had no external network. Audit package SHA-256
+`4809448adf42905a24557cd41347cb53b015003d4add4c27ab75517dcde434d8`.
+
 At 06:50:01 UTC, the original Transmission run had reached 45.4%.
 The manifest had 174 current and five retired sources, matching
 179 upload receipt files by count, with neither pending marker.
