@@ -207,6 +207,17 @@ class ThreeGiBQuotaWindowTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "3 GiB quota differs"):
                         self.check()
 
+    def test_explicit_failed_review_uses_separate_terminal_evidence(self):
+        reports = (self.parent / "provider.json", "a"*64)
+        expected = {"retained_quota_review_sha256": reports[1]}
+        with mock.patch.object(review, "require_no_managed_writers") as writers, \
+                mock.patch.object(review, "review_failed_three_gib", return_value=expected) as verify:
+            self.assertEqual(review.check_three_gib_quota_window(self.parent, self.action_sha,
+                                                                 self.invocation, reports), expected)
+        self.assertEqual(writers.call_count, 2)
+        verify.assert_called_once_with(self.parent, self.action_sha, self.invocation, *reports)
+        self.audit.assert_not_called()
+
 
 class FailedQuotaReviewTest(unittest.TestCase):
     def setUp(self):

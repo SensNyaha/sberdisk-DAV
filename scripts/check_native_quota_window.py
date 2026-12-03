@@ -17,6 +17,7 @@ from collect_native_one_owner_lifecycle import (
     HEX, journal_bytes, read, require, sha, terminal_state, verify_sealed_inputs,
 )
 from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
+from review_native_three_gib_failure import review_failed_three_gib
 
 
 WRITER_UNITS = ("sberdav-one-owner-live1g-*.service",
@@ -353,10 +354,14 @@ def check_shared_quota_window(parent, action_sha, invocation, failed_review=None
     return handoff
 
 
-def check_three_gib_quota_window(parent, action_sha, invocation):
+def check_three_gib_quota_window(parent, action_sha, invocation, failed_review=None):
     require(HEX.fullmatch(action_sha) and INVOCATION.fullmatch(invocation),
             "invalid predecessor action or invocation seal")
     require_no_managed_writers()
+    if failed_review is not None:
+        handoff = review_failed_three_gib(parent, action_sha, invocation, *failed_review)
+        require_no_managed_writers()
+        return handoff
     plan = read_sealed_report(parent / "action.json", action_sha)
     proof = audit_native_three_gib(parent, action_sha, invocation)
     available = plan["admitted_available_bytes"]
@@ -397,9 +402,8 @@ def main():
         completed_review = ((args.completed_quota_review_sha, args.completed_quota_inventory_sha)
                             if args.completed_quota_review_sha else None)
         if args.three_gib:
-            require(failed_review is None and completed_review is None,
-                    "3 GiB predecessor uses its own terminal quota audit")
-            result = check_three_gib_quota_window(args.parent, args.action_sha, args.invocation)
+            require(completed_review is None, "3 GiB success uses its own terminal quota audit")
+            result = check_three_gib_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
         elif args.shared:
             require(completed_review is None, "completed quota seals apply to one-owner predecessors")
             result = check_shared_quota_window(args.parent, args.action_sha, args.invocation, failed_review)

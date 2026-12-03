@@ -931,8 +931,8 @@ After a successful terminal 3 GiB audit, the handoff verifies the exact
 action, invocation and controller digest, and reconciles the admitted
 balance, retained bytes and observed final balance. The next 1 GiB sealer
 requires a separate GET preflight of its fresh scope and the same
-available balance. A failed or still-active 3 GiB action cannot supply
-this successful handoff.
+available balance. An active writer holds the window. A terminal failure
+requires a separate sealed observation of every retained source.
 
 The next 1 GiB bundle is staged under
 `/var/lib/sberdav-one-owner-tools-74e199e-2016f29fa542689f`, for
@@ -940,7 +940,7 @@ The next 1 GiB bundle is staged under
 lifecycle fixture reproduced their earlier verified binaries from the
 committed `74e199e` tree. It retains the 1 CPU, 2 GiB and 64 GB transfer
 limits and the independent older unresolved-quota reserve.
-The live preflight, action and runtime are absent. On the VPS the
+At staging, the live preflight, action and runtime were absent. On the VPS the
 new guard refused the active 3 GiB invocation before any provider call.
 The production read-only service still had PID 2123201 and zero restarts.
 
@@ -956,6 +956,56 @@ inaccessible. The prepared runtime archive kept its original seal.
 | Staged 1 GiB manifest | `0eabd6f16b761ee61d811ddeb67a1a0fecbf7ae20261159a21a8377d41a265e7` |
 | Prepared profile | `0d23a4f5b11a8da38dead0d837d00b75bb6e3c280057334a115e21dd4ea1acf8` |
 | Read-only guard result | `912693b1e30fe3cb1ab414c558fed755c07fd2c165e9c0b691fdad03eb51eedd` |
+
+#### Account for the failed 3 GiB writer before the successor
+
+The failure review rechecks the original action, controller, terminal
+journal and all 6422 inventory entries. It derives the expected provider
+listing from 245 original source receipts and the separately recovered
+receipt for block 26. The original Volume still holds its pending intent.
+The SDK marker, registered job and failed controller also remain sealed.
+
+The bounded VPS observer matched all 246 object IDs and sizes and found
+only the expected source directory in the test scope. Two quota readings
+agreed. Available capacity decreased by exactly 1031798784 bytes from
+1046104987253 to 1045073188469. The 7 listing pages and 2 quota GETs used
+9 verified HTTPS connections. The cumulative ledger retains 2076180483
+of 64000000000 bytes and now holds 639 operations after the conservative
+16-operation reservation. The observer transferred zero file payload
+and dispatched zero mutations.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Retained-object plan | `74cc97c0a22b927546536ccb6c80b2249631d6d863943b377f058ed6e0bbc5fe` |
+| Provider review | `260c3915c3f25e91965d854b9f6a110affe7a9d1fbf3b4f56e0d612483c02534` |
+| Quota handoff | `3748bd34d24428c5081eff054a79884410f5a0e579118e8a0ff2c8f3fba7128d` |
+| Cumulative ledger | `e5a30f4227e1196539a81701e3a0bf98adf128d1d453609246736a2511d51bd8` |
+
+The successor's separate preflight matched 1045073188469 available bytes
+and confirmed the new scope was absent. The launch review sealed the
+original staged binaries and retained the older independent unresolved
+reserve of 1073741787 bytes. The local Python suite ran 350 tests with
+three skips. The first isolated Linux regression lacked writable temporary
+space. A separate service with a private temporary directory passed all
+23 focused tests in 0.255s with networking and credentials inaccessible.
+
+| Successor admission | SHA-256 |
+| --- | --- |
+| Fresh GET preflight | `f2036f60dd2aa045d3535513c1790b092e7c903ae2d2e4bb48ab824822c68885` |
+| Admission receipt | `bb07fdf471a317a3ed162af5036c93c97d63cee0a7031d16a86838043e7dc364` |
+| Exact action | `a008088720a278055c2d07a4611703e565dd016154496757d4d0953393271289` |
+
+The successor launched in `sberdav-one-owner-live1g-2016f29fa542689f.service`
+as invocation `889a31bb45cc4223abefdd4b9b8b7d09` with initial PID 3913469.
+Systemd confirmed one CPU, 2147483648 bytes of memory, zero swap and a
+12h15m runtime bound. The sole scoped writer can publish the 1073741787-byte
+final and clean up at most 1024 proven sources within 4294967296 source
+bytes and the 64 GB payload ledger. The original 3 GiB actor remains
+failed. The active 1 GiB run has yet to supply its terminal acceptance.
+The first live snapshot showed the stock Transmission process and owner
+running, with its 9663676379-byte and 4099-operation observer reservation
+recorded before work. The cgroup reported zero memory events. The
+production read-only service still had PID 2123201 and zero restarts.
 
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
