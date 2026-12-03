@@ -1571,6 +1571,24 @@ the current 608 MiB terminal accounting and its own fresh admission.
 | 1 GiB test executable | `2cfca19e27e19959d08e18fa45b5686115fe0d4c93f6b7a802e5039b48ce84a7` |
 | Matching owner | `b799acca0791f04b93369a645f65d4edb35aa7c87cfe082b71bef934ed8c1307` |
 
+The VPS staged that build for the fresh scope
+`/_go_sberdisk_rwtest_v151lifecycle_3f63d65fae3c4533`. Its
+launchers bind preflight to the terminal audit of the exact 608 MiB
+invocation `98f878e2a6614a668ce33aff46007a8d`. The synthetic sealer
+accepted the matching quota and refused a one-byte drift. The VPS
+verified the owner, test, preflight, controller and verifier hashes.
+Its preflight refused with the predecessor still active, before
+creating an attempt, action, runtime directory or service. The 64 GB
+ledger ceiling, one CPU, 2 GiB and original unresolved reserve remain
+in the prepared review.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Prepared archive | `ff6f4c1a690eff8f370ac05cd81d3460986fce8db9da09efaf9105ea1103ceec` |
+| Prepared review | `3e81e53cc168c80244ca40f511ac8f14c4fa56663779529b34c9b7e3c34f2b92` |
+| Preflight executable | `1979d1953f8e78ff651c18786ab90e2cca131421331239a713da93b36d020a39` |
+| Quota verifier manifest | `4717f81c549e102b52a4b1403bb788924be82660e6d8bb8578a444c40e990d9e` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

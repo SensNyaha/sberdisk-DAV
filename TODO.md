@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 next 1 GiB successor, 2026-12-03. The corrected owner and
+early-source-proof fixture are staged on the VPS. The preflight
+refused while the preceding 608 MiB writer was active. Local
+sealing controls and the 324-test Python suite passed.
+[Prepared successor](docs/LARGE_AUTOMATIC_LIFECYCLE.md#retain-the-source-proof-before-the-prepublication-kernel-read).
+
 P1-05 Linux candidate, 2026-12-03. The full `0fe299e` race and
 vet checks passed. The internal Linux archive reproduced its SHA-256
 and loaded its matching rclone plugins after extraction. Its FUSE

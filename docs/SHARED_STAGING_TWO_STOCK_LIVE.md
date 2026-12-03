@@ -1363,6 +1363,13 @@ cgroup had one CPU, 2 GiB and zero swap. Its measured peak was
 owner retained PID 2123201 and zero restarts. Terminal acceptance
 still requires the full finals, cold checks, quota delta and audit.
 
+Both clients reached the held callbacks and the fixture released
+both for publication. It had observed 16 committed blocks per client
+during overlap, with 34476032 sampled physical staging bytes.
+At 05:30 UTC one queue job was verified and one pending. The
+ledger stood at 8789164049 bytes and 3918 operations, with a
+175329280-byte RAM peak and zero memory events.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Predecessor provider report | `7147fb1c0ab25459b7d46b5c15f41a64884586526eea00253d5aaff7103ad1c5` |
