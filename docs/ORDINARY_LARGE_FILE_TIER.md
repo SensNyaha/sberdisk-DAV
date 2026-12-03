@@ -1053,6 +1053,36 @@ read-only mount still had PID 2123201 and zero restarts.
 | Terminal inventory | `354541eab6be741b3a53dc2de87721f18ee425e05f0c08e4c7cc0397f5ddb318` |
 | Expected SHA-256 of block 140 | `9b241678ba054ef6203e72b0a287f51a82e2b085eacab621d08da1fbef095f25` |
 
+#### Read-only provider evidence for block 140
+
+A separate native VPS observer used the SDK read-only role with verified
+TLS under invocation `ec1aa02c5cf34ca1b59685611995a7e1`. Two complete
+parent listings returned `not_visible` for the pending key. Both passes
+matched all 272 retained source IDs and sizes with their original
+receipts. The observer verified the full 4 MiB predecessor against its
+receipt SHA-256 and overlaid the 33 acknowledged staging records
+(1572864 bytes). The resulting SHA-256 matched the original pending
+intent. The ordinary publication directory was absent.
+
+Both quota reads returned 1043932337781 available bytes. The decrease
+from the sealed preflight was 1140850688 bytes, equal to 272 blocks of
+4 MiB. The pending key was absent at the two observation times. The
+unknown POST and both original intent markers stay quarantined.
+
+The probe completed with 19 HTTPS connections and zero mutations. It
+pre-reserved 8388610 bytes and 32 operations on a separate continuation
+of the failed actor's ledger, ending at 12272533469/64000000000 bytes
+and 4751 operations. The independent post-run audit matched all 6461
+original inventory entries. The observer exited with 18825216 peak
+bytes, all memory events zero, and no remaining test cgroup or mount.
+The production read-only service kept PID 2123201 and zero restarts.
+
+| Observer evidence | SHA-256 |
+| --- | --- |
+| Provider report | `2e54ce42209caaf92ecc6b3527deac2c7ee10c0ec167ecbff199a14fa7c04a75` |
+| Exact predecessor bytes | `739df34bb514bbfe4c1ac07f756efd9788fa0f35a703d14288dd79e2c1ac298e` |
+| Cumulative observer ledger | `d61bdf350e55930fe5ca8ba29cbd7a0d4df37b9fac669deaffd50470d94d6bea` |
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
