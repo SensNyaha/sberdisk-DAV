@@ -160,8 +160,8 @@ def verify_inventory(root, expected):
     require(actual == expected, "snapshot inventory differs from collector")
 
 
-def source_map(rows, volume, scope):
-    require(isinstance(rows, list) and 0 < len(rows) <= 1024, "source count invalid")
+def source_map(rows, volume, scope, *, max_sources=1024):
+    require(isinstance(rows, list) and 0 < len(rows) <= max_sources, "source count invalid")
     result, ids = {}, set()
     for row in rows:
         key, identity = row["Key"], row["Identity"]

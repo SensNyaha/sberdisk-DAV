@@ -614,6 +614,9 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 				t.Fatal(err)
 			}
 			result["quota_window_recorded"] = true
+			result["quota_before_sha256"] = stockSHA256(t, filepath.Join(artifacts, "quota-before.json"), 4096)
+			result["quota_after_sha256"] = stockSHA256(t, filepath.Join(artifacts, "quota-after.json"), 4096)
+			result["retained_plan_sha256"] = stockSHA256(t, planPath, 4<<20)
 		}
 		ledger, err := os.ReadFile(state + "/transfer-budget.json")
 		if err != nil {

@@ -260,6 +260,106 @@ class NativeLiveEvidenceTest(unittest.TestCase):
                     a.audit_native_live(self.action, self.log)
 
 
+class NativeThreeGiBQuotaTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.base = self.root / "large-ordinary"
+        self.base.mkdir()
+        self.action_path = self.root / "action.json"
+        self.result_path = self.base / "result.json"
+        self.scope = "/_go_sberdisk_rwtest_v150large_" + "1" * 16
+        volume = "2" * 32
+        final_sha = "68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b"
+        self.size, self.block = (3 << 30)-37, 4 << 20
+        self.count = 934
+        self.delta = self.size + self.count * self.block
+        self.before = dict(TotalBytes=1 << 40, UsedBytes=1 << 32, AvailableBytes=(1 << 40)-(1 << 32))
+        self.after = dict(self.before, UsedBytes=self.before["UsedBytes"]+self.delta,
+                          AvailableBytes=self.before["AvailableBytes"]-self.delta)
+        self.action = dict(scope=self.scope, file_bytes=self.size, block_bytes=self.block,
+                           delete_posts=0, purge_posts=0, admitted_available_bytes=self.before["AvailableBytes"])
+        self.preflight = dict(scope=self.scope, scope_absent=True, profile_reachable=True,
+                              cloud_mutations=0, available_bytes=self.action["admitted_available_bytes"])
+        sources = [self.obj(f"chunkfs/{volume}/block-{i:012d}-gen-{i:020d}", i+2, self.block, "a"*64)
+                   for i in range(self.count)]
+        file = dict(VolumeID=volume, Final=self.obj("files/large-ordinary.bin", 1, self.size, final_sha),
+                    Sources=sources)
+        self.review = dict(Scope=self.scope, Backend="sberdisk", DryRun=True, MutationAuthorized=False,
+                           RequiresFreshReview=True, Version=2, PublicationProtocol=1, FinalBytes=self.size,
+                           SourceObjects=self.count, SourceBytes=self.count*self.block, Files=[file])
+        self.result = dict(real_provider=True, stock=True, automatic_final=True, independent_full_final_sha=True,
+                           cold_full_sha=True, quota_window_recorded=True, size=self.size, metadata_sha256=final_sha,
+                           ledger={"Scope": self.scope}, source_objects=self.count, source_bytes=self.count*self.block,
+                           quota_used_delta=self.delta)
+        self.seal()
+
+    def obj(self, key, file_id, size, digest):
+        return dict(Key=key, Identity=dict(ID=file_id, Size=size),
+                    SHA256=digest, PathDigest=a.sha((self.scope+"\0"+key).encode()))
+
+    def write(self, path, value):
+        raw = json.dumps(value).encode("utf-8")
+        path.write_bytes(raw)
+        return a.sha(raw)
+
+    def seal(self):
+        self.action["preflight_sha256"] = self.write(self.root / "preflight.json", self.preflight)
+        self.action_sha = self.write(self.action_path, self.action)
+        self.result["retained_plan_sha256"] = self.write(self.base / "retained-plan.json", self.review)
+        self.result["quota_before_sha256"] = self.write(self.base / "quota-before.json", self.before)
+        self.result["quota_after_sha256"] = self.write(self.base / "quota-after.json", self.after)
+        self.result_sha = self.write(self.result_path, self.result)
+
+    def check(self):
+        return a.audit_native_three_gib_quota(self.action_path, self.action_sha, self.result_sha, self.base)
+
+    def test_exact_retained_quota_window(self):
+        proof = self.check()
+        self.assertTrue(proof["quota_window_verified"])
+        self.assertEqual(proof["quota_used_delta"], self.delta)
+        self.assertEqual(proof["final_available_bytes"], self.after["AvailableBytes"])
+        self.assertEqual(proof["source_objects"], self.count)
+
+    def test_rejects_replaced_or_missing_snapshot(self):
+        after = self.base / "quota-after.json"
+        after.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+            self.check()
+        after.unlink()
+        with self.assertRaisesRegex(ValueError, "missing or unsafe admission report"):
+            self.check()
+
+    def test_rejects_drift_from_admission(self):
+        self.before["UsedBytes"] += 1
+        self.before["AvailableBytes"] -= 1
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "quota snapshots differ"):
+            self.check()
+
+    def test_rejects_capacity_change_with_matching_used_delta(self):
+        self.after["TotalBytes"] += 1
+        self.after["AvailableBytes"] += 1
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "quota snapshots differ"):
+            self.check()
+
+    def test_rejects_changed_usage_with_valid_quota_arithmetic(self):
+        self.after["UsedBytes"] += 1
+        self.after["AvailableBytes"] -= 1
+        self.result["quota_used_delta"] += 1
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "quota snapshots differ"):
+            self.check()
+
+    def test_rejects_double_counted_source(self):
+        self.review["Files"][0]["Sources"][1] = self.review["Files"][0]["Sources"][0]
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "invalid, duplicate or foreign source"):
+            self.check()
+
+
 class NativeEnduranceEvidenceTest(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()

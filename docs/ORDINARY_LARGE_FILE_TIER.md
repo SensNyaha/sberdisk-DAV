@@ -609,6 +609,30 @@ snapshots must have the same total capacity. Used bytes must grow
 by exactly the confirmed final and retained source bytes. The test
 retains the recorded observations if the final delta differs.
 
+The result records hashes of both snapshots and the extended read-only
+source plan. An independent quota audit takes the reviewed action hash
+and the result hash from terminal evidence:
+
+```sh
+python3 scripts/audit_completed_large_tiers.py --native-three-gib-quota \
+    ACTION ACTION_SHA256 RESULT_SHA256 ARTIFACTS
+```
+
+Keep the sealed `preflight.json` beside the action. The artifact
+directory holds `result.json`, `quota-before.json`, `quota-after.json`
+and `retained-plan.json`. The auditor checks the initial balance,
+both exact snapshot hashes, constant capacity and the retained size
+by unique source ID. Native acceptance also requires terminal service,
+mount, cgroup and resource evidence.
+
+The audit tests exercise the exact 934-source quota calculation and
+reject a changed snapshot, drift from admission, changed capacity,
+unexplained usage or a duplicate source ID. The Python suite ran
+331 tests with two skips. The Linux quota controls and ChunkFUSE vet
+passed after recording the evidence hashes. The container exited 0
+with zero memory events. The focused race log SHA-256 is
+`8925322931801ae24f041c64bfa2afb94e8ffaaa1e0850e0a1460ac38f844099`.
+
 On 2026-12-03 the live entry point refused both missing and invalid
 admission in an isolated Linux test with credentials absent. The
 quota controls passed under race, including a changed baseline,

@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 import re
 
+from audit_native_one_owner_lifecycle import integer, read_sealed_report, source_map, verify_quota_snapshot
+
 HEX = re.compile(r"^[0-9a-f]{64}$")
 FILES = {
     "files/large-bundle/alpha.bin": 167772123,
@@ -342,6 +344,59 @@ def audit_native_live(action_path, terminal_path):
                 action_sha256=sha(action_bytes), terminal_sha256=sha(log_bytes))
 
 
+def audit_native_three_gib_quota(action_path, action_sha, result_sha, base):
+    """Reconcile the 3 GiB quota window against separately sealed run evidence."""
+    action = read_sealed_report(action_path, action_sha)
+    scope = action["scope"]
+    size, block = (3 << 30) - 37, 4 << 20
+    expected_sha = "68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b"
+    require(re.fullmatch(r"/_go_sberdisk_rwtest_v150large_[0-9a-f]{16}", scope)
+            and integer(action["file_bytes"], size, size) and integer(action["block_bytes"], block, block)
+            and integer(action["delete_posts"], 0, 0) and integer(action["purge_posts"], 0, 0),
+            "wrong 3 GiB retained-source action")
+    preflight = read_sealed_report(action_path.with_name("preflight.json"), action["preflight_sha256"])
+    admitted = action["admitted_available_bytes"]
+    require(preflight["scope"] == scope and preflight["scope_absent"] is True
+            and preflight["profile_reachable"] is True and integer(preflight["cloud_mutations"], 0, 0)
+            and integer(admitted, 4 * size, (1 << 63)-1)
+            and integer(preflight["available_bytes"], admitted, admitted), "quota preflight differs from admission")
+    result = read_sealed_report(base / "result.json", result_sha)
+    require(all(result[name] is True for name in ("real_provider", "stock", "automatic_final",
+            "independent_full_final_sha", "cold_full_sha", "quota_window_recorded"))
+            and result["size"] == size and result["metadata_sha256"] == expected_sha
+            and result["ledger"]["Scope"] == scope, "3 GiB final and quota result differs")
+    review = read_sealed_report(base / "retained-plan.json", result["retained_plan_sha256"])
+    require(review["Scope"] == scope and review["Backend"] == "sberdisk" and review["DryRun"] is True
+            and review["MutationAuthorized"] is False and review["RequiresFreshReview"] is True
+            and review["Version"] == 2 and review["PublicationProtocol"] == 1
+            and review["FinalBytes"] == size and len(review["Files"]) == 1, "wrong retained-source review")
+    file, = review["Files"]
+    final = file["Final"]
+    require(final["Key"] == "files/large-ordinary.bin" and final["SHA256"] == expected_sha
+            and final["Identity"]["Size"] == size
+            and integer(final["Identity"]["ID"], 1, (1 << 63)-1)
+            and final["PathDigest"] == sha((scope + "\0" + final["Key"]).encode())
+            and re.fullmatch(r"[a-f0-9]{32}", file["VolumeID"]), "wrong final in retained-source review")
+    retained = source_map(file["Sources"], file["VolumeID"], scope, max_sources=8192)
+    require(all(row["Identity"]["ID"] != final["Identity"]["ID"] for row in retained.values()),
+            "retained source uses the final ID")
+    sources = len(retained)
+    source_bytes = sources * block
+    require(sources == review["SourceObjects"] == result["source_objects"]
+            and source_bytes == review["SourceBytes"] == result["source_bytes"], "retained source bytes differ")
+    before = read_sealed_report(base / "quota-before.json", result["quota_before_sha256"])
+    after = read_sealed_report(base / "quota-after.json", result["quota_after_sha256"])
+    verify_quota_snapshot(before)
+    verify_quota_snapshot(after)
+    require(before["AvailableBytes"] == admitted and before["TotalBytes"] == after["TotalBytes"]
+            and after["UsedBytes"] - before["UsedBytes"] == size + source_bytes == result["quota_used_delta"],
+            "quota snapshots differ from sealed admission or retained bytes")
+    return dict(quota_window_verified=True, action_sha256=action_sha, result_sha256=result_sha,
+                final_provider_id=final["Identity"]["ID"], final_bytes=size, final_sha256=expected_sha,
+                source_objects=sources, source_bytes=source_bytes,
+                quota_used_delta=size + source_bytes, final_available_bytes=after["AvailableBytes"])
+
+
 NATIVE_ENDURANCE_FINALS = {
     335544337: "188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11",
     301989859: "3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f",
@@ -406,10 +461,13 @@ def main():
     parser.add_argument("--offline", type=Path)
     parser.add_argument("--standard-three-gib", type=Path)
     parser.add_argument("--native-live", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
+    parser.add_argument("--native-three-gib-quota", nargs=4,
+                        metavar=("ACTION", "ACTION_SHA256", "RESULT_SHA256", "ARTIFACTS"))
     parser.add_argument("--native-endurance", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
     args = parser.parse_args()
-    if bool(args.live) != bool(args.offline) or not (args.live or args.standard_three_gib or args.native_live or args.native_endurance):
-        parser.error("provide --live with --offline, --standard-three-gib, --native-live or --native-endurance")
+    if bool(args.live) != bool(args.offline) or not (
+            args.live or args.standard_three_gib or args.native_live or args.native_three_gib_quota or args.native_endurance):
+        parser.error("provide a large-tier evidence input and use --live with --offline")
     try:
         out = {}
         if args.live:
@@ -418,6 +476,10 @@ def main():
             out["three_gib_four_mib"] = audit_standard_three_gib(args.standard_three_gib)
         if args.native_live:
             out["native_live"] = audit_native_live(*args.native_live)
+        if args.native_three_gib_quota:
+            action, action_sha, result_sha, artifacts = args.native_three_gib_quota
+            out["native_three_gib_quota"] = audit_native_three_gib_quota(
+                Path(action), action_sha, result_sha, Path(artifacts))
         if args.native_endurance:
             out["native_endurance"] = audit_native_endurance(*args.native_endurance)
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as e:
