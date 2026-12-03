@@ -750,8 +750,10 @@ Transmission, затем отдельная совместимость qBittorre
   [Отчёт](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-03--transmission-and-fuse-owner-sigkill-during-an-active-write).
   Первая новая post-GC cold RO проверка зависла в kernel/FUSE; сохранены
   SIGQUIT/logger-time.Local frames и exact own-mount cleanup. Поздний helper
-  с ранним logger init прошёл, но clean-process production CLI bootstrap
-  остаётся отдельным воспроизведением/DoD, root cause не доказан.
+  с ранним logger init прошёл. В отдельном нативном тесте чистый процесс
+  production CLI прочитал весь финал 512 МиБ после purge, вернул EROFS
+  и завершился после размонтирования. Причина первого зависания неизвестна.
+  [Сверка границ](TORRENT_COMPLETION_REAL_REVIEWED_GC.md#retained-first-cold-bootstrap-failure).
 - Действия: matrix multipart mid-body/session creation/finalization lost
   responses, live active-write FUSE kill и simultaneous kill; stage publish→GC
   crash; disk reboot emulation; missing/corrupt journal. Реализовать explicit

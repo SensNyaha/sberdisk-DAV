@@ -77,9 +77,18 @@ Raw stacks and the failed runtime/evidence are retained privately.
 The test-only verifier now initializes its standard logger before mounting
 and emits an explicit ordinary-final/owned-trash milestone. A fresh process
 then passed the same final-only reads on the **same completed fixture**, with
-no repeated writer/GC. This instrumentation is not a production bootstrap
-fix: reliable unmodified clean-process CLI startup needs separate reproduction
-and acceptance. Do not erase this failure because the later audit passed.
+no repeated writer/GC. This was an instrumented test helper. The first
+failure and its unknown cause remain in the audit.
+
+A separate native VPS checkpoint exercises the clean-process production CLI
+after selective purge. Its sealed controller starts a fresh CLI subprocess
+with `-action mount -read-only`, reads all 536870875 final bytes against the
+original SHA-256, verifies `EROFS` and confirms that the child exits and
+unmounts. The controller and owner hashes match the terminal review. The
+controller's later invocation of the ordinary rclone reader failed before a
+download, so its overall result is still FAIL. The subprocess evidence
+establishes clean CLI startup on that distinct fixture. The original helper
+failure remains unexplained. [Native terminal evidence](VPS_KERNEL_PREFLIGHT.md#2026-11-28-large-retained-reclamation-and-post-purge-final-proven).
 
 ## Completed recovery and resources
 
