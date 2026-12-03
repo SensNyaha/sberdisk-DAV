@@ -25,6 +25,7 @@ FINAL_SHA = "94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432"
 FINAL_KEY = "files/large-ordinary.bin"
 BASE = "large-automatic-lifecycle"
 EVENTS = {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
+PENDING_PREDECESSOR_UNIT = re.compile(r"sberdav-one-owner-live1g-[0-9a-f]{16}\.service")
 
 
 def require(ok, message):
@@ -87,15 +88,18 @@ def verify_quota_preflight_reservation(path, scope, expected_sha):
             and prepaid["cloud_mutations_authorized"] is False, "native preflight reservation differs")
 
 
-def verify_stock_quota_admission(attempt, binding, scope, minimum_available_bytes):
+def verify_stock_quota_admission(attempt, binding, scope, minimum_available_bytes, *, unresolved_predecessor_bytes=None):
     require(attempt.is_dir() and not attempt.is_symlink(), "unsafe native preflight attempt")
     exit_path = attempt / "exit"
     require(exit_path.is_file() and not exit_path.is_symlink() and exit_path.read_bytes() == b"0\n",
             "native quota preflight did not finish successfully")
     require(set(binding) == {"receipt_sha256", "predecessor_unit", "predecessor_invocation",
-                             "predecessor_action_sha256"}
-            and re.fullmatch(r"sberdav-(?:shared-endurance-[0-9a-f]{16}|v1-stock3gib-[0-9a-f]{16}-live)\.service",
-                             binding["predecessor_unit"])
+                             "predecessor_action_sha256"}, "invalid stock predecessor binding")
+    predecessor_unit = binding["predecessor_unit"]
+    pending_predecessor = PENDING_PREDECESSOR_UNIT.fullmatch(predecessor_unit)
+    require((pending_predecessor or re.fullmatch(
+                r"sberdav-(?:shared-endurance-[0-9a-f]{16}|v1-stock3gib-[0-9a-f]{16}-live)\.service",
+                predecessor_unit))
             and INVOCATION.fullmatch(binding["predecessor_invocation"])
             and HEX.fullmatch(binding["predecessor_action_sha256"]),
             "invalid stock predecessor binding")
@@ -109,8 +113,21 @@ def verify_stock_quota_admission(attempt, binding, scope, minimum_available_byte
             and handoff["action_sha256"] == binding["predecessor_action_sha256"]
             and HEX.fullmatch(handoff["controller_sha256"]),
             "quota receipt is bound to another predecessor")
-    available, retained = handoff["preflight_available_bytes"], handoff["retained_bytes"]
-    expected = handoff["expected_available_bytes"]
+    if pending_predecessor:
+        failure = handoff.get("accounted_failure", {})
+        inherited = failure.get("inherited_unresolved_bytes")
+        require(HEX.fullmatch(failure.get("review_sha256", ""))
+                and integer(inherited, 0, SIZE) and integer(failure.get("pending_block_bytes"), BLOCK, BLOCK)
+                and integer(unresolved_predecessor_bytes, BLOCK, SIZE+BLOCK)
+                and failure.get("unresolved_bytes") == unresolved_predecessor_bytes == inherited+BLOCK,
+                "unacknowledged block reserve is missing or differs")
+        available, retained = failure["preflight_available_bytes"], failure["retained_bytes"]
+        expected = failure["available_bytes"]
+        require(integer(retained, BLOCK, 1024*BLOCK) and retained % BLOCK == 0,
+                "retained block quota is invalid")
+    else:
+        available, retained = handoff["preflight_available_bytes"], handoff["retained_bytes"]
+        expected = handoff["expected_available_bytes"]
     require(integer(minimum_available_bytes, 1, (1 << 63)-1)
             and integer(available, 1, (1 << 63)-1) and integer(retained, 1, available)
             and integer(expected, minimum_available_bytes, available)
@@ -128,7 +145,8 @@ def verify_one_owner_quota_admission(root, action):
         return None  # Preserve older terminal evidence.
     minimum = action["read_only_quota_minimum_bytes"] + action["unresolved_predecessor_bytes"]
     expected, preflight_sha = verify_stock_quota_admission(
-        root / "preflight-attempt", action["quota_admission"], action["scope"], minimum)
+        root / "preflight-attempt", action["quota_admission"], action["scope"], minimum,
+        unresolved_predecessor_bytes=action["unresolved_predecessor_bytes"])
     require(action["preflight_sha256"] == preflight_sha,
             "live action preflight differs from its admission receipt")
     read_sealed_report(root / "preflight-v3.json", preflight_sha)

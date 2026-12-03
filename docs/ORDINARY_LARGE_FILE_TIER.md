@@ -1163,6 +1163,25 @@ audit SHA-256 is
 `1b6150f3044664f2057bc574bc07690060c0e90696549181643cb558ac0284c5`.
 The live 1 GiB acceptance remains open.
 
+#### Admit the successor after a failed immutable block upload
+
+The successor admission checks the failed 1 GiB owner's terminal
+invocation, the sealed inventory and the separate read-only provider
+report. It accepts this handoff only when the exact version-4 SDK marker
+is unacknowledged, the Volume still records that intent, and the original
+job has neither published a final nor started cleanup. It checks the
+predecessor bytes and receipt, both absence observations, the reconstructed
+block SHA-256 and the carried-forward ledger. The original intent and
+provider quota remain separate evidence.
+
+The VPS check matched 272 retained sources and a 1140850688-byte decrease
+in available quota to 1043932337781 bytes. It carried forward the prior
+1073741787-byte unresolved reserve and added exactly 4194304 bytes for
+the unknown block. A successor must use the resulting 1077936091-byte
+reserve and confirm the same provider balance and an absent fresh scope
+through a separate read-only preflight. The 359-test Python verifier
+suite passed with three opt-in skips. No prior actor is eligible for replay.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from audit_native_one_owner_lifecycle import (
-    HEX, PREOPS, PREPAY, SIZE, integer, read_sealed_report, require,
+    BLOCK, HEX, PENDING_PREDECESSOR_UNIT, PREOPS, PREPAY, SIZE, integer, read_sealed_report, require,
     verify_actor_profile, verify_stock_quota_admission,
 )
 from collect_native_one_owner_lifecycle import json_bytes, sha, write_new
@@ -30,15 +30,17 @@ def seal(review_path, attempt, *, review_sha, receipt_sha, predecessor_unit,
     require(match and re.fullmatch(r"[a-f0-9]{40}", source), "native scope or source differs")
     quota_floor = limits["read_only_quota_minimum_bytes"]
     unresolved = limits["unresolved_predecessor_bytes"]
+    reserve_maximum = SIZE + BLOCK if PENDING_PREDECESSOR_UNIT.fullmatch(predecessor_unit) else SIZE
     require(integer(quota_floor, SIZE + (4 << 30), SIZE + (4 << 30))
-            and integer(unresolved, 0, SIZE)
+            and integer(unresolved, 0, reserve_maximum)
             and integer(limits["hard_runtime_seconds"], 44100, 44100)
             and integer(limits["total_stage_bytes"], 196 << 20, 196 << 20),
             "native runtime or quota bounds differ")
     binding = dict(receipt_sha256=receipt_sha, predecessor_unit=predecessor_unit,
                    predecessor_invocation=predecessor_invocation,
                    predecessor_action_sha256=predecessor_action_sha)
-    _, preflight_sha = verify_stock_quota_admission(attempt, binding, scope, quota_floor+unresolved)
+    _, preflight_sha = verify_stock_quota_admission(
+        attempt, binding, scope, quota_floor+unresolved, unresolved_predecessor_bytes=unresolved)
     action = {
         **limits,
         "phase": "fresh-native-one-owner-stock-final-gc-purge-cold",

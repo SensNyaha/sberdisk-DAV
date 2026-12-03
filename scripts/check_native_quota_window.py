@@ -8,7 +8,8 @@ import subprocess
 
 from audit_completed_large_tiers import audit_native_three_gib
 from audit_native_one_owner_lifecycle import (
-    audit as audit_one_owner, digest, integer, one, verify_inventory, verify_quota_snapshot,
+    BLOCK, SIZE, audit as audit_one_owner, digest, integer, one, verify_inventory,
+    verify_lifecycle_snapshot, verify_quota_snapshot,
 )
 from audit_native_shared_staging import (
     audit as audit_shared_staging, read_sealed_report, verify_inputs as verify_shared_inputs,
@@ -36,6 +37,8 @@ def require_no_managed_writers():
 
 def review_failed_quota(parent, plan, controller, proof, review_path, review_sha):
     observation = read_sealed_report(review_path, review_sha)
+    if "pending_observation" in observation:
+        return review_pending_block_quota(parent, plan, controller, proof, observation, review_path, review_sha)
     if "source_only_plan_sha256" in observation:
         return review_source_only_quota(parent, plan, controller, proof, observation, review_path, review_sha)
     terminal = read(parent / "terminal-review.json")
@@ -81,6 +84,99 @@ def review_failed_quota(parent, plan, controller, proof, review_path, review_sha
     inherited = plan.get("unresolved_predecessor_bytes", 0)
     require(integer(inherited, 0, 1 << 30), "invalid older unresolved quota reserve")
     return dict(review_sha256=review_sha, available_bytes=available, unresolved_bytes=inherited+limit)
+
+
+def review_pending_block_quota(parent, actor, controller, proof, observed, report, report_sha):
+    """Account for retained sources while reserving space for one unknown POST."""
+    base = parent / "large-automatic-lifecycle"
+    attempt = report.parent
+    exit_path = attempt / "exit"
+    require(report.is_absolute() and report.resolve() == report and not report.is_relative_to(parent)
+            and not exit_path.is_symlink() and exit_path.read_bytes() == b"0\n",
+            "pending block observation is not a separate successful run")
+    _, terminal, snapshot_controller, snapshot_proof = verify_lifecycle_snapshot(
+        parent, action_sha=controller["action_sha256"], invocation=proof["invocation"],
+        review_sha=sha(parent / "terminal-review.json"), inventory_sha=observed["inventory_sha256"])
+    scope = actor["scope"]
+    require(proof["success"] is False and proof == snapshot_proof and controller == snapshot_controller
+            and controller["unknown_post_replay"] is False and terminal["scope"] == scope
+            and terminal["final_present"] is False and terminal["sdk_pending"] == 1
+            and terminal["gc_transactions"] == terminal["purge_transactions"] == 0,
+            "pending block terminal owner differs")
+
+    job = read(one((base / "queue").glob("*.job"), "registered job differs"))
+    manifest = read(one((base / "state/volumes").glob("*/manifest.json"), "pending volume differs"))
+    require(job["State"] == "registered" and job["Attempts"] == 0
+            and manifest["Size"] == actor["file_bytes"] == SIZE
+            and manifest["BlockBytes"] == actor["block_bytes"] == BLOCK
+            and manifest["Final"] is None and not manifest.get("Superseded")
+            and re.fullmatch(r"[0-9a-f]{32}", manifest["VolumeID"]), "pending block manifest differs")
+    pending = manifest["Pending"]
+    index = pending["Block"]
+    prefix = f"chunkfs/{manifest['VolumeID']}/block-"
+    require(integer(index, 0, (SIZE-1)//BLOCK) and integer(manifest["Seq"], 0, (1 << 64)-2)
+            and pending["Key"] == f"{prefix}{index:012d}-gen-{manifest['Seq']+1:020d}"
+            and HEX.fullmatch(pending["SHA256"]), "unknown block generation differs")
+    pd = digest("sberdisk-sandbox-upload-v1\0"+scope+"\0"+scope+"/"+pending["Key"])
+    marker_path = one((base / "journal").glob("*.pending"), "pending SDK marker differs")
+    marker = read(marker_path)
+    require(marker_path.name == pd+".pending" and marker["version"] == 4 and marker["pathDigest"] == pd
+            and marker["expectedSize"] == BLOCK and marker["sourceSha256"] == pending["SHA256"]
+            and marker.get("multipartAcknowledged", False) is False and not marker.get("ownerSha256"),
+            "pending SDK marker is not the original unacknowledged upload")
+
+    refs = [*(manifest["Blocks"] or {}).values(), *(manifest["Retired"] or [])]
+    count = len(refs)
+    require(0 < count <= actor["max_source_objects"] <= 1024
+            and terminal["source_refs"] == terminal["source_receipts_proved_locally"] ==
+            terminal["sdk_upload_receipts"] == count == observed["retained_source_ids_matched_twice"]
+            and len({r["Key"] for r in refs}) == count and all(r["Key"] != pending["Key"] for r in refs),
+            "retained block count differs")
+    predecessor = manifest["Blocks"][str(index)]
+    predecessor_digest = digest("sberdisk-sandbox-upload-v1\0"+scope+"\0"+scope+"/"+predecessor["Key"])
+    origin = read(one((base / "journal").glob(predecessor_digest+"-*.upload-owned"), "predecessor receipt differs"))
+    records = [r for r in manifest["Records"] if r["Block"] == index]
+    predecessor_file = attempt / "budget/predecessor.bin"
+    require(observed["scope"] == scope and observed["pending_block"] == index
+            and observed["multipart_acknowledged"] is False and observed["ordinary_final_absent"] is True
+            and observed["complete_absence_listings"] == 2 and observed["pending_observation"] == dict(
+                status="not_visible", expectedSize=BLOCK, sourceSha256=pending["SHA256"])
+            and observed["reconstructed_sha256"] == pending["SHA256"]
+            and observed["staged_records"] == len(records) > 0
+            and observed["staged_bytes"] == sum(r["Length"] for r in records)
+            and integer(observed["predecessor_id"], 1, (1 << 63)-1)
+            and origin["fileId"] == observed["predecessor_id"] and origin["fileBytes"] == BLOCK
+            and origin["sourceSha256"] == observed["predecessor_sha256"] == predecessor["SHA256"]
+            and predecessor_file.is_file() and not predecessor_file.is_symlink()
+            and predecessor_file.stat().st_size == BLOCK and sha(predecessor_file) == predecessor["SHA256"],
+            "pending block observation does not match the retained proof")
+
+    original = read(base / "state/transfer-budget.json")
+    carried = read(attempt / "budget/transfer-budget.json")
+    require(original == terminal["ledger"] == controller["ledger"]
+            and carried == dict(original, ReservedBytes=original["ReservedBytes"]+2*(BLOCK+1),
+                                AttemptedOps=original["AttemptedOps"]+32)
+            and carried["ReservedBytes"] <= carried["MaximumBytes"]
+            and carried["AttemptedOps"] <= actor["maximum_transfer_operations"]
+            and observed["ledger"] == dict({k: v for k, v in carried.items() if k != "Version"},
+                                          RemainingBytes=carried["MaximumBytes"]-carried["ReservedBytes"])
+            and integer(observed["https_connections"], 1, 32) and integer(observed["mutations"], 0, 0),
+            "pending block observation budget differs")
+
+    before = read(base / "quota-before.json")
+    admission = read_sealed_report(parent / "preflight-v3.json", actor["preflight_sha256"])
+    after = observed["quota"]
+    for row in (before, after):
+        verify_quota_snapshot(row)
+    retained = count * BLOCK
+    inherited = actor["unresolved_predecessor_bytes"]
+    require(integer(inherited, 0, SIZE) and before["AvailableBytes"] == admission["available_bytes"]
+            and before["TotalBytes"] == after["TotalBytes"]
+            and before["AvailableBytes"]-after["AvailableBytes"] == after["UsedBytes"]-before["UsedBytes"] == retained
+            and observed["quota_stable"] is True and sha(report) == report_sha, "pending block quota differs")
+    return dict(review_sha256=report_sha, preflight_available_bytes=before["AvailableBytes"],
+                retained_bytes=retained, available_bytes=after["AvailableBytes"], pending_block_bytes=BLOCK,
+                inherited_unresolved_bytes=inherited, unresolved_bytes=inherited+BLOCK)
 
 
 def review_source_only_quota(parent, actor, controller, proof, observation, result_path, result_sha):

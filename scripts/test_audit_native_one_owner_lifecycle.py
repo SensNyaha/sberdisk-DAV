@@ -105,6 +105,28 @@ class StockQuotaAdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid stock predecessor"):
             self.verify()
 
+    def test_pending_one_owner_carries_forward_the_old_reserve_and_one_block(self):
+        unit = "sberdav-one-owner-live1g-" + "2"*16 + ".service"
+        self.binding["predecessor_unit"] = self.handoff["unit"] = unit
+        held = a.SIZE + a.BLOCK
+        self.handoff["accounted_failure"] = dict(review_sha256="7"*64, pending_block_bytes=a.BLOCK,
+            inherited_unresolved_bytes=a.SIZE, unresolved_bytes=held, retained_bytes=2*a.BLOCK,
+            preflight_available_bytes=32_000_000_000, available_bytes=32_000_000_000-2*a.BLOCK)
+        self.preflight["available_bytes"] = self.handoff["accounted_failure"]["available_bytes"]
+
+        def verify(reserve):
+            binding, _ = self.seal()
+            return a.verify_stock_quota_admission(self.attempt, binding, self.scope, 5_368_709_083+reserve,
+                                                   unresolved_predecessor_bytes=reserve)
+
+        self.assertEqual(verify(held)[0], self.preflight["available_bytes"])
+        for value in (0, a.SIZE, held+1):
+            with self.subTest(reserve=value), self.assertRaisesRegex(ValueError, "reserve is missing or differs"):
+                verify(value)
+        self.handoff["accounted_failure"]["retained_bytes"] += 1
+        with self.assertRaisesRegex(ValueError, "retained block quota is invalid"):
+            verify(held)
+
     def test_exact_receipt_and_live_copy_are_required(self):
         binding, receipt = self.seal()
         live_copy = self.root / "preflight-v3.json"

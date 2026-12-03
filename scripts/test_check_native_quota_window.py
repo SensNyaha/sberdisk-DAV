@@ -307,7 +307,7 @@ class CompletedQuotaReviewTest(unittest.TestCase):
 
 class SourceOnlyQuotaReviewTest(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.parent = self.root / "original"
         self.base = self.parent / "large-automatic-lifecycle"
         self.attempt = self.root / "observer/attempt"
@@ -411,6 +411,58 @@ class SourceOnlyQuotaReviewTest(unittest.TestCase):
             self.verify()
         self.put(self.manifest, dict(review.read(self.manifest), Pending=dict(Key="unknown")))
         with self.assertRaisesRegex(ValueError, "snapshot inventory differs"):
+            self.verify()
+
+    def pending_block_fixture(self):
+        scope, block = self.actor["scope"], self.actor["block_bytes"]
+        self.actor["maximum_transfer_operations"] = 50000
+        ledger = dict(self.controller["ledger"], Scope=scope, Version=1, MaximumBytes=64_000_000_000)
+        self.controller["ledger"] = ledger
+        self.put(self.base / "state/transfer-budget.json", ledger)
+        carried = dict(ledger, ReservedBytes=ledger["ReservedBytes"]+2*(block+1), AttemptedOps=ledger["AttemptedOps"]+32)
+        self.put(self.attempt / "budget/transfer-budget.json", carried)
+        predecessor = self.attempt / "budget/predecessor.bin"
+        predecessor.write_bytes(bytes(block))
+        checksum = review.sha(predecessor)
+        manifest = review.read(self.manifest)
+        ref = manifest["Blocks"]["0"]
+        ref["SHA256"] = checksum
+        for path in (self.base / "journal").glob("*-101.upload-owned"):
+            self.put(path, dict(review.read(path), sourceSha256=checksum))
+        key = f"chunkfs/{manifest['VolumeID']}/block-{0:012d}-gen-{9:020d}"
+        pending = dict(Block=0, Key=key, SHA256="c"*64)
+        self.put(self.manifest, dict(manifest, Seq=8, Pending=pending, Records=[dict(Block=0, Length=64)]))
+        pd = review.digest("sberdisk-sandbox-upload-v1\0"+scope+"\0"+scope+"/"+key)
+        marker = self.base / "journal" / (pd+".pending")
+        self.put(marker, dict(version=4, pathDigest=pd, expectedSize=block, sourceSha256=pending["SHA256"]))
+        terminal = dict(review.read(self.parent/"terminal-review.json"), sdk_pending=1, ledger=ledger)
+        self.enterContext(mock.patch.object(review, "verify_lifecycle_snapshot", return_value=(
+            self.actor, terminal, self.controller, self.proof)))
+        self.observed = dict(scope=scope, multipart_acknowledged=False, complete_absence_listings=2,
+            pending_block=0, pending_observation=dict(status="not_visible", expectedSize=block, sourceSha256=pending["SHA256"]),
+            ordinary_final_absent=True, retained_source_ids_matched_twice=2, reconstructed_sha256=pending["SHA256"],
+            quota=self.observed["quota_after"], quota_stable=True, mutations=0, https_connections=19,
+            predecessor_id=101, predecessor_sha256=checksum, staged_records=1, staged_bytes=64,
+            inventory_sha256=review.sha(self.parent/"terminal-inventory.json"),
+            ledger=dict({k:v for k,v in carried.items() if k != "Version"},
+                        RemainingBytes=carried["MaximumBytes"]-carried["ReservedBytes"]))
+        return marker
+
+    def test_pending_block_quota_counts_only_confirmed_sources_and_reserves_unknown_block(self):
+        self.pending_block_fixture()
+        disposition = self.verify()
+        self.assertEqual(disposition["available_bytes"], self.observed["quota"]["AvailableBytes"])
+        self.assertEqual(disposition["retained_bytes"], 2*self.actor["block_bytes"])
+        self.assertEqual(disposition["unresolved_bytes"], self.reserve+self.actor["block_bytes"])
+
+    def test_pending_block_quota_refuses_acknowledgment_or_changed_observation(self):
+        marker = self.pending_block_fixture()
+        for override in (dict(complete_absence_listings=1), dict(predecessor_id=102), dict(mutations=1),
+                         dict(ledger=dict(self.observed["ledger"], AttemptedOps=1)), dict(quota_stable=False)):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "pending block .* differs|pending block observation does not match"):
+                self.verify(**override)
+        self.put(marker, dict(review.read(marker), multipartAcknowledged=True))
+        with self.assertRaisesRegex(ValueError, "original unacknowledged upload"):
             self.verify()
 
 
