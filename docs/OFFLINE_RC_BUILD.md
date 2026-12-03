@@ -51,6 +51,34 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-03 internal candidate from 0fe299e
+
+The sealed candidate includes the ordinary FUSE signed response-body
+retry. Formatting, full Linux race and vet passed across the root,
+rclone and ChunkFUSE modules with 1150, 73 and 610 passes and 15, 2
+and 105 gated skips, counting subtests. ChunkFUSE took 1782.822s.
+The one-CPU, 2 GiB and zero-swap container exited 0 with a
+1344823296-byte peak and zero memory events.
+
+The six-artifact build auditor and independent ZIP verification passed.
+Two assemblies of `dist/go-sberdisk-dav-rc-0fe299e-linux-amd64.zip`
+produced the same 58685334 bytes. A separate network-isolated Linux
+container extracted the archive, preserved executable modes, ran the
+ChunkFUSE help command and loaded each matching rclone plugin. The
+read-only plugin exposed only the read-only SberDisk backend. The
+packaged ChunkFUSE owner is byte-identical to the one staged for the
+independent VPS cold read.
+[Prepared cold read](LARGE_AUTOMATIC_LIFECYCLE.md#stage-the-independent-cold-source-read-on-the-vps).
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `83e7eeae8d7418a075856ddc8cf76393c6a61ae3bd9c6c88e4b5928c49799134` |
+| Source build script | `9c195446cdee0a786fb89b6756eb3803f90eb3afc0ce8d9ac658890409596c05` |
+| Full regression runner | `118042c7bd0a890e2ed5ce88e999d34e77abeaa159cf8a51c221a95f46930b71` |
+| ChunkFUSE race log | `673164e3b8202547f6476a31a1d89f8e4e9e4cf04a9500493a3422913b75c304` |
+| Verified ZIP | `d8acc3af8875b622e651419cc2e1127d536aa9c59533df103107be9bdde200ec` |
+| Extracted archive smoke script | `f37a80bb6efecee30d45c8fe8f513fcd63e2cda70a86d66e66e1ef3b3ae2679b` |
+
 ## 2026-12-02 internal candidate from 30da7f1
 
 The candidate confines the metadata reset retry to immutable block

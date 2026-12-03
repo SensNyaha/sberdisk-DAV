@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05 Linux candidate, 2026-12-03. The full `0fe299e` race and
+vet checks passed. The internal Linux archive reproduced its SHA-256
+and loaded its matching rclone plugins after extraction. Its FUSE
+owner matches the staged 1 GiB read-only verifier.
+[Build and archive](docs/OFFLINE_RC_BUILD.md#2026-12-03-internal-candidate-from-0fe299e).
+
 P0-02 prepublication evidence, 2026-12-03. The fixture retains
 the source ID, size and digest proof before full kernel readback.
 A forced kernel EIO preserved the proof, manifest and held callback.
