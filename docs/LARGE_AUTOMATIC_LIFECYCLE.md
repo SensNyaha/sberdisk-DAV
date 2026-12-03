@@ -1853,6 +1853,20 @@ transaction existed. The active transfer ledger reached 28756148039
 bytes and 8028 operations. Peak cgroup memory remained 404131840 bytes,
 all memory events were zero and production RO had zero restarts.
 
+#### The first owned source deletions were confirmed
+
+At 09:49:35 UTC the original executing transaction held seven confirmed
+source deletions totaling 29360128 bytes. For each confirmed source a local
+audit matched the exact SDK Trash receipt to its original provider ID,
+path digest and block size. The stable plan SHA-256 and owned policy
+binding matched, and all 552 upload receipts still matched the original
+source and final proofs. One more deletion intent was present at the sample.
+
+The active ledger reached 29813112610 of 64000000000 bytes and 8171
+operations. The final remained verified, the purge transaction had not
+started and no quota return was claimed. Production RO stayed active at
+PID 2123201 with zero restarts.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
