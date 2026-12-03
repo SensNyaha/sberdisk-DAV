@@ -1804,6 +1804,24 @@ memory events at zero. The test and terminal watcher were still active
 and both cleanup transactions were absent at that point. The cold
 readback and quota reconciliation are separate acceptance checks.
 
+#### The mounted owner prepared the exact 551-source cleanup
+
+At 09:12:54 UTC the same VPS invocation had a durable `prepared` GC
+transaction and an active GC fence. Its plan SHA-256 is
+`127f13595518b82490d7eb3b2cf21bbcc96c3c08cb362f16584efb2066f18a35`.
+An independent local check recomputed the plan seal and matched all
+551 provider IDs, keys, sizes and SHA-256 values to the saved
+prepublication proof. The plan totals 2311061504 source bytes.
+The protected final matches provider ID 1524437596 and the original
+1073741787-byte manifest and publication receipt.
+
+All 552 upload receipts matched and the SDK had no pending markers.
+The GC attempt map was empty, with zero Trash receipts and no purge
+transaction. The ledger had reached 25446842220 of 64000000000 bytes
+and 7327 operations. Peak memory remained 404131840 bytes with all
+memory events at zero. Production RO was active at PID 2123201 with
+zero restarts.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
