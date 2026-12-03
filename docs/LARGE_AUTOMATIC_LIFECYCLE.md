@@ -1507,6 +1507,14 @@ invocation `98f878e2a6614a668ce33aff46007a8d` held the writer window,
 before creating an attempt or launching a service. Production read-only
 kept PID 2123201 and zero restarts.
 
+The first launcher had malformed shell line continuations in its
+dispatch command. The corrected launcher assembles the arguments
+explicitly and keeps the original action seal. An isolated command
+test checked every systemd argument, the exact spend receipt, refusal
+with an active writer and refusal after one dispatch. The VPS repeated
+the active-writer refusal with the corrected launcher and confirmed
+that the read attempt remained absent.
+
 The prepared read-only actor will hash all 1073741787 logical bytes
 through kernel FUSE, check EROFS and match the original non-budget
 evidence after teardown. Full provider cold-read acceptance is pending.
@@ -1518,7 +1526,10 @@ Private files are in `dist/vps-cold-read-a8969cb83ad34bdc/` and
 | Read-only owner | `b799acca0791f04b93369a645f65d4edb35aa7c87cfe082b71bef934ed8c1307` |
 | Cold read action | `e9d5fcc1cff3b22dfa7e482531a703f3378c4b4352760d2b77e6014926ce7b10` |
 | Offline namespace probe | `d010222eda792122847b69223b0515616279a1da7ea65c474a29426a37ab6738` |
-| Live launcher | `e48b4f581ce06ef2fe9a5fcb26e1fe661a3e4076d3ed28b69e7038ab18555b86` |
+| Original launcher | `e48b4f581ce06ef2fe9a5fcb26e1fe661a3e4076d3ed28b69e7038ab18555b86` |
+| Corrected live launcher | `b783fc6cd3d05d41629dc68d14515745c5662d65f05ceefa140f7ea3a4673895` |
+| Launcher argument test | `f1520930dec45dfcf4915d071b7bff7cc3bd38f15c8e2b3e8291f33154e1ef07` |
+| Independent cold result auditor | `1e4f6f0681bf33ac80bb4f0936ef044025b07d6c059885b9c4ccc54fdaeaa8a3` |
 
 #### Retain the source proof before the prepublication kernel read
 
