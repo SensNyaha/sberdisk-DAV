@@ -1531,6 +1531,31 @@ Private files are in `dist/vps-cold-read-a8969cb83ad34bdc/` and
 | Launcher argument test | `f1520930dec45dfcf4915d071b7bff7cc3bd38f15c8e2b3e8291f33154e1ef07` |
 | Independent cold result auditor | `1e4f6f0681bf33ac80bb4f0936ef044025b07d6c059885b9c4ccc54fdaeaa8a3` |
 
+#### Full native read-only recovery of the staged 1 GiB source
+
+After the two-client audit closed the quota window, the corrected
+`0fe299e` owner cold-mounted the cloned state. The live reader
+completed in 537.458s and matched the full SHA-256 of all 1073741787
+logical bytes. Open-for-write returned EROFS. The 241 paid block
+GETs added exactly 1010827264 reserved bytes to the clone ledger.
+It closed at 17397972955 of 18568183771 bytes and 5943 operations.
+
+The independent root audit bound the result to dispatcher invocation
+`98a16968468f4be3ba1700c4de4c2913` and verified all 6613 clone
+non-budget files against the sealed evidence. The original 6655-entry
+inventory and 16387145691-byte ledger were unchanged. The reader
+exited 0, the mount and cgroups were absent, and the peak RAM was
+90984448 bytes with all memory events zero. Production RO stayed
+at PID 2123201 and zero restarts. This accepts the retained staged
+source read. The original run still failed before final publication.
+
+| Private result | SHA-256 |
+| --- | --- |
+| File bytes | `94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432` |
+| Reader result | `a087d14fae8e02b597a3d835842c3a885353f408d60f65778f6f9af505d2ecde` |
+| Dispatcher journal | `e675e6b1e744eeac3c76234eade0da4e45d86f74b7b51fde9c00ccfc2239ff7a` |
+| Terminal audit | `fdb0782e7d70cb84f294cc1d9faad48d4100b0b070e3ade6935a61564519b894` |
+
 #### Retain the source proof before the prepublication kernel read
 
 The lifecycle fixture now persists the original SHA-256, provider ID
@@ -1588,6 +1613,32 @@ in the prepared review.
 | Prepared review | `3e81e53cc168c80244ca40f511ac8f14c4fa56663779529b34c9b7e3c34f2b92` |
 | Preflight executable | `1979d1953f8e78ff651c18786ab90e2cca131421331239a713da93b36d020a39` |
 | Quota verifier manifest | `4717f81c549e102b52a4b1403bb788924be82660e6d8bb8578a444c40e990d9e` |
+
+#### Start the fresh native 1 GiB lifecycle
+
+The one-use GET preflight confirmed authorization, a fresh scope and
+1031320065616 available bytes, matching the independently audited
+[608 MiB terminal balance](SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance).
+The sealed action passed launch review with the older unresolved
+1073741787-byte reservation carried forward.
+
+The native `eac3ece` test started in
+`sberdav-one-owner-live1g-3f63d65fae3c4533.service` with
+invocation `19042cd328b54f9fa80f5c4d3ea21987` and initial PID
+3754531. At the first check the owner had started with 9663676379
+bytes and 4099 operations reserved for independent verification.
+The cgroup allows one CPU, 2 GiB and zero swap. The 64 GB ledger
+and 1024-source ceiling apply to this fresh scope. The test will
+verify the full final and each owned source before selective
+cleanup, then independently check the net quota and full cold
+read. Terminal acceptance is pending.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Preflight | `fa1f2d242069275cf005b41e5559123b167eb2bec448b8f8216a32ee3e3fa91a` |
+| Quota handoff | `9e00f36c47afa2037364062515483b59ec5c9356f6a41962f1f18f1b20f75d9c` |
+| Preflight receipt | `977424e8b1a9f5daf52ba79d72420aa29d4897b748928b1aae304d773c7f7be6` |
+| Sealed live action | `c0c974c5ceb0d755a376e2b1136e4ac6978e3a6205f3fe1489098d5b3d957bb4` |
 
 ### Retry a signed body timeout during torrent verification
 

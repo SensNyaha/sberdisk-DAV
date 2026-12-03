@@ -1,5 +1,13 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04, 2026-12-03. Полное холодное чтение 1 ГиБ из копии
+состояния после сбоя прошло за 537,458 с с совпадающим SHA-256
+и EROFS. Отдельный аудит подтвердил 241 GET по ledger копии
+и сохранность исходного состояния. После этого свежий сквозной
+тест 1 ГиБ прошёл GET-допуск и запустился на VPS.
+[Холодная проверка](docs/LARGE_AUTOMATIC_LIFECYCLE.md#full-native-read-only-recovery-of-the-staged-1-gib-source)
+и [новый прогон](docs/LARGE_AUTOMATIC_LIFECYCLE.md#start-the-fresh-native-1-gib-lifecycle).
+
 P0-04/P0-05/P1-04, 2026-12-03. Два Transmission опубликовали
 608 МиБ на реальном VPS с одним CPU и лимитом 2 ГиБ. Отдельная
 сверка подтвердила 1236 исходных чанков и оба финала. Холодное
@@ -1845,8 +1853,10 @@ systemd/CI/packaging. Новый automatic completion queue и seal открыт
 608 МиБ. Независимый аудит подтвердил исходные блоки, два финала,
 квоту и оба холодных чтения. Приёмка 1 ГиБ ещё должна доказать
 финал, очистку, квоту и холодное чтение в одной последовательности.
-Последний прогон 1 ГиБ остановился на проверке исходных блоков до
-публикации. [1 ГиБ](docs/VPS_PREPUBLICATION_REVIEW_20261201.md)
+Предыдущий прогон 1 ГиБ остановился на проверке исходных блоков до
+публикации. Полное чтение его исходного файла через холодный FUSE
+прошло отдельно. Свежий сквозной прогон запущен.
+[1 ГиБ](docs/LARGE_AUTOMATIC_LIFECYCLE.md#full-native-read-only-recovery-of-the-staged-1-gib-source)
 и [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance).
 
 Малый healthy disjoint stock-client progress при admitted scoped
