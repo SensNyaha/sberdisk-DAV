@@ -51,6 +51,50 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-03 Linux and Windows candidates from 3157722
+
+Both candidates use one immutable source archive. The Linux build audit
+matched all six executable and plugin hashes. Two ZIP assemblies
+produced the same 58797450 bytes. An isolated Linux extraction loaded
+the read-only and test rclone plugins separately and found
+`recover-acknowledged-block` in the packaged FUSE help. The root and
+rclone race and vet stages passed with 1165 and 73 race passes and
+15 and 2 skips respectively, counting subtests. The kernel FUSE stage
+of the same regression is running.
+
+The Windows tools built twice byte-for-byte on Go 1.26.10, and two ZIP
+assemblies produced the same 26341086 bytes. The extracted binaries
+started natively. The smoke tests verified synthetic JWT import and
+preservation on invalid input, three pieces of an independent 32771-byte
+torrent, read-only rclone registration and a byte-for-byte local copy.
+The focused Windows SDK passed 170 cases, including recovery of the
+acknowledged upload receipt. The auth, CLI and rclone suites passed
+34, 8 and 28 cases respectively across the two runs. Both runs retained
+an intermittent Windows `TempDir` removal failure in different suites.
+The failing lines occurred during cleanup after the test assertions.
+
+The upstream rclone v1.75.2 registry looks up overview YAML in its
+embedded table when registering an external backend. Both candidates
+still emit the resulting overview diagnostic. The same processes
+successfully list the intended providers.
+
+On the target VPS the verified Linux ZIP staged the exact rclone host and
+read-only plugin in a separate directory. A transient service with no
+external network or credential access loaded the plugin and copied the
+32771-byte fixture with the original SHA-256. The staged pair contained
+no experimental writer plugin. The production read-only mount kept PID
+2123201 and zero restarts.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `96d67ad21ec53110367ee3d6be67a0cb2351d31459f2385f4208910b3d3f92d7` |
+| Linux ZIP | `eb55fb041928e9c3150a5d6b43686af2d6095e6f824aff468c8244dc4fdc62b1` |
+| Windows ZIP | `97e0964a8ed95d5c6df6a59611bcc6882f1824a840a066b9ed5f52a7a6ad3395` |
+| Linux extraction runner | `16ee78390406cf08fb418feaf9fbb41fe4b1c23a6f9d4424b0f26e3a47f89b10` |
+| Windows native checks, first attempt | `e566c3ba9699c7b26e80a48062a6500c870bfd2baa41e2f944a3cef7040b5ff1` |
+| Windows native checks, second attempt | `164c5d516aa4035a469679ad5bfc02bdcb75f3f5957b8d3817fecf8bbfee34df` |
+| Target VPS read-only pair smoke | `0fb43f3150bb0f44c796b8051d4862a8f41d32d36d53db4f2937486c75719e44` |
+
 ## 2026-12-03 offline build checkpoint from 057aebb
 
 The isolated Linux/amd64 build audited all six executables and
