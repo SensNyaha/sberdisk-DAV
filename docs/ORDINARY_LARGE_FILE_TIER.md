@@ -779,6 +779,39 @@ waits for the exact stock unit and saves the independent audit under
 `/var/lib/sberdav-stock3gib-watch-11733d3cda9ec129`. If the stock
 test fails, the watcher retains its terminal journal and evidence hashes.
 
+#### Bind the next 1 GiB run to the 3 GiB quota window
+
+The quota guard now recognizes the native retained-source 3 GiB writer.
+After a successful terminal 3 GiB audit, the handoff verifies the exact
+action, invocation and controller digest, and reconciles the admitted
+balance, retained bytes and observed final balance. The next 1 GiB sealer
+requires a separate GET preflight of its fresh scope and the same
+available balance. A failed or still-active 3 GiB action cannot supply
+this successful handoff.
+
+The next 1 GiB bundle is staged under
+`/var/lib/sberdav-one-owner-tools-74e199e-2016f29fa542689f`, for
+`/_go_sberdisk_rwtest_v151lifecycle_2016f29fa542689f`. Its owner and
+lifecycle fixture reproduced their earlier verified binaries from the
+committed `74e199e` tree. It retains the 1 CPU, 2 GiB and 64 GB transfer
+limits and the independent older unresolved-quota reserve.
+The live preflight, action and runtime are absent. On the VPS the
+new guard refused the active 3 GiB invocation before any provider call.
+The production read-only service still had PID 2123201 and zero restarts.
+
+The local Python suite ran 343 tests with two skips. The first VPS
+offline control exposed a missing test import. A separate pinned
+test-only dependency supplied that import. The second offline run
+passed all 54 tests in 1.712s with networking and cloud credentials
+inaccessible. The prepared runtime archive kept its original seal.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Staged 1 GiB archive | `a3d08fbd2f369ac458e924a9731d12c487dc9664f564724547921ed69d1bdfe8` |
+| Staged 1 GiB manifest | `0eabd6f16b761ee61d811ddeb67a1a0fecbf7ae20261159a21a8377d41a265e7` |
+| Prepared profile | `0d23a4f5b11a8da38dead0d837d00b75bb6e3c280057334a115e21dd4ea1acf8` |
+| Read-only guard result | `912693b1e30fe3cb1ab414c558fed755c07fd2c165e9c0b691fdad03eb51eedd` |
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

@@ -1,4 +1,4 @@
-"""Seal the next native 1 GiB action from one completed shared-quota preflight."""
+"""Seal the next native 1 GiB action from one completed stock quota preflight."""
 
 import argparse
 from pathlib import Path
@@ -6,7 +6,7 @@ import re
 
 from audit_native_one_owner_lifecycle import (
     HEX, PREOPS, PREPAY, SIZE, integer, read_sealed_report, require,
-    verify_actor_profile, verify_shared_quota_admission,
+    verify_actor_profile, verify_stock_quota_admission,
 )
 from collect_native_one_owner_lifecycle import json_bytes, sha, write_new
 
@@ -38,7 +38,7 @@ def seal(review_path, attempt, *, review_sha, receipt_sha, predecessor_unit,
     binding = dict(receipt_sha256=receipt_sha, predecessor_unit=predecessor_unit,
                    predecessor_invocation=predecessor_invocation,
                    predecessor_action_sha256=predecessor_action_sha)
-    _, preflight_sha = verify_shared_quota_admission(attempt, binding, scope, quota_floor+unresolved)
+    _, preflight_sha = verify_stock_quota_admission(attempt, binding, scope, quota_floor+unresolved)
     action = {
         **limits,
         "phase": "fresh-native-one-owner-stock-final-gc-purge-cold",

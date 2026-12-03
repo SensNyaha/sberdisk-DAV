@@ -65,7 +65,7 @@ class NativeRuntimeInputLayoutTest(unittest.TestCase):
                 c.verify_sealed_inputs(parent, tools, plan)
 
 
-class SharedQuotaAdmissionTest(unittest.TestCase):
+class StockQuotaAdmissionTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.attempt = self.root / "preflight-attempt"
@@ -95,7 +95,15 @@ class SharedQuotaAdmissionTest(unittest.TestCase):
 
     def verify(self):
         binding, _ = self.seal()
-        return a.verify_shared_quota_admission(self.attempt, binding, self.scope, 6_442_450_870)
+        return a.verify_stock_quota_admission(self.attempt, binding, self.scope, 6_442_450_870)
+
+    def test_completed_three_gib_quota_binds_the_exact_stock_unit(self):
+        unit = "sberdav-v1-stock3gib-" + "2"*16 + "-live.service"
+        self.binding["predecessor_unit"] = self.handoff["unit"] = unit
+        self.assertEqual(self.verify()[0], 29_000_000_000)
+        self.binding["predecessor_unit"] = self.handoff["unit"] = "sberdav-stock3gib-preflight-first.service"
+        with self.assertRaisesRegex(ValueError, "invalid stock predecessor"):
+            self.verify()
 
     def test_exact_receipt_and_live_copy_are_required(self):
         binding, receipt = self.seal()

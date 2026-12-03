@@ -1,3 +1,4 @@
+from fnmatch import fnmatchcase
 import json
 from pathlib import Path, PurePosixPath
 import tempfile
@@ -162,6 +163,49 @@ class SharedQuotaWindowTest(unittest.TestCase):
         (self.parent / "preflight.json").write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "admission report SHA-256 differs"):
             self.check()
+
+
+class ThreeGiBQuotaWindowTest(unittest.TestCase):
+    def setUp(self):
+        self.parent = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.unit = "sberdav-v1-stock3gib-" + "7"*16 + "-live.service"
+        action = self.parent / "action.json"
+        action.write_text(json.dumps(dict(unit=self.unit.removesuffix(".service"),
+                                          admitted_available_bytes=32_000_000_000)), encoding="utf-8")
+        self.action_sha, self.invocation = review.sha(action), "6"*32
+        self.proof = dict(unit=self.unit, invocation=self.invocation, action_sha256=self.action_sha,
+                          controller_sha256="8"*64, success=True, passed=True, quota_window_verified=True,
+                          quota_used_delta=7_000_000_000, final_available_bytes=25_000_000_000)
+        self.audit = self.enterContext(mock.patch.object(review, "audit_native_three_gib", return_value=self.proof))
+
+    def check(self):
+        return review.check_three_gib_quota_window(self.parent, self.action_sha, self.invocation)
+
+    def test_running_three_gib_writer_holds_the_quota_window(self):
+        def systemctl(command, **_):
+            return self.unit if any(fnmatchcase(self.unit, pattern) for pattern in command) else ""
+
+        with mock.patch.object(review.subprocess, "check_output", side_effect=systemctl):
+            with self.assertRaisesRegex(ValueError, "still holds the quota window"):
+                self.check()
+        self.audit.assert_not_called()
+
+    def test_successful_terminal_audit_supplies_exact_remaining_quota(self):
+        with mock.patch.object(review, "require_no_managed_writers") as writers:
+            self.assertEqual(self.check(), dict(local_quota_window_clear=True, unit=self.unit,
+                invocation=self.invocation, action_sha256=self.action_sha, controller_sha256="8"*64,
+                preflight_available_bytes=32_000_000_000, retained_bytes=7_000_000_000,
+                expected_available_bytes=25_000_000_000))
+        self.assertEqual(writers.call_count, 2)
+        self.audit.assert_called_once_with(self.parent, self.action_sha, self.invocation)
+
+    def test_refuses_failed_or_changed_quota_audit(self):
+        with mock.patch.object(review, "require_no_managed_writers"):
+            for name, value in (("success", False), ("invocation", "0"*32),
+                                ("final_available_bytes", 25_000_000_001)):
+                with self.subTest(field=name), mock.patch.dict(self.proof, {name: value}):
+                    with self.assertRaisesRegex(ValueError, "3 GiB quota differs"):
+                        self.check()
 
 
 class FailedQuotaReviewTest(unittest.TestCase):

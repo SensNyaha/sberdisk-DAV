@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from audit_completed_large_tiers import audit_native_three_gib
 from audit_native_one_owner_lifecycle import (
     audit as audit_one_owner, digest, integer, one, verify_inventory, verify_quota_snapshot,
 )
@@ -20,7 +21,8 @@ from native_terminal_unit_proof import INVOCATION, verify_terminal_unit
 
 WRITER_UNITS = ("sberdav-one-owner-live1g-*.service",
                 "sberdav-shared-endurance-*.service",
-                "sberdav-large-owned-????????????????.service")
+                "sberdav-large-owned-????????????????.service",
+                "sberdav-v1-stock3gib-????????????????-live.service")
 
 
 def require_no_managed_writers():
@@ -351,6 +353,28 @@ def check_shared_quota_window(parent, action_sha, invocation, failed_review=None
     return handoff
 
 
+def check_three_gib_quota_window(parent, action_sha, invocation):
+    require(HEX.fullmatch(action_sha) and INVOCATION.fullmatch(invocation),
+            "invalid predecessor action or invocation seal")
+    require_no_managed_writers()
+    plan = read_sealed_report(parent / "action.json", action_sha)
+    proof = audit_native_three_gib(parent, action_sha, invocation)
+    available = plan["admitted_available_bytes"]
+    retained = proof["quota_used_delta"]
+    final_available = proof["final_available_bytes"]
+    require(proof["success"] is True and proof["passed"] is True and proof["quota_window_verified"] is True
+            and proof["unit"] == plan["unit"] + ".service" and proof["invocation"] == invocation
+            and proof["action_sha256"] == action_sha
+            and integer(available, 1, (1 << 63)-1) and integer(retained, 1, available)
+            and integer(final_available, 0, available) and final_available == available-retained,
+            "retained 3 GiB quota differs from its admission or terminal audit")
+    require_no_managed_writers()
+    return dict(local_quota_window_clear=True, unit=proof["unit"], invocation=invocation,
+                action_sha256=action_sha, controller_sha256=proof["controller_sha256"],
+                preflight_available_bytes=available, retained_bytes=retained,
+                expected_available_bytes=final_available)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parent", type=Path)
@@ -360,7 +384,9 @@ def main():
     parser.add_argument("--failed-quota-review-sha")
     parser.add_argument("--completed-quota-review-sha")
     parser.add_argument("--completed-quota-inventory-sha")
-    parser.add_argument("--shared", action="store_true", help="verify a terminal native two-client predecessor")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--shared", action="store_true", help="verify a terminal native two-client predecessor")
+    profile.add_argument("--three-gib", action="store_true", help="verify a terminal native retained-source 3 GiB predecessor")
     args = parser.parse_args()
     try:
         require(bool(args.failed_quota_review) == bool(args.failed_quota_review_sha),
@@ -370,7 +396,11 @@ def main():
                 "completed quota review and inventory seals must be provided together")
         completed_review = ((args.completed_quota_review_sha, args.completed_quota_inventory_sha)
                             if args.completed_quota_review_sha else None)
-        if args.shared:
+        if args.three_gib:
+            require(failed_review is None and completed_review is None,
+                    "3 GiB predecessor uses its own terminal quota audit")
+            result = check_three_gib_quota_window(args.parent, args.action_sha, args.invocation)
+        elif args.shared:
             require(completed_review is None, "completed quota seals apply to one-owner predecessors")
             result = check_shared_quota_window(args.parent, args.action_sha, args.invocation, failed_review)
         else:

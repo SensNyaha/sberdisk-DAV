@@ -87,17 +87,18 @@ def verify_quota_preflight_reservation(path, scope, expected_sha):
             and prepaid["cloud_mutations_authorized"] is False, "native preflight reservation differs")
 
 
-def verify_shared_quota_admission(attempt, binding, scope, minimum_available_bytes):
+def verify_stock_quota_admission(attempt, binding, scope, minimum_available_bytes):
     require(attempt.is_dir() and not attempt.is_symlink(), "unsafe native preflight attempt")
     exit_path = attempt / "exit"
     require(exit_path.is_file() and not exit_path.is_symlink() and exit_path.read_bytes() == b"0\n",
             "native quota preflight did not finish successfully")
     require(set(binding) == {"receipt_sha256", "predecessor_unit", "predecessor_invocation",
                              "predecessor_action_sha256"}
-            and re.fullmatch(r"sberdav-shared-endurance-[0-9a-f]{16}\.service", binding["predecessor_unit"])
+            and re.fullmatch(r"sberdav-(?:shared-endurance-[0-9a-f]{16}|v1-stock3gib-[0-9a-f]{16}-live)\.service",
+                             binding["predecessor_unit"])
             and INVOCATION.fullmatch(binding["predecessor_invocation"])
             and HEX.fullmatch(binding["predecessor_action_sha256"]),
-            "invalid shared predecessor binding")
+            "invalid stock predecessor binding")
     receipt = read_sealed_report(attempt / "receipt.json", binding["receipt_sha256"])
     require(set(receipt) == {"handoff_sha256", "preflight_sha256", "prepaid_sha256"},
             "invalid native quota receipt")
@@ -113,7 +114,7 @@ def verify_shared_quota_admission(attempt, binding, scope, minimum_available_byt
     require(integer(minimum_available_bytes, 1, (1 << 63)-1)
             and integer(available, 1, (1 << 63)-1) and integer(retained, 1, available)
             and integer(expected, minimum_available_bytes, available)
-            and expected == available-retained, "shared predecessor quota arithmetic differs")
+            and expected == available-retained, "stock predecessor quota arithmetic differs")
     verify_quota_preflight_reservation(attempt / "prepaid.json", scope, receipt["prepaid_sha256"])
     confirmed = read_sealed_report(attempt / "preflight.json", receipt["preflight_sha256"])
     require(confirmed["scope"] == scope and confirmed["scope_absent"] is True
@@ -126,7 +127,7 @@ def verify_one_owner_quota_admission(root, action):
     if "quota_admission" not in action:
         return None  # Preserve older terminal evidence.
     minimum = action["read_only_quota_minimum_bytes"] + action["unresolved_predecessor_bytes"]
-    expected, preflight_sha = verify_shared_quota_admission(
+    expected, preflight_sha = verify_stock_quota_admission(
         root / "preflight-attempt", action["quota_admission"], action["scope"], minimum)
     require(action["preflight_sha256"] == preflight_sha,
             "live action preflight differs from its admission receipt")
