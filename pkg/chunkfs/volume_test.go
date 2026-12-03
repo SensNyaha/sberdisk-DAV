@@ -300,6 +300,10 @@ func TestUnknownResponseNeverRetriesAndRecoveryVerifies(t *testing.T) {
 	if !v.HasPending() {
 		t.Fatal("pending intent lost across restart")
 	}
+	if _, err := v.CommittedBlock(0); !errors.Is(err, ErrPending) {
+		t.Fatalf("unresolved generation was offered for receipt recovery: %v", err)
+	}
+	intent := *v.m.Pending
 	if err := v.Recover(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +312,9 @@ func TestUnknownResponseNeverRetriesAndRecoveryVerifies(t *testing.T) {
 	}
 	if v.HasPending() || v.StageBytes() != 0 {
 		t.Fatal("recovered state not committed")
+	}
+	if ref, err := v.CommittedBlock(0); err != nil || ref.Key != intent.Key || ref.SHA256 != intent.SHA256 {
+		t.Fatalf("committed generation proof differs: %+v %v", ref, err)
 	}
 	if !bytes.Equal(readAll(t, v, len(payload)), payload) {
 		t.Fatal("recovered block differs")

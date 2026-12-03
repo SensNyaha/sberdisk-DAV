@@ -443,6 +443,26 @@ func (v *Volume) pendingError() error {
 // Size returns the durable logical length without waiting for provider I/O.
 func (v *Volume) Size() int64 { return v.logicalSize.Load() }
 
+// CommittedBlock returns the current immutable generation for local receipt
+// recovery. Pending generations must first be recovered through Volume.Recover.
+func (v *Volume) CommittedBlock(index int64) (BlockRef, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if err := v.check(); err != nil {
+		return BlockRef{}, err
+	}
+	ref, exists := v.m.Blocks[strconv.FormatInt(index, 10)]
+	prefix := fmt.Sprintf("chunkfs/%s/block-%012d-gen-", v.m.VolumeID, index)
+	suffix, matches := strings.CutPrefix(ref.Key, prefix)
+	generation, err := strconv.ParseUint(suffix, 10, 64)
+	// An immutable upload uses Seq+1, but committing it does not consume
+	// a staging-record sequence. The latest committed key can still use it.
+	if !exists || !matches || err != nil || generation == 0 || generation > v.m.Seq+1 || ref.Key != immutableBlockKey(v.m.VolumeID, index, generation) {
+		return BlockRef{}, ErrInvalid
+	}
+	return ref, nil
+}
+
 func (v *Volume) VolumeID() string {
 	v.mu.Lock()
 	defer v.mu.Unlock()

@@ -867,6 +867,63 @@ entries. In the copy, only the manifest and ledger bytes changed,
 and the five verified staged records were removed. The rest of the
 copy, including SDK and queue evidence, matched the original.
 
+#### Recover the acknowledged block receipt
+
+`-action=recover-acknowledged-block` operates on one committed block in
+a stopped, exclusively owned test namespace. Recover a pending Volume
+first through the regular read-only owner. Supply the logical `-file`,
+`-acknowledged-block-index`, independently observed `-acknowledged-block-id`,
+SHA-256 of the original marker with `-acknowledged-marker-sha256`, and
+current ledger SHA-256 with `-acknowledged-ledger-sha256`. Use the
+original namespace, queue, journal and volume settings. The action holds
+their ordinary owner locks. It requires the exact confirmed multipart
+acknowledgment, prepared digest and block size from the existing generation.
+It reserves one logical verification and the block size plus one byte in
+the existing ledger before authenticated GETs.
+
+The provider proof checks two metadata observations around a bounded full
+download, including the reviewed ID, size, available revision and creation
+time, and every byte against SHA-256. A successful proof fsyncs a version-1
+SDK receipt before retiring the exact pending marker. An identical durable
+receipt left by an interruption is kept. An unacknowledged upload, a changed
+marker, another receipt for that path, or a mismatch in identity or content
+stops recovery. This action has no SDK writer.
+
+On the VPS two separate metadata reads matched ID `1525129891`, size
+4194304 and the creation time. The provider did not return a revision for
+this object. The first receipt command refused locally because the latest
+committed key can use the staging counter plus one. It left the original
+marker and ledger intact. The corrected guard accepts that generation and
+checks the exact immutable key for the selected block index.
+
+The corrected VPS invocation `da36ec5afcb5459cbd4b50050bf2f571`
+verified all 4194304 bytes and finished in 7.26s. The owner used one CPU,
+a 2 GiB allocation ceiling and 25692 KiB peak RSS. An independent audit
+matched all 6422 original inventory entries. The working copy retained
+245 original receipts and gained one receipt for block 26. The queue,
+manifest and other files matched the preceding copy. The cumulative
+ledger reached 2076180483/64000000000 bytes and 623 operations, including
+the two metadata observations and one bounded whole-block verification.
+Wrong-marker and already-consumed controls refused without ledger spend.
+The service exited successfully. The production read-only service still
+had PID 2123201 and zero restarts. The original 3 GiB write remains failed
+before final publication.
+
+Linux SDK and ChunkFS race suites passed during development. The final
+focused race checks covered missing acknowledgment, wrong IDs, changed
+metadata, wrong bytes, a replaced marker, an existing durable receipt,
+and the recovered generation at the staging sequence plus one. Both Go
+packages and FUSE passed vet, and the Linux CLI built successfully. The
+native VPS SDK and ChunkFS tests also passed with networking isolated.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Corrected CLI binary | `24612b43c0fb5a65e1b7a9be0ab23902ae4b57ccc7d383e5349391342986cfb1` |
+| Provider metadata observation | `75e28cb50d55d960ece23aedde2d11c539fe001646ce05878f9f73685087064c` |
+| Recovery output | `a2f53b876fad7ee3344879a1df842b78b56c6cc6658e32a53d1cd13931b02c3d` |
+| Recovered receipt | `16b473f7466f49a697b8512632aab5ec8edfb147763bd5d95c0c7681a54a485f` |
+| Cumulative ledger | `4d292abd59a0ab63f69224d4739d2d1605e8b74de4cff88defbf83855e54b3b6` |
+
 #### Bind the next 1 GiB run to the 3 GiB quota window
 
 The quota guard now recognizes the native retained-source 3 GiB writer.

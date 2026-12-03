@@ -127,7 +127,7 @@ func validateLiveConfig(c liveConfig) error {
 		return fmt.Errorf("cloud payload admission budget must be <=%d bytes", chunkfs.MaxLiveTransferBudget)
 	}
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "finalize-batch" && c.Action != "cleanup" &&
-		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" &&
+		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" && c.Action != recoverAcknowledgedBlock &&
 		c.Action != "plan-completion-gc" &&
 		c.Action != "execute-completion-gc" && c.Action != "resume-completion-gc" && c.Action != "recover-completion-gc" && c.Action != "review-interrupted-completion-gc" &&
 		c.Action != "plan-completion-purge" && c.Action != "execute-completion-purge" && c.Action != "recover-completion-purge" && c.Action != "resume-completion-purge" &&

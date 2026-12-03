@@ -160,7 +160,7 @@ func main() {
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var extendedGCReview bool
@@ -217,7 +217,32 @@ func main() {
 	flag.StringVar(&blockPlanPath, "pending-block-plan", "", "private local plan path for one reviewed pending block generation")
 	flag.StringVar(&blockPlanSHA, "pending-block-plan-sha256", "", "exact approved plan SHA256 for a local pending block rotation")
 	flag.StringVar(&blockPredecessorFile, "pending-block-predecessor", "", "private exact predecessor block bytes for local pending block rotation; verified against manifest SHA")
+	var acknowledgment acknowledgedBlockReview
+	flag.Int64Var(&acknowledgment.Index, "acknowledged-block-index", -1, "current immutable block index for exact receipt recovery")
+	flag.Int64Var(&acknowledgment.ProviderID, "acknowledged-block-id", 0, "independently reviewed provider ID of that exact generation")
+	flag.StringVar(&acknowledgment.MarkerSHA, "acknowledged-marker-sha256", "", "exact reviewed SHA256 of the original acknowledged SDK marker")
+	flag.StringVar(&acknowledgment.LedgerSHA, "acknowledged-ledger-sha256", "", "exact reviewed SHA256 of the current cumulative transfer ledger")
 	flag.Parse()
+	if action == recoverAcknowledgedBlock || acknowledgment != (acknowledgedBlockReview{Index: -1}) {
+		allowed := action == recoverAcknowledgedBlock && backend == "sberdisk" && multi && flag.NArg() == 0
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "action", "backend", "multi", "state", "completion-queue", "sdk-journal-dir", "file", "sandbox-root", "token-file", "block-bytes", "stage-max-bytes", "max-live-file-bytes", "acknowledged-block-index", "acknowledged-block-id", "acknowledged-marker-sha256", "acknowledged-ledger-sha256":
+			default:
+				allowed = false
+			}
+		})
+		if !allowed {
+			log.Fatal("acknowledged block recovery forbids mutation approvals and unrelated flags")
+		}
+		cfg := liveConfig{State: state, SandboxRoot: sandboxRoot, TokenFile: tokenFile, JournalDir: sdkJournal,
+			Action: action, MaxFinalBytes: liveMaxBytes, BlockBytes: blockBytes}
+		if err := runAcknowledgedBlockRecovery(context.Background(), cfg, completionQueueDir, logicalFile, stageBytes, acknowledgment); err != nil {
+			logProviderFailure(err)
+			log.Fatal("acknowledged block receipt recovery stopped; inspect the original marker, receipt and ledger")
+		}
+		return
+	}
 	if extendedGCReview && action != "plan-completion-gc" {
 		log.Fatal("-gc-extended-review requires -action plan-completion-gc")
 	}

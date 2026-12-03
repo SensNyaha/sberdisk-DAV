@@ -94,6 +94,10 @@ func checkPendingUnchanged(root, journalDir, full string, record PendingUploadIn
 // The candidate digest, if supplied, has been validated against the journal
 // by the caller. A match must never automatically release quarantine.
 func (c *Client) inspectUncertainWithDigest(ctx context.Context, full string, record PendingUploadInfo, sourceDigest string) (UploadVerification, error) {
+	return c.inspectExactUpload(ctx, full, record, sourceDigest, 0)
+}
+
+func (c *Client) inspectExactUpload(ctx context.Context, full string, record PendingUploadInfo, sourceDigest string, expectedID int64) (UploadVerification, error) {
 	result := UploadVerification{
 		Status:       UploadVerificationNoLocalDigest,
 		ExpectedSize: record.ExpectedSize,
@@ -111,7 +115,7 @@ func (c *Client) inspectUncertainWithDigest(ctx context.Context, full string, re
 	if err != nil {
 		return UploadVerification{}, err
 	}
-	if obj.IsFolder || obj.ID <= 0 || obj.Bytes != record.ExpectedSize ||
+	if obj.IsFolder || obj.ID <= 0 || (expectedID > 0 && obj.ID != expectedID) || obj.Bytes != record.ExpectedSize ||
 		!recoveryEntryMatchesPath(obj, full) {
 		result.Status = UploadVerificationWrongMetadata
 		return result, nil
