@@ -1996,6 +1996,52 @@ local Python suite ran 338 tests with two skips. The audit package
 SHA-256 is `001616a8d46188b4ea269129bf15a7d43ffc2235d03b22f1715a9ed2217a0895`.
 The original real actor was still running when this auditor was staged.
 
+#### The original owner stopped with one unresolved purge
+
+The original test failed after 19835.25s. It had confirmed 551 moves to
+Trash and 492 permanent deletions. The purge transaction had one more
+intent for provider ID 1524253818 and 58 untouched sources. The matching
+SDK attempted receipt and exact pending marker were retained. No absence
+receipt existed for that ID. The owner logged a generic cleanup error
+before the cold read or terminal quota check, so the capacity-check
+disposition is inapplicable to this outcome.
+
+The final remained verified under provider ID 1524437596. There were
+zero source references or staged records, and both cleanup plans still
+matched the independent source proof. The final ledger was 31960596184
+of 64000000000 bytes and 10526 operations. The exact controller and
+collector showed the original mount and cgroup absent, peak memory
+404131840 bytes and all memory events at zero. Production RO stayed
+active at PID 2123201 with zero restarts.
+
+| Private original proof | SHA-256 |
+| --- | --- |
+| Terminal review | `f5cc8537989c24da5aea667e62dfb17040fe81a62a75408158d6e5240387518f` |
+| Terminal inventory | `61b84f8045df5d6981510c4cc587f0c67a2b4591b371e30fd51452723ee2366c` |
+| Terminal journal | `2a2b277e13b20f8ee7463e8af04c51c1bfdd1eb683c3dbdc829758d2a18469cd` |
+
+#### GET-only recovery of the exact purge on an isolated copy
+
+The recovery uses the sealed original CLI and exact plan
+`8543904baf2cccf11405a23ca43f5ce95e390ed7077d016c983eac63a98678c3`.
+A private mount namespace binds copies of state, queue and journal at
+their original absolute paths. The loopback control confirmed the
+binds and writable copies by inode. Recovery uses its nil-writer role
+and carries forward the complete original transfer ledger.
+
+The first invocation `71b832ef2c0f46aa854ac701e79c19a1` exited 1 before
+spending any metered operation. Its plan had mode 0640, which the
+private reader refuses. A separate copy fixed the plan ownership and
+mode to `sberdav` and 0600. The preserved first run and its zero-spend
+checkpoint remain evidence.
+
+The second GET-only scope is
+`/var/lib/sberdav-1g-purge-recovery-3f63d65fae3c4533-r2`, invocation
+`4eca7f25a41848abb1673d0dce85a5e7`. Its sealed review SHA-256 is
+`06689f149dc5fb61cbd12815c7fc694579121966cd6156798429dba21ea23e71`.
+It was active at 13:06:01 UTC, with six additional metered operations
+and zero payload bytes. Resolution of the original intent is pending.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
