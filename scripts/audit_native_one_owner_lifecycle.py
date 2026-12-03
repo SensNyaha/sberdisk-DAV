@@ -280,7 +280,8 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
                 review["purge_transactions"] == 1, "terminal inventory summary differs")
     return {"passed": True, "local_evidence_only": True, "production_accepted": False,
             "mutation_authorized": False, **native, "ledger": budget,
-            "invocation": invocation, "action_sha256": action_sha}
+            "invocation": invocation, "action_sha256": action_sha,
+            "terminal_review_sha256": review_sha, "terminal_inventory_sha256": inventory_sha}
 
 
 def verify_quota_snapshot(quota):
@@ -399,6 +400,7 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
     native_records = verify_sdk_purge_journal(journal, scope, list(sources.values()))
     return {"source_objects": n, "source_bytes": n*BLOCK,
             "sdk_purge_records": native_records, "final_bytes": SIZE,
+            "final_provider_id": final_object["Identity"]["ID"], "final_sha256": final_object["SHA256"],
             "quota_window_verified": quota_window_verified,
             "prepublication_manifest_verified": prepublication_manifest_verified}
 

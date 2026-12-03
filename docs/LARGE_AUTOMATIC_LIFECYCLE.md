@@ -1656,6 +1656,51 @@ prepayment. The watcher was active under invocation
 and zero restarts. Watcher SHA-256
 `1729af53c9c136c06bbbe25432c95b46ce7d6d67abc8fd06166d2adefc1634be`.
 
+#### Prepare an independent normal rclone read of the final
+
+The terminal auditor now reports the final's provider ID and full
+SHA-256 from the verified GC and upload receipts. It includes the
+exact terminal review and inventory seals. A separate observer can
+use those values after the original actor's successful terminal
+audit.
+
+The verified `0fe299e` Linux package supplied only the rclone host
+and its matching read-only plugin. Both Docker and the native VPS
+loaded the plugin and exercised `lsf` and `copyto` on a 3145763-byte
+local fixture with network access and credentials absent. The full
+SHA-256 matched, and a smaller hard limit refused the copy. The
+host emitted its existing missing-overview message for `sberdisk`.
+The first local Docker setup was denied on a Windows directory with
+restrictive permissions. The same bytes passed from a directory
+with inherited permissions and a read-only bind.
+
+On the VPS the non-root preflight completed in 1.707s under
+invocation `4196cafde20b41ff96d6747222643666`. The separate
+simulated command control verified one copy between two exact-ID
+listings, refusal on a changed action seal, and refusal to replay
+an admitted action. It ran under invocation
+`343557eeddf445f4b59a936c677ebe4a` with no network or credentials.
+
+The planner refused the active original invocation and left no
+action, terminal-acceptance file or attempt directory. After a
+successful original audit, it can reserve at most 1073741788
+payload bytes and three read-only commands in a new receipt that
+inherits the exact original cumulative spend. The original actor
+files and budget remain the sealed terminal evidence. A live
+readback still requires a successful terminal audit and an
+exact provider ID for this run.
+
+At 06:50:01 UTC, the original Transmission run had reached 45.4%.
+The manifest had 174 current and five retired sources, matching
+179 upload receipt files by count, with neither pending marker.
+Peak memory was 342638592 bytes and all memory events were zero.
+
+| Private result | SHA-256 |
+| --- | --- |
+| VPS read-only package | `3c8040c3874a3d5bd27600fa0d7c0ebe5f30740e314ea4f3bfdcd30c9a162286` |
+| Readback runner | `b4bffe999652add4190f45250166e5d8de0bd15bb9e900cfd2aeb7d29555d810` |
+| Action planner | `b51f3260287b1d49e90e1755f5de2559c42800dd37faa87846538a91e69966a1` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
