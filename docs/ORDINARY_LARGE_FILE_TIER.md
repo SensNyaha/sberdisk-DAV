@@ -647,12 +647,44 @@ container exited 0 with a 710344704-byte peak and zero memory events.
 | Missing admission | `1384e913c1ccefac6b4930a7aabe4fa9d44454d411aa21d32107a253e2f5516f` |
 | Invalid admission | `b05cab056af35bba6ab53ba30c2510de97dc8f721b4635b7b852ab10b20ca5f7` |
 
-The focused race run on ext4 passed in 12.832s with the stock
+The earlier focused race run on ext4 passed in 12.832s with the stock
 Transmission and kernel FUSE regression, the size-aware deadline,
 and refusal of cleanup execution from an extended report.
 Both 3 GiB entry points compiled and skipped without their opt-ins.
 Vet passed. The private log SHA-256 is
 `39fce03a2e2112108c67c6bc589d4aec53e03aa94858ccf54ece5109110fd436`.
+
+### Native 3 GiB package prepared on the VPS
+
+The clean `4d12f00` tree built the stock test, FUSE owner and
+GET-only preflight at one CPU and 2 GiB with swap disabled. The
+owner reproduced the verified Linux release binary. The build
+and vet passed with 752803840 peak bytes and zero memory events.
+
+The native package selects the fresh scope
+`/_go_sberdisk_rwtest_v150large_11733d3cda9ec129`. It sets 4 MiB
+blocks, a 768 MiB per-file staging limit, a 64 GB transfer ceiling
+and a minimum available quota of 13958643527 bytes. The minimum
+carries the older 1073741787-byte unresolved reservation. The
+preflight uses the exact terminal quota proof of 1 GiB invocation
+`19042cd328b54f9fa80f5c4d3ea21987` and reserves up to 32 GET
+connections for fresh scope and quota checks.
+
+The VPS matched all staged file hashes. Its non-root loopback
+control found the Transmission and FUSE dependencies, listed both
+3 GiB test profiles and confirmed that the real entry point
+refuses missing quota admission. The preflight refused while the
+1 GiB invocation was active. Its attempt directory and the new
+runtime state were absent. The native control exited 0 with its
+cgroup removed. Live 3 GiB acceptance remains open.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Prepared archive | `7e73d21df9ba42ff85460ce6467ae66b121cbc143aab06201c425685ef0a426b` |
+| Prepared review | `5a3b5e2d54182fbeadff268b284e3947bfb3fa06b6f7144e2e0aac2346c51e5d` |
+| Stock test binary | `7649b3c91b70a63bf46da4ee229d899e787728726a2e32b69d7866fd104cbdc8` |
+| GET-only preflight | `62d31ce194a9c64fda0c7fc28fe6e0c7f74efdba0712d727d503c665ee3db939` |
+| Admission launcher | `a8857660a126bf205ded9050bf65017f2ada03981ab2eea9f4bbd51edae1b404` |
 
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
