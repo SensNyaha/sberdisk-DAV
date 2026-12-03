@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"example.com/go-sberdisk/internal/testtemp"
 	"example.com/go-sberdisk/pkg/sberdisk"
 )
 
@@ -53,7 +54,7 @@ func TestV120Server401OverridesDistantExpiryOnce(t *testing.T) {
 
 func TestV120OnlyUnauthorizedStartsBrowser(t *testing.T) {
 	for _, rejected := range []error{context.DeadlineExceeded, errors.New("TLS fixture failure"), &sberdisk.APIError{StatusCode: 403}, &sberdisk.APIError{StatusCode: 429}, &sberdisk.APIError{StatusCode: 503}} {
-		file := filepath.Join(t.TempDir(), "token.json")
+		file := filepath.Join(testtemp.Dir(t), "token.json")
 		old := sberdisk.Credentials{Authorization: makeJWT(time.Now().Add(30 * 24 * time.Hour))}
 		if Save(file, old) != nil {
 			t.Fatal("fixture save")

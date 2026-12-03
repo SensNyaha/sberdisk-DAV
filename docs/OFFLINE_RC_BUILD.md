@@ -95,6 +95,33 @@ no experimental writer plugin. The production read-only mount kept PID
 | Windows native checks, second attempt | `164c5d516aa4035a469679ad5bfc02bdcb75f3f5957b8d3817fecf8bbfee34df` |
 | Target VPS read-only pair smoke | `0fb43f3150bb0f44c796b8051d4862a8f41d32d36d53db4f2937486c75719e44` |
 
+### Windows fixture cleanup after atomic replacement
+
+A synthetic probe with Go 1.26.10 wrote, renamed, read and removed
+1024 files through the standard library. One initial removal reported
+`ERROR_DIR_NOT_EMPTY` while the synthetic file was already absent. The
+same removal succeeded after a bounded retry in 3.64 ms. The direct
+write control passed 1024 removals on the first attempt. The original
+auth tests produced three cleanup errors during the 256-repeat control.
+
+The affected auth and replacement fixtures now retry that exact Windows
+status before standard test cleanup. The replacement fixture closes its
+loopback server before cleaning the journal. Under Go 1.26.10, the
+updated auth cases passed 512 executions and the targeted SDK case and
+subcase passed 320 checks, with zero cleanup errors. The broader Windows
+auth and selected SDK suites passed 34 and 170 checks, with five auth
+opt-in skips. The focused Linux race tests and vet also passed.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Standard-library probe | `451663898311fb9a2954f2d4999850aab2213cbcc0459397d4e703aefdf81502` |
+| Go 1.26.10 probe result | `7ce6e3c4eb692433ada7ee03c8b672acf45351410716f0b6028b9dc22dd43e93` |
+| Original auth control | `88af6567028166a89997a56914fdffdd46e60278bc3861f8343dda32dc37778f` |
+| Updated focused auth | `e78f9fd70a29d16d89de21cbac68b808cc887898d89c748bdc1f2458f8f56f61` |
+| Updated focused SDK | `fd87fddc86e8c3f2dc608bee86aa11bf6f829665a1725050fc03bf9669fc3b29` |
+| Updated broader auth | `85c26cbb8d86f8f91a83ed4d713e26a4fc8c8b24dafb76f893b7326915bc8b33` |
+| Updated broader SDK | `f7768da1722f63e8631130080e6f0ff53941cb341fa9d7aa5a3227807dc14402` |
+
 ## 2026-12-03 offline build checkpoint from 057aebb
 
 The isolated Linux/amd64 build audited all six executables and

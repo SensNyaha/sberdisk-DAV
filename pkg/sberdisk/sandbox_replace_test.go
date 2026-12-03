@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"example.com/go-sberdisk/internal/filelock"
+	"example.com/go-sberdisk/internal/testtemp"
 )
 
 type replaceFixture struct {
@@ -42,6 +43,7 @@ type replaceFixture struct {
 
 func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
 	t.Helper()
+	dir := testtemp.Dir(t)
 	const root = "/_go_sberdisk_rwtest_replace123fixture"
 	f := &replaceFixture{root: root, entries: map[string]Entry{root: {ID: 1, Name: path.Base(root), FilePath: "/", IsFolder: true}, root + "/file.bin": {ID: 10, Name: "file.bin", FilePath: root, Bytes: 11}}, bytes: map[int64][]byte{10: []byte("old-content")}, sessions: map[string]struct {
 		spec UploadFileSpec
@@ -196,7 +198,6 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 		t.Fatal(err)
 	}
 	c.endpoint, c.uploadEndpoint = s.URL, s.URL
-	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

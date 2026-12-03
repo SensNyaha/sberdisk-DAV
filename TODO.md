@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P1-05, 2026-12-03. Сбой очистки Windows воспроизведён на файле,
+созданном стандартной библиотекой Go. Затронутые тестовые фикстуры
+auth и SDK теперь повторяют очистку при `ERROR_DIR_NOT_EMPTY`.
+Повторные Windows-тесты и Linux race/vet прошли.
+[Проверка очистки](docs/OFFLINE_RC_BUILD.md#windows-fixture-cleanup-after-atomic-replacement).
+
 P1-05, 2026-12-03. Из `3157722` воспроизводятся внутренние ZIP для
 Linux и Windows. Проверены распаковка и запуск, а на целевом VPS прошла
 отдельная проверка точной пары rclone и read-only плагина. Полная

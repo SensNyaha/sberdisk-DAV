@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"example.com/go-sberdisk/internal/testtemp"
 	"example.com/go-sberdisk/pkg/sberdisk"
 )
 
 func TestSaveAndRead(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "secrets", "token.json")
+	p := filepath.Join(testtemp.Dir(t), "secrets", "token.json")
 	if err := Save(p, sberdisk.Credentials{Authorization: "token-test"}); err != nil {
 		t.Fatal(err)
 	}
