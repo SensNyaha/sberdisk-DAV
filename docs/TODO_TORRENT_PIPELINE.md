@@ -696,6 +696,12 @@ Transmission, затем отдельная совместимость qBittorre
   опубликовала точный файл с одной загрузкой после допуска достаточной RAM.
   ChunkFS race 45,590 с, смежные тесты общего бюджета, batch и ENOSPC
   race 15,572 с, vet и сборка CLI прошли.
+- На целевом VPS два Transmission опубликовали суммарно 608 МиБ
+  через общий staging с лимитом payload 32 МиБ. Пик выделенных
+  байт staging составил 34476032, пик RAM 175329280 при 1 CPU
+  и лимите 2 ГиБ. Оба клиента продвинулись до завершения любого
+  из них. Полное холодное чтение, EROFS и точная квота подтверждены.
+  [Терминальный аудит](SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance).
 - Действия: учесть metadata/retired blocks/queue, RSS вне reservations,
   число file volumes и освобождение журналов; bounded waiter queues и
   справедливость между торрентами; reproducible disk-full тесты в отдельной
@@ -762,15 +768,18 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P1-04
 
-**Endurance/несколько торрентов. Приоритет P1; статус TODO.**
+**Endurance/несколько торрентов. Приоритет P1. Статус IN_PROGRESS.**
 
 - Результат: одновременно несколько stock clients, files, final jobs и GC
   с bounded ресурсами, перезапуском и медленным/недоступным provider.
 - Код: [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go),
   [batch](../integrations/chunkfuse/finalize_batch.go), [network](../pkg/chunkfs/network_budget.go).
-- Уже: `IMPLEMENTED/OFFLINE_TESTED` — two private torrents через kernel;
-  `LIVE_TESTED` — только two finals [v121](RW_V121_BATCH_PUBLICATION.md);
-  `PRODUCTION_ACCEPTED` нет. qBittorrent отдельно не принят.
+- `LIVE_TESTED` для двух Transmission и 608 МиБ суммарно. Оба файла
+  прошли проверку полного SHA-256 после холодного монтирования.
+  Сохранены 1236 исходных чанков, их размер точно совпал с приростом
+  квоты за вычетом финалов. Для production остаётся проверить
+  повторную смешанную нагрузку с GC, сбоями и перезапуском.
+  [Терминальный аудит](SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance).
 - Действия: bounded-duration workload/stop rules, quota/traffic forecast,
   RSS/SSD/queue metrics, stable fixture IDs и error budgets; run short
   offline stress → approved metered live soak → restart under load.

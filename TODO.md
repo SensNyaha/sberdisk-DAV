@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04/P0-05/P1-04, 2026-12-03. Два Transmission опубликовали
+608 МиБ на реальном VPS с одним CPU и лимитом 2 ГиБ. Отдельная
+сверка подтвердила 1236 исходных чанков и оба финала. Холодное
+чтение обоих файлов прошло с полным SHA-256 и EROFS. Квота
+сошлась до байта, пик RAM 175329280 байт, событий OOM нет.
+[Терминальный аудит](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance).
+
 P0-04 next 1 GiB successor, 2026-12-03. The corrected owner and
 early-source-proof fixture are staged on the VPS. The preflight
 refused while the preceding 608 MiB writer was active. Local
@@ -1822,25 +1829,25 @@ SDK и основной rclone RO backend работоспособны; opt-in n
 Явные режимы ordinary layout допускают до 3 ГиБ на файл и до 64 ГБ
 на cumulative ledger. Каждый реальный запуск получает собственные
 лимиты и сохраняет историю расхода. Приёмка непрерывного полного
-цикла 1 ГиБ, нескольких крупных торрентов, длительной нагрузки и
-производственная приёмка очистки остаются открытыми.
+цикла 1 ГиБ, повторной смешанной нагрузки и производственная
+приёмка очистки остаются открытыми.
 
 Реализовано, но не принято полностью: GC/RecoverGC, streaming finalizer,
 resource budgets, browser bootstrap/MFA fallback, selective trash purge,
 systemd/CI/packaging. Новый automatic completion queue и seal открытых FD
 прошли offline и малый live тест; шесть queue process-crash границ также
 проверены на реальном API (5 complete, 1 safely blocked без replay).
-Офлайн проверены два крупных торрента через один FUSE mount с общей
-квотой на staging. В реальной приёмке крупные параллельные передачи
-и автоматическую очистку предстоит проверить под нагрузкой.
+На реальном VPS проверены два крупных торрента через один FUSE mount
+с общим лимитом staging. Приёмка параллельной нагрузки одновременно
+с автоматической очисткой остаётся открытой.
 
-Для **P0-01–05** начат изолированный тест двух Transmission на
-608 МиБ. Его исходные блоки, два финала, квота и холодные чтения
-проверяются в отдельном каталоге. Приёмка 1 ГиБ ещё должна доказать
+Для **P0-01–05** прошёл изолированный тест двух Transmission на
+608 МиБ. Независимый аудит подтвердил исходные блоки, два финала,
+квоту и оба холодных чтения. Приёмка 1 ГиБ ещё должна доказать
 финал, очистку, квоту и холодное чтение в одной последовательности.
 Последний прогон 1 ГиБ остановился на проверке исходных блоков до
 публикации. [1 ГиБ](docs/VPS_PREPUBLICATION_REVIEW_20261201.md)
-и [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#real-native-launch-on-december-1).
+и [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance).
 
 Малый healthy disjoint stock-client progress при admitted scoped
 purge и полный automatic lifecycle уже прошли на реальном API.
@@ -1939,12 +1946,12 @@ live-тесты используют отдельные одноразовые s
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL, восемь проходов GC для 172 объектов | purge и возврат квоты для 69, 106 и 172 объектов; холодное чтение финала 512 МиБ | проверить отказы и длительную нагрузку, более крупные объёмы | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ, эксперимент 3 ГиБ | непрерывно до 512 МиБ и два файла на 384 МиБ; 1 ГиБ после восстановления и отдельная проверка всех 4 096 исходных частей | непрерывный 1 ГиБ, несколько гигабайт, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
-| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | два файла на 384 МиБ под 2 CPU / 2 ГиБ без OOM | совместная длительная нагрузка и приёмка на целевом VPS | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
+| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ, эксперимент 3 ГиБ | непрерывно до 512 МиБ на файл, два клиента на 608 МиБ суммарно, 1 ГиБ после восстановления | непрерывный 1 ГиБ, несколько гигабайт, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
 | P1-03 | Авторизация и службы | P1 | TODO | partial | existing Windows SSO | fresh/MFA/expiry/real NAT | [детали](docs/TODO_RELEASE.md#p1-03) |
-| P1-04 | Endurance и несколько торрентов | P1 | TODO | two clients | two finals | concurrent live soak | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
+| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | публикация и холодное чтение двух файлов на 608 МиБ | длительная нагрузка с очисткой, отказами и перезапуском | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
 | P1-05 | Воспроизводимый релиз | P1 | TODO | partial | not deployed | A/B gates; module URL | [детали](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |

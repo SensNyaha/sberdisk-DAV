@@ -1378,3 +1378,46 @@ ledger stood at 8789164049 bytes and 3918 operations, with a
 | Fresh provider preflight | `be930553ea8d18ff36674505bc0f35f28f6e97131fe0db8b2a6397aee425aec2` |
 | Admission receipt | `e021b0238d469d45bb0abca99e349628d1112c47fba38f91d71de7e4f07b81bb` |
 | Sealed live action | `e838cdab88e7e33907a30ddcc9e11a32fc05ce0fb3202764bd9d6859e43350f4` |
+
+#### Native 608 MiB two-client publication and cold-read acceptance
+
+The `3b86181` run passed in 10206.09s and ended at 06:04:25 UTC
+on 2026-12-03. Both stock Transmission clients published ordinary
+files. Separate GET verification matched each final's provider ID
+and full SHA-256, all 1236 original source IDs and hashes, and all
+1238 ownership receipts. A fresh read-only kernel mount matched
+both full SHA-256 digests and returned EROFS for writes.
+
+| File | Bytes | Provider ID | Source objects | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `alpha.bin` | 335544337 | 1524178834 | 626 | `188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11` |
+| `beta.bin` | 301989859 | 1524183797 | 610 | `3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f` |
+
+The two clients committed 16 blocks each during overlap. The run
+used a 32 MiB staging payload limit and peaked at 34476032 sampled
+allocated staging bytes under the 48 MiB guard. Peak RAM was
+175329280 bytes on one CPU and 2 GiB with zero swap and zero memory
+events. No test mount or cgroup remained. Production RO stayed
+active at PID 2123201 with zero restarts.
+
+Available quota moved from 1034549679684 to 1031320065616 bytes.
+The exact used increase of 3229614068 bytes equals 637534196 final
+bytes plus 2592079872 retained source bytes. The cumulative ledger
+closed at 14155972560 of 24000000000 bytes and 6326 operations.
+The test retained both finals and every source with zero pending
+operations. It performed no GC or purge.
+
+The independent root audit bound the controller to the original
+invocation and verified one start, one successful terminal record,
+the exact quota delta and the resource evidence. All earlier
+failed attempts retain their original status. The complete
+automatic 1 GiB lifecycle and repeated mixed-load endurance with
+cleanup remain separate acceptance gates.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Terminal audit | `1b8c8551bd947993ccb911631d94f5642453288230d70726b10b6fb61bac5430` |
+| Controller result | `1912974f7d3521eb58f5239d6df1b6398d526f2cac5c7cb6ca8be32791b568ea` |
+| Runtime log | `b3a52a90a756d3a3df338e20c144e282885dfac4613346f29d961e3b3d550e1b` |
+| Before quota | `058e51023b0a440f5cba31c28bc0f3f1b30b0c05e41f959f6f9e5e699c8e722f` |
+| After quota | `bd6456f4d432931d9d36849974a92a4a9484a4b35c9c010f7f42c97f1efb880e` |
