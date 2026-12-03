@@ -1147,6 +1147,22 @@ and credential access disabled. Invocation
 zero memory events. The production read-only service kept PID 2123201
 and zero restarts.
 
+The same source passed the native VPS stock Transmission and kernel FUSE
+test against a network-isolated TLS emulator in 202.57s. It verified the
+33554469-byte final by normal SDK and cold FUSE, checked `EROFS`, and
+confirmed soft-delete and purge of all 18 original source objects. The
+cumulative ledger finished at 1138786674/4000000000 bytes and 1085
+operations. Systemd recorded 189050880 peak bytes with zero memory events
+at the last live sample. The test invocation
+`e01cd5906b924f52b4eeec6dbf86f173` printed `PASS`. Its outer service
+exited 1 because the mount check also matched the systemd ext4 bind on
+the work directory. A separate observer reproduced that false match,
+checked for FUSE mounts specifically, and verified terminal mount and
+cgroup absence. The original service exit remains recorded. The terminal
+audit SHA-256 is
+`1b6150f3044664f2057bc574bc07690060c0e90696549181643cb558ac0284c5`.
+The live 1 GiB acceptance remains open.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
