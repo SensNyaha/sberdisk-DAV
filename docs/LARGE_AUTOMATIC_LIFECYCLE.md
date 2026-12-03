@@ -1702,6 +1702,22 @@ files and budget remain the sealed terminal evidence. A live
 readback still requires a successful terminal audit and an
 exact provider ID for this run.
 
+The exact native launcher is `launch-readback.sh` in the prepared
+readback directory. Its SHA-256 is
+`f7b28462dfa4cfd30cfee3ca4f7fd63b92856d666610911b014ea0b8380169cb`.
+It rechecks the predecessor, managed writers, action seal and read-only
+package before it can create the private attempt directory. Its
+`--review-only` check refused the active original actor before creating
+that directory, a plan or a reader service. The staged package and
+account access matched, with 20868403200 free bytes for readback scratch.
+
+The separate systemd control used the `sberdav` account, strict
+filesystem protection, a private scratch directory and the reader's
+minimal subprocess environment. It verified a local copy with only
+loopback and the credential directory inaccessible. Invocation
+`5d6554daeba7491f9012f302f5d28228` exited successfully, with the scratch
+directory and cgroup removed. Live rclone readback is still pending.
+
 At 06:50:01 UTC, the original Transmission run had reached 45.4%.
 The manifest had 174 current and five retired sources, matching
 179 upload receipt files by count, with neither pending marker.
@@ -1872,6 +1888,11 @@ totaling 465567744 bytes. All 111 corresponding Trash receipts matched
 the original source identities. The ledger had the same payload reserve
 and 8379 operations. The source set, final and policy bindings still
 matched, and the original actor remained active before purge.
+
+At 10:12:40 UTC the confirmed set reached 278 objects and 1166016512
+bytes. The same receipt comparison passed for all confirmed sources.
+The signed ownership and final bindings matched. The unchanged payload
+reserve covered 8713 operations. The purge transaction was absent.
 
 ### Retry a signed body timeout during torrent verification
 
