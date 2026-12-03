@@ -525,3 +525,108 @@ func TestKernelFUSEWritePressureReportsCorruptStage(t *testing.T) {
 		t.Fatal("corrupt staging advanced the manifest", err)
 	}
 }
+
+type kernelSignedBodyTimeoutStore struct {
+	chunkfs.OfflineStore
+	failNext atomic.Bool
+}
+
+func (s *kernelSignedBodyTimeoutStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if s.failNext.Swap(false) {
+		return nil, errors.Join(chunkfs.ErrSignedBlockReadTimeout, context.DeadlineExceeded)
+	}
+	return s.OfflineStore.Get(ctx, key)
+}
+
+func TestColdKernelSourceReadRetriesSignedBodyTimeout(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	const block = 4096
+	base, mnt := t.TempDir(), t.TempDir()
+	state := filepath.Join(base, "state")
+	store := &kernelSignedBodyTimeoutStore{OfflineStore: chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}}
+	ledger, err := chunkfs.NewTransferBudget(store.OfflineStore, state, "kernel-read-timeout", 4*block, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	n, err := openNamespaceWithConfig(state, ledger, block, block, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	entry, err := n.create(nsRoot, "source.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := bytes.Repeat([]byte{0xa4}, block)
+	if wrote, err := n.WriteAt(t.Context(), entry.ID, want, 0); err != nil || wrote != block {
+		t.Fatal("stage the original bytes", wrote, err)
+	}
+	if err := n.Sync(t.Context(), entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(n.volumePath(entry.ID), "manifest.json")
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.close()
+	if err := ledger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	coldLedger, err := chunkfs.NewTransferBudget(store, state, "kernel-read-timeout", 4*block, block, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer coldLedger.Close()
+	cold, err := openNamespaceWithLayout(state, store.OfflineStore, block, block, block, block, namespaceReadOnlyMount, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cold.close()
+	// Preserve the production backend identity and replace only the cold
+	// volume's store to inject the already-classified response-body fault.
+	metered, err := chunkfs.NewNetworkStore(coldLedger, cold.networkBudget, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := chunkfs.NewReadCache(metered, 16<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cold.volume(entry.ID).Close(); err != nil {
+		t.Fatal(err)
+	}
+	cold.volumes[entry.ID], err = chunkfs.Open(chunkfs.Options{
+		Dir: cold.volumePath(entry.ID), Store: cache, BlockBytes: block, MaxStageBytes: block, MaxSizeBytes: block,
+	})
+	if err != nil {
+		delete(cold.volumes, entry.ID)
+		t.Fatal(err)
+	}
+	server, err := fs.Mount(mnt, &treeDir{ns: cold, id: nsRoot}, &fs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := server.Unmount(); err != nil {
+			t.Error(err)
+		}
+		server.Wait()
+	}()
+	start := coldLedger.Stats()
+	store.failNext.Store(true)
+	got, err := os.ReadFile(filepath.Join(mnt, entry.Name))
+	if err != nil || !bytes.Equal(got, want) || store.failNext.Load() {
+		t.Fatal("first cold FUSE read failed with a classified signed body timeout", err)
+	}
+	after := coldLedger.Stats()
+	if after.ReservedBytes-start.ReservedBytes != 2*block || after.AttemptedOps-start.AttemptedOps != 2 {
+		t.Fatal("each GET must reserve its own payload", start, after)
+	}
+	if raw, err := os.ReadFile(manifest); err != nil || !bytes.Equal(raw, before) {
+		t.Fatal("readback changed the original manifest", err)
+	}
+}

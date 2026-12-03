@@ -1439,9 +1439,17 @@ The test mount and cgroup were absent. Peak RAM was 379523072 bytes
 with zero memory events. The production read-only owner retained
 PID 2123201 and zero restarts.
 
-The writer is terminal and its original action is consumed. The staged
-608 MiB successor requires a separate GET-only quota disposition that
-matches these retained objects before it can admit a fresh writer.
+The writer is terminal and its original action is consumed. A separate
+GET-only observer matched every retained provider ID and size across
+553 objects. Both root observations showed the source directory and
+no final directory. The two quota samples were equal. Available
+quota fell by exactly 2319450112 bytes from the original 1036869129796
+to 1034549679684, matching the retained sources. The action reserved
+16 metadata operations and 32 connection attempts. It used 11
+logical metadata GETs on one verified TLS connection with zero file
+payload and zero mutations. The terminal input inventory remained
+byte-identical through the observation. The staged 608 MiB successor
+still requires the launcher's acceptance of this source-only disposition.
 
 | Private result | SHA-256 |
 | --- | --- |
@@ -1450,6 +1458,34 @@ matches these retained objects before it can admit a fresh writer.
 | Terminal review | `bfe655fbb5e9f041c39a9ad39f09147f52f6f20bd9fcbce9e1e93b57a86b8cb4` |
 | Terminal inventory | `ae7291ad7559195568355d7b4508c45220c55e1c4a71212e199e4a54681190ee` |
 | Invocation journal | `000f4ea2da76e6980886a4247d26f6383cd9dd2961adc10b863aef6d1f338c9c` |
+| Sealed metadata-only plan | `4ec50f98fd8b351789b97b385a57c356889a23e237ba713085b04df40496407d` |
+| Provider metadata and quota report | `7147fb1c0ab25459b7d46b5c15f41a64884586526eea00253d5aaff7103ad1c5` |
+
+#### Retry a signed body timeout in ordinary FUSE reads
+
+Ordinary Volume range reads now share the bounded signed body-timeout
+retry that staged verification and rewrites already use. The retry
+opens a fresh signed TLS connection under the original context.
+Each GET reserves its own payload and the range is returned only after
+the whole immutable block matches its manifest size and SHA-256.
+The verification-specific pending and final guards remain in place.
+
+The old source with the new regression returned a real kernel FUSE
+`EIO` on a classified body timeout injected below the cold cache.
+The same kernel test passed three times with the fix, charged exactly
+two 4096-byte GETs and preserved the original manifest byte-for-byte.
+The unit matrix also matched the two-attempt ceiling and exhausted
+ledger, with no bytes returned on failure. Full ChunkFS race passed
+in 159.384s, and the focused FUSE fault and publication cases passed
+under race in 7.142s. Both vet checks and the owner build passed.
+The 1 CPU, 2 GiB test peaked at 1054785536 bytes with zero memory
+events and no remaining FUSE mount. The original VPS run retains
+its failed result.
+
+| Private regression output | SHA-256 |
+| --- | --- |
+| Old kernel behavior | `5c492d3aa196e221ce459f68145621325c4315ab62911b1efee6f1119b495b55` |
+| Fixed kernel race | `8f93d4c394c1d9809e840155622e50db63f4ed4dd04d401292ca477943a06950` |
 
 ### Retry a signed body timeout during torrent verification
 

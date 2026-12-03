@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — signed response-body recovery for ordinary FUSE reads
+
+- Retry one classified signed response-body deadline on a fresh TLS
+  connection with a separate GET reservation. Return the range only
+  after full immutable-block verification.
+
 ## 2026-12-03 — dual-process crash regression
 
 - Exercise a kernel FUSE write interrupted by SIGKILL of both the owner and

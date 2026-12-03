@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-02 ordinary FUSE source reads, 2026-12-03. The cold kernel
+regression reproduced the signed body-timeout EIO on the old
+code. The fixed path verifies the exact block after one metered
+GET retry. Full ChunkFS race, focused FUSE race and vet passed.
+[Failure and regression](docs/LARGE_AUTOMATIC_LIFECYCLE.md#retry-a-signed-body-timeout-in-ordinary-fuse-reads).
+
 P1-01 active-write dual crash, 2026-12-03. Both Linux race
 repetitions matched the original source receipt, recovered
 staged bytes through GET-only FUSE, resumed stock Transmission
@@ -10,7 +16,9 @@ P0-04 native 1 GiB, 2026-12-03. The `a3e3bb2` VPS actor
 reached the held Transmission callback and failed the full
 kernel read on a signed response-body deadline. The terminal
 collector matched 553 source receipts and all 6049 stage records.
-The source-only quota disposition and independent cold read remain open.
+A separate GET-only observer matched all 553 IDs and sizes and
+the exact retained quota. Successor admission and independent cold
+read remain open.
 [Terminal audit](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-signed-body-deadline-before-publication).
 
 P0-04/P0-05 quota handoff, 2026-12-02. The next 608 MiB

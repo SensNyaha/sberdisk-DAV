@@ -34,7 +34,9 @@ func TestVerificationRangeReadPolicyAndLedger(t *testing.T) {
 		gets   int
 		want   error
 	}{
-		{"ordinary_unchanged", false, 1, 4 * block, 1, ErrSignedBlockReadTimeout},
+		{"ordinary_retry", false, 1, 4 * block, 2, nil},
+		{"ordinary_persistent", false, 2, 4 * block, 2, ErrSignedBlockReadTimeout},
+		{"ordinary_budget", false, 1, 3 * block, 1, ErrBudget},
 		{"review_retry", true, 1, 4 * block, 2, nil},
 		{"persistent", true, 2, 4 * block, 2, ErrSignedBlockReadTimeout},
 		{"budget", true, 1, 3 * block, 1, ErrBudget},

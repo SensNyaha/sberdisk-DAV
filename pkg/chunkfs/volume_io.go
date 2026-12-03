@@ -132,13 +132,10 @@ func (v *Volume) WriteAt(ctx context.Context, p []byte, offset int64) (int, erro
 // blockBytes overlays all dirty acknowledged writes on the last verified
 // immutable remote block, in journal sequence order. Unwritten holes are 0.
 func (v *Volume) blockBytes(ctx context.Context, index int64) ([]byte, error) {
-	// Rewrites and truncation need a fully verified source before recording
-	// a new write intent. A signed GET body stall can use the same bounded
-	// retry as the later verification read, under the caller's context.
-	return v.blockBytesForRange(ctx, index, 0, v.m.BlockBytes, true)
+	return v.blockBytesForRange(ctx, index, 0, v.m.BlockBytes)
 }
 
-func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64, retrySignedTimeout bool) ([]byte, error) {
+func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64) ([]byte, error) {
 	ref := v.m.Blocks[strconv.FormatInt(index, 10)]
 	var records []Record
 	for _, rec := range v.m.Records {
@@ -146,7 +143,9 @@ func (v *Volume) blockBytesForRange(ctx context.Context, index, start, end int64
 			records = append(records, rec)
 		}
 	}
-	return assembleBlockRange(ctx, v.store, ref, v.m.BlockBytes, start, end, v.stage, records, retrySignedTimeout)
+	// No partial provider body escapes assembly. Reads and rewrites can
+	// retry one signed body timeout before using the verified block.
+	return assembleBlockRange(ctx, v.store, ref, v.m.BlockBytes, start, end, v.stage, records, true)
 }
 
 // ReadAt includes dirty journal data and clean remote chunks and correctly
@@ -155,9 +154,7 @@ func (v *Volume) ReadAt(ctx context.Context, p []byte, offset int64) (int, error
 	return v.readAt(ctx, p, offset, false)
 }
 
-// ReadForVerificationAt reads an unpublished, non-pending snapshot range
-// with the same bounded signed body-timeout retry as reviewed chunk reads.
-// It does not change ordinary FUSE read policy or authorize publication.
+// ReadForVerificationAt reads an unpublished, non-pending snapshot range.
 // Callers must exclude writers and compare the staged verification revision.
 func (v *Volume) ReadForVerificationAt(ctx context.Context, p []byte, offset int64) (int, error) {
 	return v.readAt(ctx, p, offset, true)
@@ -212,7 +209,7 @@ func (v *Volume) readAt(ctx context.Context, p []byte, offset int64, verify bool
 		if take > limit-int64(n) {
 			take = limit - int64(n)
 		}
-		span, err := v.blockBytesForRange(ctx, idx, local, local+take, verify)
+		span, err := v.blockBytesForRange(ctx, idx, local, local+take)
 		if err != nil {
 			return n, err
 		}
