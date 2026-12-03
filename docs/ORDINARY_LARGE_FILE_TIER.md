@@ -1182,6 +1182,40 @@ reserve and confirm the same provider balance and an absent fresh scope
 through a separate read-only preflight. The 359-test Python verifier
 suite passed with three opt-in skips. No prior actor is eligible for replay.
 
+#### Fresh 1 GiB run with multipart timing diagnostics
+
+At 19:22:07 UTC on 2026-12-03, the native VPS started the exact
+`0189aa3` owner and stock test under invocation
+`419f5cc41886449fa64f49741ac15044`. The separate verified-TLS read-only
+preflight confirmed the fresh scope was absent and the available balance
+matched 1043932337781 bytes. The one-use scope is
+`/_go_sberdisk_rwtest_v151lifecycle_4714c7cbabfc4ce8`.
+
+The service has one CPU, 2 GiB and no swap. The profile uses one lifetime
+job, 4 MiB blocks, a 192 MiB stage, at most 1024 new source objects and a
+4 GiB source-byte ceiling. The 64 GB transfer ledger includes an up-front
+observer reservation of 9663676379 bytes and 4099 operations. Cleanup
+authority covers only the new verified sources. The
+ordinary final is retained. The owner and stock test were rebuilt with
+Linux Go 1.26.10. The read-only helper was cross-built with Go 1.27.4.
+
+The local terminal observer `b6ed8951a27541c7ae977efcff53dcd9` waited
+on the same actor invocation with sockets restricted to `AF_UNIX`.
+At 19:23:12 UTC, stock was at 5.3 percent with the real FUSE mount active,
+and 3658 staging records. At 19:25:24 UTC it reached 11.6 percent with
+6117 staging records and a 201539584-byte observed peak. All memory
+events remained zero. The production read-only service had PID 2123201
+and zero restarts. The end-to-end result is pending.
+
+| Launch evidence | SHA-256 |
+| --- | --- |
+| Source archive | `1d9bbf70fe71777745917112ed84fb276b447b3548ea594eaa4f25ad667bfadc` |
+| Owner | `31cd3727e792318dc17bb30222ba59a9aed89276059e227f6446118c0946eef3` |
+| Stock test | `4d7846519cc3560176a17d2cc18e4924932461a961fcc5d20db5e513bafd7a94` |
+| Fresh GET preflight | `4820ef24a638364ca03859686005d857b22b92ec3aa7c2b38a1364c900c9bd46` |
+| Admission receipt | `0adf2b021f288477c86fda0d9ab2f131778493a4e77687554bd23358168d95ca` |
+| One-use action | `2157a5d43f4316ca36c84ac164984d773139757bdd93e43833f17a29fc291259` |
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
