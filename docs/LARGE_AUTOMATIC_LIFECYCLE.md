@@ -1915,6 +1915,27 @@ bytes. The same receipt comparison passed for all confirmed sources.
 The signed ownership and final bindings matched. The unchanged payload
 reserve covered 8713 operations. The purge transaction was absent.
 
+#### All 551 sources were confirmed in Trash
+
+The original owner recorded `gc_complete` by 10:24:52 UTC. An
+independent local audit matched all 551 confirmed attempts and SDK
+Trash receipts to the sealed source plan, totaling 2311061504 bytes.
+The verified final remained present with no source references, staged
+records, pending Volume mutation or GC key. The mounted cleanup
+completion receipt matched its plan and owner policy.
+
+The copied complete transaction SHA-256 is
+`13cb50695fa63075e96a28cdc9c54d3437923feb5e74e4ba7f2cfb3746e279a4`.
+The offline comparison found that only the phase and attempt map
+differed from the saved prepared transaction. Both snapshots match
+the same original source proof and plan SHA-256.
+
+The cumulative ledger was 29813112610 of 64000000000 bytes and
+9259 operations at GC completion. At 10:26:03 UTC it reached
+30173822754 bytes and 9302 operations. The owner remained active,
+still with no purge transaction or quota return recorded. Production
+RO remained active at PID 2123201 with zero restarts.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
