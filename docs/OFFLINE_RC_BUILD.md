@@ -119,6 +119,51 @@ python3 scripts/audit_offline_regression.py "$out" dist/go-sberdisk-dav-rc-31577
   --runner-sha256 985ee48042dc93ced75f5766582c01fd23ac284c1a5e9785dca10a33144356ab
 ```
 
+### Windows fixture cleanup at the owned directory boundary
+
+Native tests from `5014308` exercised replacement journals and again
+reported `ERROR_DIR_NOT_EMPTY` during the testing package's cleanup.
+The original SDK report is retained. The Windows helper now creates and
+removes its own fixture directory with a two-second retry budget for
+sharing violations, access denied and directory-not-empty errors. It
+reports persistent failures. The same replacement tests passed 24 runs
+with the updated helper, and the auth suite passed. The first native
+rerun exposed the same cleanup error in an acknowledged upload receipt
+fixture. The receipt and prepared upload fixtures now use the same
+helper. Those tests passed 32 repetitions on Windows.
+
+The first expanded Windows chunkmerge suite ran outside the source
+directory. A separate run from the exact archived source passed the
+read-only single-file and multifile cases and reproduced the known
+directory-sync failure in write-stage cases. Windows tools cover metadata
+and file verification through the read-only CLI cases. Durable staging is
+tested on Linux. Both original Windows reports are retained.
+
+| Original Windows evidence | SHA-256 |
+| --- | --- |
+| Native smoke and test report | `ce8cbec64dc9e2322ee5342b402999738f92632cc1b4663b9143c5be4a6a5839` |
+| Full chunkmerge CLI suite from the archived source | `a28a27cb7cd0ded1b3383f327f5ec70a226e0905b8ff3f865ee26d312a76092e` |
+
+The `72be2f8` Windows archive passed native execution of the three
+packaged tools, synthetic token import and redaction, rclone read-only
+provider registration and local copy, and three-piece torrent
+verification. The native suites passed 248 cases with six skips,
+including 176 SDK cases. Both executable builds and both ZIP assemblies
+matched byte-for-byte. The independent ZIP check matched all seven members
+and the native report to the manifest. The internal archive contains
+26343272 bytes.
+
+| Windows candidate | SHA-256 |
+| --- | --- |
+| Source archive | `7435d7b332b05d1447729f5d0fd35f2f19ced5b54f47260968aebee9a1d2eb6d` |
+| Native test report | `9340d8f183712c0e8b61d0e12332f6f4fa424709d81fc98ecda22441b7c3767d` |
+| Windows ZIP | `d1527dd87107a8b432318a89df619799215a33669e58a572ad49e2335425f956` |
+
+The full offline Linux regression of `5014308` is running in container
+`eb2395d9d9e185230aa0e0f7c69e750f20610578113175a423c9c833b427a440`.
+It uses one CPU, 2 GiB and a separate FUSE device with networking disabled.
+Root and rclone race and vet completed. The kernel FUSE stage is pending.
+
 ### Windows fixture cleanup after atomic replacement
 
 A synthetic probe with Go 1.26.10 wrote, renamed, read and removed

@@ -1207,6 +1207,20 @@ and 3658 staging records. At 19:25:24 UTC it reached 11.6 percent with
 events remained zero. The production read-only service had PID 2123201
 and zero restarts. The end-to-end result is pending.
 
+At 19:28:05 UTC the same owner held 191889409 staged bytes in 6139
+records. There were 148 records larger than 128 KiB and no source upload
+receipts or pending intent yet. At 19:31:53 UTC Transmission reached
+21.7 percent. The ledger had reached 9865002971/64000000000 bytes and
+4147 operations, with all memory events zero at an observed peak of
+327143424 bytes. A separate local snapshot at 19:32:25 UTC matched the
+distinct provider IDs, sizes and SHA-256 values of 27 SDK receipts to
+the Volume manifest and found zero SDK pending markers. The first
+independent provider GET audit remains assigned to the held callback.
+At 19:47:35 UTC Transmission had reached 37.0 percent with 124 SDK
+receipts. The observer still tracked the original invocation. The
+cumulative ledger stood at 10708058075/64000000000 bytes and 4348
+operations, with 338665472 observed peak bytes and zero memory events.
+
 | Launch evidence | SHA-256 |
 | --- | --- |
 | Source archive | `1d9bbf70fe71777745917112ed84fb276b447b3548ea594eaa4f25ad667bfadc` |
