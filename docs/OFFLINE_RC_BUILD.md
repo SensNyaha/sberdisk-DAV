@@ -67,10 +67,12 @@ passed under race in 212.48s. It verified all 33554469 final bytes,
 and EROFS. The local tests also covered owned-worker restart.
 Combined race time was 217.822s at one CPU and 2 GiB with swap
 disabled. Peak memory was 776822784 bytes and all memory events were
-zero. The full regression of this exact tree then passed root and
-rclone race and vet, with 1150 and 73 passes and 15 and 2 gated
-skips, counting subtests. The ChunkFUSE suite is running in the same
-isolated container.
+zero. The full regression passed formatting, race and vet across the
+root, rclone and ChunkFUSE modules with 1150, 73 and 611 passes and
+15, 2 and 105 gated skips, counting subtests. ChunkFUSE took 1702.099s.
+The one-CPU, 2 GiB and zero-swap container exited 0 with a peak of
+1329205248 bytes and zero memory events. Its audited rebuild matched
+all six binaries in the verified ZIP.
 
 | Private result | SHA-256 |
 | --- | --- |
@@ -82,6 +84,7 @@ isolated container.
 | Full regression runner | `c7b0eb135307b0614feb717c26e1a00c92675088700ed113f7269672e6d4f4c4` |
 | Root race log | `6f67b826bf0d573491814f6e6be46df26cac1af61b06bd78fb88feb4b26983b2` |
 | rclone race log | `a16f31745fcb30a7c84a924a894be5e646ca4330ff907f272fd411a1ebefecd5` |
+| ChunkFUSE race log | `5dd401fbd58cb0f12b893f4bd0559f12748ed475a129ddd68f351ec9584453f8` |
 
 The archive is `dist/go-sberdisk-dav-rc-a5f3ac0-linux-amd64.zip`. It
 is an internal candidate for testing. The original live VPS test
