@@ -1007,6 +1007,25 @@ running, with its 9663676379-byte and 4099-operation observer reservation
 recorded before work. The cgroup reported zero memory events. The
 production read-only service still had PID 2123201 and zero restarts.
 
+A local terminal observer is running in
+`sberdav-one-owner-terminal-verifier-2016f29fa542689f.service`, invocation
+`1eef8c25544a42268dc74f2fe5e91340`. It checks the original invocation and
+waits for process exit and cgroup removal. Its first live observation
+confirmed that it shares the host mount namespace and is restricted to
+`AF_UNIX`. The active-invocation control passed and kept the terminal
+evidence paths absent. The native focused suite passed three tests.
+The full Python suite ran 356 tests with three skips.
+
+After the original service stops, the observer uses the existing
+collector and saves `collection.json`. A successful actor then goes
+through the independent local auditor for final bytes, quota, owned GC
+and purge receipts, and cold kernel readback. A passing audit produces
+`acceptance.json` in the same private report directory. The observer
+script SHA-256 is
+`dcd9f06b637cb894cc1061001bfc23211ab323ce429b40be32c01eff172f211f`.
+At the observer's first check, Transmission had reached 54.9% and the
+original production service still had PID 2123201 and zero restarts.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
