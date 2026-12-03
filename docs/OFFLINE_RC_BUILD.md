@@ -51,6 +51,26 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-03 offline build checkpoint from 057aebb
+
+The isolated Linux/amd64 build audited all six executables and
+plugins. It includes the fresh TLS transport for selective purge.
+Two ZIP assemblies produced the same 58740217 bytes. Linux
+extraction ran the FUSE help command and loaded each rclone plugin
+variant separately. The existing provider-overview diagnostic
+appeared during registration.
+
+The archive is `dist/go-sberdisk-dav-rc-057aebb-linux-amd64.zip`.
+The automated permission reviewer timed out twice before dispatching
+the full kernel FUSE regression. The archive has build and extraction
+evidence. The full regression of this source remains open.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `c7250d371079bc22846040cfccf7befb6c36315f880b9cbf762454b484dbda76` |
+| Verified ZIP | `3633caf4126d3d0ce6dd496d43bcecc7a7180b23901533769d14d227015fd8e5` |
+| Extracted archive smoke runner | `5e1961ffd2fafda3f804ccfdf658aa71b87271c4dbbbd1ca6ba0cbb43d869663` |
+
 ## 2026-12-03 internal candidate from a5f3ac0
 
 The Linux/amd64 build includes the mounted large-GC verification and

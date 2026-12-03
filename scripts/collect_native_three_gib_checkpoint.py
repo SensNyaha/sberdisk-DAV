@@ -125,7 +125,14 @@ def collect(parent, output, action_sha, invocation):
         # Preserve evidence even when a damaged or early checkpoint cannot
         # prove its local record set. This verdict never accepts the test.
         checkpoint = dict(local_checkpoint_verified=False, checkpoint_error=str(error))
-    require(terminal_state(unit, base, invocation) == state and journal_bytes(unit) == raw_journal
+    latest = terminal_state(unit, base, invocation)
+    latest_journal = journal_bytes(unit)
+    # journalctl can emit the same JSON record with a different field order.
+    # Preserve record order and every value, including cursor and timestamp.
+    require([json.loads(line) for line in latest_journal.splitlines() if line.strip()] ==
+            [json.loads(line) for line in raw_journal.splitlines() if line.strip()],
+            "terminal journal changed during checkpoint collection")
+    require(verify_terminal_unit(latest, latest_journal, unit, invocation, controller) == terminal
             and sha(controller_path) == controller_sha and sha(parent/"action.json") == action_sha,
             "terminal actor changed during checkpoint collection")
     encoded = json_bytes(inventory)

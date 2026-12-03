@@ -807,6 +807,66 @@ the exact existing 3 GiB unit. It writes the terminal checkpoint under
 The tools manifest SHA-256 is
 `9f32a67e290d725dd835558a0f7e7afb143e5a0e9f2164d694b5d7c61700f4ff`.
 
+#### Terminal 3 GiB visibility failure and exact block readback
+
+The original stock test stopped after 2843.47s under invocation
+`065e039cf3f5485d92919931af939240`. The owner reported
+`http=0 uncertain=true stage=visibility cause=not_visible` for one 4 MiB
+upload. Its version-4 SDK journal retained the prehashed source and a
+successful multipart acknowledgment. The Volume retained the exact
+pending block at index 26, with five staged records and no predecessor.
+The job stayed registered. There was no final, GC or purge. The original
+ledger reached 2059403264/64000000000 bytes in 491 operations. The
+controller exited 1, the mount and cgroup stopped, and memory peaked at
+985182208 bytes with every memory event zero.
+
+The first terminal collector refused its raw journal comparison.
+Two native exports contained the same six JSON records in the same order
+with different object-field order. The corrected collector compares
+decoded records and verifies the terminal binding again. The isolated
+Linux suite passed 26 tests. Its separate collection verified 6422
+inventory entries, SHA-256 for 6135 staged records covering 805191681
+bytes, and 245 original source receipts. The original actor verdict
+remains failed.
+
+The first independent GET instrument reached its block observation and
+stopped at the check for an ordinary final because it listed a child of
+an absent parent. The corrected instrument checks the parent first.
+The separate invocation `041888eeb240424ea70590a5b5f46052` verified all
+245 original source IDs and sizes and downloaded the exact pending 4 MiB.
+The full SHA-256 was
+`c99a2c46cef5bf61bf5f251bc8f2b4dd7daa4e642ddfcb7949c4b4c276ee28ad`,
+matching the Volume and SDK intents. Two quota observations agreed.
+The used-byte increase from admission was 1031798784, exactly 246 blocks.
+The ordinary final directory was absent. The GET probe used 13 HTTPS
+connections. Its cumulative ledger reached 2067791874/64000000000 bytes
+and 619 operations, retaining both reservations. It left the original
+actor and both pending markers intact.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Original controller report | `a2845cf386af31ce6ca30d8e6c666aa2ef2be29410968c4450f95a38d5d81224` |
+| Corrected local checkpoint | `2fea3319022815812c33d90accf5aec64c8b34b0579c4cef8105e8bdbb30ce44` |
+| Original evidence inventory | `5102b0ee3801f84e4a7c7e58da7313be0044a8528e6424253da7af4ee98a0b29` |
+| Exact block readback tool | `6e90d778f31aae93ad963398592fe2b526a56ee77721ed9a3be13db35bbb4ad9` |
+
+A separate stock CLI read-only mount recovered the original generation
+in a private copy. The first controller mistook the private ext4 bind
+mount for FUSE and exited before launching the owner. The next
+controller distinguished the filesystem types. Invocation
+`db7fb4d86b154d84b5dd59cb5c5b78ad` read all 4194304 verified bytes through
+kernel FUSE at block 26 and received EROFS on write-open. The copied
+Volume committed the same generation and pruned its five staged
+records. The SDK acknowledgment and pending marker stayed intact.
+The owner unmounted and exited successfully. One 4 MiB GET advanced the
+carried ledger to 2071986178/64000000000 bytes and 620 operations. The
+FUSE result SHA-256 is
+`1ee4269136293f0232f9debda24de8ec3c9d7b7e1faf8e04ca01fc30a05a37b3`.
+The independent terminal audit rehashed all 6422 original inventory
+entries. In the copy, only the manifest and ledger bytes changed,
+and the five verified staged records were removed. The rest of the
+copy, including SDK and queue evidence, matched the original.
+
 #### Bind the next 1 GiB run to the 3 GiB quota window
 
 The quota guard now recognizes the native retained-source 3 GiB writer.

@@ -63,7 +63,7 @@ class NativeThreeGiBCheckpointTest(unittest.TestCase):
                                        return_value=(self.action, self.base, root/"tools")))
         self.enterContext(patch.object(checkpoint, "verify_native_three_gib_build"))
         self.state = self.enterContext(patch.object(checkpoint, "terminal_state", return_value=state))
-        self.enterContext(patch.object(checkpoint, "journal_bytes", return_value=raw))
+        self.journal = self.enterContext(patch.object(checkpoint, "journal_bytes", return_value=raw))
 
     def put(self, path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,6 +93,10 @@ class NativeThreeGiBCheckpointTest(unittest.TestCase):
     def test_damaged_failure_preserves_evidence_without_acceptance(self):
         self.stage.write_bytes(b"corrupted-stock")
         original = checkpoint_inventory(self.parent)
+        raw = self.journal.return_value
+        reordered = "\n".join(json.dumps(json.loads(line), sort_keys=True) for line in raw.splitlines()).encode()
+        self.assertNotEqual(raw, reordered)
+        self.journal.side_effect = [raw, reordered]
         summary = checkpoint.collect(self.parent, self.output, self.action_sha, self.invocation)
         self.assertFalse(summary["terminal_success"])
         self.assertFalse(summary["acceptance_proved"])
@@ -103,3 +107,10 @@ class NativeThreeGiBCheckpointTest(unittest.TestCase):
         self.assertEqual(original, checkpoint_inventory(self.parent))
         with self.assertRaisesRegex(ValueError, "already exists"):
             checkpoint.collect(self.parent, self.output, self.action_sha, self.invocation)
+
+    def test_changed_terminal_rows_cannot_seal_a_checkpoint(self):
+        raw = self.journal.return_value
+        self.journal.side_effect = [raw, raw.replace(b"Started", b"Restarted")]
+        with self.assertRaisesRegex(ValueError, "terminal journal changed"):
+            checkpoint.collect(self.parent, self.output, self.action_sha, self.invocation)
+        self.assertEqual(list(self.output.iterdir()), [])

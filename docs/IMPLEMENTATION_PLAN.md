@@ -20,13 +20,14 @@
 квоты, полное чтение обычным rclone и холодное чтение через FUSE.
 Свежий тест 1 ГиБ опубликовал финал. rclone подтвердил весь файл по
 ID и SHA-256. Очистка остановилась после 492 удалений, а отдельный GET
-нашёл объект с незакрытой попыткой в корзине. На VPS идёт отдельный
-тест 3 ГиБ со штатным Transmission и сохранением источников.
-Полный непрерывный цикл 1 ГиБ и длительная нагрузка с очисткой остаются
-открытыми.
+нашёл объект с незакрытой попыткой в корзине. Отдельный тест 3 ГиБ
+остановился после успешного ответа multipart на ожидании видимости.
+Последующий GET подтвердил полный SHA-256 этого блока и метаданные
+245 сохранённых чанков. Полный цикл 1 ГиБ, публикация 3 ГиБ и длительная
+нагрузка с очисткой остаются открытыми.
 [Восстановленный 1 ГиБ](VPS_PENDING_RECOVERY_759EC306_20261129.md#permanent-purge-and-quota-return-confirmed) ·
 [Чтение свежего финала 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#full-rclone-read-of-the-retained-1-gib-publication) ·
-[Текущий прогон 3 ГиБ](ORDINARY_LARGE_FILE_TIER.md#start-the-retained-source-3-gib-test-after-the-1-gib-purge-stop).
+[Терминальный отчёт 3 ГиБ](ORDINARY_LARGE_FILE_TIER.md#terminal-3-gib-visibility-failure-and-exact-block-readback).
 
 Очередь работ и условия выпуска A/B ведутся в [TODO.md](../TODO.md#независимые-release-gates).
 Там учтены [Torrent Storage](TODO_TORRENT_PIPELINE.md) и
