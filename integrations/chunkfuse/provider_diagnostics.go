@@ -24,7 +24,7 @@ func safeProviderLabel(s string) string {
 		"transport", "cancelled", "deadline", "pagination", "dns", "dial", "timeout", "tls_unknown_authority", "tls_hostname", "tls_certificate", "tls_verification", "unexpected_eof", "connection_reset",
 		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "write", "confirmation", "metadata", "identity", "local_io", "not_visible", "source_changed":
 		return s
-	case "trash_purge":
+	case "trash_purge", "trash_purge_response", "trash_purge_confirmation":
 		return s
 	default:
 		return "other"

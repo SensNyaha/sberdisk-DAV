@@ -270,7 +270,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 				return err
 			}
 			if err = chunkfs.PurgeAndConfirmOwned(ctx, store, source.Key, source.Identity, journal); err != nil {
-				return err
+				return &cleanupStageError{"execute", err}
 			}
 		}
 		tx.Attempts[source.Key] = "confirmed"

@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -136,6 +139,33 @@ func TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends(t *testing.T) {
 	}
 }
 
+func TestOwnedPurgeResponseReadFailureReportsSafeCauseWithoutReplay(t *testing.T) {
+	f := newOwnedPurgeFixture(t)
+	base := f.c.httpClient.Transport
+	f.c.httpClient.Transport = trashTestRoundTrip(func(r *http.Request) (*http.Response, error) {
+		res, err := base.RoundTrip(r)
+		if err == nil && r.Method == http.MethodPost {
+			_ = res.Body.Close()
+			res.Body = io.NopCloser(iotest.ErrReader(errors.Join(io.ErrUnexpectedEOF, errors.New("private response URL"))))
+		}
+		return res, err
+	})
+	err := f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true)
+	var transport *UploadTransportError
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &transport) ||
+		transport.Stage != "trash_purge_response" || transport.Kind != "unexpected_eof" ||
+		strings.Contains(err.Error(), "private response URL") || f.posts != 1 {
+		t.Fatal("response failure lost safe diagnostics or changed mutation count")
+	}
+	obs, err := f.c.InspectOwnedTrashPurge(t.Context(), f.root, f.dir, f.full, 701, 4096)
+	if err != nil || !obs.AttemptRecorded || !obs.PendingRecorded || !obs.ExpectedAbsent || obs.CompletionRecorded {
+		t.Fatal("response failure lost exact quarantine")
+	}
+	if err = f.w.PurgeTrashedOwned(t.Context(), f.full, 701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("purge replayed the unknown request")
+	}
+}
+
 func TestUntouchedPurgeBatchRejectsUncertainAttemptBeforeGET(t *testing.T) {
 	f := newOwnedPurgeFixture(t)
 	f.status = http.StatusServiceUnavailable
@@ -237,6 +267,9 @@ func TestOwnedPurgeListFailureCannotConfirmAbsence(t *testing.T) {
 			obs, err := f.c.RecoverOwnedTrashPurge(ctx, f.root, f.dir, f.full, 701, 4096)
 			if err == nil || obs.ExpectedAbsent || obs.CompletionRecorded {
 				t.Fatal("recovery accepted a failed lookup as absence", err)
+			}
+			if tc.status == http.StatusOK && !errors.Is(err, ErrInvalidPagination) {
+				t.Fatal("recovery lost the invalid pagination classification", err)
 			}
 			after, err := os.ReadFile(intent)
 			if err != nil || string(after) != string(before) {

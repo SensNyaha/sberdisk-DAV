@@ -2039,8 +2039,55 @@ The second GET-only scope is
 `/var/lib/sberdav-1g-purge-recovery-3f63d65fae3c4533-r2`, invocation
 `4eca7f25a41848abb1673d0dce85a5e7`. Its sealed review SHA-256 is
 `06689f149dc5fb61cbd12815c7fc694579121966cd6156798429dba21ea23e71`.
-It was active at 13:06:01 UTC, with six additional metered operations
-and zero payload bytes. Resolution of the original intent is pending.
+It exited 1 by 13:11:01 UTC with `stage=execute cause=other`.
+The clone metered 1073741787 additional payload bytes and 143 operations
+and ended with the same 492 confirmations, one intent and one pending
+SDK marker. Its terminal ledger was 33034337971/64000000000 bytes and
+10669 operations. The original owner, journal and failed verdict were
+preserved.
+
+The separate SDK inspection instrument reads the original transaction and
+SDK journal under a read-only systemd filesystem. Each run carries the
+latest metered ledger in a separate writable directory. Its first three
+invocations admitted one operation apiece and hit a local credential
+check before receiving any HTTP status or observing the item. The fourth
+exposed the credential failure before reserving an operation. A service
+metadata probe confirmed that systemd hands the non-root user a readable,
+private `LoadCredential` file with mode 0440. The corrected instrument
+accepts that mode only at its systemd-provided credential path. None of
+these local refusals establish the original provider outcome.
+
+The corrected read-only invocation `46f6f26eb4d247738e5685b44a9b513d`
+exited 0. For ID `1524253818`, size 4194304, it observed exact Trash
+presence, no active original ID, the attempt receipt and SDK pending
+marker, and no completion receipt. It spent one metered operation and
+zero payload bytes. The latest cumulative ledger is
+33034337971/64000000000 bytes and 10673 operations, with all earlier
+reservations retained. The original intent and transaction hashes matched
+before and after. The test service and cgroup stopped, and production
+read-only PID 2123201 remained active with zero restarts.
+
+The original action remains failed. The observed Trash ID stays
+quarantined. The other 58 IDs have no purge attempts and the existing
+transaction fence remains closed. This observation establishes the
+provider state at inspection time, with incomplete purge and quota proof.
+
+#### Preserve diagnostic categories around permanent deletion
+
+The SDK retains a sanitized response-body failure and separates it from
+the confirmation wait and its visibility limit. The mounted owner records
+the execution stage, and strict removal pagination failures expose the
+existing pagination sentinel. Error classification changes no mutation
+admission, proof requirement or retry rule.
+
+The new response-body regression injects private error text and a
+truncated body after the one exact POST. It checks the fixed category,
+the original pending and attempt records, absence through SDK GET,
+and refusal to replay. The existing list failures now also check that
+inconsistent pagination remains typed and cannot confirm the ID.
+Focused SDK and ChunkFUSE Linux race tests passed in 2.123s and 46.221s,
+respectively, in a network-disabled container with one CPU and 2 GiB.
+Both vet checks and the FUSE owner build passed.
 
 ### Retry a signed body timeout during torrent verification
 

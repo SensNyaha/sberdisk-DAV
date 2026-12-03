@@ -3,6 +3,7 @@ package sberdisk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 	"strings"
@@ -27,33 +28,33 @@ func findInRemovalListing(maxPages int, load func(int) (ListResponse, error), ma
 			return Entry{}, false, err
 		}
 		if data.Data == nil || data.Meta.CurrentPage != page || data.Meta.LastPage < page || data.Meta.Total < 0 {
-			return Entry{}, false, errors.New("inconsistent removal listing pagination")
+			return Entry{}, false, fmt.Errorf("%w: inconsistent removal listing pagination", ErrInvalidPagination)
 		}
 		if page == 1 {
 			first = data.Meta
 		} else if data.Meta.LastPage != first.LastPage || data.Meta.Total != first.Total {
-			return Entry{}, false, errors.New("removal listing pagination changed during lookup")
+			return Entry{}, false, fmt.Errorf("%w: removal listing pagination changed during lookup", ErrInvalidPagination)
 		}
 		for _, entry := range data.Data {
 			if match(entry) {
 				return entry, true, nil
 			}
 			if _, duplicate := seen[entry.ID]; duplicate || entry.ID <= 0 {
-				return Entry{}, false, errors.New("inconsistent removal listing IDs")
+				return Entry{}, false, fmt.Errorf("%w: inconsistent removal listing IDs", ErrInvalidPagination)
 			}
 			seen[entry.ID] = struct{}{}
 		}
 		if data.Meta.LastPage == page {
 			if len(seen) != first.Total {
-				return Entry{}, false, errors.New("incomplete removal listing")
+				return Entry{}, false, fmt.Errorf("%w: incomplete removal listing", ErrInvalidPagination)
 			}
 			return Entry{}, false, nil
 		}
 		if len(data.Data) == 0 {
-			return Entry{}, false, errors.New("empty intermediate removal listing page")
+			return Entry{}, false, fmt.Errorf("%w: empty intermediate removal listing page", ErrInvalidPagination)
 		}
 	}
-	return Entry{}, false, errors.New("removal listing pagination safety limit exceeded")
+	return Entry{}, false, fmt.Errorf("%w: removal listing pagination safety limit exceeded", ErrInvalidPagination)
 }
 
 // FindSiblingMetadata resolves exact paths in one parent listing. It

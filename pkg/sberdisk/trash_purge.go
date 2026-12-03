@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"path"
@@ -124,7 +123,7 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	// Do not trust HTTP 200 alone. Keep the quarantine until read-only
 	// absence is observed; never resend the POST.
 	if _, err = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10)); err != nil {
-		return ErrSandboxUploadOutcomeUncertain
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge_response", err))
 	}
 	for attempt := 0; attempt < 12; attempt++ {
 		obs, err := w.c.RecoverOwnedTrashPurge(ctx, w.root, w.journal.dir, original, id, size)
@@ -139,9 +138,9 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 		}
 		select {
 		case <-ctx.Done():
-			return ErrSandboxUploadOutcomeUncertain
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge_confirmation", ctx.Err()))
 		case <-time.After(450 * time.Millisecond):
 		}
 	}
-	return fmt.Errorf("%w: deleted trash object still visible", ErrSandboxUploadOutcomeUncertain)
+	return errors.Join(ErrSandboxUploadOutcomeUncertain, &UploadProtocolError{Stage: "trash_purge_confirmation", Kind: "not_visible"})
 }
