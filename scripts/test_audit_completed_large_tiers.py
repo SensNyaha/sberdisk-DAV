@@ -423,7 +423,9 @@ class NativeThreeGiBQuotaTest(unittest.TestCase):
                            prepared_review_sha256=review_sha, controller_sha256=controller_code_sha)
         ledger = dict(Version=1, Scope=self.scope, MaximumBytes=64_000_000_000,
                       ReservedBytes=15_000_000_000, AttemptedOps=9000)
-        self.result.update(ledger=ledger, memory_peak_bytes="100000000", sampled_state_peak_allocated=1 << 30)
+        self.result.update(ledger=ledger, memory_peak_bytes="100000000", sampled_state_peak_allocated=1 << 30,
+                           seed_disk_bytes=0, per_file_stage_ceiling_bytes=768 << 20,
+                           total_stage_ceiling_bytes=772 << 20)
         self.write(self.base / "state/transfer-budget.json", ledger)
         self.seal()
         controller = dict(pass_result=True, mount_absent=True, test_exit=0, action_sha256=self.action_sha,
@@ -438,19 +440,35 @@ class NativeThreeGiBQuotaTest(unittest.TestCase):
                      InvocationID="", Result="success", ExecMainStatus="0")
         manager = dict(UNIT=service, _SYSTEMD_UNIT="init.scope", _PID="1",
                        INVOCATION_ID=invocation, _BOOT_ID="d"*32)
-        journal = "\n".join(json.dumps(row) for row in (
-            dict(manager, MESSAGE_ID=unit_proof.STARTED, MESSAGE="Started " + service),
-            dict(_SYSTEMD_UNIT=service, _SYSTEMD_INVOCATION_ID=invocation, _BOOT_ID="d"*32,
-                 MESSAGE=json.dumps(controller)),
-            dict(manager, MESSAGE_ID=unit_proof.DEACTIVATED, MESSAGE=service + ": Deactivated successfully."),
-        )).encode()
+        def terminal_journal(_):
+            return "\n".join(json.dumps(row) for row in (
+                dict(manager, MESSAGE_ID=unit_proof.STARTED, MESSAGE="Started " + service),
+                dict(_SYSTEMD_UNIT=service, _SYSTEMD_INVOCATION_ID=invocation, _BOOT_ID="d"*32,
+                     MESSAGE=json.dumps(controller)),
+                dict(manager, MESSAGE_ID=unit_proof.DEACTIVATED, MESSAGE=service + ": Deactivated successfully."),
+            )).encode()
+
         with patch.object(a, "Path", side_effect=lambda name: paths[name]), \
                 patch.object(a, "terminal_state", return_value=state), \
-                patch.object(a, "journal_bytes", return_value=journal):
+                patch.object(a, "journal_bytes", side_effect=terminal_journal):
             proof = a.audit_native_three_gib(parent, self.action_sha, invocation)
             self.assertTrue(proof["controller_bound"])
             self.assertTrue(proof["quota_window_verified"])
             self.assertEqual(proof["ownership_receipts"], self.count+1)
+            self.assertEqual(proof["total_stage_bytes"], 772 << 20)
+            self.assertEqual(proof["sampled_state_peak_allocated"], 1 << 30)
+            self.assertEqual(proof["seed_disk_bytes"], 0)
+            for field, rejected in (("seed_disk_bytes", self.size),
+                                    ("per_file_stage_ceiling_bytes", 769 << 20),
+                                    ("total_stage_ceiling_bytes", 773 << 20)):
+                with self.subTest(field=field):
+                    changed = dict(self.result, **{field: rejected})
+                    controller["result_sha256"] = self.write(self.result_path, changed)
+                    self.write(parent / "controller-result.json", controller)
+                    with self.assertRaisesRegex(ValueError, "storage profile differs"):
+                        a.audit_native_three_gib(parent, self.action_sha, invocation)
+            controller["result_sha256"] = self.write(self.result_path, self.result)
+            self.write(parent / "controller-result.json", controller)
             log.write_text("cold read incomplete\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "full cold kernel proof missing"):
                 a.audit_native_three_gib(parent, self.action_sha, invocation)

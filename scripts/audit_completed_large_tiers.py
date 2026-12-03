@@ -475,6 +475,10 @@ def audit_native_three_gib(parent, action_sha, invocation):
     result_sha = controller["result_sha256"]
     quota = audit_native_three_gib_quota(action_path, action_sha, result_sha, base)
     result = read_sealed_report(base / "result.json", result_sha)
+    require(integer(result.get("seed_disk_bytes"), 0, 0)
+            and result.get("per_file_stage_ceiling_bytes") == action["stage_bytes"]
+            and result.get("total_stage_ceiling_bytes") == action["total_stage_bytes"],
+            "native test storage profile differs from its action")
     ledger = read(base / "state/transfer-budget.json")
     require(ledger == result["ledger"] and ledger["Scope"] == action["scope"]
             and ledger["Version"] == 1 and ledger["MaximumBytes"] == action["maximum_payload_bytes"] == 64_000_000_000
@@ -493,6 +497,9 @@ def audit_native_three_gib(parent, action_sha, invocation):
             and file_sha(action_path) == action_sha, "terminal evidence changed during audit")
     return dict(**quota, **terminal, passed=True, ownership_receipts=receipts,
                 ledger=ledger, memory_peak_bytes=peak, memory_events=events,
+                seed_disk_bytes=result["seed_disk_bytes"], stage_bytes=action["stage_bytes"],
+                total_stage_bytes=action["total_stage_bytes"],
+                sampled_state_peak_allocated=result["sampled_state_peak_allocated"],
                 controller_sha256=controller_sha, journal_sha256=sha(raw_journal))
 
 

@@ -720,6 +720,28 @@ reference is lost or a pending marker remains. Live 3 GiB admission
 is pending. Audit package SHA-256
 `eb0242b57cfbc690fa694e155f676cf7468086edae981880058a4176059a94ab`.
 
+#### Verify the staging limits in the native 3 GiB result
+
+The terminal auditor now matches the test's reported 768 MiB per-file
+and 772 MiB total staging ceilings to the sealed action and verifies
+zero disk bytes for its generator-backed seed. The report includes both
+limits and the sampled allocated state peak. A resealed test result and
+controller are rejected if either limit or the seed allocation differs.
+
+The Python suite ran 333 tests with two skips. The updated audit package
+passed all 21 large-tier tests on the VPS in 2.609s under invocation
+`c13e03daa1164b7da7b499149ae7b37f`, with external networking and the
+credential directory inaccessible. The unit exited successfully and its
+cgroup was removed. The updated archive SHA-256 is
+`c4d75dc4875d966e76231ca14cf830c535b7b6ab7b1f305749e457edcd9b4b5d`.
+Use `audit-storage-c4d75dc4875d966e/audit_completed_large_tiers.py` in
+the prepared tools directory for the terminal audit.
+
+The VPS ext4 filesystem reported 20870610944 free bytes at 09:33 UTC.
+The launch scripts matched their existing seals and the runtime and
+action were absent. This measures local capacity before launch.
+The authenticated quota check and real 3 GiB run remain pending.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
