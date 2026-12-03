@@ -1761,6 +1761,22 @@ with all memory events zero. The test and terminal watcher
 remained active under the original invocations. Final publication,
 cleanup and cold final readback are still pending.
 
+#### The mounted worker recorded the first upload intent
+
+At 08:38:31 UTC the queue had sealed the verified 1073741787-byte
+entry and its expected SHA-256. There were zero previous attempts.
+The queue record SHA-256 was
+`4e6a9f422e4038667a0dfe9a60b8b5db769c7bc1cd39348eb60e30dc09e5e1`.
+
+At 08:42:10 UTC the manifest contained the exact final intent and
+the SDK held one version-3 pending upload. A separate local check
+matched the pending size, scoped path digest and publication owner.
+The multipart response was still unconfirmed. All 551 source receipts
+remained present and no GC or purge transaction existed. The ledger
+showed 19830669238 of 64000000000 bytes and 6270 operations.
+The original provider actor was still active and production RO kept
+PID 2123201 and zero restarts.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
