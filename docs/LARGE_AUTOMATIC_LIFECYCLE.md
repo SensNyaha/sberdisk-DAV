@@ -1815,6 +1815,11 @@ prepublication proof. The plan totals 2311061504 source bytes.
 The protected final matches provider ID 1524437596 and the original
 1073741787-byte manifest and publication receipt.
 
+A read-only copy of the prepared transaction was retained with the
+prepublication proof. The repository auditor reproduced the plan seal
+and exact source set offline. The snapshot SHA-256 is
+`d35932fd23cbf01dd08675e942e6a757b562d1ac525fb76fd3ee67f1ea561c5b`.
+
 All 552 upload receipts matched and the SDK had no pending markers.
 The GC attempt map was empty, with zero Trash receipts and no purge
 transaction. The ledger had reached 25446842220 of 64000000000 bytes
