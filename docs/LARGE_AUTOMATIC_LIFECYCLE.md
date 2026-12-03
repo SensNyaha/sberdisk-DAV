@@ -1793,6 +1793,17 @@ The manifest still showed the unverified final intent and all
 The ledger reached 21030240182 bytes and 6515 operations.
 Production RO remained active at PID 2123201 with zero restarts.
 
+#### The uploaded 1 GiB file passed the mounted verification
+
+At 08:53:25 UTC the original owner manifest showed the final as verified
+and no pending Volume operation. The owner marks this state durable
+after reading the published object and matching its expected size and
+SHA-256. The ledger reached 21776826257 of 64000000000 bytes and
+6608 operations. Peak cgroup memory was 404131840 bytes, with all
+memory events at zero. The test and terminal watcher were still active
+and both cleanup transactions were absent at that point. The cold
+readback and quota reconciliation are separate acceptance checks.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
