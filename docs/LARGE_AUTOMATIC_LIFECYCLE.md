@@ -1558,6 +1558,19 @@ bytes and zero memory events.
 | Old checkpoint order | `b5ead31dbde831c6d67353af99df69defa7bb3b35da2b0a1916b52dfbe97a54d` |
 | Corrected fault and normal lifecycle | `1811bcefe57cae49d403b5f2b39a760e9f0c7302ff75dd646fbc43dd215811da` |
 
+The clean `eac3ece` source produced the next 1 GiB test executable
+and reproduced the verified `0fe299e` runtime owner byte-for-byte.
+The executable registered the real 1 GiB scenario and the source
+proof fault control. ChunkFUSE vet passed under Go 1.26.10 on one CPU
+and 2 GiB with zero memory events. The next live test still needs
+the current 608 MiB terminal accounting and its own fresh admission.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `ff77d03f8e3784198e8626410d6b941533412f0a34e889e705de1d8d363ede83` |
+| 1 GiB test executable | `2cfca19e27e19959d08e18fa45b5686115fe0d4c93f6b7a802e5039b48ce84a7` |
+| Matching owner | `b799acca0791f04b93369a645f65d4edb35aa7c87cfe082b71bef934ed8c1307` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
