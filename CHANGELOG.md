@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — give waiting network payloads a turn
+
+- Let the current waiter accumulate tokens for one payload quantum up to
+  64 KiB, then give other waiting operations a turn. Remote calls keep their
+  existing concurrency and cancellation preserves transfer accounting.
+
 ## 2026-12-03 — share the physical SSD reserve with staging
 
 - Account for active staged writes and finalization spools together when

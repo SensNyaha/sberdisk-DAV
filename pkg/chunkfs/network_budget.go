@@ -16,6 +16,7 @@ import (
 type NetworkBudget struct {
 	permits       chan struct{}
 	streaming     chan struct{}
+	paceTurn      chan struct{}
 	mu            sync.Mutex
 	rate          int64
 	burst         int64
@@ -42,7 +43,7 @@ func NewNetworkBudget(maxConcurrent int, bytesPerSecond int64) (*NetworkBudget, 
 		return nil, ErrInvalid
 	}
 	return &NetworkBudget{permits: make(chan struct{}, maxConcurrent),
-		streaming: make(chan struct{}, maxConcurrent-1), rate: bytesPerSecond,
+		streaming: make(chan struct{}, maxConcurrent-1), paceTurn: make(chan struct{}, 1), rate: bytesPerSecond,
 		burst: NetworkPaceChunk, tokens: NetworkPaceChunk, last: time.Now()}, nil
 }
 
@@ -132,52 +133,62 @@ func (b *NetworkBudget) Pace(ctx context.Context, n int64) error {
 		if take > NetworkPaceChunk {
 			take = NetworkPaceChunk
 		}
-		for {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			b.mu.Lock()
-			if err := ctx.Err(); err != nil {
-				b.mu.Unlock()
-				return err
-			}
-			now := time.Now()
-			elapsed := now.Sub(b.last).Seconds()
-			if elapsed > 0 {
-				b.tokens += elapsed * float64(b.rate)
-				if b.tokens > float64(b.burst) {
-					b.tokens = float64(b.burst)
-				}
-			}
-			b.last = now
-			if b.tokens >= float64(take) {
-				b.tokens -= float64(take)
-				b.admittedBytes += uint64(take)
-				b.mu.Unlock()
-				break
-			}
-			missing := float64(take) - b.tokens
-			wait := time.Duration(missing / float64(b.rate) * float64(time.Second))
-			if wait < time.Millisecond {
-				wait = time.Millisecond
-			}
-			b.mu.Unlock()
-			timer := time.NewTimer(wait)
-			select {
-			case <-ctx.Done():
-				if !timer.Stop() {
-					select {
-					case <-timer.C:
-					default:
-					}
-				}
-				return ctx.Err()
-			case <-timer.C:
-			}
+		if err := b.paceChunk(ctx, take); err != nil {
+			return err
 		}
 		remaining -= take
 	}
 	return ctx.Err()
+}
+
+func (b *NetworkBudget) paceChunk(ctx context.Context, take int64) error {
+	// Hold the turn for a single quantum so smaller arrivals cannot spend
+	// the tokens already accumulating for the head of the queue. Store calls
+	// hold their own request permits and never hold this turn across IO.
+	select {
+	case b.paceTurn <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-b.paceTurn }()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b.mu.Lock()
+		if err := ctx.Err(); err != nil {
+			b.mu.Unlock()
+			return err
+		}
+		now := time.Now()
+		elapsed := now.Sub(b.last).Seconds()
+		if elapsed > 0 {
+			b.tokens = min(float64(b.burst), b.tokens+elapsed*float64(b.rate))
+		}
+		b.last = now
+		if b.tokens >= float64(take) {
+			b.tokens -= float64(take)
+			b.admittedBytes += uint64(take)
+			b.mu.Unlock()
+			return nil
+		}
+		missing := float64(take) - b.tokens
+		wait := max(time.Millisecond, time.Duration(missing/float64(b.rate)*float64(time.Second)))
+		b.mu.Unlock()
+
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 type networkReadCloser struct {

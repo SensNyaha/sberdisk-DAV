@@ -302,6 +302,69 @@ func TestNetworkBudgetZeroBytePacePreservesCancellation(t *testing.T) {
 	}
 }
 
+type paceTimerContext struct {
+	context.Context
+	checks  int
+	waiting chan struct{}
+	once    sync.Once
+}
+
+func (c *paceTimerContext) Err() error {
+	c.checks++
+	return c.Context.Err()
+}
+
+func (c *paceTimerContext) Done() <-chan struct{} {
+	// Signal after the first token check, when Pace starts a rate timer.
+	if c.checks >= 3 {
+		c.once.Do(func() { close(c.waiting) })
+	}
+	return c.Context.Done()
+}
+
+func TestNetworkPacingSmallRequestWaitsBehindEarlierChunk(t *testing.T) {
+	b, err := NewNetworkBudget(2, 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Start with enough tokens for the small request alone. Slow refill
+	// keeps the first request waiting independently of test scheduling.
+	b.tokens = NetworkPaceChunk / 2
+	b.rate = 16
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	parent, cancelHead := context.WithCancel(ctx)
+	defer cancelHead()
+	head := &paceTimerContext{Context: parent, waiting: make(chan struct{})}
+	first := make(chan error, 1)
+	go func() { first <- b.Pace(head, NetworkPaceChunk) }()
+	select {
+	case <-head.waiting:
+	case <-ctx.Done():
+		t.Fatal("first request did not reach rate wait")
+	}
+
+	short, stop := context.WithTimeout(ctx, 40*time.Millisecond)
+	err = b.Pace(short, 4096)
+	stop()
+	if !errors.Is(err, context.DeadlineExceeded) || b.Stats().ApplicationBytes != 0 {
+		t.Fatalf("smaller request overtook the earlier request: %v", err)
+	}
+
+	cancelHead()
+	select {
+	case err := <-first:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("rate wait did not return cancellation: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("first request did not release its turn")
+	}
+	if err := b.Pace(ctx, 4096); err != nil || b.Stats().ApplicationBytes != 4096 {
+		t.Fatalf("remaining tokens unavailable after cancellation: %v", err)
+	}
+}
+
 func TestV110NetworkStoreFinalAndRangePacing(t *testing.T) {
 	b, err := NewNetworkBudget(2, 64<<20)
 	if err != nil {
