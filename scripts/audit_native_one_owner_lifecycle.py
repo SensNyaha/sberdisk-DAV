@@ -213,7 +213,7 @@ def verify_actor_profile(action):
             "launch profile differs")
 
 
-def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
+def verify_lifecycle_snapshot(root, *, action_sha, invocation, review_sha, inventory_sha):
     for path, expected in (("action.json", action_sha), ("terminal-review.json", review_sha),
                            ("terminal-inventory.json", inventory_sha)):
         require(HEX.fullmatch(expected) and not (root/path).is_symlink()
@@ -227,7 +227,6 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
     inventory = read(root/"terminal-inventory.json")
     verify_inventory(root, inventory)
     require(review["files"] == len(inventory), "inventory count differs")
-    base = root/BASE
     controller = read(root/"controller-result.json")
     unit = "sberdav-one-owner-live1g-"+scope.rsplit("_",1)[1]+".service"
     journal = root/"terminal-journal.jsonl"
@@ -235,11 +234,19 @@ def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
             and review["cgroup_absent"] is True and review["mount_absent"] is True,
             "terminal journal/absence evidence differs")
     proof = verify_terminal_unit(state, journal.read_bytes(), unit, invocation, controller)
-    require(proof["success"] is True and proof == review["journal_proof"],
-            "not a successful terminal invocation")
+    require(proof == review["journal_proof"] and controller == review["controller_result"],
+            "terminal invocation or controller differs")
+    return action, review, controller, proof
+
+
+def audit(root, *, action_sha, invocation, review_sha, inventory_sha):
+    action, review, controller, proof = verify_lifecycle_snapshot(
+        root, action_sha=action_sha, invocation=invocation, review_sha=review_sha, inventory_sha=inventory_sha)
+    require(proof["success"] is True, "not a successful terminal invocation")
+    scope, base = action["scope"], root/BASE
     result = read(base/"result.json")
     budget = read(base/"state"/"transfer-budget.json")
-    require(controller == review["controller_result"] and controller["result"] == result
+    require(controller["result"] == result
             and controller["pass_result"] is True and controller["test_exit"] == 0
             and controller["action_sha256"] == action_sha
             and controller["source_commit"] == action["source_commit"]
@@ -332,8 +339,8 @@ def verify_prepublication_manifest(base, volume, sources, result):
     return True
 
 
-def verify_lifecycle_files(base, scope, observed_sources, result):
-    """Check the durable final and exact source effects for either native actor."""
+def verify_lifecycle_receipts(base, scope, observed_sources):
+    """Prove the final-only manifest, source effects and paired purge quota."""
     manifest = read(one((base/"state"/"volumes").glob("*/manifest.json"), "manifest count differs"))
     volume = manifest["VolumeID"]
     final = manifest["Final"]
@@ -345,11 +352,7 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
             and manifest["Size"] == SIZE and final["Pruning"] is True
             and final["GCKey"] == "", "manifest not final-only")
     sources = source_map(observed_sources, volume, scope)
-    prepublication_manifest_verified = verify_prepublication_manifest(base, volume, sources, result)
     n = len(sources)
-    require(result["source_bytes"] == n*BLOCK and result["source_objects"] ==
-                result["gc_confirmed"] == result["purge_confirmed"] == n,
-            "original source inventory differs")
     queue, journal = base/"queue", base/"journal"
     gc_path = one(queue.glob("gc-tx-*.json"), "GC transaction count differs")
     purge_path = one(queue.glob("purge-tx-*.json"), "purge transaction count differs")
@@ -387,7 +390,6 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
     require(purge["QuotaObserved"] is True and before["TotalBytes"] == after["TotalBytes"]
             and before["UsedBytes"]-after["UsedBytes"] == after["AvailableBytes"]-before["AvailableBytes"] == n*BLOCK,
             "purge quota delta differs")
-    quota_window_verified = verify_quota_window(base, result, after)
     uploads, trash = set(), set()
     for row in sources.values():
         upload, path_digest = verify_upload(journal, scope, row)
@@ -397,15 +399,25 @@ def verify_lifecycle_files(base, scope, observed_sources, result):
     uploads.add(upload)
     require({p.name for p in journal.glob("*.upload-owned")} == uploads
             and {p.name for p in journal.glob("*.trash-owned")} == trash
-            and not any(journal.glob("*.pending")) and not (queue/"gc-active.json").exists(),
+            and not any(journal.glob("*.pending"))
+            and not any(os.path.lexists(queue/name) for name in ("gc-active.json", "purge-active.json")),
             "terminal ownership or fence evidence differs")
     native_records = verify_sdk_purge_journal(journal, scope, list(sources.values()))
-    return {"source_objects": n, "source_bytes": n*BLOCK,
-            "sdk_purge_records": native_records, "final_bytes": SIZE,
-            "final_provider_id": final_object["Identity"]["ID"], "final_sha256": final_object["SHA256"],
-            "quota_window_verified": quota_window_verified,
-            "quota_capacity_delta_bytes": result.get("quota_capacity_delta_bytes", 0),
-            "prepublication_manifest_verified": prepublication_manifest_verified}
+    effects = dict(source_objects=n, source_bytes=n*BLOCK, sdk_purge_records=native_records,
+                   final_bytes=SIZE, final_provider_id=final_object["Identity"]["ID"], final_sha256=final_object["SHA256"])
+    return effects, volume, sources, after
+
+
+def verify_lifecycle_files(base, scope, observed_sources, result):
+    effects, volume, sources, after = verify_lifecycle_receipts(base, scope, observed_sources)
+    prepublication_manifest_verified = verify_prepublication_manifest(base, volume, sources, result)
+    require(result["source_bytes"] == effects["source_bytes"] and result["source_objects"] ==
+            result["gc_confirmed"] == result["purge_confirmed"] == effects["source_objects"],
+            "original source inventory differs")
+    quota_window_verified = verify_quota_window(base, result, after)
+    return dict(**effects, quota_window_verified=quota_window_verified,
+                quota_capacity_delta_bytes=result.get("quota_capacity_delta_bytes", 0),
+                prepublication_manifest_verified=prepublication_manifest_verified)
 
 
 def main():

@@ -4,8 +4,10 @@ import json
 from pathlib import Path, PurePosixPath
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import audit_native_one_owner_lifecycle as a
+import audit_native_lifecycle_quota_drift as drift
 import collect_native_one_owner_lifecycle as c
 import native_terminal_unit_proof as j
 import seal_native_one_owner_action as sealer
@@ -457,6 +459,63 @@ class NativeOneOwnerAuditTest(unittest.TestCase):
         proof = a.verify_lifecycle_files(self.base, self.scope, self.sources, self.result)
         self.assertTrue(proof["quota_window_verified"])
         self.assertEqual(proof["quota_capacity_delta_bytes"], 15 << 30)
+
+    def test_terminal_capacity_failure_keeps_original_disposition(self):
+        self.result_path.unlink()
+        terminal = self.purge["QuotaAfter"]
+        initial_total = terminal["TotalBytes"] - (15 << 30)
+        self.put(self.base/"quota-before.json", dict(TotalBytes=initial_total, UsedBytes=0, AvailableBytes=initial_total))
+        self.put(self.base/"quota-after.json", terminal)
+        gc_policy, purge_policy = self.base/"gc-policy.json", self.base/"purge-policy.json"
+        self.put(gc_policy, dict(Version=4))
+        gc = dict(self.gc, OwnedPolicySHA256=a.sha(gc_policy))
+        self.put(self.gc_path, gc)
+        self.put(purge_policy, dict(Version=2, GCPolicySHA256=gc["OwnedPolicySHA256"]))
+        self.put(self.purge_path, dict(self.purge, Scoped=dict(
+            Version=1, GCPlanSHA256=gc["PlanSHA256"], PolicySHA256=a.sha(purge_policy))))
+        source_manifest = self.base/"prepublication-manifest.json"
+        refs = [dict(Key=obj["Key"], SHA256=obj["SHA256"]) for obj in self.sources]
+        self.put(source_manifest, dict(VolumeID=self.volume, Size=a.SIZE, BlockBytes=a.BLOCK,
+                                       Blocks={"0": refs[0]}, Retired=[refs[1]], Records=[], Pending=None, Final=None))
+        self.put(self.pre_path, dict(a.read(self.pre_path), staged_records=0, source_manifest_sha256=a.sha(source_manifest)))
+
+        self.controller.update(pass_result=False, test_exit=1)
+        self.controller.pop("result")
+        self.put(self.root/"controller-result.json", self.controller)
+        journal = self.root/"terminal-journal.jsonl"
+        rows = [json.loads(line) for line in journal.read_bytes().splitlines()]
+        unit = rows[0]["UNIT"]
+        rows[1]["MESSAGE"] = json.dumps(self.controller)
+        rows[2].update(MESSAGE_ID=j.UNIT_FAILED, MESSAGE=unit+": Failed with result 'exit-code'.")
+        raw = "\n".join(map(json.dumps, rows)).encode()
+        journal.write_bytes(raw)
+        state = self.review["unit"]
+        state.update(LoadState="loaded", ActiveState="failed", InvocationID=self.invocation,
+                     Result="exit-code", ExecMainStatus="1")
+        self.review.update(controller_result=self.controller, terminal_journal_sha256=a.sha(journal),
+                           journal_proof=j.verify_terminal_unit(state, raw, unit, self.invocation, self.controller))
+        test_log = self.root/"live.log"
+        content = (f"    large_automatic_lifecycle_test.go:359: LARGE_LIFECYCLE_SPEND phase=cold_complete "
+                   f"reserved={self.budget['ReservedBytes']} attempts={self.budget['AttemptedOps']}\n"
+                   "    large_automatic_lifecycle_test.go:820: whole lifecycle quota must retain only final\n"
+                   "--- FAIL: TestLargeOrdinaryAutomaticLifecycle1GiBRealProvider (9123.45s)\nFAIL\n")
+
+        def verify(log, delta=15 << 30):
+            test_log.write_text(log, encoding="utf-8")
+            self.seal()
+            return drift.audit(self.root, action_sha=self.action_sha, invocation=self.invocation,
+                               review_sha=self.review_sha, inventory_sha=self.inventory_sha, capacity_delta=delta)
+
+        with patch.object(drift, "verify_one_owner_quota_admission", return_value=initial_total):
+            proof = verify(content)
+            self.assertFalse(proof["original_actor_passed"])
+            self.assertTrue(proof["disposition_verified"])
+            self.assertFalse(proof["mutation_authorized"])
+            self.assertEqual(proof["available_bytes"], terminal["AvailableBytes"])
+            with self.assertRaisesRegex(ValueError, "cold checkpoint or quota failure missing"):
+                verify(content.replace("cold_complete", "purge_complete"))
+            with self.assertRaisesRegex(ValueError, "capacity drift or net-used quota differs"):
+                verify(content, delta=(15 << 30) + 1)
 
     def test_substituted_native_receipt(self):
         path = next(self.journal.glob("*.trash-purge-attempted"))

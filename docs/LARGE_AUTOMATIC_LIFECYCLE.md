@@ -1978,6 +1978,24 @@ reject a capacity change during purge, unrelated used-byte drift and a
 different terminal snapshot. The Python suite ran 337 tests with two
 skips. Its audit rejects a capacity difference absent from the result.
 
+#### Separate disposition if the sealed actor fails its capacity check
+
+The read-only auditor `scripts/audit_native_lifecycle_quota_drift.py`
+requires the exact terminal invocation, sealed inventory, matching
+failure message and preceding cold-read checkpoint. It independently
+checks the final-only manifest, both owned cleanup policies, all GC and
+purge receipts and the before/after quota counters. The reported
+capacity delta must match the reviewed change, while the paired purge
+snapshots must prove a return of exactly the source bytes. Its output
+preserves the original actor's failed status and authorizes no replay.
+
+The isolated VPS package passed 33 tests, including a simulated
+terminal failure with the capacity check as its cause and refusals
+for a missing cold checkpoint or a different capacity delta. The full
+local Python suite ran 338 tests with two skips. The audit package
+SHA-256 is `001616a8d46188b4ea269129bf15a7d43ffc2235d03b22f1715a9ed2217a0895`.
+The original real actor was still running when this auditor was staged.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
