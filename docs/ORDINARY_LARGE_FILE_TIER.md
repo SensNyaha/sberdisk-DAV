@@ -1226,6 +1226,12 @@ FUSE owner's executable SHA-256 to the ChunkFUSE binary in the Linux
 ZIP for `5014308`. The ledger had reached 11416895451/64000000000 bytes
 and 4517 operations. Observed peak was 342425600 bytes with no memory
 events and zero SDK pending markers in that snapshot.
+At 20:15:02 UTC the same invocation reached 60.2 percent, beyond the
+previous run's 59.6 percent stop. It had 276 upload receipts for 201
+current and 75 retired sources. One new block intent and its SDK marker
+were present during the active write. The ledger stood at
+12306087899/64000000000 bytes and 4729 operations. The owner and
+observer remained active and all memory events were zero.
 
 | Launch evidence | SHA-256 |
 | --- | --- |

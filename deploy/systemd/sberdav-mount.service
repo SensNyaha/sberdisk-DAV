@@ -1,0 +1,24 @@
+[Unit]
+Description=SberDisk rclone FUSE mount from the staged read-only release
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/run/sberdav-credentials/token.json
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=sberdav
+Group=sberdav
+ExecStartPre=/usr/bin/test -r /run/sberdav-credentials/token.json
+ExecStart=/usr/local/libexec/sberdav-mount-ro /opt/sberdav/current /etc/sberdav/rclone.conf /mnt/sberdisk
+Restart=on-failure
+RestartSec=30
+TimeoutStartSec=90
+TimeoutStopSec=30
+UMask=0077
+# The FUSE mount must propagate to the host. The unprivileged rclone
+# process can use the system fusermount3 helper.
+NoNewPrivileges=no
+
+[Install]
+WantedBy=multi-user.target

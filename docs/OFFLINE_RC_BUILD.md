@@ -1387,6 +1387,75 @@ read. Keep the previous version directory until the new mount has
 passed. The staging command leaves service configuration, credentials
 and mount directories outside the release tree.
 
+### Install the native read-only service
+
+For a first installation, stage the verified archive and set `release`
+to its full version directory as shown above. Install FUSE3 and create
+the dedicated `sberdav` system user and group if they are absent. Use an
+empty `/mnt/sberdisk` directory for this initial mount.
+
+```sh
+getent group sberdav >/dev/null || sudo groupadd --system sberdav
+id -u sberdav >/dev/null 2>&1 || sudo useradd --system --gid sberdav \
+  --home-dir /var/lib/sberdav --shell /usr/sbin/nologin sberdav
+sudo install -d -m 0755 /etc/sberdav /usr/local/libexec
+sudo install -d -m 0750 -o sberdav -g sberdav /mnt/sberdisk
+sudo install -m 0755 deploy/systemd/sberdav-mount-ro.sh /usr/local/libexec/sberdav-mount-ro
+sudo install -m 0640 -o root -g sberdav deploy/systemd/sberdav-rclone.conf /etc/sberdav/rclone.conf
+sudo install -m 0644 deploy/systemd/sberdav-mount.service deploy/systemd/sberdav-mount.path /etc/systemd/system/
+sudo ln -sT -- "$release" /opt/sberdav/current
+sudo systemctl daemon-reload
+sudo systemctl enable --now sberdav-mount.path sberdav-mount.service
+```
+
+The config points to `/run/sberdav-credentials/token.json`. The path
+unit starts the service after the credential appears. With `Type=notify`,
+the service reports readiness after rclone mounts the remote. The unit
+uses the host mount namespace so the directory is visible to consumers.
+See [rclone mount under systemd](https://rclone.org/commands/rclone_mount/#systemd)
+and [systemd filesystem namespaces](https://www.freedesktop.org/software/systemd/man/255/systemd.exec.html#PrivateMounts=).
+
+```sh
+systemctl is-active sberdav-mount.service
+findmnt --mountpoint /mnt/sberdisk -o TARGET,FSTYPE,OPTIONS
+```
+
+Expect `fuse.rclone` and the `ro` mount option. Verify a known readable
+file as the `sberdav` user. The launcher resolves `/opt/sberdav/current`
+once per start and opens both rclone and the plugin from that version.
+During a maintenance window, stage the next release and select it.
+Use the same commands with the previous version directory to roll back.
+
+```sh
+sudo ln -sT -- "$next_release" /opt/sberdav/current.next
+sudo mv -T -- /opt/sberdav/current.next /opt/sberdav/current
+sudo systemctl restart sberdav-mount.service
+```
+
+#### Native service template rehearsal
+
+Systemd 255 on the VPS verified the service and its path unit. In a
+transient test, the path unit waited for the synthetic readiness file
+and started the service when it arrived. rclone signaled readiness with
+the mount visible on the host. A full local 32771-byte read matched the
+fixture SHA-256 and the kernel returned `EROFS` on a write open.
+
+An atomic selector change while the first mount was running preserved
+its process and loaded pair. Two fresh starts loaded the second test
+directory and the original directory in turn. The rehearsal used copies
+of the same checked release. It verified the executable and loaded
+plugin paths for all three invocations, recorded zero IP traffic and
+removed each test mount and cgroup. The launcher also refused a release
+with the plugin missing. The production read-only service finished with
+PID 2123201 and zero restarts.
+
+The first local transfer used the wrong working directory for the
+fixture. The successful run set the local backend's directory explicitly
+in a fresh test unit. Its acceptance report SHA-256 is
+`4d083cdfa7c3716ff538b9f956556557fe970b32c8e78a69119d53ca1651d2ec`.
+The rehearsal covers late file arrival and service restarts. A host
+reboot with production credentials remains an acceptance check.
+
 ### Native read-only upgrade and rollback rehearsal
 
 The VPS staged `d06161d` from its verified ZIP into a private
@@ -1420,16 +1489,9 @@ The candidate release receipt SHA-256 is
 
 ### Start when the tmpfs credential arrives
 
-For the native `sberdav-mount.service` profile, the service should have
-`ConditionPathExists=/run/sberdav-credentials/token.json` and use that
-same credential path in the rclone configuration. Install the companion
-path unit and enable both units.
-
-```sh
-sudo install -m 0644 deploy/systemd/sberdav-mount.path /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now sberdav-mount.path sberdav-mount.service
-```
+Install and enable [the native mount and path units](#install-the-native-read-only-service).
+The service condition and the rclone configuration use the same path
+for the credential.
 
 At boot, systemd can start the service if the token already exists.
 When the token is restored later, the path unit starts the service

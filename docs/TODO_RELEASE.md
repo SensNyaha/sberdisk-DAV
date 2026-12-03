@@ -139,6 +139,11 @@
   Развёртывание с перезапуском штатной службы и восстановление после
   перезагрузки VPS остаются отдельными проверками.
   [Инструкции](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
+- 03.12.2026 UTC: нативные `.service` и `.path` с общим каталогом версии
+  проверены на VPS с локальным FUSE. Пройдены запуск после появления
+  файла готовности, переключение пары и откат, полное чтение с SHA-256
+  и EROFS. Рабочий сервис сохранил свой PID.
+  [Шаблон и проверка](OFFLINE_RC_BUILD.md#native-service-template-rehearsal).
 - DoD: fresh checkout воспроизводит artifacts; missing plugin/ABI mismatch
   fail closed; go test/race/vet/gofmt во всех modules, RO регрессия; CI run
   и source archive audited; A и B приняты, recovery instructions выполнены.
