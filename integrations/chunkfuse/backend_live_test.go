@@ -209,14 +209,18 @@ func TestV94PhysicalStagingFreeSpaceGuardFailsBeforeAcknowledgement(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	ns.minFreeBytes = 1 << 62 // Impossible headroom on a normal test volume.
+	originalBudget := ns.spoolBudget
+	ns.spoolBudget, err = chunkfs.NewSpoolBudget(64<<20, 1<<62)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if n, err := ns.WriteAt(context.Background(), file.ID, []byte("TEST"), 0); !errors.Is(err, chunkfs.ErrBudget) || n != 0 {
 		t.Fatalf("physical reserve failed closed: %d %v", n, err)
 	}
 	if ns.volume(file.ID).Size() != 0 || ns.volume(file.ID).StageBytes() != 0 {
 		t.Fatal("physical reserve rejection admitted dirty writes")
 	}
-	ns.minFreeBytes = 0
+	ns.spoolBudget = originalBudget
 	if n, err := ns.WriteAt(context.Background(), file.ID, []byte("TEST"), 0); err != nil || n != 4 {
 		t.Fatalf("normal write after restoration: %d %v", n, err)
 	}

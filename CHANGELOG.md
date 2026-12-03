@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — share the physical SSD reserve with staging
+
+- Account for active staged writes and finalization spools together when
+  enforcing the live namespace SSD floor. The stage reservation covers
+  writes and shrinking truncates until the operation returns.
+
 ## 2026-12-03 — keep prepublication source verification evidence
 
 - Persist independent source and ownership proof before the separate full

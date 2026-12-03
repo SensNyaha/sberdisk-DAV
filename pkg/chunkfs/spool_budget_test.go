@@ -136,6 +136,57 @@ func TestSpoolPhysicalReserveCountsOutstandingReservations(t *testing.T) {
 	second()
 }
 
+func TestStageWritesAndFinalSpoolsSharePhysicalReserve(t *testing.T) {
+	const size = 32 << 20
+	const headroom = 48 << 20
+	dir := t.TempDir()
+	free, err := freeFilesystemBytes(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if free <= headroom || free > uint64(^uint64(0)>>1) {
+		t.Skip("filesystem cannot supply the physical reserve fixture")
+	}
+	budget, err := NewSpoolBudget(64<<20, int64(free)-headroom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second func(string, int64) (func(), error)
+	}{
+		{"stage before spool", budget.ReserveStageWrite, budget.reserve},
+		{"spool before stage", budget.reserve, budget.ReserveStageWrite},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Neither reservation allocates payload yet. Each operation
+			// would fit by itself but their combined 64 MiB would not.
+			first, err := tc.first(dir, size)
+			if err != nil {
+				t.Fatal("first reservation should fit", err)
+			}
+			defer first()
+			second, err := tc.second(dir, size)
+			if second != nil {
+				second()
+			}
+			if !errors.Is(err, ErrBudget) {
+				t.Fatalf("concurrent reservation exceeded physical headroom: %v", err)
+			}
+			first()
+			first()
+			second, err = tc.second(dir, size)
+			if err != nil {
+				t.Fatal("reservation blocked after release", err)
+			}
+			second()
+			if used, limit := budget.Stats(); used != 0 || limit != 64<<20 || budget.staging != 0 {
+				t.Fatal("physical reservations changed the spool quota or leaked")
+			}
+		})
+	}
+}
+
 func TestV107DeniedSpoolBeforeFinalIntentCanRetryAfterReservationRelease(t *testing.T) {
 	v, store, original := v106SpoolVolume(t)
 	defer v.Close()

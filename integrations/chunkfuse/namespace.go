@@ -66,7 +66,6 @@ type namespace struct {
 	budget            int64
 	totalBudget       int64
 	maxLogical        int64
-	minFreeBytes      int64
 	backend           string
 	scope             string
 	nodes             map[string]entryMeta
@@ -353,7 +352,6 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 		return nil, e
 	}
 	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
-	n.minFreeBytes = minFree
 	content, err := readNamespaceTree(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}

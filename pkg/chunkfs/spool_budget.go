@@ -4,15 +4,15 @@ import (
 	"sync"
 )
 
-// SpoolBudget protects aggregate temporary finalization SSD usage across
-// all file volumes in ONE namespace. The namespace holds an exclusive
-// cross-process lock, so a shared pointer serializes all in-process finalizers.
-// These are scratch reservations, not durable source or cloud quota.
+// SpoolBudget caps the total size of finalization spools in one namespace.
+// A configured free-space floor also accounts for outstanding stage writes.
+// These in-process reservations protect local disk space, not cloud quota.
 type SpoolBudget struct {
 	mu           sync.Mutex
 	limit        int64
 	minFreeBytes int64
 	used         int64
+	staging      uint64
 }
 
 // NewSpoolBudget rejects unbounded or nonsensical admission caps.
@@ -33,6 +33,32 @@ func (b *SpoolBudget) Stats() (used, limit int64) {
 	return b.used, b.limit
 }
 
+// ReserveStageWrite holds physical space for an admitted stage operation
+// until it finishes. Its caller supplies the temporary record and metadata
+// allowance. A zero free-space floor leaves stage allocation to the OS.
+func (b *SpoolBudget) ReserveStageWrite(dir string, bytes int64) (func(), error) {
+	if b == nil || dir == "" || bytes <= 0 {
+		return nil, ErrInvalid
+	}
+	if b.minFreeBytes == 0 {
+		return func() {}, nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.checkFreeSpaceLocked(dir, uint64(bytes)); err != nil {
+		return nil, err
+	}
+	b.staging += uint64(bytes)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			b.mu.Lock()
+			b.staging -= uint64(bytes)
+			b.mu.Unlock()
+		})
+	}, nil
+}
+
 // reserve is nonblocking: no lock is held across remote GET or HTTP POST.
 // Lack of space MUST fail before creating a durable cloud upload intent.
 func (b *SpoolBudget) reserve(dir string, size int64) (func(), error) {
@@ -44,15 +70,8 @@ func (b *SpoolBudget) reserve(dir string, size int64) (func(), error) {
 	if b.used > b.limit-size {
 		return nil, ErrBudget
 	}
-	available, err := freeFilesystemBytes(dir)
-	if err != nil {
+	if err := b.checkFreeSpaceLocked(dir, uint64(size)); err != nil {
 		return nil, err
-	}
-	// Active reservations may not have allocated their scratch pages yet.
-	// Charge them conservatively until each spool is closed and released.
-	if available < uint64(b.minFreeBytes) ||
-		uint64(b.used+size) > available-uint64(b.minFreeBytes) {
-		return nil, ErrBudget
 	}
 	b.used += size
 	var once sync.Once
@@ -63,6 +82,21 @@ func (b *SpoolBudget) reserve(dir string, size int64) (func(), error) {
 			b.mu.Unlock()
 		})
 	}, nil
+}
+
+func (b *SpoolBudget) checkFreeSpaceLocked(dir string, bytes uint64) error {
+	available, err := freeFilesystemBytes(dir)
+	if err != nil {
+		return err
+	}
+	// An admitted operation may not have allocated its pages yet. Charge
+	// spools and stage writes conservatively until their callers release them.
+	spoolAndFloor := uint64(b.minFreeBytes) + uint64(b.used)
+	if spoolAndFloor > available || b.staging > available-spoolAndFloor ||
+		bytes > available-spoolAndFloor-b.staging {
+		return ErrBudget
+	}
+	return nil
 }
 
 // A missing budget is not silently unlimited: isolated standalone volumes
