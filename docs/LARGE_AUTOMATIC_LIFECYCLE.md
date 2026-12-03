@@ -1488,6 +1488,38 @@ its failed result.
 | Old kernel behavior | `5c492d3aa196e221ce459f68145621325c4315ab62911b1efee6f1119b495b55` |
 | Fixed kernel race | `8f93d4c394c1d9809e840155622e50db63f4ed4dd04d401292ca477943a06950` |
 
+#### Stage the independent cold source read on the VPS
+
+The clean build from `0fe299e` reproduced the corrected owner
+byte-for-byte. The VPS verified all 6655 entries of the original
+terminal inventory twice and copied the state, queue and SDK journal.
+The 6613 non-budget files matched the original. The clone carries the
+original 16387145691 payload bytes and 5702 operations. Its ceiling
+adds at most 520 block GET reservations totaling 2181038080 bytes.
+The original ledger retains its 64 GB ceiling and original hash.
+
+A non-root systemd probe used a private mount namespace to expose
+the clone at the original absolute paths needed by the queue binding.
+It matched the clone inode and every evidence hash with only loopback
+available, the credential path hidden and zero cloud requests. The
+runtime namespace and cgroup exited. The live launcher refused while
+invocation `98f878e2a6614a668ce33aff46007a8d` held the writer window,
+before creating an attempt or launching a service. Production read-only
+kept PID 2123201 and zero restarts.
+
+The prepared read-only actor will hash all 1073741787 logical bytes
+through kernel FUSE, check EROFS and match the original non-budget
+evidence after teardown. Full provider cold-read acceptance is pending.
+Private files are in `dist/vps-cold-read-a8969cb83ad34bdc/` and
+`/var/lib/sberdav-cold-source-a8969cb83ad34bdc/`.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Read-only owner | `b799acca0791f04b93369a645f65d4edb35aa7c87cfe082b71bef934ed8c1307` |
+| Cold read action | `e9d5fcc1cff3b22dfa7e482531a703f3378c4b4352760d2b77e6014926ce7b10` |
+| Offline namespace probe | `d010222eda792122847b69223b0515616279a1da7ea65c474a29426a37ab6738` |
+| Live launcher | `e48b4f581ce06ef2fe9a5fcb26e1fe661a3e4076d3ed28b69e7038ab18555b86` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification

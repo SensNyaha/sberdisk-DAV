@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04 independent cold source read, 2026-12-03. The corrected
+owner and exact 1 GiB state clone passed the offline VPS mount-namespace
+probe. The cold reader inherits the original spend and has a cap of
+520 new GETs. Its launcher waits for the active two-client writer.
+[Prepared cold read](docs/LARGE_AUTOMATIC_LIFECYCLE.md#stage-the-independent-cold-source-read-on-the-vps).
+
 P0-04/P0-05 native two-client run, 2026-12-03. The source-only
 quota verifier checked the original 1 GiB failure and retained the
 older unresolved reserve. Fresh GET admission passed. The 608 MiB
