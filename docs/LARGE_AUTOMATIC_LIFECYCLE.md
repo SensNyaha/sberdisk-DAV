@@ -1729,6 +1729,22 @@ verification and publication are subsequent gates.
 The observed held manifest SHA-256 is
 `c3480e898aa57ec7a9d8693a0bb0d7ea32f644745474f4f9b9b402e55a52a11b`.
 
+#### Independent source reads passed and full kernel verification began
+
+At 08:22:11 UTC the original actor had verified all 551 source
+objects and written the source proof. The full kernel read of
+the 1073741787-byte file had reached its first 4 MiB. The
+callback was still held and the manifest remained unchanged.
+
+A separate local audit checked the exact proof and manifest
+hashes, all 551 provider IDs, sizes, digests and original SDK
+receipts, and the 6044 staged record descriptors. It made zero
+provider requests. The proof covers 2311061504 source bytes.
+The copied proof SHA-256 is
+`b3df46670be87b5637d4bbb4b33ff87293cefac220b8d52e592712df501f9312`.
+The original callback releases only after the full kernel SHA-256
+check succeeds.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
