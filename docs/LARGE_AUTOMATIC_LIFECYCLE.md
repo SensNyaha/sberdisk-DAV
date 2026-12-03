@@ -1640,6 +1640,22 @@ read. Terminal acceptance is pending.
 | Preflight receipt | `977424e8b1a9f5daf52ba79d72420aa29d4897b748928b1aae304d773c7f7be6` |
 | Sealed live action | `c0c974c5ceb0d755a376e2b1136e4ac6978e3a6205f3fe1489098d5b3d957bb4` |
 
+The exact terminal collector refused the active invocation at 15.4%
+stock progress and created none of the terminal evidence files.
+The separate watcher `sberdav-terminal-watch-3f63d65fae3c4533.service`
+then verified the sealed collector and auditor and waited on the same
+invocation. The watcher runs with loopback only, no credential
+access, 20% CPU, 384 MiB and zero swap. After teardown it collects
+the bound journal and inventory. A successful controller then triggers
+the independent terminal audit.
+
+At 06:24:28 UTC on 2026-12-03, stock reached 20.5% and the ledger
+showed 9789505499 bytes and 4129 operations, including the original
+prepayment. The watcher was active under invocation
+`52be64caab5b492894e31ac8a2ee0e10`. Production RO kept PID 2123201
+and zero restarts. Watcher SHA-256
+`1729af53c9c136c06bbbe25432c95b46ce7d6d67abc8fd06166d2adefc1634be`.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
