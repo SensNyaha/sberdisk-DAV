@@ -1,10 +1,17 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
-P0-04 native 1 GiB, 2026-12-02. The `a3e3bb2` actor is running
-on the VPS with one CPU and 2 GiB after matching the fresh
-preflight balance before its first write. The failed 608 MiB
-run's 748 retained objects account for the exact quota delta.
-[Native runtime](docs/LARGE_AUTOMATIC_LIFECYCLE.md#native-1-gib-run-with-the-admitted-balance).
+P1-01 active-write dual crash, 2026-12-03. Both Linux race
+repetitions matched the original source receipt, recovered
+staged bytes through GET-only FUSE, resumed stock Transmission
+and verified the complete automatic final through SDK and cold FUSE.
+[Crash and recovery evidence](docs/TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-03--transmission-and-fuse-owner-sigkill-during-an-active-write).
+
+P0-04 native 1 GiB, 2026-12-03. The `a3e3bb2` VPS actor
+reached the held Transmission callback and failed the full
+kernel read on a signed response-body deadline. The terminal
+collector matched 553 source receipts and all 6049 stage records.
+The source-only quota disposition and independent cold read remain open.
+[Terminal audit](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-signed-body-deadline-before-publication).
 
 P0-04/P0-05 quota handoff, 2026-12-02. The next 608 MiB
 bundle is staged on the VPS. It binds the predecessor's audited

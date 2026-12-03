@@ -735,12 +735,19 @@ Transmission, затем отдельная совместимость qBittorre
   тела multipart. Источник восстановился в обоих, pending3 сохранился,
   выходные каталоги пусты, повторов POST не было.
   [Отчёт с точной границей](ORDINARY_PUBLICATION_RECOVERY.md).
+  Офлайн-тест завершил stock Transmission и отдельный FUSE owner через
+  SIGKILL во время активного `pressure_verify`. Свежий GET-only mount
+  сверил три исходных куска и staged-записи. Повторный запуск stock
+  опубликовал итоговый файл 8 МиБ с независимым SHA и cold read.
+  Счётчики подтвердили отсутствие повтора session и multipart исходного
+  блока. Два race-повтора и два client-only контрола прошли.
+  [Отчёт](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-03--transmission-and-fuse-owner-sigkill-during-an-active-write).
   Первая новая post-GC cold RO проверка зависла в kernel/FUSE; сохранены
   SIGQUIT/logger-time.Local frames и exact own-mount cleanup. Поздний helper
   с ранним logger init прошёл, но clean-process production CLI bootstrap
   остаётся отдельным воспроизведением/DoD, root cause не доказан.
 - Действия: matrix multipart mid-body/session creation/finalization lost
-  responses, active-write FUSE kill и simultaneous kill; stage publish→GC
+  responses, live active-write FUSE kill и simultaneous kill; stage publish→GC
   crash; disk reboot emulation; missing/corrupt journal. Реализовать explicit
   reconciliation только при independent proof, retained quarantine иначе.
 - DoD: на каждой границе новый процесс открывает тот же ledger/journal;

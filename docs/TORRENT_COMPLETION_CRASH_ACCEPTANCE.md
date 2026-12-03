@@ -196,3 +196,40 @@ This is a local-state validation, not a new cloud mutation/acceptance run.
 After adding the selected-status branch, the complete chunkfuse race/vet
 regression passed again in **82.947s**, using the freshly built CLI for
 stock-client acceptance. Changed Go files are gofmt-clean.
+## 2026-12-03 — Transmission and FUSE owner SIGKILL during an active write
+
+The loopback TLS fixture holds the independent GET of the third
+uploaded source block. The ordinary FUSE owner logs
+`phase=pressure_verify returned=false` from the active write. The
+test matches the provider ID and SDK receipt to the current pending
+intent and confirms the callback and finalization have not started.
+The controller sends `SIGKILL` to stock Transmission 4.0.5 and the
+separate owner before waiting for both exact signal statuses.
+
+A fresh GET-only owner reconciles the original block on the same ledger.
+The read-only kernel mount returns `EROFS` for a write open and
+matches all three complete pieces and every staged range at the time
+of the crash. The source pieces are compared to an independent seed.
+The staged range check includes Transmission's one-byte sparse-file
+extension. Recovery makes zero POSTs and retains the other 16 records.
+
+The next stock process runs `--verify` using the original profile
+and reuses the three pieces. It downloads 7602176 bytes and triggers
+the ordinary automatic publication path. The provider-side SDK
+download and a new cold FUSE owner both match the original 8388608-byte
+SHA-256 `9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262`.
+The original SDK receipt remains exact. The HTTP observer counts
+one session request and one multipart request for the interrupted
+source across the complete scenario. The ledger reaches 43515904
+bytes and 106 operations.
+
+Both repetitions passed under race in 125.96s and 124.71s. The
+adjacent client-only crash test passed twice. ChunkFUSE vet and the
+kernel mount absence check passed. The network-isolated one-CPU,
+2 GiB Docker run exited 0 with peak memory 801878016 bytes and zero
+memory events. Its private race log SHA-256 is
+`7d47b5e6ffbaba09ea25ef384498e269577dfab90c4b242dae6c57d5c3f7e5ec`.
+The preliminary logs retain a sparse-tail expectation error and a
+test counter that compared against the emulator's consumed sessions.
+Live dual-crash, reboot, unknown multipart and corrupt-journal
+disposition are separate acceptance boundaries.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — dual-process crash regression
+
+- Exercise a kernel FUSE write interrupted by SIGKILL of both the owner and
+  stock Transmission. Verify GET-only recovery, reused pieces, automatic
+  publication, full cold read and the unchanged original upload receipt.
+
 ## 2026-12-03 — Windows tools and token import
 
 - Pin the Windows rclone transitive requirements at the versions already

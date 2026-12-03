@@ -1418,6 +1418,39 @@ with zero restarts. Terminal acceptance remains pending.
 | Native test | `ac3b41ab06a1fa5b0e1f7a504783143cacdbf8a5470cf4cbde4692bdc5ba3ee3` |
 | Launcher | `d8bb89ef952747e60e9a0ee6329bfc647b708cc5362fdca9c1ac37dd61b8518a` |
 
+#### Terminal signed body deadline before publication
+
+The `a8969cb83ad34bdc` run failed after 8962.49s. Stock Transmission
+completed the 1073741787-byte download and entered the held callback.
+The independent source verification and receipt checks returned before
+the fixture started the full kernel read. That read returned `EIO`.
+The original owner logged `signed_download`, `cause=deadline` and
+`read_phase=download_body`. The callback stayed held. The original
+harness writes its combined prepublication report only after the
+kernel read, so this run has no combined report.
+
+The terminal collector sealed 6655 entries and verified the original
+invocation and all 553 source receipts against the 241 current and 312
+retired references. The 6049 stage records matched their recorded SHA-256
+and 200277979 bytes. The local state has zero Volume and SDK upload
+intents, no final and no GC or purge transaction. The original ledger
+stopped at 16387145691 of 64000000000 bytes and 5702 operations.
+The test mount and cgroup were absent. Peak RAM was 379523072 bytes
+with zero memory events. The production read-only owner retained
+PID 2123201 and zero restarts.
+
+The writer is terminal and its original action is consumed. The staged
+608 MiB successor requires a separate GET-only quota disposition that
+matches these retained objects before it can admit a fresh writer.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Controller result | `07444aee7598f363cc354a291445d40520c1386382a57e4e5194374a401bbb8f` |
+| Test log | `bb77c40f4249347c5174ea22f9042de71e52e268b343ec8d7ae95853dca42df4` |
+| Terminal review | `bfe655fbb5e9f041c39a9ad39f09147f52f6f20bd9fcbce9e1e93b57a86b8cb4` |
+| Terminal inventory | `ae7291ad7559195568355d7b4508c45220c55e1c4a71212e199e4a54681190ee` |
+| Invocation journal | `000f4ea2da76e6980886a4247d26f6383cd9dd2961adc10b863aef6d1f338c9c` |
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
