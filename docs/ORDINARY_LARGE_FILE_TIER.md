@@ -678,6 +678,19 @@ refuses missing quota admission. The preflight refused while the
 runtime state were absent. The native control exited 0 with its
 cgroup removed. Live 3 GiB acceptance remains open.
 
+The prepared native launcher binds the exact receipt, scope, binaries
+and rechecked predecessor quota before it creates runtime state.
+The stock process uses one CPU, 2 GiB and zero swap. Its controller
+saves a journal-bound result with the sealed final proof, memory
+events and mount teardown. The stage requires an authenticated
+metadata admission first.
+
+The VPS launch control passed in 0.212s with network and credentials
+hidden. The synthetic receipt passed at the exact balance. Changed
+receipt bytes, quota, scope status or predecessor invocation were
+refused. The actual seal command refused the active predecessor
+before creating an action, preflight attempt or runtime directory.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Prepared archive | `7e73d21df9ba42ff85460ce6467ae66b121cbc143aab06201c425685ef0a426b` |
@@ -685,6 +698,8 @@ cgroup removed. Live 3 GiB acceptance remains open.
 | Stock test binary | `7649b3c91b70a63bf46da4ee229d899e787728726a2e32b69d7866fd104cbdc8` |
 | GET-only preflight | `62d31ce194a9c64fda0c7fc28fe6e0c7f74efdba0712d727d503c665ee3db939` |
 | Admission launcher | `a8857660a126bf205ded9050bf65017f2ada03981ab2eea9f4bbd51edae1b404` |
+| Stock launcher and controller | `2c1d9b89c364d79ef089ca824fb1196bb6721b2802ca224403f9d40799f31126` |
+| Launch controls | `fb3be4be6b168e7dd86af9d9844ad2926b18e0f16b3578764e3afbb02d0fd3ac` |
 
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
