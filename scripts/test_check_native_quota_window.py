@@ -250,6 +250,115 @@ class CompletedQuotaReviewTest(unittest.TestCase):
                     review.review_completed_quota(*args)
 
 
+class SourceOnlyQuotaReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.parent = self.root / "original"
+        self.base = self.parent / "large-automatic-lifecycle"
+        self.attempt = self.root / "observer/attempt"
+        self.result = self.attempt / "result.json"
+        volume, scope = "1" * 32, "/_go_sberdisk_rwtest_v151lifecycle_" + "2" * 16
+        self.reserve, block, available = 1073741787, 4 << 20, 32_000_000_000
+        self.actor = dict(scope=scope, file_bytes=self.reserve, block_bytes=block, max_source_objects=1024,
+                          unresolved_predecessor_bytes=self.reserve)
+        self.proof = dict(success=False, invocation="3" * 32)
+        ledger = dict(ReservedBytes=16_000_000_000, AttemptedOps=5702)
+        self.controller = dict(ledger=ledger, action_sha256="4"*64, unknown_post_replay=False)
+        self.put(self.base / "state/transfer-budget.json", ledger)
+        self.put(self.base / "queue" / ("5"*40 + ".job"), dict(State="registered", Attempts=0))
+        for name in ("cleanup-owned-policy.json", "owner-purge-policy.json"):
+            self.put(self.base / "queue" / name, dict(Admissions=[]))
+        (self.base / "stock").mkdir()
+        for name in ("hook.entered", "hook.stopped", "hook.abort"):
+            (self.base / "stock" / name).touch()
+        self.journal = self.parent / "terminal-journal.jsonl"
+        self.journal.write_bytes(b"synthetic terminal journal\n")
+        sources, refs = [], []
+        for file_id in (101, 102):
+            key = f"chunkfs/{volume}/block-{file_id:012d}-gen-{file_id:020d}"
+            sha = f"{file_id:064x}"
+            path_digest = review.digest("sberdisk-sandbox-upload-v1\0" + scope + "\0" + scope + "/" + key)
+            receipt = self.base / "journal" / f"{path_digest}-{file_id}.upload-owned"
+            self.put(receipt, dict(version=1, pathDigest=path_digest, fileId=file_id,
+                                   fileBytes=block, sourceSha256=sha))
+            sources.append(dict(key=key, id=file_id, bytes=block, sha256=sha,
+                                receipt_sha256=review.sha(receipt)))
+            refs.append(dict(Key=key, SHA256=sha))
+        self.manifest = self.base / "state/volumes" / volume / "manifest.json"
+        self.put(self.manifest, dict(VolumeID=volume, BlockBytes=block, Size=self.actor["file_bytes"],
+                                     Pending=None, Final=None, Blocks={"0": refs[0]}, Retired=[refs[1]], Records=[]))
+        before = dict(TotalBytes=available+2*block, UsedBytes=0, AvailableBytes=available+2*block)
+        quota = dict(TotalBytes=before["TotalBytes"], UsedBytes=2*block, AvailableBytes=available)
+        self.put(self.base / "quota-before.json", before)
+        front = self.parent / "preflight-v3.json"
+        self.put(front, dict(scope=scope, available_bytes=before["AvailableBytes"]))
+        self.actor["preflight_sha256"] = review.sha(front)
+        inventory = self.parent / "terminal-inventory.json"
+        self.put(inventory, {path.relative_to(self.parent).as_posix():
+                             (dict(directory=True) if path.is_dir() else
+                              dict(bytes=path.stat().st_size, sha256=review.sha(path)))
+                             for path in self.parent.rglob("*")})
+        terminal = self.parent / "terminal-review.json"
+        self.put(terminal, dict(scope=scope, source_refs=2, source_receipts_proved_locally=2,
+                                sdk_upload_receipts=2, sdk_pending=0, final_present=False, gc_transactions=0,
+                                purge_transactions=0, action_sha256=self.controller["action_sha256"],
+                                journal_proof=self.proof, controller_result=self.controller, mount_absent=True,
+                                cgroup_absent=True, files=len(review.read(inventory)), ledger=ledger,
+                                staged_records=0, terminal_journal_sha256=review.sha(self.journal)))
+        self.plan = dict(version=1, scope=scope, volume=volume, invocation=self.proof["invocation"],
+                         action_sha256=self.controller["action_sha256"], terminal_review_sha256=review.sha(terminal),
+                         terminal_inventory_sha256=review.sha(inventory), manifest_sha256=review.sha(self.manifest),
+                         sources=sources, source_bytes=2*block, original_quota=before, unresolved_predecessor_bytes=self.reserve,
+                         maximum_logical_metadata_gets=16, maximum_https_connections=32, reserved_payload_bytes=0,
+                         current_scope_mutations=0, new_mutations_allowed=False)
+        self.put(self.attempt.parent / "metadata-only-plan.json", self.plan)
+        seal = review.sha(self.attempt.parent / "metadata-only-plan.json")
+        self.put(self.attempt / "prepaid.json", dict(scope=scope, reserved_payload_bytes=0, reserved_logical_operations=16,
+                                                   maximum_https_connections=32, mutation_authorized=False, plan_sha256=seal))
+        (self.attempt / "exit").write_bytes(b"0\n")
+        self.observed = dict(scope=scope, source_only_plan_sha256=seal, source_parent_id=4, chunkfs_folder_id=3,
+                             quota_before=quota, quota_after=quota, final_folder_id=0, root_observations=2,
+                             final_listings_empty_or_absent=True, logical_metadata_gets=6, https_connections_attempted=1,
+                             unknown_post_replay=False, mutations=0, payload_bytes=0,
+                             sources=[dict(name=row["key"].rsplit("/", 1)[1], id=row["id"], bytes=row["bytes"])
+                                      for row in sources])
+
+    def put(self, path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    def verify(self, **overrides):
+        self.put(self.result, dict(self.observed, **overrides))
+        return review.review_failed_quota(self.parent, self.actor, self.controller, self.proof,
+                                          self.result, review.sha(self.result))
+
+    def test_exact_source_only_proof_preserves_the_inherited_reserve(self):
+        result = self.verify()
+        self.assertEqual(result["available_bytes"], self.observed["quota_after"]["AvailableBytes"])
+        self.assertEqual(result["unresolved_bytes"], self.reserve)
+        self.assertEqual(self.verify(final_folder_id=25, logical_metadata_gets=8)["unresolved_bytes"], self.reserve)
+
+    def test_refuses_changed_provider_sources_quota_and_limits(self):
+        wrong_size = dict(self.observed["sources"][0], bytes=1)
+        first = self.observed["quota_before"]
+        second = dict(first, UsedBytes=first["UsedBytes"]+1, AvailableBytes=first["AvailableBytes"]-1)
+        for overrides in (dict(sources=[wrong_size, self.observed["sources"][1]]),
+                          dict(quota_after=second), dict(quota_before=second, quota_after=second),
+                          dict(root_observations=1), dict(payload_bytes=1), dict(mutations=1),
+                          dict(https_connections_attempted=33), dict(final_folder_id=25)):
+            with self.subTest(**overrides), self.assertRaisesRegex(ValueError, "provider quota or observed sources differ"):
+                self.verify(**overrides)
+
+    def test_refuses_changes_to_sealed_actor_or_payment(self):
+        prepaid = self.attempt / "prepaid.json"
+        self.put(prepaid, dict(review.read(prepaid), reserved_logical_operations=17))
+        with self.assertRaisesRegex(ValueError, "provider quota or observed sources differ"):
+            self.verify()
+        self.put(self.manifest, dict(review.read(self.manifest), Pending=dict(Key="unknown")))
+        with self.assertRaisesRegex(ValueError, "snapshot inventory differs"):
+            self.verify()
+
+
 class FailedSharedQuotaReviewTest(unittest.TestCase):
     def test_terminal_failure_and_exact_read_only_observation_open_the_window(self):
         with tempfile.TemporaryDirectory() as tmp:

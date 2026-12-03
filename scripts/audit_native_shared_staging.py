@@ -73,7 +73,7 @@ def verify_quota_handoff(path, expected_sha):
         require(set(failure) == {"review_sha256", "available_bytes", "unresolved_bytes"}
                 and HEX.fullmatch(failure["review_sha256"])
                 and integer(failure["available_bytes"], 1, (1 << 63)-1)
-                and integer(failure["unresolved_bytes"], 1, 2 << 30),
+                and integer(failure["unresolved_bytes"], 0, 2 << 30),
                 "failed quota disposition differs")
     if "completed_quota" in handoff:
         completed = handoff["completed_quota"]

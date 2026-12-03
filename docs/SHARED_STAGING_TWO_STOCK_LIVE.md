@@ -1334,3 +1334,40 @@ restarts.
 | Live launcher | `ebb6d4a0b7e31edc2f3240be2050c86fbf8b4f335cb71fd708dce59d539a84ff` |
 | Quota verifier manifest | `9982516f2e216ecdedfce1bddd699d97a6789c33024bd666a067d2814c042148` |
 | Native active-writer refusal | `1e0547b1efa747863ae65b2fdd783f79f91e4d11d492929aa42ac4e6fb1e2e75` |
+
+#### Launch after a predecessor stopped before publication
+
+The quota verifier accepts a separate, sealed source-only disposition
+after a terminal actor stopped with its callback held. It verifies
+the original inventory, manifest, registered job, callback markers,
+receipts, provider IDs and sizes, and the zero-payload reservation.
+Both quota snapshots must agree, with the full delta accounted for by
+the original sources. It carries the older 1073741787-byte unresolved
+reserve without charging any additional final for this stopped actor.
+Tests reject a changed manifest, provider inventory, balance, callback
+observation, mutation count or reservation.
+
+The VPS kept the original prepared scripts and binaries. A separate
+verifier bundle checked the 1 GiB failure's GET-only report. The fresh
+preflight confirmed authorization, scope absence and exactly
+1034549679684 available bytes. It recorded one admission receipt.
+The local launch review then accepted the sealed action.
+
+The existing `3b86181` owner and two stock Transmission clients
+started in `sberdav-shared-endurance-4b49bf12157e48f9.service` with
+invocation `98f878e2a6614a668ce33aff46007a8d` and initial PID
+3715773. The fixture saved the admitted quota before its first write.
+Both clients advanced, with an initial check at 5.6% and 6.4%. The
+cgroup had one CPU, 2 GiB and zero swap. Its measured peak was
+87441408 bytes and all memory events were zero. The production RO
+owner retained PID 2123201 and zero restarts. Terminal acceptance
+still requires the full finals, cold checks, quota delta and audit.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Predecessor provider report | `7147fb1c0ab25459b7d46b5c15f41a64884586526eea00253d5aaff7103ad1c5` |
+| New verifier manifest | `4fc4e6730958cae375e3802f8163b8ed114264a3d6d08e8120951f099944bc37` |
+| Fresh quota handoff | `e319af2ae446c510cb2feb20c35d1c5c1825771bc9a8d56405e77e7cb8b849b0` |
+| Fresh provider preflight | `be930553ea8d18ff36674505bc0f35f28f6e97131fe0db8b2a6397aee425aec2` |
+| Admission receipt | `e021b0238d469d45bb0abca99e349628d1112c47fba38f91d71de7e4f07b81bb` |
+| Sealed live action | `e838cdab88e7e33907a30ddcc9e11a32fc05ce0fb3202764bd9d6859e43350f4` |

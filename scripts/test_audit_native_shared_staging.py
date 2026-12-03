@@ -185,6 +185,13 @@ class SharedStagingAdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fresh quota differs or lacks headroom"):
             self.seal(receipt_sha=audit.sha(self.receipt))
 
+    def test_accounted_source_only_failure_can_have_no_inherited_reserve(self):
+        handoff = audit.read(self.handoff)
+        handoff["accounted_failure"] = dict(available_bytes=25_000_000_000, unresolved_bytes=0,
+                                            review_sha256="7"*64)
+        self.put(self.handoff, handoff)
+        self.assertEqual(audit.verify_quota_handoff(self.handoff, audit.sha(self.handoff)), handoff)
+
     def test_new_action_binds_exact_completed_quota_and_preserves_older_reserve(self):
         baseline = 25_073_741_787
         review = dict(audit.read(self.review_path), controller_sha256=audit.QUOTA_WINDOW_CONTROLLER)

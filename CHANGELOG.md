@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — quota handoff after a prepublication failure
+
+- Verify a sealed source-only provider observation against the original
+  terminal inventory, job, manifest and upload receipts before a new
+  test takes the quota window. Preserve the inherited unresolved reserve.
+
 ## 2026-12-03 — signed response-body recovery for ordinary FUSE reads
 
 - Retry one classified signed response-body deadline on a fresh TLS

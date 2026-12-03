@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 import subprocess
 
-from audit_native_one_owner_lifecycle import audit as audit_one_owner, integer, verify_quota_snapshot
+from audit_native_one_owner_lifecycle import (
+    audit as audit_one_owner, digest, integer, one, verify_inventory, verify_quota_snapshot,
+)
 from audit_native_shared_staging import (
     audit as audit_shared_staging, read_sealed_report, verify_inputs as verify_shared_inputs,
 )
@@ -30,9 +32,9 @@ def require_no_managed_writers():
 
 
 def review_failed_quota(parent, plan, controller, proof, review_path, review_sha):
-    require(HEX.fullmatch(review_sha) and sha(review_path) == review_sha,
-            "failed predecessor quota review seal differs")
-    observation = read(review_path)
+    observation = read_sealed_report(review_path, review_sha)
+    if "source_only_plan_sha256" in observation:
+        return review_source_only_quota(parent, plan, controller, proof, observation, review_path, review_sha)
     terminal = read(parent / "terminal-review.json")
     before = read(parent / "preflight-v3.json")
     base = parent / "large-automatic-lifecycle"
@@ -76,6 +78,106 @@ def review_failed_quota(parent, plan, controller, proof, review_path, review_sha
     inherited = plan.get("unresolved_predecessor_bytes", 0)
     require(integer(inherited, 0, 1 << 30), "invalid older unresolved quota reserve")
     return dict(review_sha256=review_sha, available_bytes=available, unresolved_bytes=inherited+limit)
+
+
+def review_source_only_quota(parent, actor, controller, proof, observation, result_path, result_sha):
+    base = parent / "large-automatic-lifecycle"
+    attempt = result_path.parent
+    plan_sha = observation["source_only_plan_sha256"]
+    plan = read_sealed_report(attempt.parent / "metadata-only-plan.json", plan_sha)
+    exit_path = attempt / "exit"
+    require(not exit_path.is_symlink() and exit_path.read_bytes() == b"0\n",
+            "source-only quota observer did not finish")
+    terminal = read_sealed_report(parent / "terminal-review.json", plan["terminal_review_sha256"])
+    inventory = read_sealed_report(parent / "terminal-inventory.json", plan["terminal_inventory_sha256"])
+    verify_inventory(parent, inventory)
+    scope = actor["scope"]
+    require(plan["version"] == 1 and plan["scope"] == terminal["scope"] == scope
+            and plan["action_sha256"] == terminal["action_sha256"] == controller["action_sha256"]
+            and plan["invocation"] == proof["invocation"] and proof["success"] is False
+            and terminal["journal_proof"] == proof and terminal["controller_result"] == controller
+            and controller["unknown_post_replay"] is False
+            and terminal["terminal_journal_sha256"] == inventory["terminal-journal.jsonl"]["sha256"]
+            and terminal["files"] == len(inventory)
+            and terminal["mount_absent"] is True and terminal["cgroup_absent"] is True
+            and terminal["final_present"] is False and terminal["sdk_pending"] == 0
+            and terminal["gc_transactions"] == terminal["purge_transactions"] == 0
+            and read(base / "state/transfer-budget.json") == terminal["ledger"] == controller["ledger"],
+            "source-only terminal evidence differs")
+
+    queue = base / "queue"
+    job = read(one(queue.glob("*.job"), "source-only registered job is missing or ambiguous"))
+    require(job["State"] == "registered" and job["Attempts"] == 0
+            and (base / "stock/hook.entered").is_file() and (base / "stock/hook.stopped").is_file()
+            and (base / "stock/hook.abort").is_file() and not (base / "stock/hook.release").exists()
+            and all(not read(queue / name)["Admissions"]
+                    for name in ("cleanup-owned-policy.json", "owner-purge-policy.json")),
+            "source-only callback, final or cleanup state differs")
+    manifest_path = one((base / "state/volumes").glob("*/manifest.json"), "source-only volume is missing or ambiguous")
+    manifest = read_sealed_report(manifest_path, plan["manifest_sha256"])
+    volume, block = manifest["VolumeID"], manifest["BlockBytes"]
+    require(volume == plan["volume"] and re.fullmatch(r"[a-f0-9]{32}", volume)
+            and block == actor["block_bytes"] == 4 << 20 and manifest["Size"] == actor["file_bytes"]
+            and manifest["Pending"] is None and manifest["Final"] is None
+            and len(manifest["Records"] or []) == terminal["staged_records"],
+            "source-only manifest differs")
+    refs = [*(manifest["Blocks"] or {}).values(), *(manifest["Retired"] or [])]
+    count = len(refs)
+    require(0 < count <= actor["max_source_objects"] <= 1024
+            and terminal["source_refs"] == terminal["source_receipts_proved_locally"] ==
+            terminal["sdk_upload_receipts"] == count == len(plan["sources"]),
+            "source-only count differs")
+    keys, ids, expected = set(), set(), []
+    journal = base / "journal"
+    for ref, row in zip(sorted(refs, key=lambda ref: ref["Key"]), plan["sources"], strict=True):
+        key, file_id = ref["Key"], row["id"]
+        require(re.fullmatch(r"chunkfs/" + volume + r"/block-[0-9]{12,19}-gen-[0-9]{20}", key)
+                and key == row["key"] and key not in keys
+                and integer(file_id, 1, (1 << 63)-1) and file_id not in ids
+                and row["bytes"] == block and ref["SHA256"] == row["sha256"] and HEX.fullmatch(row["sha256"]),
+                "source-only identity differs")
+        path_digest = digest("sberdisk-sandbox-upload-v1\0" + scope + "\0" + scope + "/" + key)
+        receipt = read_sealed_report(journal / f"{path_digest}-{file_id}.upload-owned", row["receipt_sha256"])
+        require(receipt["version"] == 1 and receipt["pathDigest"] == path_digest
+                and receipt["fileId"] == file_id and receipt["fileBytes"] == block
+                and receipt["sourceSha256"] == ref["SHA256"] and not receipt.get("ownerSha256"),
+                "source-only receipt differs")
+        keys.add(key)
+        ids.add(file_id)
+        expected.append(dict(name=key.rsplit("/", 1)[1], id=file_id, bytes=block))
+
+    before = read_sealed_report(parent / "preflight-v3.json", actor["preflight_sha256"])
+    original = read(base / "quota-before.json")
+    first, last = observation["quota_before"], observation["quota_after"]
+    for quota in (original, first, last):
+        verify_quota_snapshot(quota)
+    available = last["AvailableBytes"]
+    reserve = actor.get("unresolved_predecessor_bytes", 0)
+    prepaid = read(attempt / "prepaid.json")
+    final_id = observation["final_folder_id"]
+    gets = 5 + (count+99)//100 + (2 if final_id else 0)
+    require(plan["original_quota"] == original and plan["source_bytes"] == count * block
+            and integer(reserve, 0, 1 << 30) and reserve == plan["unresolved_predecessor_bytes"]
+            and before["scope"] == scope and before["available_bytes"] == original["AvailableBytes"]
+            and first == last and original["TotalBytes"] == last["TotalBytes"]
+            and original["AvailableBytes"] - available == count * block
+            and observation["scope"] == scope and observation["sources"] == expected
+            and integer(final_id, 0, (1 << 63)-1)
+            and integer(observation["chunkfs_folder_id"], 1, (1 << 63)-1)
+            and integer(observation["source_parent_id"], 1, (1 << 63)-1)
+            and integer(observation["root_observations"], 2, 2)
+            and observation["final_listings_empty_or_absent"] is True
+            and observation["unknown_post_replay"] is False
+            and integer(observation["payload_bytes"], 0, 0) and integer(observation["mutations"], 0, 0)
+            and integer(observation["logical_metadata_gets"], gets, gets) and gets <= 16
+            and integer(observation["https_connections_attempted"], 1, 32)
+            and plan["maximum_logical_metadata_gets"] == 16 and plan["maximum_https_connections"] == 32
+            and plan["reserved_payload_bytes"] == plan["current_scope_mutations"] == 0
+            and plan["new_mutations_allowed"] is False
+            and prepaid == dict(scope=scope, reserved_payload_bytes=0, reserved_logical_operations=16,
+                                maximum_https_connections=32, mutation_authorized=False, plan_sha256=plan_sha)
+            and sha(result_path) == result_sha, "source-only provider quota or observed sources differ")
+    return dict(review_sha256=result_sha, available_bytes=available, unresolved_bytes=reserve)
 
 
 def review_completed_quota(parent, base, plan, action_sha, invocation, review_sha, inventory_sha):

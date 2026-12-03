@@ -1448,8 +1448,9 @@ to 1034549679684, matching the retained sources. The action reserved
 16 metadata operations and 32 connection attempts. It used 11
 logical metadata GETs on one verified TLS connection with zero file
 payload and zero mutations. The terminal input inventory remained
-byte-identical through the observation. The staged 608 MiB successor
-still requires the launcher's acceptance of this source-only disposition.
+byte-identical through the observation. The 608 MiB successor used this
+source-only disposition, confirmed the balance again and started in its
+own scope. [Successor admission](SHARED_STAGING_TWO_STOCK_LIVE.md#launch-after-a-predecessor-stopped-before-publication).
 
 | Private result | SHA-256 |
 | --- | --- |

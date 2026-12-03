@@ -1,5 +1,11 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04/P0-05 native two-client run, 2026-12-03. The source-only
+quota verifier checked the original 1 GiB failure and retained the
+older unresolved reserve. Fresh GET admission passed. The 608 MiB
+VPS actor started with one CPU, 2 GiB and two advancing clients.
+[Admission and runtime](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#launch-after-a-predecessor-stopped-before-publication).
+
 P0-02 ordinary FUSE source reads, 2026-12-03. The cold kernel
 regression reproduced the signed body-timeout EIO on the old
 code. The fixed path verifies the exact block after one metered
@@ -17,8 +23,8 @@ reached the held Transmission callback and failed the full
 kernel read on a signed response-body deadline. The terminal
 collector matched 553 source receipts and all 6049 stage records.
 A separate GET-only observer matched all 553 IDs and sizes and
-the exact retained quota. Successor admission and independent cold
-read remain open.
+the exact retained quota. The separate 608 MiB successor started
+after verifying this admission. Independent 1 GiB cold read remains open.
 [Terminal audit](docs/LARGE_AUTOMATIC_LIFECYCLE.md#terminal-signed-body-deadline-before-publication).
 
 P0-04/P0-05 quota handoff, 2026-12-02. The next 608 MiB
