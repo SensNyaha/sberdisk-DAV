@@ -59,8 +59,13 @@ produced the same 58797450 bytes. An isolated Linux extraction loaded
 the read-only and test rclone plugins separately and found
 `recover-acknowledged-block` in the packaged FUSE help. The root and
 rclone race and vet stages passed with 1165 and 73 race passes and
-15 and 2 skips respectively, counting subtests. The kernel FUSE stage
-of the same regression is running.
+15 and 2 skips respectively, counting subtests. ChunkFUSE passed 617
+checks with 105 opt-in skips in 1722.949s. The kernel cases included
+stock Transmission restart, staged-write recovery, automatic publication,
+owned cleanup and recovery from a read failure. The container used one
+CPU, 2 GiB and zero swap. It exited successfully at a peak of 1774190592
+bytes, with zero memory events. The regression's rebuild matched all six
+ZIP binaries byte-for-byte by SHA-256.
 
 The Windows tools built twice byte-for-byte on Go 1.26.10, and two ZIP
 assemblies produced the same 26341086 bytes. The extracted binaries
@@ -91,9 +96,28 @@ no experimental writer plugin. The production read-only mount kept PID
 | Linux ZIP | `eb55fb041928e9c3150a5d6b43686af2d6095e6f824aff468c8244dc4fdc62b1` |
 | Windows ZIP | `97e0964a8ed95d5c6df6a59611bcc6882f1824a840a066b9ed5f52a7a6ad3395` |
 | Linux extraction runner | `16ee78390406cf08fb418feaf9fbb41fe4b1c23a6f9d4424b0f26e3a47f89b10` |
+| Complete Linux regression runner | `985ee48042dc93ced75f5766582c01fd23ac284c1a5e9785dca10a33144356ab` |
+| ChunkFUSE race log | `e2ba22237f7bb78e5204bb5bf8d6382522199a4d0e2d1a69c2563f10e5f70676` |
+| Terminal Linux regression audit | `af9c1ff8c850a5de001acf5478cdd89d506813946d06e919b21564e4b0941a34` |
 | Windows native checks, first attempt | `e566c3ba9699c7b26e80a48062a6500c870bfd2baa41e2f944a3cef7040b5ff1` |
 | Windows native checks, second attempt | `164c5d516aa4035a469679ad5bfc02bdcb75f3f5957b8d3817fecf8bbfee34df` |
 | Target VPS read-only pair smoke | `0fb43f3150bb0f44c796b8051d4862a8f41d32d36d53db4f2937486c75719e44` |
+
+After the regression container exits, capture its terminal output and
+the required runtime fields. The audit checks the format, race and vet
+stages, requires named kernel tests to pass, and compares the rebuilt
+artifacts with the exact archived source and ZIP.
+
+```sh
+out=dist/3157722-v1-regression
+container=sberdisk-v1-regression-3157722
+docker logs "$container" > "$out/runner.log" 2>&1
+docker inspect --format '{"container_id":{{json .Id}},"status":{{json .State.Status}},"running":{{json .State.Running}},"exit_code":{{json .State.ExitCode}},"oom_killed":{{json .State.OOMKilled}},"network_mode":{{json .HostConfig.NetworkMode}},"cpu_nanocores":{{json .HostConfig.NanoCpus}},"memory_bytes":{{json .HostConfig.Memory}},"memory_and_swap_bytes":{{json .HostConfig.MemorySwap}},"devices":{{json .HostConfig.Devices}}}' \
+  "$container" > "$out/container.json"
+python3 scripts/audit_offline_regression.py "$out" dist/go-sberdisk-dav-rc-3157722-linux-amd64.zip \
+  --archive-sha256 eb55fb041928e9c3150a5d6b43686af2d6095e6f824aff468c8244dc4fdc62b1 \
+  --runner-sha256 985ee48042dc93ced75f5766582c01fd23ac284c1a5e9785dca10a33144356ab
+```
 
 ### Windows fixture cleanup after atomic replacement
 
