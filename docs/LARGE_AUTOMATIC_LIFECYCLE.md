@@ -1839,6 +1839,20 @@ and 7327 operations. Peak memory remained 404131840 bytes with all
 memory events at zero. Production RO was active at PID 2123201 with
 zero restarts.
 
+#### The 551-source cleanup entered execution
+
+At 09:44:19 UTC the original actor had completed its post-admission
+object proof and saved `executing` for the same plan SHA-256. The test
+logged 28739370823 reserved bytes and 8026 operations at this transition.
+The SHA-256 of the durable plan and all 551 selected objects still
+matched the independent prepublication proof.
+
+The Volume performs its own final read before the first source intent.
+The GC attempt map was still empty and no Trash receipt or purge
+transaction existed. The active transfer ledger reached 28756148039
+bytes and 8028 operations. Peak cgroup memory remained 404131840 bytes,
+all memory events were zero and production RO had zero restarts.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
