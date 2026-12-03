@@ -51,6 +51,37 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-03 internal candidate from a5f3ac0
+
+The Linux/amd64 build includes the mounted large-GC verification and
+execution events. The offline build audit verified the six binaries.
+Only the ChunkFUSE binary changed from the audited `cd59c80` package.
+Two ZIP assemblies reproduced the same 58711433 bytes. An isolated
+Linux extraction ran ChunkFUSE help and loaded both rclone plugin
+variants separately. The existing provider-overview diagnostic still
+appeared during registration.
+
+The actual kernel FUSE and stock Transmission loopback lifecycle
+passed under race in 212.48s. It verified all 33554469 final bytes,
+14 exact soft-deletes and permanent purges, quota, full cold SHA-256
+and EROFS. The local tests also covered owned-worker restart.
+Combined race time was 217.822s at one CPU and 2 GiB with swap
+disabled. Peak memory was 776822784 bytes and all memory events were
+zero. The full Linux regression of this exact tree is running.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Source archive | `1d5eac3aa8620c47af2ee88612c578ee7d25a23b26c2a5123df661104c71f3f9` |
+| Build runner | `97ccbae6641feae79a39a25a313e40b865bd1c8befe6a293071ef11126729fd1` |
+| ChunkFUSE binary | `0165fa63038b410d5ec72d12fda99855411fee0572f7e1d647bcc6d2ac35a33f` |
+| Verified ZIP | `ae29cc385b1be8133736b923ab204250af5c0ded13e52ef13867c95413dfb25a` |
+| Extracted archive smoke runner | `46e1232b7f020fc5077a2ab4aa013e734fe6cd2be444e18bd4535e9aea85bc16` |
+| Full regression runner | `c7b0eb135307b0614feb717c26e1a00c92675088700ed113f7269672e6d4f4c4` |
+
+The archive is `dist/go-sberdisk-dav-rc-a5f3ac0-linux-amd64.zip`. It
+is an internal candidate for testing. The original live VPS test
+continues with its sealed executable.
+
 ## 2026-12-03 internal candidate from cd59c80
 
 The clean `cd59c80` tree passed formatting, Linux race and vet

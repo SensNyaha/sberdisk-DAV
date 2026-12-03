@@ -1867,6 +1867,12 @@ operations. The final remained verified, the purge transaction had not
 started and no quota return was claimed. Production RO stayed active at
 PID 2123201 with zero restarts.
 
+At 09:59:42 UTC the same transaction had 111 confirmed source deletions
+totaling 465567744 bytes. All 111 corresponding Trash receipts matched
+the original source identities. The ledger had the same payload reserve
+and 8379 operations. The source set, final and policy bindings still
+matched, and the original actor remained active before purge.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
