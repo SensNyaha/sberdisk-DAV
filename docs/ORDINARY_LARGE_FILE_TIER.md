@@ -1233,6 +1233,17 @@ were present during the active write. The ledger stood at
 12306087899/64000000000 bytes and 4729 operations. The owner and
 observer remained active and all memory events were zero.
 
+At 20:42:07 UTC Transmission was at 79.9 percent. A stable local manifest
+matched all 406 source references to original SDK receipts by size and
+SHA-256. The receipts held 406 distinct provider IDs. The manifest had
+228 current and 178 retired blocks, 6120 staged records and one pending
+block. The check used local files.
+The held callback still gates independent provider readback. The ledger
+showed 13828620251 of 64000000000 bytes over 5092 operations. Observed peak
+memory was 355753984 bytes with zero memory events. The original owner
+and terminal observer remained active. The production read-only service
+had PID 2123201 and zero restarts.
+
 | Launch evidence | SHA-256 |
 | --- | --- |
 | Source archive | `1d9bbf70fe71777745917112ed84fb276b447b3548ea594eaa4f25ad667bfadc` |
