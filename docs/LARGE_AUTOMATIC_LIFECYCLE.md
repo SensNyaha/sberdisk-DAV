@@ -1745,6 +1745,22 @@ The copied proof SHA-256 is
 The original callback releases only after the full kernel SHA-256
 check succeeds.
 
+#### Full kernel verification passed before publication
+
+By 08:31:06 UTC, the original actor had verified all 1073741787
+bytes through kernel FUSE against the seed SHA-256
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+It logged `independent_sources_and_kernel_verified` and released
+the completion callback. The job was pending with zero attempts
+at the next check. The original source proof and all 551 source
+references remained, with no pending SDK upload or final.
+
+The ledger at verification was 16596860891 of 64000000000 bytes
+and 5752 operations. Cgroup peak memory was 378994688 bytes
+with all memory events zero. The test and terminal watcher
+remained active under the original invocations. Final publication,
+cleanup and cold final readback are still pending.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
