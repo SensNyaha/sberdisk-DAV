@@ -9,8 +9,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 
-from audit_native_one_owner_lifecycle import integer, read_sealed_report, source_map, verify_quota_snapshot
+from audit_native_one_owner_lifecycle import (
+    integer, one, owner_sha, read_sealed_report, sha as file_sha, source_map, verify_quota_snapshot, verify_upload,
+)
+from collect_native_one_owner_lifecycle import journal_bytes, terminal_state
+from native_terminal_unit_proof import verify_terminal_unit
 
 HEX = re.compile(r"^[0-9a-f]{64}$")
 FILES = {
@@ -397,6 +402,100 @@ def audit_native_three_gib_quota(action_path, action_sha, result_sha, base):
                 quota_used_delta=size + source_bytes, final_available_bytes=after["AvailableBytes"])
 
 
+def verify_three_gib_retained_files(base, scope, result):
+    review = read_sealed_report(base / "retained-plan.json", result["retained_plan_sha256"])
+    row, = review["Files"]
+    final = row["Final"]
+    volume = row["VolumeID"]
+    manifest = read(one((base / "state/volumes").glob("*/manifest.json"), "manifest missing or ambiguous"))
+    publication = manifest["Final"]
+    require(manifest["Version"] == 4 and manifest["VolumeID"] == volume
+            and manifest["Size"] == result["size"] and manifest["BlockBytes"] == 4 << 20
+            and manifest["PublicationKey"] == final["Key"]
+            and not any(manifest.get(name) for name in ("Pending", "Records", "Superseded"))
+            and publication["Verified"] is True and not publication["GCDone"] and not publication["Pruning"]
+            and publication["Key"] == final["Key"] and publication["Size"] == result["size"]
+            and publication["SHA256"] == final["SHA256"], "retained final manifest differs")
+    sources = source_map(row["Sources"], volume, scope, max_sources=8192)
+    refs = [*(manifest["Blocks"] or {}).values(), *(manifest["Retired"] or [])]
+    original = {ref["Key"]: ref["SHA256"] for ref in refs}
+    require(len(original) == len(refs)
+            and original == {key: obj["SHA256"] for key, obj in sources.items()}, "retained source references differ")
+    journal, queue = base / "journal", base / "queue"
+    receipts = {verify_upload(journal, scope, obj, require_trash=False)[0] for obj in sources.values()}
+    owner = owner_sha(volume, key=final["Key"], size=result["size"], checksum=final["SHA256"])
+    require(row["PublicationOwnerSHA256"] == owner, "retained publisher ownership differs")
+    receipts.add(verify_upload(journal, scope, final, final_owner=owner)[0])
+    require({path.name for path in journal.glob("*.upload-owned")} == receipts
+            and not any(journal.glob("*.pending")) and not any(journal.glob("*.trash-owned"))
+            and not any(queue.glob("gc-tx-*.json")) and not any(queue.glob("purge-tx-*.json")),
+            "unexpected upload, pending or cleanup journal evidence")
+    return len(receipts)
+
+
+def audit_native_three_gib(parent, action_sha, invocation):
+    action_path = parent / "action.json"
+    action = read_sealed_report(action_path, action_sha)
+    scope = re.fullmatch(r"/_go_sberdisk_rwtest_v150large_([0-9a-f]{16})", action["scope"])
+    commit = action["source_commit"]
+    require(scope and re.fullmatch(r"[a-f0-9]{40}", commit) and parent.resolve() == parent
+            and action["parent"] == str(parent)
+            and parent == Path(f"/var/lib/sberdav-v1-stock3gib-{scope[1]}-live")
+            and action["unit"] == f"sberdav-v1-stock3gib-{scope[1]}-live"
+            and action["phase"] == "native-real-stock-3GiB-retained"
+            and action["cpu"] == 1 and action["memory_bytes"] == 2 << 30 and action["swap_bytes"] == 0
+            and action["stage_bytes"] == 768 << 20 and action["total_stage_bytes"] == 772 << 20,
+            "wrong native 3 GiB state or resource profile")
+    unit, base = action["unit"] + ".service", parent / "large-ordinary"
+    state = terminal_state(unit, base, invocation)
+    tools = Path(f"/var/lib/sberdav-stock3gib-tools-{commit[:7]}-{scope[1]}")
+    prepared = read_sealed_report(tools / "prepared-review.json", action["prepared_review_sha256"])
+    hashes = prepared["hashes"]
+    require(prepared["scope"] == action["scope"] and prepared["source_commit"] == commit
+            and set(hashes) == {"owner", "stock.test", "preflight", "run-quota-preflight.sh"}
+            and all(not (tools / name).is_symlink() and file_sha(tools / name) == digest
+                    for name, digest in hashes.items())
+            and not (tools / "run-native.py").is_symlink()
+            and file_sha(tools / "run-native.py") == action["controller_sha256"], "runtime input seals differ")
+    controller_path = parent / "controller-result.json"
+    controller_sha = file_sha(controller_path)
+    controller = read_sealed_report(controller_path, controller_sha)
+    events = controller["memory_events"]
+    peak = controller["memory_peak_bytes"]
+    require(controller["pass_result"] is True and controller["mount_absent"] is True
+            and controller["action_sha256"] == action_sha and controller["source_commit"] == commit
+            and integer(controller["test_exit"], 0, 0) and integer(peak, 1, action["memory_bytes"])
+            and set(events) == {"low", "high", "max", "oom", "oom_kill", "oom_group_kill"}
+            and all(integer(value, 0, (1 << 63)-1) for value in events.values())
+            and all(events[key] == 0 for key in ("oom", "oom_kill", "oom_group_kill")),
+            "native controller did not prove success and resource bounds")
+    raw_journal = journal_bytes(unit)
+    terminal = verify_terminal_unit(state, raw_journal, unit, invocation, controller)
+    require(terminal["success"] is True, "native test did not succeed")
+    result_sha = controller["result_sha256"]
+    quota = audit_native_three_gib_quota(action_path, action_sha, result_sha, base)
+    result = read_sealed_report(base / "result.json", result_sha)
+    ledger = read(base / "state/transfer-budget.json")
+    require(ledger == result["ledger"] and ledger["Scope"] == action["scope"]
+            and ledger["Version"] == 1 and ledger["MaximumBytes"] == action["maximum_payload_bytes"] == 64_000_000_000
+            and integer(ledger["ReservedBytes"], result["size"] + result["source_bytes"], ledger["MaximumBytes"])
+            and integer(ledger["AttemptedOps"], 1, 50_000)
+            and integer(int(result["memory_peak_bytes"]), 1, peak)
+            and integer(result["sampled_state_peak_allocated"], 1, 2 * action["stage_bytes"]),
+            "terminal ledger or resource measurements differ")
+    receipts = verify_three_gib_retained_files(base, action["scope"], result)
+    cold = f"LARGE_ORDINARY_COLD_FULL bytes={quota['final_bytes']} sha256={quota['final_sha256']} erofs=true".encode()
+    log_path = parent / "live.log"
+    require(log_path.is_file() and not log_path.is_symlink(), "native test log missing or unsafe")
+    with log_path.open("rb") as stream:
+        require(sum(line.rstrip().endswith(cold) for line in stream) == 1, "full cold kernel proof missing")
+    require(terminal_state(unit, base, invocation) == state and file_sha(controller_path) == controller_sha
+            and file_sha(action_path) == action_sha, "terminal evidence changed during audit")
+    return dict(**quota, **terminal, passed=True, ownership_receipts=receipts,
+                ledger=ledger, memory_peak_bytes=peak, memory_events=events,
+                controller_sha256=controller_sha, journal_sha256=sha(raw_journal))
+
+
 NATIVE_ENDURANCE_FINALS = {
     335544337: "188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11",
     301989859: "3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f",
@@ -463,10 +562,12 @@ def main():
     parser.add_argument("--native-live", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
     parser.add_argument("--native-three-gib-quota", nargs=4,
                         metavar=("ACTION", "ACTION_SHA256", "RESULT_SHA256", "ARTIFACTS"))
+    parser.add_argument("--native-three-gib", nargs=3, metavar=("PARENT", "ACTION_SHA256", "INVOCATION"))
     parser.add_argument("--native-endurance", nargs=2, type=Path, metavar=("ACTION", "TERMINAL"))
     args = parser.parse_args()
     if bool(args.live) != bool(args.offline) or not (
-            args.live or args.standard_three_gib or args.native_live or args.native_three_gib_quota or args.native_endurance):
+            args.live or args.standard_three_gib or args.native_live or args.native_endurance
+            or args.native_three_gib or args.native_three_gib_quota):
         parser.error("provide a large-tier evidence input and use --live with --offline")
     try:
         out = {}
@@ -480,9 +581,12 @@ def main():
             action, action_sha, result_sha, artifacts = args.native_three_gib_quota
             out["native_three_gib_quota"] = audit_native_three_gib_quota(
                 Path(action), action_sha, result_sha, Path(artifacts))
+        if args.native_three_gib:
+            parent, action_sha, invocation = args.native_three_gib
+            out["native_three_gib"] = audit_native_three_gib(Path(parent), action_sha, invocation)
         if args.native_endurance:
             out["native_endurance"] = audit_native_endurance(*args.native_endurance)
-    except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError) as e:
+    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as e:
         print("TIER_EVIDENCE_AUDIT_STOP " + type(e).__name__)
         raise SystemExit(1)
     print(json.dumps(out, indent=2, sort_keys=True))

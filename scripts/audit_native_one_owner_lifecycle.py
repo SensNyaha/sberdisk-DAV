@@ -49,8 +49,8 @@ def plan_sha(plan):
                   .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "\n")
 
 
-def owner_sha(volume):
-    body = json.dumps(dict(VolumeID=volume, Key=FINAL_KEY, Size=SIZE, SHA256=FINAL_SHA),
+def owner_sha(volume, *, key=FINAL_KEY, size=SIZE, checksum=FINAL_SHA):
+    body = json.dumps(dict(VolumeID=volume, Key=key, Size=size, SHA256=checksum),
                       separators=(",", ":"))
     return digest("chunkfs-publication-owner-v1\0" + body)
 
@@ -176,7 +176,7 @@ def source_map(rows, volume, scope, *, max_sources=1024):
     return result
 
 
-def verify_upload(journal, scope, row, final_owner=None):
+def verify_upload(journal, scope, row, final_owner=None, *, require_trash=True):
     key, identity = row["Key"], row["Identity"]
     path_digest = digest("sberdisk-sandbox-upload-v1\0" + scope + "\0" + scope + "/" + key)
     filename = f'{path_digest}-{identity["ID"]}.upload-owned'
@@ -187,7 +187,7 @@ def verify_upload(journal, scope, row, final_owner=None):
             and receipt["fileBytes"] == identity["Size"]
             and receipt["sourceSha256"] == row["SHA256"], "upload receipt identity differs")
     require(receipt.get("ownerSha256", "") == (final_owner or ""), "upload owner binding differs")
-    if not final_owner:
+    if not final_owner and require_trash:
         require(read(journal / (path_digest + ".trash-owned")) ==
                 {"version": 1, "pathDigest": path_digest, "fileId": identity["ID"],
                  "fileBytes": BLOCK}, "soft-delete receipt differs")

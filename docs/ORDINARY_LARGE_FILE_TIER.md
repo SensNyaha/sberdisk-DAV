@@ -701,6 +701,25 @@ before creating an action, preflight attempt or runtime directory.
 | Stock launcher and controller | `2c1d9b89c364d79ef089ca824fb1196bb6721b2802ca224403f9d40799f31126` |
 | Launch controls | `fb3be4be6b168e7dd86af9d9844ad2926b18e0f16b3578764e3afbb02d0fd3ac` |
 
+The independent native terminal audit verifies the action and build
+seals, exact systemd invocation, controller report, mount and cgroup
+teardown, and measured resource bounds. It reconciles quota and
+transfer spend, then matches every retained manifest reference to
+its original upload receipt. The full cold kernel read must have
+one matching byte count, SHA-256 and EROFS record.
+
+```sh
+python3 scripts/audit_completed_large_tiers.py --native-three-gib \
+    PARENT ACTION_SHA256 INVOCATION
+```
+
+The local Python suite ran 333 tests with two skips. The isolated VPS
+control ran all 21 large-tier tests. They covered a synthetic
+934-source journal and refusal when cold proof is missing, a source
+reference is lost or a pending marker remains. Live 3 GiB admission
+is pending. Audit package SHA-256
+`eb0242b57cfbc690fa694e155f676cf7468086edae981880058a4176059a94ab`.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

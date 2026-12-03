@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import audit_completed_large_tiers as a
+import native_terminal_unit_proof as unit_proof
 
 
 def fixture():
@@ -358,6 +360,100 @@ class NativeThreeGiBQuotaTest(unittest.TestCase):
         self.seal()
         with self.assertRaisesRegex(ValueError, "invalid, duplicate or foreign source"):
             self.check()
+
+    def write_retained_uploads(self):
+        row, = self.review["Files"]
+        volume, final = row["VolumeID"], row["Final"]
+        publisher = a.owner_sha(volume, key=final["Key"], size=self.size, checksum=final["SHA256"])
+        row["PublicationOwnerSHA256"] = publisher
+        self.seal()
+        manifest_path = self.base / "state/volumes" / volume / "manifest.json"
+        manifest_path.parent.mkdir(parents=True)
+        refs = {str(i): {"Key": source["Key"], "SHA256": source["SHA256"]}
+                for i, source in enumerate(row["Sources"])}
+        manifest = dict(VolumeID=volume, Version=4, Size=self.size, BlockBytes=self.block,
+                        Blocks=refs, Retired=[], Pending=None, Records=[], PublicationKey=final["Key"],
+                        Final=dict(Key=final["Key"], Size=self.size, SHA256=final["SHA256"],
+                                   Verified=True, Pruning=False, GCDone=False))
+        self.write(manifest_path, manifest)
+        journal = self.base / "journal"
+        journal.mkdir()
+        for obj in [*row["Sources"], final]:
+            identity = obj["Identity"]
+            token = f"sberdisk-sandbox-upload-v1\0{self.scope}\0{self.scope}/{obj['Key']}"
+            digest = a.sha(token.encode())
+            receipt = dict(version=1, pathDigest=digest, fileId=identity["ID"], fileBytes=identity["Size"],
+                           sourceSha256=obj["SHA256"])
+            if obj is final:
+                receipt.update(version=2, ownerSha256=publisher)
+            self.write(journal / f'{digest}-{identity["ID"]}.upload-owned', receipt)
+        return manifest_path, manifest, journal
+
+    def test_exact_retained_uploads_require_manifest_and_clean_journal(self):
+        manifest_path, manifest, journal = self.write_retained_uploads()
+        self.assertEqual(a.verify_three_gib_retained_files(self.base, self.scope, self.result), self.count + 1)
+
+        pending = journal / "unexpected.pending"
+        self.write(pending, {})
+        with self.assertRaisesRegex(ValueError, "unexpected upload, pending or cleanup journal"):
+            a.verify_three_gib_retained_files(self.base, self.scope, self.result)
+        pending.unlink()
+        del manifest["Blocks"]["0"]
+        self.write(manifest_path, manifest)
+        with self.assertRaisesRegex(ValueError, "retained source references differ"):
+            a.verify_three_gib_retained_files(self.base, self.scope, self.result)
+
+    def test_native_terminal_report_binds_quota_and_cold_read(self):
+        self.write_retained_uploads()
+        parent = self.root.resolve()
+        tools = parent / "tools"
+        tools.mkdir()
+        suffix, commit, invocation = "1" * 16, "b" * 40, "c" * 32
+        unit = f"sberdav-v1-stock3gib-{suffix}-live"
+        paths = {f"/var/lib/{unit}": parent, f"/var/lib/sberdav-stock3gib-tools-{commit[:7]}-{suffix}": tools}
+        hashes = {name: self.write(tools / name, {"name": name})
+                  for name in ("owner", "stock.test", "preflight", "run-quota-preflight.sh")}
+        review_sha = self.write(tools / "prepared-review.json",
+                                dict(scope=self.scope, source_commit=commit, hashes=hashes))
+        controller_code_sha = self.write(tools / "run-native.py", {"name": "runner"})
+        self.action.update(parent=str(parent), source_commit=commit, unit=unit,
+                           phase="native-real-stock-3GiB-retained", cpu=1, memory_bytes=2 << 30,
+                           swap_bytes=0, stage_bytes=768 << 20, total_stage_bytes=772 << 20,
+                           maximum_payload_bytes=64_000_000_000,
+                           prepared_review_sha256=review_sha, controller_sha256=controller_code_sha)
+        ledger = dict(Version=1, Scope=self.scope, MaximumBytes=64_000_000_000,
+                      ReservedBytes=15_000_000_000, AttemptedOps=9000)
+        self.result.update(ledger=ledger, memory_peak_bytes="100000000", sampled_state_peak_allocated=1 << 30)
+        self.write(self.base / "state/transfer-budget.json", ledger)
+        self.seal()
+        controller = dict(pass_result=True, mount_absent=True, test_exit=0, action_sha256=self.action_sha,
+                          source_commit=commit, result_sha256=self.result_sha, memory_peak_bytes=110000000,
+                          memory_events=dict.fromkeys(("low", "high", "max", "oom", "oom_kill", "oom_group_kill"), 0))
+        self.write(parent / "controller-result.json", controller)
+        log = parent / "live.log"
+        log.write_text(f"LARGE_ORDINARY_COLD_FULL bytes={self.size} sha256={self.result['metadata_sha256']} erofs=true\n",
+                       encoding="utf-8")
+        service = unit + ".service"
+        state = dict(MainPID="0", NRestarts="0", ActiveState="inactive", LoadState="not-found",
+                     InvocationID="", Result="success", ExecMainStatus="0")
+        manager = dict(UNIT=service, _SYSTEMD_UNIT="init.scope", _PID="1",
+                       INVOCATION_ID=invocation, _BOOT_ID="d"*32)
+        journal = "\n".join(json.dumps(row) for row in (
+            dict(manager, MESSAGE_ID=unit_proof.STARTED, MESSAGE="Started " + service),
+            dict(_SYSTEMD_UNIT=service, _SYSTEMD_INVOCATION_ID=invocation, _BOOT_ID="d"*32,
+                 MESSAGE=json.dumps(controller)),
+            dict(manager, MESSAGE_ID=unit_proof.DEACTIVATED, MESSAGE=service + ": Deactivated successfully."),
+        )).encode()
+        with patch.object(a, "Path", side_effect=lambda name: paths[name]), \
+                patch.object(a, "terminal_state", return_value=state), \
+                patch.object(a, "journal_bytes", return_value=journal):
+            proof = a.audit_native_three_gib(parent, self.action_sha, invocation)
+            self.assertTrue(proof["controller_bound"])
+            self.assertTrue(proof["quota_window_verified"])
+            self.assertEqual(proof["ownership_receipts"], self.count+1)
+            log.write_text("cold read incomplete\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "full cold kernel proof missing"):
+                a.audit_native_three_gib(parent, self.action_sha, invocation)
 
 
 class NativeEnduranceEvidenceTest(unittest.TestCase):
