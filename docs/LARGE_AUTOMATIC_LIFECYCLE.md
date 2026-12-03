@@ -1709,6 +1709,26 @@ their original invocations.
 | Readback runner | `b4bffe999652add4190f45250166e5d8de0bd15bb9e900cfd2aeb7d29555d810` |
 | Action planner | `b51f3260287b1d49e90e1755f5de2559c42800dd37faa87846538a91e69966a1` |
 
+#### Transmission complete and prepublication verification started
+
+On 2026-12-03 at 08:09:21 UTC the same VPS actor had reached
+100% and held the completion callback for independent source
+GETs. The next local snapshot matched 551 original receipts
+by exact provider ID, size and SHA-256. The manifest had 239
+current and 312 retired sources, 6044 staged records, and no
+pending upload or final. Its reviewed source payload totals
+2311061504 bytes.
+
+The ledger stood at 15594422235 of 64000000000 bytes and
+5513 operations, including the original observer reservation.
+Peak memory was 363970560 bytes and all memory events were
+zero. The watcher and production read-only service kept their
+original invocations. Independent source downloads, full kernel
+verification and publication are subsequent gates.
+
+The observed held manifest SHA-256 is
+`c3480e898aa57ec7a9d8693a0bb0d7ea32f644745474f4f9b9b402e55a52a11b`.
+
 ### Retry a signed body timeout during torrent verification
 
 The mounted completion worker opens the clean or staged verification
