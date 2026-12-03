@@ -324,6 +324,27 @@ class NativeThreeGiBQuotaTest(unittest.TestCase):
         self.assertEqual(proof["final_available_bytes"], self.after["AvailableBytes"])
         self.assertEqual(proof["source_objects"], self.count)
 
+    def test_repeated_admission_preserves_failed_predecessor(self):
+        size = (1 << 30)-37
+        handoff = dict(local_quota_window_clear=True, original_actor_passed=False, unresolved_bytes=size,
+                       unit="sberdav-one-owner-live1g-" + "1"*16 + ".service",
+                       action_sha256="a"*64, invocation="b"*32,
+                       readback=dict(original_actor_passed=False, original_inventory_verified=True,
+                                     passed=True, cloud_mutations=0, provider_id=37, file_bytes=size,
+                                     file_sha256="c"*64))
+        repeat_path = self.root / "preflight-repeat.json"
+        self.action["repeat_preflight_sha256"] = self.write(repeat_path, self.preflight)
+        self.action["predecessor_handoff_sha256"] = self.write(self.root / "handoff.json", handoff)
+        self.seal()
+        proof = self.check()
+        self.assertTrue(proof["repeated_preflight_verified"])
+        self.assertFalse(proof["predecessor_original_actor_passed"])
+        changed = dict(self.preflight, available_bytes=self.preflight["available_bytes"]+1)
+        self.action["repeat_preflight_sha256"] = self.write(repeat_path, changed)
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "repeated quota preflight"):
+            self.check()
+
     def test_rejects_replaced_or_missing_snapshot(self):
         after = self.base / "quota-after.json"
         after.write_text("{}", encoding="utf-8")

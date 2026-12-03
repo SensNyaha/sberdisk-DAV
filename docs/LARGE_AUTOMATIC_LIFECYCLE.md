@@ -2072,6 +2072,24 @@ quarantined. The other 58 IDs have no purge attempts and the existing
 transaction fence remains closed. This observation establishes the
 provider state at inspection time, with incomplete purge and quota proof.
 
+#### Full rclone read of the retained 1 GiB publication
+
+The independent read-only rclone invocation
+`882e1402b0484708bbe2a0c90d64c16e` copied all 1073741787 bytes of
+the published object. The two listings matched provider ID 1524437596,
+and SHA-256 matched
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+The separate action seal was
+`6f3033f51e8989cb5df08be3eaf49934bb5962791c28f11b6524cdf27b80768c`.
+The reader used the normal read-only SberDisk backend and verified TLS.
+It started with a durable reservation and left its cumulative ledger
+at 34108079759/64000000000 bytes and 10676 operations. Scratch data
+was removed. The independent audit matched the original 2151-file
+inventory, the reader journal, terminal invocation and result SHA-256
+`c9afc9c9359f3864e76bf3e53ffe334290392242a4e146e25150b0570e9d7881`.
+The original automatic purge remains failed with the earlier intent
+retained and the final independently readable.
+
 #### Preserve diagnostic categories around permanent deletion
 
 The SDK retains a sanitized response-body failure and separates it from

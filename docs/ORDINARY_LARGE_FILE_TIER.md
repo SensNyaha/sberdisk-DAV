@@ -742,6 +742,43 @@ The launch scripts matched their existing seals and the runtime and
 action were absent. This measures local capacity before launch.
 The authenticated quota check and real 3 GiB run remain pending.
 
+#### Start the retained-source 3 GiB test after the 1 GiB purge stop
+
+The original 1 GiB publication passed an independent, complete
+read-only rclone copy. Its original purge stopped with 492 confirmed,
+one intent still observed in Trash and 58 untouched IDs. The new
+3 GiB controller verifies that exact failed predecessor and its
+original inventory. Two fresh GET preflights agreed on 1046104987253
+available bytes and confirmed that the isolated test scope was absent.
+The probes prepaid 64 logical operations and zero payload bytes. The
+run still requires the admitted quota at startup. The independent
+terminal auditor also checks both sealed preflights and the preserved
+failed predecessor verdict. The 22 audit controls passed on the VPS
+in 1.450s, with networking and the credential directory inaccessible.
+
+On 2026-12-03 the real stock test started under invocation
+`065e039cf3f5485d92919931af939240`. It uses the original prepared
+binary hashes, the disposable scope
+`/_go_sberdisk_rwtest_v150large_11733d3cda9ec129`, 4 MiB blocks,
+768 MiB per-file and 772 MiB combined staging, one CPU and 2 GiB with
+zero swap. The cumulative transfer ceiling is 64 GB. It retains all
+created sources and its ordinary final. The action allows zero
+delete or purge POSTs. Production read-only PID 2123201 remained active
+with zero restarts. Terminal acceptance is pending.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Read-only preflight receipt | `eceb542ffe6f6305de535493299e655b41abe07b80f79c412bc4cb91e4a4ed80` |
+| Reviewed stock action | `f180ac9454a20f41f8607a03ee21ee81c117b83586784d0334cb2733140c058e` |
+| Native controller | `f5d337fd12815995b6b43c8208816466ed8ad470e511cd2bb8206e3bf3fe17a6` |
+| Terminal audit manifest | `b7928388885aaca7df8aa887cf60ad0a1219b09d2e84e52ea4f0842cd6cdf35e` |
+| Terminal watcher | `266a8b2bba8e31d4bc1f0116a17ce05d9f72ea27b7aebd37d2308d987ca6ee9c` |
+
+The terminal watcher invocation `94d4a4e72e1243d793b5a1fe6550c2d9`
+waits for the exact stock unit and saves the independent audit under
+`/var/lib/sberdav-stock3gib-watch-11733d3cda9ec129`. If the stock
+test fails, the watcher retains its terminal journal and evidence hashes.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

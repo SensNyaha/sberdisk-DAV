@@ -365,6 +365,26 @@ def audit_native_three_gib_quota(action_path, action_sha, result_sha, base):
             and preflight["profile_reachable"] is True and integer(preflight["cloud_mutations"], 0, 0)
             and integer(admitted, 4 * size, (1 << 63)-1)
             and integer(preflight["available_bytes"], admitted, admitted), "quota preflight differs from admission")
+    admission = {}
+    if "repeat_preflight_sha256" in action or "predecessor_handoff_sha256" in action:
+        repeated = read_sealed_report(action_path.with_name("preflight-repeat.json"), action["repeat_preflight_sha256"])
+        handoff = read_sealed_report(action_path.with_name("handoff.json"), action["predecessor_handoff_sha256"])
+        predecessor = handoff["readback"]
+        require(repeated == preflight and handoff["local_quota_window_clear"] is True
+                and handoff["original_actor_passed"] is False
+                and integer(handoff["unresolved_bytes"], (1 << 30)-37, (1 << 30)-37)
+                and admitted >= 4 * size + handoff["unresolved_bytes"]
+                and re.fullmatch(r"sberdav-one-owner-live1g-[0-9a-f]{16}\.service", handoff["unit"])
+                and re.fullmatch(r"[a-f0-9]{64}", handoff["action_sha256"])
+                and re.fullmatch(r"[a-f0-9]{32}", handoff["invocation"])
+                and predecessor["original_actor_passed"] is False
+                and predecessor["original_inventory_verified"] is True and predecessor["passed"] is True
+                and integer(predecessor["cloud_mutations"], 0, 0)
+                and integer(predecessor["provider_id"], 1, (1 << 63)-1)
+                and predecessor["file_bytes"] == handoff["unresolved_bytes"]
+                and re.fullmatch(r"[a-f0-9]{64}", predecessor["file_sha256"]),
+                "repeated quota preflight or retained predecessor differs")
+        admission = dict(repeated_preflight_verified=True, predecessor_original_actor_passed=False)
     result = read_sealed_report(base / "result.json", result_sha)
     require(all(result[name] is True for name in ("real_provider", "stock", "automatic_final",
             "independent_full_final_sha", "cold_full_sha", "quota_window_recorded"))
@@ -396,7 +416,7 @@ def audit_native_three_gib_quota(action_path, action_sha, result_sha, base):
     require(before["AvailableBytes"] == admitted and before["TotalBytes"] == after["TotalBytes"]
             and after["UsedBytes"] - before["UsedBytes"] == size + source_bytes == result["quota_used_delta"],
             "quota snapshots differ from sealed admission or retained bytes")
-    return dict(quota_window_verified=True, action_sha256=action_sha, result_sha256=result_sha,
+    return dict(**admission, quota_window_verified=True, action_sha256=action_sha, result_sha256=result_sha,
                 final_provider_id=final["Identity"]["ID"], final_bytes=size, final_sha256=expected_sha,
                 source_objects=sources, source_bytes=source_bytes,
                 quota_used_delta=size + source_bytes, final_available_bytes=after["AvailableBytes"])
@@ -449,6 +469,8 @@ def audit_native_three_gib(parent, action_sha, invocation):
     unit, base = action["unit"] + ".service", parent / "large-ordinary"
     state = terminal_state(unit, base, invocation)
     tools = Path(f"/var/lib/sberdav-stock3gib-tools-{commit[:7]}-{scope[1]}")
+    if "repeat_preflight_sha256" in action:
+        tools = Path(f"/var/lib/sberdav-stock3gib-retained-{scope[1]}")
     prepared = read_sealed_report(tools / "prepared-review.json", action["prepared_review_sha256"])
     hashes = prepared["hashes"]
     require(prepared["scope"] == action["scope"] and prepared["source_commit"] == commit
