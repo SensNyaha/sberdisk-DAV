@@ -598,8 +598,30 @@ Set `SBERDISK_OFFLINE_3_GIB_4_MIB_STOCK=1` and run
 The 768 MiB staging budget permits 6144 records on the current build.
 The separate `TestLargeOrdinaryStock3GiBFourMiBRealProvider` requires
 `SBERDISK_LIVE_3_GIB_4_MIB_STOCK=1`, the existing live write opt-in,
-and a fresh `_go_sberdisk_rwtest_v150large_` scope. It carries the
-64 GB budget and uses the explicit 3 GiB live file cap.
+a fresh `_go_sberdisk_rwtest_v150large_` scope and the reviewed
+available balance in `SBERDISK_LARGE_STOCK_EXPECT_AVAILABLE_BYTES`.
+It carries the 64 GB transfer budget and the explicit 3 GiB file cap.
+
+The test saves `quota-before.json` before creating the provider root
+and checks its available bytes against the admission. After the full
+cold read and EROFS check it saves `quota-after.json`. The two
+snapshots must have the same total capacity. Used bytes must grow
+by exactly the confirmed final and retained source bytes. The test
+retains the recorded observations if the final delta differs.
+
+On 2026-12-03 the live entry point refused both missing and invalid
+admission in an isolated Linux test with credentials absent. The
+quota controls passed under race, including a changed baseline,
+capacity or retained-byte delta. The 112 MiB stock/kernel regression
+passed in 169.65s with 53 source proofs and read-only cold checks.
+Vet and mount teardown passed. The one-CPU, 2 GiB and zero-swap
+container exited 0 with a 710344704-byte peak and zero memory events.
+
+| Private regression output | SHA-256 |
+| --- | --- |
+| Race run | `34239f8ea94cd65afb5b5275490b6905b8390200f1dd4201aeee7f2be66fcbe5` |
+| Missing admission | `1384e913c1ccefac6b4930a7aabe4fa9d44454d411aa21d32107a253e2f5516f` |
+| Invalid admission | `b05cab056af35bba6ab53ba30c2510de97dc8f721b4635b7b852ab10b20ca5f7` |
 
 The focused race run on ext4 passed in 12.832s with the stock
 Transmission and kernel FUSE regression, the size-aware deadline,

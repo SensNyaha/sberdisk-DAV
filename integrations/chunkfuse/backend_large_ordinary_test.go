@@ -33,15 +33,16 @@ import (
 const largeStockName = "large-ordinary.bin"
 
 type largeStockTier struct {
-	scopePattern string
-	size         int64
-	maxFile      int64
-	block        int64
-	stage        int64
-	directStage  int64
-	ledger       int64
-	timeout      time.Duration
-	coldFull     bool
+	scopePattern          string
+	size                  int64
+	maxFile               int64
+	block                 int64
+	stage                 int64
+	directStage           int64
+	ledger                int64
+	timeout               time.Duration
+	coldFull              bool
+	requireQuotaAdmission bool
 }
 
 var largeStock112MiB = largeStockTier{
@@ -229,6 +230,7 @@ func TestLargeOrdinaryStock1GiBFourMiBRealProvider(t *testing.T) {
 func TestLargeOrdinaryStock3GiBFourMiBRealProvider(t *testing.T) {
 	tier := largeStock3GiBFourMiB
 	tier.timeout = 24 * time.Hour
+	tier.requireQuotaAdmission = true
 	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_3_GIB_4_MIB_STOCK")
 }
 
@@ -250,6 +252,13 @@ func runLargeOrdinaryStock(t *testing.T, tier largeStockTier, live bool) {
 
 func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, retained *retainedStockPlan) {
 	t.Helper()
+	admittedAvailable := int64(0)
+	if live && tier.requireQuotaAdmission {
+		admittedAvailable = admittedQuotaFromEnv(t, "SBERDISK_LARGE_STOCK_EXPECT_AVAILABLE_BYTES")
+		if admittedAvailable == 0 {
+			t.Fatal("fresh admitted quota balance required")
+		}
+	}
 	requireStagedPublication := retained == nil && os.Getenv("SBERDISK_LARGE_STOCK_STAGED") == "1"
 	if requireStagedPublication {
 		tier.stage = tier.directStage
@@ -337,8 +346,15 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 			t.Fatal(err)
 		}
 		beforeQuota, err = adapter.ReadQuota(ctx)
-		if err != nil || beforeQuota.AvailableBytes < max(512<<20, 4*tier.size) {
+		minimumQuota := max(512<<20, 4*tier.size)
+		if err != nil || beforeQuota.AvailableBytes < minimumQuota {
 			t.Fatal("read-only quota preflight")
+		}
+		if admittedAvailable != 0 {
+			if err = recordInitialLifecycleQuota(filepath.Join(artifacts, "quota-before.json"), beforeQuota,
+				minimumQuota, admittedAvailable); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if retained == nil {
 			writer, err := sdk.NewSandboxWriterWithJournal(client, root, journal)
@@ -591,6 +607,13 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 		quota, err := adapter.ReadQuota(ctx)
 		if err != nil {
 			t.Fatal("read-only quota observation", err)
+		}
+		if admittedAvailable != 0 {
+			if err = recordRetainedFinalQuota(filepath.Join(artifacts, "quota-after.json"), beforeQuota, quota,
+				plan.FinalBytes+plan.SourceBytes); err != nil {
+				t.Fatal(err)
+			}
+			result["quota_window_recorded"] = true
 		}
 		ledger, err := os.ReadFile(state + "/transfer-budget.json")
 		if err != nil {

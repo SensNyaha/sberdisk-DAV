@@ -457,7 +457,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		if err != nil {
 			t.Fatal("read-only final shared staging quota", err)
 		}
-		if err = recordSharedStagingFinalQuota(filepath.Join(base, "quota-after.json"), initialQuota, quota, want); err != nil {
+		if err = recordRetainedFinalQuota(filepath.Join(base, "quota-after.json"), initialQuota, quota, want); err != nil {
 			t.Fatal(err)
 		}
 		t.Logf("SHARED_STAGING_REAL_QUOTA_USED_DELTA bytes=%d", quota.UsedBytes-initialQuota.UsedBytes)
@@ -469,15 +469,15 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	t.Logf("%s bytes=%d sources=%d staged_payload_limit=%d peak_physical_bytes=%d initial_free_bytes=%d", label, jobs[0].seed.size+jobs[1].seed.size, sources, stage, peak, initialFree)
 }
 
-func recordSharedStagingFinalQuota(path string, initial, final chunkfs.QuotaSnapshot, retainedBytes int64) error {
+func recordRetainedFinalQuota(path string, initial, final chunkfs.QuotaSnapshot, retainedBytes int64) error {
 	if !initial.Valid() || !final.Valid() {
-		return errors.New("invalid shared staging quota observation")
+		return errors.New("invalid retained final quota observation")
 	}
 	if err := completionCrashWrite(path, final); err != nil {
-		return fmt.Errorf("persist final shared staging quota: %w", err)
+		return fmt.Errorf("persist final quota observation: %w", err)
 	}
 	if initial.TotalBytes != final.TotalBytes || final.UsedBytes-initial.UsedBytes != retainedBytes {
-		return errors.New("shared staging quota differs from retained finals and sources")
+		return errors.New("quota difference does not match retained finals and sources")
 	}
 	return nil
 }
@@ -496,7 +496,7 @@ func TestSharedStagingFinalQuotaWindow(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "quota-after.json")
-			if err := recordSharedStagingFinalQuota(path, initial, tt.final, 10); (err != nil) != tt.wantErr {
+			if err := recordRetainedFinalQuota(path, initial, tt.final, 10); (err != nil) != tt.wantErr {
 				t.Fatalf("final quota disposition: %v", err)
 			}
 			var got chunkfs.QuotaSnapshot
