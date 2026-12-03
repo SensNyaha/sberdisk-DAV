@@ -5,6 +5,10 @@
 - Persist independent source and ownership proof before the separate full
   FUSE read. A failed kernel read keeps the callback held and reports the
   number of bytes read.
+- Retain the exact prepublication manifest so the terminal audit can
+  compare its current and retired sources to the cleanup plans. Expose
+  the independently verified final ID, SHA-256 and terminal evidence
+  seals for a read-only rclone observer.
 
 ## 2026-12-03 — quota handoff after a prepublication failure
 

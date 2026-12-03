@@ -1695,6 +1695,14 @@ The manifest had 174 current and five retired sources, matching
 179 upload receipt files by count, with neither pending marker.
 Peak memory was 342638592 bytes and all memory events were zero.
 
+At 06:56:32 UTC Transmission reached 50.5%. A local check matched
+216 exact upload receipts by provider ID, size and SHA-256 against
+one stable manifest, including 28 retired sources. The manifest
+had 6131 staged records and no pending write or final. The ledger
+showed 11593056219 bytes and 4559 attempts. This checkpoint used
+no additional API requests. The current actor and watcher kept
+their original invocations.
+
 | Private result | SHA-256 |
 | --- | --- |
 | VPS read-only package | `3c8040c3874a3d5bd27600fa0d7c0ebe5f30740e314ea4f3bfdcd30c9a162286` |

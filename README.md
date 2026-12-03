@@ -11,11 +11,19 @@
 [авторизация и выпуск](docs/TODO_RELEASE.md). Проверенные сценарии и открытые
 условия выпуска собраны в [статусе релиза](docs/RELEASE_STATUS.md).
 
-Внутренний Linux/amd64 ZIP-кандидат `c4d43f8` содержит зафиксированные
+Внутренний Linux/amd64 ZIP-кандидат `0fe299e` содержит зафиксированные
 исходники, сборочный скрипт и шесть проверенных бинарников. Эта сборка
-включает ограниченный повтор чтения через новое TLS-соединение
-при тайм-ауте тела ответа во время проверки частей торрента.
-[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-02-internal-candidate-from-c4d43f8).
+включает один повтор чтения через новое TLS-соединение при тайм-ауте
+тела подписанного ответа во время обычного чтения через FUSE.
+[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-03-internal-candidate-from-0fe299e).
+
+На VPS с 1 vCPU и лимитом 2 ГиБ два Transmission опубликовали 608 МиБ.
+Независимый аудит подтвердил полный SHA-256 обоих файлов после
+холодного монтирования, EROFS и точный прирост занятой квоты. Отдельно
+прошло полное холодное чтение 1 ГиБ из копии состояния после сбоя.
+Приёмка непрерывного цикла 1 ГиБ с публикацией и очисткой продолжается.
+[608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance) ·
+[Холодная проверка 1 ГиБ](docs/LARGE_AUTOMATIC_LIFECYCLE.md#full-native-read-only-recovery-of-the-staged-1-gib-source).
 
 New CLI `-multi` namespaces publish completed torrents under `files/` with
 their original paths and require a separate private `-completion-queue`.
@@ -33,10 +41,10 @@ a fresh verified-TLS 4-KiB canary and independent ordinary SDK read passed.
 Ordinary namespace/completion integration is recorded above; broader acceptance remains open.
 [Protocol, validation and retained failures](docs/SDK_UPLOAD_OWNER_CONTEXT.md).
 
-Fresh retired-aware stock/production-CLI full lifecycle passed553.35s without
-intermediate maintenance:1048559 bytes,17owned sources GC+purged, cold13 and
-old data preserved. Ordinary physical torrent layout and broader production
-acceptance remain open. [Exact evidence](docs/TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md).
+The retired-source lifecycle passed in 553.35s with stock Transmission
+and the production CLI. It published 1048559 bytes, confirmed GC and
+purge of 17 owned sources, and cold-read the final. The test used the
+legacy layout. [Exact evidence](docs/TORRENT_COMPLETION_RETIRED_AWARE_STOCK.md).
 
 Separate retained multi-chunk owner cleanup passed386.07s: ten source GC/purge
 receipts, quota+655360, original finals/data preserved and nil-writer cold12.
