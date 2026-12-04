@@ -77,7 +77,7 @@ memory events. The first container exited before tests because its offline
 dependency cache was absent. The rerun used the existing read-only cache.
 Live SSO rotation and the full Linux release candidate are separate checks.
 
-## 2026-12-04 Linux regression from c44f6e8
+## 2026-12-04 Linux candidate from c44f6e8
 
 The exact source with serialized volume manifest accounting passed 1174
 root, 73 rclone and 619 ChunkFUSE race checks, including subtests. The
@@ -86,6 +86,14 @@ six-binary build passed. The one-CPU container exited 0 with a 2 GiB limit,
 no network and no memory events at a peak of 1199493120 bytes. The source
 archive SHA-256 was
 `8113cf5baf733aa23a74a69ca8818a6866aac22bf1ca5df17229b10f40da6f83`.
+
+Two assemblies produced the same 58854277-byte
+`go-sberdisk-dav-rc-c44f6e8-linux-amd64.zip` with SHA-256
+`b21bbdc24616b5b50f36ed09a840fd0245cb9faa15bf5447e1c74f7abd109cdf`.
+The audit matched 924 source files and all six binaries. A fresh extraction
+loaded both rclone plugins separately and ran the ChunkFUSE CLI help.
+rclone emitted its known provider overview warning and returned the expected
+provider registry. The smoke container exited 0.
 
 ## 2026-12-04 Windows tools from 7df4d17
 
