@@ -51,6 +51,31 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from f561b07
+
+The candidate includes the GET-only audit for an interrupted owned GC
+and independent proof, effect and result deadlines for large mounted
+purge. Its source archive SHA-256 is
+`52e1d97e5612f7e256f998f431496db1f83ec6b82dacaff5f1b8490080bfc875`.
+The same isolated one-vCPU, 2 GiB container passed formatting, race,
+vet and the Linux build. The race logs recorded 1179 root, 73 rclone
+and 627 ChunkFUSE passes, with 15, two and 106 respective skips.
+ChunkFUSE took 2023.494s. The container exited zero after 2382.79s,
+with 1748619264 bytes of peak memory and zero memory events.
+
+Two assemblies from the verified build produced 58905687 bytes with
+SHA-256 `7f4adffa9145897d8ed09f72865d9c472aeb0acf9861f4be8940849e5390f445`.
+The independent archive verifier matched six binaries and 928 source
+files. A network-disabled extraction verified executable modes, the
+ChunkFUSE CLI, separate rclone plugin registration and synthetic token
+import. rclone emitted the existing provider overview warnings and the
+smoke exited zero. The archived ChunkFUSE owner SHA-256 is
+`9c22721b935cdd4d38edb404932c60fab771bb92db67abf05b0738764719cdfa`.
+The same binary passed a native offline sparse-file write,
+cold read and EROFS smoke and was used for the separate 14-source
+continuation on the VPS.
+[Native evidence](ORDINARY_LARGE_FILE_TIER.md#independent-phase-limits-for-large-mounted-purge).
+
 ## 2026-12-04 Linux candidate from 9176b9d
 
 This candidate adds the offline `increase-transfer-limit` command. The

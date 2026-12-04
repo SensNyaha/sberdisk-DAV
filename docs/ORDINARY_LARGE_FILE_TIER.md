@@ -1612,9 +1612,39 @@ GET-only recovery started separately as invocation
 `cc5d6f3634a1425bbaf5b2d376b0da1c`, under the same quarter-vCPU and
 256 MiB limits with zero swap. It uses the original plan SHA-256 and
 the updated ledger, with no FUSE device or provider mutation flags.
-This action can move the original transaction from blocked to recovered
-after proving the full final. Continuing the remaining soft-deletes
-requires a separate invocation and a matching recovered transaction.
+It finished at 17:31:16 UTC after hashing the full final. The selected
+transaction changed only from blocked to recovered. All 911 source
+confirmations were preserved and the preceding GET audit still accounts
+for the 14 untouched sources. Recovery recorded 57641123507 bytes in
+14489 operations, a 19034112-byte memory peak and zero memory events.
+
+The first local terminal auditor rejected a different collation order
+for the same 1851 path and hash rows. The retry used a separate
+network-disabled invocation `612618f13b8a4365b4bb3d68abbcc48c`, retained
+the exact original inventory bytes, and verified every current path
+and hash in canonical order. Its SHA-256 is
+`e0b40e024e6d70e540832e1c2b5dd76fddd317e69b50c1cf27ad871a0b181020`.
+The original recovery was executed once.
+
+A separate startup controller sealed the exact 14 untouched source
+IDs, SHA-256 values and 58720256 bytes from the recovered transaction.
+The early offline runs exposed a hidden-path permission error and a
+group-readable policy copy. An empty namespace-local tmpfs and
+owner-only mode 0400 let the unchanged policy pass the isolated CLI
+parser. The first dispatched controller
+`545003a237a4473ebe89dd3d763d6296` then stopped before launching its
+FUSE owner. A systemd bind of the mountpoint itself was reported as an
+ext4 mount. The recovered transaction and ledger kept their exact
+hashes, and the empty report confirmed no owner launch. The stopped
+controller and its audit are retained.
+
+A fresh controller `3a6fdfcfecce48f39321572f5d7f55b7` passed an offline
+admission and was dispatched with the disposable volume's parent
+writable inside its private mount namespace. Its action SHA-256 is
+`aa2710edf3956addcd5abb1efe986b87af6fbe25c88a3ba49d7a7f37d1ccedb3`.
+It uses the same recovered transaction and source list, with one vCPU,
+2 GiB and zero swap. The controller admits up to 14 address-specific
+soft-deletes and has no purge policy or client upload workload.
 
 #### Independent phase limits for large mounted purge
 
