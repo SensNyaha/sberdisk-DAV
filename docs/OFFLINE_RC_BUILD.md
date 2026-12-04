@@ -51,6 +51,23 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from 5be78aa
+
+This candidate admits the reviewed larger transfer ledger for ordinary
+files over 1 GiB. Formatting, race, vet and six binary builds passed.
+The audit counted 1179 root, 73 rclone and 623 ChunkFUSE race passes,
+including subtests, with respective skip counts of 15, two and 105.
+The one-CPU container with a 2 GiB limit exited 0 with a peak of
+1239183360 bytes and zero memory events.
+
+Two assemblies produced the same 58878233-byte
+`go-sberdisk-dav-rc-5be78aa-linux-amd64.zip` with SHA-256
+`4ec5e1e767cc6f28aa2b6da5c37c5aa8c75547fecee1d8fccd6bebaaffdcbc29`.
+The audit matched 924 source files and six binary digests. The extracted
+CLI advertised the 96 GB ceiling, both plugin registrations and the
+synthetic credential import passed. rclone emitted the provider overview
+warning and the offline smoke run exited 0.
+
 ## 2026-12-04 Linux candidate from dd22653
 
 This candidate keeps quarantined volumes out of shared staging pressure

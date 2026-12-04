@@ -1408,6 +1408,27 @@ observer remained active. The ledger recorded 32270024593 bytes and
 its cause and the whole-file hash remain unconfirmed. The production
 read-only unit retained PID 2123201 and zero restarts.
 
+#### Native 3 GiB publication and cold read passed
+
+The original stock test completed in 21396.45s. It cold-read all
+3221225435 bytes with the same SHA-256, verified three ranges, and returned
+`EROFS` on a write attempt. Provider object 1526547846 and the original
+925 sources remained present. The terminal quota check matched an increase
+of 7100956635 used bytes, the exact sum of the final and its sources.
+
+The same actor and its observer exited, with both cgroups and the test
+mount absent. The actor used one vCPU with a 2 GiB ceiling and zero swap,
+recording a peak of 1048625152 bytes and zero memory events. The independent
+terminal audit matched all 926 original receipts, zero pending markers and
+the stopped ledger of 33500004204 of 64000000000 bytes over 8790 attempts.
+The ledger SHA-256 is
+`54c057cfbb26816c136dc1ca6f3b56a9596c0d163ab62537cd6550bb32e4e4e3`.
+The audit SHA-256 is
+`b3b8da4f19e2a1059710106ec4ebc981a9e9b6504b58825b57bf905a81d97005`.
+The working read-only service still had PID 2123201 and zero restarts.
+The publication action is consumed. Source cleanup requires its own
+review of that stopped ledger and the exact 925 targets.
+
 #### Admission budget for the retained 3 GiB cleanup
 
 For the reviewed final and 925 sources, the automatic GC worker's two
@@ -1423,6 +1444,11 @@ while its first full cold read was in progress. Adding the cleanup floor
 gives 64997129833 bytes even before the rest of that read. The original
 actor continues under its sealed 64 GB limit. It must finish and record
 the exact stopped ledger before a separate cleanup action can be sealed.
+
+The stopped ledger makes the combined minimum 67029270084 bytes. An
+ordinary reader with a one-byte overrun guard adds one more reserved byte.
+This estimate precedes any extra GET retries. The original action made
+zero GC and purge calls.
 
 The explicit ordinary file profile above 1 GiB supports a reviewed
 cumulative ceiling up to 96 GB. The default CLI allowance is 500 MB;

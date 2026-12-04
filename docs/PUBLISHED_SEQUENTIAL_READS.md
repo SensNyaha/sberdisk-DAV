@@ -30,6 +30,14 @@ cold range's response headers by 2300ms and confirmed the delay under
 the owner build passed. That one-CPU, 2 GiB test exited with a peak of
 867860480 bytes, zero memory events and no remaining test mounts.
 
+The same isolated kernel timing case passed on the VPS in 382.53s.
+Invocation `5221010bc46d4fba8a299833c46e03e3` ran with a quarter of one
+vCPU, a 1.5 GiB ceiling and zero swap. It completed with 16 source
+GC/purge effects against the local emulator, the same full cold digest and
+34 payload GETs. The cgroup recorded 363696128 peak bytes and zero memory
+events, and exited with no remaining test mounts. The native log SHA-256
+is `0f07ccf9af0cd7d6efc0a66c5950317cd487f3d3f8f97622164b9d0865903c98`.
+
 ## Sequential payload windows
 
 The native retained 512 MiB final passed a complete cold FUSE SHA/EROFS
