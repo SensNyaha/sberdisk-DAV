@@ -46,10 +46,10 @@ ID и SHA-256. Очистка остановилась после 492 удале
 [Чтение свежего финала 1 ГиБ](LARGE_AUTOMATIC_LIFECYCLE.md#full-rclone-read-of-the-retained-1-gib-publication) ·
 [Терминальный отчёт 3 ГиБ](ORDINARY_LARGE_FILE_TIER.md#terminal-3-gib-visibility-failure-and-exact-block-readback).
 
-Полная офлайн-регрессия Linux-кандидата `5be78aa` прошла с 623
+Полная офлайн-регрессия Linux-кандидата `c2642da` прошла с 624
 проверками ChunkFUSE. Шесть бинарников в ZIP совпали со сборкой,
 а обе пары rclone и плагина проверены после распаковки.
-[Отчёт о кандидате](OFFLINE_RC_BUILD.md#2026-12-04-linux-candidate-from-5be78aa).
+[Отчёт о кандидате](OFFLINE_RC_BUILD.md#2026-12-04-linux-candidate-from-c2642da).
 
 Очередь работ и условия выпуска A/B ведутся в [TODO.md](../TODO.md#независимые-release-gates).
 Там учтены [Torrent Storage](TODO_TORRENT_PIPELINE.md) и

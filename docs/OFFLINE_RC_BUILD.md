@@ -51,6 +51,23 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from c2642da
+
+This candidate adds phase timings for slow ordinary FUSE reads. Formatting,
+race, vet and six binary builds passed. The audit counted 1179 root,
+73 rclone and 624 ChunkFUSE race passes, including subtests, with
+respective skip counts of 15, two and 105. The one-CPU container exited 0
+under a 2 GiB limit, with a peak of 1684484096 bytes and zero memory events.
+
+Two assemblies produced the same 58883692-byte
+`go-sberdisk-dav-rc-c2642da-linux-amd64.zip` with SHA-256
+`5ded20012d314d7cbfcd1c05f49aef16dc03586ea835423c7326e655e8531455`.
+The audit matched 925 source files and six binary digests. The extracted
+ChunkFUSE binary has the same SHA-256 as the owner built for the native
+offline timing test. The two rclone plugin registrations and synthetic
+credential import passed after extraction. rclone emitted the provider
+overview warning and the offline smoke run exited 0.
+
 ## 2026-12-04 Linux candidate from 5be78aa
 
 This candidate admits the reviewed larger transfer ledger for ordinary
