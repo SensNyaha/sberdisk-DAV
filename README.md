@@ -11,10 +11,10 @@
 [авторизация и выпуск](docs/TODO_RELEASE.md). Проверенные сценарии и открытые
 условия выпуска собраны в [статусе релиза](docs/RELEASE_STATUS.md).
 
-Внутренний Linux/amd64 ZIP-кандидат `41da745` содержит исходники,
+Внутренний Linux/amd64 ZIP-кандидат `f561b07` содержит исходники,
 сборочный скрипт и шесть проверенных бинарников. Прошли проверки race,
 vet, воспроизводимости ZIP и загрузки плагинов из распакованного архива.
-[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-04-linux-candidate-from-41da745).
+[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-04-linux-candidate-from-f561b07).
 
 Windows/amd64 ZIP из `7df4d17` содержит rclone для чтения, CLI для
 авторизации и инструмент проверки торрентов. Архив воспроизведён,
@@ -29,6 +29,12 @@ Windows/amd64 ZIP из `7df4d17` содержит rclone для чтения, CL
 и отдельного чтения штатным rclone.
 [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance) ·
 [Непрерывный цикл 1 ГиБ](docs/ORDINARY_LARGE_FILE_TIER.md#uninterrupted-native-1-gib-lifecycle-passed).
+
+В отдельном офлайн-тесте qBittorrent 4.6.3 скачал два файла через
+ChunkFUSE, восстановил прогресс после перезапуска и обнаружил
+повреждённый кусок при Force Recheck. Для этой версии на ChunkFUSE
+проверен режим **POSIX-compliant**.
+[Настройка и условия теста](docs/TODO_TORRENT_PIPELINE.md#p0-01).
 
 New CLI `-multi` namespaces publish completed torrents under `files/` with
 their original paths and require a separate private `-completion-queue`.

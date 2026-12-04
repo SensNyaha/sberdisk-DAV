@@ -169,6 +169,24 @@ Transmission, затем отдельная совместимость qBittorre
 
 **Полный жизненный цикл. Приоритет P0; статус IN_PROGRESS.**
 
+- Отдельная проверка qBittorrent 4.6.3 с libtorrent 2.0.10 на Linux
+  через настоящий FUSE. Настройки клиента по умолчанию воспроизвели
+  `file_mmap: No such device` на первом файле. Для проверенной версии
+  выберите **Advanced → Disk IO type → POSIX-compliant** и перезапустите
+  клиент. В Web API 4.6.3 этому соответствует `disk_io_type=2`.
+  [Версия интерфейса и настройка](https://github.com/qbittorrent/qBittorrent/blob/release-4.6.3/src/gui/advancedsettings.cpp).
+  [Реализация Web API](https://github.com/qbittorrent/qBittorrent/blob/release-4.6.3/src/webui/api/appcontroller.cpp).
+  В этом режиме два штатных клиента скачали через loopback два файла
+  на 7 340 078 байт. После перезапуска клиента и монтирования сохранились
+  114 688 байт подтверждённого прогресса. Force Recheck обнаружил
+  намеренно повреждённый кусок 65 536 байт, а повторное подключение
+  сидера восстановило его. Полные SHA-256 обоих файлов совпали в
+  холодном read-only монтировании с `EROFS`. Прогон занял 74 секунды,
+  пик памяти 74 854 400 байт при лимитах 1 CPU и 2 ГиБ. События OOM
+  отсутствовали. Первый POSIX-прогон сохранил оба файла, но истёк на
+  восстановлении куска без перезапуска сидера. Облачная публикация
+  из qBittorrent остаётся отдельной проверкой.
+
 - Результат: single/multifile торрент автоматически проходит Transmission →
   ChunkFS → immutable blocks → completed verification → final publication →
   independent readback → GC → cold remount, без ручных size/SHA на каждый файл.
