@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — distinguish slow phases of published FUSE reads
+
+- Slow ordinary SberDisk reads report the lookup, range opening, payload
+  read and closing proof times together. The report includes byte counts
+  and elapsed times without filenames, provider IDs or signed URLs.
+
 ## 2026-12-04 — allow reviewed transfer ceilings for ordinary files over 1 GiB
 
 - An explicitly configured ordinary file tier above 1 GiB supports a

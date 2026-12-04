@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,6 +34,7 @@ type largeLifecycleProfile struct {
 	tier                   largeStockTier
 	maxSources             int
 	revisionCache          bool
+	coldReadTiming         bool
 	coldRangeCut           bool
 	prepublicationReadCut  bool
 	admittedAvailableBytes int64
@@ -64,6 +66,7 @@ func TestLargeOrdinaryAutomaticLifecycleRevisionCacheSDKKernel(t *testing.T) {
 	}
 	profile := largeLifecycleSmokeProfile()
 	profile.revisionCache = true
+	profile.coldReadTiming = true
 	runLargeAutomaticLifecycle(t, profile, false)
 }
 
@@ -271,6 +274,7 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 	var cloud *v96Cloud
 	var cutSourceReads atomic.Bool
 	var cutSourceGETs atomic.Int32
+	var delayColdRange atomic.Bool
 	if live {
 		if err := validateCloudDNS(ctx); err != nil {
 			t.Fatal(err)
@@ -299,6 +303,10 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 				cutSourceGETs.Add(1)
 				w.WriteHeader(http.StatusForbidden)
 				return
+			}
+			if r.Method == http.MethodGet && r.Header.Get("Range") != "" &&
+				(strings.HasPrefix(r.URL.Path, "/download/file/") || strings.HasPrefix(r.URL.Path, "/signed/")) && delayColdRange.Swap(false) {
+				time.Sleep(2300 * time.Millisecond)
 			}
 			cloud.ServeHTTP(w, r)
 		}))
@@ -828,7 +836,31 @@ func runLargeAutomaticLifecycle(t *testing.T, profile largeLifecycleProfile, liv
 		// short fragment when the kernel reaches its page limit.
 		coldBufferOffset = 37
 	}
-	if err := verifyKernel(coldBufferOffset); err != nil {
+	if profile.coldReadTiming {
+		var output pendingDiagnosticLog
+		func() {
+			old := log.Writer()
+			log.SetOutput(&output)
+			defer log.SetOutput(old)
+			delayColdRange.Store(true)
+			if err := verifyKernel(coldBufferOffset); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		rows := regexp.MustCompile(`CHUNKFS_SLOW_PUBLISHED_READ [^\n]*range_open_ms=(\d+)`).FindAllStringSubmatch(output.String(), -1)
+		measured := false
+		for _, row := range rows {
+			ms, err := strconv.Atoi(row[1])
+			if err == nil && ms >= 2300 {
+				measured = true
+				break
+			}
+		}
+		if !measured || delayColdRange.Load() {
+			t.Fatal("cold FUSE did not identify the delayed range open")
+		}
+		t.Log("LARGE_LIFECYCLE_COLD_RANGE_TIMING_PASS")
+	} else if err := verifyKernel(coldBufferOffset); err != nil {
 		t.Fatal(err)
 	}
 	write, e := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)

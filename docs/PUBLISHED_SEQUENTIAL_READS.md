@@ -1,5 +1,37 @@
 # Bounded sequential reads of ordinary published files
 
+## Timing for slow ordinary FUSE reads
+
+During the original native 3 GiB cold read, the file offset advanced by
+1 MiB about every 25 to 30 seconds between 08:43 and 08:47 UTC on
+2026-12-04. The TCP byte counters had corresponding idle intervals.
+Both provider hostnames resolved to the same addresses, so the socket
+observations could not attribute the pause to a specific request phase.
+The original mount continued reading and reached offset 2166358016 at
+08:55:09 UTC. This observation does not identify a transport fault.
+
+Ordinary SberDisk FUSE reads that take at least two seconds now emit
+`CHUNKFS_SLOW_PUBLISHED_READ`. The event records the requested and read
+byte counts, whole elapsed time, lookup, range opening, body read and
+closing proof durations. A cache hit contributes only lookup time. The
+closing duration includes the fresh object and receipt proof. A bounded
+retry contributes to the same request's timings. The observer adds no
+request, changes no deadline, and records no path, object ID, URL or
+credential. The live 3 GiB actor uses its original sealed binary.
+
+Eight Linux race repetitions on verified loopback TLS distinguished
+cache hits from exact or window-filling reads without changing the
+original GET, ledger and ownership checks. Sixteen FUSE logger cases
+verified fixed numeric fields and the minimum duration. Full ChunkFS
+race passed in 165.163s. The stock and kernel FUSE case delayed one
+cold range's response headers by 2300ms and confirmed the delay under
+`range_open_ms`. It passed in 225.024s, verifying the 33554469-byte final,
+34 payload GETs and `EROFS` after 13 source GC/purge effects. Vet and
+the owner build passed. That one-CPU, 2 GiB test exited with a peak of
+867860480 bytes, zero memory events and no remaining test mounts.
+
+## Sequential payload windows
+
 The native retained 512 MiB final passed a complete cold FUSE SHA/EROFS
 check, but took about 82 minutes. A separate ordinary rclone copy read the
 same provider ID and full SHA in 61.74s. Kernel reads of 128 KiB previously

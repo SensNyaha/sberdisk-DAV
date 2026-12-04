@@ -281,11 +281,20 @@ func samePublishedEntry(original, fresh sdk.Entry) bool {
 }
 
 func (s *SberDiskAdapter) observePublicationRevision(ctx context.Context, p Publication) (publicationRevision, error) {
-	entry, err := s.publishedObject(ctx, p)
+	entry, err := s.lookupPublishedForRead(ctx, p)
 	if err != nil {
 		return publicationRevision{}, err
 	}
 	return revisionOfEntry(entry), nil
+}
+
+func (s *SberDiskAdapter) lookupPublishedForRead(ctx context.Context, p Publication) (sdk.Entry, error) {
+	started := time.Now()
+	entry, err := s.publishedObject(ctx, p)
+	if timing := publishedReadTiming(ctx); timing != nil {
+		timing.Lookup += time.Since(started)
+	}
+	return entry, err
 }
 
 func revisionOfEntry(entry sdk.Entry) publicationRevision {
@@ -356,7 +365,7 @@ func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, ou
 	if off < 0 {
 		return 0, ErrInvalid
 	}
-	entry, err := s.publishedObject(ctx, p)
+	entry, err := s.lookupPublishedForRead(ctx, p)
 	if err != nil {
 		return 0, publishedReadFailure("published_lookup", err)
 	}
@@ -383,7 +392,7 @@ func (s *SberDiskAdapter) readPublishedAt(ctx context.Context, p Publication, ou
 	if err = admitRetry(int64(len(out))); err != nil {
 		return n, errors.Join(publishedReadFailure("published_retry_admission", err), errPublicationRangeRetryAdmission, failure)
 	}
-	fresh, err := s.publishedObject(ctx, p)
+	fresh, err := s.lookupPublishedForRead(ctx, p)
 	if err != nil {
 		return n, errors.Join(publishedReadFailure("published_retry_lookup", err), failure)
 	}
@@ -411,13 +420,27 @@ func (s *SberDiskAdapter) readPublishedInterval(ctx context.Context, p Publicati
 	// published object (potentially gigabytes for a 512-byte FUSE read).
 	// The SDK rejects 200/full-body downgrades and mismatched Content-Range;
 	// retain the exact publication receipt/ID/revision pin on Close.
+	timing := publishedReadTiming(ctx)
+	started := time.Now()
 	body, err := s.openBoundedPublishedRange(ctx, entry, p.Size, off, int64(len(out)))
+	if timing != nil {
+		timing.RangeOpen += time.Since(started)
+	}
 	if err != nil {
 		return 0, publishedReadFailure("published_range_open", err), nil
 	}
 	reader := s.pinPublishedEntryWithRevision(ctx, p, entry, body, expected)
+	started = time.Now()
 	n, err := io.ReadFull(reader, out)
-	return n, publishedReadFailure("published_range_body", err), publishedReadFailure("published_range_close", reader.Close())
+	if timing != nil {
+		timing.RangeBody += time.Since(started)
+	}
+	started = time.Now()
+	closeErr := reader.Close()
+	if timing != nil {
+		timing.RangeClose += time.Since(started)
+	}
+	return n, publishedReadFailure("published_range_body", err), publishedReadFailure("published_range_close", closeErr)
 }
 
 // Only observation/planner APIs may resolve an ordinary key without a

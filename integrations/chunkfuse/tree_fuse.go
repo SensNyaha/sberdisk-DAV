@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	"github.com/hanwen/go-fuse/v2/fs"
@@ -201,7 +202,16 @@ func (n *treeFile) Read(ctx context.Context, fh fs.FileHandle, p []byte, offset 
 	if v == nil {
 		return nil, treeIOErr("read", os.ErrNotExist)
 	}
+	var timing *chunkfs.PublishedReadTiming
+	var started time.Time
+	if n.ns.backend == "sberdisk" {
+		ctx, timing = chunkfs.WithPublishedReadTiming(ctx)
+		started = time.Now()
+	}
 	count, err := v.ReadAt(ctx, p, offset)
+	if timing != nil {
+		logSlowPublishedRead(*timing, time.Since(started), len(p), count)
+	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, treeIOErr("read", err)
 	}

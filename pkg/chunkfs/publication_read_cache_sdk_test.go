@@ -100,8 +100,19 @@ func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {
 	}
 	for at := int64(0); at < 4<<20; at += 128 << 10 {
 		out := make([]byte, 128<<10)
-		if n, err := cache.ReadPublishedAt(ctx, p, out, at); n != len(out) || err != nil || !bytes.Equal(out, data[at:at+int64(len(out))]) {
+		readCtx, timing := WithPublishedReadTiming(ctx)
+		if n, err := cache.ReadPublishedAt(readCtx, p, out, at); n != len(out) || err != nil || !bytes.Equal(out, data[at:at+int64(len(out))]) {
 			t.Fatal("SDK sequential bytes/close proof", at, n, err)
+		}
+		if timing.Lookup <= 0 {
+			t.Fatal("read skipped metadata timing", at, timing)
+		}
+		if at == 0 || at == 128<<10 || at%(1<<20) == 0 {
+			if timing.RangeOpen <= 0 || timing.RangeBody <= 0 || timing.RangeClose <= 0 {
+				t.Fatal("exact or filled range skipped phase timing", at, timing)
+			}
+		} else if timing.RangeOpen != 0 || timing.RangeBody != 0 || timing.RangeClose != 0 {
+			t.Fatal("cache hit reported a payload phase", at, timing)
 		}
 	}
 	mock.mu.Lock()

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"syscall"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -44,6 +45,14 @@ func logFinalSourceFailure(err error) {
 		return
 	}
 	log.Printf("CHUNKFS_FINAL_SOURCE_FAILURE phase=%s cause=%s", phase, safeProviderLabel(sdk.TransportFailureKind(err)))
+}
+
+func logSlowPublishedRead(timing chunkfs.PublishedReadTiming, elapsed time.Duration, requested, read int) {
+	if timing == (chunkfs.PublishedReadTiming{}) || elapsed < 2*time.Second {
+		return
+	}
+	log.Printf("CHUNKFS_SLOW_PUBLISHED_READ elapsed_ms=%d requested_bytes=%d read_bytes=%d lookup_ms=%d range_open_ms=%d range_body_ms=%d range_close_ms=%d",
+		elapsed.Milliseconds(), requested, read, timing.Lookup.Milliseconds(), timing.RangeOpen.Milliseconds(), timing.RangeBody.Milliseconds(), timing.RangeClose.Milliseconds())
 }
 
 func logProviderFailure(err error) {

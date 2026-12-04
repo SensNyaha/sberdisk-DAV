@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
@@ -49,6 +50,28 @@ func (l *pendingDiagnosticLog) Reset() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.buf.Reset()
+}
+
+func TestSlowPublishedReadLogsDurations(t *testing.T) {
+	var output pendingDiagnosticLog
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+
+	timing := chunkfs.PublishedReadTiming{
+		Lookup: 150 * time.Millisecond, RangeOpen: 2500 * time.Millisecond,
+		RangeBody: 300 * time.Millisecond, RangeClose: 50 * time.Millisecond,
+	}
+	logSlowPublishedRead(chunkfs.PublishedReadTiming{}, 3*time.Second, 1024, 1024)
+	logSlowPublishedRead(chunkfs.PublishedReadTiming{Lookup: time.Second}, time.Second, 1024, 1024)
+	if got := output.String(); got != "" {
+		t.Fatal("short or unobserved request produced a slow-read report", got)
+	}
+	logSlowPublishedRead(timing, 3*time.Second, 1024, 1024)
+	want := "CHUNKFS_SLOW_PUBLISHED_READ elapsed_ms=3000 requested_bytes=1024 read_bytes=1024 lookup_ms=150 range_open_ms=2500 range_body_ms=300 range_close_ms=50"
+	if got := strings.TrimSpace(output.String()); !strings.HasSuffix(got, want) || strings.Contains(got, "\n") {
+		t.Fatal("incorrect slow-read report", got)
+	}
 }
 
 func (s *pendingDiagnosticStore) PutOnce(context.Context, string, []byte) error {
