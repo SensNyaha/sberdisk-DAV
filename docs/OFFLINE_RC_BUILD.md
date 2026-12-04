@@ -51,6 +51,23 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from dd22653
+
+This candidate keeps quarantined volumes out of shared staging pressure
+selection. Formatting, race, vet and six binary builds passed. The audit
+counted 1178 root, 73 rclone and 622 ChunkFUSE race passes, including
+subtests, with respective skip counts of 15, two and 105. The one-CPU
+container with a 2 GiB limit exited 0 at a peak of 1477251072 bytes and
+zero memory events.
+
+Two assemblies produced the same 58872889-byte
+`go-sberdisk-dav-rc-dd22653-linux-amd64.zip` with SHA-256
+`91e6514ccf042b1e5fcc3c3762fbf31ac4f07f3e378993298d1d972ffeee2355`.
+The audit matched 924 source files and six binary digests. A fresh offline
+extraction checked the two rclone plugins, ChunkFUSE help and synthetic
+credential import with its empty private guard. rclone emitted the
+provider overview warning and the smoke run exited 0.
+
 ## 2026-12-04 Linux candidate from 1f21c9e
 
 This candidate includes cancellable staging admission for file I/O. The
