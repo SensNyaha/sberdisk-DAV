@@ -1640,6 +1640,17 @@ The focused suite passed in 28.530s with vet and CLI build, one CPU,
 Desktop interruption. No permanent purge has been launched for the
 3 GiB scope.
 
+The same `f561b07` owner passed a separate network-disabled VPS FUSE
+probe in invocation `d070e0ade7c04312b41b1d84760efcb4`. Under a quarter
+vCPU and 256 MiB with zero swap, it fsynced two disjoint writes to a sparse
+8195-byte file, unmounted, then matched the full SHA-256 and `EROFS` after
+a cold read-only mount. Both owners exited and the mount was absent.
+The cgroup recorded 5771264 bytes at peak and zero memory events. Two
+earlier probe harness invocations failed before mounting because their
+ordinary namespace did not point at the new private queue. All three
+invocations hid the live state and credentials. Production kept the
+same PID and restart count.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
