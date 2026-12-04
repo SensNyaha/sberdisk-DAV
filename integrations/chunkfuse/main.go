@@ -156,7 +156,7 @@ func main() {
 	var approveTrashPurge bool
 	flag.BoolVar(&approveTrashPurge, "approve-trash-purge", false, "explicit irreversible exact-owned-ID trash purge consent; separate from soft-delete")
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", chunkfs.DefaultLiveObjectMax, fmt.Sprintf("per-file test cap (ordinary files layout up to %d bytes)", chunkfs.MaxLivePublicationBytes))
-	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, fmt.Sprintf("durable conservative cloud payload admission cap across mounts/actions (<=%d bytes)", chunkfs.MaxLiveTransferBudget))
+	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, fmt.Sprintf("cumulative cloud payload cap (<=%d bytes, <=%d for ordinary files over 1 GiB)", chunkfs.MaxLiveTransferBudget, chunkfs.MaxLargeLiveTransferBudget))
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")

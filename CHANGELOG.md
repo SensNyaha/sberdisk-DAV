@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-04 — allow reviewed transfer ceilings for ordinary files over 1 GiB
+
+- An explicitly configured ordinary file tier above 1 GiB supports a
+  cumulative transfer ceiling up to 96 GB. The local maintenance handle
+  takes the same exclusive ledger lock and preserves counters on a
+  hash-checked increase.
+
 ## 2026-12-04 — preserve shared staging progress around quarantined uploads
 
 - Quarantined records still count against the staging limit. A disjoint

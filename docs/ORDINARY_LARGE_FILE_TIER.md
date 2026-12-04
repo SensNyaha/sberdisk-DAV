@@ -1400,6 +1400,42 @@ bytes over 6168 attempts and peak memory of 1048625152 bytes. The controller
 and observer remained active. Full cold SHA-256, EROFS and terminal quota
 acceptance are pending.
 
+#### Admission budget for the retained 3 GiB cleanup
+
+For the reviewed final and 925 sources, the automatic GC worker's two
+whole-list proofs and per-file check require at least three final reads
+and two reads of every source. Automatic purge requires three more
+final reads for planning, execution and completion. A full cold kernel
+read and separate ordinary rclone read add two more final reads. The
+payload floor before retries is therefore eight times 3221225435 bytes
+plus twice 3879731200 bytes, totaling 33529265880 bytes.
+
+At 08:19:33 UTC the original actor had already reserved 31467863953 bytes
+while its first full cold read was in progress. Adding the cleanup floor
+gives 64997129833 bytes even before the rest of that read. The original
+actor continues under its sealed 64 GB limit. It must finish and record
+the exact stopped ledger before a separate cleanup action can be sealed.
+
+The explicit ordinary file profile above 1 GiB supports a reviewed
+cumulative ceiling up to 96 GB. The default CLI allowance is 500 MB;
+profiles at or below 1 GiB retain a maximum of 64 GB. A local maintenance
+handle opens the original ledger under the same kernel lock without a
+provider client. It raises a reviewed limit only after matching the
+exact old ledger SHA-256, with reserved bytes and operations preserved.
+Policy rotation can preserve an existing large ceiling. Raising it above
+64 GB requires a separate ledger review. No ceiling change was applied
+to the native actor at this checkpoint.
+
+The focused Linux configuration and rotation tests passed 16 repetitions
+in 60.158s. Focused FUSE, lifecycle rotation and acknowledged-block
+recovery passed in 92.668s, with vet and CLI build. A corrected ledger
+assertion then passed 32 repetitions in 1.535s, and the complete ChunkFS
+race suite passed in 179.791s with vet and zero memory events. The first
+test expected an invalid-state error for a stale ledger hash. The existing
+busy error is the contract, and the corrected test checks the unchanged
+ledger ceiling after refusal. Windows continues to exclude the Linux
+exclusive ledger lock.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

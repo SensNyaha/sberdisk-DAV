@@ -58,6 +58,90 @@ func TestOrdinaryPublicationTierBindsAdapterAndTransferLimit(t *testing.T) {
 		t.Fatal("oversized proof spent ledger or reached provider", err)
 	}
 }
+
+func TestOrdinaryLargeTransferLedgerIncreasePreservesSpend(t *testing.T) {
+	const scope = "/_go_sberdisk_rwtest_large_budget"
+	const block = 4 << 20
+	const next = 80_000_000_000
+	const reserved = 33_000_000_000
+	const ops = 6500
+	ctx := t.Context()
+	root := t.TempDir()
+	journal := filepath.Join(root, "journal")
+	state := filepath.Join(root, "state")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, err := sdk.New(noNetworkSource{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewSberDiskPublicationAdapter(client, nil, scope, journal, block, MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenExistingTransferLedger(state, scope, MaxLiveTransferBudget, MaxLivePublicationBytes); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("local review created or opened missing accounting", err)
+	}
+	b, err := NewTransferBudget(a, state, scope, MaxLiveTransferBudget, block, MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := b.CarryForwardSpend(ctx, budgetReviewSHA(t, b), reserved, ops); err != nil {
+		t.Fatal(err)
+	}
+	if locked, err := OpenExistingTransferLedger(state, scope, MaxLiveTransferBudget, MaxLivePublicationBytes); err == nil {
+		locked.Close()
+		t.Fatal("local review opened accounting held by a live owner")
+	}
+	oldSHA := budgetReviewSHA(t, b)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := OpenExistingTransferLedger(state, scope, MaxLiveTransferBudget, LargePublicationThreshold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	if err := legacy.IncreaseLimit(ctx, oldSHA, next); !errors.Is(err, ErrInvalid) || legacy.Stats().MaximumBytes != MaxLiveTransferBudget {
+		t.Fatal("1 GiB review raised its ceiling", err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	local, err := OpenExistingTransferLedger(state, scope, MaxLiveTransferBudget, MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	if err := local.IncreaseLimit(ctx, oldSHA, MaxLargeLiveTransferBudget+1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("local review raised the technical limit", err)
+	}
+	if err := local.IncreaseLimit(ctx, oldSHA, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.IncreaseLimit(ctx, oldSHA, next+1); !errors.Is(err, ErrBusy) || local.Stats().MaximumBytes != next {
+		t.Fatal("local review accepted the consumed hash", err)
+	}
+	if err := local.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewTransferBudget(a, state, scope, MaxLiveTransferBudget, block, MaxLivePublicationBytes); !errors.Is(err, ErrInvalid) {
+		t.Fatal("owner accepted the old configured ceiling", err)
+	}
+	if _, err := NewTransferBudget(a, state, scope, next, block, LargePublicationThreshold); !errors.Is(err, ErrInvalid) {
+		t.Fatal("1 GiB profile reopened the raised ledger", err)
+	}
+	after, err := NewTransferBudget(a, state, scope, next, block, MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer after.Close()
+	if actual := after.Stats(); actual.ReservedBytes != reserved || actual.AttemptedOps != ops || actual.MaximumBytes != next || actual.Scope != scope {
+		t.Fatalf("raising the ceiling changed accumulated accounting: %+v", actual)
+	}
+}
 func TestSberDiskAdapterPinnedSandboxAndFailClosed(t *testing.T) {
 	client, err := sdk.New(noNetworkSource{})
 	if err != nil {

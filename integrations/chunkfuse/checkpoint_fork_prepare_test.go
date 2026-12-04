@@ -77,7 +77,7 @@ func TestPrepareRetainedRepairForkLocalOnly(t *testing.T) {
 		t.Fatal("original queue/metainfo/resume changed")
 	}
 	ctx := context.Background()
-	err = withRotationLocks(ctx, base+"/state", base+"/queue", scope, func(q *completionQueue, budget *chunkfs.TransferBudget) error {
+	err = withRotationLocks(ctx, base+"/state", base+"/queue", scope, func(q *completionQueue, budget *chunkfs.TransferLedger) error {
 		if err := q.checkGCFenceLocked(); err != nil {
 			return err
 		}

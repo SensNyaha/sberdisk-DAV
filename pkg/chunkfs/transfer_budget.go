@@ -19,15 +19,21 @@ import (
 // responses are not included). Reservations are NEVER refunded, including
 // after a timeout, unsuccessful request or power loss.
 type TransferBudget struct {
-	mu         sync.Mutex
+	*TransferLedger
 	underlying Store
-	dir        string
-	lock       *os.File
 	blockBytes int64
 	maxFinal   int64
-	state      transferBudgetDisk
-	closed     bool
-	poisoned   bool
+}
+
+// TransferLedger owns local transfer accounting without a provider client.
+type TransferLedger struct {
+	mu       sync.Mutex
+	dir      string
+	lock     *os.File
+	ceiling  int64
+	state    transferBudgetDisk
+	closed   bool
+	poisoned bool
 }
 type transferBudgetDisk struct {
 	Version       int
@@ -46,9 +52,18 @@ type TransferBudgetStats struct {
 
 const (
 	MaxLiveTransferBudget      int64  = 64_000_000_000
+	MaxLargeLiveTransferBudget int64  = 96_000_000_000
 	MaxLiveTransferOps         uint64 = 50000
 	maxTransferBudgetJSONBytes int64  = 4096
 )
+
+// LiveTransferBudgetLimit returns the ledger ceiling for the file-size tier.
+func LiveTransferBudgetLimit(maxFinal int64) int64 {
+	if maxFinal > LargePublicationThreshold && maxFinal <= MaxLivePublicationBytes {
+		return MaxLargeLiveTransferBudget
+	}
+	return MaxLiveTransferBudget
+}
 
 func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, maxFinal int64) (*TransferBudget, error) {
 	finalCeiling := DefaultLiveObjectMax
@@ -60,16 +75,40 @@ func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, max
 			finalCeiling = remote.maxFinal
 		}
 	}
-	if store == nil || dir == "" || scope == "" || maxBytes < 4096 ||
-		maxBytes > MaxLiveTransferBudget || blockBytes < 4096 ||
+	if store == nil || blockBytes < 4096 ||
 		blockBytes > 16<<20 || maxFinal <= 0 || maxFinal > finalCeiling ||
 		(maxFinal > LargePublicationThreshold && blockBytes < MinLargePublicationBlockBytes) {
 		return nil, ErrInvalid
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	ledger, err := openTransferLedger(dir, scope, maxBytes, LiveTransferBudgetLimit(maxFinal), true)
+	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, ".transfer-budget.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	return &TransferBudget{TransferLedger: ledger, underlying: store, blockBytes: blockBytes, maxFinal: maxFinal}, nil
+}
+
+// OpenExistingTransferLedger takes the live owner's exclusive ledger lock
+// for offline maintenance. It requires the original scope and ceiling and
+// does not create missing state. The file-size tier bounds any increase.
+func OpenExistingTransferLedger(dir, scope string, maxBytes, maxFinal int64) (*TransferLedger, error) {
+	if maxFinal <= 0 || maxFinal > MaxLivePublicationBytes {
+		return nil, ErrInvalid
+	}
+	return openTransferLedger(dir, scope, maxBytes, LiveTransferBudgetLimit(maxFinal), false)
+}
+
+func openTransferLedger(dir, scope string, maxBytes, ceiling int64, create bool) (*TransferLedger, error) {
+	if dir == "" || scope == "" || maxBytes < 4096 || maxBytes > ceiling {
+		return nil, ErrInvalid
+	}
+	flags := os.O_RDWR
+	if create {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return nil, err
+		}
+		flags |= os.O_CREATE
+	}
+	f, err := os.OpenFile(filepath.Join(dir, ".transfer-budget.lock"), flags, 0600)
 	if err != nil {
 		return nil, err
 	}
@@ -77,9 +116,9 @@ func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, max
 		f.Close()
 		return nil, err
 	}
-	b := &TransferBudget{underlying: store, dir: dir, lock: f, blockBytes: blockBytes, maxFinal: maxFinal}
+	b := &TransferLedger{dir: dir, lock: f, ceiling: ceiling}
 	content, err := readBoundedDurableJSON(filepath.Join(dir, "transfer-budget.json"), maxTransferBudgetJSONBytes)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) && create {
 		// A previously used live namespace MUST NOT silently reset
 		// historical spend if its budget journal was lost or deleted.
 		if _, e := os.Stat(filepath.Join(dir, "tree.json")); e == nil {
@@ -111,8 +150,8 @@ func (b *TransferBudget) Underlying() Store {
 	}
 	return b.underlying
 }
-func (b *TransferBudget) journalPath() string { return filepath.Join(b.dir, "transfer-budget.json") }
-func (b *TransferBudget) persist(state transferBudgetDisk) error {
+func (b *TransferLedger) journalPath() string { return filepath.Join(b.dir, "transfer-budget.json") }
+func (b *TransferLedger) persist(state transferBudgetDisk) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
@@ -147,10 +186,10 @@ func (b *TransferBudget) persist(state transferBudgetDisk) error {
 	}
 	return syncDir(b.dir)
 }
-func (b *TransferBudget) reserve(ctx context.Context, n int64) error {
+func (b *TransferLedger) reserve(ctx context.Context, n int64) error {
 	return b.reserveOperations(ctx, n, 1)
 }
-func (b *TransferBudget) reserveOperations(ctx context.Context, n int64, operations uint64) error {
+func (b *TransferLedger) reserveOperations(ctx context.Context, n int64, operations uint64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -179,7 +218,7 @@ func (b *TransferBudget) reserveOperations(ctx context.Context, n int64, operati
 	b.state = next
 	return nil
 }
-func (b *TransferBudget) Stats() TransferBudgetStats {
+func (b *TransferLedger) Stats() TransferBudgetStats {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return TransferBudgetStats{Scope: b.state.Scope, MaximumBytes: b.state.MaximumBytes,
@@ -192,7 +231,7 @@ func (b *TransferBudget) Stats() TransferBudgetStats {
 // Only totals may increase; scope and ceiling stay fixed. It does not prove
 // an external accounting calculation or make a Store call. The caller must
 // bind that calculation to its reviewed evidence and exact old file SHA.
-func (b *TransferBudget) CarryForwardSpend(ctx context.Context, expectedSHA string, reservedBytes int64, attemptedOps uint64) error {
+func (b *TransferLedger) CarryForwardSpend(ctx context.Context, expectedSHA string, reservedBytes int64, attemptedOps uint64) error {
 	if ctx == nil {
 		return ErrInvalid
 	}
@@ -228,7 +267,7 @@ func (b *TransferBudget) CarryForwardSpend(ctx context.Context, expectedSHA stri
 // IncreaseLimit changes only the ceiling of an exclusively owned existing
 // ledger. The caller supplies the exact reviewed file SHA; spend/attempts are
 // never reset or refunded. This performs local IO only, not a cloud request.
-func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, maximum int64) error {
+func (b *TransferLedger) IncreaseLimit(ctx context.Context, expectedSHA string, maximum int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -240,7 +279,7 @@ func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if len(expectedSHA) != 64 || maximum <= b.state.MaximumBytes || maximum > MaxLiveTransferBudget {
+	if len(expectedSHA) != 64 || maximum <= b.state.MaximumBytes || maximum > b.ceiling {
 		return ErrInvalid
 	}
 	if err := b.checkLedgerChangeSHA(expectedSHA); err != nil {
@@ -257,7 +296,7 @@ func (b *TransferBudget) IncreaseLimit(ctx context.Context, expectedSHA string, 
 }
 
 // The ledger lock and mu are held by the caller.
-func (b *TransferBudget) checkLedgerChangeSHA(expectedSHA string) error {
+func (b *TransferLedger) checkLedgerChangeSHA(expectedSHA string) error {
 	st, err := os.Lstat(b.journalPath())
 	if err != nil {
 		return err
@@ -289,7 +328,7 @@ func (b *TransferBudget) checkLedgerChangeSHA(expectedSHA string) error {
 	}
 	return nil
 }
-func (b *TransferBudget) Close() error {
+func (b *TransferLedger) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {

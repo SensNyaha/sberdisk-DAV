@@ -146,7 +146,7 @@ func runPendingBlockRotationCLI(ctx context.Context, action, state, queue, journ
 	if err := completionRead(treePath, &initial); err != nil || initial.Backend != "sberdisk" || initial.Scope == "" || initial.CompletionQueue != queue {
 		return errNSInvalid
 	}
-	return withRotationLocks(ctx, state, queue, initial.Scope, func(q *completionQueue, _ *chunkfs.TransferBudget) error {
+	return withRotationLocks(ctx, state, queue, initial.Scope, func(q *completionQueue, _ *chunkfs.TransferLedger) error {
 		var tree nsDisk
 		if err := completionRead(treePath, &tree); err != nil || !validCompletionDisk(tree) || tree.Backend != initial.Backend || tree.Scope != initial.Scope || tree.CompletionQueue != queue {
 			return errNSInvalid

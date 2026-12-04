@@ -100,7 +100,7 @@ func (p lifecycleRotationPlan) valid() bool {
 		return false
 	}
 	b := p.BudgetBefore
-	if b.Version != 1 || b.Scope != p.Scope || b.MaximumBytes < 4096 || b.ReservedBytes < 0 || b.ReservedBytes > b.MaximumBytes || b.AttemptedOps > chunkfs.MaxLiveTransferOps || p.NextTransferMaximum < b.MaximumBytes || p.NextTransferMaximum > chunkfs.MaxLiveTransferBudget {
+	if b.Version != 1 || b.Scope != p.Scope || b.MaximumBytes < 4096 || b.MaximumBytes > chunkfs.MaxLargeLiveTransferBudget || b.ReservedBytes < 0 || b.ReservedBytes > b.MaximumBytes || b.AttemptedOps > chunkfs.MaxLiveTransferOps || p.NextTransferMaximum < b.MaximumBytes || p.NextTransferMaximum > max(chunkfs.MaxLiveTransferBudget, b.MaximumBytes) {
 		return false
 	}
 	for _, name := range []string{"gc", "purge", "binding", "budget"} {
@@ -294,7 +294,7 @@ func (q *completionQueue) checkPolicyRotationFenceLocked() error {
 
 // Acquires existing namespace, payload-ledger and queue ownership. No SDK or
 // network-capable store exists in this role. Locks are released by this handle.
-func withRotationLocks(ctx context.Context, state, queue, scope string, fn func(*completionQueue, *chunkfs.TransferBudget) error) error {
+func withRotationLocks(ctx context.Context, state, queue, scope string, fn func(*completionQueue, *chunkfs.TransferLedger) error) error {
 	if privateDir(state) != nil || privateDir(queue) != nil || !filepath.IsAbs(state) || !filepath.IsAbs(queue) || containedPath(state, queue) || containedPath(queue, state) {
 		return errNSInvalid
 	}
@@ -323,7 +323,13 @@ func withRotationLocks(ctx context.Context, state, queue, scope string, fn func(
 	if disk.Scope != scope {
 		return errNSInvalid
 	}
-	b, e := chunkfs.NewTransferBudget(noCloudRotationStore{}, state, scope, disk.MaximumBytes, 4096, 4096)
+	maxFinal := chunkfs.DefaultLiveObjectMax
+	if disk.MaximumBytes > chunkfs.MaxLiveTransferBudget {
+		// Rotation preserves a previously reviewed large ceiling. It
+		// cannot raise this ceiling without a separate ledger review.
+		maxFinal = chunkfs.MaxLivePublicationBytes
+	}
+	b, e := chunkfs.OpenExistingTransferLedger(state, scope, disk.MaximumBytes, maxFinal)
 	if e != nil {
 		return e
 	}
@@ -340,7 +346,7 @@ func planLifecycleRotation(ctx context.Context, state, queue, journal string, ne
 	if !nextGC.owned() || !nextGC.valid() || !nextPurge.valid() || privateDir(journal) != nil {
 		return p, errNSInvalid
 	}
-	e := withRotationLocks(ctx, state, queue, nextGC.Owned.Scope, func(q *completionQueue, b *chunkfs.TransferBudget) error {
+	e := withRotationLocks(ctx, state, queue, nextGC.Owned.Scope, func(q *completionQueue, _ *chunkfs.TransferLedger) error {
 		if e := q.checkPolicyRotationFenceLocked(); e != nil {
 			return e
 		}
@@ -494,7 +500,7 @@ func applyLifecycleRotation(ctx context.Context, p lifecycleRotationPlan, sha st
 	if e != nil {
 		return e
 	}
-	return withRotationLocks(ctx, p.State, p.Queue, p.Scope, func(q *completionQueue, b *chunkfs.TransferBudget) error {
+	return withRotationLocks(ctx, p.State, p.Queue, p.Scope, func(q *completionQueue, b *chunkfs.TransferLedger) error {
 		var tx lifecycleRotationTx
 		e := completionRead(filepath.Join(q.dir, rotationTxName(sha)), &tx)
 		if errors.Is(e, os.ErrNotExist) {

@@ -27,7 +27,7 @@ func runAcknowledgedBlockRecovery(ctx context.Context, cfg liveConfig, queue, fi
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	return withRotationLocks(ctx, cfg.State, queue, cfg.SandboxRoot, func(q *completionQueue, ledger *chunkfs.TransferBudget) error {
+	return withRotationLocks(ctx, cfg.State, queue, cfg.SandboxRoot, func(q *completionQueue, ledger *chunkfs.TransferLedger) error {
 		var tree nsDisk
 		if err := completionRead(filepath.Join(cfg.State, "tree.json"), &tree); err != nil || !validCompletionDisk(tree) ||
 			tree.Backend != "sberdisk" || tree.Scope != cfg.SandboxRoot || tree.CompletionQueue != queue {

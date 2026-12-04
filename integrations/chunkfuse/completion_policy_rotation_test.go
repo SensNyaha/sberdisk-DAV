@@ -222,6 +222,43 @@ func TestLifecycleRotationCumulativeHistoryAndNewFutureJob(t *testing.T) {
 	}
 }
 
+func TestLifecycleRotationPreservesReviewedLargeTransferCeiling(t *testing.T) {
+	const next = 80_000_000_000
+	f, p := rotationFixture(t)
+	ctx := t.Context()
+	path := filepath.Join(f.state, "transfer-budget.json")
+	ledger, err := chunkfs.OpenExistingTransferLedger(f.state, p.Scope, p.BudgetBefore.MaximumBytes, chunkfs.MaxLivePublicationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	if err := ledger.IncreaseLimit(ctx, stockSHA256(t, path, 4096), next); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	beforeSHA := stockSHA256(t, path, 4096)
+	beforePosts := f.posts.Load()
+	if _, err := planLifecycleRotation(ctx, f.state, f.q.dir, f.journal, p.NextGC, p.NextPurge, next+1); err == nil {
+		t.Fatal("policy rotation enlarged the reviewed large ceiling")
+	}
+	p, err = planLifecycleRotation(ctx, f.state, f.q.dir, f.journal, p.NextGC, p.NextPurge, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, err := rotationPlanSHA(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyLifecycleRotation(ctx, p, sha, true, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if after := stockSHA256(t, path, 4096); after != beforeSHA || f.posts.Load() != beforePosts {
+		t.Fatal("policy rotation rewrote the reviewed large ledger or called the provider")
+	}
+}
+
 func TestLifecycleRotationLocalCrashCutsAndExactRollForward(t *testing.T) {
 	for _, cut := range []string{"intent", "binding", "gc", "purge", "budget", "complete"} {
 		t.Run(cut, func(t *testing.T) {

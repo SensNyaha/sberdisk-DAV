@@ -123,8 +123,9 @@ func validateLiveConfig(c liveConfig) error {
 		return fmt.Errorf("maximum test file above %d bytes requires explicit blocks of at least %d bytes",
 			chunkfs.LargePublicationThreshold, chunkfs.MinLargePublicationBlockBytes)
 	}
-	if c.MaxTransferBytes != 0 && (c.MaxTransferBytes < 4096 || c.MaxTransferBytes > chunkfs.MaxLiveTransferBudget) {
-		return fmt.Errorf("cloud payload admission budget must be <=%d bytes", chunkfs.MaxLiveTransferBudget)
+	transferCeiling := chunkfs.LiveTransferBudgetLimit(c.MaxFinalBytes)
+	if c.MaxTransferBytes != 0 && (c.MaxTransferBytes < 4096 || c.MaxTransferBytes > transferCeiling) {
+		return fmt.Errorf("cloud payload admission budget must be <=%d bytes", transferCeiling)
 	}
 	if c.Action != "mount" && c.Action != "finalize" && c.Action != "finalize-batch" && c.Action != "cleanup" &&
 		c.Action != "recover-final" && c.Action != "recover-cleanup" && c.Action != "preflight" && c.Action != recoverAcknowledgedBlock &&
