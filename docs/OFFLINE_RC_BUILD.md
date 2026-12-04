@@ -51,6 +51,28 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Windows tools from 7df4d17
+
+Two Go 1.26.10 builds produced identical Windows executables. Native
+Windows checks passed 249 cases with six skips, including credential
+import, the canceled renewal waiters, the read-only rclone backend, a full
+local copy and three-piece torrent verification. The first native run
+failed the two chunkmerge cases at Go's default cache permissions. The
+same sealed source and executables passed after setting `GOCACHE` to a
+writable workspace directory. The first result is retained with SHA-256
+`880e708df3a083bf3ac3d68c6ec317da7d95083049a7a4a01ebce664828b0b4e`.
+
+Two assemblies produced the same 26344072-byte archive
+`go-sberdisk-dav-tools-7df4d17-windows-amd64.zip`. A fresh extraction ran
+the three executables and the independent archive check matched all seven
+members to the manifest and native report.
+
+| Windows candidate | SHA-256 |
+| --- | --- |
+| Source archive | `7ea8c04658673ae7cbb51c70bdcadd5bc97be327d0daf2516759a375af3f5e2b` |
+| Native test report | `1b2bb92fc046c2256ce1c75afa07d7a254ac91f38bb566820c96b6abb0a5ba50` |
+| Windows ZIP | `b116c301e6643d947ded139345051addfc23de42680d400a94e938e86e20e7bd` |
+
 ## 2026-12-04 Linux candidate from 41da745
 
 The sealed `41da745` source passed formatting, race and vet in all three
