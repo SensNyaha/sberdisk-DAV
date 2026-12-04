@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"sort"
 
@@ -106,7 +107,11 @@ func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) 
 	if v == nil {
 		return 0, os.ErrNotExist
 	}
-	if at < 0 {
+	length := int64(len(p))
+	// FUSE rejects the entire write on an invalid range. Check it before
+	// staging any prefix or flushing another file to make room.
+	if at < 0 || at > math.MaxInt64-length ||
+		(length > 0 && n.maxLogical > 0 && at+length > n.maxLogical) {
 		return 0, chunkfs.ErrInvalid
 	}
 	count := 0
@@ -152,6 +157,9 @@ func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 	v := n.volume(id)
 	if v == nil {
 		return os.ErrNotExist
+	}
+	if size < 0 || (n.maxLogical > 0 && size > n.maxLogical) {
+		return chunkfs.ErrInvalid
 	}
 	if size < v.Size() {
 		// Shrink may temporarily stage a rebuilt tail of one full block.

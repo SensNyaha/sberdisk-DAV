@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -90,9 +91,15 @@ func TestKernelStatfsIncludesConfiguredFileCeiling(t *testing.T) {
 		t.Skip("kernel FUSE unavailable")
 	}
 	const limit = 100_000_000
+	const block = 4096
 	root := t.TempDir()
 	store := chunkfs.OfflineStore{Root: filepath.Join(root, "objects")}
-	n, err := openNamespaceWithConfig(filepath.Join(root, "state"), store, 4096, 8192, 8192, limit)
+	ledger, err := chunkfs.NewTransferBudget(store, filepath.Join(root, "budget"), "file-ceiling", 16*block, block, limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	n, err := openNamespaceWithConfig(filepath.Join(root, "state"), ledger, block, 2*block, 2*block, limit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +125,14 @@ func TestKernelStatfsIncludesConfiguredFileCeiling(t *testing.T) {
 	if available := stats.Bavail * uint64(stats.Bsize); available < limit || available >= limit+uint64(stats.Bsize) {
 		t.Fatalf("kernel advertised %d bytes for exact limit %d", available, limit)
 	}
+	staged, err := n.create(nsRoot, "staged.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{0x36}, 2*block-1)
+	if count, err := n.WriteAt(t.Context(), staged.ID, payload, 0); count != len(payload) || err != nil {
+		t.Fatalf("fill shared stage: %d bytes, %v", count, err)
+	}
 	f, err := os.Create(filepath.Join(mnt, "at-limit.bin"))
 	if err != nil {
 		t.Fatal(err)
@@ -126,8 +141,40 @@ func TestKernelStatfsIncludesConfiguredFileCeiling(t *testing.T) {
 	if count, err := f.WriteAt([]byte{0x5c}, limit-1); count != 1 || err != nil {
 		t.Fatalf("write at configured limit: %d bytes, %v", count, err)
 	}
+	entry, ok := n.child(nsRoot, "at-limit.bin")
+	if !ok {
+		t.Fatal("target missing from namespace")
+	}
+	readManifest := func(id string) []byte {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(n.volumePath(id), "manifest.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before := ledger.Stats()
+	if before.ReservedBytes != 0 || before.AttemptedOps != 0 {
+		t.Fatal("fixture moved data outside staging")
+	}
+	stagedManifest, targetManifest := readManifest(staged.ID), readManifest(entry.ID)
+	// This crosses both a block boundary and the configured file ceiling.
+	// The failed FUSE write must leave even its in-range prefix untouched.
+	const start = limit/block*block - 1
+	if count, err := f.WriteAt(bytes.Repeat([]byte{0xff}, limit-start+1), start); count != 0 || err == nil {
+		t.Fatalf("write crossing configured limit: %d bytes, %v", count, err)
+	}
 	if count, err := f.WriteAt([]byte{0xff}, limit); count != 0 || err == nil {
 		t.Fatalf("write past configured limit: %d bytes, %v", count, err)
+	}
+	if err := n.Truncate(t.Context(), staged.ID, -1); !errors.Is(err, chunkfs.ErrInvalid) {
+		t.Fatalf("negative truncate: %v", err)
+	}
+	if after := ledger.Stats(); after != before {
+		t.Fatalf("rejected ranges spent %d bytes and %d operations", after.ReservedBytes, after.AttemptedOps)
+	}
+	if !bytes.Equal(stagedManifest, readManifest(staged.ID)) || !bytes.Equal(targetManifest, readManifest(entry.ID)) {
+		t.Fatal("rejected ranges changed a volume manifest")
 	}
 	info, err := f.Stat()
 	if err != nil || info.Size() != limit {

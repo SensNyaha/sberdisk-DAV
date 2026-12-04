@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — validate ChunkFUSE file ranges before reserving staging
+
+- Reject an out-of-range write before staging its prefix or flushing a
+  different file. An invalid truncate also leaves the shared staging and
+  transfer ledger untouched.
+
 ## 2026-12-04 — preserve credentials published during JWT renewal
 
 - Imports and automatic JWT publishers share a local file lock. A renewal
