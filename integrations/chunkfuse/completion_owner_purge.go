@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 // Independent permanent-deletion authority; never inferred from soft-delete
@@ -347,20 +346,6 @@ func (q *completionQueue) checkOwnerPurgeProducerFenceLocked(m completionTorrent
 	}
 	return nil
 }
-func ownedPurgeOrigins(gc completionGCTx, journal string) error {
-	for _, f := range gc.Plan.Files {
-		for _, s := range f.Sources {
-			r, e := sdk.ReadSandboxOwnedUpload(gc.Plan.Scope, journal, gc.Plan.Scope+"/"+s.Key, s.Identity.ID)
-			if e != nil {
-				return e
-			}
-			if r.FileBytes != s.Identity.Size || r.SourceSHA256 != s.SHA256 {
-				return chunkfs.ErrCorrupt
-			}
-		}
-	}
-	return nil
-}
 func validateOwnerPurgeProgressAdmitted(ctx context.Context, n *namespace, q *completionQueue, tx *completionPurgeTx, journal string) error {
 	var gc completionGCTx
 	e := q.locked(ctx, func() error {
@@ -380,7 +365,7 @@ func validateOwnerPurgeProgressAdmitted(ctx context.Context, n *namespace, q *co
 	if _, e = validateGCProgress(ctx, n, q, &gc); e != nil {
 		return e
 	}
-	return ownedPurgeOrigins(gc, journal)
+	return verifyOwnedGCOrigins(gc, journal)
 }
 
 type completionOwnerPurgeWorker struct {
@@ -460,7 +445,7 @@ func (w *completionOwnerPurgeWorker) plan(ctx context.Context, n *namespace, q *
 	if c.SourceObjects != 0 {
 		return completionPurgePlan{}, chunkfs.ErrPending
 	}
-	if e = ownedPurgeOrigins(gc, w.cfg.Journal); e != nil {
+	if e = verifyOwnedGCOrigins(gc, w.cfg.Journal); e != nil {
 		return completionPurgePlan{}, e
 	}
 	gcs, gsha, hsha, purged, e := q.purgeInputs(ctx, "")

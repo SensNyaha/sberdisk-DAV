@@ -72,9 +72,10 @@ against their preserved real receipts. The complete Python suite passed
 
 The `review-interrupted-completion-gc` command is a **GET-only
 verification gate**, separate from GC resume, GC recovery and purge.
-It handles an existing `blocked` or `paused` bounded transaction
-where **every** recorded source attempt is `confirmed`; an `intent`
-whose POST outcome is unknown causes immediate refusal.
+It handles an existing `blocked` or `paused` transaction with a durable
+manual pass limit or a scoped owned admission. **Every** recorded source
+attempt must be `confirmed`. An `intent` whose POST outcome is unknown
+causes immediate refusal.
 
 For the retained 2026-11-23 384 MiB two-file SberDisk test, the
 original plan is SHA-256
@@ -88,11 +89,14 @@ cross-check independently passed 117 Python tests at commit
 
 1. The exact approved original v1 dry-run plan, state, queue and
    SHA-256. An active `gc-active.json` fence for that plan must exist.
-2. A durable bounded transaction in `paused` or `blocked` phase,
+2. A durable transaction in `paused` or `blocked` phase,
    with at least one prior confirmation but not yet complete. An
    uncertain `intent` or another plan/fence is refused.
 3. Namespace/queue fingerprints, verified final metadata, manifest
    source/reference parity and original final publication identities.
+   For a scoped owned transaction, the original owned policy admission
+   and every source's immutable SDK upload receipt must also match both
+   before and after the provider checks.
 4. Every retained final object, read **in full** over verified TLS,
    with exact size, full SHA-256, and matching provider object identity
    before and after the read.
@@ -116,6 +120,27 @@ only, including `cloud_mutations=0` and
 `resume_authorized=false`. This is a fresh observation, **not**
 permission to run `resume-completion-gc`, modify the owner policy or
 permanently purge any object.
+
+## 2026-12-04 large owned confirmed-prefix review
+
+The earlier CLI refused a stopped mounted GC transaction when its
+`MaxSourcesPerPass` was zero. Scoped owned cleanup has a separate durable
+admission instead of that manual pass limit. The current review accepts
+a blocked owned transaction with a confirmed prefix and remaining
+sources, and still rejects an uncertain attempt before spending payload.
+It verifies both the existing owned admission and all original upload
+receipts. The same receipt validation serves scoped purge.
+
+The TLS fixture recovered an applied response loss without a second
+POST, then modeled a clean stop before the third removal. The previous
+code refused that confirmed prefix. The new review verified its two
+Trash IDs, two active sources and the full final. The transaction,
+fence, manifests, policy and SDK files remained byte-identical. Missing
+upload provenance or a missing policy ledger failed before metered
+reads. The focused profile passed under race in 32.832s, including the
+new 1.59s case, and vet and CLI build passed with a one-vCPU, 2 GiB
+container and zero memory events. This verifies the read-only reviewer.
+The running real 3 GiB owner has its original binary and limits.
 
 ## Safe one-use live execution on an independent state copy
 

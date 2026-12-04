@@ -147,7 +147,7 @@ func TestOwnerPurgeProgressRealRecoveredColdAudit(t *testing.T) {
 		if e = verifyGCExecutionObjects(ctx, n, &gc, proof, false); e != nil {
 			t.Fatal("new ordinary final ID/whole SHA", e)
 		}
-		if e = ownedPurgeOrigins(gc, s.gc.Journal); e != nil {
+		if e = verifyOwnedGCOrigins(gc, s.gc.Journal); e != nil {
 			t.Fatal("original owned source provenance", e)
 		}
 		for _, f := range gc.Plan.Files {

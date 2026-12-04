@@ -49,8 +49,9 @@ func reviewInterruptedCompletionGC(ctx context.Context, n *namespace, q *complet
 	if err != nil {
 		return report, err
 	}
+	owned := tx.OwnedPolicySHA256 != ""
 	if (tx.Phase != "blocked" && tx.Phase != "paused") ||
-		tx.PlanSHA256 != sha || tx.MaxSourcesPerPass <= 0 ||
+		tx.PlanSHA256 != sha || tx.MaxSourcesPerPass == 0 && !owned ||
 		len(tx.Attempts) == 0 || len(tx.Attempts) >= tx.Plan.SourceObjects {
 		return report, chunkfs.ErrPending
 	}
@@ -58,6 +59,18 @@ func reviewInterruptedCompletionGC(ctx context.Context, n *namespace, q *complet
 		if state != "confirmed" {
 			return report, chunkfs.ErrPending // unknown POST: recover separately
 		}
+	}
+	validate := func() error {
+		if owned {
+			if err := q.locked(ctx, q.checkOwnedLedgerLocked); err != nil {
+				return err
+			}
+			if err := verifyOwnedGCOrigins(tx, journal); err != nil {
+				return err
+			}
+		}
+		_, err := validateGCProgress(ctx, n, q, &tx)
+		return err
 	}
 	manifestPaths := make([]string, 0, len(tx.Plan.Files))
 	manifestBefore := make([][]byte, 0, len(tx.Plan.Files))
@@ -72,7 +85,7 @@ func reviewInterruptedCompletionGC(ctx context.Context, n *namespace, q *complet
 	}
 	// Validate exact durable namespace and queue ownership without changing
 	// paused/blocked status. A completed first final is still protected.
-	if _, err = validateGCProgress(ctx, n, q, &tx); err != nil {
+	if err = validate(); err != nil {
 		return report, err
 	}
 	// Full independent SHA-256 and exact before/after provider identity for
@@ -145,7 +158,7 @@ func reviewInterruptedCompletionGC(ctx context.Context, n *namespace, q *complet
 	}
 	// Revalidate the complete queue/namespace dependency graph after every
 	// remote GET; job or binding drift must invalidate the observation.
-	if _, err = validateGCProgress(ctx, n, q, &tx); err != nil {
+	if err = validate(); err != nil {
 		return interruptedGCReview{}, err
 	}
 	if err = check(ctx); err != nil {

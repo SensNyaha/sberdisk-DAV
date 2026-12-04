@@ -71,6 +71,23 @@ func (p completionCleanupOwnedPolicy) validWithSourceCeiling(ceiling int64) bool
 	return p.MaxJobs > 0 && p.MaxJobs <= 64 && p.MaxSourceObjects > 0 && p.MaxSourceObjects <= chunkfs.MaxCleanupReviewReferences && p.MaxSourceBytes > 0 && p.MaxSourceBytes <= ceiling
 }
 
+// Revalidate the original upload receipts even after the active source has
+// moved to Trash. This is local proof shared by review and scoped purge.
+func verifyOwnedGCOrigins(tx completionGCTx, journal string) error {
+	for _, file := range tx.Plan.Files {
+		for _, source := range file.Sources {
+			receipt, err := sdk.ReadSandboxOwnedUpload(tx.Plan.Scope, journal, tx.Plan.Scope+"/"+source.Key, source.Identity.ID)
+			if err != nil {
+				return err
+			}
+			if receipt.FileBytes != source.Identity.Size || receipt.SourceSHA256 != source.SHA256 {
+				return chunkfs.ErrCorrupt
+			}
+		}
+	}
+	return nil
+}
+
 func (p completionCleanupPolicy) binding() completionGCPlan {
 	if p.owned() {
 		o := p.Owned

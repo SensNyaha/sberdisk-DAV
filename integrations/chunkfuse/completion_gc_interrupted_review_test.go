@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -314,6 +316,78 @@ func TestInterruptedGCReviewAcceptsBlockedNoUnknownIntentWithoutResuming(t *test
 	after, e := q.readGCTx(sha)
 	if e != nil || after.Phase != "blocked" {
 		t.Fatalf("review automatically recovered or resumed blocked tx: %v", e)
+	}
+}
+
+func TestInterruptedGCReviewLargeOwnedConfirmedPrefix(t *testing.T) {
+	var deletes atomic.Int64
+	f := newEmptyPurgeFixture(t, purgeFixtureOptions{publication: true, interceptDelete: func(w http.ResponseWriter, r *http.Request, cloud *v96Cloud) bool {
+		if deletes.Add(1) != 2 {
+			return false
+		}
+		cloud.ServeHTTP(httptest.NewRecorder(), r)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	}}, 5_000_000)
+	f.addJobWithGC(t, "large.bin", bytes.Repeat([]byte{93}, 4*4096-37), false)
+	cfg := ownedConsumerConfig(t, f)
+	cfg.Policy.Version, cfg.Policy.Mode = 4, "owned-soft-delete-scoped-large"
+	cfg = rehashOwnedConfig(t, cfg)
+	worker := &completionCleanupWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
+	ctx := t.Context()
+	if err := worker.ready(ctx, f.n, f.q); !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) || deletes.Load() != 2 {
+		t.Fatal("scoped worker did not leave the original uncertain attempt", err)
+	}
+	tx := singleScopedTx(t, f.q)
+	f.reopen(t, false, true)
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
+	before := f.budget.Stats()
+	if _, err := reviewInterruptedCompletionGC(ctx, f.n, f.q, tx.PlanSHA256, f.journal, f.proof, check); !errors.Is(err, chunkfs.ErrPending) || f.budget.Stats() != before {
+		t.Fatal("an undocumented POST outcome was reviewed instead of refused", err)
+	}
+	if err := executeCompletionGC(ctx, f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, false, true); err != nil {
+		t.Fatal("reconcile applied fixture POST without a writer", err)
+	}
+	tx = singleScopedTx(t, f.q)
+	if tx.Phase != "recovered" || tx.MaxSourcesPerPass != 0 || len(tx.Attempts) != 2 || tx.OwnedPolicySHA256 != cfg.SHA256 {
+		t.Fatal("fixture did not retain the expected owned confirmed prefix")
+	}
+	// Model the same durable prefix after a stop between two delete attempts.
+	// The recovery above already proved and committed both original effects.
+	tx.Phase = "blocked"
+	if err := f.q.saveGCTx(ctx, &tx); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Dir(f.state)
+	original, err := gcEvidenceDigest(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := reviewInterruptedCompletionGC(ctx, f.n, f.q, tx.PlanSHA256, f.journal, f.proof, check)
+	if err != nil || result.Phase != "blocked" || result.Finals != 1 || result.ActiveSources != 2 || result.TrashedSources != 2 ||
+		result.ActiveSourceBytes != 8192 || result.TrashedSourceBytes != 8192 {
+		t.Fatalf("bad large owned GET review: %+v %v", result, err)
+	}
+	after, err := gcEvidenceDigest(base)
+	if err != nil || after != original || deletes.Load() != 2 || f.posts.Load() != 0 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
+		t.Fatal("GET review changed non-budget evidence, dispatched a POST, or released the fence", err)
+	}
+	for _, pattern := range []string{filepath.Join(f.journal, "*.upload-owned"), filepath.Join(f.q.dir, ownedCleanupLedgerName)} {
+		files, err := filepath.Glob(pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatal("fixture lacks immutable ownership evidence", err)
+		}
+		before := f.budget.Stats()
+		if err = os.Rename(files[0], files[0]+".held"); err != nil {
+			t.Fatal(err)
+		}
+		_, err = reviewInterruptedCompletionGC(ctx, f.n, f.q, tx.PlanSHA256, f.journal, f.proof, check)
+		if restore := os.Rename(files[0]+".held", files[0]); restore != nil {
+			t.Fatal(restore)
+		}
+		if err == nil || f.budget.Stats() != before || deletes.Load() != 2 || f.posts.Load() != 0 {
+			t.Fatal("review accepted missing origin or policy evidence or spent ledger before refusal", err)
+		}
 	}
 }
 

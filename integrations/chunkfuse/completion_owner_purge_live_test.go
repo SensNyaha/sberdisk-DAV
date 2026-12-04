@@ -114,7 +114,7 @@ func TestOwnerPurgeRealProductionCLIAndColdQuota(t *testing.T) {
 	}); e != nil || gc.Plan.SourceObjects != 1 || len(gc.Plan.Files) != 1 || gc.sources()[review.Source.Key] != review.Source || gc.Plan.Files[0].Final != review.Final {
 		t.Fatal("review differs from durable owned GC", e)
 	}
-	if e = ownedPurgeOrigins(gc, base+"/journal"); e != nil {
+	if e = verifyOwnedGCOrigins(gc, base+"/journal"); e != nil {
 		t.Fatal(e)
 	}
 	if e = verifyGCExecutionObjects(ctx, n, &gc, proof, false); e != nil {
