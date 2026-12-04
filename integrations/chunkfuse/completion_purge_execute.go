@@ -103,6 +103,11 @@ type ownerPurgeHooks struct {
 
 var errPurgeEffectWindow = errors.New("permanent purge window has insufficient time for another source")
 
+func logLargePurgePhase(phase string, plan completionPurgePlan) {
+	log.Printf("CHUNKFS_PURGE_PROGRESS phase=%s source_objects=%d source_bytes=%d final_bytes=%d",
+		phase, plan.SourceObjects, plan.SourceBytes, plan.FinalBytes)
+}
+
 func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool, hooks *ownerPurgeHooks, maxSources int) (err error) {
 	if !p.valid() {
 		return errNSInvalid
@@ -186,6 +191,11 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			return err
 		}
 	}
+	var window *cleanupPhaseWindow
+	if !recoverOnly && tx.Scoped != nil && tx.Phase != "complete" && hooks != nil && hooks.Window != nil {
+		window = hooks.Window
+		logLargePurgePhase("verification", p)
+	}
 	workers := 1
 	if hooks == nil {
 		workers = n.gcReviewWorkers()
@@ -234,26 +244,25 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			}
 		}
 	}
-	var window *cleanupPhaseWindow
 	var stopBefore time.Time
-	if !recoverOnly && tx.Scoped != nil && hooks != nil && hooks.Window != nil {
+	if window != nil {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		window = hooks.Window
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(window.parent, window.timeout)
 		defer cancel()
 		deadline, _ := ctx.Deadline()
 		stopBefore = deadline.Add(-cleanupEffectHeadroom)
-		log.Printf("CHUNKFS_PURGE_PROGRESS phase=executing source_objects=%d source_bytes=%d final_bytes=%d",
-			p.SourceObjects, p.SourceBytes, p.FinalBytes)
 	}
 	tx.Phase = "executing"
 	if err = q.savePurgeTx(ctx, &tx); err != nil {
 		return err
 	}
 	initialAttempts := len(tx.Attempts)
+	if window != nil {
+		logLargePurgePhase("executing", p)
+	}
 	for _, source := range p.Sources {
 		if err = ctx.Err(); err != nil {
 			return err
@@ -302,6 +311,15 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		if err = q.savePurgeTx(ctx, &tx); err != nil {
 			return err
 		}
+		if window != nil {
+			// Existing attempts were all confirmed before entering the effects
+			// window. The current effect now has a durable confirmation too.
+			confirmed := len(tx.Attempts)
+			if confirmed == initialAttempts+1 || confirmed%32 == 0 || confirmed == p.SourceObjects {
+				log.Printf("CHUNKFS_PURGE_PROGRESS phase=confirmed confirmed_objects=%d source_objects=%d",
+					confirmed, p.SourceObjects)
+			}
+		}
 	}
 	complete := len(tx.Attempts) == p.SourceObjects
 	for _, state := range tx.Attempts {
@@ -314,6 +332,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(window.parent, window.timeout)
 			defer cancel()
+			logLargePurgePhase("result", p)
 		}
 		if err = validate(); err != nil {
 			return err

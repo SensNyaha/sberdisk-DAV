@@ -179,6 +179,11 @@
   worker/cloud liveness. [Regression](../integrations/chunkfuse/completion_test.go)
   и [проверка actual blocked queue](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md)
   есть; это не закрывает общую observability P2-01.
+- Журнал крупного purge показывает планирование, проверку, исполнение
+  и финальную сверку. Счётчик подтверждений меняется после записи
+  квитанций на диск и ограничен первым действием, шагом в 32 объекта
+  и последним подтверждением.
+  [Проверка фаз и неизвестных исходов](ORDINARY_LARGE_FILE_TIER.md#independent-phase-limits-for-large-mounted-purge).
 - Действия: snapshot API и CLI, bounded labels, pipeline/GC queue states,
   resource admission vs actual usage, operator alerts без private paths;
   корреляция безопасным transaction/path digest, не signed URL.

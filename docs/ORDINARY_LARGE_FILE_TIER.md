@@ -1698,6 +1698,19 @@ reservation adds 3221225436 bytes and three operations to the same
 reservation once and rejected reapplying the old SHA-256. A failed
 proof stops the dependent service before it sends provider requests.
 
+The owner now logs planning, verification, execution and the terminal
+proof for the large purge policy. The execution marker follows the
+durable transaction write. Confirmation counts appear for the first new
+effect, each multiple of 32 and the last source. Each count follows its
+own persisted receipt. The messages contain aggregate quantities.
+
+The focused Linux/amd64 race suite passed in 37.601s, with vet and CLI
+build, on one vCPU with a 2 GiB limit and zero memory events. The window
+test asserts that a stop before the first effect emits zero confirmation
+markers, and explicit GET recovery and resumed execution produce the
+ordered progress events. The 925-source actor currently uses the earlier
+`f561b07` binary.
+
 The same `f561b07` owner passed a separate network-disabled VPS FUSE
 probe in invocation `d070e0ade7c04312b41b1d84760efcb4`. Under a quarter
 vCPU and 256 MiB with zero swap, it fsynced two disjoint writes to a sparse

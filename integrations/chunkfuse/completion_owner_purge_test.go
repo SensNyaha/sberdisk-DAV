@@ -8,9 +8,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,6 +123,10 @@ func TestLargeOwnerPurgeEffectsAndResultHaveIndependentWindows(t *testing.T) {
 	if err := worker.prepare(ctx, f.n, f.q); err != nil {
 		t.Fatal(err)
 	}
+	var progress bytes.Buffer
+	previousLog := log.Writer()
+	log.SetOutput(&progress)
+	t.Cleanup(func() { log.SetOutput(previousLog) })
 	plan, err := worker.plan(ctx, f.n, f.q, gc)
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +167,26 @@ func TestLargeOwnerPurgeEffectsAndResultHaveIndependentWindows(t *testing.T) {
 	if proof.proof.IsZero() || !proof.effect.After(proof.proof) || !proof.result.After(proof.effect) ||
 		tx.Phase != "complete" || f.posts.Load() != 2 || !tx.QuotaObserved || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != 8192 {
 		t.Fatalf("purge windows or final evidence differ: %v %v %v phase=%s posts=%d", proof.proof, proof.effect, proof.result, tx.Phase, f.posts.Load())
+	}
+	log.SetOutput(previousLog)
+	var phases []string
+	for line := range strings.SplitSeq(progress.String(), "\n") {
+		if _, event, found := strings.Cut(line, "CHUNKFS_PURGE_PROGRESS phase="); found {
+			phases = append(phases, event)
+		}
+	}
+	want := []string{
+		"planning source_objects=2 source_bytes=8192 final_bytes=7001",
+		"verification source_objects=2 source_bytes=8192 final_bytes=7001",
+		"executing source_objects=2 source_bytes=8192 final_bytes=7001",
+		"verification source_objects=2 source_bytes=8192 final_bytes=7001",
+		"executing source_objects=2 source_bytes=8192 final_bytes=7001",
+		"confirmed confirmed_objects=1 source_objects=2",
+		"confirmed confirmed_objects=2 source_objects=2",
+		"result source_objects=2 source_bytes=8192 final_bytes=7001",
+	}
+	if !slices.Equal(phases, want) {
+		t.Fatalf("purge progress = %q, want %q", phases, want)
 	}
 	f.verifyFinals(t)
 }

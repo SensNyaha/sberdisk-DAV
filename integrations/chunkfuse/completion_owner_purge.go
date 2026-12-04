@@ -473,11 +473,14 @@ func (w *completionOwnerPurgeWorker) plan(ctx context.Context, n *namespace, q *
 	}
 	sortPurgeSources(p.Sources)
 	p.SourceObjects = len(p.Sources)
+	p.FinalBytes = c.FinalBytes
+	if w.cfg.Policy.largeOwned() {
+		logLargePurgePhase("planning", p)
+	}
 	if e = proveCompletionGCObjects(ctx, &c, w.proof, 1); e != nil {
 		return completionPurgePlan{}, e
 	}
 	p.Contexts = []completionGCPlan{c}
-	p.FinalBytes = c.FinalBytes
 	store, ok := w.proof.(chunkfs.OwnedPurgeStore)
 	if !ok {
 		return completionPurgePlan{}, chunkfs.ErrInvalid
