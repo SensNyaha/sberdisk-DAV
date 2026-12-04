@@ -51,6 +51,24 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from 6bb7f9f
+
+This candidate includes the ChunkFUSE file-range check before staging
+admission. The full offline suite passed formatting, race, vet and six
+binary builds. The audit counted 1178 root, 73 rclone and 620 ChunkFUSE
+race passes, including subtests, with respective skip counts of 15, two
+and 105. The kernel range regression passed in that suite. On one CPU
+and 2 GiB the container exited 0 with a peak of 1190912000 bytes and no
+memory events.
+
+Two assemblies produced the same 58867816-byte
+`go-sberdisk-dav-rc-6bb7f9f-linux-amd64.zip` with SHA-256
+`d7003d05ce6a79988f62967c91159d48253cc15ad61061080630c6879be1a009`.
+The audit matched 924 source files and six binaries. A fresh extraction
+tested both rclone plugins separately, ChunkFUSE help, and synthetic JWT
+import with an empty private guard. rclone emitted its provider overview
+warning and the offline smoke run exited 0.
+
 ## 2026-12-04 Windows tools from 91ada95
 
 Two Go 1.26.10 builds produced identical Windows executables. The native
