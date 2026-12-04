@@ -213,7 +213,7 @@ func runGCInterruptedReviewAction(ctx context.Context, state, queue, mount, jour
 		return err
 	}
 	defer n.close()
-	q, err := openCompletionQueue(queue)
+	q, err := openCompletionQueueForReview(queue)
 	if err != nil {
 		return err
 	}

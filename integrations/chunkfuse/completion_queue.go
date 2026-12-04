@@ -61,6 +61,7 @@ type completionJob struct {
 }
 type completionQueue struct {
 	dir        string
+	reviewOnly bool
 	cleanup    *completionCleanupWorker // set only by the locked RW mount owner
 	ownerPurge *completionOwnerPurgeWorker
 }
@@ -107,6 +108,15 @@ func openCompletionQueue(dir string) (*completionQueue, error) {
 	return &completionQueue{dir: dir}, nil
 }
 
+func openCompletionQueueForReview(dir string) (*completionQueue, error) {
+	q, err := openCompletionQueue(dir)
+	if err != nil {
+		return nil, err
+	}
+	q.reviewOnly = true
+	return q, nil
+}
+
 const maxCompletionRecordBytes = 4 << 20
 
 func completionRead(name string, out any) error {
@@ -134,6 +144,9 @@ func completionRead(name string, out any) error {
 	return nil
 }
 func (q *completionQueue) save(name string, value any, exclusive bool) error {
+	if q.reviewOnly {
+		return syscall.EROFS
+	}
 	f, err := os.CreateTemp(q.dir, ".completion-next-*")
 	if err != nil {
 		return err
@@ -164,7 +177,12 @@ func (q *completionQueue) save(name string, value any, exclusive bool) error {
 // Lock is held only across local bounded queue IO, never cloud requests.
 func (q *completionQueue) locked(ctx context.Context, fn func() error) error {
 	name := filepath.Join(q.dir, ".completion-lock")
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0600)
+	flags := os.O_CREATE | os.O_RDWR
+	if q.reviewOnly {
+		// flock on the existing read-only descriptor still excludes writers.
+		flags = os.O_RDONLY
+	}
+	f, err := os.OpenFile(name, flags, 0600)
 	if err != nil {
 		return err
 	}

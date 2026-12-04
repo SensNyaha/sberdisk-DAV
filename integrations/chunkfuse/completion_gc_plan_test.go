@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -565,6 +566,54 @@ func TestCompletionGCPlanActionAttestsQueueAndDoesNotMutate(t *testing.T) {
 	}
 	if binding.Version != completionBindingVersion {
 		t.Fatal("binding changed")
+	}
+}
+
+func TestCompletionGCPlanActionWithReadOnlyQueue(t *testing.T) {
+	n, q, m, _ := completedGCFixture(t, false)
+	state, scope := n.dir, n.scope
+	n.close()
+	base := filepath.Dir(state)
+	if err := os.Mkdir(filepath.Join(base, "journal"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	before, err := gcEvidenceDigest(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = syscall.Mount(q.dir, q.dir, "", syscall.MS_BIND, ""); err != nil {
+		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+			t.Skip("read-only bind mount requires CAP_SYS_ADMIN")
+		}
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := syscall.Unmount(q.dir, 0); err != nil {
+			t.Error(err)
+		}
+	})
+	if err = syscall.Mount("", q.dir, "", syscall.MS_BIND|syscall.MS_REMOUNT|syscall.MS_RDONLY, ""); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.OpenFile(filepath.Join(q.dir, ".completion-lock"), os.O_RDWR, 0); !errors.Is(err, syscall.EROFS) {
+		if f != nil {
+			f.Close()
+		}
+		t.Fatal("negative control did not expose a kernel read-only queue", err)
+	}
+	output := privateGCOutput(t)
+	mountpoint := filepath.Join(base, "mnt")
+	store := chunkfs.OfflineStore{Root: scope}
+	if err = runGCPlanAction(t.Context(), state, q.dir, mountpoint, m.InfoHash, "", output,
+		store, 4096, 8192, 16384, 0, defaultNetworkPolicy(), false); err != nil {
+		t.Fatal("GET-only planner could not lock the sealed queue", err)
+	}
+	var plan completionGCPlan
+	if err = completionRead(output, &plan); err != nil || plan.SourceObjects != 5 || plan.MutationAuthorized {
+		t.Fatal("read-only queue proof differs", err)
+	}
+	if after, err := gcEvidenceDigest(base); err != nil || after != before {
+		t.Fatal("GET-only planner changed retained evidence", err)
 	}
 }
 

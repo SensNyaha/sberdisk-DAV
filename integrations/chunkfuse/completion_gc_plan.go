@@ -835,7 +835,7 @@ func runGCPlanAction(ctx context.Context, state, queue, mountpoint, hash, journa
 		return err
 	}
 	defer n.close()
-	q, err := openCompletionQueue(queue)
+	q, err := openCompletionQueueForReview(queue)
 	if err != nil {
 		return err
 	}

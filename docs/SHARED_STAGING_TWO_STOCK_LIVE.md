@@ -1480,6 +1480,41 @@ ledger matched. The new ledger SHA-256 is
 `efb7bab62ea7128c5c9ec40a8dc27f7ca9adfc90430d14d5c8eff256afa95ecc`.
 This operation made no cloud requests. The reviewed source GC is pending.
 
+#### Separate GET-only review of the beta sources
+
+The original alpha review anchors 1252 non-ledger file hashes. The
+separate beta review keeps the same 32 GB test ledger, with 15917580257
+bytes previously reserved and 7053 operations. The exact plan protects
+final ID 1524183797 and independently reviews 610 sources totaling
+1279262720 bytes. This review has no SDK writer, no FUSE device and no
+quota-changing action.
+
+The first beta invocation `3313aa5e8baf44ab9520e4daec11be89` stopped
+before the first metered request. The CLI opened the existing queue lock
+with read-write access on a read-only mount. A network-disabled native
+control reproduced `EROFS` and acquired the same exclusive flock with a
+read-only descriptor. The original beta attempt retains its failure,
+unchanged ledger and matching before/after evidence.
+
+A separate invocation `d8d8472c6b654bb3901c495f291301a8` allows the
+existing lock file to open read-write while keeping the queue records
+and SDK journal read-only. It uses 15 percent of one vCPU, 256 MiB with
+zero swap, and one admitted request at 1 MiB/s. The live ledger has
+advanced, and an isolated terminal auditor is waiting to compare the
+fresh plan with the original sealed beta file. Quota-changing 608 MiB
+cleanup still waits for the 3 GiB purge quota proof.
+
+The successor CLI uses the existing queue lock read-only in the normal
+GC planner, interrupted GC dry review and purge planner. It still takes
+the exclusive flock and refuses queue or namespace changes during these
+reviews. A Linux bind-remount fixture reproduced the original `EROFS`
+with `e5f8d61`. The successor produced a five-source plan with identical
+queue, state and journal bytes on the same read-only filesystem. The
+focused planner, interrupted review and purge race run passed in
+39.059 seconds, followed by vet and a CLI build. It peaked at 746192896
+bytes with zero cgroup memory events. The live beta review still runs
+the previously sealed binary with its narrower file-level exception.
+
 #### Offline TLS cleanup at the same two-job scale
 
 An opt-in Linux SDK race test exercised the two-job distribution with

@@ -318,7 +318,7 @@ func (q *completionQueue) prepare(ctx context.Context, n *namespace, mountpoint 
 			}
 			allEntries = append(allEntries, j.Entries...)
 		}
-		return n.attachCompletion(q.dir, identity, allEntries)
+		return n.attachCompletion(q.dir, identity, allEntries, q.reviewOnly)
 	})
 }
 

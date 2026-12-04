@@ -397,6 +397,7 @@ func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, o
 	if err != nil {
 		return err
 	}
+	q.reviewOnly = action == "plan-completion-purge"
 	if err = q.prepare(ctx, n, mount); err != nil {
 		return err
 	}

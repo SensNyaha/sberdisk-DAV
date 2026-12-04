@@ -97,7 +97,7 @@ func (n *namespace) completionGuard() error {
 
 // ioMu is held by prepare/process; local namespace metadata is committed
 // before exposing the mount or sending any first final POST.
-func (n *namespace) attachCompletion(dir, id string, entries []completionEntry) error {
+func (n *namespace) attachCompletion(dir, id string, entries []completionEntry, reviewOnly bool) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.poison {
@@ -123,6 +123,9 @@ func (n *namespace) attachCompletion(dir, id string, entries []completionEntry) 
 		}
 	}
 	changed := n.completionQueue != dir || n.completionQueueID != id || !reflect.DeepEqual(n.completionSeals, seals)
+	if changed && reviewOnly {
+		return errNSCompletionRequired
+	}
 	n.completionQueue, n.completionQueueID, n.completionSeals = dir, id, seals
 	n.sealed = map[string]bool{}
 	for key := range seals {
