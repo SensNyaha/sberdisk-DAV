@@ -1400,6 +1400,14 @@ bytes over 6168 attempts and peak memory of 1048625152 bytes. The controller
 and observer remained active. Full cold SHA-256, EROFS and terminal quota
 acceptance are pending.
 
+At 08:42:47 UTC the original stock process had read 2012217344 of
+3221225435 cold kernel bytes, measured from its open file offset. Its
+offset at 08:36:10 UTC was 1997537280 bytes. The cold owner and the
+observer remained active. The ledger recorded 32270024593 bytes and
+7617 operations at 08:42:27 UTC. This interval shows slower progress;
+its cause and the whole-file hash remain unconfirmed. The production
+read-only unit retained PID 2123201 and zero restarts.
+
 #### Admission budget for the retained 3 GiB cleanup
 
 For the reviewed final and 925 sources, the automatic GC worker's two
