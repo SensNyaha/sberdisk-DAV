@@ -117,6 +117,22 @@ members to the manifest and native report.
 | Native test report | `1b2bb92fc046c2256ce1c75afa07d7a254ac91f38bb566820c96b6abb0a5ba50` |
 | Windows ZIP | `b116c301e6643d947ded139345051addfc23de42680d400a94e938e86e20e7bd` |
 
+### Linux candidate from the same source
+
+The sealed `7df4d17` source passed formatting, race, vet and the six-binary
+build. The audit counted 1175 root passes, 73 rclone passes and 620 ChunkFUSE
+passes, including subtests, with respective skip counts of 15, two and 105.
+The offline one-CPU container exited 0 with a 2 GiB limit and no memory
+events at a peak of 1267621888 bytes.
+
+Two packaging runs produced the same 58857633-byte
+`go-sberdisk-dav-rc-7df4d17-linux-amd64.zip` with SHA-256
+`9230ccdd8b36b1aa180ec5fcf1ae4a3e493e2509a88549d500612185605071af`.
+The audit matched 924 source files and all six binaries. A fresh extraction
+confirmed separate rclone plugin registration and ChunkFUSE CLI help.
+rclone emitted its known provider overview warning and the smoke run
+exited 0.
+
 ## 2026-12-04 Linux candidate from 41da745
 
 The sealed `41da745` source passed formatting, race and vet in all three
