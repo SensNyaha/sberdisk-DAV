@@ -51,6 +51,42 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Windows tools from 91ada95
+
+Two Go 1.26.10 builds produced identical Windows executables. The native
+Windows suite passed 252 cases and skipped six. It covered the old token
+being replaced during renewal or provider verification, cancellation while
+waiting for a credential writer, import and inspection, rclone read-only
+registration and copy, and three-piece torrent verification.
+
+Two assemblies produced the same 26351537-byte archive
+`go-sberdisk-dav-tools-91ada95-windows-amd64.zip`. A fresh extraction ran
+all three executables and the independent archive audit matched all seven
+members to the manifest. The test credentials were synthetic.
+
+| Windows candidate | SHA-256 |
+| --- | --- |
+| Source archive | `1deb2717f692ee5f230bb9a35064a0163ea08f92b858f1cf51819fbc07014158` |
+| Native test report | `babb4a533033ee336ff4bf270b1c88632b26331403fbeec41a9cbe537b06b691` |
+| Windows ZIP | `60df2905051c89a7689c406699eb06e56a293618ae293e00ee5bd5736a80a9df` |
+
+The focused Linux run reproduced both original renewal failures and passed
+96 race checks of the three regressions. The full auth, CLI and SDK race
+suites, vet and CLI build passed with a peak of 330321920 bytes and zero
+memory events. The first container exited before tests because its offline
+dependency cache was absent. The rerun used the existing read-only cache.
+Live SSO rotation and the full Linux release candidate are separate checks.
+
+## 2026-12-04 Linux regression from c44f6e8
+
+The exact source with serialized volume manifest accounting passed 1174
+root, 73 rclone and 619 ChunkFUSE race checks, including subtests. The
+respective skip counts were 15, two and 105. Formatting, vet and the
+six-binary build passed. The one-CPU container exited 0 with a 2 GiB limit,
+no network and no memory events at a peak of 1199493120 bytes. The source
+archive SHA-256 was
+`8113cf5baf733aa23a74a69ca8818a6866aac22bf1ca5df17229b10f40da6f83`.
+
 ## 2026-12-04 Windows tools from 7df4d17
 
 Two Go 1.26.10 builds produced identical Windows executables. Native
