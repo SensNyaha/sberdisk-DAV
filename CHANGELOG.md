@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 — preserve shared staging progress around quarantined uploads
+
+- Quarantined records still count against the staging limit. A disjoint
+  write can reclaim enough space from writable files. When writable staging
+  is insufficient, the request fails before flushing any of it.
+- Requests on a quarantined file keep its pending state and leave other
+  files' staging alone. A new uncertain upload still stops the request.
+
 ## 2026-12-04 — let cancelled file requests leave shared staging admission
 
 - A write, truncate or fsync waiting for another file's staging operation

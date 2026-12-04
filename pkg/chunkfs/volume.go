@@ -428,6 +428,15 @@ func (v *Volume) releaseStream() error {
 	}
 	return nil
 }
+
+// CheckWritable checks the local write fence without issuing a Store request.
+// Mutations still check the fence again under the Volume lock.
+func (v *Volume) CheckWritable() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.check()
+}
+
 func (v *Volume) check() error {
 	if v.closed {
 		return os.ErrClosed

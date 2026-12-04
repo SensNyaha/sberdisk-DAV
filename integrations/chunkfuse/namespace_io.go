@@ -103,17 +103,42 @@ func (n *namespace) makeStageRoom(ctx context.Context, incoming int64) error {
 		if used+incoming <= n.totalBudget {
 			return nil
 		}
-		if len(list) == 0 {
+		needed := used + incoming - n.totalBudget
+		var first volumePressure
+		var available int64
+		var pending error
+		for _, file := range list {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			// Pending bytes still count against used. Only stage that can
+			// be flushed can make room for this request.
+			if err := file.v.CheckWritable(); err != nil {
+				if !errors.Is(err, chunkfs.ErrPending) {
+					return err
+				}
+				if pending == nil {
+					pending = err
+				}
+				continue
+			}
+			if first.v == nil {
+				first = file
+			}
+			available += file.bytes
+			if available >= needed {
+				break
+			}
+		}
+		if available < needed {
+			if pending != nil {
+				return pending
+			}
 			return chunkfs.ErrBudget
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		// Make room in the most heavily staged file. Each committed block
-		// follows the ordinary upload intent and verification path.
-		file := list[0]
-		needed := used + incoming - n.totalBudget
-		if err := file.v.FlushStaged(ctx, max(0, file.bytes-needed)); err != nil {
+		// The largest writable volume flushes first. An error from this
+		// flush stops the request, including a new uncertain upload.
+		if err := first.v.FlushStaged(ctx, max(0, first.bytes-needed)); err != nil {
 			return err
 		}
 	}
@@ -145,6 +170,12 @@ func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) 
 	if at < 0 || at > math.MaxInt64-length ||
 		(length > 0 && n.maxLogical > 0 && at+length > n.maxLogical) {
 		return 0, chunkfs.ErrInvalid
+	}
+	if length == 0 {
+		return 0, nil
+	}
+	if err := v.CheckWritable(); err != nil {
+		return 0, err
 	}
 	count := 0
 	for count < len(p) {
@@ -196,6 +227,9 @@ func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 		return chunkfs.ErrInvalid
 	}
 	if size < v.Size() {
+		if err := v.CheckWritable(); err != nil {
+			return err
+		}
 		// Shrink may temporarily stage a rebuilt tail of one full block.
 		release, err := n.reserveStage(ctx, n.blocks)
 		if err != nil {

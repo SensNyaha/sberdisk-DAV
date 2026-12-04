@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -179,6 +180,125 @@ func TestKernelStatfsIncludesConfiguredFileCeiling(t *testing.T) {
 	info, err := f.Stat()
 	if err != nil || info.Size() != limit {
 		t.Fatalf("unexpected file after limit checks: %v, %v", info, err)
+	}
+}
+
+type appliedWithoutResponse struct {
+	chunkfs.Store
+	puts atomic.Int32
+}
+
+func (s *appliedWithoutResponse) PutOnce(ctx context.Context, key string, payload []byte) error {
+	s.puts.Add(1)
+	if err := s.Store.PutOnce(ctx, key, payload); err != nil {
+		return err
+	}
+	return io.ErrUnexpectedEOF
+}
+
+func TestKernelStagingPressureSkipsQuarantinedVolume(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	const block = 4096
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "objects")}
+	ledger, err := chunkfs.NewTransferBudget(store, filepath.Join(root, "budget"), "quarantine-pressure", 16*block, block, 8*block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	n, err := openNamespaceWithTotal(filepath.Join(root, "state"), ledger, block, 3*block, 3*block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	regular := n.store
+	lost := &appliedWithoutResponse{Store: regular}
+	create := func(name string, backend chunkfs.Store, payload []byte) entryMeta {
+		t.Helper()
+		n.store = backend
+		entry, err := n.create(nsRoot, name, "file")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if count, err := n.WriteAt(t.Context(), entry.ID, payload, 0); count != len(payload) || err != nil {
+			t.Fatalf("stage fixture: %d bytes, %v", count, err)
+		}
+		return entry
+	}
+	badBytes := bytes.Repeat([]byte{0x41}, 5*block/2)
+	goodBytes := bytes.Repeat([]byte{0x62}, block/2)
+	bad := create("quarantined.bin", lost, badBytes)
+	good := create("flushable.bin", regular, goodBytes)
+	target := create("incoming.bin", regular, nil)
+
+	mnt := filepath.Join(root, "mnt")
+	if err := os.Mkdir(mnt, 0700); err != nil {
+		t.Fatal(err)
+	}
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := server.Unmount(); err != nil {
+			t.Error(err)
+		}
+		server.Wait()
+	}()
+	f, err := os.OpenFile(filepath.Join(mnt, target.Name), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	incoming := bytes.Repeat([]byte{0x83}, block)
+	if count, err := f.WriteAt(incoming[:block/2], 0); count != 0 || !errors.Is(err, syscall.EIO) {
+		t.Fatalf("new uncertainty should stop this write: %d bytes, %v", count, err)
+	}
+	badVolume := n.volume(bad.ID)
+	spent := ledger.Stats()
+	if lost.puts.Load() != 1 || !badVolume.HasPending() || spent.ReservedBytes != block || spent.AttemptedOps != 1 || n.volume(good.ID).StageBytes() != block/2 {
+		t.Fatal("new uncertainty changed an unrelated file or lost its pending upload")
+	}
+	manifest := filepath.Join(n.volumePath(bad.ID), "manifest.json")
+	retained, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := os.OpenFile(filepath.Join(mnt, bad.Name), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocked.Close()
+	if count, err := blocked.WriteAt(incoming[:block/2], 0); count != 0 || !errors.Is(err, syscall.EIO) {
+		t.Fatalf("quarantined file accepted another write: %d bytes, %v", count, err)
+	}
+	if err := blocked.Truncate(0); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("quarantined file accepted a truncate: %v", err)
+	}
+	if ledger.Stats() != spent || n.volume(good.ID).StageBytes() != block/2 {
+		t.Fatal("an operation on the quarantined file flushed unrelated staging")
+	}
+	if count, err := f.WriteAt(incoming, 0); count != 0 || !errors.Is(err, syscall.EIO) {
+		t.Fatalf("write cannot fit around quarantined staging: %d bytes, %v", count, err)
+	}
+	if ledger.Stats() != spent || n.volume(good.ID).StageBytes() != block/2 {
+		t.Fatal("an oversized write spent transfer budget without creating enough room")
+	}
+	if count, err := f.WriteAt(incoming[:block/2], 0); count != block/2 || err != nil {
+		t.Fatalf("unrelated write stayed blocked by quarantined staging: %d bytes, %v", count, err)
+	}
+	if current, err := os.ReadFile(manifest); err != nil || !bytes.Equal(current, retained) || lost.puts.Load() != 1 {
+		t.Fatalf("quarantined manifest changed or its upload was repeated: %v", err)
+	}
+	if current := ledger.Stats(); current.ReservedBytes != 3*block || current.AttemptedOps != 3 {
+		t.Fatalf("expected just one healthy PUT and verification GET, got %+v", current)
+	}
+	if _, used := n.stagePressure(); used != 3*block || !bytes.Equal(getAll(t, badVolume, len(badBytes)), badBytes) ||
+		!bytes.Equal(getAll(t, n.volume(good.ID), len(goodBytes)), goodBytes) ||
+		!bytes.Equal(getAll(t, n.volume(target.ID), block/2), incoming[:block/2]) {
+		t.Fatal("admission changed acknowledged data or bypassed the shared byte ceiling")
 	}
 }
 
