@@ -1436,6 +1436,14 @@ busy error is the contract, and the corrected test checks the unchanged
 ledger ceiling after refusal. Windows continues to exclude the Linux
 exclusive ledger lock.
 
+The sealed `5be78aa` race binary passed eight more ledger checks on the
+target VPS. The systemd run took 1.621s with a quarter of one vCPU, a
+512 MiB ceiling and zero swap. The cgroup recorded 18374656 peak bytes
+and zero memory events. The test received no provider credentials and
+used only synthetic local state. The production read-only unit still
+had PID 2123201 and zero restarts. The terminal log SHA-256 is
+`e0f7a69716188b7dd1b56bb382dad1a02a13313534e79d75589be0a60c55ee94`.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
