@@ -1513,6 +1513,17 @@ bytes with zero events. The working read-only service still had PID
 2123201 and zero restarts. Cleanup, quota return and the two final
 readbacks are pending.
 
+A separate local audit service is waiting for that exact owner to exit.
+It has no network access or credential access. Before the exit it bound
+the running process, boot and trusted systemd start to the root-owned
+controller output descriptor. After exit it checks the exact GC and
+purge transactions, SDK receipts, quota observations, protected final,
+original state and cumulative ledger. Its invocation is
+`39f8fc6cd3404ccd842e9e76abe90bad`. At 10:35:21 UTC the cleanup owner was
+still reading proofs, with 37979553607 reserved bytes across 9481 operations
+and no GC or purge transaction. The independent ordinary reader requires
+a successful terminal audit and an exact separate read reservation.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
