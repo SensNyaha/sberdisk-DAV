@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — let cancelled file requests leave shared staging admission
+
+- A write, truncate or fsync waiting for another file's staging operation
+  returns when its context expires. The operation that already holds
+  admission keeps responsibility for its commit.
+
 ## 2026-12-04 — validate ChunkFUSE file ranges before reserving staging
 
 - Reject an out-of-range write before staging its prefix or flushing a

@@ -8,7 +8,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
@@ -266,6 +268,102 @@ func TestGlobalStagingBudgetAcrossMultipleFiles(t *testing.T) {
 	_, used = ns.stagePressure()
 	if used > 4096 {
 		t.Fatalf("global limit violated after tombstone: %d", used)
+	}
+}
+
+type heldStagingUpload struct {
+	chunkfs.Store
+	entered, release chan struct{}
+}
+
+func (s heldStagingUpload) PutOnce(ctx context.Context, key string, payload []byte) error {
+	close(s.entered)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.release:
+		return s.Store.PutOnce(ctx, key, payload)
+	}
+}
+
+func TestNamespaceCanceledIOLeavesSharedAdmissionQueue(t *testing.T) {
+	const block = 4096
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "objects")}
+	n, err := openNamespaceWithTotal(filepath.Join(root, "state"), store, block, 2*block, 2*block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	ctx := t.Context()
+	upload := heldStagingUpload{Store: n.store, entered: make(chan struct{}), release: make(chan struct{})}
+	n.store = upload
+	first, err := n.create(nsRoot, "flushing.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Give only the already-running flush a held Store. The disjoint file
+	// uses the normal store and can proceed after that flush completes.
+	n.store = upload.Store
+	second, err := n.create(nsRoot, "queued.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{0x52}, block)
+	for _, file := range []entryMeta{first, second} {
+		if count, err := n.WriteAt(ctx, file.ID, payload, 0); count != block || err != nil {
+			t.Fatalf("stage fixture data: %d bytes, %v", count, err)
+		}
+	}
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	release := sync.OnceFunc(func() { close(upload.release) })
+	defer release()
+	flushed := make(chan error, 1)
+	workers.Go(func() { flushed <- n.Sync(ctx, first.ID) })
+	select {
+	case <-upload.entered:
+	case <-time.After(time.Second):
+		t.Fatal("first fsync did not enter the held upload")
+	}
+	waits := []struct {
+		name string
+		call func(context.Context) error
+	}{
+		{"write", func(ctx context.Context) error {
+			count, err := n.WriteAt(ctx, second.ID, []byte{0xff}, 0)
+			if count != 0 {
+				t.Errorf("expired write committed %d bytes", count)
+			}
+			return err
+		}},
+		{"truncate", func(ctx context.Context) error { return n.Truncate(ctx, second.ID, 0) }},
+		{"fsync", func(ctx context.Context) error { return n.Sync(ctx, second.ID) }},
+	}
+	for _, wait := range waits {
+		deadline, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+		defer cancel()
+		result := make(chan error, 1)
+		workers.Go(func() { result <- wait.call(deadline) })
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("queued %s did not return its deadline: %v", wait.name, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("queued %s waited past its deadline for the unrelated fsync", wait.name)
+		}
+	}
+	secondVolume := n.volume(second.ID)
+	if secondVolume.StageBytes() != block || len(secondVolume.RemoteBlocks()) != 0 || !bytes.Equal(getAll(t, secondVolume, block), payload) {
+		t.Fatal("cancelled requests changed the staged file")
+	}
+	release()
+	if err := <-flushed; err != nil {
+		t.Fatal(err)
+	}
+	if count, err := n.WriteAt(ctx, second.ID, []byte{0x26}, block); count != 1 || err != nil {
+		t.Fatalf("live retry did not acquire released admission: %d bytes, %v", count, err)
 	}
 }
 

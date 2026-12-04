@@ -12,6 +12,36 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
+// namespaceIOLock serializes mutations that share staging admission. A file
+// operation can leave the queue when its request ends while the current
+// owner remains responsible for completing its transaction.
+type namespaceIOLock chan struct{}
+
+func (l namespaceIOLock) Lock()   { l <- struct{}{} }
+func (l namespaceIOLock) Unlock() { <-l }
+
+func (l namespaceIOLock) TryLock() bool {
+	select {
+	case l <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (l namespaceIOLock) LockContext(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case l <- struct{}{}:
+	}
+	if err := ctx.Err(); err != nil {
+		l.Unlock()
+		return err
+	}
+	return nil
+}
+
 type volumePressure struct {
 	id    string
 	bytes int64
@@ -90,7 +120,9 @@ func (n *namespace) makeStageRoom(ctx context.Context, incoming int64) error {
 }
 func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) (int, error) {
 	chunkfs.MarkWritePhase(ctx, chunkfs.WriteNamespaceLock)
-	n.ioMu.Lock()
+	if err := n.ioMu.LockContext(ctx); err != nil {
+		return 0, err
+	}
 	defer n.ioMu.Unlock()
 	chunkfs.MarkWritePhase(ctx, chunkfs.WriteNamespaceGuard)
 	n.mu.Lock()
@@ -142,7 +174,9 @@ func (n *namespace) WriteAt(ctx context.Context, id string, p []byte, at int64) 
 	return count, nil
 }
 func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
-	n.ioMu.Lock()
+	if err := n.ioMu.LockContext(ctx); err != nil {
+		return err
+	}
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
 	if err := n.completionGuardLocked(); err != nil {
@@ -172,7 +206,9 @@ func (n *namespace) Truncate(ctx context.Context, id string, size int64) error {
 	return v.Truncate(ctx, size)
 }
 func (n *namespace) Sync(ctx context.Context, id string) error {
-	n.ioMu.Lock()
+	if err := n.ioMu.LockContext(ctx); err != nil {
+		return err
+	}
 	n.mu.Lock()
 	err := n.completionGuardLocked()
 	v, sealed := n.volumes[id], n.sealed[id]

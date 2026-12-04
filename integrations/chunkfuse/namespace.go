@@ -55,7 +55,7 @@ type nsDisk struct {
 type namespace struct {
 	lock              *os.File
 	mu                sync.Mutex
-	ioMu              sync.Mutex
+	ioMu              namespaceIOLock
 	dir               string
 	store             chunkfs.Store
 	readCache         *chunkfs.ReadCache
@@ -351,7 +351,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, e
 	}
-	n := &namespace{lock: lock, dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	n := &namespace{lock: lock, ioMu: make(namespaceIOLock, 1), dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
 	content, err := readNamespaceTree(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}
