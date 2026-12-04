@@ -1,6 +1,13 @@
 # Torrent Storage: подробные задачи
 
-Latest P0-01 integration (2026-11-19): new CLI namespaces default to namespace3/
+P0-03/P0-04 status on 2026-12-04. The independent native 3 GiB audit
+passed publication, full cold SHA-256, EROFS, the exact quota delta and
+clean termination with one vCPU and a 2 GiB limit. The complete 1 GiB
+cycle separately passed GC, purge and ordinary rclone readback. The 3 GiB
+sources remain for a separately reviewed cleanup of 925 original objects.
+[Native 3 GiB acceptance](ORDINARY_LARGE_FILE_TIER.md#native-3-gib-publication-and-cold-read-passed).
+
+P0-01 layout checkpoint (2026-11-19): new CLI namespaces default to namespace3/
 files with original torrent paths and queue publication fences. Whole-list
 collision preflight and owner-context GC/purge proof implemented. Full root619/
 rclone57/chunkfuse356 race passes; all vet/CLI builds PASS. Final focused stock
