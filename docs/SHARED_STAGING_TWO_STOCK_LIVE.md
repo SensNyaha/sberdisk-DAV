@@ -1421,3 +1421,28 @@ cleanup remain separate acceptance gates.
 | Runtime log | `b3a52a90a756d3a3df338e20c144e282885dfac4613346f29d961e3b3d550e1b` |
 | Before quota | `058e51023b0a440f5cba31c28bc0f3f1b30b0c05e41f959f6f9e5e699c8e722f` |
 | After quota | `bd6456f4d432931d9d36849974a92a4a9484a4b35c9c010f7f42c97f1efb880e` |
+
+#### Exact retained cleanup candidates for both native jobs
+
+On 2026-12-04 the original service was inactive, with no test mount or
+cgroup. A local VPS audit held the original namespace and queue locks
+and checked both archived job seals, both manifests and all 1238 original
+SDK upload receipts against the two pinned historical plans. The 626
+`alpha.bin` and 610 `beta.bin` sources have disjoint IDs and keys. Their
+combined size is 2592079872 bytes. The two protected final IDs, sizes
+and SHA-256 values match the original terminal proof. The transfer ledger
+still records 14155972560 bytes of 24000000000 and 6326 attempted operations.
+The audit made zero provider requests. It changed no actor files and the
+production read-only service still had PID 2123201 and zero restarts.
+
+The local review SHA-256 is
+`bb75c952025668bef44545ded529ee5c6e0816cceeef47bda74b24f2a15aecfc`.
+The draft SHA-256 is
+`a18b66e1ee5bb8abc242d09e93be1dff32c708aa1bbd091c55b4015c47bf5080`.
+It pins the two source sets and both protected finals, and proposes
+an accounting ceiling of 32 GB while retaining all existing spend.
+The VPS ledger remains at 24 GB. Before execution, each GC plan needs
+fresh provider proof matched to that job's original candidates, and the
+combined purge needs fresh Trash and final proof. Wait for the separate
+3 GiB cleanup quota observation to close before taking a quota baseline
+for this scope. No cleanup was launched from the draft.
