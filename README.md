@@ -11,19 +11,19 @@
 [авторизация и выпуск](docs/TODO_RELEASE.md). Проверенные сценарии и открытые
 условия выпуска собраны в [статусе релиза](docs/RELEASE_STATUS.md).
 
-Внутренний Linux/amd64 ZIP-кандидат `a5f3ac0` содержит зафиксированные
-исходники, сборочный скрипт и шесть проверенных бинарников. Сборка прошла
-полные проверки race и vet. ChunkFUSE записывает в журнал начало
-проверки объектов и переход к исполнению длительной очистки.
-[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-03-internal-candidate-from-a5f3ac0).
+Внутренний Linux/amd64 ZIP-кандидат `9429f76` содержит исходники,
+сборочный скрипт и шесть проверенных бинарников. Прошли проверки race,
+vet, воспроизводимости ZIP и загрузки плагинов из распакованного архива.
+[Сборка и проверка архива](docs/OFFLINE_RC_BUILD.md#2026-12-04-linux-candidate-from-9429f76).
 
 На VPS с 1 vCPU и лимитом 2 ГиБ два Transmission опубликовали 608 МиБ.
 Независимый аудит подтвердил полный SHA-256 обоих файлов после
-холодного монтирования, EROFS и точный прирост занятой квоты. Отдельно
-прошло полное холодное чтение 1 ГиБ из копии состояния после сбоя.
-Приёмка непрерывного цикла 1 ГиБ с публикацией и очисткой продолжается.
+холодного монтирования, EROFS и точный прирост занятой квоты. Отдельный
+непрерывный цикл 1 ГиБ прошёл публикацию, очистку 554 исходных чанков
+и возврат квоты. Полный SHA-256 совпал после холодного монтирования
+и отдельного чтения штатным rclone.
 [608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance) ·
-[Холодная проверка 1 ГиБ](docs/LARGE_AUTOMATIC_LIFECYCLE.md#full-native-read-only-recovery-of-the-staged-1-gib-source).
+[Непрерывный цикл 1 ГиБ](docs/ORDINARY_LARGE_FILE_TIER.md#uninterrupted-native-1-gib-lifecycle-passed).
 
 New CLI `-multi` namespaces publish completed torrents under `files/` with
 their original paths and require a separate private `-completion-queue`.

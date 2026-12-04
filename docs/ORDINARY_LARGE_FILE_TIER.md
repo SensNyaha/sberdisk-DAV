@@ -1253,6 +1253,46 @@ had PID 2123201 and zero restarts.
 | Admission receipt | `0adf2b021f288477c86fda0d9ab2f131778493a4e77687554bd23358168d95ca` |
 | One-use action | `2157a5d43f4316ca36c84ac164984d773139757bdd93e43833f17a29fc291259` |
 
+#### Uninterrupted native 1 GiB lifecycle passed
+
+Invocation `419f5cc41886449fa64f49741ac15044` completed in 21593.22 seconds
+with stock Transmission and one writable owner. Independent
+SDK readback and a cold read-only FUSE mount matched all 1073741787 bytes
+of the final at provider ID 1526064372. The SHA-256 was
+`94c2618b851e5dcfff2d64641675373f75fbcf263f1201cac85e948957488432`.
+The original open descriptor remained readable and the cold mount returned
+`EROFS` on a write open.
+
+GC and permanent purge both confirmed all 554 original source objects.
+The 2323644416 source bytes were returned to quota and the net increase in
+used quota was exactly 1073741787 bytes. Provider capacity stayed the same
+over the quota window. The independent terminal observer checked the
+prepublication manifest, all 555 SDK upload receipts, all 1108 purge
+records and an inventory of 2282 files. No staged records, source references
+or pending SDK requests remained. The owner exited 0, the mount and cgroup
+were absent, and the production read-only service still had PID 2123201
+and zero restarts.
+
+One vCPU, 2 GiB and zero swap were enforced. Peak memory was 398999552
+bytes with all memory events zero. Sampled local state peaked at 205611008
+bytes. The cumulative ledger ended at 33961574030 of 64000000000 bytes and
+15874 operations, including the original observer reservation. Terminal
+review SHA-256 was `7bbafe939b634d030541cd0d1c77c15e366a5562ae13035d8b959e0314bab0de`.
+Terminal inventory SHA-256 was
+`52814f0f899b2c11914719c263bcb638f819a4099cf87a8b84a0cd0e24966aa3`.
+
+A separate native rclone invocation `a784c3679bb0419fab20f1c318956c6c`
+copied the entire final in 267.26 seconds. Both listings matched ID
+1526064372, and the copy matched the original SHA-256. The independent
+audit matched the exact invocation and original sealed inventory and
+confirmed that scratch files had been removed. The read-only action
+reserved 1073741788 bytes and three commands in a continuation receipt.
+The cumulative total was 35035315818 of 64000000000 bytes over 15877
+operations. The action SHA-256 was
+`b595630d3d299cbe21e6a8d2eeba6d6e40a98aaf50370fc87dda1dd58554520c`, and
+the result SHA-256 was
+`99b132b7116f77f05c4800309e5f8dfdcd6b364b799e101b1ca8647491b4c099`.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

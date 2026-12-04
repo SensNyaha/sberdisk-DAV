@@ -463,6 +463,11 @@ Transmission, затем отдельная совместимость qBittorre
 
 **Файлы существенно >100 МБ. Приоритет P0. Статус IN_PROGRESS.**
 
+- Непрерывный прогон 1 ГиБ прошёл на целевом VPS с одним vCPU и лимитом
+  2 ГиБ. Подтверждены публикация, GC и purge 554 исходных чанков,
+  возврат 2 323 644 416 байт квоты, полный SHA-256 после холодного
+  монтирования и отдельное чтение обычным rclone.
+  [Терминальный аудит](ORDINARY_LARGE_FILE_TIER.md#uninterrupted-native-1-gib-lifecycle-passed).
 - Результат: streaming финализация 100 МБ → 256/512 МБ → 1 ГБ → несколько
   ГБ и большие multi-file без RAM/SSD полного размера, с budget/quota audit.
 - Код: [live cap](../integrations/chunkfuse/backend_live.go),

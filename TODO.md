@@ -1,5 +1,12 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-04, 2026-12-04 UTC. Непрерывный прогон 1 ГиБ на VPS прошёл полный
+цикл stock Transmission, публикацию, GC и purge 554 чанков и холодное
+чтение. Прирост занятой квоты равен размеру финала. Штатный rclone отдельно
+подтвердил полный SHA-256 и исходный ID объекта. Прогон прошёл с одним vCPU
+и лимитом 2 ГиБ без событий OOM.
+[Терминальный аудит](docs/ORDINARY_LARGE_FILE_TIER.md#uninterrupted-native-1-gib-lifecycle-passed).
+
 P1-05/P2-02, 2026-12-03 UTC. Добавлены штатный `sberdav-mount.service`,
 read-only конфигурация и запуск из проверенной пары rclone/плагин.
 На VPS прошли запуск по `.path`, видимый хосту FUSE, EROFS и откат
@@ -2086,7 +2093,7 @@ live-тесты используют отдельные одноразовые s
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge и квота | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL, восемь проходов GC для 172 объектов | purge и возврат квоты для 69, 106 и 172 объектов; холодное чтение финала 512 МиБ | проверить отказы и длительную нагрузку, более крупные объёмы | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ, эксперимент 3 ГиБ | непрерывно до 512 МиБ на файл, два клиента на 608 МиБ суммарно, 1 ГиБ после восстановления | непрерывный 1 ГиБ, несколько гигабайт, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-04 | Файлы существенно >100 МБ | P0 | IN_PROGRESS | stock/CLI/FUSE 1 ГиБ и multifile 384 МиБ, эксперимент 3 ГиБ | непрерывный 1 ГиБ с очисткой, два клиента на 608 МиБ суммарно | несколько гигабайт, прерывания и длительная нагрузка | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Аварии и согласование неизвестных исходов | P1 | TODO | partial | v113–116 partial | active HTTP / dual crash | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |

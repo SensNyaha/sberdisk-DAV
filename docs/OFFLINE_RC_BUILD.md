@@ -51,6 +51,25 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from 9429f76
+
+The sealed `9429f76` source passed formatting, race and vet across the
+root, rclone and ChunkFUSE modules with Go 1.26.10. The audit counted
+1173, 73 and 617 passes respectively, including subtests. The respective
+skip counts were 15, two and 105. The required kernel tests covered stock
+Transmission resume, completion recovery after SIGKILL, staged writes,
+automatic finalization and ownership-checked cleanup. Docker recorded
+exit 0 with one CPU, 2 GiB, disabled networking and no memory events at
+a peak of 1200570368 bytes.
+
+Two packaging runs produced the same 58837037-byte ZIP
+`go-sberdisk-dav-rc-9429f76-linux-amd64.zip` with SHA-256
+`a465bf02f8c9e8e65674bee5d18d47b351f5a72e7d6bee4f78e284a6eda783ae`.
+The audit matched 924 source files and six binary hashes to the build.
+A fresh extraction loaded each rclone plugin separately and found the
+ChunkFUSE recovery option. The predecessor `eb2b28e` also passed its
+full Linux regression and six-binary build. Both runs were offline.
+
 ## 2026-12-03 Linux and Windows candidates from 3157722
 
 Both candidates use one immutable source archive. The Linux build audit
