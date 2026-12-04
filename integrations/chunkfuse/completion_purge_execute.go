@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"reflect"
 	"time"
@@ -97,7 +98,10 @@ type ownerPurgeHooks struct {
 	Review        func(context.Context) (completionPurgePlan, error)
 	AdmissionHeld func() bool
 	Admitted      func() error
+	Window        *cleanupPhaseWindow
 }
+
+var errPurgeEffectWindow = errors.New("permanent purge window has insufficient time for another source")
 
 func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completionQueue, p completionPurgePlan, sha, journal string, proof chunkfs.Store, resume, recoverOnly bool, hooks *ownerPurgeHooks, maxSources int) (err error) {
 	if !p.valid() {
@@ -230,6 +234,21 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			}
 		}
 	}
+	var window *cleanupPhaseWindow
+	var stopBefore time.Time
+	if !recoverOnly && tx.Scoped != nil && hooks != nil && hooks.Window != nil {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		window = hooks.Window
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(window.parent, window.timeout)
+		defer cancel()
+		deadline, _ := ctx.Deadline()
+		stopBefore = deadline.Add(-cleanupEffectHeadroom)
+		log.Printf("CHUNKFS_PURGE_PROGRESS phase=executing source_objects=%d source_bytes=%d final_bytes=%d",
+			p.SourceObjects, p.SourceBytes, p.FinalBytes)
+	}
 	tx.Phase = "executing"
 	if err = q.savePurgeTx(ctx, &tx); err != nil {
 		return err
@@ -265,6 +284,12 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			if err = validate(); err != nil {
 				return err
 			}
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			if !stopBefore.IsZero() && !time.Now().Before(stopBefore) {
+				return &cleanupStageError{"execute", errPurgeEffectWindow}
+			}
 			tx.Attempts[source.Key] = "intent"
 			if err = q.savePurgeTx(ctx, &tx); err != nil {
 				return err
@@ -285,6 +310,11 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		}
 	}
 	if complete {
+		if window != nil {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(window.parent, window.timeout)
+			defer cancel()
+		}
 		if err = validate(); err != nil {
 			return err
 		}

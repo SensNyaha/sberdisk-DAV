@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
@@ -19,6 +20,9 @@ import (
 func ownerPurgeConfig(t *testing.T, f *purgeFixture, gc completionCleanupConfig) completionOwnerPurgeConfig {
 	t.Helper()
 	p := completionOwnerPurgePolicy{Version: 1, Mode: "owned-scoped-purge", GCPolicySHA256: gc.SHA256, Owned: *gc.Policy.Owned}
+	if gc.Policy.largeOwned() {
+		p.Version, p.Mode = 2, "owned-scoped-purge-large"
+	}
 	b, e := ownerPurgePolicyBytes(p)
 	if e != nil || !p.valid() {
 		t.Fatal(e)
@@ -78,6 +82,86 @@ func TestOwnerPurgeAutomaticOwnedOnlyAndDurableRepeat(t *testing.T) {
 	if _, ok := f.cloud.trash[900001]; !ok {
 		t.Fatal("foreign trash removed")
 	}
+}
+
+type ownerPurgeDeadlineProof struct {
+	*chunkfs.NetworkStore
+	proof, effect, result time.Time
+}
+
+func (s *ownerPurgeDeadlineProof) InspectObject(ctx context.Context, key string) (chunkfs.ObjectIdentity, error) {
+	if s.effect.IsZero() {
+		s.proof, _ = ctx.Deadline()
+	} else {
+		s.result, _ = ctx.Deadline()
+	}
+	return s.NetworkStore.InspectObject(ctx, key)
+}
+
+func (s *ownerPurgeDeadlineProof) PurgeOwned(ctx context.Context, key string, expected chunkfs.ObjectIdentity) error {
+	s.effect, _ = ctx.Deadline()
+	return s.NetworkStore.PurgeOwned(ctx, key, expected)
+}
+
+func TestLargeOwnerPurgeEffectsAndResultHaveIndependentWindows(t *testing.T) {
+	f := newEmptyPurgeFixture(t, purgeFixtureOptions{publication: true}, 5_000_000)
+	f.addJobWithGC(t, "two-blocks.bin", bytes.Repeat([]byte{27}, 7001), false)
+	gcConfig := ownedConsumerConfig(t, f)
+	gcConfig.Policy.Version, gcConfig.Policy.Mode = 4, "owned-soft-delete-scoped-large"
+	gcConfig = rehashOwnedConfig(t, gcConfig)
+	gcWorker := &completionCleanupWorker{cfg: gcConfig, proof: f.proof, done: map[string]bool{}}
+	ctx := t.Context()
+	if err := gcWorker.ready(ctx, f.n, f.q); err != nil {
+		t.Fatal(err)
+	}
+	gc := singleScopedTx(t, f.q)
+	cfg := ownerPurgeConfig(t, f, gcConfig)
+	worker := &completionOwnerPurgeWorker{cfg: cfg, proof: f.proof, done: map[string]bool{}}
+	if err := worker.prepare(ctx, f.n, f.q); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := worker.plan(ctx, f.n, f.q, gc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = worker.reserve(ctx, f.q, gc, plan); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := purgePlanSHA(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := &ownerPurgeHooks{
+		Scope:         &ownerPurgeScope{1, gc.PlanSHA256, cfg.SHA256},
+		Review:        func(context.Context) (completionPurgePlan, error) { return plan, nil },
+		AdmissionHeld: func() bool { return false },
+		Admitted:      func() error { return nil },
+		Window:        &cleanupPhaseWindow{parent: ctx, timeout: cleanupEffectHeadroom},
+	}
+	if err := executeCompletionPurgeMode(ctx, f.n, f.q, plan, sha, f.journal, f.proof, false, false, hooks, 0); !errors.Is(err, errPurgeEffectWindow) {
+		t.Fatal("short effects window did not stop before the first intent", err)
+	}
+	tx := singleOwnerPurgeTx(t, f.q)
+	if tx.Phase != "blocked" || len(tx.Attempts) != 0 || f.posts.Load() != 0 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
+		t.Fatal("closing purge window left a new effect or dropped its fence")
+	}
+	f.reopen(t, false, true)
+	if err := executeCompletionPurge(ctx, f.n, f.q, plan, sha, f.journal, f.proof, false, true); err != nil || f.posts.Load() != 0 {
+		t.Fatal("nil-writer recovery changed the POST count", err)
+	}
+	f.reopen(t, true, true)
+	proof := &ownerPurgeDeadlineProof{NetworkStore: f.proof}
+	cfg.ResumeRecovered = true
+	worker = &completionOwnerPurgeWorker{cfg: cfg, proof: proof, done: map[string]bool{}}
+	if err := worker.resumeStartup(ctx, f.n, f.q); err != nil {
+		t.Fatal("recovered startup did not complete the exact purge", err)
+	}
+	tx = singleOwnerPurgeTx(t, f.q)
+	if proof.proof.IsZero() || !proof.effect.After(proof.proof) || !proof.result.After(proof.effect) ||
+		tx.Phase != "complete" || f.posts.Load() != 2 || !tx.QuotaObserved || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != 8192 {
+		t.Fatalf("purge windows or final evidence differ: %v %v %v phase=%s posts=%d", proof.proof, proof.effect, proof.result, tx.Phase, f.posts.Load())
+	}
+	f.verifyFinals(t)
 }
 
 func TestOwnerPurgeDoesNotSelectLegacyGCOrForeignTrash(t *testing.T) {

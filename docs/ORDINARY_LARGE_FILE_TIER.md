@@ -1586,6 +1586,27 @@ all 911 Trash IDs, the 14 active sources and the full protected final.
 The review cannot recover or resume deletions. The original stopped
 invocation and its separate full-completion audit remain terminal.
 
+#### Independent phase limits for large mounted purge
+
+The explicit large owned purge policy now gives planning and proof,
+serial effects, and terminal final and quota observation separate
+two-hour windows within the owner's context. A parent shutdown or
+startup deadline still limits every phase. With less than five minutes
+left in the effects window, the worker stops before recording the
+next purge intent. It keeps the fence and existing receipts for
+explicit GET-only recovery. Manual purge and the legacy mounted policy
+keep their existing phase scheduling.
+
+The loopback TLS race regression forced the effects window to close
+before the first intent. It observed zero POSTs and a retained fence.
+GET-only recovery preserved that count. The explicit recovered startup
+then confirmed both original IDs once and measured 8192 bytes of quota
+return. The test recorded strictly advancing proof, effect and result
+deadlines and matched the protected final. The new case took 1.73s.
+The focused suite passed in 28.530s with vet and CLI build, one CPU,
+2 GiB and zero memory events. The live GET reviewer is a separate
+process and no permanent purge has been launched for the 3 GiB scope.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

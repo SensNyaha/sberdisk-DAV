@@ -159,6 +159,8 @@ func logCleanupFailure(err error) {
 		cause = "deadline"
 	case errors.Is(err, errGCDeleteWindow):
 		cause = "delete_window"
+	case errors.Is(err, errPurgeEffectWindow):
+		cause = "purge_window"
 	case errors.Is(err, chunkfs.ErrPending):
 		cause = "pending"
 	case errors.Is(err, chunkfs.ErrBusy), errors.Is(err, errNSBusy):
@@ -243,9 +245,9 @@ func (w *completionCleanupWorker) process(parent context.Context, n *namespace, 
 	timeout := w.cfg.Policy.attemptTimeout()
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	var deleteWindow *completionGCDeleteWindow
+	var deleteWindow *cleanupPhaseWindow
 	if w.cfg.Policy.largeOwned() {
-		deleteWindow = &completionGCDeleteWindow{parent: parent, timeout: timeout}
+		deleteWindow = &cleanupPhaseWindow{parent: parent, timeout: timeout}
 	}
 	stage := "guard"
 	defer func() {

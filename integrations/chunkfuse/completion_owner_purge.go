@@ -548,7 +548,10 @@ func (w *completionOwnerPurgeWorker) reserve(ctx context.Context, q *completionQ
 		return q.save(ownerPurgeLedgerName, l, false)
 	})
 }
-func (w *completionOwnerPurgeWorker) process(ctx context.Context, n *namespace, q *completionQueue, gc completionGCTx, resume bool) error {
+func (w *completionOwnerPurgeWorker) process(parent context.Context, n *namespace, q *completionQueue, gc completionGCTx, resume bool) error {
+	timeout := w.cfg.Policy.attemptTimeout()
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
 	var prior *completionPurgeTx
 	if e := q.locked(ctx, func() error {
 		all, e := q.purgeReceiptsLocked()
@@ -604,6 +607,9 @@ func (w *completionOwnerPurgeWorker) process(ctx context.Context, n *namespace, 
 	hooks := &ownerPurgeHooks{Scope: &ownerPurgeScope{1, gc.PlanSHA256, w.cfg.SHA256}, AdmissionHeld: func() bool { return locked }, Review: func(c context.Context) (completionPurgePlan, error) {
 		return p, validateCompletionGCObservationAdmitted(c, n, q, p.Contexts[0], check, q.gcFence)
 	}, Admitted: func() error { n.ioMu.Unlock(); locked = false; return nil }}
+	if w.cfg.Policy.largeOwned() {
+		hooks.Window = &cleanupPhaseWindow{parent: parent, timeout: timeout}
+	}
 	e = executeCompletionPurgeMode(ctx, n, q, p, sha, w.cfg.Journal, w.proof, resume, false, hooks, 0)
 	if e != nil && errors.Is(e, chunkfs.ErrBusy) {
 		if _, te := q.readPurgeTx(sha); errors.Is(te, os.ErrNotExist) {
@@ -666,9 +672,7 @@ func (w *completionOwnerPurgeWorker) ready(ctx context.Context, n *namespace, q 
 		if time.Now().Before(w.reviews[gc.PlanSHA256].after) {
 			continue
 		}
-		attempt, cancel := context.WithTimeout(ctx, w.cfg.Policy.attemptTimeout())
-		e = w.process(attempt, n, q, gc, false)
-		cancel()
+		e = w.process(ctx, n, q, gc, false)
 		if errors.Is(e, errOwnerPurgeHistorical) {
 			w.done[gc.PlanSHA256] = true
 			continue

@@ -61,7 +61,7 @@ func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue
 func noGCQuarantine(ctx context.Context) error { return ctx.Err() }
 
 func TestGCExecutionDeleteWindowStartsAfterProof(t *testing.T) {
-	for _, timeout := range []time.Duration{2 * time.Hour, gcDeleteHeadroom} {
+	for _, timeout := range []time.Duration{2 * time.Hour, cleanupEffectHeadroom} {
 		t.Run(timeout.String(), func(t *testing.T) {
 			parent := t.Context()
 			n, q, plan, sha, store := makeGCExecutionPlan(t, false)
@@ -75,8 +75,8 @@ func TestGCExecutionDeleteWindowStartsAfterProof(t *testing.T) {
 			}
 			err := executeCompletionGCMode(proof, n, q, plan, sha, "", store, noGCQuarantine, false, false,
 				func(context.Context) (completionGCPlan, error) { return plan, nil },
-				nil, false, nil, 0, &completionGCDeleteWindow{parent: parent, timeout: timeout})
-			if timeout > gcDeleteHeadroom {
+				nil, false, nil, 0, &cleanupPhaseWindow{parent: parent, timeout: timeout})
+			if timeout > cleanupEffectHeadroom {
 				if err != nil || len(store.deletes) != plan.SourceObjects {
 					t.Fatal("independent effects window did not finish GC", err, len(store.deletes))
 				}

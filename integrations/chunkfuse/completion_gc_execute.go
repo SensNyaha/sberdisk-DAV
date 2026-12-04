@@ -359,15 +359,6 @@ type completionGCStore struct {
 
 var errGCDeleteWindow = errors.New("source GC delete window has insufficient time for another source")
 
-// Keep time for the exact-ID delete, its independent confirmation and both
-// local commits. Expiry here precedes even the Volume's durable source key.
-const gcDeleteHeadroom = 5 * time.Minute
-
-type completionGCDeleteWindow struct {
-	parent  context.Context
-	timeout time.Duration
-}
-
 func (s *completionGCStore) CheckGCDeleteReady(ctx context.Context) error {
 	if !s.stopBefore.IsZero() && !time.Now().Before(s.stopBefore) {
 		return errGCDeleteWindow
@@ -640,7 +631,7 @@ func executeCompletionGCWithReview(ctx context.Context, n *namespace, q *complet
 // persisted tx chooses its own recovery validation; CLI recovery never converts
 // a v1 snapshot or upgrades an unknown attempt. admitted runs after local proof
 // while ioMu is still held, before any independent network proof/source POST.
-func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error, maxSources int, deleteWindow *completionGCDeleteWindow) error {
+func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQueue, approved completionGCPlan, sha, journal string, proof chunkfs.Store, check func(context.Context) error, resume, recoverOnly bool, review func(context.Context) (completionGCPlan, error), beforeEffects func(*completionGCTx) error, scoped bool, admitted func(*completionGCTx) error, maxSources int, deleteWindow *cleanupPhaseWindow) error {
 	if check == nil || ctx == nil || n == nil || q == nil || approved.Version != 1 || !namespaceMatchesPublicationPlan(n, approved) {
 		return errNSInvalid
 	}
@@ -774,7 +765,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		ctx, cancel = context.WithTimeout(deleteWindow.parent, deleteWindow.timeout)
 		defer cancel()
 		deadline, _ := ctx.Deadline()
-		gc.stopBefore = deadline.Add(-gcDeleteHeadroom)
+		gc.stopBefore = deadline.Add(-cleanupEffectHeadroom)
 	}
 	if !recoverOnly {
 		for _, r := range views {
