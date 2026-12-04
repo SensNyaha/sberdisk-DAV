@@ -1368,6 +1368,13 @@ verification with zero attempts recorded, zero sealed entries and no final.
 The ledger advanced to 11081351168 bytes over 2642 attempts. Peak memory was
 1020874752 bytes and all memory events stayed zero.
 
+At 06:24:46 UTC the job reached `verified`. Its single durable entry matched
+the reviewed size of 3221225435 bytes and expected SHA-256, with one
+namespace seal. All 925 source references and 6101 records remained, neither
+pending marker was present, and no final intent was recorded. The ledger
+held 11752439808 bytes over 2804 operations. Peak memory was 1026031616
+bytes with all events zero. Publication and independent readback are pending.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
