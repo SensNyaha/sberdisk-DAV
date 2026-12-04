@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -81,6 +82,56 @@ func TestNamespaceColdLookupReturnsDurableFileSize(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(mnt, "sparse.bin")); err != nil || info.Size() != 9493 {
 		t.Fatalf("kernel stat did not return the same persisted size: %v", err)
+	}
+}
+
+func TestKernelStatfsIncludesConfiguredFileCeiling(t *testing.T) {
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kernel FUSE unavailable")
+	}
+	const limit = 100_000_000
+	root := t.TempDir()
+	store := chunkfs.OfflineStore{Root: filepath.Join(root, "objects")}
+	n, err := openNamespaceWithConfig(filepath.Join(root, "state"), store, 4096, 8192, 8192, limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.close()
+	mnt := filepath.Join(root, "mnt")
+	if err := os.Mkdir(mnt, 0700); err != nil {
+		t.Fatal(err)
+	}
+	server, err := fs.Mount(mnt, &treeDir{ns: n, id: nsRoot}, &fs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := server.Unmount(); err != nil {
+			t.Error(err)
+		}
+		server.Wait()
+	}()
+	var stats syscall.Statfs_t
+	if err := syscall.Statfs(mnt, &stats); err != nil {
+		t.Fatal(err)
+	}
+	if available := stats.Bavail * uint64(stats.Bsize); available < limit || available >= limit+uint64(stats.Bsize) {
+		t.Fatalf("kernel advertised %d bytes for exact limit %d", available, limit)
+	}
+	f, err := os.Create(filepath.Join(mnt, "at-limit.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if count, err := f.WriteAt([]byte{0x5c}, limit-1); count != 1 || err != nil {
+		t.Fatalf("write at configured limit: %d bytes, %v", count, err)
+	}
+	if count, err := f.WriteAt([]byte{0xff}, limit); count != 0 || err == nil {
+		t.Fatalf("write past configured limit: %d bytes, %v", count, err)
+	}
+	info, err := f.Stat()
+	if err != nil || info.Size() != limit {
+		t.Fatalf("unexpected file after limit checks: %v, %v", info, err)
 	}
 }
 

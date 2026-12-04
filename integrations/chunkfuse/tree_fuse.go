@@ -88,8 +88,8 @@ func treeErr(err error) syscall.Errno {
 
 // Statfs must return nonzero space to real torrent clients: go-fuse's
 // default implementation reports zeros. In offline mode use local backing
-// filesystem capacity. In guarded live mode report only a conservative
-// per-file test ceiling, not an invented 1-TB SberDisk account quota.
+// filesystem capacity. A configured per-file test ceiling is reported
+// as a virtual capacity rounded up to a filesystem block.
 func (n *treeDir) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.Errno {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(n.ns.dir, &st); err != nil {
@@ -98,10 +98,7 @@ func (n *treeDir) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.Errno
 	out.FromStatfsT(&st)
 	if n.ns.maxLogical > 0 {
 		const block = uint64(4096)
-		total := uint64(n.ns.maxLogical) / block
-		if total == 0 {
-			total = 1
-		}
+		total := (uint64(n.ns.maxLogical) + block - 1) / block
 		out.Bsize = uint32(block)
 		out.Frsize = uint32(block)
 		out.Blocks = total

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04 — include the last block of the configured file ceiling
+
+- Round the virtual `statfs` capacity up to whole blocks. The write and
+  truncate checks still enforce the configured byte limit.
+
 ## 2026-12-04 — reserve disk space for the serialized volume manifest
 
 - Account for the exact size of the temporary manifest in the shared SSD
