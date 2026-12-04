@@ -1646,6 +1646,17 @@ It uses the same recovered transaction and source list, with one vCPU,
 2 GiB and zero swap. The controller admits up to 14 address-specific
 soft-deletes and has no purge policy or client upload workload.
 
+The fresh controller completed at 18:07:04 UTC. It verified the full
+final twice and the 14 remaining sources, then confirmed exactly 14
+new soft-deletes. Independent local audit
+`571a62bdd12e575e1edc10f9fabe618dca5db0fa26989542200cb63c89647b04`
+matched all 925 confirmations, 14 new exact Trash receipts and original
+final ID 1526547846. The cumulative ledger reached 64142294633 of
+90000000000 bytes over 15333 operations. The owner exited, the mount
+and cgroup were absent, and the 37826560-byte memory peak had zero
+memory events. The live production read-only service still had PID
+2123201 and zero restarts.
+
 #### Independent phase limits for large mounted purge
 
 The explicit large owned purge policy now gives planning and proof,
@@ -1665,10 +1676,27 @@ return. The test recorded strictly advancing proof, effect and result
 deadlines and matched the protected final. The new case took 1.73s.
 The focused suite passed in 28.530s with vet and CLI build, one CPU,
 2 GiB and zero memory events. The full offline regression for
-`f561b07` started in a fresh Docker container after the earlier
+`f561b07` passed in a fresh Docker container after the earlier
 `2d5d605` regression container exited with code 255 during the Docker
-Desktop interruption. No permanent purge has been launched for the
-3 GiB scope.
+Desktop interruption.
+
+The separate mounted purge started as invocation
+`ad780a7812a24cc8a6dc47191e264963` at 18:10 UTC. Its independently
+verified opening inventory binds the completed GC transaction, exact
+925 source IDs and 3879731200 bytes, and the original protected final.
+The plan SHA-256 is
+`dbdd6bfbe25d1d45d5945ac77b3d5b1a44eed38f2f976d2c46301dcee297932b`.
+The isolated runtime uses one vCPU, 2 GiB and zero swap. A separate
+network-disabled auditor waits for the same invocation to finish and
+will reconcile quota and both purge receipts per source. The next
+one-use services are already waiting. An accepted purge audit admits
+a nil-writer cold FUSE read of the entire final and the `EROFS` check.
+Only that invocation's successful terminal evidence admits one normal
+rclone `copyto`, bracketed by original ID and size listings. Its offline
+reservation adds 3221225436 bytes and three operations to the same
+90 GB ledger. A synthetic ledger at that ceiling accepted the exact
+reservation once and rejected reapplying the old SHA-256. A failed
+proof stops the dependent service before it sends provider requests.
 
 The same `f561b07` owner passed a separate network-disabled VPS FUSE
 probe in invocation `d070e0ade7c04312b41b1d84760efcb4`. Under a quarter
