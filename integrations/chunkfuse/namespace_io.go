@@ -53,8 +53,8 @@ func (n *namespace) reserveStage(ctx context.Context, incoming int64) (func(), e
 	if incoming < 0 || incoming > n.totalBudget {
 		return nil, chunkfs.ErrBudget
 	}
-	// Two block sizes cover a temporary payload and manifest snapshot.
-	// Keep the existing 1 MiB allowance for filesystem metadata.
+	// Allow for temporary block data and filesystem metadata. The Volume
+	// accounts for each serialized manifest separately before writing it.
 	release, err := n.spoolBudget.ReserveStageWrite(n.dir, incoming+2*n.blocks+(1<<20))
 	if err != nil {
 		return nil, err

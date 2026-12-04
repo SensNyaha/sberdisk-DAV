@@ -342,6 +342,13 @@ func (v *Volume) persist(m manifest) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// The temporary manifest coexists with the committed copy and any
+	// outstanding staging or finalization reservations in the namespace.
+	release, err := v.spoolBudget.ReserveStageWrite(v.dir, int64(len(raw)))
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	f, err := os.CreateTemp(v.dir, ".manifest-next-*")
 	if err != nil {
 		return false, err
@@ -371,7 +378,7 @@ func (v *Volume) persist(m manifest) (bool, error) {
 func (v *Volume) save(m manifest) error {
 	renameAttempted, err := v.persist(m)
 	if err != nil {
-		// ENOSPC or the manifest-size budget before rename leaves the old
+		// ENOSPC or the manifest admission budget before rename leaves the old
 		// manifest authoritative. A failed replacement still quarantines.
 		if renameAttempted || !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, ErrBudget) {
 			v.poisoned = true

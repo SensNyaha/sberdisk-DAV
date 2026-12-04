@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — reserve disk space for the serialized volume manifest
+
+- Account for the exact size of the temporary manifest in the shared SSD
+  reserve until its replacement completes. A refused reservation leaves the
+  current manifest available for a retry.
+
 ## 2026-12-04 — roll back uncommitted file creation
 
 - Sync a new volume's parent before naming the file in the namespace tree.

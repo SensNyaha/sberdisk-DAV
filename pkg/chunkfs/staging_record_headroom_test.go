@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -268,6 +269,48 @@ func TestStageAppendWithSpareCapacityPreservesOldManifestOnFailure(t *testing.T)
 	}
 	if _, err = v.ReadAt(ctx, got, offset); err != nil || !bytes.Equal(got, write) {
 		t.Fatal("acknowledged retry did not become visible", err)
+	}
+}
+
+func TestStageManifestPhysicalReservePreservesAcknowledgedBytes(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("filesystem free-space admission requires Linux")
+	}
+	v, store, _ := fragmentedHeadroomVolume(t, 3, 4096)
+	defer v.Close()
+	ctx := t.Context()
+	const offset = 4 << 20
+	payload := bytes.Repeat([]byte{0xbb}, 512)
+	manifestPath := filepath.Join(v.dir, "manifest.json")
+	before, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalBudget := v.spoolBudget
+	v.spoolBudget, err = NewSpoolBudget(64<<20, 1<<62)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := v.WriteAt(ctx, payload, offset); n != 0 || !errors.Is(err, ErrBudget) {
+		t.Fatalf("manifest reserve should reject without acknowledging bytes: %d %v", n, err)
+	}
+	after, err := os.ReadFile(manifestPath)
+	if err != nil || !bytes.Equal(after, before) || v.poisoned || store.puts != 0 {
+		t.Fatal("denied reservation changed the manifest or issued a PUT", err)
+	}
+	if _, err := os.Lstat(v.recPath(v.m.Seq + 1)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("denied reservation retained its unacknowledged record", err)
+	}
+	got := make([]byte, len(payload))
+	if n, err := v.ReadAt(ctx, got, offset); n != len(got) || err != nil || !bytes.Equal(got, bytes.Repeat([]byte{1}, len(got))) {
+		t.Fatalf("denied reservation changed acknowledged bytes: %d %v", n, err)
+	}
+	v.spoolBudget = originalBudget
+	if n, err := v.WriteAt(ctx, payload, offset); n != len(payload) || err != nil {
+		t.Fatalf("retry after the reservation cleared: %d %v", n, err)
+	}
+	if n, err := v.ReadAt(ctx, got, offset); n != len(got) || err != nil || !bytes.Equal(got, payload) || store.puts != 0 {
+		t.Fatalf("acknowledged retry changed bytes or issued a PUT: %d %v", n, err)
 	}
 }
 
