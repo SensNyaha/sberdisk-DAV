@@ -1453,7 +1453,39 @@ A separate provider review of `alpha.bin` and its 626 chunks started at
 CLI in its GET-only planner role, with no writer and no FUSE device.
 It uses a quarter vCPU, 256 MiB, zero swap and a 2 MiB/s application
 rate limit. The current scope still uses its existing 24 GB ledger.
-The runner records the original state, queue and SDK receipt hashes
+The runner recorded the original state, queue and SDK receipt hashes
 before and after planning, excluding the cumulative ledger from the
-byte-comparison. Terminal plan, provider identities and source hashes
-are pending independent comparison against the retained scope draft.
+byte-comparison. It ended at 11:58:27 UTC. The independent audit matched
+all 626 source IDs, keys, sizes and digests, the protected final ID and
+full SHA-256, and the original two-volume namespace and queue seals.
+All non-ledger evidence matched. The test mount and cgroup were absent,
+the memory peak was 18554880 bytes with zero memory events, and the
+production read-only service still had PID 2123201 and zero restarts.
+The existing ledger reached 15917580257 bytes of 24000000000 over
+7053 operations. The run did not mutate cloud data.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Fresh `alpha` GC review | `101c5d78fbd5d1cbe0b1f44823fbd4132bdea2571ad6942d218646c315cd1edb` |
+| Independent terminal audit | `8191b5773a1afeda96507779ed94d1a4973ea6612f457ecebed4a337b19fed21` |
+| Terminal ledger | `83590a71a6dd136064ab1f21064bece0b1718cb158ce43eaf4449692111306e4` |
+
+#### Offline TLS cleanup at the same two-job scale
+
+An opt-in Linux SDK race test exercised the two-job distribution with
+626 and 610 synthetic 4 KiB sources, two ordinary finals and one
+combined permanent-purge transaction. The emulator applied operation 627
+and returned HTTP 503. The transaction held its fence with that operation
+pending. Reopening without a writer recovered the exact intent by GET
+without an extra POST. Writer resume confirmed the remaining sources.
+Both cold final reads matched, the unrelated Trash entry was preserved,
+and the emulator returned exactly 5062656 bytes of quota.
+
+The test passed in 1138.09s. Including the adjacent 172-source recovery
+and two-final SDK tests, the race run passed in 1216.981s. Vet passed
+under one vCPU and 2 GiB with peak 848953344 bytes and zero memory
+events. The fixture ledger finished at 86064252 bytes and 11303
+attempted operations. No actual provider calls were made. Run this
+profile with `SBERDISK_TWO_JOB_CLEANUP_SCALE=1` and
+`-run '^TestCompletionTwoJob1236SourceSDKRecovery$'` in the ChunkFUSE
+module. The real two-job cleanup still requires its own live acceptance.

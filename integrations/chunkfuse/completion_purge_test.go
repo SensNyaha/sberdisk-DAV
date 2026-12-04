@@ -36,6 +36,7 @@ type purgeFixture struct {
 	apply                     bool
 	data                      map[string][]byte
 	publication               bool
+	maxFile                   int64
 }
 
 func newPurgeFixture(t *testing.T) *purgeFixture {
@@ -51,6 +52,7 @@ type purgeFixtureOptions struct {
 	interceptPurge, interceptDelete func(http.ResponseWriter, *http.Request, *v96Cloud) bool
 	interceptTrashList              func(http.ResponseWriter, *http.Request) bool
 	interceptQuote                  func(http.ResponseWriter, *http.Request) bool
+	maxFile                         int64
 }
 
 func newPurgeFixtureOptions(t *testing.T, opts purgeFixtureOptions) *purgeFixture {
@@ -65,6 +67,7 @@ func newEmptyPurgeFixture(t *testing.T, opts purgeFixtureOptions, limit int64) *
 	t.Helper()
 	f := &purgeFixture{cloud: newV96Cloud(), root: "/_go_sberdisk_rwtest_v96mockonly", data: map[string][]byte{}}
 	f.publication = opts.publication
+	f.maxFile = max(1<<20, opts.maxFile)
 	f.cloud.trash[900001] = sdk.Entry{ID: 900001, Name: "foreign.bin", FilePath: "/", Bytes: 8192}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/quote" && opts.interceptQuote != nil && opts.interceptQuote(w, r) {
@@ -141,25 +144,25 @@ func (f *purgeFixture) reopenLimit(t *testing.T, writer, review bool, limit int6
 	}
 	var a *chunkfs.SberDiskAdapter
 	if f.publication {
-		a, err = chunkfs.NewSberDiskPublicationAdapter(f.client, w, f.root, f.journal, 4096, 1<<20)
+		a, err = chunkfs.NewSberDiskPublicationAdapter(f.client, w, f.root, f.journal, 4096, f.maxFile)
 	} else {
-		a, err = chunkfs.NewSberDiskAdapter(f.client, w, f.root, 4096, 1<<20)
+		a, err = chunkfs.NewSberDiskAdapter(f.client, w, f.root, 4096, f.maxFile)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.budget, err = chunkfs.NewTransferBudget(a, f.state, f.root, limit, 4096, 1<<20)
+	f.budget, err = chunkfs.NewTransferBudget(a, f.state, f.root, limit, 4096, f.maxFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if review {
-		f.n, err = openNamespaceForReview(f.state, f.budget, 4096, 8192, 16384, 1<<20, true, network...)
+		f.n, err = openNamespaceForReview(f.state, f.budget, 4096, 8192, 16384, f.maxFile, true, network...)
 	} else {
 		publicationQueue := ""
 		if f.publication {
 			publicationQueue = f.q.dir
 		}
-		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, 1<<20, namespaceMount, publicationQueue, network...)
+		f.n, err = openNamespaceWithLayout(f.state, f.budget, 4096, 8192, 16384, f.maxFile, namespaceMount, publicationQueue, network...)
 	}
 	if err != nil {
 		t.Fatal(err)
