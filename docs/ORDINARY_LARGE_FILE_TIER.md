@@ -1375,6 +1375,17 @@ pending marker was present, and no final intent was recorded. The ledger
 held 11752439808 bytes over 2804 operations. Peak memory was 1026031616
 bytes with all events zero. Publication and independent readback are pending.
 
+At 06:41:10 UTC the owner recorded the final publication intent and one
+SDK version-3 pending upload. At 06:42:23 UTC the intent matched the
+reviewed path, size and digest. The SDK marker matched the exact scope,
+path and publication owner. Its source digest had yet to be recorded and
+the multipart response was still unconfirmed. The ledger reserved the
+final and continued source reads, reaching 17662214107 bytes over 3446
+operations. All 925 source references and 6101 staged records remained.
+Peak memory was 1038610432 bytes with zero events. The owner and observer
+were active, and the production read-only service still had PID 2123201
+and zero restarts.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
