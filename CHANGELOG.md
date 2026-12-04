@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-04 — preserve credentials published during JWT renewal
+
+- Imports and automatic JWT publishers share a local file lock. A renewal
+  compares the credential file it started with before writing. The watcher
+  retries verification when another writer changed the credentials during
+  the request.
+
 ## 2026-12-04 — respect caller cancellation while waiting for JWT renewal
 
 - Credential reads and refresh requests can leave the renewal queue when

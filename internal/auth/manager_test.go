@@ -132,6 +132,28 @@ func TestManagerExpiredNeedsAction(t *testing.T) {
 		t.Fatalf("expected action required, got %v", err)
 	}
 }
+
+func TestManagerKeepsCredentialsPublishedDuringRenewal(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token.json")
+	old := sberdisk.Credentials{Authorization: "original"}
+	imported := sberdisk.Credentials{Authorization: old.Authorization, APISession: "new-session"}
+	if err := Save(file, old); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(file, RenewFunc(func(context.Context) (sberdisk.Credentials, error) {
+		// Model another process publishing while the renewal request is in flight.
+		if err := Save(file, imported); err != nil {
+			return sberdisk.Credentials{}, err
+		}
+		return sberdisk.Credentials{Authorization: "slow-candidate"}, nil
+	}))
+	if got, err := m.ForceRefresh(t.Context()); err != nil || got != imported {
+		t.Fatal("renewal did not return the credentials already published", err)
+	}
+	if got, err := m.Store.Credentials(t.Context()); err != nil || got != imported {
+		t.Fatal("renewal overwrote credentials already published", err)
+	}
+}
 func TestOverlayIP(t *testing.T) {
 	for _, test := range []struct {
 		IP string

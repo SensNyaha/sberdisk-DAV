@@ -57,6 +57,16 @@ preserves the old file on failure, and skips rewriting unchanged tokens.
 Polling failures back off with redacted status output. SIGINT/SIGTERM stops
 the process; service restart is bounded in the template.
 
+Automatic renewal and the watcher compare the token file with its contents
+before the network request. If another command published credentials during
+that request, the automatic writer leaves the newer file in place. The
+watcher reports a retry when the current credentials differ from the ones
+it verified. Imports and automatic writers use the same local lock. The
+program creates its persistent `.sberdisk-token-guards` directory beside the
+token file. Its lock files contain no credentials. Keep this directory in
+place while any writer can use the token file. Commands using older binaries
+and scripts that write the token file directly do not take this lock.
+
 To enable PC-side background renewal, add the following paired options to
 `auth-agent serve` using the dedicated profile from `BROWSER_AUTH.md`:
 

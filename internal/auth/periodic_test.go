@@ -188,3 +188,20 @@ func TestV119AgentFileServingDoesNotWaitForBackgroundBrowser(t *testing.T) {
 		t.Fatal("mTLS agent blocked on background renewal or lost valid fallback")
 	}
 }
+
+func TestRemoteSyncKeepsCredentialsPublishedDuringVerification(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token.json")
+	imported := sberdisk.Credentials{Authorization: "locally-imported"}
+	source := RenewFunc(func(context.Context) (sberdisk.Credentials, error) {
+		return sberdisk.Credentials{Authorization: "remote-candidate"}, nil
+	})
+	changed, err := syncRemoteToken(t.Context(), source, file, func(context.Context, sberdisk.Credentials) error {
+		return Save(file, imported)
+	})
+	if changed || err == nil || errors.Is(err, ErrActionRequired) {
+		t.Fatal("remote sync should retry verification after another writer publishes")
+	}
+	if got, err := (FileSource{Path: file}).Credentials(t.Context()); err != nil || got != imported {
+		t.Fatal("remote sync overwrote credentials already published", err)
+	}
+}

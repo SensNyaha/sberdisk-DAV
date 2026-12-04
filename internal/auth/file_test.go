@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,6 +35,32 @@ func TestSaveAndRead(t *testing.T) {
 		if _, err := (FileSource{Path: p}).Credentials(context.Background()); err == nil {
 			t.Fatal("insecure permission accepted")
 		}
+	}
+}
+
+func TestCredentialPublishDeadlineWhileAnotherWriterHoldsGuard(t *testing.T) {
+	store := FileSource{Path: filepath.Join(t.TempDir(), "token.json")}
+	old := sberdisk.Credentials{Authorization: "original"}
+	if err := Save(store.Path, old); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := acquireTokenGuard(t.Context(), store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	_, updated, err := store.saveIfCurrent(ctx, before.revision, sberdisk.Credentials{Authorization: "candidate"})
+	if updated || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("publishing under another writer's guard: updated=%t, err=%v", updated, err)
+	}
+	if got, err := store.Credentials(t.Context()); got != old || err != nil {
+		t.Fatal("cancelled publishing changed the original file", err)
 	}
 }
 

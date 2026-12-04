@@ -157,6 +157,11 @@ func syncRemoteToken(ctx context.Context, source Renewer, file string, verify fu
 	if source == nil || file == "" {
 		return false, errors.New("remote source and private token file required")
 	}
+	store := FileSource{Path: file}
+	starting, err := store.snapshot()
+	if err != nil {
+		return false, errors.New("cannot inspect remote credential store")
+	}
 	next, err := source.Renew(ctx)
 	if err != nil {
 		return false, err
@@ -171,15 +176,16 @@ func syncRemoteToken(ctx context.Context, source Renewer, file string, verify fu
 		}
 		return false, err
 	}
-	if ctx.Err() != nil {
-		return false, ctx.Err()
-	}
-	current, readErr := (FileSource{Path: file}).Credentials(ctx)
-	if readErr == nil && current == next {
-		return false, nil
-	}
-	if Save(file, next) != nil {
+	current, updated, err := store.saveIfCurrent(ctx, starting.revision, next)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
 		return false, errors.New("cannot persist verified remote credential")
 	}
-	return true, nil
+	if current != next {
+		// The current credential belongs to another writer and was not verified.
+		return false, errTokenChanged
+	}
+	return updated, nil
 }

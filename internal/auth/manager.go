@@ -63,15 +63,19 @@ func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error)
 		return sberdisk.Credentials{}, err
 	}
 	defer m.unlock()
-	current, err := m.Store.Credentials(ctx)
+	snapshot, err := m.Store.snapshot()
 	if err != nil {
+		return sberdisk.Credentials{}, fmt.Errorf("%w: %v", ErrActionRequired, err)
+	}
+	current := snapshot.credentials
+	if snapshot.err != nil {
 		if m.Source == nil {
-			return current, fmt.Errorf("%w: %v", ErrActionRequired, err)
+			return current, fmt.Errorf("%w: %v", ErrActionRequired, snapshot.err)
 		}
 		if m.coolingDown("") {
 			return sberdisk.Credentials{}, ErrActionRequired
 		}
-		return m.renewLocked(ctx)
+		return m.renewLocked(ctx, snapshot)
 	}
 	m.discardOldFailure(current.Authorization)
 	tt, err := Times(current.Authorization)
@@ -94,9 +98,9 @@ func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error)
 		}
 		return current, ErrActionRequired
 	}
-	next, e := m.renewLocked(ctx)
-	if e == nil {
-		return next, nil
+	next, e := m.renewLocked(ctx, snapshot)
+	if e == nil || errors.Is(e, errTokenChanged) || ctx.Err() != nil {
+		return next, e
 	}
 	if now.Before(tt.ExpiresAt) {
 		return current, nil
@@ -122,9 +126,9 @@ func (m *Manager) discardOldFailure(jwt string) {
 	}
 }
 
-func (m *Manager) renewLocked(ctx context.Context) (sberdisk.Credentials, error) {
-	current, readErr := m.Store.Credentials(ctx)
-	if readErr != nil {
+func (m *Manager) renewLocked(ctx context.Context, snapshot tokenSnapshot) (sberdisk.Credentials, error) {
+	current := snapshot.credentials
+	if snapshot.err != nil {
 		// A partially decoded JSON object is not usable credentials.
 		// Use the same missing-store generation as Credentials/401 paths.
 		current = sberdisk.Credentials{}
@@ -139,6 +143,9 @@ func (m *Manager) renewLocked(ctx context.Context) (sberdisk.Credentials, error)
 		return sberdisk.Credentials{}, ErrActionRequired
 	}
 	newCreds, err := m.Source.Renew(ctx)
+	if ctx.Err() != nil {
+		return sberdisk.Credentials{}, ctx.Err()
+	}
 	if err != nil {
 		failure(ErrActionRequired)
 		return sberdisk.Credentials{}, ErrActionRequired
@@ -150,14 +157,18 @@ func (m *Manager) renewLocked(ctx context.Context) (sberdisk.Credentials, error)
 		failure(ErrActionRequired)
 		return sberdisk.Credentials{}, ErrActionRequired
 	}
-	if err := Save(m.Store.Path, newCreds); err != nil {
+	stored, _, err := m.Store.saveIfCurrent(ctx, snapshot.revision, newCreds)
+	if err != nil {
+		if ctx.Err() != nil {
+			return sberdisk.Credentials{}, ctx.Err()
+		}
 		failure(err)
 		return sberdisk.Credentials{}, fmt.Errorf("persist renewed token: %w", err)
 	}
 	m.lastFailure = time.Time{}
 	m.lastFailureFor = [sha256.Size]byte{}
 	m.lastError = nil
-	return newCreds, nil
+	return stored, nil
 }
 
 // ForceRefresh is explicitly invoked after HTTP 401 or by an operator.
@@ -167,7 +178,11 @@ func (m *Manager) ForceRefresh(ctx context.Context) (sberdisk.Credentials, error
 		return sberdisk.Credentials{}, err
 	}
 	defer m.unlock()
-	return m.renewLocked(ctx)
+	snapshot, err := m.Store.snapshot()
+	if err != nil {
+		return sberdisk.Credentials{}, fmt.Errorf("%w: %v", ErrActionRequired, err)
+	}
+	return m.renewLocked(ctx, snapshot)
 }
 
 // RefreshIfUnchanged avoids a thundering herd of refreshes after concurrent 401s.
@@ -176,19 +191,22 @@ func (m *Manager) RefreshIfUnchanged(ctx context.Context, failedJWT string) erro
 		return err
 	}
 	defer m.unlock()
-	current, err := m.Store.Credentials(ctx)
-	if err == nil && current.Authorization != failedJWT {
-		m.discardOldFailure(current.Authorization)
+	snapshot, err := m.Store.snapshot()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrActionRequired, err)
+	}
+	if snapshot.err == nil && snapshot.credentials.Authorization != failedJWT {
+		m.discardOldFailure(snapshot.credentials.Authorization)
 		return nil
 	}
-	failedGeneration := current.Authorization
-	if err != nil {
+	failedGeneration := snapshot.credentials.Authorization
+	if snapshot.err != nil {
 		failedGeneration = ""
 	}
 	if m.coolingDown(failedGeneration) {
 		return ErrActionRequired
 	}
-	_, err = m.renewLocked(ctx)
+	_, err = m.renewLocked(ctx, snapshot)
 	return err
 }
 func (m *Manager) Status() (string, error) {
