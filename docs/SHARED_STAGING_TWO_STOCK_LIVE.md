@@ -1470,6 +1470,16 @@ The existing ledger reached 15917580257 bytes of 24000000000 over
 | Independent terminal audit | `8191b5773a1afeda96507779ed94d1a4973ea6612f457ecebed4a337b19fed21` |
 | Terminal ledger | `83590a71a6dd136064ab1f21064bece0b1718cb158ce43eaf4449692111306e4` |
 
+After the provider review terminated, the `9176b9d` CLI applied the
+reviewed 24 GB to 32 GB increase to this original stopped namespace.
+It preserved exactly 15917580257 reserved bytes and 7053 operations.
+Invocation `676cf00af671449887aaa62b1900b48f` exited zero in 126 ms
+with private networking, credentials inaccessible and a 256 MiB limit.
+The before/after state, queue and SDK receipt inventory outside the
+ledger matched. The new ledger SHA-256 is
+`efb7bab62ea7128c5c9ec40a8dc27f7ca9adfc90430d14d5c8eff256afa95ecc`.
+This operation made no cloud requests. The reviewed source GC is pending.
+
 #### Offline TLS cleanup at the same two-job scale
 
 An opt-in Linux SDK race test exercised the two-job distribution with
