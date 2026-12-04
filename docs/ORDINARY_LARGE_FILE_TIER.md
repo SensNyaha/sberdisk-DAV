@@ -1478,6 +1478,41 @@ used only synthetic local state. The production read-only unit still
 had PID 2123201 and zero restarts. The terminal log SHA-256 is
 `e0f7a69716188b7dd1b56bb382dad1a02a13313534e79d75589be0a60c55ee94`.
 
+#### Separate cleanup owner for the 925 retained sources
+
+The exact target review binds all 925 original paths, provider IDs,
+sizes and digests, the protected final and the original 975-entry
+terminal inventory. Its SHA-256 is
+`18aa0b7166b745b5eab03411bd046466c58fee0cfb7725d9a44af647aa5ca5f0`.
+It covers at most 925 soft-deletes and 925 address-specific purges,
+with zero new uploads and no replay after an uncertain request.
+
+The first live controller stopped before any ledger or provider action
+when a systemd bind made the test mountpoint appear occupied. A separate
+attempt raised the local ceiling to 80 GB, preserving 33500004204 bytes
+and 8790 attempts. Its owner then refused the group-readable purge policy
+before SDK initialization. Both failed invocations and the successful
+local budget change are retained. The increased ledger SHA-256 is
+`7223bdc10e046df517023779ebeebb7751f4417c9f4a25112178e142f92aa54b`.
+
+A fresh network-isolated service validated the same mount topology,
+loaded both private `0400` policies through the actual owner CLI and
+matched all original evidence with the increased ledger. The owner CLI
+was given a missing credential path for this preflight. The service
+verified the separate read-only credential bind without reading its
+contents. The report SHA-256 is
+`976622c395808b1b626750ec379a1674b273c436eef13a89ad6cac8d2376bcf9`.
+
+The separate owner started as invocation `83e75553835d441680afaa3bb0bf546e`
+with the audited `5be78aa` binary. Its action SHA-256 is
+`1d7fb72bd29cf49210d2f04fa4d8a9a3659e1f9543579b1e789fc7ae44c89c4a`.
+At 10:12:39 UTC it had mounted its test namespace and reserved 34120793964
+of 80000000000 bytes over 8868 operations. No GC or purge transaction
+existed yet, and no SDK upload was pending. Peak memory was 29683712
+bytes with zero events. The working read-only service still had PID
+2123201 and zero restarts. Cleanup, quota return and the two final
+readbacks are pending.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
