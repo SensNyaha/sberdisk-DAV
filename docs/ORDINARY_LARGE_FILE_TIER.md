@@ -1326,8 +1326,16 @@ The observer `c0940bce673b4558aaa721cf97a55738` waits for that exact
 invocation with network and credential access disabled. At 03:21:27 UTC
 the same stock process was at 4.9 percent with 1628 staged records,
 221163520 peak memory bytes and zero memory events. The production
-read-only service had PID 2123201 and zero restarts. The publication and
-terminal result are pending.
+read-only service had PID 2123201 and zero restarts.
+
+At 03:35:39 UTC stock reached 30.4 percent with 805257217 staged bytes
+in 6139 records and 44 current blocks. A stable local manifest matched
+all 44 block hashes and sizes to exact original SDK receipts with distinct
+provider IDs. The source GET audit remains part of terminal acceptance.
+The ledger reached 369098752 bytes over 88 operations. Peak memory was
+963616768 bytes with zero events. The cgroup sample had 808910848 bytes
+of file cache and 102039552 anonymous bytes. The original owner stayed
+active and the publication and terminal result are pending.
 
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
