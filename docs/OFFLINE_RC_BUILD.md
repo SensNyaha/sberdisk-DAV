@@ -51,6 +51,28 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from 41da745
+
+The sealed `41da745` source passed formatting, race and vet in all three
+modules with Go 1.26.10. The audit counted 1173 root passes, 73 rclone
+passes and 619 ChunkFUSE passes, including subtests. The respective
+skip counts were 15, two and 105. The suite covered kernel stock
+Transmission, interrupted completion, ENOSPC and both namespace write
+regressions. The network-disabled one-CPU container
+exited 0 with a 2 GiB limit and no memory events at a peak of 1197154304 bytes.
+
+Two packaging runs produced the same 58853594-byte
+`go-sberdisk-dav-rc-41da745-linux-amd64.zip` with SHA-256
+`66db8ac458c232b0ad0ec908231d68bff217a553c23f6043d8bccce77a2d5aae`.
+The audit matched 924 source files and six binary hashes to the build.
+A separate extraction loaded each rclone plugin and the ChunkFUSE CLI.
+
+The preceding `c08d3d1` tree passed the same full Linux profile with 618
+ChunkFUSE passes. Its owner SHA-256 matches the sealed `c08d3d1` binary in
+the active native 3 GiB stock test. The regression exited 0 with zero
+memory events and a peak of 1352916992 bytes.
+[VPS profile](ORDINARY_LARGE_FILE_TIER.md#admit-the-next-native-3-gib-stock-publication).
+
 ## 2026-12-04 Linux candidate from 9429f76
 
 The sealed `9429f76` source passed formatting, race and vet across the

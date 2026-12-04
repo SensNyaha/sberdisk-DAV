@@ -1337,6 +1337,14 @@ The ledger reached 369098752 bytes over 88 operations. Peak memory was
 of file cache and 102039552 anonymous bytes. The original owner stayed
 active and the publication and terminal result are pending.
 
+At 05:13:39 UTC stock reached 82.0 percent. The stable manifest matched
+653 SDK receipts, including 486 current and 167 retired source references.
+All sizes and SHA-256 values matched the original receipts with distinct
+provider IDs. The manifest had 805289985 staged bytes in 6137 records
+and one pending block. The cumulative ledger reached 6186598400 bytes
+over 1475 attempts. Peak memory was 1002168320 bytes and all memory events
+were zero. The same native invocation remained active.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
