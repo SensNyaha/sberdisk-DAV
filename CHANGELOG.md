@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — roll back uncommitted file creation
+
+- Sync a new volume's parent before naming the file in the namespace tree.
+  A definite failure before the tree commit discards only the directory
+  created for that attempt. An uncertain tree commit keeps the volume.
+
 ## 2026-12-04 — keep writes moving during completion queue reads
 
 - Wait for completion job reads and completed event publication outside

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -141,6 +142,66 @@ func TestNamespaceUniqueFileIdentityAcrossUnlink(t *testing.T) {
 	}
 	if len(ns.tomb) != 1 || ns.tomb[0] != a.ID {
 		t.Fatal("old file cleanup identity lost")
+	}
+}
+
+func TestNamespaceFailedTreeRenameDiscardsNewVolume(t *testing.T) {
+	ns, state, store := fixtureNS(t)
+	t.Cleanup(ns.close)
+	ctx := t.Context()
+	keep, err := ns.create(nsRoot, "keep.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("acknowledged bytes")
+	if count, err := ns.WriteAt(ctx, keep.ID, payload, 0); err != nil || count != len(payload) {
+		t.Fatalf("fixture write: %d %v", count, err)
+	}
+
+	tree := ns.statePath()
+	saved := filepath.Join(state, "tree.saved")
+	if err := os.Rename(tree, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(tree, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// An existing directory blocks installation of the regular tree file.
+	_, err = ns.create(nsRoot, "new.bin", "file")
+	var renameErr *os.LinkError
+	if !errors.As(err, &renameErr) || renameErr.Op != "rename" || renameErr.New != tree || ns.poison {
+		t.Fatalf("fixture did not fail before the tree commit: %v", err)
+	}
+	if err := os.Remove(tree); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(saved, tree); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(state, "volumes"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != keep.ID {
+		t.Fatalf("failed create left an untracked volume: directory entries=%d err=%v", len(entries), err)
+	}
+	if _, exists := ns.child(nsRoot, "new.bin"); exists {
+		t.Fatal("failed create became visible")
+	}
+
+	retry, err := ns.create(nsRoot, "new.bin", "file")
+	if err != nil {
+		t.Fatal("retry create", err)
+	}
+	ns.close()
+	reopened, err := openNamespace(state, store, 4096, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.close()
+	file, exists := reopened.child(nsRoot, "new.bin")
+	if !exists || file.ID != retry.ID || reopened.volume(file.ID).Size() != 0 {
+		t.Fatal("retried file did not reopen with the committed identity")
+	}
+	if !bytes.Equal(getAll(t, reopened.volume(keep.ID), len(payload)), payload) {
+		t.Fatal("failed create changed the existing file")
 	}
 }
 

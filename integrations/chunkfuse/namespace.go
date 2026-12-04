@@ -533,7 +533,7 @@ func (n *namespace) children(parent string) []entryMeta {
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
-func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
+func (n *namespace) create(parent, name, kind string) (_ entryMeta, err error) {
 	n.ioMu.Lock()
 	defer n.ioMu.Unlock()
 	n.mu.Lock()
@@ -560,19 +560,37 @@ func (n *namespace) create(parent, name, kind string) (entryMeta, error) {
 	}
 	item := entryMeta{ID: id, Parent: parent, Name: name, Kind: kind}
 	if kind == "file" {
-		v, err := chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget, Store: n.store})
+		dir := n.volumePath(id)
+		if err = os.Mkdir(dir, 0700); err != nil {
+			return entryMeta{}, err
+		}
+		defer func() {
+			if err == nil {
+				return
+			}
+			if v := n.volumes[id]; v != nil {
+				err = errors.Join(err, v.Close())
+				delete(n.volumes, id)
+			}
+			// An error after the tree rename leaves its durability unknown.
+			// Keep the volume in that case so recovery can follow the tree.
+			if !n.poison {
+				err = errors.Join(err, os.RemoveAll(dir), syncCompletionDir(filepath.Dir(dir)))
+			}
+		}()
+		v, err := chunkfs.Open(chunkfs.Options{Dir: dir, BlockBytes: n.blocks, MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical, SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget, Store: n.store})
 		if err != nil {
 			return entryMeta{}, err
 		}
 		n.volumes[id] = v
+		// Persist the new volume directory entry before naming it in the tree.
+		if err = syncCompletionDir(filepath.Dir(dir)); err != nil {
+			return entryMeta{}, err
+		}
 	}
 	nodes := n.copyNodes()
 	nodes[id] = item
 	if err = n.save(nodes, n.tomb); err != nil {
-		if v, ok := n.volumes[id]; ok {
-			_ = v.Close()
-			delete(n.volumes, id)
-		}
 		return entryMeta{}, err
 	}
 	return item, nil
