@@ -1557,6 +1557,35 @@ still reading proofs, with 37979553607 reserved bytes across 9481 operations
 and no GC or purge transaction. The independent ordinary reader requires
 a successful terminal audit and an exact separate read reservation.
 
+#### Mounted cleanup stopped before the next source intent
+
+The R4 controller entered the effects phase at 11:38:15 UTC and stopped
+at 13:33:17 UTC with `cause=delete_window`. It had confirmed 911 of the
+925 original soft-deletes. The terminal transaction was blocked with
+14 unattempted references and no uncertain attempt, no Volume GC key,
+no pending SDK upload and no purge transaction. The original controller
+and its full-completion auditor both exited nonzero. The mount and
+cgroup were absent, peak memory was 47288320 bytes and memory events
+were zero. The production read-only service still had PID 2123201
+and zero restarts.
+
+An independent local inspection reconciled the retained final, every
+original source, remaining references, fence and cumulative ledger.
+It also recovered the exact admitted canonical plan, SHA-256
+`341f6e2af1b70b40aeeb311c41682373eca7a84c8428fca3638e5ee182835dab`.
+The local proof SHA-256 is
+`62c5a2cb2322044f5c270729942d1c7e3f8dfee19dab00296f180a9f3d5d3c76`.
+At the original stop the ledger recorded 51139952381 of 80000000000
+bytes over 13656 operations. The inspection sent zero provider requests.
+
+A separate `2d5d605` GET-only review started at 13:34:10 UTC as
+invocation `13081f02de2a4af7922e1dae673810bc`, with one quarter vCPU,
+256 MiB RAM, zero swap and no FUSE device. It uses the original
+approved plan and retains the same cumulative ledger. It must prove
+all 911 Trash IDs, the 14 active sources and the full protected final.
+The review cannot recover or resume deletions. The original stopped
+invocation and its separate full-completion audit remain terminal.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
