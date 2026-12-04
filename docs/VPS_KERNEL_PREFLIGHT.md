@@ -1503,3 +1503,26 @@ The read-only service still reported PID 2123201 and zero restarts.
 | --- | --- |
 | Race binary | `d995a6f05cd936092804268ba4d1b412cd877260cf6c6ef2300ae21ef1c8fc65` |
 | Terminal log | `c59af190c43091a36dc764df0cc8491e09a1d74d6af205e806960a53dddba351` |
+
+## 2026-12-04 — quarantined staging pressure on the VPS
+
+The `dd22653` kernel race test passed eight iterations on the native VPS.
+Each simulated an applied immutable PUT with a lost response. The first
+failed request retained the pending marker and acknowledged data. A later
+write used the flushable staging on a different file and spent exactly one
+healthy PUT and verification GET. A request exceeding the flushable space
+and write or truncate on the quarantined file spent nothing. The original
+manifest stayed byte-identical and the original PUT was attempted once.
+
+Unit `sberdav-pressure-offline-dd22653.service`, invocation
+`63d3e863b4c24b4e89cf9d460248a2e4`, ran as `sberdav` with 25% of one CPU
+and 512 MiB without swap. Its private network contained only loopback.
+The production mount, credentials and active test state were inaccessible.
+The unit exited 0 in 2.382s with sampled peak 28561408 bytes, zero memory
+events and no remaining test mounts or cgroup. The read-only service still
+had PID 2123201 and zero restarts.
+
+| Native evidence | SHA-256 |
+| --- | --- |
+| Race binary | `44bc6a9759edd92d0708c9b7517a57562e2a727e6719e3525323da52725d0d4e` |
+| Terminal log | `3794d0591a4e601d93226305044e953b6e49f1bbf7640b4b0584c5290a44e14e` |

@@ -51,6 +51,23 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from 1f21c9e
+
+This candidate includes cancellable staging admission for file I/O. The
+sealed source passed formatting, race, vet and six binary builds. The
+audit counted 1178 root, 73 rclone and 621 ChunkFUSE race passes, including
+subtests, with respective skip counts of 15, two and 105. The one-CPU
+container with a 2 GiB limit exited 0 with no memory events at a peak of
+1269805056 bytes.
+
+Two assemblies produced the same 58868462-byte
+`go-sberdisk-dav-rc-1f21c9e-linux-amd64.zip` with SHA-256
+`b9cfbcde74a23f4534e1913f958a61505686c65e012904ca1151a6c5b97eb605`.
+The independent audit matched 924 source files and six binaries. The
+extraction smoke checked the separate rclone plugins, ChunkFUSE help and
+synthetic credential import. rclone emitted its provider overview warning
+and the smoke container exited 0.
+
 ## 2026-12-04 Linux candidate from 6bb7f9f
 
 This candidate includes the ChunkFUSE file-range check before staging

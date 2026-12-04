@@ -1386,6 +1386,20 @@ Peak memory was 1038610432 bytes with zero events. The owner and observer
 were active, and the production read-only service still had PID 2123201
 and zero restarts.
 
+At 08:02:20 UTC the same owner had a verified final and a complete job. A
+separate read-only review finished after more than 43 minutes. It proved
+the 3221225435-byte final at provider ID 1526547846 and all 925 original
+sources, totaling 3879731200 source bytes. The local checkpoint audit
+matched all 926 upload receipts to the verified plan, including the final
+owner, and confirmed zero staged records or pending uploads. The final
+SHA-256 was `68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+The plan SHA-256 was
+`5f0fd241017b9c29fef3a616e88c85e056797d8385f7d0a089023165127677ea`.
+At 08:05:23 UTC the cold read was in progress, with 30750637969 reserved
+bytes over 6168 attempts and peak memory of 1048625152 bytes. The controller
+and observer remained active. Full cold SHA-256, EROFS and terminal quota
+acceptance are pending.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
