@@ -290,13 +290,16 @@ class CompletedQuotaReviewTest(unittest.TestCase):
             inv_sha = review.sha(inventory)
             with mock.patch.object(review, "audit_one_owner", return_value=dict(
                     passed=True, quota_window_verified=True)) as audit:
-                reserve = 1073741787
+                reserve = review.SIZE + review.BLOCK
                 args = (parent, base, dict(unresolved_predecessor_bytes=reserve), "2"*64, "3"*32, "4"*64, inv_sha)
                 result = review.review_completed_quota(*args)
                 self.assertEqual(result["available_bytes"], available)
                 self.assertEqual(result["unresolved_bytes"], reserve)
                 audit.assert_called_once_with(parent, action_sha="2"*64, invocation="3"*32,
                                               review_sha="4"*64, inventory_sha=inv_sha)
+                oversized = (parent, base, dict(unresolved_predecessor_bytes=reserve+1), *args[3:])
+                with self.assertRaisesRegex(ValueError, "invalid older unresolved quota reserve"):
+                    review.review_completed_quota(*oversized)
                 after.write_bytes(b"{}")
                 with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
                     review.review_completed_quota(*args)

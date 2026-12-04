@@ -1293,6 +1293,42 @@ operations. The action SHA-256 was
 the result SHA-256 was
 `99b132b7116f77f05c4800309e5f8dfdcd6b364b799e101b1ca8647491b4c099`.
 
+#### Admit the next native 3 GiB stock publication
+
+The completed 1 GiB action carried an older final reservation and one
+additional pending block, totaling 1077936091 bytes. Its terminal quota
+handoff now accepts the same `SIZE + BLOCK` maximum as the original
+admission audit and preserves the exact reserve. The regression reproduced
+the previous refusal, then passed at the exact maximum and refused one
+additional byte. The three local quota and terminal-audit suites passed
+80 tests.
+
+A VPS audit rechecked the original 1 GiB terminal inventory and confirmed
+1042858595994 available bytes with the reserve intact. The fresh verified-TLS
+GET preflight matched that balance and confirmed the new isolated scope was
+absent. The required minimum was 13962837831 bytes. The preflight prepaid
+32 metadata operations under a 32-connection ceiling.
+
+The `c08d3d1` offline build reproduced the previously checked owner
+SHA-256 `6676ea923b3eef27966a502ce30d9c22be8c6653f87033d9efa6033434963c7a`.
+It compiled both 3 GiB stock test entry points and the read-only preflight,
+and passed vet with 798928896 peak bytes and zero OOM events.
+
+The native stock invocation `7692a17cc07e4b9593e7c9fd9d61103a` started
+under `sberdav-v1-stock3gib-eacdfc24b0e44197-live.service`. It uses one
+vCPU, 2 GiB and zero swap, 4 MiB blocks, a per-file stage of 768 MiB and a
+combined stage of 772 MiB. The transfer ledger ceiling is 64 GB. It retains
+the 3221225435-byte final and its source chunks. The reviewed action allows
+zero deletion and purge requests. Its SHA-256 is
+`e133799487ee001933f21bdf158f5e2f08b5c3d08c7011c4a1831b17f262784d`.
+
+The observer `c0940bce673b4558aaa721cf97a55738` waits for that exact
+invocation with network and credential access disabled. At 03:21:27 UTC
+the same stock process was at 4.9 percent with 1628 staged records,
+221163520 peak memory bytes and zero memory events. The production
+read-only service had PID 2123201 and zero restarts. The publication and
+terminal result are pending.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent

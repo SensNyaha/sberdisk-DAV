@@ -289,7 +289,9 @@ def review_completed_quota(parent, base, plan, action_sha, invocation, review_sh
     quota = read_sealed_report(quota_path, inventory[quota_path.relative_to(parent).as_posix()]["sha256"])
     verify_quota_snapshot(quota)
     unresolved = plan.get("unresolved_predecessor_bytes", 0)
-    require(integer(unresolved, 0, 1 << 30), "invalid older unresolved quota reserve")
+    # Keep the older final reservation and the additional pending block
+    # admitted by the same audited lifecycle plan.
+    require(integer(unresolved, 0, SIZE + BLOCK), "invalid older unresolved quota reserve")
     return dict(review_sha256=review_sha, inventory_sha256=inventory_sha,
                 available_bytes=quota["AvailableBytes"], unresolved_bytes=unresolved)
 
