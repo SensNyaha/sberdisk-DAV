@@ -1480,3 +1480,26 @@ The read-only service still reported PID 2123201 and zero restarts.
 | --- | --- |
 | Race binary | `4c5a7e8f7fea9d4c4f3841ce9b04dff49543ab97890f2d3fa6c45fa0f40c605e` |
 | Terminal log | `0342913bfe58dded4ee1264965a1520eca2d6fae4429cc41e24b75749c9c81eb` |
+
+## 2026-12-04 — cancelled staging admission on the VPS
+
+The `1f21c9e` race binary passed eight iterations of the held-upload
+scenario and eight of the kernel FUSE file ceiling check. The first file's
+fsync held the staging gate. The second file's write, truncate and fsync
+each returned its context error before the held upload was released. The
+second file's acknowledged bytes were unchanged. Once the first fsync
+completed, a new write acquired admission. The kernel check repeated the
+valid last byte and invalid write cases without transfer spend.
+
+The `sberdav-cancel-io-offline-1f21c9e.service` invocation
+`725c6e1dc67c4bc6aa2cb2e61bdf7820` ran as `sberdav` with 25% of one CPU
+and 512 MiB without swap. It used private loopback and could not access
+the credential directory, production mount or active test state. The
+service exited 0 in 2.800s. Its sampled cgroup peak was 27598848 bytes,
+all memory events were zero, and no test mounts or cgroup remained.
+The read-only service still reported PID 2123201 and zero restarts.
+
+| Native evidence | SHA-256 |
+| --- | --- |
+| Race binary | `d995a6f05cd936092804268ba4d1b412cd877260cf6c6ef2300ae21ef1c8fc65` |
+| Terminal log | `c59af190c43091a36dc764df0cc8491e09a1d74d6af205e806960a53dddba351` |
