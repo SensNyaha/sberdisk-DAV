@@ -1446,3 +1446,14 @@ fresh provider proof matched to that job's original candidates, and the
 combined purge needs fresh Trash and final proof. Wait for the separate
 3 GiB cleanup quota observation to close before taking a quota baseline
 for this scope. No cleanup was launched from the draft.
+
+A separate provider review of `alpha.bin` and its 626 chunks started at
+11:21:11 UTC on 2026-12-04. Invocation
+`2033e81126144e7e91f556d2a95deaa1` runs the checksum-pinned `5be78aa`
+CLI in its GET-only planner role, with no writer and no FUSE device.
+It uses a quarter vCPU, 256 MiB, zero swap and a 2 MiB/s application
+rate limit. The current scope still uses its existing 24 GB ledger.
+The runner records the original state, queue and SDK receipt hashes
+before and after planning, excluding the cumulative ledger from the
+byte-comparison. Terminal plan, provider identities and source hashes
+are pending independent comparison against the retained scope draft.
