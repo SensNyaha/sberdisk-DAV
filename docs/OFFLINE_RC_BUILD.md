@@ -51,6 +51,33 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-04 Linux candidate from 9176b9d
+
+This candidate adds the offline `increase-transfer-limit` command. The
+archived owner SHA-256 is
+`13472ba0ebb9295154a9034c4d39657abe29567197f1f7ad699180bb02c8d2dc`,
+the same build used for the eight local CLI checks on the target VPS.
+
+The sealed source archive SHA-256 is
+`f1bded82413fe25983c3ed45186009d7108d1ff16e250edd4b96bcc8615a8cde`.
+It passed formatting, race and vet in a network-isolated one-vCPU,
+2 GiB container. The race logs recorded 1179 root, 73 rclone and 625
+ChunkFUSE passes, with 15, two and 105 respective skips. ChunkFUSE took
+1700.968s. The peak was 1474949120 bytes with zero memory events. The
+runner then stopped with exit 2 before building because its container
+omitted `GOCACHE`. Its original output is retained.
+
+A separate one-vCPU, 2 GiB build used the same source hash and explicit
+`GOCACHE`. It passed the six-binary audit and exited zero, with peak
+574005248 bytes and zero memory events. Two ZIP assemblies produced the
+same 58895380 bytes with SHA-256
+`3a43f7f6af2e9affa4746982d92f87aa6990c80e6b421629ba201e7ae24bdaaa`.
+The independent ZIP audit matched all six binaries and 927 source files.
+After extraction, the CLI exposed the new action and ledger SHA flag,
+both rclone plugins registered in their separate roles, and synthetic
+credential import passed. rclone emitted the existing provider overview
+warning while the smoke process exited zero.
+
 ## 2026-12-04 Linux candidate from c2642da
 
 This candidate adds phase timings for slow ordinary FUSE reads. Formatting,
