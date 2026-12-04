@@ -1457,3 +1457,26 @@ and 4472 operations, without reset. Cgroup peak was 228241408 bytes,
 all memory events zero; production RO remained PID 2123201 / zero restarts.
 Passing the previous percentage does not identify the earlier transport
 failure or prove the remaining lifecycle. The same unit remains active.
+
+## 2026-12-04 — ChunkFUSE range admission on the VPS
+
+The `6bb7f9f` kernel race test passed eight consecutive iterations on the
+VPS. At full shared staging, FUSE accepted the last byte in a 100000000-byte
+file. It rejected a write crossing both a block boundary and the file
+ceiling without committing its prefix. Both manifests and the zero-spend
+ledger also survived a write starting at the ceiling and an invalid
+truncate. The older Docker control had committed one prefix byte and
+spent 16384 payload bytes in four operations.
+
+The unit `sberdav-range-admission-offline-6bb7f9f.service`, invocation
+`489238e544974dc9aac44b6fd0928ddb`, ran as `sberdav` under a 25% CPU quota
+and a 512 MiB limit without swap. Its private network contained only
+loopback. The credential, production mount and live test state were
+inaccessible. It exited 0 in 2.237s with no remaining test mounts or
+cgroup, a sampled cgroup peak of 25227264 bytes, and zero memory events.
+The read-only service still reported PID 2123201 and zero restarts.
+
+| Native evidence | SHA-256 |
+| --- | --- |
+| Race binary | `4c5a7e8f7fea9d4c4f3841ce9b04dff49543ab97890f2d3fa6c45fa0f40c605e` |
+| Terminal log | `0342913bfe58dded4ee1264965a1520eca2d6fae4429cc41e24b75749c9c81eb` |

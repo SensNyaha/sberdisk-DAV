@@ -75,7 +75,24 @@ The focused Linux run reproduced both original renewal failures and passed
 suites, vet and CLI build passed with a peak of 330321920 bytes and zero
 memory events. The first container exited before tests because its offline
 dependency cache was absent. The rerun used the existing read-only cache.
-Live SSO rotation and the full Linux release candidate are separate checks.
+Live SSO rotation remains a separate check.
+
+### Linux candidate from the same source
+
+The sealed `91ada95` source passed formatting, race, vet and the six-binary
+build. The audit counted 1178 root, 73 rclone and 620 ChunkFUSE race passes,
+including subtests, with respective skip counts of 15, two and 105. The
+offline one-CPU container exited 0 with a 2 GiB limit and zero memory
+events at a peak of 1186603008 bytes.
+
+Two assemblies produced the same 58865855-byte
+`go-sberdisk-dav-rc-91ada95-linux-amd64.zip` with SHA-256
+`cdebffec108a59a8a085f2821fc3e70c7bcecee10bc114acc8d0e608e29acf99`.
+The independent audit matched 924 source files and all six binaries.
+The extraction loaded the two rclone plugins separately and ran ChunkFUSE
+help. The packaged auth CLI imported and inspected a synthetic JWT.
+The log redacted its value and the mode-0600 guard was empty. rclone
+emitted its known provider overview warning and the smoke run exited 0.
 
 ## 2026-12-04 Linux candidate from c44f6e8
 

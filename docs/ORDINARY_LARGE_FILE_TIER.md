@@ -1361,6 +1361,13 @@ markers at the sample. The ledger recorded 9080668160 bytes over 2165
 attempts. Peak memory was 1008340992 bytes with all events zero. The
 completion callback, final publication and cold read were still pending.
 
+At 06:08:02 UTC the same invocation logged the completion callback with 925
+source references and 6101 staged records. At 06:20:32 UTC those counts
+still matched and both pending marker counts were zero. The job was pending
+verification with zero attempts recorded, zero sealed entries and no final.
+The ledger advanced to 11081351168 bytes over 2642 attempts. Peak memory was
+1020874752 bytes and all memory events stayed zero.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
