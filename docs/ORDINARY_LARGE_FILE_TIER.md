@@ -1345,6 +1345,16 @@ and one pending block. The cumulative ledger reached 6186598400 bytes
 over 1475 attempts. Peak memory was 1002168320 bytes and all memory events
 were zero. The same native invocation remained active.
 
+At 05:48:46 UTC stock reached 94.8 percent. A stable manifest matched all
+832 original SDK receipts, for 570 current and 262 retired references.
+Provider IDs were distinct and every size and SHA-256 matched its local
+receipt. There were 6118 staged records holding 805289985 bytes. Both
+pending counts were zero at the snapshot. The ledger reached 8082423808
+bytes over 1927 attempts and peak memory reached 1004220416 bytes with
+all memory events zero. This check made no provider requests. The final
+publication and cold read remain pending. The manifest SHA-256 was
+`bd08fd34e6037b48a4cdab35eedee063131f49605df76e79c68426dad40402e4`.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
