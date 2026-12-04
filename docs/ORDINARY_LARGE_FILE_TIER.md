@@ -1355,6 +1355,12 @@ all memory events zero. This check made no provider requests. The final
 publication and cold read remain pending. The manifest SHA-256 was
 `bd08fd34e6037b48a4cdab35eedee063131f49605df76e79c68426dad40402e4`.
 
+At 06:07:08 UTC Transmission displayed 100.0 percent. The actor remained
+active with 922 source references, 6122 staged records and zero pending
+markers at the sample. The ledger recorded 9080668160 bytes over 2165
+attempts. Peak memory was 1008340992 bytes with all events zero. The
+completion callback, final publication and cold read were still pending.
+
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
 The 172-source 512 MiB plan's control path now has an independent
