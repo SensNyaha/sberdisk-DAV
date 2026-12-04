@@ -1580,11 +1580,41 @@ bytes over 13656 operations. The inspection sent zero provider requests.
 
 A separate `2d5d605` GET-only review started at 13:34:10 UTC as
 invocation `13081f02de2a4af7922e1dae673810bc`, with one quarter vCPU,
-256 MiB RAM, zero swap and no FUSE device. It uses the original
-approved plan and retains the same cumulative ledger. It must prove
-all 911 Trash IDs, the 14 active sources and the full protected final.
-The review cannot recover or resume deletions. The original stopped
-invocation and its separate full-completion audit remain terminal.
+256 MiB RAM, zero swap and no FUSE device. It finished at 14:10:53 UTC
+and verified all 911 Trash IDs, all 14 active sources and the full
+3221225435-byte protected final. It sent zero provider mutations.
+The transaction stayed blocked and the state, queue and SDK journal
+matched byte for byte with the transfer ledger excluded. Peak memory
+was 38854656 bytes with zero memory events. The review owner exited
+and the cgroup and mount were absent. The independent terminal audit
+has SHA-256
+`47f03180387bf7407cc4dfc07077cf35e2d0ec38b98effb10d337fe7b90cbdb7`.
+The original stopped invocation and its separate full-completion audit
+remain terminal.
+
+The review read one final and 58720256 source bytes. Its ledger reached
+54419898072 of 80000000000 bytes in 14101 operations. Clean-prefix GET
+recovery needs one more full final read. Resuming scoped GC needs two
+final reads and proof of the 14 remaining sources. Large mounted purge
+needs three final reads across its phases. The cold FUSE and ordinary
+rclone readbacks add two final reads and the rclone one-byte guard.
+The resulting lower bound is 80248421809 cumulative bytes before retries.
+
+A separate network-disabled invocation `c337f13ab3db4921b0d3372afbe835fc`
+checked the review ledger SHA-256 and raised its ceiling to 90000000000
+bytes. The spent bytes, operation count and non-ledger evidence stayed
+byte-exact. The new ledger SHA-256 is
+`a7797b7a9959526c4df9b0e66595925f81b9e2360de9851b259b80bc4fa4bc5e`,
+leaving 9751578191 bytes above the lower bound. The original 911
+confirmations still count against the same GC plan.
+
+GET-only recovery started separately as invocation
+`cc5d6f3634a1425bbaf5b2d376b0da1c`, under the same quarter-vCPU and
+256 MiB limits with zero swap. It uses the original plan SHA-256 and
+the updated ledger, with no FUSE device or provider mutation flags.
+This action can move the original transaction from blocked to recovered
+after proving the full final. Continuing the remaining soft-deletes
+requires a separate invocation and a matching recovered transaction.
 
 #### Independent phase limits for large mounted purge
 
@@ -1604,8 +1634,11 @@ then confirmed both original IDs once and measured 8192 bytes of quota
 return. The test recorded strictly advancing proof, effect and result
 deadlines and matched the protected final. The new case took 1.73s.
 The focused suite passed in 28.530s with vet and CLI build, one CPU,
-2 GiB and zero memory events. The live GET reviewer is a separate
-process and no permanent purge has been launched for the 3 GiB scope.
+2 GiB and zero memory events. The full offline regression for
+`f561b07` started in a fresh Docker container after the earlier
+`2d5d605` regression container exited with code 255 during the Docker
+Desktop interruption. No permanent purge has been launched for the
+3 GiB scope.
 
 ## 2026-11-24 — 512 MiB source GC: eight bounded offline passes
 
