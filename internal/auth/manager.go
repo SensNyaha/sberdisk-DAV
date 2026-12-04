@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"example.com/go-sberdisk/pkg/sberdisk"
@@ -28,7 +27,7 @@ func (f RenewFunc) Renew(ctx context.Context) (sberdisk.Credentials, error) { re
 // request credentials on every operation without restarting or remounting.
 // JWT payload expiration is UNVERIFIED and used only as a refresh hint.
 type Manager struct {
-	mu             sync.Mutex
+	gate           chan struct{} // Serializes credential IO and renewal.
 	Store          FileSource
 	Source         Renewer
 	Threshold      time.Duration
@@ -40,12 +39,30 @@ type Manager struct {
 }
 
 func NewManager(file string, source Renewer) *Manager {
-	return &Manager{Store: FileSource{Path: file}, Source: source,
+	return &Manager{gate: make(chan struct{}, 1), Store: FileSource{Path: file}, Source: source,
 		Threshold: 5 * 24 * time.Hour, RetryInterval: 5 * time.Minute, now: time.Now}
 }
+
+func (m *Manager) lock(ctx context.Context) error {
+	select {
+	case m.gate <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		m.unlock()
+		return err
+	}
+	return nil
+}
+
+func (m *Manager) unlock() { <-m.gate }
+
 func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	if err := m.lock(ctx); err != nil {
+		return sberdisk.Credentials{}, err
+	}
+	defer m.unlock()
 	current, err := m.Store.Credentials(ctx)
 	if err != nil {
 		if m.Source == nil {
@@ -87,7 +104,7 @@ func (m *Manager) Credentials(ctx context.Context) (sberdisk.Credentials, error)
 	return current, e
 }
 
-// Called only under mu. Failure throttling is shared by preemptive renewal,
+// Called only with the gate held. Failure throttling is shared by preemptive renewal,
 // missing-store recovery and automatic 401 refresh. External credential
 // replacement gets its own generation; no bearer token is retained here.
 func (m *Manager) coolingDown(jwt string) bool {
@@ -146,15 +163,19 @@ func (m *Manager) renewLocked(ctx context.Context) (sberdisk.Credentials, error)
 // ForceRefresh is explicitly invoked after HTTP 401 or by an operator.
 // Do not retry the original HTTP request more than once.
 func (m *Manager) ForceRefresh(ctx context.Context) (sberdisk.Credentials, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	if err := m.lock(ctx); err != nil {
+		return sberdisk.Credentials{}, err
+	}
+	defer m.unlock()
 	return m.renewLocked(ctx)
 }
 
 // RefreshIfUnchanged avoids a thundering herd of refreshes after concurrent 401s.
 func (m *Manager) RefreshIfUnchanged(ctx context.Context, failedJWT string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	if err := m.lock(ctx); err != nil {
+		return err
+	}
+	defer m.unlock()
 	current, err := m.Store.Credentials(ctx)
 	if err == nil && current.Authorization != failedJWT {
 		m.discardOldFailure(current.Authorization)
@@ -171,8 +192,8 @@ func (m *Manager) RefreshIfUnchanged(ctx context.Context, failedJWT string) erro
 	return err
 }
 func (m *Manager) Status() (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.gate <- struct{}{}
+	defer m.unlock()
 	if m.lastError != nil {
 		return "action_required", m.lastError
 	}

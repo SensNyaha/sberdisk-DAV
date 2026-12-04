@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -55,6 +56,73 @@ func TestManagerRefreshAndAtomicStore(t *testing.T) {
 		t.Fatalf("persisted: %v", e)
 	}
 }
+
+func TestManagerCancelledWaitersDoNotStartAnotherRenewal(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token.json")
+	old := makeJWT(time.Now().Add(time.Hour))
+	fresh := makeJWT(time.Now().Add(30 * 24 * time.Hour))
+	if err := Save(file, sberdisk.Credentials{Authorization: old}); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	calls := 0
+	m := NewManager(file, RenewFunc(func(context.Context) (sberdisk.Credentials, error) {
+		calls++
+		if calls == 1 {
+			close(started)
+			<-release
+		}
+		return sberdisk.Credentials{Authorization: fresh}, nil
+	}))
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	finish := sync.OnceFunc(func() { close(release) })
+	defer finish()
+	renewal := make(chan error, 1)
+	workers.Go(func() {
+		_, err := m.ForceRefresh(t.Context())
+		renewal <- err
+	})
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("renewal did not reach its source")
+	}
+
+	for _, tc := range []struct {
+		name string
+		call func(context.Context) error
+	}{
+		{"credentials", func(ctx context.Context) error { _, err := m.Credentials(ctx); return err }},
+		{"forced refresh", func(ctx context.Context) error { _, err := m.ForceRefresh(ctx); return err }},
+		{"401 refresh", func(ctx context.Context) error { return m.RefreshIfUnchanged(ctx, old) }},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+		defer cancel()
+		result := make(chan error, 1)
+		workers.Go(func() { result <- tc.call(ctx) })
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("%s lost its deadline: %v", tc.name, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s waited past its deadline for another renewal", tc.name)
+		}
+	}
+	if current, err := m.Store.Credentials(t.Context()); err != nil || current.Authorization != old {
+		t.Fatal("a cancelled waiter changed the credential file", err)
+	}
+	finish()
+	if err := <-renewal; err != nil {
+		t.Fatal(err)
+	}
+	workers.Wait()
+	if current, err := m.Credentials(t.Context()); err != nil || current.Authorization != fresh || calls != 1 {
+		t.Fatalf("expected the original renewal to commit once, got %d calls and %v", calls, err)
+	}
+}
+
 func TestManagerExpiredNeedsAction(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "token.json")
 	_ = Save(store, sberdisk.Credentials{Authorization: makeJWT(time.Now().Add(-time.Hour))})

@@ -60,6 +60,13 @@
 
 **Auth/JWT/services/NAT. Приоритет P1; статус TODO.**
 
+- Запросы чтения credentials, принудительного обновления и обновления
+  после `401` возвращают ошибку своего контекста, если срок ожидания
+  другого обновления JWT истёк. Регрессия со специально задержанным
+  источником подтвердила, что отменённые запросы оставили исходный
+  файл до завершения одного активного обновления. Старый код задерживал
+  запрос после его дедлайна. Прошли 32 повтора с `-race`, 230 тестов
+  Auth/CLI/SDK на Linux, `vet`, сборка CLI и 35 тестов Auth/CLI на Windows.
 - Результат: штатный bootstrap, bounded renewal, action_required при MFA/
   expired SSO; same-mount credential swap; restartable services и настоящий
   outbound-only VPS → private-overlay → trusted-PC mTLS.

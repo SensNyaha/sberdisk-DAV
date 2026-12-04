@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — respect caller cancellation while waiting for JWT renewal
+
+- Credential reads and refresh requests can leave the renewal queue when
+  their context expires. The active renewal remains serialized and can
+  commit a fresh credential once.
+
 ## 2026-12-04 — include the last block of the configured file ceiling
 
 - Round the virtual `statfs` capacity up to whole blocks. The write and
