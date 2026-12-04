@@ -498,12 +498,14 @@ Transmission, затем отдельная совместимость qBittorre
   [ledger](../pkg/chunkfs/transfer_budget.go),
   [parallel final](../pkg/chunkfs/parallel_source.go),
   [spool](../pkg/chunkfs/final_spool.go), [SDK upload](../pkg/sberdisk/sandbox_writer.go).
-- Для ordinary layout CLI поддерживает явный потолок 3 ГиБ на файл и
-  общий ledger до 64 ГБ. Выше 1 ГиБ требуется блок от 2 МиБ. По умолчанию
-  действуют 100 МБ на файл и 500 МБ на ledger. На реальном СберДиске
-  сверены три диапазона файла 3 ГиБ, включая переход через 2 ГиБ.
-  Полный live-цикл Transmission на 3 ГиБ остаётся открытым.
-  [Лимиты и результаты](ORDINARY_LARGE_FILE_TIER.md#2026-11-26--explicit-3-gib-admission-and-real-range-reads).
+- Для ordinary layout CLI поддерживает явный потолок 3 ГиБ на файл.
+  Выше 1 ГиБ требуется блок от 2 МиБ и доступен накопительный ledger до
+  96 ГБ. По умолчанию действуют 100 МБ на файл и 500 МБ на ledger.
+  Штатный Transmission на VPS опубликовал 3 221 225 435 байт в реальный
+  СберДиск. Холодное чтение с полным SHA-256 и EROFS прошло. Отдельная
+  очистка 925 исходных чанков и последующее чтение обычным rclone ещё
+  проходят приёмку.
+  [Отчёт 3 ГиБ](ORDINARY_LARGE_FILE_TIER.md#native-3-gib-publication-and-cold-read-passed).
   Непрерывный live-прогон `b551737` со штатным Transmission и kernel FUSE
   завершился за 1746,09 с. Итоговый файл 268 435 419 байт прошёл независимую
   сверку полного SHA-256, сверены 69 исходных объектов, cold RO и EROFS.

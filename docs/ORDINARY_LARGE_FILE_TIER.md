@@ -1450,6 +1450,39 @@ ordinary reader with a one-byte overrun guard adds one more reserved byte.
 This estimate precedes any extra GET retries. The original action made
 zero GC and purge calls.
 
+For a stopped queue-bound sandbox, `increase-transfer-limit` performs
+the reviewed local increase with the same namespace and ledger locks
+used by the mount. Supply the original absolute state and queue paths
+and review the exact ledger bytes first. The command accepts no provider
+credential or mount flags. It leaves the counters and all policy and
+receipt records intact, and refuses while an incomplete policy rotation
+holds its fence.
+
+```sh
+ledger_sha=$(sha256sum "$state/transfer-budget.json" | cut -d ' ' -f1)
+sberdisk-chunkfuse -action=increase-transfer-limit -backend=sberdisk -multi \
+  -state="$state" -completion-queue="$queue" -sandbox-root="$scope" \
+  -max-live-file-bytes=3221225472 -transfer-ledger-sha256="$ledger_sha" \
+  -new-transfer-limit-bytes=80000000000 -approve-transfer-limit-increase
+```
+
+Reopen with the reviewed `-max-live-transfer-bytes` value and the
+corresponding ordinary file profile. A stale ledger hash or a downgrade
+is refused. The command updates the ceiling only.
+
+The actual CLI passed 16 race repetitions in 4.465 s and adjacent
+rotation and live-config race tests in 32.587 s, plus vet. On the VPS,
+eight repetitions passed under systemd in 2.505 s with 25% of one CPU,
+512 MiB RAM, no swap, private networking and no access to credentials.
+Peak cgroup memory was 24,547,328 bytes with zero OOM events. The fixture
+raised 64 GB to 80 GB while preserving 33,500,004,204 reserved bytes and
+8,790 attempted operations. It also checked refusal for stale review,
+wrong profile, wrong queue identity, held lock and unfinished rotation.
+The first local run failed because the test tried to create an existing
+fixture; the corrected run retained that failure's log. Neither run
+updated the live ledger. The existing production mount PID stayed
+2123201 with zero restarts.
+
 The explicit ordinary file profile above 1 GiB supports a reviewed
 cumulative ceiling up to 96 GB. The default CLI allowance is 500 MB;
 profiles at or below 1 GiB retain a maximum of 64 GB. A local maintenance

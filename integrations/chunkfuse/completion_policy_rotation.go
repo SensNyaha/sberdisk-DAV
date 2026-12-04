@@ -292,9 +292,13 @@ func (q *completionQueue) checkPolicyRotationFenceLocked() error {
 	return nil
 }
 
-// Acquires existing namespace, payload-ledger and queue ownership. No SDK or
-// network-capable store exists in this role. Locks are released by this handle.
 func withRotationLocks(ctx context.Context, state, queue, scope string, fn func(*completionQueue, *chunkfs.TransferLedger) error) error {
+	return withNamespaceLedgerLocks(ctx, state, queue, scope, 0, fn)
+}
+
+// Acquires namespace, payload-ledger and queue ownership without a provider
+// client. A zero file ceiling preserves the existing policy rotation mode.
+func withNamespaceLedgerLocks(ctx context.Context, state, queue, scope string, maxFinal int64, fn func(*completionQueue, *chunkfs.TransferLedger) error) error {
 	if privateDir(state) != nil || privateDir(queue) != nil || !filepath.IsAbs(state) || !filepath.IsAbs(queue) || containedPath(state, queue) || containedPath(queue, state) {
 		return errNSInvalid
 	}
@@ -323,11 +327,13 @@ func withRotationLocks(ctx context.Context, state, queue, scope string, fn func(
 	if disk.Scope != scope {
 		return errNSInvalid
 	}
-	maxFinal := chunkfs.DefaultLiveObjectMax
-	if disk.MaximumBytes > chunkfs.MaxLiveTransferBudget {
+	if maxFinal == 0 {
 		// Rotation preserves a previously reviewed large ceiling. It
 		// cannot raise this ceiling without a separate ledger review.
-		maxFinal = chunkfs.MaxLivePublicationBytes
+		maxFinal = chunkfs.DefaultLiveObjectMax
+		if disk.MaximumBytes > chunkfs.MaxLiveTransferBudget {
+			maxFinal = chunkfs.MaxLivePublicationBytes
+		}
 	}
 	b, e := chunkfs.OpenExistingTransferLedger(state, scope, disk.MaximumBytes, maxFinal)
 	if e != nil {

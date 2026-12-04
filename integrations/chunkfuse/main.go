@@ -160,7 +160,7 @@ func main() {
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, increase-transfer-limit, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var extendedGCReview bool
@@ -213,6 +213,10 @@ func main() {
 	flag.StringVar(&rotationApproval, "lifecycle-rotation-sha256", "", "exact local rotation plan SHA256")
 	flag.BoolVar(&approveRotation, "approve-lifecycle-expansion", false, "explicitly authorize the reviewed cumulative policy ceilings without spend reset")
 	flag.BoolVar(&approveTransferIncrease, "approve-transfer-limit-increase", false, "separately authorize the exact reviewed transfer ceiling increase; spent bytes/ops preserved")
+	var transferLedgerSHA string
+	var newTransferLimit int64
+	flag.StringVar(&transferLedgerSHA, "transfer-ledger-sha256", "", "exact reviewed SHA256 of the stopped namespace transfer ledger")
+	flag.Int64Var(&newTransferLimit, "new-transfer-limit-bytes", 0, "explicit higher cumulative limit for increase-transfer-limit")
 	var blockPlanPath, blockPlanSHA, blockPredecessorFile string
 	flag.StringVar(&blockPlanPath, "pending-block-plan", "", "private local plan path for one reviewed pending block generation")
 	flag.StringVar(&blockPlanSHA, "pending-block-plan-sha256", "", "exact approved plan SHA256 for a local pending block rotation")
@@ -223,6 +227,26 @@ func main() {
 	flag.StringVar(&acknowledgment.MarkerSHA, "acknowledged-marker-sha256", "", "exact reviewed SHA256 of the original acknowledged SDK marker")
 	flag.StringVar(&acknowledgment.LedgerSHA, "acknowledged-ledger-sha256", "", "exact reviewed SHA256 of the current cumulative transfer ledger")
 	flag.Parse()
+	if action == increaseTransferLimitAction || transferLedgerSHA != "" || newTransferLimit != 0 {
+		allowed := action == increaseTransferLimitAction && backend == "sberdisk" && multi && approveTransferIncrease && flag.NArg() == 0
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "action", "backend", "multi", "state", "completion-queue", "sandbox-root", "max-live-file-bytes", "transfer-ledger-sha256", "new-transfer-limit-bytes", "approve-transfer-limit-increase":
+			default:
+				allowed = false
+			}
+		})
+		if !allowed {
+			log.Fatal("local transfer increase requires exact approval and forbids credentials, mount and provider flags")
+		}
+		before, after, err := increaseTransferLimit(context.Background(), state, completionQueueDir, sandboxRoot, transferLedgerSHA, newTransferLimit, liveMaxBytes)
+		if err != nil {
+			log.Fatal("local transfer increase refused; check the original stopped namespace and reviewed ledger")
+		}
+		fmt.Printf("CHUNKFS_TRANSFER_LIMIT_INCREASE_PASS previous_bytes=%d maximum_bytes=%d reserved_bytes=%d attempted_ops=%d no_cloud=true\n",
+			before.MaximumBytes, after.MaximumBytes, after.ReservedBytes, after.AttemptedOps)
+		return
+	}
 	if action == recoverAcknowledgedBlock || acknowledgment != (acknowledgedBlockReview{Index: -1}) {
 		allowed := action == recoverAcknowledgedBlock && backend == "sberdisk" && multi && flag.NArg() == 0
 		flag.Visit(func(f *flag.Flag) {

@@ -137,18 +137,8 @@ func validateLiveConfig(c liveConfig) error {
 		c.Action != "canary-recover-block" && c.Action != "canary-resume" {
 		return errors.New("live action unsupported")
 	}
-	if path.Clean(c.SandboxRoot) != c.SandboxRoot || path.Dir(c.SandboxRoot) != "/" {
-		return errors.New("unique root-level sandbox required")
-	}
-	name := path.Base(c.SandboxRoot)
-	prefix := "_go_sberdisk_rwtest_"
-	if !strings.HasPrefix(name, prefix) || len(name) < len(prefix)+8 || len(name) > 100 {
-		return errors.New("invalid sandbox name length or prefix")
-	}
-	for _, r := range name {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_') {
-			return errors.New("invalid sandbox name characters")
-		}
+	if err := validateLiveSandboxRoot(c.SandboxRoot); err != nil {
+		return err
 	}
 	if c.uploads() {
 		if !c.ApproveWrites && !c.ReadOnly {
@@ -178,6 +168,23 @@ func validateLiveConfig(c liveConfig) error {
 		if c.Mountpoint == "" || !filepath.IsAbs(c.Mountpoint) ||
 			containedPath(c.Mountpoint, c.State) || containedPath(c.Mountpoint, c.JournalDir) {
 			return errors.New("invalid live mountpoint")
+		}
+	}
+	return nil
+}
+
+func validateLiveSandboxRoot(root string) error {
+	if path.Clean(root) != root || path.Dir(root) != "/" {
+		return errors.New("unique root-level sandbox required")
+	}
+	name := path.Base(root)
+	prefix := "_go_sberdisk_rwtest_"
+	if !strings.HasPrefix(name, prefix) || len(name) < len(prefix)+8 || len(name) > 100 {
+		return errors.New("invalid sandbox name length or prefix")
+	}
+	for _, r := range name {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_') {
+			return errors.New("invalid sandbox name characters")
 		}
 	}
 	return nil

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-04 — apply a reviewed transfer limit from ChunkFUSE CLI
+
+- `increase-transfer-limit` updates the existing stopped sandbox ledger
+  under the original namespace and queue locks. The exact ledger SHA-256
+  and explicit approval bind the requested ceiling. It uses no credentials
+  or network client and preserves accumulated spend and attempts.
+
 ## 2026-12-04 — distinguish slow phases of published FUSE reads
 
 - Slow ordinary SberDisk reads report the lookup, range opening, payload
