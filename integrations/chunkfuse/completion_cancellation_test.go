@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +32,76 @@ func (s *completionCanceledGET) Get(ctx context.Context, key string) ([]byte, er
 	}
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+type completionQueueWaitContext struct {
+	context.Context
+	waiting chan struct{}
+}
+
+func (c *completionQueueWaitContext) Done() <-chan struct{} {
+	select {
+	case c.waiting <- struct{}{}:
+	default:
+	}
+	return c.Context.Done()
+}
+
+func TestCompletionQueueReadWaitAllowsUnrelatedWrite(t *testing.T) {
+	n, q, meta, _, _ := ordinaryCompletionFixture(t)
+	other, err := n.create(nsRoot, "other.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	waitCtx := &completionQueueWaitContext{Context: ctx, waiting: make(chan struct{}, 1)}
+	completed := make(chan error, 1)
+	written := make(chan error, 1)
+	payload := []byte("other file can progress")
+
+	err = q.locked(ctx, func() error {
+		workers.Go(func() { completed <- q.process(waitCtx, n, meta.InfoHash) })
+		select {
+		case <-waitCtx.waiting:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		workers.Go(func() {
+			count, writeErr := n.WriteAt(ctx, other.ID, payload, 0)
+			if writeErr == nil && count != len(payload) {
+				writeErr = io.ErrShortWrite
+			}
+			written <- writeErr
+		})
+		select {
+		case writeErr := <-written:
+			return writeErr
+		case <-time.After(2 * time.Second):
+			return errors.New("unrelated write did not finish while the queue lock was held")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-completed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("original completion did not finish after releasing the queue lock")
+	}
+	job, err := q.readJob(meta.InfoHash)
+	if err != nil || job.State != "complete" {
+		t.Fatalf("original completion did not preserve its job: %q, %v", job.State, err)
+	}
+	got := make([]byte, len(payload))
+	if count, err := n.volume(other.ID).ReadAt(ctx, got, 0); err != nil || count != len(payload) || !bytes.Equal(got, payload) {
+		t.Fatalf("concurrent write changed during completion: %d bytes, %v", count, err)
+	}
 }
 
 func TestCompletionCanceledSourceGETIsNotCorrupt(t *testing.T) {

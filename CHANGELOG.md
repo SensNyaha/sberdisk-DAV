@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — keep writes moving during completion queue reads
+
+- Wait for completion job reads and completed event publication outside
+  namespace write admission. Source verification and sealing still use
+  the namespace guard.
+
 ## 2026-12-03 — give waiting network payloads a turn
 
 - Let the current waiter accumulate tokens for one payload quantum up to

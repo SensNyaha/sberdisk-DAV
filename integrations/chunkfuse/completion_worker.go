@@ -348,6 +348,22 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	if complete != nil {
 		*complete = false
 	}
+	// Waiting for a producer's queue lock needs no write admission. The
+	// namespace binding, source state and durable seal are checked below.
+	var j completionJob
+	queueCtx := ctx
+	var cancelAdmission context.CancelFunc
+	if separatePhases {
+		queueCtx, cancelAdmission = context.WithTimeout(ctx, completionPassTimeout)
+	}
+	err := q.locked(queueCtx, func() error { var err error; j, err = q.readJob(hash); return err })
+	if cancelAdmission != nil {
+		cancelAdmission()
+	}
+	if err != nil {
+		return err
+	}
+
 	n.ioMu.Lock()
 	locked := true
 	defer func() {
@@ -363,19 +379,6 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	n.mu.Unlock()
 	if !sameQueue {
 		return errNSCompletionRequired
-	}
-	var j completionJob
-	queueCtx := ctx
-	var cancelAdmission context.CancelFunc
-	if separatePhases {
-		queueCtx, cancelAdmission = context.WithTimeout(ctx, completionPassTimeout)
-	}
-	err := q.locked(queueCtx, func() error { var err error; j, err = q.readJob(hash); return err })
-	if cancelAdmission != nil {
-		cancelAdmission()
-	}
-	if err != nil {
-		return err
 	}
 	finished := j.State == "complete"
 	if complete != nil {
@@ -397,6 +400,8 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		defer cancel()
 	}
 	if finished {
+		n.ioMu.Unlock()
+		locked = false
 		return q.publishCleanupEvent(ctx, hash)
 	}
 	verifiedThisPass := j.State == "pending"
