@@ -1623,3 +1623,30 @@ attempted operations. No actual provider calls were made. Run this
 profile with `SBERDISK_TWO_JOB_CLEANUP_SCALE=1` and
 `-run '^TestCompletionTwoJob1236SourceSDKRecovery$'` in the ChunkFUSE
 module. The real two-job cleanup still requires its own live acceptance.
+
+
+#### 2026-12-05 — alpha soft-delete terminal and dependent beta review
+
+The independent 3 GiB purge audit `67016c8cdbd545448790be192c0a5484`
+confirmed 925 permanent deletions (632 earlier + 293 new) and returned
+3879731200 bytes of quota. Its SHA-256 is
+`d89bf38927474dea42d20091f67758b48ee1fa901d9e6d5fc9e69469fe89aaba`.
+The post-purge cold read is active, not yet accepted.
+
+Alpha execution `91efad0c1a5c491c8193a93bb32f01f3` terminated at
+07:30 UTC with 626 confirmed soft-deletes, 1312817152 source bytes,
+zero uploads/purges, mount absent, peak 34463744 bytes and zero OOM events.
+Its terminal ledger is 21137391607/32000000000 bytes, 10349 operations.
+The independent observer confirmed 610 beta sources preserved and the
+protected alpha final ID, size and digest. Controller and observer reports
+were copied byte-for-byte to private local evidence and the binding verified.
+
+| Report | SHA-256 |
+| --- | --- |
+| Controller terminal | `454d3d144e4f6703544df2397c5f7367bfe7e318633b8827ca08148e18d5b223` |
+| Independent alpha audit | `bef26027432b270f2e065b85a2a7e6ff589bbdb5292ed9bb5649006741d291d0` |
+
+The existing dispatcher admitted the dependent GET-only beta review once,
+invocation `7da39325e3584283a1cc43bcde2bd143`. At 07:32 UTC it was active
+with zero restarts. No new mutation was initiated by the reviewer. Beta
+cleanup and permanent purge of the two-job sources remain open.
