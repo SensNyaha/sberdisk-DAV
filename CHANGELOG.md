@@ -3,7 +3,7 @@
 ## 2026-12-05 — GET-only диагностика owned purge
 
 - Добавлены `sberdisk trash purge-inspect` и строго scoped `purge-recover` для локального SDK purge journal. VPS inspect подтвердил, что неопределённый ID остаётся в Trash; mutation не отправлялась. Транзакция ChunkFUSE остаётся blocked, поскольку в SDK journal нет attempt receipt. Повторять исходный POST запрещено.
-- `go test ./cmd/sberdisk`, `go vet ./cmd/sberdisk` и Docker `go test -race ./cmd/sberdisk` без сети прошли. Переносимость race fixture исправлена на `t.TempDir()`.
+- `go test ./cmd/sberdisk`, `go vet ./cmd/sberdisk`, targeted owner-fence race и полный Docker release gate `go test -race -count=1 ./cmd/... ./internal/... ./pkg/...` плюс `go vet ./cmd/... ./internal/... ./pkg/...` прошли без сети при лимитах 1 CPU/2 ГиБ. Переносимость race fixture исправлена на `t.TempDir()`.
 
 ## 2026-12-05 — завершён cold-read 3 ГиБ с HTTP 422 retry
 
