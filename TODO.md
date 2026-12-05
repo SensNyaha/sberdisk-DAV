@@ -1,3 +1,14 @@
+P0-03, 2026-12-06 UTC. VPS shared purge: v22 completed 64 exact targets;
+independent audit verified 128 receipt files. v23 covered the final 10 and
+owner log plus durable queue record Phase=complete: 1235 confirmed, one
+retained, no unattempted targets. The v23 wrapper's postcondition rejected
+valid terminal phase complete (false negative); actor remains consumed and
+was not rerun. Independent receipt audit verified all 20 exact receipts.
+Observed quota availability increased 2589978624 bytes. Ledger
+37535022792/39000000000 bytes/18005 ops. Production RO PID 2123201 unchanged.
+Next: independent post-cleanup full cold kernel and normal rclone readbacks.
+See docs/VPS_PURGE_RECOVERY_V21.md.
+
 P0-03, 2026-12-06 UTC. VPS bounded resume v21 passed on the exact next
 64 reviewed IDs (134217728 bytes). Independent local audit matched all 128 SDK
 attempt/absence receipts to intent digest, provider ID, size and phase.

@@ -1,3 +1,7 @@
+## 2026-12-06 - VPS shared purge completed with one retained unknown intent
+
+- Bounded v22 completed the next 64 IDs: 1,225 confirmed, one retained, 10 untouched; independent audit verified all 128 receipts. Final v23 owner log and durable queue show terminal `complete`: all 10 last IDs confirmed, 1,235 total confirmed and one retained. The v23 wrapper reported false because it rejected the owner's valid `complete` phase; independent receipt/transaction audit verified all 10 targets, so the consumed actor was not rerun. Ledger is 37,535,022,792 / 39,000,000,000 bytes and 18,005 ops; provider quota availability increased 2,589,978,624 bytes. Production RO PID 2123201 unchanged. Post-cleanup cold kernel and normal rclone readbacks remain. Details: `docs/VPS_PURGE_RECOVERY_V21.md`.
+
 ## 2026-12-06 - VPS bounded purge resume v21
 
 - After the successful GET-only recovery, a fresh review selected the exact next 64 owned IDs (134,217,728 bytes). All 64 completed; an independent local audit verified all 128 SDK attempt/absence receipts against target intent digest, ID, size, phase and transaction state. Combined transaction is 1,161 confirmed, one retained, 74 untouched. Delta: 637,534,196 bytes / 236 operations; ledger: 35,622,420,204 / 39,000,000,000 bytes and 17,555 ops. The guard ended normally; test mount absent and production RO PID 2123201 unchanged. Details: `docs/VPS_PURGE_RECOVERY_V21.md`. Remaining cleanup and independent cold/rclone readback are open.

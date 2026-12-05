@@ -80,7 +80,51 @@ restarts.
 
 ## Remaining work
 
-The next step is a separate review of the next 64 untouched IDs.
-After all remaining owned targets are resolved, run independent cold final
-reads and an ordinary rclone readback. Broader v1 production acceptance
+## Bounded resume pass v22
+
+A fresh review selected the next exact 64 IDs (134,217,728 bytes), sealed by
+target-list SHA-256
+`bdfac964a1457ed2d3bb5ff5efbd0150177e16821d898ec6faac1b3e9f528054`.
+Invocation `0be477a70cfe4d6399533a69390c141c` completed successfully: 64/64
+confirmed, reaching 1,225 confirmed, one retained, and 10 untouched. Independent
+local verification matched all 128 SDK receipts to each target's ID, size,
+phase, and intent digest. The pass used 637,534,196 bytes / 236 operations;
+ledger is 36,259,954,400 / 39,000,000,000 bytes and 17,791 operations. The
+production RO service remained PID 2123201 with zero restarts. Transaction
+SHA-256: `1a881291be9b036cb4290aaf73d163c2e87dfe93c8aa95c49363b31c6143ba89`;
+ledger SHA-256: `5b01111f2992097c4d19a28230b4ab531ab831809f8b858e37e7d52f4201cd8f`.
+Report SHA-256: `d533481288850b7e5a8246cb8130456e1aa59d21d5bd068995999187e488bc7e`.
+The private audit snapshot and full SDK journal are under
+`dist/vps-purge-resume-v22-4b49bf12157e48f9/`.
+
+## Final bounded pass v23 and wrapper false negative
+
+The exact final 10 untouched IDs totaled 20,971,520 bytes and were sealed by
+target-list SHA-256
+`296436459af43f85b8fb63747118fffcfe7c6af12fea37477f5cb791e947a7a9`.
+The owner log reports `phase=complete`, 1,235 confirmed source objects, one
+retained, all 1,236 accounted for, and an observed quota availability increase
+of 2,589,978,624 bytes. The durable transaction is `complete`, with 1,235
+confirmed and one retained. The final 10 targets' 20 receipts independently
+matched intent digest, provider ID, size, phase, and transaction state. The
+unknown earlier POST was not replayed.
+
+The wrapper marked this invocation failed because its postcondition accepted
+only `paused` or `blocked`, while the owner correctly committed the terminal
+`complete` phase after the final targets. This is a wrapper false negative,
+not an owner failure. The actor is consumed and must not be rerun. The guard
+ended normally at +1,275,068,392 bytes / +214 operations. Ledger is
+37,535,022,792 / 39,000,000,000 bytes and 18,005 operations; transaction
+SHA-256 is
+`d5d8c97afbb9dec07731429fea3c1187a73668963a6b0e51d48911ec0239503d`, ledger
+SHA-256 is `0a1afa57de39381451778d47ce9836a6d91720383985f7841d53319fa1023367`.
+The guard report is SHA-256
+`c7854c319f7e7b0c847c296c3ac937923959da473f070e916aff4a80d44588ad`.
+Independent audit results and the exact review/transaction/journal remain
+under `dist/vps-purge-resume-v23-4b49bf12157e48f9/`.
+
+The production RO service remains active at PID 2123201 with zero restarts;
+the test mount and all writer units are absent. Next, independently read both
+full final files after cleanup through a fresh read-only kernel mount and
+normal rclone, preserving the ledger. Broader v1 production acceptance
 remains open.
