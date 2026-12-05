@@ -1,4 +1,12 @@
 # Torrent Storage: подробные задачи
+P0-03/P0-04 VPS checkpoint, 2026-12-06: the shared purge transaction reached
+terminal `complete` with 1,235 confirmed targets, one unknown request retained,
+and no unattempted targets. A post-purge cold FUSE read and normal rclone
+readback matched both final files' sizes and full SHA-256; FUSE writes returned
+EROFS. This is acceptance for that exact scope, not the broader fault and
+endurance gates below. A separate 3 GiB lifecycle and an uninterrupted 1 GiB
+lifecycle also passed. Keep P0-03/P0-04 in progress for fault recovery and
+sustained mixed workloads.
 
 P0-03/P0-04 status on 2026-12-06. The independent native 3 GiB audit
 passed publication, full cold SHA-256, EROFS, the exact quota delta and
