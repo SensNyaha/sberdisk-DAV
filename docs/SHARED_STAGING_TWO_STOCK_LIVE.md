@@ -1515,6 +1515,15 @@ focused planner, interrupted review and purge race run passed in
 bytes with zero cgroup memory events. The live beta review still runs
 the previously sealed binary with its narrower file-level exception.
 
+The exact `d7b7b78` race executable passed both GET-only planner
+fixtures on the VPS in invocation `fc16326203c64db4acaa846e41048bb8`.
+The actual read-only bind mount passed in 0.20 seconds. The isolated
+service exited zero in 1.586 seconds at a quarter vCPU and 256 MiB
+with zero swap, and peak memory was 26140672 bytes without memory
+events. No test bind mount or cgroup remained. The unit hid the live
+namespace, production credentials and FUSE device and had only
+loopback networking.
+
 The beta invocation completed at 19:30:52 UTC. Its independent terminal
 audit matched all 610 source IDs, keys, sizes and SHA-256 values, the
 protected final's full SHA-256, and the 1252 original non-ledger files.
