@@ -600,6 +600,15 @@ SHA-256: `dc02946623a43d6f11152a606ab2082aa7e6d53bc5c81be08b8a729daf4e1bd3`.
 The binary was removed after the run. These controlled errors exercise the
 retry boundary but do not identify the cause of the earlier real failure.
 
+A separate regression injects a connection reset on page two after page one
+has returned a nonmatching item. The retry requests page one again, completes
+page two, finds the target and dispatches no session POST. Host, Linux race
+and native VPS runs passed. The VPS unit used `PrivateNetwork`, user
+`sberdav`, 20% CPU, 768 MiB and no swap; it completed in 1.480s without
+credentials or provider API access. Test binary SHA-256:
+`ec4ede90c8be855b64555933cc3bd936aef53e2f611d6e643fe7f8a40eef1ff8`.
+The binary was removed after the run.
+
 ### Terminal result of the prepared-source provider actor
 
 The original `058fa3b` stock and owner published a verified 1073741787-byte

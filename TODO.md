@@ -5,7 +5,9 @@ P0-02, 2026-12-05 UTC. Upload preflight допускает ограниченн�
 и сетевой недоступности. Connection-refused/network-unreachable пройдены в
 end-to-end race и на VPS при `PrivateNetwork`; HTTP/cancel/unknown controls
 остались без повтора. Причина ранее наблюдавшегося реального transport failure
-по-прежнему неизвестна, и live actor с новым кодом не запускался.
+по-прежнему неизвестна, и live actor с новым кодом не запускался. Новый
+page-2 reset regression подтвердил полный restart listing, обнаружение
+появившегося target и ноль session POST на Windows, Linux race и VPS.
 
 P0-03 и P0-04, 2026-12-05 UTC. VPS-тест 3 ГиБ остановил purge
 перед записью следующего намерения. Две квитанции каждого из 632
