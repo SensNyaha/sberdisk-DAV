@@ -4,10 +4,14 @@ P0-02, 2026-12-05 UTC. Upload preflight допускает ограниченн�
 полного `/files` GET после дополнительно классифицированных отказа соединения
 и сетевой недоступности. Connection-refused/network-unreachable пройдены в
 end-to-end race и на VPS при `PrivateNetwork`; HTTP/cancel/unknown controls
-остались без повтора. Причина ранее наблюдавшегося реального transport failure
-по-прежнему неизвестна, и live actor с новым кодом не запускался. Новый
-page-2 reset regression подтвердил полный restart listing, обнаружение
-появившегося target и ноль session POST на Windows, Linux race и VPS.
+остались без повтора. Новый live-кандидат на VPS синтетически ввёл один
+`ECONNREFUSED`, после чего повторный многостраничный listing и owner upload
+прошли на реальном API. Было ровно 4 разрешённых POST и 4096 байт; отдельный
+GET-only аудит подтвердил provider ID, полный SHA, receipt и 0 mutations.
+Основной тест остановился после upload из-за слишком строгой проверки
+`preflight_GETs == 2` (реально listing занял 3 GET); повторять writer нельзя.
+Проверка исправлена на нижнюю границу, Linux SDK race/vet прошли, а объект
+проверен отдельным GET-only клиентом. См. [live evidence](docs/LARGE_AUTOMATIC_LIFECYCLE.md#real-provider-retry-after-injected-connection-refusal).
 
 P0-03 и P0-04, 2026-12-05 UTC. VPS-тест 3 ГиБ остановил purge
 перед записью следующего намерения. Две квитанции каждого из 632

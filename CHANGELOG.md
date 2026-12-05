@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05 — real-provider P0-02 upload-preflight retry evidence
+
+- Live canary can inject one synthetic `ECONNREFUSED` before `/files` preflight; retry then reaches the real verified-TLS provider. Four bounded POSTs uploaded one 4-KiB owner-bound object. Separate GET-only review confirmed provider ID, full SHA-256, owner receipt and zero mutations. The consumed writer harness initially failed a too-strict page-count assertion after successful upload; it was corrected and Linux SDK full race/vet passed. No writer replay. Production RO mount unchanged. See `docs/LARGE_AUTOMATIC_LIFECYCLE.md`.
+
 ## 2026-12-05 — GET-only диагностика owned purge
 
 - Добавлены `sberdisk trash purge-inspect` и строго scoped `purge-recover` для локального SDK purge journal. VPS inspect подтвердил, что неопределённый ID остаётся в Trash; mutation не отправлялась. Транзакция ChunkFUSE остаётся blocked, поскольку в SDK journal нет attempt receipt. Повторять исходный POST запрещено.

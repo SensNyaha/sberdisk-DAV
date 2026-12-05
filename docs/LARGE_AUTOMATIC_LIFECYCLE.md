@@ -2249,3 +2249,34 @@ a changed capacity, a missing snapshot and an unbound snapshot.
 
 Focused kernel log SHA-256:
 `b0d30130d7a584481bcf80fdcd28bdab43b3a55a0034d5f93abfd38a1f31c2bd`.
+
+### Real-provider retry after injected connection refusal
+
+On 2026-12-05, commit `df4ffab` added an opt-in fault to the Linux live
+owner canary. Immediately before the first upload target preflight, its
+guard returned one synthetic `ECONNREFUSED`; the next `/files` lookup used
+the real provider with normal certificate verification. The fresh scope was
+`/_go_sberdisk_rwtest_v133owner_6b2a1fb6e3d94c7a`. The owner upload reached
+four bounded POSTs (root, parent, session, multipart), uploaded 4096 bytes,
+and wrote one owner receipt. Guard evidence recorded 14 total attempts,
+three preflight GETs (the complete listing spans multiple pages), verified
+TLS and no rejected routes.
+
+The first live binary then stopped at its assertion requiring exactly two
+preflight GETs. It had already completed the upload and receipt; this writer
+was not rerun. The guard was corrected to require at least the refusal and
+the real retry. A separate GET-only client then confirmed provider ID
+`1529965128`, 4096 bytes, full SHA-256
+`c79513a4b6b8d0813796f557d2336f00938b501152aba9cc40e9a2f0c9fde121`,
+the matching owner receipt, foreign-owner refusal, and zero mutations. That
+review used two GETs and verified TLS. Production RO mount stayed active at
+PID 2123201 with zero restarts.
+
+The VPS has 1 CPU and 4 GiB; both runs were separately bounded to one CPU,
+256 MiB, no swap, and at most five minutes (review: three minutes). The
+Linux SDK full race and vet passed after the harness correction. Since the
+writer run had a post-upload assertion failure, this is positive real-API
+evidence for the retry and successful upload plus an independent content
+audit, but the live writer test itself is not recorded as a clean PASS. The
+exact state, guard JSON, receipt and review JSON are retained privately in
+`dist/p0-02-live-retry-6b2a1fb6e3d94c7a/`; do not replay this consumed scope.
