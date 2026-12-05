@@ -128,6 +128,25 @@ unreadable receipt returns an error. The command uses no provider access
 and emits no paths, IDs, hashes or credentials. Verify quota via the
 terminal purge evidence.
 
+The focused Linux race run passed in 7.772 seconds, with a read-only
+bind mount and the interrupted provider loopback fixture. The test
+confirmed one durable purge receipt, one recorded intent and the
+untouched sources after the second request returned HTTP 503. A missing
+fence remained visible as requiring review, and a mismatched fence
+returned a sanitized error. The first test run expected the internal
+error text instead of the public CLI message. The corrected test
+checks the exact internal cause and the public message separately.
+
+The native VPS proof `5d0579946fb84cd2ad1763a17e8bd819` read the live
+3 GiB queue and a separately locked local snapshot, both mounted
+read-only. An independent count matched 790 confirmed purges, one
+recorded intent and 134 untouched IDs, with one completed soft-delete
+transaction. The snapshot contents matched before and after the proof.
+The service exited zero in 362 ms at a quarter vCPU, with a 6918144-byte
+peak and zero memory events. Its network had only loopback, and the
+production credential was hidden. The production read-only mount kept
+its original PID and zero restarts.
+
 ## Validation and real read-only observation
 
 - Full root `go test -race -count=1 ./...` and `go vet ./...` passed:
