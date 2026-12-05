@@ -1515,6 +1515,22 @@ focused planner, interrupted review and purge race run passed in
 bytes with zero cgroup memory events. The live beta review still runs
 the previously sealed binary with its narrower file-level exception.
 
+The beta invocation completed at 19:30:52 UTC. Its independent terminal
+audit matched all 610 source IDs, keys, sizes and SHA-256 values, the
+protected final's full SHA-256, and the 1252 original non-ledger files.
+The cumulative ledger reached 17505124292 of 32000000000 bytes in 7708
+operations. Peak memory was 17100800 bytes with zero memory events. The
+runtime and cgroup ended, no mount was created, and no provider data
+changed. The production read-only service retained its PID and restart
+count. Both jobs now have independent provider reviews. The gate on the
+separate 3 GiB quota observation still applies before cleanup.
+
+| Private result | SHA-256 |
+| --- | --- |
+| Fresh beta GC review | `4770b1b0501c49826ed09b9d3dce946bc9f107d991009828ac2ce281af141554` |
+| Independent beta terminal audit | `92eeac1943830a6e39804bf9fe82eed6b830e785a94f5d7367d90967f227587b` |
+| Beta terminal ledger | `3ea3a0ff9d287c7f65f4795dee3100224bd12a450aeaee14cc19964df7b533e8` |
+
 #### Offline TLS cleanup at the same two-job scale
 
 An opt-in Linux SDK race test exercised the two-job distribution with

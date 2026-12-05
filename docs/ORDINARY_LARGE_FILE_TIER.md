@@ -1708,8 +1708,36 @@ The focused Linux/amd64 race suite passed in 37.601s, with vet and CLI
 build, on one vCPU with a 2 GiB limit and zero memory events. The window
 test asserts that a stop before the first effect emits zero confirmation
 markers, and explicit GET recovery and resumed execution produce the
-ordered progress events. The 925-source actor currently uses the earlier
-`f561b07` binary.
+ordered progress events. The 925-source actor used the earlier `f561b07`
+binary.
+
+#### Native purge stopped at the effects-window boundary
+
+The original invocation reached execution at 18:42:12 UTC and stopped
+before the next source intent at 20:37:18 UTC. The local terminal audit
+matched 632 confirmed sources (2650800128 bytes) against both of their
+durable SDK receipts. There are 293 untouched IDs (1228931072 bytes),
+zero unknown effects and zero pending SDK records. The scoped transaction
+stayed blocked with its fence intact. The original source-GC evidence
+and protected final record matched their opening hashes. The cumulative
+ledger closed at 70593134111 of 90000000000 bytes and 17405 operations.
+The test mount and cgroup were absent, peak memory was 43786240 bytes,
+and the cgroup recorded zero memory events. The production read-only
+service kept its PID and restart count.
+
+The quota audit and both dependent readbacks stopped at the failed
+invocation's gate. They did not dispatch any provider requests. The
+recovery plan was extracted from the sealed transaction. Its canonical
+SHA-256 is `974776a7ee5df512195c313bc8b49957f5158d3f1c81cd8a415a203c43aa5cd1`.
+The first unmounted GET recovery refused the group-readable plan before
+any metered request. Both the transaction and ledger kept their hashes.
+A fresh invocation `05fd3078366e45318b7be6cc2031fd6e` reads an otherwise
+identical mode-0600 plan, with the original SDK journal mounted read-only,
+no writer or FUSE device, one vCPU, 256 MiB and zero swap. It has started
+provider checks. An isolated local auditor will accept only a recovered
+transaction with exactly the same 632 confirmed sources, no new receipts,
+and the same preserved evidence outside the transaction and ledger.
+No additional purge has been dispatched.
 
 The same `f561b07` owner passed a separate network-disabled VPS FUSE
 probe in invocation `d070e0ade7c04312b41b1d84760efcb4`. Under a quarter
