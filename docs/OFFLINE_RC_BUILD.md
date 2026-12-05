@@ -51,6 +51,30 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-05 Linux candidate from d7b7b78
+
+This candidate adds the read-only queue lock for proof-only cleanup
+reviews. The source archive SHA-256 is
+`942eecdc8cae3dfb3e25e5135185c55f120a8ce999525c34f69654afef1a3b92`.
+Formatting, full race, vet and six Linux binaries passed in the
+isolated one-vCPU, 2 GiB container. The race reports include 1179 root,
+73 rclone and 628 ChunkFUSE passes, with 15, two and 106 respective
+skips. ChunkFUSE took 1564.316s, including the mandatory read-only
+queue fixture. The peak was 1200623616 bytes with zero memory events.
+The exact-source race executable also passed the fixture on the VPS.
+[Native regression](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
+
+Two assemblies reproduced 58913713 bytes with SHA-256
+`53d48c9c713ed432cba5c4db7eaca9c83b0a1a1b04317ac06f4e078ee6f3da2a`.
+Independent verification matched all six ELF binaries. An initial
+packaging wrapper transcribed one extra character in the runner SHA-256
+and stopped before writing an archive. Packaging with the exact runner
+digest succeeded. The network-disabled extraction verified the CLI,
+isolated rclone plugin registration and synthetic credential import.
+rclone emitted its existing provider overview warnings and the smoke
+container exited zero. The archived owner SHA-256 is
+`2aab99f6f0c1dc2e7a752a1ab275b08530802645ae7712032180e5b8ab8ff97f`.
+
 ## 2026-12-05 Linux candidate from e5f8d61
 
 This candidate adds durable progress markers for large mounted purge.
@@ -69,7 +93,7 @@ The ZIP verifier matched the build, source inventory and separate
 plugin pairings. Extracted executables passed the network-disabled
 CLI, plugin registration and synthetic credential import checks.
 rclone emitted its existing provider overview warnings and the smoke
-container exited zero. The successor `d7b7b78` is undergoing the same
+container exited zero. The successor `d7b7b78` also passed the full
 regression with the read-only queue fixture gated explicitly.
 
 ## 2026-12-04 Linux candidate from f561b07

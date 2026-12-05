@@ -1563,6 +1563,20 @@ transaction emitted no new progress and made no deletes. The six-scenario
 offline race run passed in 21.436 seconds, with vet and CLI build, under
 one vCPU and 1 GiB with peak 756080640 bytes and zero memory events.
 
+The same progress code passed native race invocation
+`77b46ef240f24403bfe911d88bf45c29` with a quarter vCPU, 256 MiB and no
+swap. The 172-source fixture finished in 29.18 seconds, followed by the
+exact budget and unknown-outcome recovery cases. Peak memory was
+40390656 bytes with zero memory events. The cgroup was absent at
+completion. The native run hid the original provider directories and
+credentials and used only loopback networking.
+
+The prepared alpha execution checks the exact permanent-purge quota
+audit for the separate 3 GiB scope before creating a service. Its native
+negative control refused the absent audit with no launch marker or actor.
+An offline terminal fixture with all 626 receipts accepted the expected
+state and rejected both an edited source receipt and an edited beta file.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Fresh beta GC review | `4770b1b0501c49826ed09b9d3dce946bc9f107d991009828ac2ce281af141554` |
