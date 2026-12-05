@@ -5275,6 +5275,18 @@ binary SHA-256 was
 The unit used local test data, a private network and no credential
 access. Long-run transfer savings on the real provider remain open.
 
+The current-code replay of four record-headroom race cases ran on the native
+VPS from commit `26673cc`. The cases cover retaining admitted payload headroom,
+compaction at the 6144-record ceiling, preserving the old manifest on corrupt
+or conflicting output, and the absolute tiny-record ceiling. All passed in
+56.437s (9.755s CPU) in an unprivileged `sberdav` unit with a private network,
+no swap, 20% CPU quota and 768 MiB memory limit. It had no SberDisk credentials
+or API access; the binary was removed after the run. Test binary SHA-256:
+`17b06ae7f7b8adf9ad5ae72ff82780699d8ae32971cca04a2fc91c4a0e582894`.
+This verifies the local staging safeguards on the current build; it does not
+measure long-run real-provider savings or close the broader mixed-workload
+acceptance gate.
+
 ### Paired replay using native staging geometry
 
 The paired offline fixture reproduced the original acknowledged offsets,
