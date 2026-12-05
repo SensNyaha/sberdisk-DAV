@@ -16,7 +16,9 @@ PHASES = ["ROOT_RACE_VET_PASS", "RCLONE_RACE_VET_PASS", "CHUNKFUSE_RACE_VET_PASS
           "V1_OFFLINE_REGRESSION_AND_BUILD_PASS", "phase=completed exit=0"]
 PACKAGE_REQUIREMENTS = {
     "root": {f"example.com/go-sberdisk/{name}" for name in (
-        "cmd/sberdisk", "cmd/sberdisk-chunkmerge", "internal/auth", "pkg/chunkfs", "pkg/chunkmerge", "pkg/sberdisk")},
+        "cmd/sberdisk", "cmd/sberdisk-chunkmerge", "cmd/sberdisk-fuse-crash-probe",
+        "cmd/sberdisk-live-canary", "cmd/sberdisk-spool-canary", "internal/auth",
+        "pkg/chunkfs", "pkg/chunkmerge", "pkg/sberdisk")},
     "rclone": {f"example.com/go-sberdisk-rclone/{name}" for name in ("backend", "backendrw", "mockrw")},
     "chunkfuse": {"example.com/go-sberdisk-chunkfuse"},
 }
@@ -30,12 +32,27 @@ KERNEL_CASES = {
 }
 
 
-def race_stage(log, packages, required_cases=()):
+ROOT_NO_TEST_PACKAGES = {
+    "example.com/go-sberdisk/internal/filelock",
+    "example.com/go-sberdisk/internal/testtemp",
+}
+
+
+def race_stage(log, packages, required_cases=(), *, no_test_packages=None):
     lines = log.read_text(encoding="utf-8")
     require(not re.search(r"^\s*--- FAIL:|^FAIL(?:\s|$)", lines, re.MULTILINE),
             "failed Go race test: " + log.name)
-    results = dict(re.findall(r"^ok\s+([^\s]+)\s+(\d+(?:\.\d+)?)s\s*$", lines, re.MULTILINE))
+    rows = re.findall(r"^ok\s+([^\s]+)\s+(\d+(?:\.\d+)?)s\s*$", lines, re.MULTILINE)
+    results = dict(rows)
+    require(len(rows) == len(results), "duplicate terminal package status: " + log.name)
     require(packages <= results.keys(), "missing terminal package status: " + log.name)
+    if no_test_packages is not None:
+        skipped = re.findall(r"^\?\s+(\S+)\s+\[no test files\]\s*$", lines, re.MULTILINE)
+        require(len(skipped) == len(set(skipped)), "duplicate no-test package status: " + log.name)
+        terminal_rows = re.findall(r"^(?:ok|\?)[ \t]+\S+[^\r\n]*$", lines, re.MULTILINE)
+        require(set(results) == packages and set(skipped) == no_test_packages
+                and len(terminal_rows) == len(results) + len(skipped),
+                "unexpected or missing root package status: " + log.name)
     passed = set(re.findall(r"^--- PASS: (\w+) \(", lines, re.MULTILINE))
     require(set(required_cases) <= passed, "missing required kernel PASS: " + ", ".join(sorted(set(required_cases)-passed)))
     return dict(passed=len(re.findall(r"^\s*--- PASS:", lines, re.MULTILINE)),
@@ -71,7 +88,8 @@ def audit_regression(root, archive, archive_sha, runner_sha):
     for stage, packages in PACKAGE_REQUIREMENTS.items():
         require(regular(root, stage+"-vet.log").stat().st_size == 0, "vet produced diagnostics: " + stage)
         stages[stage] = race_stage(regular(root, stage+"-race.log"), packages,
-                                    KERNEL_CASES if stage == "chunkfuse" else ())
+                                    KERNEL_CASES if stage == "chunkfuse" else (),
+                                    no_test_packages=ROOT_NO_TEST_PACKAGES if stage == "root" else None)
     require(regular(root, "rc-build.log").read_text().splitlines()[-1] == "OFFLINE_RC_BUILD_PASS",
             "regression did not finish its rebuild")
     peak = int(regular(root, "memory.peak").read_text())

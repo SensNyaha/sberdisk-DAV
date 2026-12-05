@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from audit_offline_rc_build import digest
-from audit_offline_regression import KERNEL_CASES, MEMORY_BYTES, PACKAGE_REQUIREMENTS, PHASES, audit_regression
+from audit_offline_regression import (KERNEL_CASES, MEMORY_BYTES, PACKAGE_REQUIREMENTS,
+                                      PHASES, ROOT_NO_TEST_PACKAGES, audit_regression)
 
 
 class OfflineRegressionAuditTest(unittest.TestCase):
@@ -32,6 +33,8 @@ class OfflineRegressionAuditTest(unittest.TestCase):
             cases = KERNEL_CASES if stage == "chunkfuse" else {"TestFixture"}
             log = [f"--- PASS: {case} (0.01s)" for case in sorted(cases)]
             log.extend(f"ok\t{package}\t10.234s" for package in sorted(packages))
+            if stage == "root":
+                log.extend(f"?\t{package}\t[no test files]" for package in sorted(ROOT_NO_TEST_PACKAGES))
             self.put(stage+"-race.log", "\n".join(log)+"\n")
             self.put(stage+"-vet.log", "")
         self.artifacts = {"bin/rclone": "c"*64}
@@ -53,6 +56,34 @@ class OfflineRegressionAuditTest(unittest.TestCase):
         self.assertFalse(result["production_accepted"])
         self.assertEqual(result["race"]["chunkfuse"]["passed"], len(KERNEL_CASES))
         self.assertEqual(result["matching_binaries"], self.artifacts)
+
+    def test_root_requires_every_tested_package(self):
+        log = (self.root/"root-race.log").read_text()
+        for package in sorted(PACKAGE_REQUIREMENTS["root"]):
+            with self.subTest(package=package):
+                self.put("root-race.log", "\n".join(line for line in log.splitlines()
+                                                      if not line.startswith(f"ok\t{package}\t"))+"\n")
+                with self.assertRaisesRegex(ValueError, "missing terminal package status"):
+                    self.audit()
+
+    def test_root_requires_no_test_inventory_and_refuses_extra_or_cached_package(self):
+        log = (self.root/"root-race.log").read_text()
+        missing = "\n".join(line for line in log.splitlines()
+                             if "internal/filelock" not in line)+"\n"
+        for modified in (missing, log+"ok\texample.com/go-sberdisk/dist/private\t0.01s\n",
+                         log+"ok\texample.com/go-sberdisk/dist/private\t(cached)\n",
+                         log+"?\texample.com/go-sberdisk/dist/private\t[no test files]\n"):
+            with self.subTest(modified=modified):
+                self.put("root-race.log", modified)
+                with self.assertRaisesRegex(ValueError, "unexpected or missing root package status"):
+                    self.audit()
+
+    def test_root_refuses_duplicate_success(self):
+        log = (self.root/"root-race.log").read_text()
+        row = next(line for line in log.splitlines() if line.startswith("ok\t"))
+        self.put("root-race.log", log+row+"\n")
+        with self.assertRaisesRegex(ValueError, "duplicate terminal package status"):
+            self.audit()
 
     def test_refuses_a_kernel_skip_even_if_go_reports_package_success(self):
         log = (self.root/"chunkfuse-race.log").read_text()
