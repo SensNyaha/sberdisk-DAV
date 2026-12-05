@@ -1728,3 +1728,27 @@ At 11:19 UTC the separate native service
 and the current ledger/inventory, creates a new GET-only plan, and
 runs the offline combined reviewer before reporting success. No
 permanent delete approval was passed; terminal plan remains open.
+
+The combined review finished at 11:26 UTC (PASS), both protected finals
+and exact 1236-source union. Review terminal SHA-256
+`0e09110b0f6eba0c37e1f1f21d00565cce047b44804d469bc608bd6606441486`;
+plan SHA-256 `3ec3dda5e5ed0f5a2f49542a2594a0c9c3d0ab2bd94196240f041f89b5c943c6`.
+The copied real plan and both original GC receipts passed the independent
+workstation audit. Ledger 26822770551/32000000000 bytes, 13670 operations;
+no provider mutations, zero OOM and no mount. Observed available account
+quota 1039637370559 bytes; the actual execution will re-observe quota.
+
+The distinct exact manual purge service passed no-network/no-token
+preflight invocation `3cdce43e855440858338d0a7c35a4d57`, ready report SHA
+`cfe059a8c146ff5ad1f036f35063558d3609fbcf3552174b999ad608d0bb356d`.
+At 11:31 UTC the one-use service
+`sberdav-two-stock-combined-purge-4b49bf12157e48f9` invocation
+`919acb9aca514afba6e23ae847c040af` began. It admits exactly the reviewed
+1236 historical sources and no other IDs; no new uploads or soft-delete.
+The original evidence is retained; no automatic replay of uncertain POST.
+The independent network-free audit invocation
+`a8bf3168e39c4f498e5cb3b935294945` is active. It requires the complete
+transaction, 2472 exact SDK receipts, unchanged protected manifests and
+unrelated evidence, and exact quota return 2592079872 bytes. At 11:32 UTC
+both were active; no terminal acceptance is claimed. Production RO
+PID 2123201 and zero restarts remained unchanged.

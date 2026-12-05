@@ -34,8 +34,14 @@ has SHA-256 `c2ff9545da07d9c465547538325736a2f4a4e20baaf0adf535d12b7c5e67c14d`.
 Beta soft-delete and its independent audit completed at 10:59 UTC:
 all 1236 two-job source deletions confirmed; both final identities
 preserved, no new uploads or purge. At 11:19 UTC a fresh GET-only combined
-purge-plan review was started. Two-job permanent purge, ongoing 3 GiB
-cold read and ordinary rclone readback remain open.
+purge-plan review was started and completed at 11:26 UTC. Both actual
+GC receipts passed independent review again on the workstation. The
+1236-source plan was admitted once for permanent purge at 11:31 UTC,
+with a separate local terminal auditor. The 3 GiB read-only successor
+reported 2684354560 bytes of prefix progress at 11:24 UTC and continued
+reading slowly at 11:32 UTC. The new `a197d44` local readback-budget CLI
+passed focused race/vet/build; full successor regression is active.
+Both live terminal results and ordinary rclone readback remain open.
 [Status command](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue) ·
 [Two-job evidence](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
 
