@@ -9,6 +9,10 @@
   загрузки read-only провайдера прошла на VPS без токена и без изменения
   production mount. Полная regression-контейнерная проверка `10b2f35` также
   завершилась успешно; production acceptance остаётся открытой.
+- Следующий полный Docker-кандидат `eeffa46` прошёл root/rclone/ChunkFUSE
+  race+vet и offline-сборку без OOM. Повторная упаковка и extraction smoke
+  дали архив SHA-256 `078b9c830bf8c51224f1dd17344d37d7ce95080032b2462b0ca87c9944de4389`;
+  архив остаётся внутренним кандидатом, `production_accepted=false`.
 
 ## 2026-12-04 — apply a reviewed transfer limit from ChunkFUSE CLI
 
