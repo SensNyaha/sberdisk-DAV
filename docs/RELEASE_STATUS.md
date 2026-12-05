@@ -5,7 +5,7 @@
 | Milestone | Implemented and tested | Acceptance still open |
 | --- | --- | --- |
 | M0 Starter and regression | Sealed `d7b7b78` passed full Linux race, vet, format and build checks. The new read-only queue fixture also passed on the target VPS. The `10b2f35` manual GC progress change passed focused Linux and native VPS race checks. [Regression](OFFLINE_RC_BUILD.md#2026-12-05-linux-candidate-from-d7b7b78) · [Native fixtures](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources) | Full successor regression and hosted CI |
-| M1 SDK and Torrent Storage | One uninterrupted VPS owner published a 1 GiB stock torrent, verified the final, confirmed GC and purge of 554 sources and cold-read the full SHA-256. A separate normal rclone read matched the same ID and SHA-256. The native 3 GiB stock run confirmed the provider final ID, full cold SHA-256 and EROFS. Its source cleanup confirmed all 925 soft-deletes and 632 permanent deletions before the effects-window stop. The verified continuation confirmed the remaining 293 IDs; independent quota audit passed. Post-purge cold read stopped at a signed GET HTTP 422; a bounded retry candidate passed offline tests but live readback remains open. [VPS 1 GiB lifecycle](ORDINARY_LARGE_FILE_TIER.md#uninterrupted-native-1-gib-lifecycle-passed) · [VPS 3 GiB](ORDINARY_LARGE_FILE_TIER.md#native-purge-stopped-at-the-effects-window-boundary) | 3 GiB terminal quota and readback, crash and endurance gates |
+| M1 SDK and Torrent Storage | One uninterrupted VPS owner published a 1 GiB stock torrent, verified the final, confirmed GC and purge of 554 sources and cold-read the full SHA-256. A separate normal rclone read matched the same ID and SHA-256. The native 3 GiB stock run confirmed the provider final ID, full cold SHA-256 and EROFS. Its source cleanup confirmed all 925 soft-deletes and permanent deletions; independent quota audit passed. A fresh 3 GiB cold reader using the signed-422 retry passed full SHA-256 and EROFS with zero mutations. A separately scoped 1236-source two-job purge remains in progress; ordinary rclone readback, later fresh-connection preference live acceptance, crash and endurance gates remain open. [VPS 1 GiB lifecycle](ORDINARY_LARGE_FILE_TIER.md#uninterrupted-native-1-gib-lifecycle-passed) · [VPS 3 GiB](ORDINARY_LARGE_FILE_TIER.md#signed-422-during-the-post-purge-3-gib-cold-read) | 3 GiB independent rclone readback, two-job purge completion, crash and endurance gates |
 | M2 Auth | Existing-session browser renewal, mTLS handoff and same-mount JWT update have recorded tests. Invalid JWT import preserves the credential file on Windows and Linux. [Auth evidence](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) · [Import checks](OFFLINE_RC_BUILD.md#2026-12-03-native-windows-checks-with-pinned-go) | Fresh interactive bootstrap and expiry/fallback plus the real outbound-only private overlay |
 | M3 rclone | Native RO host and plugin passed real listing, copy and FUSE. Scoped RW uses the guarded test plugin and the separate ChunkFUSE owner. [Deployment proof](VPS_KERNEL_PREFLIGHT.md) | Production write and replacement recovery acceptance |
 | M4 Operations | The production VPS RO mount is active. A private baseline, upgrade and rollback rehearsal passed full cold readback and EROFS in all three stages. The real 608 MiB two-client run passed both full cold reads and exact quota reconciliation at one CPU and 2 GiB with zero OOM events. [Upgrade proof](OFFLINE_RC_BUILD.md#native-read-only-upgrade-and-rollback-rehearsal) · [Terminal VPS audit](SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance) | Repeated mixed load with cleanup, actual production activation and reboot, hosted CI and live network topology |
@@ -15,9 +15,16 @@ The focused `completion-cleanup-status` check passed against the
 original live 3 GiB queue and a locked read-only snapshot on the VPS.
 It reports only durable local status. On 2026-12-05 at 06:27 UTC the
 independent 3 GiB purge audit confirmed all 925 permanent deletions and
-3879731200 bytes of returned quota. The separate post-purge cold read
-ended at 08:32 UTC with signed GET HTTP 422 and no complete digest;
-its failed report is retained. At 07:30 UTC the 608 MiB alpha soft-delete
+3879731200 bytes of returned quota. The first post-purge cold read stopped
+at 08:32 UTC with signed GET HTTP 422 and no complete digest; its failed
+report is retained. A fresh reader started at 10:06 UTC with the signed-422
+retry candidate `7bf1b8f` and passed at 11:54 UTC: all 3221225435 bytes and
+the expected SHA-256 matched, EROFS held, mutations were zero, the mount was
+absent, and peak memory was 66764800 bytes with no memory events. Its
+independent report and cumulative ledger are detailed in
+[the 3 GiB readback record](ORDINARY_LARGE_FILE_TIER.md#signed-422-during-the-post-purge-3-gib-cold-read).
+The newer bounded fresh-connection preference has offline race/vet coverage,
+but this live read predates it. At 07:30 UTC the 608 MiB alpha soft-delete
 execution and independent audit confirmed 626 sources, all 610 beta
 sources preserved, zero new purges/uploads and zero OOM events. The
 single dependent beta GET-only review passed at 07:51 UTC (610 sources,
@@ -41,7 +48,10 @@ with a separate local terminal auditor. The 3 GiB read-only successor
 reported 2684354560 bytes of prefix progress at 11:24 UTC and continued
 reading slowly at 11:32 UTC. The new `a197d44` local readback-budget CLI
 passed focused race/vet/build; full successor regression is active.
-Both live terminal results and ordinary rclone readback remain open.
+At 13:18 UTC the separate combined purge was still running under its exact
+reviewed invocation: 424 attempts and 423 confirmed absent receipts. Its
+independent audit is waiting for the owner. Do not retry the one unresolved
+request. Ordinary rclone readback remains open.
 [Status command](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue) ·
 [Two-job evidence](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
 
