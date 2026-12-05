@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05 — полная race-проверка cold-read кандидата
+
+- Для текущего `chunkfs` пакета прошёл полный `go test -race` в network-isolated Docker за 153,692 с; `go vet` и три целевых регрессии диапазонов/идентичности также прошли. Live-acceptance свежих TLS соединений остаётся открытой: отдельные VPS purge и аудит всё ещё активны, production RO mount не менялся.
+
 ## 2026-12-05 — сверка 3 ГиБ cold-read owner
 
 - Сопоставлены sealed owner и source SHA-256 завершившегося cold read после HTTP 422. Этот invocation использовал старую сборку без bounded signed-422 retry и не является live-проверкой нового кода; отчёт фиксирует ноль provider mutations и неполное чтение. Его не перезапускали. Для проверки исправления нужен отдельный fresh read-only invocation с новым ledger reservation.
