@@ -210,7 +210,14 @@ func (m *Manager) RefreshIfUnchanged(ctx context.Context, failedJWT string) erro
 	return err
 }
 func (m *Manager) Status() (string, error) {
-	m.gate <- struct{}{}
+	return m.StatusContext(context.Background())
+}
+
+// StatusContext respects the same cancellation boundary as credential renewal.
+func (m *Manager) StatusContext(ctx context.Context) (string, error) {
+	if err := m.lock(ctx); err != nil {
+		return "", err
+	}
 	defer m.unlock()
 	if m.lastError != nil {
 		return "action_required", m.lastError

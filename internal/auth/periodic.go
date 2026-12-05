@@ -38,6 +38,11 @@ func RunPeriodic(ctx context.Context, p PollPolicy, step func(context.Context) (
 		}
 		attempt, cancel := context.WithTimeout(ctx, p.AttemptTimeout)
 		state, err := step(attempt)
+		// A step returning success after its own deadline cannot report ready.
+		// Read the deadline error before canceling a completed attempt.
+		if attemptErr := attempt.Err(); attemptErr != nil {
+			err = attemptErr
+		}
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -89,7 +94,11 @@ func RenewalStep(m *Manager) func(context.Context) (string, error) {
 		if _, err := m.Credentials(ctx); err != nil {
 			return "", err
 		}
-		if state, err := m.Status(); state != "ready" || err != nil {
+		state, err := m.StatusContext(ctx)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if state != "ready" || err != nil {
 			return "", ErrActionRequired
 		}
 		return "ready", nil
@@ -123,7 +132,11 @@ func verifiedRenewalStep(m *Manager, verify func(context.Context, sberdisk.Crede
 		err = verify(ctx, current)
 		if err == nil {
 			// Do not hide a failed preemptive renewal behind a usable fallback.
-			if state, failure := m.Status(); state != "ready" || failure != nil {
+			state, failure := m.StatusContext(ctx)
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			if state != "ready" || failure != nil {
 				return "", ErrActionRequired
 			}
 			return "ready", nil
