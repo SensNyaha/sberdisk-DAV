@@ -5407,6 +5407,26 @@ ledger accounting, full SHA-256 and EROFS before accepting a success.
 It has no network or credentials and does not launch rclone or mutate
 provider state. Terminal acceptance remains open.
 
+At 11:54 UTC the same exact successor invocation terminated and its independent
+terminal audit passed. It read all 3221225435 bytes; the cold digest matched
+the expected full SHA-256
+`68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`, EROFS
+was confirmed, provider mutations were zero, the mount was absent, and peak
+memory was 66764800 bytes with no memory events. The audit report SHA-256 is
+`c0fa4d27ffcdb60eadbcccbde97b31190788fc5266db99b45b9967ee50cf3cb1`; its
+controller terminal SHA-256 is
+`727e19031d75db2e92486005ae8f8d805e609fd3d7f67980896b6c93ae8322e8`.
+It verified owner SHA-256
+`60fb77714a9bb34c95347c85fb25f6b704ec3a0eab91f16285e16268ae524ea4`, source
+SHA-256 `7b9eab0638644047b90ef0677f32348a9b8e83f10e0427a67cc90a53a4a30e42`,
+and the exact readback-budget receipt. The cumulative ledger ended at
+86883539702/96000000000 bytes and 37632 operations, without reset. The last
+23 minutes of this read overlapped the separately scoped 1236-object purge;
+the independent audit still proved zero mutations by this reader. This passes
+the live cold-read and signed-422-retry gate for that sealed build, but does
+not exercise the later bounded fresh-connection preference in `ff063b6` and
+`da3e3c2`. Independent ordinary-rclone readback remains open.
+
 
 ### Bounded fresh signed connection preference after transport stalls
 

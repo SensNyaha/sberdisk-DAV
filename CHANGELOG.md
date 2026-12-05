@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05 — завершён cold-read 3 ГиБ с HTTP 422 retry
+
+- Точный отдельный read-only successor завершился успешно: все 3 221 225 435 байт и SHA-256 финала совпали, EROFS подтверждён, provider mutations — 0, mount отсутствует, пик памяти 66 764 800 байт, memory events — 0. Независимый терминальный аудит прошёл; cumulative ledger 86 883 539 702 / 96 000 000 000 байт, 37 632 операции, без сброса. Этот sealed build содержит bounded signed-422 retry, но предшествует свежему соединению preference; обычное rclone readback и live acceptance именно поздней preference остаются открытыми.
+
 ## 2026-12-05 — полная race-проверка cold-read кандидата
 
 - Для текущего `chunkfs` пакета прошёл полный `go test -race` в network-isolated Docker за 153,692 с; `go vet` и три целевых регрессии диапазонов/идентичности также прошли. Live-acceptance свежих TLS соединений остаётся открытой: отдельные VPS purge и аудит всё ещё активны, production RO mount не менялся.
