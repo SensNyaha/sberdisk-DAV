@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-05 — owner purge recovery retains exact still-trashed intent
+
+- GET-only recovery can durably mark a queue `intent` as `retained` only when a fresh exact-ID observation proves the original object remains in Trash and the SDK has neither attempt nor pending receipt. The retained object is skipped permanently in that transaction; resume can continue other reviewed targets without replaying its POST. Exact observations are revalidated on every resume. The complete result/log now reports retained counts separately from confirmed purges.
+- The updated owner recovery test and five-stage actual-SIGKILL fixture passed; all completion purge race tests passed (217.983s, network isolated). Current full ChunkFUSE race passed in 793.382s, and nested `go vet ./...` plus CLI build passed. Full suite initially timed out at the default 600s, then exposed one stale progress-log expectation; the corrected complete run passed. VPS successor remains open. Prior VPS transaction/evidence was not changed.
+
 ## 2026-12-05 — real-provider P0-02 upload-preflight retry evidence
 
 - Live canary can inject one synthetic `ECONNREFUSED` before `/files` preflight; retry then reaches the real verified-TLS provider. Four bounded POSTs uploaded one 4-KiB owner-bound object. Separate GET-only review confirmed provider ID, full SHA-256, owner receipt and zero mutations. The consumed writer harness initially failed a too-strict page-count assertion after successful upload; it was corrected and Linux SDK full race/vet passed. No writer replay. Production RO mount unchanged. See `docs/LARGE_AUTOMATIC_LIFECYCLE.md`.

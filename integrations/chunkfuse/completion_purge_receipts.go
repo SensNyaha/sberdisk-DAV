@@ -13,6 +13,9 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
+// A retained attempt is a terminal non-mutation: exact-ID GET proved the
+// object remains in Trash with no SDK attempt/pending receipt, so this purge
+// transaction will never dispatch it.
 type completionPurgeTx struct {
 	Version                                 int
 	PlanSHA256, ExecutionQueueSHA256, Phase string
@@ -55,14 +58,24 @@ func (tx *completionPurgeTx) valid() bool {
 	}
 	sources := tx.Plan.sourceMap()
 	for key, state := range tx.Attempts {
-		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" {
+		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" && state != "retained" {
 			return false
 		}
-		if (tx.Phase == "complete" || tx.Phase == "paused") && state != "confirmed" {
+		if (tx.Phase == "complete" || tx.Phase == "paused") && state != "confirmed" && state != "retained" {
 			return false
 		}
 	}
-	return tx.Phase != "complete" || len(tx.Attempts) == len(sources)
+	if tx.Phase == "complete" {
+		if len(tx.Attempts) != len(sources) {
+			return false
+		}
+		for _, state := range tx.Attempts {
+			if state != "confirmed" && state != "retained" {
+				return false
+			}
+		}
+	}
+	return true
 }
 func (q *completionQueue) readPurgeTx(sha string) (completionPurgeTx, error) {
 	var tx completionPurgeTx

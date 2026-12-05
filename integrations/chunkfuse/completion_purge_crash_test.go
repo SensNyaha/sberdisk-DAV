@@ -252,8 +252,9 @@ func purgeOwnedSIGKILL(t *testing.T, stage string) {
 	err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true)
 	switch stage {
 	case "queue-intent":
-		if !errors.Is(err, chunkfs.ErrPending) || before != 0 {
-			t.Fatal("unsent-looking process loss was guessed safe", err)
+		tx, readErr := f.q.readPurgeTx(sha)
+		if err != nil || readErr != nil || tx.Phase != "recovered" || tx.Attempts[p.Sources[0].Key] != "retained" || before != 0 {
+			t.Fatal("exact still-trashed ID was not retained without a POST", err, readErr)
 		}
 	case "http-unapplied":
 		if !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) || before != 1 {
@@ -268,7 +269,7 @@ func purgeOwnedSIGKILL(t *testing.T, stage string) {
 		t.Fatal("recovery repeated POST")
 	}
 	f.verifyFinals(t)
-	if stage == "queue-intent" || stage == "http-unapplied" {
+	if stage == "http-unapplied" {
 		if !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
 			t.Fatal("blocked process loss lost fence")
 		}
@@ -278,7 +279,11 @@ func purgeOwnedSIGKILL(t *testing.T, stage string) {
 	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false); err != nil {
 		t.Fatal("untouched-only resume failed", err)
 	}
-	if f.posts.Load() != int64(p.SourceObjects) || f.q.gcFence(ctx) != nil {
+	wantPosts := int64(p.SourceObjects)
+	if stage == "queue-intent" {
+		wantPosts-- // The exact ID from the queue-only intent remains in Trash.
+	}
+	if f.posts.Load() != wantPosts || f.q.gcFence(ctx) != nil {
 		t.Fatal("replayed purge or incomplete fence")
 	}
 	f.verifyFinals(t)

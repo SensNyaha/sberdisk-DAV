@@ -626,11 +626,44 @@ func ownerPurgeRecovered(tx completionPurgeTx) bool {
 		return false
 	}
 	for _, s := range tx.Attempts {
-		if s != "confirmed" {
+		if s != "confirmed" && s != "retained" {
 			return false
 		}
 	}
 	return true
+}
+func ownerPurgeResultCounts(ctx context.Context, q *completionQueue, gcPlanSHA string) (confirmed, retained int, err error) {
+	found := false
+	err = q.locked(ctx, func() error {
+		txs, e := q.purgeReceiptsLocked()
+		if e != nil {
+			return e
+		}
+		for _, tx := range txs {
+			if tx.Scoped == nil || tx.Scoped.GCPlanSHA256 != gcPlanSHA {
+				continue
+			}
+			if found || tx.Phase != "complete" {
+				return errNSInvalid
+			}
+			found = true
+			for _, state := range tx.Attempts {
+				switch state {
+				case "confirmed":
+					confirmed++
+				case "retained":
+					retained++
+				default:
+					return errNSInvalid
+				}
+			}
+		}
+		if !found {
+			return errNSInvalid
+		}
+		return nil
+	})
+	return confirmed, retained, err
 }
 func (w *completionOwnerPurgeWorker) ready(ctx context.Context, n *namespace, q *completionQueue) error {
 	if w == nil || w.stopped.Load() {
@@ -701,10 +734,15 @@ func (w *completionOwnerPurgeWorker) ready(ctx context.Context, n *namespace, q 
 			w.stopped.Store(true)
 			return e
 		}
+		confirmed, retained, e := ownerPurgeResultCounts(ctx, q, gc.PlanSHA256)
+		if e != nil {
+			w.stopped.Store(true)
+			return e
+		}
 		w.done[gc.PlanSHA256] = true
 		delete(w.reviews, gc.PlanSHA256)
 		w.completed.Add(1)
-		log.Printf("CHUNKFS_OWNER_PURGE_COMPLETE source_objects=%d source_bytes=%d", gc.Plan.SourceObjects, gc.Plan.SourceBytes)
+		log.Printf("CHUNKFS_OWNER_PURGE_COMPLETE source_objects=%d confirmed_objects=%d retained_objects=%d source_bytes=%d", gc.Plan.SourceObjects, confirmed, retained, gc.Plan.SourceBytes)
 	}
 	return nil
 }
@@ -745,8 +783,13 @@ func (w *completionOwnerPurgeWorker) resumeStartup(ctx context.Context, n *names
 	if e = w.process(ctx, n, q, gc, true); e != nil {
 		return e
 	}
+	confirmed, retained, e := ownerPurgeResultCounts(ctx, q, gc.PlanSHA256)
+	if e != nil {
+		return e
+	}
 	w.done[gc.PlanSHA256] = true
 	w.completed.Add(1)
+	log.Printf("CHUNKFS_OWNER_PURGE_COMPLETE source_objects=%d confirmed_objects=%d retained_objects=%d source_bytes=%d", gc.Plan.SourceObjects, confirmed, retained, gc.Plan.SourceBytes)
 	return q.gcFence(ctx)
 }
 

@@ -1773,14 +1773,21 @@ The separate `trash purge-inspect` GET-only CLI then reported:
 `attempted=false`, `completed=false`, `pending=false`. This confirms the
 exact ID is still in Trash, while its SDK journal has no purge-attempt marker.
 The ChunkFUSE queue still owns the unresolved intent. The source protocol
-durably writes an attempt receipt before its purge POST, but the owner recovery
-regression `TestCompletionPurgeUnsentIntentRemainsBlocked` deliberately keeps
-an intent blocked when that receipt is absent. Do not infer permission to
-clear/retry from Trash visibility alone. The latest ledger is
+durably writes an attempt receipt before its purge POST. A new local recovery
+path records this exact state as `retained` only after a fresh owner-scoped
+GET proves the original ID is still in Trash and there is no SDK attempt or
+pending receipt. It never interprets that observation as permission to resend
+the POST. Resume must continue other reviewed IDs while permanently skipping
+this retained ID in the same transaction; future observations still require
+it to remain exactly in Trash. This path is covered by local race and actual
+SIGKILL fixture tests, but has not yet been run against the retained VPS actor.
+The latest ledger is
 27,460,304,747/32,000,000,000 bytes and 14,992 operations; transaction SHA
 remains unchanged. The inspect made zero provider mutations and did not write
-the SDK journal. Neither request was replayed; this target remains blocked and
-the other 650 reviewed source IDs remain untouched by the original purge.
+the SDK journal. Neither earlier request was replayed; the prior actor's
+transaction remains blocked until a separately reviewed successor applies
+the new local recovery code. The other 650 reviewed source IDs remain
+untouched by the original purge.
 
 CLI unit tests and `go vet ./cmd/sberdisk` passed on Windows; Docker
 `go test -race ./cmd/sberdisk` passed with networking disabled. The Linux VPS
@@ -1788,5 +1795,14 @@ binary hash above matched the workstation build. `purge-inspect` is strictly
 GET-only and prints only identity-bound status booleans and ledger counters.
 The original purge owner hash matches the sealed `7bf1b8f` Linux candidate,
 whose source also writes the attempt receipt before POST. The targeted Docker
-race for `TestCompletionPurgeUnsentIntentRemainsBlocked` passed and confirms
-that the owner retains its fence instead of inferring a safe resend.
+race for the former blocked-intent regression is covered by the updated
+retained-intent test. The new
+`TestCompletionPurgeUnsentIntentInTrashIsRetainedAndResumeSkipsIt` case adds
+the exact still-in-Trash branch: GET-only recovery writes `retained`, then a
+fresh resumed worker purges only the other fixture IDs; post count and final
+state prove the retained object was never retried. The purge race subset
+passed in 217.983s; the full current ChunkFUSE race suite passed in 793.382s,
+and `go vet ./...` plus the current CLI build passed in network-disabled
+Docker. Earlier validation first timed out at the default 600s, then exposed
+one stale progress-log assertion; the assertion was corrected before the
+current full pass. No VPS successor has applied this recovery yet.

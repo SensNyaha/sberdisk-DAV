@@ -24,13 +24,14 @@ P0-03 и P0-04, 2026-12-05 UTC. VPS-тест 3 ГиБ остановил purge
 
 P0-03, 2026-12-05 UTC. Отдельный GET-only осмотр незакрытого intent в
 combined purge подтвердил, что точный ID 1524174472 (2 МиБ) всё ещё в
-корзине. В SDK-журнале нет purge-attempt receipt; очередь владельца
-сохраняет intent без изменений. Один recovery-вызов ничего не подтвердил,
-новый POST не отправлялся. Транзакция осталась blocked; остальные 650
-source ID не затронуты. Требуется продолжить только через owner-aware
-recovery и не повторять неизвестный POST. SDK записывает durable attempt
-receipt до единственного purge POST, однако `TestCompletionPurgeUnsentIntentRemainsBlocked`
-намеренно не снимает owner intent только на основании отсутствия marker.
+корзине. В SDK-журнале нет purge-attempt receipt; новый локальный recovery
+переход `intent` → `retained` фиксирует этот точный ID только после
+повторного GET, который подтверждает его неизменное состояние в Trash.
+Retained ID пропускается навсегда в этой транзакции; другие ранее
+reviewed ID могут продолжиться, но POST по нему не повторяется. Linux
+race покрывает state transition и реальный SIGKILL fixture. VPS successor
+с новым recovery-кодом ещё не запускался; исходная транзакция остаётся
+blocked, другие 650 ID не затронуты. См. [отчёт](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#get-only-inspection-of-the-unresolved-combined-purge-intent).
 [Отчёт shared staging](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#get-only-inspection-of-the-unresolved-combined-purge-intent).
 
 P0-03, 2026-12-04 UTC. Отдельный GET-аудит 3 ГиБ подтвердил полный

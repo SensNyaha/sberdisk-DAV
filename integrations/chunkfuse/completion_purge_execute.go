@@ -39,7 +39,7 @@ func verifyPurgeFinals(ctx context.Context, n *namespace, p completionPurgePlan,
 	}
 	return nil
 }
-func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObservation) error {
+func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObservation, allowRetainUnsent bool) error {
 	for _, source := range tx.Plan.Sources {
 		obs, ok := states[source.Key]
 		if !ok || obs.ExpectedStillActive {
@@ -51,11 +51,15 @@ func validatePurgeStates(tx *completionPurgeTx, states map[string]sdk.PurgeObser
 				return chunkfs.ErrPending
 			}
 		case "intent":
-			if !obs.AttemptRecorded && !obs.PendingRecorded {
+			if !obs.AttemptRecorded && !obs.PendingRecorded && !(allowRetainUnsent && chunkfs.UntouchedOwnedPurge(obs)) {
 				return chunkfs.ErrPending
 			}
 		case "confirmed":
 			if !chunkfs.ConfirmedOwnedPurge(obs) {
+				return chunkfs.ErrPending
+			}
+		case "retained":
+			if !chunkfs.UntouchedOwnedPurge(obs) {
 				return chunkfs.ErrPending
 			}
 		default:
@@ -204,7 +208,7 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 	if err != nil {
 		return err
 	}
-	if err = validatePurgeStates(&tx, states); err != nil {
+	if err = validatePurgeStates(&tx, states, recoverOnly); err != nil {
 		return err
 	}
 	check := purgeJournalCheck(p, journal, tx.Attempts, states)
@@ -260,6 +264,12 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		return err
 	}
 	initialAttempts := len(tx.Attempts)
+	initialConfirmed := 0
+	for _, state := range tx.Attempts {
+		if state == "confirmed" {
+			initialConfirmed++
+		}
+	}
 	if window != nil {
 		logLargePurgePhase("executing", p)
 	}
@@ -268,11 +278,21 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 			return err
 		}
 		state := tx.Attempts[source.Key]
-		if state == "confirmed" {
+		if state == "confirmed" || state == "retained" {
 			continue
 		}
 		if recoverOnly {
 			if state == "" {
+				continue
+			}
+			if state == "intent" && !states[source.Key].AttemptRecorded && !states[source.Key].PendingRecorded && chunkfs.UntouchedOwnedPurge(states[source.Key]) {
+				// The exact original ID is still in Trash and the SDK has no
+				// attempt or pending receipt. Retain it in this transaction;
+				// this observation must never trigger another POST.
+				tx.Attempts[source.Key] = "retained"
+				if err = q.savePurgeTx(ctx, &tx); err != nil {
+					return err
+				}
 				continue
 			}
 			var obs sdk.PurgeObservation
@@ -314,16 +334,25 @@ func executeCompletionPurgeMode(ctx context.Context, n *namespace, q *completion
 		if window != nil {
 			// Existing attempts were all confirmed before entering the effects
 			// window. The current effect now has a durable confirmation too.
-			confirmed := len(tx.Attempts)
-			if confirmed == initialAttempts+1 || confirmed%32 == 0 || confirmed == p.SourceObjects {
-				log.Printf("CHUNKFS_PURGE_PROGRESS phase=confirmed confirmed_objects=%d source_objects=%d",
-					confirmed, p.SourceObjects)
+			confirmed := 0
+			retained := 0
+			for _, state := range tx.Attempts {
+				switch state {
+				case "confirmed":
+					confirmed++
+				case "retained":
+					retained++
+				}
+			}
+			if confirmed == initialConfirmed+1 || confirmed%32 == 0 || len(tx.Attempts) == p.SourceObjects {
+				log.Printf("CHUNKFS_PURGE_PROGRESS phase=confirmed confirmed_objects=%d retained_objects=%d source_objects=%d",
+					confirmed, retained, p.SourceObjects)
 			}
 		}
 	}
 	complete := len(tx.Attempts) == p.SourceObjects
 	for _, state := range tx.Attempts {
-		if state != "confirmed" {
+		if state != "confirmed" && state != "retained" {
 			complete = false
 		}
 	}
@@ -430,15 +459,19 @@ func runPurgeAction(ctx context.Context, action, state, queue, mount, journal, o
 		return err
 	}
 	confirmed := 0
+	retained := 0
 	for _, state := range tx.Attempts {
-		if state == "confirmed" {
+		switch state {
+		case "confirmed":
 			confirmed++
+		case "retained":
+			retained++
 		}
 	}
 	delta := int64(0)
 	if tx.QuotaObserved {
 		delta = tx.QuotaAfter.AvailableBytes - tx.QuotaBefore.AvailableBytes
 	}
-	fmt.Printf("CHUNKFS_PURGE_LOCAL_COMMIT phase=%s source_objects=%d confirmed_objects=%d complete=%t quota_observed=%t observed_available_delta=%d\n", tx.Phase, approved.SourceObjects, confirmed, tx.Phase == "complete", tx.QuotaObserved, delta)
+	fmt.Printf("CHUNKFS_PURGE_LOCAL_COMMIT phase=%s source_objects=%d confirmed_objects=%d retained_objects=%d complete=%t quota_observed=%t observed_available_delta=%d\n", tx.Phase, approved.SourceObjects, confirmed, retained, tx.Phase == "complete", tx.QuotaObserved, delta)
 	return nil
 }

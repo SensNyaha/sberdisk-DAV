@@ -355,7 +355,7 @@ func TestCompletionPurgeResumeBatchesConfirmedProviderObservations(t *testing.T)
 	if got := trashReads.Load(); got != 2 || f.posts.Load() != 2 {
 		t.Fatalf("used %d Trash reads for confirmed and untouched groups, total POSTs=%d", got, f.posts.Load())
 	}
-	if err := validatePurgeStates(&tx, states); err != nil {
+	if err := validatePurgeStates(&tx, states, false); err != nil {
 		t.Fatal("grouped observations did not prove the saved state", err)
 	}
 	trashReads.Store(0)
@@ -772,7 +772,7 @@ func TestCompletionPurgeRolesAndCLIConsentBeforeSDK(t *testing.T) {
 	}
 }
 
-func TestCompletionPurgeUnsentIntentRemainsBlocked(t *testing.T) {
+func TestCompletionPurgeUnsentIntentInTrashIsRetainedAndResumeSkipsIt(t *testing.T) {
 	f := newPurgeFixture(t)
 	ctx := context.Background()
 	p, sha := f.plan(t)
@@ -781,20 +781,29 @@ func TestCompletionPurgeUnsentIntentRemainsBlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Model process loss after the queue intent, before SDK admission/evidence.
-	// Absence of an SDK attempt must never be guessed to mean safe to resend.
 	tx.Attempts[p.Sources[0].Key] = "intent"
 	if err = f.q.savePurgeTx(ctx, &tx); err != nil {
 		t.Fatal(err)
 	}
 	f.reopen(t, false, true)
-	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); !errors.Is(err, chunkfs.ErrPending) {
-		t.Fatal("unsent-looking intent was guessed recoverable", err)
+	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, false, true); err != nil {
+		t.Fatal("GET-only recovery could not retain exact still-trashed ID", err)
 	}
-	if f.posts.Load() != 0 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
-		t.Fatal("uncertain intent lost its fence or caused POST")
+	tx, err = f.q.readPurgeTx(sha)
+	if err != nil || tx.Phase != "recovered" || tx.Attempts[p.Sources[0].Key] != "retained" || f.posts.Load() != 0 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
+		t.Fatal("exact still-trashed ID was not durably retained without POST", err)
 	}
 	if err = f.q.register(ctx, completionMetainfo([]string{"new.bin"}, [][]byte{[]byte("new")}, false)); !errors.Is(err, chunkfs.ErrBusy) {
-		t.Fatal("registration ignored unfinished purge", err)
+		t.Fatal("registration ignored recovered purge fence", err)
+	}
+	f.verifyFinals(t)
+	f.reopen(t, true, true)
+	if err = executeCompletionPurge(ctx, f.n, f.q, p, sha, f.journal, f.proof, true, false); err != nil {
+		t.Fatal("resume could not continue around retained ID", err)
+	}
+	tx, err = f.q.readPurgeTx(sha)
+	if err != nil || tx.Phase != "complete" || tx.Attempts[p.Sources[0].Key] != "retained" || f.posts.Load() != int64(p.SourceObjects-1) || f.q.gcFence(ctx) != nil {
+		t.Fatal("resume did not finish other owned IDs while preserving the held ID", err)
 	}
 	f.verifyFinals(t)
 }

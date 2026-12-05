@@ -181,8 +181,8 @@ func TestLargeOwnerPurgeEffectsAndResultHaveIndependentWindows(t *testing.T) {
 		"executing source_objects=2 source_bytes=8192 final_bytes=7001",
 		"verification source_objects=2 source_bytes=8192 final_bytes=7001",
 		"executing source_objects=2 source_bytes=8192 final_bytes=7001",
-		"confirmed confirmed_objects=1 source_objects=2",
-		"confirmed confirmed_objects=2 source_objects=2",
+		"confirmed confirmed_objects=1 retained_objects=0 source_objects=2",
+		"confirmed confirmed_objects=2 retained_objects=0 source_objects=2",
 		"result source_objects=2 source_bytes=8192 final_bytes=7001",
 	}
 	if !slices.Equal(phases, want) {
