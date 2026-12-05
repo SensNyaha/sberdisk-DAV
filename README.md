@@ -522,9 +522,11 @@ HAR подтвердил JSON-формы переименования, пере�
 
 ## Проверки и CI
 
+Корневые проверки используют явные каталоги исходников, чтобы не захватывать приватные копии в `dist/`. Вложенные модули проверяются отдельно.
+
 ```bash
-go test -race ./...
-go vet ./...
+go test -race ./cmd/... ./internal/... ./pkg/...
+go vet ./cmd/... ./internal/... ./pkg/...
 cd integrations/rclone
 go test -race ./backend
 go vet ./backend
