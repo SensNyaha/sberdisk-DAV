@@ -1525,6 +1525,14 @@ changed. The production read-only service retained its PID and restart
 count. Both jobs now have independent provider reviews. The gate on the
 separate 3 GiB quota observation still applies before cleanup.
 
+A local readiness draft matched the two terminal plans to 1236 distinct
+owned keys and provider IDs, 2592079872 source bytes, and the original
+two final bindings. Its SHA-256 is
+`e2d0f53f06d1afcdb4a3c60ef1437b7543b1f0c36d68c1ff0e00cef15e4724f0`.
+An earlier job's cleanup changes the shared queue and manifest
+fingerprints. Re-plan the next job against that current queue and
+match its fresh sources to this draft before any subsequent effect.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Fresh beta GC review | `4770b1b0501c49826ed09b9d3dce946bc9f107d991009828ac2ce281af141554` |

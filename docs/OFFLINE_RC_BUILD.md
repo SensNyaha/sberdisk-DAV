@@ -51,6 +51,27 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+## 2026-12-05 Linux candidate from e5f8d61
+
+This candidate adds durable progress markers for large mounted purge.
+From source SHA-256 `4030be19340d9213435de9c69d3ab5bd27a31e91f6ce810e0d6ddbec48091681`,
+the one-vCPU, 2 GiB offline container passed formatting, race, vet,
+and the six-artifact Linux build. The race reports include 1179 root,
+73 rclone and 627 ChunkFUSE passes, with 15, two and 106 respective
+skips. ChunkFUSE race took 1757.113s. Peak memory was 1187000320 bytes
+with zero memory events. The independent build audit matched all six
+binaries, including owner SHA-256
+`6fd94d32ea2b8090ebf1a1dc52169ddd6c100a42c0908dcce89b6d81caa94632`.
+
+Two packages reproduced 58911198 bytes and SHA-256
+`ce5a720a90b9bcffe27c18c95ab9a9bdad58c70fa546e46dc27ae665f5dafedd`.
+The ZIP verifier matched the build, source inventory and separate
+plugin pairings. Extracted executables passed the network-disabled
+CLI, plugin registration and synthetic credential import checks.
+rclone emitted its existing provider overview warnings and the smoke
+container exited zero. The successor `d7b7b78` is undergoing the same
+regression with the read-only queue fixture gated explicitly.
+
 ## 2026-12-04 Linux candidate from f561b07
 
 The candidate includes the GET-only audit for an interrupted owned GC
