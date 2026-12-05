@@ -315,7 +315,7 @@ func (s *gcFinalProofStore) InspectObject(context.Context, string) (chunkfs.Obje
 	return s.identity, nil
 }
 
-func TestCompletionGCPlanRetriesOwnedFinalShortBody(t *testing.T) {
+func TestCompletionGCPlanRetriesOwnedFinalReadFailure(t *testing.T) {
 	const size = 4096
 	payload := bytes.Repeat([]byte("a"), size)
 	sum := sha256.Sum256(payload)
@@ -333,6 +333,9 @@ func TestCompletionGCPlanRetriesOwnedFinalShortBody(t *testing.T) {
 	short := func(closeErr error) gcFinalProofBody {
 		return gcFinalProofBody{io.MultiReader(bytes.NewReader(payload[:23]), iotest.ErrReader(io.ErrUnexpectedEOF)), closeErr}
 	}
+	transient := func() gcFinalProofBody {
+		return gcFinalProofBody{Reader: io.MultiReader(bytes.NewReader(payload[:23]), iotest.ErrReader(errors.New("transient response body failure")))}
+	}
 	complete := func() gcFinalProofBody { return gcFinalProofBody{Reader: bytes.NewReader(payload)} }
 	for _, tc := range []struct {
 		name     string
@@ -343,6 +346,7 @@ func TestCompletionGCPlanRetriesOwnedFinalShortBody(t *testing.T) {
 		wantStep string
 	}{
 		{"whole proof restarts", []gcFinalProofBody{short(nil), complete()}, 2 * size, 2, nil, ""},
+		{"transport body error restarts", []gcFinalProofBody{transient(), complete()}, 2 * size, 2, nil, ""},
 		{"persistent truncation", []gcFinalProofBody{short(nil), short(nil)}, 3 * size, 2, io.ErrUnexpectedEOF, "payload_read"},
 		{"identity proof failed on close", []gcFinalProofBody{short(chunkfs.ErrCorrupt), complete()}, 2 * size, 1, chunkfs.ErrCorrupt, "payload_close"},
 		{"ledger refuses another final", []gcFinalProofBody{short(nil), complete()}, size, 1, chunkfs.ErrBudget, "payload_open"},

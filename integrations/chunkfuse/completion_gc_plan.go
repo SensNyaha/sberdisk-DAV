@@ -442,8 +442,13 @@ func proveCompletionGCFinal(ctx context.Context, plan completionGCPlan, file com
 			closeErr := r.Close()
 			// The hash is private until the whole proof succeeds. Reopen the
 			// owned final through the same budget and identity checks once.
+			// A published final is immutable. If its body fails while reading,
+			// restart the whole proof once from a fresh GET. The second pass still
+			// has to verify the complete byte count, SHA-256, and post-read identity.
+			// Do not retry close failures or caller cancellation: those do not
+			// establish that a fresh body can safely complete the proof.
 			if attempt == 0 && plan.Backend == "sberdisk" && plan.PublicationProtocol == 1 &&
-				count < obj.Identity.Size && errors.Is(readErr, io.ErrUnexpectedEOF) && closeErr == nil && ctx.Err() == nil {
+				readErr != nil && closeErr == nil && ctx.Err() == nil {
 				continue
 			}
 			if closeErr != nil {

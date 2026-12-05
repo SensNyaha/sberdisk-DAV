@@ -12,6 +12,10 @@
 
 # Changelog
 
+## 2026-12-05 — one bounded restart for failed immutable-final reads
+
+- Completion GC now restarts a full immutable-final proof once after any body-read error when close succeeded and the caller context remains live. The second GET must still pass full size, SHA-256, and post-read identity checks; close errors, cancellation, integrity failures, and a second read failure stop the proof. The focused Linux regression binary compiled locally, `go vet` passed, and the targeted offline test passed on the VPS. This VPS regression used no SberDisk credentials or API requests; the prior live cleanup run remains blocked and was not replayed.
+
 ## 2026-12-05 — owner purge recovery retains exact still-trashed intent
 
 - GET-only recovery can durably mark a queue `intent` as `retained` only when a fresh exact-ID observation proves the original object remains in Trash and the SDK has neither attempt nor pending receipt. The retained object is skipped permanently in that transaction; resume can continue other reviewed targets without replaying its POST. Exact observations are revalidated on every resume. The complete result/log now reports retained counts separately from confirmed purges.
