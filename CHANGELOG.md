@@ -12,6 +12,10 @@
 
 # Changelog
 
+## 2026-12-06 — bounded VPS purge pass v19
+
+- The next 64 exact owned IDs completed on VPS with 128 confirmed SDK receipt files. A separate local audit recomputed the next-target set from v18 state and matched receipt intent digest, provider ID and size for every target. Combined state is 1,097 confirmed, one retained, 138 untouched. Ledger is 33,911,144,179 / 36,000,000,000 bytes and 17,130 operations (pass delta 637,534,196 bytes / 236 operations). Production RO stayed on PID 2123201 without restart. The consumed run and evidence are retained under ignored `dist/`; do not replay it.
+
 ## 2026-12-06 — continued VPS cleanup with the next 64 exact IDs
 
 - Bounded v18 pass succeeded on the reviewed next 64 owned chunks (134,217,728 bytes). Independent local audit reconstructed the same 64 targets from the previous transaction and matched every attempt/absence receipt pair to exact provider ID and size. Combined state is 1,033 confirmed, one retained, 202 untouched. Ledger is 33,273,609,983 / 36,000,000,000 bytes and 16,894 operations; pass delta was 637,534,196 bytes / 236 operations. Production RO unit remained PID 2123201 with no restart. Do not replay v18; remaining cleanup and readback acceptance are open.

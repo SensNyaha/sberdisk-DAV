@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03, 2026-12-06 UTC. VPS pass v19 прошёл после независимой сверки от v18:
+ровно следующие 64 ID (134217728 байт) удалены и подтверждены 128 SDK
+receipt-файлами. Combined transaction: 1097 confirmed, 1 retained,
+138 untouched. Ledger 33911144179/36000000000 байт и 17130 ops без сброса;
+delta pass 637534196 байт/236 ops. Локальный аудит подтвердил, что targets
+были ровно первыми 64 отсутствующими ID из tx v18, а обе квитанции каждого
+ID содержат совпадающие digest/ID/size. Owner exit 0; production RO PID
+2123201 без рестартов. Архив — ignored
+`dist/current-purge-resume-v19-*`; повторять нельзя. Далее остаётся 138
+источников, затем cold read, normal reader и production acceptance.
+
 P0-03, 2026-12-06 UTC. Следующий independently-reviewed VPS pass завершился
 успешно: точные следующие 64 чанка (134217728 байт) подтверждены purge и
 128 SDK receipt-файлами. Combined transaction: 1033 confirmed, один
