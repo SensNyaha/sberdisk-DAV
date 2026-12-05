@@ -1752,3 +1752,34 @@ transaction, 2472 exact SDK receipts, unchanged protected manifests and
 unrelated evidence, and exact quota return 2592079872 bytes. At 11:32 UTC
 both were active; no terminal acceptance is claimed. Production RO
 PID 2123201 and zero restarts remained unchanged.
+
+### GET-only inspection of the unresolved combined purge intent
+
+On 2026-12-05, the combined purge unit was terminal (`failed`, MainPID 0)
+and the production read-only mount remained active as PID 2123201 with zero
+restarts. The original purge transaction was still byte-identical to its
+reviewed SHA-256 `6fa76ebd209f9f1bc32a0faf204a91683352141b72588db9d4f0aa69b412612b`.
+Its cumulative ledger retained the 32 GB ceiling and 27,460,304,747 reserved
+bytes.
+
+A newly built Linux CLI (`45da5db5b68e9a1dc3f7b7e21003f73598131f18f3ec035aec45c1729fd651aa`)
+ran as `sberdav` in a bounded systemd unit. `trash purge-recover` made one
+GET-only attempt for provider ID `1524174472`, 2,097,152 bytes. It returned
+`outcome_not_proved`; no purge request was sent. The ledger advanced one
+zero-byte operation, from 14,990 to 14,991, with reserved bytes unchanged.
+
+The separate `trash purge-inspect` GET-only CLI then reported:
+`expected_absent=false`, `in_trash=true`, `active=false`, `path_reused=false`,
+`attempted=false`, `completed=false`, `pending=false`. This confirms the
+exact ID is still in Trash, while its SDK journal has no purge-attempt marker.
+The ChunkFUSE queue still owns the unresolved intent. The latest ledger is
+27,460,304,747/32,000,000,000 bytes and 14,992 operations; transaction SHA
+remains unchanged. The inspect made zero provider mutations and did not write
+the SDK journal. Neither request was replayed; this target remains blocked and
+the other 650 reviewed source IDs remain untouched by the original purge.
+
+CLI unit tests and `go vet ./cmd/sberdisk` passed on Windows. The Linux VPS
+binary hash above matched the workstation build. `purge-inspect` is strictly
+GET-only and prints only identity-bound status booleans and ledger counters.
+An attempted local race run was unavailable because this Windows environment
+has no `gcc`; it is not counted as a pass.

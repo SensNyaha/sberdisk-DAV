@@ -18,6 +18,15 @@ P0-03 и P0-04, 2026-12-05 UTC. VPS-тест 3 ГиБ остановил purge
 прогона 608 МиБ. [Отчёт 3 ГиБ](docs/ORDINARY_LARGE_FILE_TIER.md#native-purge-stopped-at-the-effects-window-boundary) ·
 [Отчёт 608 МиБ](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
 
+P0-03, 2026-12-05 UTC. Отдельный GET-only осмотр незакрытого intent в
+combined purge подтвердил, что точный ID 1524174472 (2 МиБ) всё ещё в
+корзине. В SDK-журнале нет purge-attempt receipt; очередь владельца
+сохраняет intent без изменений. Один recovery-вызов ничего не подтвердил,
+новый POST не отправлялся. Транзакция осталась blocked; остальные 650
+source ID не затронуты. Требуется продолжить только через owner-aware
+recovery и не повторять неизвестный POST.
+[Отчёт shared staging](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#get-only-inspection-of-the-unresolved-combined-purge-intent).
+
 P0-03, 2026-12-04 UTC. Отдельный GET-аудит 3 ГиБ подтвердил полный
 SHA-256 финала, 911 исходных ID в корзине и 14 ещё активных чанков.
 Журнал накопленного трафика поднят с 80 до 90 ГБ с сохранением

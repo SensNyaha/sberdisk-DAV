@@ -29,6 +29,8 @@ Commands:
   sberdisk token inspect --file PATH   # unverified JWT expiry
   sberdisk doctor --token-file PATH    # GET /profile
   sberdisk list --token-file PATH [--parent /] [--page 1] [--count 50]
+  sberdisk trash purge-inspect --token-file PATH --sandbox-root ROOT --journal-dir DIR --state-dir DIR --target FILE --id ID --size BYTES
+  sberdisk trash purge-recover --token-file PATH --sandbox-root ROOT --journal-dir DIR --state-dir DIR --target FILE --id ID --size BYTES --confirm-owner-quiesced
   sberdisk replacement inspect --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE
   sberdisk replacement recover --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE --transaction ID
   sberdisk replacement resume --token-file PATH --sandbox-root ROOT --journal-dir DIR --target FILE --transaction ID
@@ -50,6 +52,8 @@ func run(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	switch args[0] {
+	case "trash":
+		return runTrash(context.Background(), args[1:])
 	case "replacement":
 		return runReplacement(args[1:])
 	case "auth":
