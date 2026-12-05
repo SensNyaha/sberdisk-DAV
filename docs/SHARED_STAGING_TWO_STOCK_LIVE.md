@@ -1678,3 +1678,26 @@ new uploads or purge. The independent root-local audit invocation
 `505b35d4ce224f8cb6b9f7829aea4b1a` has no network or credentials and is
 bound to the exact beta service. Both were active at 10:06 UTC with no
 restarts; no terminal acceptance or subsequent purge is claimed yet.
+
+
+#### Independent combined first-purge review (offline)
+
+`scripts/audit_combined_purge_review.py` accepts exactly two sealed manual
+completed GC receipts, their individual plan digests and a separately
+pinned fresh combined purge plan. It reconstructs the Go receipt-array
+SHA-256 in sorted receipt filename order, requires no prior purge history,
+compares the exact source union and both protected finals, requires a
+single common final-only snapshot and validates quota arithmetic. The
+verifier sends no provider requests and returns no mutation authority.
+It is deliberately limited to the first combined purge of two jobs.
+
+Nine regression tests on 626 + 610 synthetic sources passed. The original
+Alpha terminal receipt copied from the VPS matched its prior SHA-256
+`b1d98d82786bffe1dbccb1f75429f9fab518ad941d52f4d40d9d099606c8ae4c`
+and canonical Go JSON. Compatibility with the two actual reviewed plans
+was checked with an explicitly synthetic Beta completed receipt and
+synthetic combined plan in a temporary directory: 1236 sources,
+2592079872 source bytes, 637534196 final bytes. This is not a terminal Beta
+receipt, current Trash observation or authorization for permanent deletion.
+The real combined plan must still be obtained and independently audited
+after Beta terminates successfully.
