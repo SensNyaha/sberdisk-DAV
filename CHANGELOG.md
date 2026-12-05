@@ -1,3 +1,8 @@
+## 2026-12-06 - VPS shared purge recovery v21
+
+- Preserved the failed v20 actor after its guard stopped it before any selected purge receipt. A local-only ledger increase changed the cap from 36 GB to 39 GB while preserving 34,347,351,812 reserved bytes and 17,211 operations.
+- A fresh GET-only recovery verified the exact transaction and committed `recovered`: 1,097 confirmed, one retained, 138 untouched. It sent zero purge mutations and changed no SDK journal files. Delta: 637,534,196 bytes / 108 operations; total: 34,984,886,008 / 39,000,000,000 bytes and 17,319 ops. Production RO stayed on PID 2123201 with zero restarts. Evidence and limits: `docs/VPS_PURGE_RECOVERY_V21.md`; the next bounded resume and independent cold reads remain open.
+
 ## 2026-12-05 - VPS owner-purge recovery records retained exact ID
 
 - A bounded, GET-only successor confirmed provider ID `1524174472` (2 MiB)

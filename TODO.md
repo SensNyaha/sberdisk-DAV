@@ -1,3 +1,13 @@
+P0-03, 2026-12-06 UTC. VPS shared purge recovery v21: v20 guard stopped
+before any selected purge receipt; preserve that actor and never replay it.
+The local-only ledger cap increase 36 -> 39 GB preserved 34347351812 reserved
+bytes and 17211 ops. Fresh GET-only recovery passed: 1097 confirmed, 1
+retained, 138 untouched; +637534196 bytes/+108 ops, ledger
+34984886008/39000000000 bytes/17319 ops. Zero purge mutations, SDK journal
+unchanged. Production RO PID 2123201 unchanged. Next: separately reviewed
+resume of the exact next 64 targets, then remaining cleanup and independent
+cold final/rclone readback. See docs/VPS_PURGE_RECOVERY_V21.md.
+
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
 P0-03, 2026-12-06 UTC. VPS pass v19 прошёл после независимой сверки от v18:
