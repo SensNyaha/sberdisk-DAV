@@ -24,7 +24,9 @@ combined purge подтвердил, что точный ID 1524174472 (2 МиБ
 сохраняет intent без изменений. Один recovery-вызов ничего не подтвердил,
 новый POST не отправлялся. Транзакция осталась blocked; остальные 650
 source ID не затронуты. Требуется продолжить только через owner-aware
-recovery и не повторять неизвестный POST.
+recovery и не повторять неизвестный POST. SDK записывает durable attempt
+receipt до единственного purge POST, однако `TestCompletionPurgeUnsentIntentRemainsBlocked`
+намеренно не снимает owner intent только на основании отсутствия marker.
 [Отчёт shared staging](docs/SHARED_STAGING_TWO_STOCK_LIVE.md#get-only-inspection-of-the-unresolved-combined-purge-intent).
 
 P0-03, 2026-12-04 UTC. Отдельный GET-аудит 3 ГиБ подтвердил полный

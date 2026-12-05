@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -17,9 +18,10 @@ func TestTrashPurgeRecoverRequiresExclusiveOwnerConfirmation(t *testing.T) {
 }
 
 func TestTrashPurgeInspectIsReadOnlyAndDoesNotRequireQuiescence(t *testing.T) {
+	private := t.TempDir()
 	err := runTrash(context.Background(), []string{
-		"purge-inspect", "--token-file=C:\\missing\\token.json", "--sandbox-root=/_go_sberdisk_rwtest_fixture",
-		"--journal-dir=C:\\private\\journal", "--state-dir=C:\\missing\\state", "--target=/_go_sberdisk_rwtest_fixture/chunk.bin",
+		"purge-inspect", "--token-file=" + filepath.Join(private, "token.json"), "--sandbox-root=/_go_sberdisk_rwtest_fixture",
+		"--journal-dir=" + filepath.Join(private, "journal"), "--state-dir=" + filepath.Join(private, "state"), "--target=/_go_sberdisk_rwtest_fixture/chunk.bin",
 		"--id=7", "--size=4096", "--maximum-bytes=1048576",
 		"--expected-ledger-sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	})
