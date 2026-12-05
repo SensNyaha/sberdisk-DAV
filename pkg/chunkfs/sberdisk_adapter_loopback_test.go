@@ -682,9 +682,10 @@ func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) 
 	const root = "/_go_sberdisk_rwtest_rangestream"
 	const size, prefix = 16 << 10, 1024
 	data := bytes.Repeat([]byte{0x71}, size)
-	for _, mode := range []string{"direct interval", "stream remainder"} {
+	for _, mode := range []string{"direct interval", "stream remainder", "direct header stall", "stream header stall"} {
 		t.Run(mode, func(t *testing.T) {
-			stream := mode == "stream remainder"
+			stream := strings.HasPrefix(mode, "stream")
+			headerStall := strings.HasSuffix(mode, "header stall")
 			mock := newLocalLoopbackCloud()
 			mock.signedReads, mock.changedAt = true, "original"
 			var mu sync.Mutex
@@ -715,6 +716,10 @@ func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) 
 					stall := r.RemoteAddr == heldPeer
 					mu.Unlock()
 					if stall {
+						if headerStall {
+							<-r.Context().Done()
+							return
+						}
 						offset := 0
 						if stream && r.Header.Get("Range") == fmt.Sprintf("bytes=%d-%d", prefix, size-1) {
 							offset = prefix
@@ -779,6 +784,9 @@ func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) 
 				_, err = io.ReadFull(body, out)
 				err = errors.Join(err, body.Close())
 				wantBytes, wantOps, offset = 2*size-prefix, 4, prefix
+				if headerStall {
+					wantBytes, offset = 2*size, 0
+				}
 			} else {
 				_, err = ledger.ReadPublishedAt(ctx, p, out, 0)
 			}
