@@ -5362,3 +5362,15 @@ requires EROFS, a full digest, mount absent, original non-ledger inventory
 and enough remaining budget for the independent rclone read. At 10:06 UTC
 it was active, zero restarts. Production RO PID 2123201 remained unchanged.
 The new readback is not accepted before its terminal report.
+
+At 10:26 UTC the cold successor had reported 671088640 bytes of
+prefix progress (640 MiB), without claiming a complete digest. A separate
+network-isolated root-local terminal auditor was admitted for invocation
+`f5b0e45e6d1d4e12bcbf9bae02893a56`, with audit invocation
+`741cc909799943dfb663850dcf3241ea` and script SHA-256
+`bc6905dd707f6a9a5e51ac3b125450286b432a00ccb4758c904210a9eaca308f`.
+It checks the exact systemd terminal instance, controller and owner
+seals, monotonic prefix checkpoints, original non-ledger inventory,
+ledger accounting, full SHA-256 and EROFS before accepting a success.
+It has no network or credentials and does not launch rclone or mutate
+provider state. Terminal acceptance remains open.
