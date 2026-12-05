@@ -28,8 +28,14 @@ all 3718 local files except cumulative ledger spend; a local-only limit
 increase preserved all counters and raised the ceiling from 90 to 96 GB.
 At 10:06 UTC a new read-only cold actor started with the signed-422 retry
 candidate `7bf1b8f`. Root and rclone race/vet passed for that candidate;
-ChunkFUSE full regression, both active native actors, two-job purge and
-ordinary rclone post-purge readback remain open.
+ChunkFUSE full regression and the offline six-binary build also passed.
+The independently verified, reproducible Linux RC ZIP for `7bf1b8f`
+has SHA-256 `c2ff9545da07d9c465547538325736a2f4a4e20baaf0adf535d12b7c5e67c14d`.
+Beta soft-delete and its independent audit completed at 10:59 UTC:
+all 1236 two-job source deletions confirmed; both final identities
+preserved, no new uploads or purge. At 11:19 UTC a fresh GET-only combined
+purge-plan review was started. Two-job permanent purge, ongoing 3 GiB
+cold read and ordinary rclone readback remain open.
 [Status command](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue) ·
 [Two-job evidence](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
 

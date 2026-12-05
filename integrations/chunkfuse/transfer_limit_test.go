@@ -137,4 +137,91 @@ func TestTransferLimitIncreaseThroughLocalCLI(t *testing.T) {
 	if _, _, err := increaseTransferLimit(t.Context(), state, queue, scope, oldSHA, next+1, chunkfs.MaxLivePublicationBytes); !errors.Is(err, chunkfs.ErrBusy) {
 		t.Fatal("the old ledger hash authorized a second increase", err)
 	}
+
+	t.Run("independent readback reservation", func(t *testing.T) {
+		const fileBytes = int64(3221225435)
+		currentSHA := stockSHA256(t, ledgerPath, 4096)
+		reserve := []string{"-action=reserve-readback-budget", "-backend=sberdisk", "-multi",
+			"-state=" + state, "-completion-queue=" + queue, "-sandbox-root=" + scope,
+			"-max-live-file-bytes=3221225472", "-readback-bytes=3221225435",
+			"-transfer-ledger-sha256=" + currentSHA}
+		run := func(extra ...string) ([]byte, error) {
+			return exec.CommandContext(t.Context(), cli, append(append([]string{}, reserve...), extra...)...).CombinedOutput()
+		}
+		for _, extra := range [][]string{
+			nil,
+			{"-approve-readback-budget-reservation", "-token-file=/private-token"},
+			{"-approve-readback-budget-reservation", "-approve-trash-purge"},
+			{"-approve-readback-budget-reservation", "-mountpoint=/mnt"},
+			{"-approve-readback-budget-reservation", "-new-transfer-limit-bytes=96000000000"},
+		} {
+			if out, err := run(extra...); err == nil || !strings.Contains(string(out), "requires exact approval") {
+				t.Fatalf("readback CLI admitted unrelated flags: %v %s", err, out)
+			}
+		}
+		for _, n := range []int64{0, -1, chunkfs.MaxLivePublicationBytes + 1} {
+			if _, _, err := reserveReadbackBudget(t.Context(), state, queue, scope, currentSHA, n, chunkfs.MaxLivePublicationBytes); !errors.Is(err, errNSInvalid) {
+				t.Fatal("invalid size admitted", n, err)
+			}
+		}
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := reserveReadbackBudget(t.Context(), state, queue, scope, currentSHA, fileBytes, chunkfs.MaxLivePublicationBytes); !errors.Is(err, chunkfs.ErrBusy) {
+			t.Fatal("readback reservation acquired live namespace", err)
+		}
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"gc-active.json", "purge-active.json"} {
+			fence := filepath.Join(queue, name)
+			if err := completionCrashWrite(fence, completionGCFence{Version: 1, PlanSHA256: currentSHA}); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := reserveReadbackBudget(t.Context(), state, queue, scope, currentSHA, fileBytes, chunkfs.MaxLivePublicationBytes); err == nil {
+				t.Fatal("readback reservation crossed active cleanup", name)
+			}
+			if err := os.Remove(fence); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if stockSHA256(t, ledgerPath, 4096) != currentSHA {
+			t.Fatal("refusal changed ledger")
+		}
+		out, err := run("-approve-readback-budget-reservation")
+		if err != nil || !strings.Contains(string(out), "payload_delta=3221225436 operation_delta=3 no_cloud=true") {
+			t.Fatalf("readback reservation refused: %v %s", err, out)
+		}
+		want := opening
+		want.ReservedBytes += fileBytes + 1
+		want.AttemptedOps += 3
+		if err := completionRead(ledgerPath, &after); err != nil || after != want {
+			t.Fatal("readback reservation changed scope or ceiling", err, after)
+		}
+		reservedSHA := stockSHA256(t, ledgerPath, 4096)
+		if _, _, err := reserveReadbackBudget(t.Context(), state, queue, scope, currentSHA, fileBytes, chunkfs.MaxLivePublicationBytes); !errors.Is(err, chunkfs.ErrBusy) {
+			t.Fatal("stale hash allowed another reservation", err)
+		}
+		if stockSHA256(t, ledgerPath, 4096) != reservedSHA {
+			t.Fatal("stale request changed ledger")
+		}
+		for path, sha := range protected {
+			if stockSHA256(t, path, 4096) != sha {
+				t.Fatal("readback reservation changed protected state", filepath.Base(path))
+			}
+		}
+		for _, exhausted := range []rotationBudgetDisk{
+			{Version: 1, Scope: scope, MaximumBytes: next, ReservedBytes: next - 1, AttemptedOps: 8790},
+			{Version: 1, Scope: scope, MaximumBytes: next, ReservedBytes: 33500004204, AttemptedOps: chunkfs.MaxLiveTransferOps - 2},
+		} {
+			writeFixture(ledgerPath, exhausted)
+			digest := stockSHA256(t, ledgerPath, 4096)
+			if _, _, err := reserveReadbackBudget(t.Context(), state, queue, scope, digest, fileBytes, chunkfs.MaxLivePublicationBytes); !errors.Is(err, chunkfs.ErrBudget) {
+				t.Fatal("exhausted readback budget admitted", err)
+			}
+			if stockSHA256(t, ledgerPath, 4096) != digest {
+				t.Fatal("exhausted reservation changed ledger")
+			}
+		}
+	})
 }

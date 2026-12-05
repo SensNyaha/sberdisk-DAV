@@ -160,7 +160,7 @@ func main() {
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, increase-transfer-limit, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge, completion-cleanup-status")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, increase-transfer-limit, reserve-readback-budget, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge, completion-cleanup-status")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var extendedGCReview bool
@@ -214,7 +214,10 @@ func main() {
 	flag.BoolVar(&approveRotation, "approve-lifecycle-expansion", false, "explicitly authorize the reviewed cumulative policy ceilings without spend reset")
 	flag.BoolVar(&approveTransferIncrease, "approve-transfer-limit-increase", false, "separately authorize the exact reviewed transfer ceiling increase; spent bytes/ops preserved")
 	var transferLedgerSHA string
-	var newTransferLimit int64
+	var newTransferLimit, readbackBytes int64
+	var approveReadbackReservation bool
+	flag.Int64Var(&readbackBytes, "readback-bytes", 0, "reviewed ordinary final size for a bounded independent readback")
+	flag.BoolVar(&approveReadbackReservation, "approve-readback-budget-reservation", false, "reserve reviewed final size plus one byte and three logical operations without cloud access")
 	flag.StringVar(&transferLedgerSHA, "transfer-ledger-sha256", "", "exact reviewed SHA256 of the stopped namespace transfer ledger")
 	flag.Int64Var(&newTransferLimit, "new-transfer-limit-bytes", 0, "explicit higher cumulative limit for increase-transfer-limit")
 	var blockPlanPath, blockPlanSHA, blockPredecessorFile string
@@ -227,6 +230,26 @@ func main() {
 	flag.StringVar(&acknowledgment.MarkerSHA, "acknowledged-marker-sha256", "", "exact reviewed SHA256 of the original acknowledged SDK marker")
 	flag.StringVar(&acknowledgment.LedgerSHA, "acknowledged-ledger-sha256", "", "exact reviewed SHA256 of the current cumulative transfer ledger")
 	flag.Parse()
+	if action == reserveReadbackBudgetAction || readbackBytes != 0 || approveReadbackReservation {
+		allowed := action == reserveReadbackBudgetAction && backend == "sberdisk" && multi && approveReadbackReservation && flag.NArg() == 0
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "action", "backend", "multi", "state", "completion-queue", "sandbox-root", "max-live-file-bytes", "transfer-ledger-sha256", "readback-bytes", "approve-readback-budget-reservation":
+			default:
+				allowed = false
+			}
+		})
+		if !allowed {
+			log.Fatal("local readback reservation requires exact approval and forbids credentials, mount and provider flags")
+		}
+		before, after, err := reserveReadbackBudget(context.Background(), state, completionQueueDir, sandboxRoot, transferLedgerSHA, readbackBytes, liveMaxBytes)
+		if err != nil {
+			log.Fatal("local readback reservation refused; check the original stopped namespace and reviewed ledger")
+		}
+		fmt.Printf("CHUNKFS_READBACK_BUDGET_RESERVED_PASS maximum_bytes=%d reserved_bytes=%d attempted_ops=%d payload_delta=%d operation_delta=%d no_cloud=true\n",
+			after.MaximumBytes, after.ReservedBytes, after.AttemptedOps, after.ReservedBytes-before.ReservedBytes, after.AttemptedOps-before.AttemptedOps)
+		return
+	}
 	if action == increaseTransferLimitAction || transferLedgerSHA != "" || newTransferLimit != 0 {
 		allowed := action == increaseTransferLimitAction && backend == "sberdisk" && multi && approveTransferIncrease && flag.NArg() == 0
 		flag.Visit(func(f *flag.Flag) {

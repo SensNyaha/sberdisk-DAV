@@ -191,3 +191,28 @@ pending-purge kernel acceptance, restore/move races, broader fault/resource
 tests and large workloads remain open. Prior source-GC/SDK reports retain
 their earlier failures and observations. Automatic GC/purge admission/events,
 user-facing final layout and both full v1 release gates remain unaccepted.
+
+
+## Reserve an independent bounded ordinary readback
+
+For a stopped namespace, after reviewing the exact final identity/size and
+current cumulative ledger SHA-256, the local CLI can reserve one bounded
+ordinary reader (two identity listings and one copy):
+
+```sh
+sberdisk-chunkfuse -action=reserve-readback-budget -backend=sberdisk -multi \
+  -state "$state" -completion-queue "$queue" -sandbox-root "$scope" \
+  -max-live-file-bytes "$max_file_bytes" -readback-bytes "$final_bytes" \
+  -transfer-ledger-sha256 "$reviewed_ledger_sha" -approve-readback-budget-reservation
+```
+
+This reserves final size plus one byte and three logical operations. It
+never opens a token or sends a request. Scope and ceiling stay fixed;
+namespace, queue and ledger must be the original bound local state and
+exclusively owned. Active cleanup fences, insufficient byte/operation
+budget and stale SHA are refused. No refund is made for a failed reader.
+The command is conservative local accounting only: it does not verify a
+provider identity or enforce an external application's network behavior.
+Use a separately reviewed read-only plugin and hard payload/retry limits.
+Focused Linux race/vet/build passed; native use on the stopped real
+3 GiB state is not yet accepted.

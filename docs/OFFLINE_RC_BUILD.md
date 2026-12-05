@@ -1877,3 +1877,21 @@ that the provider still accepts the stored value. A provider 401
 reports `action_required`; temporary provider or network faults
 report `retry`. Failures preserve the stored credential. The watcher
 logs status and backoff only.
+
+
+### 2026-12-05 Linux RC from 7bf1b8f
+
+Full network-isolated Linux regression and six-binary build completed
+with exit 0 on one CPU and 2 GiB memory, no swap. Root 1185 PASS/15 SKIP,
+rclone 73 PASS/2 SKIP, ChunkFUSE 630 PASS/106 SKIP (named test and subtest
+markers). All six required kernel cases passed. Peak memory 1277018112
+bytes; all cgroup OOM counters zero. Go 1.26.10, source commit
+`7bf1b8fb306807be7dd51a77b72cd3676369d19a` and source archive SHA-256
+`7b9eab0638644047b90ef0677f32348a9b8e83f10e0427a67cc90a53a4a30e42`.
+The independently verified ZIP `go-sberdisk-dav-rc-7bf1b8f-linux-amd64.zip`
+(58935119 bytes) reproduced SHA-256
+`c2ff9545da07d9c465547538325736a2f4a4e20baaf0adf535d12b7c5e67c14d`.
+The six packaged binary hashes matched the regression build; the
+ChunkFUSE binary matches the live cold reader owner SHA-256
+`60fb77714a9bb34c95347c85fb25f6b704ec3a0eab91f16285e16268ae524ea4`.
+The archive is internal and production_accepted=false.

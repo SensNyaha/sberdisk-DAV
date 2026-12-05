@@ -1701,3 +1701,30 @@ synthetic combined plan in a temporary directory: 1236 sources,
 receipt, current Trash observation or authorization for permanent deletion.
 The real combined plan must still be obtained and independently audited
 after Beta terminates successfully.
+
+
+#### 2026-12-05 terminal Beta and fresh combined plan admission
+
+At 10:59 UTC Beta completed exactly 610 soft-deletes and the independent
+audit returned PASS, bringing both jobs to 1236 confirmed objects
+(2592079872 source bytes). Both final identities were preserved, no
+uploads/purge, no mount and no OOM. Terminal ledger 26185236355/32000000000
+bytes, 13564 operations. Controller report SHA-256
+`ab17463d51692d7836bca15e7ffb1bcf13e8399b835406b3d20769edeec98eb4`;
+independent report SHA-256
+`1fb19b0f80f83d5d14786f7ac586db00bfe6c6379d7e5451f427fb5a2ffaf58c`;
+Beta GC receipt SHA-256
+`7104bbee0983159759a25b46433a139815330709f3d9f6b794f11326c62ddc7c`.
+All three were copied to private local evidence and matched by hash;
+the actual Beta receipt also passed canonical Go JSON comparison.
+
+A fresh combined GET-only review with the verified `7bf1b8f` owner
+passed network-isolated preflight invocation
+`938bac325e8a4df4ad5597586bf48c9c`; offline report SHA-256
+`27689f4f8a8d4da38934c8842d82d071b0b7410b6a2fed59cecee43628cc9080`.
+At 11:19 UTC the separate native service
+`sberdav-two-stock-combined-review-4b49bf12157e48f9` began invocation
+`4e206e2413e147be82fcb21a3c23b58d`. It validates both terminal receipts
+and the current ledger/inventory, creates a new GET-only plan, and
+runs the offline combined reviewer before reporting success. No
+permanent delete approval was passed; terminal plan remains open.

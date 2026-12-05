@@ -10,13 +10,44 @@ import (
 	"example.com/go-sberdisk/pkg/chunkfs"
 )
 
-const increaseTransferLimitAction = "increase-transfer-limit"
+const (
+	increaseTransferLimitAction        = "increase-transfer-limit"
+	reserveReadbackBudgetAction        = "reserve-readback-budget"
+	readbackOperations          uint64 = 3 // Two identity listings and one bounded copy.
+)
 
 func increaseTransferLimit(ctx context.Context, state, queue, scope, ledgerSHA string, maximum, maxFile int64) (chunkfs.TransferBudgetStats, chunkfs.TransferBudgetStats, error) {
+	if maximum < 4096 || maximum > chunkfs.LiveTransferBudgetLimit(maxFile) {
+		return chunkfs.TransferBudgetStats{}, chunkfs.TransferBudgetStats{}, errNSInvalid
+	}
+	return reviewTransferLedger(ctx, state, queue, scope, ledgerSHA, maxFile, func(_ *completionQueue, ledger *chunkfs.TransferLedger, _ chunkfs.TransferBudgetStats) error {
+		return ledger.IncreaseLimit(ctx, ledgerSHA, maximum)
+	})
+}
+
+// Reserve only a bounded external read; this is conservative local accounting,
+// not evidence of a provider call or authorization to mutate cloud data.
+func reserveReadbackBudget(ctx context.Context, state, queue, scope, ledgerSHA string, fileBytes, maxFile int64) (chunkfs.TransferBudgetStats, chunkfs.TransferBudgetStats, error) {
+	if fileBytes <= 0 || fileBytes > maxFile || maxFile > chunkfs.MaxLivePublicationBytes {
+		return chunkfs.TransferBudgetStats{}, chunkfs.TransferBudgetStats{}, errNSInvalid
+	}
+	return reviewTransferLedger(ctx, state, queue, scope, ledgerSHA, maxFile, func(q *completionQueue, ledger *chunkfs.TransferLedger, before chunkfs.TransferBudgetStats) error {
+		if err := q.checkGCFenceLocked(); err != nil {
+			return err
+		}
+		payload := fileBytes + 1
+		if before.RemainingBytes < payload || before.AttemptedOps > chunkfs.MaxLiveTransferOps-readbackOperations {
+			return chunkfs.ErrBudget
+		}
+		return ledger.CarryForwardSpend(ctx, ledgerSHA, before.ReservedBytes+payload, before.AttemptedOps+readbackOperations)
+	})
+}
+
+func reviewTransferLedger(ctx context.Context, state, queue, scope, ledgerSHA string, maxFile int64, apply func(*completionQueue, *chunkfs.TransferLedger, chunkfs.TransferBudgetStats) error) (chunkfs.TransferBudgetStats, chunkfs.TransferBudgetStats, error) {
 	var before, after chunkfs.TransferBudgetStats
-	if !validGCSHA(ledgerSHA) || !filepath.IsAbs(state) || filepath.Clean(state) != state ||
+	if ctx == nil || !validGCSHA(ledgerSHA) || !filepath.IsAbs(state) || filepath.Clean(state) != state ||
 		!filepath.IsAbs(queue) || filepath.Clean(queue) != queue || validateLiveSandboxRoot(scope) != nil ||
-		maxFile < 4096 || maxFile > chunkfs.MaxLivePublicationBytes || maximum < 4096 || maximum > chunkfs.LiveTransferBudgetLimit(maxFile) {
+		maxFile < 4096 || maxFile > chunkfs.MaxLivePublicationBytes {
 		return before, after, errNSInvalid
 	}
 	// An operator review may not create a replacement lock in a missing or
@@ -51,7 +82,7 @@ func increaseTransferLimit(ctx context.Context, state, queue, scope, ledgerSHA s
 			return err
 		}
 		before = ledger.Stats()
-		if err := ledger.IncreaseLimit(ctx, ledgerSHA, maximum); err != nil {
+		if err := apply(q, ledger, before); err != nil {
 			return err
 		}
 		after = ledger.Stats()
