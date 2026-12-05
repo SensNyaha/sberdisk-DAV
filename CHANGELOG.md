@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-05 — ограниченное восстановление upload preflight
+
+- Перед первым session POST SDK теперь также делает ограниченный повтор metadata GET при отказе/обрыве соединения и сетевой недоступности. Существующий предел остаётся: максимум три полных листинга; session POST возможен только после успешного доказательства отсутствия имени. HTTP, отмена, TLS/JSON и неизвестные ошибки не расширяют retry.
+- Connection-refused и network-unreachable прошли end-to-end race-тест, Linux vet и native VPS race unit за 10,987 с (20% CPU / 768 МиБ, PrivateNetwork, без credentials/API). Причина прежнего реального transport failure остаётся неизвестной.
+
 ## 2026-12-05 — native VPS regression фрагментированного staging
 
 - Четыре race-сценария по 6144 записям проверены на VPS из текущей сборки: сохранение headroom, compaction, сохранность manifest при ошибке и предел мелких записей. Изолированный unprivileged unit прошёл за 56,437 с под лимитами 20% CPU / 768 МиБ, без сети к API и swap. Сценарий не доказывает экономию трафика на реальном провайдере.

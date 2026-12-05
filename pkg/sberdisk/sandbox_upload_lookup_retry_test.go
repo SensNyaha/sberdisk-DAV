@@ -13,6 +13,31 @@ import (
 	"testing"
 )
 
+func TestTransientUploadLookupErrorUsesBoundedNetworkCategories(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		err       error
+		transient bool
+	}{
+		{"connection aborted", syscall.ECONNABORTED, true},
+		{"connection refused", syscall.ECONNREFUSED, true},
+		{"host unreachable", syscall.EHOSTUNREACH, true},
+		{"network unreachable", syscall.ENETUNREACH, true},
+		{"closed socket", syscall.EPIPE, true},
+		{"closed connection", net.ErrClosed, true},
+		{"connection reset", syscall.ECONNRESET, true},
+		{"HTTP error", &APIError{Operation: "/files", StatusCode: http.StatusBadGateway}, false},
+		{"cancelled", context.Canceled, false},
+		{"unclassified", errors.New("private transport detail"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := transientUploadLookupError(tc.err); got != tc.transient {
+				t.Fatalf("transient classification=%t, want %t", got, tc.transient)
+			}
+		})
+	}
+}
+
 func TestSandboxUploadPreflightEscapesAnHTTP2ConnectionWithAnActiveStream(t *testing.T) {
 	const full = safeConcurrentTestRoot + "/preflight-fresh.bin"
 	type connectionKey struct{}
@@ -319,11 +344,14 @@ func TestSandboxUploadPreflightOneDelayedTransientGET(t *testing.T) {
 		wantSession int
 		cancel      bool
 		mixed       bool
+		failure     error
 	}{
 		{name: "recovers", faults: 2, wantGET: 3, wantSession: 1},
 		{name: "persistent", faults: 3, wantGET: 3},
 		{name: "caller cancelled", faults: 2, wantGET: 2, cancel: true},
 		{name: "malformed then reset", faults: 2, wantGET: 2, mixed: true},
+		{name: "connection refused retries only metadata GET", faults: 2, wantGET: 3, wantSession: 1, failure: syscall.ECONNREFUSED},
+		{name: "network unavailable retries only metadata GET", faults: 2, wantGET: 3, wantSession: 1, failure: syscall.ENETUNREACH},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -348,7 +376,11 @@ func TestSandboxUploadPreflightOneDelayedTransientGET(t *testing.T) {
 					return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":0}}`)
 				}
 				if gets <= tc.faults {
-					return nil, syscall.ECONNRESET
+					failure := tc.failure
+					if failure == nil {
+						failure = syscall.ECONNRESET
+					}
+					return nil, failure
 				}
 				return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
 			})

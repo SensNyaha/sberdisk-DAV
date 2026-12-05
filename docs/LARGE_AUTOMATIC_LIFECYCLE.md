@@ -555,6 +555,16 @@ listing, HTTP error, TLS verification failure or permanent DNS failure
 does not qualify for the extra delayed lookup. Dispatch still requires
 an exact successful absence check.
 
+The bounded retry now also accepts connection-aborted/refused, host/network
+unreachable and closed-socket errors from the SDK's fixed transport
+classifier. It still permits only the same initial retry and one delayed
+fresh-connection retry; these errors do not authorize a session POST unless
+a complete subsequent listing proves the exact name absent. End-to-end tests
+cover connection refusal and network-unreachable recovery, alongside refusal
+for HTTP, cancellation and unclassified failures. The provider-side cause of
+the earlier live preflight failure remains unknown; this change does not
+claim to explain or reproduce it.
+
 The old-code control stopped after two connection resets and issued
 zero POSTs. The new SDK can start its first session after a valid third
 lookup. If that first POST has an unknown outcome, the original marker
@@ -581,6 +591,14 @@ Windows/amd64 focused tests passed. Native VPS invocation
 CPU, 512 MiB and no swap. It used loopback fixtures, inaccessible
 credentials and no external networking. Cgroup peak was 18509824
 bytes and all memory events were zero.
+
+The extended classifier and preflight retry cases passed Linux race and
+vet, then passed natively on VPS from the current SDK test binary in
+10.987s. That unprivileged unit used a private network, 20% CPU, 768 MiB
+and no swap; no credentials or provider API were available. Test binary
+SHA-256: `dc02946623a43d6f11152a606ab2082aa7e6d53bc5c81be08b8a729daf4e1bd3`.
+The binary was removed after the run. These controlled errors exercise the
+retry boundary but do not identify the cause of the earlier real failure.
 
 ### Terminal result of the prepared-source provider actor
 

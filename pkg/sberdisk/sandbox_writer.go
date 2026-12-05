@@ -575,7 +575,9 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 
 func transientUploadLookupError(err error) bool {
 	switch TransportFailureKind(err) {
-	case "connection_reset", "unexpected_eof", "timeout", "deadline":
+	case "connection_reset", "connection_aborted", "connection_refused",
+		"host_unreachable", "network_unreachable", "connection_closed",
+		"unexpected_eof", "timeout", "deadline":
 		return true
 	case "dns":
 		var dns *net.DNSError
