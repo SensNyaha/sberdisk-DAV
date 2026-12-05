@@ -5,9 +5,21 @@ retained, no unattempted targets. The v23 wrapper's postcondition rejected
 valid terminal phase complete (false negative); actor remains consumed and
 was not rerun. Independent receipt audit verified all 20 exact receipts.
 Observed quota availability increased 2589978624 bytes. Ledger
-37535022792/39000000000 bytes/18005 ops. Production RO PID 2123201 unchanged.
-Next: independent post-cleanup full cold kernel and normal rclone readbacks.
+37535022792/39000000000 bytes/18005 ops. Post-purge cold FUSE and normal
+rclone independently read both final files; full SHA and size matched, and
+FUSE rejected writes with EROFS. Production RO PID 2123201 unchanged. This
+closes readback for that scope; broader P0-01/03/04/05 acceptance remains open.
 See docs/VPS_PURGE_RECOVERY_V21.md.
+
+P0-02, 2026-12-06 UTC. Upload-preflight diagnostics now retain only a fixed
+transport family (`network`, `syscall`, `http2`, `tls`, `http`, or `other`)
+when the specific error kind is unknown or its layer adds information. No
+raw error text, host, path, URL, or credentials are logged. This does not
+change the bounded GET retry policy or mutation quarantine. SDK and ChunkFUSE
+focused race tests passed offline; the Linux test binaries also passed on the
+VPS under `PrivateNetwork`, without credentials or API access. The failed
+1-GiB actor is unchanged and must not be replayed. See
+`docs/VPS_KERNEL_PREFLIGHT.md`.
 
 P0-03, 2026-12-06 UTC. VPS bounded resume v21 passed on the exact next
 64 reviewed IDs (134217728 bytes). Independent local audit matched all 128 SDK

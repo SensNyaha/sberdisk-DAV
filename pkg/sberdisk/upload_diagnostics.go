@@ -11,6 +11,9 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"os"
+	"reflect"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -448,6 +451,58 @@ func TransportFailureKind(err error) string {
 		kind = "unexpected_eof"
 	}
 	return kind
+}
+
+// TransportFailureFamily returns a fixed, privacy-safe layer for transport
+// failures whose specific cause is not recognized by TransportFailureKind.
+// It inspects only Go error types; it never formats error text or reports
+// package paths, hosts, URLs, syscall values, or response contents.
+func TransportFailureFamily(err error) string {
+	var visit func(error, int) string
+	visit = func(current error, depth int) string {
+		if current == nil || depth >= 16 {
+			return "other"
+		}
+		var operation *net.OpError
+		if errors.As(current, &operation) {
+			return "network"
+		}
+		var syscallError *os.SyscallError
+		if errors.As(current, &syscallError) {
+			return "syscall"
+		}
+		typ := reflect.TypeOf(current)
+		for typ != nil && typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		if typ != nil {
+			pkg, name := typ.PkgPath(), typ.Name()
+			switch {
+			case strings.Contains(strings.ToLower(name), "http2") ||
+				strings.Contains(pkg, "/http2") || strings.HasSuffix(pkg, ".http2"):
+				return "http2"
+			case pkg == "crypto/tls" || strings.HasPrefix(pkg, "crypto/x509"):
+				return "tls"
+			case pkg == "net/http":
+				return "http"
+			case pkg == "syscall" || pkg == "os":
+				return "syscall"
+			}
+		}
+		if many, ok := current.(interface{ Unwrap() []error }); ok {
+			for _, child := range many.Unwrap() {
+				if family := visit(child, depth+1); family != "other" {
+					return family
+				}
+			}
+			return "other"
+		}
+		if one := errors.Unwrap(current); one != nil {
+			return visit(one, depth+1)
+		}
+		return "other"
+	}
+	return visit(err, 0)
 }
 
 // UploadProbe is a read-only transport observation. A 405 on the known

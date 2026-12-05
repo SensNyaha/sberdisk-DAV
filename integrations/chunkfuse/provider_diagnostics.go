@@ -21,7 +21,7 @@ import (
 // cloud path, session ID or caller-supplied diagnostic text.
 func safeProviderLabel(s string) string {
 	switch s {
-	case "session", "multipart", "probe", "session_response", "multipart_header", "multipart_source", "source_checksum", "multipart_trailer", "multipart_response", "multipart_acknowledgment", "visibility", "ownership_receipt", "http",
+	case "session", "multipart", "probe", "session_response", "multipart_header", "multipart_source", "source_checksum", "multipart_trailer", "multipart_response", "multipart_acknowledgment", "visibility", "ownership_receipt", "http", "http2", "network", "syscall", "tls",
 		"transport", "cancelled", "deadline", "pagination", "dns", "dial", "timeout", "tls_unknown_authority", "tls_hostname", "tls_certificate", "tls_verification", "unexpected_eof", "connection_reset", "connection_aborted", "connection_refused", "host_unreachable", "network_unreachable", "connection_closed",
 		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "write", "confirmation", "metadata", "identity", "local_io", "not_visible", "source_changed":
 		return s
@@ -120,6 +120,10 @@ func logProviderFailure(err error) {
 		if budget, ok := transport.StartDeadlineBudget(); ok {
 			suffix += fmt.Sprintf(" request_start_budget_ms=%d", budget.Milliseconds())
 		}
+	}
+	family := sdk.TransportFailureFamily(err)
+	if undispatched && (kind == "transport" || family != "other") {
+		suffix += " transport_family=" + safeProviderLabel(family)
 	}
 	var source *sdk.MultipartSourceProgress
 	if errors.As(err, &source) {

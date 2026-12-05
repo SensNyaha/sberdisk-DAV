@@ -1,16 +1,17 @@
 # Torrent Storage: подробные задачи
 
-P0-03/P0-04 status on 2026-12-05. The independent native 3 GiB audit
+P0-03/P0-04 status on 2026-12-06. The independent native 3 GiB audit
 passed publication, full cold SHA-256, EROFS, the exact quota delta and
 clean termination with one vCPU and a 2 GiB limit. The later post-purge
 cold-read successor passed all 3221225435 bytes with the pinned SHA-256,
-EROFS, zero provider mutations and 66764800-byte peak memory. A separately
-scoped combined purge for two jobs (1236 sources) is still running: at
-13:18 UTC, 424 attempts and 423 confirmed absent receipts; its terminal
-auditor is waiting. The unresolved request must not be repeated. The
-independent ordinary rclone readback and live test of the later fresh-TLS
-preference remain open. The complete 1 GiB cycle separately passed GC,
-purge and ordinary rclone readback.
+EROFS, zero provider mutations and 66764800-byte peak memory. The separately
+scoped combined purge for two jobs reached terminal `complete`: 1235 sources
+confirmed purged, one unknown prior request retained, no unattempted IDs.
+The actor was not replayed. Post-purge cold FUSE and independent normal rclone
+readbacks matched both final files' expected sizes and full SHA-256 values;
+FUSE writes returned EROFS. The later fresh-TLS preference and the wider
+fault/endurance matrix remain open. The complete 1 GiB cycle separately
+passed GC, purge and ordinary rclone readback.
 [Native 3 GiB acceptance](ORDINARY_LARGE_FILE_TIER.md#signed-422-during-the-post-purge-3-gib-cold-read).
 
 P0-01 layout checkpoint (2026-11-19): new CLI namespaces default to namespace3/

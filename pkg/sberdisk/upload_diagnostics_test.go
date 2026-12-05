@@ -57,6 +57,38 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 	}
 }
 
+func TestTransportFailureFamilyUsesFixedTypesAndUnwrapsJoinedErrors(t *testing.T) {
+	private := errors.New("private-host signed-url secret")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"network", &net.OpError{Op: "read", Net: "tcp", Err: private}, "network"},
+		{"wrapped network", fmt.Errorf("private wrapper: %w", errors.Join(private, &net.OpError{Op: "write", Net: "tcp", Err: private})), "network"},
+		{"syscall", &os.SyscallError{Syscall: "private-op", Err: private}, "syscall"},
+		{"tls", x509.UnknownAuthorityError{Cert: &x509.Certificate{DNSNames: []string{"private-host"}}}, "tls"},
+		{"unknown", private, "other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TransportFailureFamily(tc.err); got != tc.want {
+				t.Fatalf("family=%q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+type fixtureHTTP2StreamFailure struct{ detail string }
+
+func (e fixtureHTTP2StreamFailure) Error() string { return e.detail }
+
+func TestTransportFailureFamilyRecognizesHTTP2TypeWithoutFormattingIt(t *testing.T) {
+	err := fmt.Errorf("private transport wrapper: %w", fixtureHTTP2StreamFailure{detail: "private stream URL"})
+	if got := TransportFailureFamily(err); got != "http2" {
+		t.Fatalf("family=%q, want http2", got)
+	}
+}
+
 type diagnosticALPNConn struct {
 	net.Conn
 	protocol string

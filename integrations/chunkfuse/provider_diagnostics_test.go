@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -355,14 +356,16 @@ func TestUndispatchedUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 
 func TestUploadPreflightLogsFixedNetworkFailureLabels(t *testing.T) {
 	for _, tc := range []struct {
-		cause error
-		label string
+		cause  error
+		label  string
+		family string
 	}{
-		{syscall.ECONNABORTED, "connection_aborted"},
-		{syscall.ECONNREFUSED, "connection_refused"},
-		{syscall.EHOSTUNREACH, "host_unreachable"},
-		{syscall.ENETUNREACH, "network_unreachable"},
-		{syscall.EPIPE, "connection_closed"},
+		{syscall.ECONNABORTED, "connection_aborted", "syscall"},
+		{syscall.ECONNREFUSED, "connection_refused", "syscall"},
+		{syscall.EHOSTUNREACH, "host_unreachable", "syscall"},
+		{syscall.ENETUNREACH, "network_unreachable", "syscall"},
+		{syscall.EPIPE, "connection_closed", "syscall"},
+		{&net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}, "connection_reset", "network"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			var output bytes.Buffer
@@ -374,10 +377,24 @@ func TestUploadPreflightLogsFixedNetworkFailureLabels(t *testing.T) {
 			logProviderFailure(wrapped)
 			got := output.String()
 			want := "uncertain=false stage=upload_preflight cause=" + tc.label
-			if !strings.Contains(got, want) || strings.Contains(got, "private-host") || strings.Contains(got, "secret") {
+			if !strings.Contains(got, want) || !strings.Contains(got, "transport_family="+tc.family) || strings.Contains(got, "private-host") || strings.Contains(got, "secret") {
 				t.Fatalf("unsafe or missing upload preflight category: %s", got)
 			}
 		})
+	}
+}
+
+func TestProviderDiagnosticsReportUnknownPreflightFamilyWithoutCauseText(t *testing.T) {
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	err := errors.Join(sdk.ErrSandboxUploadNotDispatched, errors.New("private-host signed URL secret"))
+	logProviderFailure(err)
+	got := output.String()
+	if !strings.Contains(got, "stage=upload_preflight cause=transport transport_family=other") ||
+		strings.Contains(got, "private-host") || strings.Contains(got, "signed URL") || strings.Contains(got, "secret") {
+		t.Fatalf("unsafe or missing fixed preflight diagnostics: %s", got)
 	}
 }
 

@@ -1362,6 +1362,30 @@ production RO remained PID 2123201 with zero restarts. This tests the
 preflight behavior, not a new real 1 GiB upload. The original failed actor
 and its ledger remain unchanged.
 
+### 2026-12-06 fixed transport-family diagnostics for upload preflight
+
+The 2026-11-30 unknown upload-preflight transport event showed only
+`cause=transport`. The SDK now classifies the underlying Go error layer into
+a fixed family (`network`, `syscall`, `http2`, `tls`, `http`, or `other`) and
+ChunkFUSE adds that label to an undispatched preflight failure when it is
+useful. It never logs error text, package paths, hostnames, file paths, URLs,
+or credentials. The existing transport-kind classification, GET retry
+limits, and rule against mutation replay are unchanged. This improves the
+next failure report; it does not identify the cause of the retained 1-GiB
+actor, which remains consumed and must not be restarted.
+
+The SDK transport-family and preflight retry cases passed Linux race tests
+offline in the cached Docker toolchain (SDK 14.265s). ChunkFUSE provider
+diagnostic race tests passed in 1.110s. The same focused test selections
+passed on the VPS under `PrivateNetwork=yes`, without token bind or API
+access: SDK test binary SHA-256
+`c54042659939a5c2a71ccd13352b1e8a9518cecadcc615dea6db1c2905b7c339`,
+ChunkFUSE test binary SHA-256
+`803ba2c0ee68cd0267f1c7f3ca7347739020a61623acb00c7869f412ffe261ea`.
+Both systemd units exited 0 under one CPU and 512 MiB memory; reported swap
+peak was zero. Production RO remained active at PID 2123201 with zero
+restarts.
+
 ### 2026-11-29 revision-backed real read-only kernel canary passed
 
 After full root/FUSE race/vet/build and native isolated SDK/kernel checks,

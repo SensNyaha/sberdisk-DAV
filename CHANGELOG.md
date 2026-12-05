@@ -1,3 +1,7 @@
+## 2026-12-06 — Safer upload-preflight transport diagnostics
+
+- Added fixed transport-family labels for otherwise unclassified preflight failures. The label is derived only from Go error types; it never includes error text or private request details. Existing GET retry bounds, durable name claims, and no-replay behavior are unchanged. Focused SDK and ChunkFUSE Linux race tests passed offline and on the VPS under `PrivateNetwork`. This adds diagnostic detail for any future failure; it does not explain or authorize replay of the retained 1-GiB actor. See `docs/VPS_KERNEL_PREFLIGHT.md`.
+
 ## 2026-12-06 — VPS post-purge readback
 
 - Confirmed both final ordinary-layout files after source purge with a cold read-only FUSE mount and independent normal rclone. Both full SHA-256 values and byte counts matched the publication receipts; FUSE writes returned `EROFS`. The rclone reader used the read-only plugin and exact sandbox paths. Setup failures and the final wrapper CRLF false negative are documented; the downloaded files themselves passed. The transfer ledger changed only for the FUSE read, not rclone. Production RO stayed active at PID 2123201 with zero restarts. This closes readback for the consumed scope, not full v1 acceptance. See `docs/VPS_PURGE_RECOVERY_V21.md`.
