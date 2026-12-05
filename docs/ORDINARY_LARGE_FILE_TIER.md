@@ -5319,3 +5319,46 @@ peak bytes and 50501 memory-limit events with zero OOM events. A sampled
 cold-stage snapshot recorded about 80 MB anonymous memory and 1.10 GB
 file cache. The test log SHA-256 is
 `f15414fb431b0ed7fbeb217b834e52374a3038ea33750e515ebeb06fa5efba26`.
+
+
+### Signed 422 during the post-purge 3 GiB cold read
+
+The completed purge audit confirmed 925 permanent deletions and quota
+return of 3879731200 bytes. The separately admitted cold reader stopped
+at 08:32 UTC on signed download HTTP 422 during range open. Its terminal
+report remained FAIL, with no full digest, no provider mutations, mount
+absent and zero memory events (peak 73347072 bytes). The failure reason
+at the provider remains unproven. Preserve the original invocation and
+report SHA-256 `40717125f047be647492033735edeb48a2f5033be67a42626faf9f0fcb06a9ef`.
+
+The new code permits one separately metered signed-range 422 retry after
+fresh identity/revision lookup. It never retries a metadata API 422 and
+keeps the existing exact range, budget, cancellation and ownership guards.
+Old-code negative control failed; the five-group Linux race test passed
+in 6.185 seconds with vet, zero memory events, and exact ledger assertions.
+The current native candidate is `7bf1b8f`. Its complete offline regression
+was launched against source SHA-256
+`7b9eab0638644047b90ef0677f32348a9b8e83f10e0427a67cc90a53a4a30e42`;
+root and rclone race/vet have passed, ChunkFUSE and final build remain active.
+
+A stopped-state local audit matched all 3718 files to the previous purge
+inventory except ledger spend. Old cumulative ledger 83632954139/90000000000
+bytes, 28389 operations. Two complete reads require at least 90075405010
+bytes, so the existing ceiling cannot admit both. The audit SHA-256 is
+`2b9f91c9bede49b26c646c4f2a7d9df1ad85901fb7e13cf07e2c83b975444fc7`.
+The new Go owner (SHA-256
+`60fb77714a9bb34c95347c85fb25f6b704ec3a0eab91f16285e16268ae524ea4`)
+passed the local transfer-limit race case and build on Go 1.26.10.
+Its isolated maintenance action increased only the ceiling to 96000000000,
+with the exact previous SHA, no credential, no network and no reset of
+spend or operations. Budget report SHA-256:
+`1a3173f87b0eaad7ace4842c83f46536e63c5bf6de8aca351dd3f2abb10577fe`.
+
+A separate new cold read-only service, not a replay of the failed actor,
+started at 10:06 UTC as invocation `f5b0e45e6d1d4e12bcbf9bae02893a56`.
+It uses one CPU, 2 GiB and no swap; expected final 3221225435 bytes and
+the original full SHA-256. It records prefix progress every 128 MiB and
+requires EROFS, a full digest, mount absent, original non-ledger inventory
+and enough remaining budget for the independent rclone read. At 10:06 UTC
+it was active, zero restarts. Production RO PID 2123201 remained unchanged.
+The new readback is not accepted before its terminal report.

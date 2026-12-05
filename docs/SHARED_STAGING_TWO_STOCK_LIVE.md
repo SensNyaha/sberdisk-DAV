@@ -1650,3 +1650,31 @@ The existing dispatcher admitted the dependent GET-only beta review once,
 invocation `7da39325e3584283a1cc43bcde2bd143`. At 07:32 UTC it was active
 with zero restarts. No new mutation was initiated by the reviewer. Beta
 cleanup and permanent purge of the two-job sources remain open.
+
+
+#### 2026-12-05 — fresh beta plan and exact soft-delete admission
+
+The dependent GET-only actor `7da39325e3584283a1cc43bcde2bd143`
+passed at 07:51 UTC. Its 610 sources, 1279262720 source bytes, final
+301989859 bytes, beta manifest and all source identities matched the
+original independent beta review. The non-ledger inventory was unchanged;
+ledger 22720741338/32000000000 bytes, 11002 operations; memory peak
+27574272 bytes, zero memory events, no mount and no provider mutations.
+The new plan SHA-256 is `e2965326ccdd7fa20480d9f284de01adf9f36ed0949d2f822c90e65b7deb83f3`.
+The terminal report SHA-256 is `90aac0989fa5975d1b3471fcfe7a7dd639e3aaea7a2252a81e6ed6babf438525`.
+Both were copied to private local evidence and matched by hash.
+
+The new exact beta controller checks the alpha terminal report, original
+beta plan, fresh beta plan and current ledger/inventory under locks. It
+rejects overlapping source IDs/keys and requires a distinct protected
+final. Its minimum cumulative payload floor is 26185236355 bytes.
+The network-isolated, token-absent preflight invocation
+`0b167d543b7440fabcbb7a07b4d6803a` passed without changing original state.
+Preflight report SHA-256: `397ea3f954130264193bd5283edfce5e5fed7a4eadd15081e07464b4468a1acc`.
+The one-use service `sberdav-two-stock-beta-exact-gc-4b49bf12157e48f9`
+started at 09:59 UTC, invocation `a1ea868752c14b38b461865f387e4cd0`.
+It uses the original reviewed owner and exactly 610 soft-deletes, no
+new uploads or purge. The independent root-local audit invocation
+`505b35d4ce224f8cb6b9f7829aea4b1a` has no network or credentials and is
+bound to the exact beta service. Both were active at 10:06 UTC with no
+restarts; no terminal acceptance or subsequent purge is claimed yet.

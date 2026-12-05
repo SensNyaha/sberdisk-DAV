@@ -21,8 +21,15 @@ its failed report is retained. At 07:30 UTC the 608 MiB alpha soft-delete
 execution and independent audit confirmed 626 sources, all 610 beta
 sources preserved, zero new purges/uploads and zero OOM events. The
 single dependent beta GET-only review passed at 07:51 UTC (610 sources,
-no provider mutations, mount absent, zero OOM). Beta soft-delete, the
-two-job purge and post-purge cold read remain open.
+no provider mutations, mount absent, zero OOM). At 09:59 UTC the reviewed
+610-source beta soft-delete actor and its independent local auditor were
+started with the exact current plan. The failed 3 GiB reader audit matched
+all 3718 local files except cumulative ledger spend; a local-only limit
+increase preserved all counters and raised the ceiling from 90 to 96 GB.
+At 10:06 UTC a new read-only cold actor started with the signed-422 retry
+candidate `7bf1b8f`. Root and rclone race/vet passed for that candidate;
+ChunkFUSE full regression, both active native actors, two-job purge and
+ordinary rclone post-purge readback remain open.
 [Status command](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue) ·
 [Two-job evidence](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
 
