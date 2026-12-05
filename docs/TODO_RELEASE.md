@@ -189,6 +189,11 @@
   лимитом отчёт начинается с первого нового подтверждения. Проверка
   на 172 источниках покрывает продолжение, остановку на HTTP 502 и
   повторное чтение завершённой операции.
+- Локальная команда `completion-cleanup-status` возвращает фазы
+  soft-delete и purge, число подтверждений, записанных намерений и
+  оставшихся объектов. Она читает существующий журнал под блокировкой
+  без токена и не выводит ID или пути.
+  [Команда и значения полей](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue).
 - Действия: snapshot API и CLI, bounded labels, pipeline/GC queue states,
   resource admission vs actual usage, operator alerts без private paths;
   корреляция безопасным transaction/path digest, не signed URL.

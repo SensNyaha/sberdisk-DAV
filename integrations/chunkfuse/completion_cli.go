@@ -19,6 +19,20 @@ import (
 func runCompletionCLI(action, queueDir, torrentFile, hash string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if action == "completion-cleanup-status" {
+		if torrentFile != "" || hash != "" {
+			return errNSInvalid
+		}
+		q, err := openCompletionQueueForReview(queueDir)
+		if err != nil {
+			return errors.New("private completion queue unavailable")
+		}
+		status, err := q.cleanupStatus(ctx)
+		if err != nil {
+			return errors.New("cleanup journal unavailable; retain for review")
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
+	}
 	q, err := openCompletionQueue(queueDir)
 	if err != nil {
 		return errors.New("private completion queue unavailable")

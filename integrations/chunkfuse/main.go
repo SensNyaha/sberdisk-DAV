@@ -160,7 +160,7 @@ func main() {
 	var multi, readOnly, legacyPublication bool
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
-	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, increase-transfer-limit, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge")
+	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, increase-transfer-limit, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge, completion-cleanup-status")
 	var gcPlanOutput string
 	flag.StringVar(&gcPlanOutput, "gc-plan-output", "", "new private observation-only GC plan; never deletion authorization")
 	var extendedGCReview bool
@@ -375,7 +375,7 @@ func main() {
 		}
 	}
 	switch action {
-	case "register-completion", "enqueue-completion", "retry-completion", "completion-status", "reconcile-cleanup-events":
+	case "register-completion", "enqueue-completion", "retry-completion", "completion-status", "completion-cleanup-status", "reconcile-cleanup-events":
 		if approveLiveWrites || approveLiveCleanup || approveDelete {
 			log.Fatal("local completion actions forbid cloud mutation approvals")
 		}

@@ -109,6 +109,25 @@ Completed repeats perform GET/final verification without another purge.
 Absence means the expected ID was not observed at its original path or in
 Trash, not an account-wide proof against independent move/restore operations.
 
+## Inspect cleanup from the local queue
+
+```sh
+sberdisk-chunkfuse -action=completion-cleanup-status -completion-queue "$queue"
+```
+
+Use the private queue directory of the existing mount. The command
+acquires its existing lock through a read-only descriptor and reports
+`soft_delete` and `purge` separately. Each section includes completed
+transaction count and any fenced or unfinished transaction's durable
+phase, confirmed objects, recorded intents and untouched objects.
+`recorded_intents` can include a request still in flight. Check the owning
+process separately before treating it as interrupted. `needs_review`
+flags a blocked phase, an unfinished transaction without its fence, or
+a completed transaction with a lingering fence. An unmatched fence or
+unreadable receipt returns an error. The command uses no provider access
+and emits no paths, IDs, hashes or credentials. Verify quota via the
+terminal purge evidence.
+
 ## Validation and real read-only observation
 
 - Full root `go test -race -count=1 ./...` and `go vet ./...` passed:
