@@ -5348,6 +5348,17 @@ fresh identity/revision lookup. It never retries a metadata API 422 and
 keeps the existing exact range, budget, cancellation and ownership guards.
 Old-code negative control failed; the five-group Linux race test passed
 in 6.185 seconds with vet, zero memory events, and exact ledger assertions.
+
+The subsequent native cold-read unit itself exited 1 after the signed
+download HTTP 422. Its sealed owner SHA-256 was
+`9c22721b935cdd4d38edb404932c60fab771bb92db67abf05b0738764719cdfa`, while
+the owner build containing the bounded 422 retry was
+`60fb77714a9bb34c95347c85fb25f6b704ec3a0eab91f16285e16268ae524ea4`. Its
+terminal report records zero provider mutations and a failed full read, so it
+does not validate the new retry. Preserve that invocation and report; any
+live check of the retry needs a fresh read-only invocation and a new durable
+budget reservation.
+
 The current native candidate is `7bf1b8f`. Its complete offline regression
 was launched against source SHA-256
 `7b9eab0638644047b90ef0677f32348a9b8e83f10e0427a67cc90a53a4a30e42`;

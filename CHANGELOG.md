@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05 — сверка 3 ГиБ cold-read owner
+
+- Сопоставлены sealed owner и source SHA-256 завершившегося cold read после HTTP 422. Этот invocation использовал старую сборку без bounded signed-422 retry и не является live-проверкой нового кода; отчёт фиксирует ноль provider mutations и неполное чтение. Его не перезапускали. Для проверки исправления нужен отдельный fresh read-only invocation с новым ledger reservation.
+
 ## 2026-12-05 — проверка restart пагинации upload preflight
 
 - Добавлен regression для сбоя transport на второй странице `/files`: retry возвращается к первой странице, обнаруживает target на второй и не отправляет session POST. Windows, Linux race и native VPS unit прошли; VPS запуск изолирован в `PrivateNetwork` с лимитами 20% CPU / 768 МиБ, без токена и API.
