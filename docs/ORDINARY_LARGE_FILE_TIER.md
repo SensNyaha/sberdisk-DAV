@@ -1737,7 +1737,26 @@ no writer or FUSE device, one vCPU, 256 MiB and zero swap. It has started
 provider checks. An isolated local auditor will accept only a recovered
 transaction with exactly the same 632 confirmed sources, no new receipts,
 and the same preserved evidence outside the transaction and ledger.
-No additional purge has been dispatched.
+
+The GET-only recovery ended at 05:15:11 UTC on December 5. The
+independent audit verified the entire 3221225435-byte final, retained
+all 632 original confirmations and found no unknown effects. Only
+the purge transaction and transfer ledger changed. The restored
+transaction is `recovered`; cumulative spend is 73814359546 of
+90000000000 bytes in 17808 operations. The 16388096-byte memory peak
+had zero memory events. Audit SHA-256 is
+`ec1ca1e99b8a2150df89fd163a39553bfe80c7ca9cd8613aa9dd0c787649c464`.
+
+Separate invocation `67016c8cdbd545448790be192c0a5484` passed the
+offline admission check and started with the recovered startup flag
+under the original scoped policy. Its action SHA-256 is
+`2eae147a2c449f26ed891f44d6a77a053dd39730eea10e46c3bb64420c995026`.
+It admits only the 293 untouched IDs and retains all original receipts
+and the final. This invocation uses one vCPU, 2 GiB and zero swap.
+An independent audit of that invocation gates the full cold FUSE read
+and EROFS check, followed by one ordinary rclone read and the aggregate
+chain audit. The original controller and its dependent failures remain
+recorded.
 
 The same `f561b07` owner passed a separate network-disabled VPS FUSE
 probe in invocation `d070e0ade7c04312b41b1d84760efcb4`. Under a quarter
