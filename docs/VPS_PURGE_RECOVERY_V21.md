@@ -124,7 +124,48 @@ Independent audit results and the exact review/transaction/journal remain
 under `dist/vps-purge-resume-v23-4b49bf12157e48f9/`.
 
 The production RO service remains active at PID 2123201 with zero restarts;
-the test mount and all writer units are absent. Next, independently read both
-full final files after cleanup through a fresh read-only kernel mount and
-normal rclone, preserving the ledger. Broader v1 production acceptance
-remains open.
+the test mount and all writer units are absent. Broader v1 production
+acceptance remains open.
+
+## Post-purge cold reads through FUSE and normal rclone
+
+The fresh kernel FUSE reader opened the ordinary-layout root paths
+`alpha.bin` and `beta.bin` read-only after all 1,235 selected source objects
+had been purged. Both full-file SHA-256 values matched the recorded final
+receipts; write-open returned `EROFS` (errno 30). It read 637,534,196 bytes.
+The ChunkFS ledger advanced by that amount to 38,172,556,988 / 42,000,000,000
+bytes and 19,829 operations. Its source transaction remained `complete` with
+1,235 confirmed and one retained.
+
+An independent normal rclone process then downloaded only the two exact
+provider paths into a private VPS staging directory. The rclone executable
+and read-only plugin hashes matched the local build. Its two complete output
+files matched the expected byte counts and full SHA-256 values:
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `alpha.bin` | 335,544,337 | `188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11` |
+| `beta.bin` | 301,989,859 | `3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f` |
+
+The rclone run used the read-only backend, one transfer/checker, one retry,
+and a hard 768 MiB per-file transfer ceiling (1.5 GiB combined maximum).
+Credentials were supplied from a separate `0600` copy in `/run` tmpfs through
+a read-only bind; that temporary copy was removed when the unit finished.
+The rclone backend has no write methods. The owner transaction, SDK journal,
+and ChunkFS transfer ledger did not change during this separate rclone read.
+The rclone run took about 76 seconds. Its shell wrapper returned status 1
+after printing both matching SHA-256 values because a PowerShell-created
+CRLF line left a carriage return on the final `wc` path. The file byte counts
+were confirmed separately with `ls -l`; no API retry was needed.
+
+The first rclone attempts were retained as setup evidence: one used a path
+relative to the sandbox and got HTTP 422; another could not write to the
+root-owned staging directory. A malformed temporary config was rejected
+before requests. The final successful run used the exact sandbox-prefixed
+paths. The existing production RO mount remained active at PID 2123201 with
+zero restarts. Remote Desktop Commander was not used. Detailed review and
+local artifacts are ignored under `dist/postpurge-rclone-v27-7e53a942/`.
+
+These post-purge reads close independent final-file verification for this
+scope. They do not complete the broader v1 contract, full fresh ordinary
+large-file acceptance, fault/endurance matrix, or production-readiness review.

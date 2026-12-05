@@ -1,3 +1,7 @@
+## 2026-12-06 — VPS post-purge readback
+
+- Confirmed both final ordinary-layout files after source purge with a cold read-only FUSE mount and independent normal rclone. Both full SHA-256 values and byte counts matched the publication receipts; FUSE writes returned `EROFS`. The rclone reader used the read-only plugin and exact sandbox paths. Setup failures and the final wrapper CRLF false negative are documented; the downloaded files themselves passed. The transfer ledger changed only for the FUSE read, not rclone. Production RO stayed active at PID 2123201 with zero restarts. This closes readback for the consumed scope, not full v1 acceptance. See `docs/VPS_PURGE_RECOVERY_V21.md`.
+
 ## 2026-12-06 - VPS shared purge completed with one retained unknown intent
 
 - Bounded v22 completed the next 64 IDs: 1,225 confirmed, one retained, 10 untouched; independent audit verified all 128 receipts. Final v23 owner log and durable queue show terminal `complete`: all 10 last IDs confirmed, 1,235 total confirmed and one retained. The v23 wrapper reported false because it rejected the owner's valid `complete` phase; independent receipt/transaction audit verified all 10 targets, so the consumed actor was not rerun. Ledger is 37,535,022,792 / 39,000,000,000 bytes and 18,005 ops; provider quota availability increased 2,589,978,624 bytes. Production RO PID 2123201 unchanged. Post-cleanup cold kernel and normal rclone readbacks remain. Details: `docs/VPS_PURGE_RECOVERY_V21.md`.
