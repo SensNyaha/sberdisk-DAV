@@ -1,3 +1,12 @@
+P0-03, 2026-12-06 UTC. VPS bounded resume v21 passed on the exact next
+64 reviewed IDs (134217728 bytes). Independent local audit matched all 128 SDK
+attempt/absence receipts to intent digest, provider ID, size and phase.
+Combined state: 1161 confirmed, 1 retained, 74 untouched. Pass delta
+637534196 bytes/236 ops; cumulative ledger 35622420204/39000000000 bytes,
+17555 ops. Guard normal, mount absent, production RO PID 2123201 unchanged.
+Next: review/resume next 64, finish exact remaining owned targets, then cold
+final and rclone readbacks. See docs/VPS_PURGE_RECOVERY_V21.md.
+
 P0-03, 2026-12-06 UTC. VPS shared purge recovery v21: v20 guard stopped
 before any selected purge receipt; preserve that actor and never replay it.
 The local-only ledger cap increase 36 -> 39 GB preserved 34347351812 reserved

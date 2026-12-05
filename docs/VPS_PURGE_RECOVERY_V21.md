@@ -51,10 +51,36 @@ The local evidence archive is ignored under
 `dist/vps-purge-recovery-v21-4b49bf12157e48f9/evidence.tar.gz` and has
 SHA-256 `316beCD1C7147A724B1DE282C7AFE4AB1C0E8F1989DC1CF503514BC2B5DC29AA`.
 
+## Bounded resume pass v21
+
+After the recovered transaction, a fresh review selected the exact next 64
+unattempted IDs (134,217,728 bytes), sealed by target-list SHA-256
+`8517bd399958ac80f538bd940ba20cef8718537412bcfcd6303c94fdf78a704c`.
+The actor invocation `35f1cb17072c40dfa42a11dff7f092ad` completed with exit 0.
+All 64 targets have confirmed purge outcomes and 128 exact SDK attempt/absence
+receipt files. An independent local audit verified each receipt pair's intent
+digest, provider ID, size, phase, and transaction confirmation against the
+review. Combined transaction is 1,161 confirmed, one retained, and 74
+untouched. No unknown POST was replayed.
+
+The pass used 637,534,196 bytes and 236 operations. Ledger is now
+35,622,420,204 / 39,000,000,000 bytes and 17,555 operations, without reset.
+The transaction SHA-256 is
+`792211d2591770065fbcc32f764d717bd5f0f3a8df883d1756b63bd7c9d7407d`; ledger
+SHA-256 is `7ee6f236ee28134007e9015ecfa73fc397593f7c4df9891f952af2d79298fae4`.
+The pass report SHA-256 is
+`58f65691020419169e88dd857f2870eca55d7653e04173a9b113f83febb0b6e9`.
+Its evidence archive under `dist/vps-purge-resume-v21-4b49bf12157e48f9/`
+has SHA-256
+`a13900d2f7f258963e57b53a3a032c5c933b10519591cca1732bd89e377ca485`.
+
+The guard ended normally at +637,534,196 bytes / +236 operations. The test
+mount is absent; production RO remains active at PID 2123201 with zero
+restarts.
+
 ## Remaining work
 
-The next step is a separate exact-plan resume of the next 64 untouched IDs,
-with independent target/receipt verification and persistent cumulative
-ledger accounting. After the remaining owned targets are resolved, run
-independent cold final reads and an ordinary rclone readback. This is not
-production acceptance; broader v1 acceptance remains open.
+The next step is a separate review of the next 64 untouched IDs.
+After all remaining owned targets are resolved, run independent cold final
+reads and an ordinary rclone readback. Broader v1 production acceptance
+remains open.
