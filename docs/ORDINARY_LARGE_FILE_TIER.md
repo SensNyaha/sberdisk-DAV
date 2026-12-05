@@ -5359,10 +5359,19 @@ does not validate the new retry. Preserve that invocation and report; any
 live check of the retry needs a fresh read-only invocation and a new durable
 budget reservation.
 
-The current native candidate is `7bf1b8f`. Its complete offline regression
-was launched against source SHA-256
-`7b9eab0638644047b90ef0677f32348a9b8e83f10e0427a67cc90a53a4a30e42`;
-root and rclone race/vet have passed, ChunkFUSE and final build remain active.
+The signed-range recovery work continued after `7bf1b8f`: commits `ff063b6`
+and `da3e3c2` add the bounded fresh-connection preference and its header-stall
+regression. Current source through `38dd8c7` passed full `go test -race
+./pkg/chunkfs` (153.692 seconds), full root `go test -race ./cmd/... ./internal/...
+./pkg/...`, and root/chunkfs `go vet` in network-isolated Docker. The three
+focused signed-range identity/budget tests passed again. This is offline proof;
+native live acceptance of the fresh-connection preference remains open.
+
+At the latest VPS poll, combined purge invocation
+`919acb9aca514afba6e23ae847c040af` and its GET-only audit
+`a8bf3168e39c4f498e5cb3b935294945` were both still active. Production RO mount
+remained PID 2123201 with zero restarts. Do not start the separate cold reader
+until those services are terminal and its exact current budget is re-audited.
 
 A stopped-state local audit matched all 3718 files to the previous purge
 inventory except ledger spend. Old cumulative ledger 83632954139/90000000000
