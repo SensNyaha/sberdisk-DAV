@@ -348,13 +348,16 @@ func (q *completionQueue) finishGCTx(ctx context.Context, tx *completionGCTx) er
 // No DELETE capability is used by recovery. A source remains referenced until
 // the exact original provider ID is proven in trash via its durable receipt.
 type completionGCStore struct {
-	store       chunkfs.ExactGCStore
-	q           *completionQueue
-	tx          *completionGCTx
-	journal     string
-	allowDelete bool
-	confirmed   string // used only by the immediately following ChunkExists
-	stopBefore  time.Time
+	store            chunkfs.ExactGCStore
+	q                *completionQueue
+	tx               *completionGCTx
+	journal          string
+	allowDelete      bool
+	confirmed        string // used only by the immediately following ChunkExists
+	stopBefore       time.Time
+	reportProgress   bool
+	initialConfirmed int
+	confirmedCount   int
 }
 
 var errGCDeleteWindow = errors.New("source GC delete window has insufficient time for another source")
@@ -427,6 +430,13 @@ func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, 
 		s.tx.Attempts[key] = "confirmed"
 		if err := s.q.saveGCTx(ctx, s.tx); err != nil {
 			return true, err
+		}
+		if s.reportProgress {
+			s.confirmedCount++
+			count := s.confirmedCount
+			if count == s.initialConfirmed+1 || count%32 == 0 || count == s.tx.Plan.SourceObjects {
+				log.Printf("CHUNKFS_GC_PROGRESS phase=confirmed confirmed_objects=%d source_objects=%d", count, s.tx.Plan.SourceObjects)
+			}
 		}
 	}
 	return false, nil
@@ -644,6 +654,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	if sum, err := gcPlanSHA(approved); err != nil || sum != sha {
 		return errNSInvalid
 	}
+	manualProgress := !scoped && !recoverOnly && approved.SourceObjects > cleanupSourceBatchThreshold
 	tx, err := q.readGCTx(sha)
 	if errors.Is(err, os.ErrNotExist) {
 		if resume || recoverOnly {
@@ -651,6 +662,10 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		}
 		if review == nil {
 			return errNSInvalid
+		}
+		if manualProgress {
+			log.Printf("CHUNKFS_GC_PROGRESS phase=planning source_objects=%d source_bytes=%d final_bytes=%d",
+				approved.SourceObjects, approved.SourceBytes, approved.FinalBytes)
 		}
 		fresh, err := review(ctx)
 		if err != nil {
@@ -718,7 +733,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			return err
 		}
 	}
-	if deleteWindow != nil {
+	if deleteWindow != nil || manualProgress {
 		log.Printf("CHUNKFS_GC_PROGRESS phase=verification source_objects=%d source_bytes=%d final_bytes=%d",
 			tx.Plan.SourceObjects, tx.Plan.SourceBytes, tx.Plan.FinalBytes)
 	}
@@ -753,7 +768,15 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	if !ok {
 		return chunkfs.ErrInvalid
 	}
-	gc := &completionGCStore{store: store, q: q, tx: &tx, journal: journal, allowDelete: !recoverOnly}
+	gc := &completionGCStore{store: store, q: q, tx: &tx, journal: journal, allowDelete: !recoverOnly, reportProgress: manualProgress}
+	if manualProgress {
+		for _, status := range tx.Attempts {
+			if status == "confirmed" {
+				gc.confirmedCount++
+			}
+		}
+		gc.initialConfirmed = gc.confirmedCount
+	}
 	if deleteWindow != nil {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -781,7 +804,7 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 			return err
 		}
 		started = true
-		if deleteWindow != nil {
+		if deleteWindow != nil || manualProgress {
 			log.Printf("CHUNKFS_GC_PROGRESS phase=executing source_objects=%d source_bytes=%d final_bytes=%d",
 				tx.Plan.SourceObjects, tx.Plan.SourceBytes, tx.Plan.FinalBytes)
 		}

@@ -8,9 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
@@ -85,7 +89,22 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof := &gcMetadata502ProofStore{gcExecutionStore: store, failKey: plan.Files[0].Final.Key}
+	var progress bytes.Buffer
+	logger := log.Writer()
+	log.SetOutput(&progress)
+	defer log.SetOutput(logger)
+	fields := fmt.Sprintf(" source_objects=%d source_bytes=%d final_bytes=%d", sources, plan.SourceBytes, plan.FinalBytes)
+	actualProgress := func() []string {
+		var phases []string
+		for _, line := range strings.Split(progress.String(), "\n") {
+			if _, message, found := strings.Cut(line, "CHUNKFS_GC_PROGRESS phase="); found {
+				phases = append(phases, message)
+			}
+		}
+		return phases
+	}
 	var previous []byte
+	confirmed := 0
 	for pass, want := range []int{24, 48, 72, 96, 120, 144, 168, 172} {
 		if pass == 6 {
 			checkInterruptedGC172BatchReview(t, n, q, plan, sha, store)
@@ -100,6 +119,7 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 				t.Fatal("preflight baseline not 96")
 			}
 			proof.unavailable.Store(true)
+			progress.Reset()
 			e = executeCompletionGCBounded(ctx, n, q, plan, sha, "", proof, noGCQuarantine, true, false, limit)
 			if !sdk.IsStatus(e, http.StatusBadGateway) || proof.rejected.Load() == 0 {
 				t.Fatalf("HTTP 502 preflight accepted or reclassified: %v", e)
@@ -111,8 +131,12 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 			if e = q.gcFence(ctx); !errors.Is(e, chunkfs.ErrBusy) {
 				t.Fatalf("metadata 502 removed GC fence: %v", e)
 			}
+			if phases := actualProgress(); !slices.Equal(phases, []string{"verification" + fields}) {
+				t.Fatal("metadata 502 announced execution or confirmation", phases)
+			}
 			proof.unavailable.Store(false)
 		}
+		progress.Reset()
 		if err = executeCompletionGCBounded(ctx, n, q, plan, sha, "", proof, noGCQuarantine, pass > 0, false, limit); err != nil {
 			t.Fatalf("pass %d of eight: %v", pass+1, err)
 		}
@@ -131,6 +155,20 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 			if status != "confirmed" {
 				t.Fatal("unknown source outcome admitted")
 			}
+		}
+		var expected []string
+		if pass == 0 {
+			expected = append(expected, "planning"+fields)
+		}
+		expected = append(expected, "verification"+fields, "executing"+fields)
+		for count := confirmed + 1; count <= want; count++ {
+			if count == confirmed+1 || count%32 == 0 || count == sources {
+				expected = append(expected, fmt.Sprintf("confirmed confirmed_objects=%d source_objects=%d", count, sources))
+			}
+		}
+		confirmed = want
+		if phases := actualProgress(); !slices.Equal(phases, expected) {
+			t.Fatalf("pass %d progress %v, want %v", pass+1, phases, expected)
 		}
 		current, e := os.ReadFile(filepath.Join(q.dir, gcTxName(sha)))
 		if e != nil || len(current) == 0 || bytes.Equal(previous, current) {
@@ -164,7 +202,8 @@ func TestGCExecution172SourcesEightBoundedOfflinePasses(t *testing.T) {
 			t.Fatal("unreclaimed original", original.Key, e)
 		}
 	}
-	if e := executeCompletionGC(ctx, n, q, plan, sha, "", proof, noGCQuarantine, false, false); e != nil || len(store.deletes) != sources {
+	progress.Reset()
+	if e := executeCompletionGC(ctx, n, q, plan, sha, "", proof, noGCQuarantine, false, false); e != nil || len(store.deletes) != sources || len(actualProgress()) != 0 {
 		t.Fatal("complete GC replayed DELETE", e)
 	}
 	n.close()

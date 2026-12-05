@@ -1542,6 +1542,27 @@ An earlier job's cleanup changes the shared queue and manifest
 fingerprints. Re-plan the next job against that current queue and
 match its fresh sources to this draft before any subsequent effect.
 
+An isolated native preflight for the first job matched all 1252 original
+non-ledger hashes and the exact `alpha` plan for 626 sources. It accepted
+the manual CLI options up to the credential gate, without making provider
+requests. The first sandbox hid the credential directory with inaccessible
+permissions, and the fixture's existence check returned `EACCES`. The
+separate retry used an empty read-only tmpfs for that directory and passed
+as invocation `e5d27bebc3d44af493850ddbd12cbb68`. It produced evidence
+SHA-256 `5a36c8bb28718f13b0114fbb0af32a3e05351d4c170c11809417c5932c63486e`.
+The 626-source stage awaits the independent 3 GiB quota observation.
+
+Manual execution of plans over 100 sources now logs aggregate planning,
+verification and execution phases, and bounded confirmation counts after
+the corresponding durable receipts. The 172-source eight-pass fixture
+reproduced the missing messages in the previous CLI. With the change,
+it matched the first confirmation in each pass, multiples of 32 and the
+last confirmation. The HTTP 502 preflight emitted only verification and
+preserved the durable 96-source checkpoint. A repeat on the completed
+transaction emitted no new progress and made no deletes. The six-scenario
+offline race run passed in 21.436 seconds, with vet and CLI build, under
+one vCPU and 1 GiB with peak 756080640 bytes and zero memory events.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Fresh beta GC review | `4770b1b0501c49826ed09b9d3dce946bc9f107d991009828ac2ce281af141554` |

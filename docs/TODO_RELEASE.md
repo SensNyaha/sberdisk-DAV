@@ -184,6 +184,11 @@
   квитанций на диск и ограничен первым действием, шагом в 32 объекта
   и последним подтверждением.
   [Проверка фаз и неизвестных исходов](ORDINARY_LARGE_FILE_TIER.md#independent-phase-limits-for-large-mounted-purge).
+- Ручной GC для планов свыше 100 источников показывает планирование,
+  сверку, исполнение и число сохранённых подтверждений. В прогонах с
+  лимитом отчёт начинается с первого нового подтверждения. Проверка
+  на 172 источниках покрывает продолжение, остановку на HTTP 502 и
+  повторное чтение завершённой операции.
 - Действия: snapshot API и CLI, bounded labels, pipeline/GC queue states,
   resource admission vs actual usage, operator alerts без private paths;
   корреляция безопасным transaction/path digest, не signed URL.
