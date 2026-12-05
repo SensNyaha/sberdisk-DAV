@@ -1,5 +1,16 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03, 2026-12-06 UTC. Следующий independently-reviewed VPS pass завершился
+успешно: точные следующие 64 чанка (134217728 байт) подтверждены purge и
+128 SDK receipt-файлами. Combined transaction: 1033 confirmed, один
+retained, 202 untouched. Ledger 33273609983/36000000000 байт и 16894 ops,
+без reset; delta pass 637534196 байт/236 ops. Независимая локальная проверка
+пересчитала следующие 64 targets от tx v17, их ID/path-digest/SHA и обе
+квитанции на каждый ID. VPS owner exit 0, mount отсутствует, production RO
+PID 2123201 без рестартов. Архив и scope в ignored `dist/current-purge-resume-v18-*`;
+v18 consumed, не повторять. Открыто 202 source object, затем cold read,
+обычный reader и production acceptance.
+
 P0-03, 2026-12-06 UTC. После сохранения bounded recovery поведения для
 ошибки чтения immutable final новый GET-only recovery на VPS перевёл
 combined purge из `blocked` в `recovered`, сохранив 905 confirmed, один

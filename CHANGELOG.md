@@ -12,6 +12,10 @@
 
 # Changelog
 
+## 2026-12-06 — continued VPS cleanup with the next 64 exact IDs
+
+- Bounded v18 pass succeeded on the reviewed next 64 owned chunks (134,217,728 bytes). Independent local audit reconstructed the same 64 targets from the previous transaction and matched every attempt/absence receipt pair to exact provider ID and size. Combined state is 1,033 confirmed, one retained, 202 untouched. Ledger is 33,273,609,983 / 36,000,000,000 bytes and 16,894 operations; pass delta was 637,534,196 bytes / 236 operations. Production RO unit remained PID 2123201 with no restart. Do not replay v18; remaining cleanup and readback acceptance are open.
+
 ## 2026-12-06 — recovered and advanced the VPS combined purge
 
 - The new immutable-final body retry completed a real GET-only recovery on VPS: the blocked transaction became `recovered` with its exact 905 confirmations, one retained target, and 330 untouched targets preserved. The fresh final proof spent 637,534,196 bytes and 108 operations; SDK mutation journal remained unchanged.
