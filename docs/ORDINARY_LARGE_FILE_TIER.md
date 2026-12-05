@@ -5374,3 +5374,28 @@ seals, monotonic prefix checkpoints, original non-ledger inventory,
 ledger accounting, full SHA-256 and EROFS before accepting a success.
 It has no network or credentials and does not launch rclone or mutate
 provider state. Terminal acceptance remains open.
+
+
+### Bounded fresh signed connection preference after transport stalls
+
+On 2026-12-05 the live cold reader reported a 120-second body stall
+followed by repeated range-open delays of about 30 seconds; successful
+bodies transferred in roughly 0.1–0.2 seconds. This is consistent with
+repeated transport recovery, not proof of the provider-side root cause.
+The original live reader was not replaced or interrupted.
+
+The successor prefers independent signed-download connections for one
+minute after a signed range transport timeout/deadline/reset. This is
+adapter-local, synchronized, and the active window is not extended by
+subsequent failures. It does not change request ranges, retry limits,
+ledger reservations, identity proofs or metadata/upload transport. Caller
+cancellation, HTTP errors and integrity failures do not activate it.
+
+The HTTP/2 loopback negative control against 0614aec failed in both direct
+interval and streaming remainder modes because the following independent
+read reused the poisoned connection. The fixed version passed three race
+iterations across five focused test groups (8.598 s total), including
+exact GET ranges, exact ledger charges, an uninterrupted concurrent
+stream, bounded expiry and concurrent preference updates. Vet passed;
+all cgroup memory events were zero. This is offline proof only. Native
+performance and the full successor regression remain acceptance gates.

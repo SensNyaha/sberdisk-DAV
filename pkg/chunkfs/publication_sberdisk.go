@@ -11,7 +11,10 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
-const publishedRangeStallTimeout = 2 * time.Minute
+const (
+	publishedRangeStallTimeout = 2 * time.Minute
+	publishedRangeFreshWindow  = time.Minute
+)
 
 // NewSberDiskPublicationAdapter explicitly supplies local ownership evidence.
 // A nil writer supports GET-only cold reads/recovery; it is never constructed
@@ -206,9 +209,45 @@ func (s *SberDiskAdapter) preparePublishedRangeRecovery(ctx context.Context, p P
 	}, nil
 }
 
+// Prefer independent signed connections briefly after a transport stall.
+// This changes only connection selection, not the range or retry count.
+// Never retire active streams or influence the metadata/upload transport.
+func (s *SberDiskAdapter) preferFreshPublishedRange(now time.Time) bool {
+	s.publishedRangeConnMu.Lock()
+	defer s.publishedRangeConnMu.Unlock()
+	return now.Before(s.publishedRangeFreshUntil)
+}
+
+func (s *SberDiskAdapter) notePublishedRangeTransportFailure(ctx context.Context, err error, now time.Time) {
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	switch sdk.TransportFailureKind(err) {
+	case "timeout", "deadline", "connection_reset":
+	default:
+		return
+	}
+	s.publishedRangeConnMu.Lock()
+	defer s.publishedRangeConnMu.Unlock()
+	// Do not perpetually extend the window on failures of fresh connections.
+	if !now.Before(s.publishedRangeFreshUntil) {
+		s.publishedRangeFreshUntil = now.Add(publishedRangeFreshWindow)
+	}
+}
+
 func (s *SberDiskAdapter) openBoundedPublishedRange(ctx context.Context, entry sdk.Entry, size, off, length int64) (io.ReadCloser, error) {
+	var noteFailure func(error)
+	if entry.DownloadURL != "" {
+		parent := ctx
+		noteFailure = func(err error) {
+			s.notePublishedRangeTransportFailure(parent, err, time.Now())
+		}
+		if s.preferFreshPublishedRange(time.Now()) {
+			ctx = sdk.WithFreshSignedDownloadConnection(ctx)
+		}
+	}
 	ctx, cancel := context.WithCancelCause(ctx)
-	body := &publishedRangeBody{ctx: ctx, cancel: cancel, timeout: s.publishedRangeStallTimeout}
+	body := &publishedRangeBody{ctx: ctx, cancel: cancel, timeout: s.publishedRangeStallTimeout, noteFailure: noteFailure}
 	timer := time.AfterFunc(body.timeout, body.expire)
 	var resp sdk.DownloadResponse
 	var err error
@@ -222,6 +261,9 @@ func (s *SberDiskAdapter) openBoundedPublishedRange(ctx context.Context, entry s
 	}
 	if err != nil {
 		err = body.transferError(err)
+		if noteFailure != nil {
+			noteFailure(err)
+		}
 		cancel(nil)
 		return nil, err
 	}
@@ -234,9 +276,10 @@ func (s *SberDiskAdapter) openBoundedPublishedRange(ctx context.Context, entry s
 // used by the original publication pin and its separately metered retry.
 type publishedRangeBody struct {
 	io.ReadCloser
-	ctx     context.Context
-	cancel  context.CancelCauseFunc
-	timeout time.Duration
+	ctx         context.Context
+	cancel      context.CancelCauseFunc
+	timeout     time.Duration
+	noteFailure func(error)
 }
 
 func (r *publishedRangeBody) expire() { r.cancel(context.DeadlineExceeded) }
@@ -254,7 +297,11 @@ func (r *publishedRangeBody) Read(p []byte) (int, error) {
 	if !timer.Stop() {
 		r.expire()
 	}
-	return n, r.transferError(err)
+	err = r.transferError(err)
+	if err != nil && r.noteFailure != nil {
+		r.noteFailure(err)
+	}
+	return n, err
 }
 
 func (r *publishedRangeBody) Close() error {

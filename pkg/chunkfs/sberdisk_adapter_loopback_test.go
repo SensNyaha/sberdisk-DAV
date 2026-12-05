@@ -758,7 +758,7 @@ func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) 
 				t.Fatal(err)
 			}
 			observer.publishedRangeStallTimeout = 250 * time.Millisecond
-			ledger, err := NewTransferBudget(observer, t.TempDir(), root, 2*size, 4096, size)
+			ledger, err := NewTransferBudget(observer, t.TempDir(), root, 4*size, 4096, size)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -782,19 +782,29 @@ func TestPublicationRangeTimeoutRetriesWhileAnotherStreamIsActive(t *testing.T) 
 			} else {
 				_, err = ledger.ReadPublishedAt(ctx, p, out, 0)
 			}
+			if err != nil || !bytes.Equal(out, data) {
+				close(release)
+				t.Fatal("publication range did not recover", err)
+			}
+			// A subsequent independent read must not pay another timeout on
+			// the poisoned shared connection while the other stream is active.
+			clear(out)
+			n, err := ledger.ReadPublishedAt(ctx, p, out, 0)
 			close(release)
 			if other, heldErr := io.ReadAll(held.Body); heldErr != nil || !bytes.Equal(other, data) {
 				t.Fatal("concurrent signed stream was interrupted", heldErr)
 			}
-			if err != nil || !bytes.Equal(out, data) {
-				t.Fatal("publication range did not recover", err)
+			if err != nil || n != size || !bytes.Equal(out, data) {
+				t.Fatal("subsequent publication range failed", err)
 			}
+			wantBytes += size
+			wantOps++
 			mu.Lock()
-			wantRanges := []string{fmt.Sprintf("bytes=0-%d", size-1), fmt.Sprintf("bytes=%d-%d", offset, size-1)}
-			exact := reflect.DeepEqual(ranges, wantRanges) && len(peers) == 2 && peers[0] == heldPeer && peers[1] != heldPeer
+			wantRanges := []string{fmt.Sprintf("bytes=0-%d", size-1), fmt.Sprintf("bytes=%d-%d", offset, size-1), fmt.Sprintf("bytes=0-%d", size-1)}
+			exact := reflect.DeepEqual(ranges, wantRanges) && len(peers) == 3 && peers[0] == heldPeer && peers[1] != heldPeer && peers[2] != heldPeer
 			mu.Unlock()
 			if !exact {
-				t.Fatal("wrong range or retry did not bypass the active connection")
+				t.Fatal("wrong range or subsequent read reused the poisoned connection")
 			}
 			if stats := ledger.Stats(); stats.ReservedBytes != wantBytes || stats.AttemptedOps != wantOps {
 				t.Fatal("range retry accounting differs", stats)

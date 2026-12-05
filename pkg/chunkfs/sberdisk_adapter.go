@@ -27,6 +27,8 @@ type SberDiskAdapter struct {
 	maxFinal                   int64
 	blockDownloadTimeout       time.Duration // immutable GET only; set at construction
 	publishedRangeStallTimeout time.Duration // bounded ordinary-final verification ranges
+	publishedRangeConnMu       sync.Mutex
+	publishedRangeFreshUntil   time.Time
 	parentsMu                  sync.Mutex
 	parents                    map[string]struct{}
 	publicationJournal         string // explicit opt-in; readonly evidence is allowed
