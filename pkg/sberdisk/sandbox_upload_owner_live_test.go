@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -24,6 +25,8 @@ type ownerContextLiveGuard struct {
 	next                                                http.RoundTripper
 	root, journal, full, owner                          string
 	requests, posts                                     atomic.Int64
+	preflightRefusalArmed, preflightRefusalInjected     atomic.Bool
+	preflightGETs                                       atomic.Int64
 	pendingBeforePost, verifiedTLS                      atomic.Bool
 	rejectedRoute, delegatedSession, delegatedMultipart atomic.Bool
 }
@@ -31,6 +34,12 @@ type ownerContextLiveGuard struct {
 func (g *ownerContextLiveGuard) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.Scheme != "https" || g.requests.Add(1) > 64 {
 		return nil, errors.New("owner canary requires bounded verified HTTPS")
+	}
+	if r.Method == http.MethodGet && r.URL.Host == "apigw.sberdisk.ru" && r.URL.Path == "/files" && g.preflightRefusalArmed.Load() {
+		g.preflightGETs.Add(1)
+		if g.preflightRefusalInjected.CompareAndSwap(false, true) {
+			return nil, syscall.ECONNREFUSED
+		}
 	}
 	if r.Method != http.MethodGet {
 		create := r.URL.Host == "apigw.sberdisk.ru" && r.URL.Path == "/files/create"
@@ -89,7 +98,7 @@ func TestOwnedUploadRealCallerContextAndIndependentRead(t *testing.T) {
 	}
 	guard := &ownerContextLiveGuard{next: c.httpClient.Transport, root: root, journal: journal, full: full, owner: owner}
 	defer func() {
-		diagnostic := map[string]any{"requests": guard.requests.Load(), "posts": guard.posts.Load(), "rejected_route": guard.rejectedRoute.Load(), "session_passed_to_transport": guard.delegatedSession.Load(), "multipart_passed_to_transport": guard.delegatedMultipart.Load(), "pending_before_post": guard.pendingBeforePost.Load(), "tls_verified": guard.verifiedTLS.Load()}
+		diagnostic := map[string]any{"requests": guard.requests.Load(), "posts": guard.posts.Load(), "preflight_gets": guard.preflightGETs.Load(), "preflight_refusal_injected": guard.preflightRefusalInjected.Load(), "rejected_route": guard.rejectedRoute.Load(), "session_passed_to_transport": guard.delegatedSession.Load(), "multipart_passed_to_transport": guard.delegatedMultipart.Load(), "pending_before_post": guard.pendingBeforePost.Load(), "tls_verified": guard.verifiedTLS.Load()}
 		blob, e := json.Marshal(diagnostic)
 		if e != nil {
 			t.Error(e)
@@ -116,6 +125,7 @@ func TestOwnedUploadRealCallerContextAndIndependentRead(t *testing.T) {
 	if _, e = w.Mkdir(ctx, root+"/files"); e != nil {
 		t.Fatal("scoped output parent; never replay", e)
 	}
+	guard.preflightRefusalArmed.Store(true)
 	entry, e := w.UploadOwnedFor(ctx, full, "application/octet-stream", owner, int64(len(data)), bytes.NewReader(data))
 	if e != nil || entry.ID <= 0 || entry.Bytes != 4096 {
 		t.Fatal("real context upload; retain uncertainty, no replay", e)
@@ -138,7 +148,7 @@ func TestOwnedUploadRealCallerContextAndIndependentRead(t *testing.T) {
 	if pending, e := ListSandboxPendingUploads(root, journal); e != nil || len(pending) != 0 {
 		t.Fatal("healthy canary pending", e)
 	}
-	if !guard.pendingBeforePost.Load() || !guard.verifiedTLS.Load() || guard.posts.Load() != 4 {
+	if !guard.pendingBeforePost.Load() || !guard.verifiedTLS.Load() || !guard.preflightRefusalInjected.Load() || guard.preflightGETs.Load() < 2 || guard.posts.Load() != 4 {
 		t.Fatal("real pre-POST context/TLS/request bounds missing")
 	}
 	// Independent ordinary SDK view; no SDK writer or namespace adapter.
@@ -164,7 +174,7 @@ func TestOwnedUploadRealCallerContextAndIndependentRead(t *testing.T) {
 	if e != nil || !bytes.Equal(got, data) {
 		t.Fatal("independent ordinary bytes", e)
 	}
-	result := map[string]any{"root": root, "path": full, "owner": owner, "entry": entry.ID, "size": 4096, "sha256": hex.EncodeToString(dataSHA[:]), "owner_receipt_version": 2, "pending_before_post_version": 3, "pending_before_post": true, "posts": guard.posts.Load(), "api_requests": guard.requests.Load(), "independent_writer": false, "foreign_owner_rejected": true, "receipt_unchanged": true, "pending": 0, "tls_verified": true, "payload_uploaded": 4096, "payload_downloaded": 4096, "delete_purge": false}
+	result := map[string]any{"root": root, "path": full, "owner": owner, "entry": entry.ID, "size": 4096, "sha256": hex.EncodeToString(dataSHA[:]), "owner_receipt_version": 2, "pending_before_post_version": 3, "pending_before_post": true, "preflight_connection_refused_injected": true, "preflight_gets": guard.preflightGETs.Load(), "posts": guard.posts.Load(), "api_requests": guard.requests.Load(), "independent_writer": false, "foreign_owner_rejected": true, "receipt_unchanged": true, "pending": 0, "tls_verified": true, "payload_uploaded": 4096, "payload_downloaded": 4096, "delete_purge": false}
 	raw, e := json.MarshalIndent(result, "", "  ")
 	if e != nil {
 		t.Fatal(e)
@@ -172,5 +182,5 @@ func TestOwnedUploadRealCallerContextAndIndependentRead(t *testing.T) {
 	if e = os.WriteFile(filepath.Join(state, "result.json"), append(raw, '\n'), 0600); e != nil {
 		t.Fatal(e)
 	}
-	t.Logf("SDK_REAL_UPLOAD_OWNER_CONTEXT_PASS bytes=4096 pending_version=3 receipt_version=2 posts=%d writer_free_read=true foreign_owner_rejected=true tls_verified=true", guard.posts.Load())
+	t.Logf("SDK_REAL_UPLOAD_OWNER_CONTEXT_PASS bytes=4096 pending_version=3 receipt_version=2 preflight_refusal=ECONNREFUSED retry_GETs=%d posts=%d writer_free_read=true foreign_owner_rejected=true tls_verified=true", guard.preflightGETs.Load(), guard.posts.Load())
 }

@@ -110,7 +110,11 @@ func TestOwnedUploadRealConfirmedGETOnlyReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile("/run/sberdisk/owner-review.json", append(blob, '\n'), 0600); err != nil {
+	out := os.Getenv("SBERDISK_LIVE_UPLOAD_OWNER_REVIEW_OUT")
+	if out == "" {
+		out = "/run/sberdisk/owner-review.json"
+	}
+	if err = os.WriteFile(out, append(blob, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("SDK_REAL_UPLOAD_OWNER_CONFIRMED_GET_REVIEW_PASS bytes=4096 receipt_version=2 foreign_owner_rejected=true mutations=0 tls_verified=true")
