@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-05 — runbook и VPS-регрессия v1-кандидата
+
+- Добавлено практическое [руководство Ubuntu](docs/RUNBOOK.md) с проверкой SHA,
+  read-only staging rclone, авторизацией через защищённый файл, отдельным
+  Transmission-сценарием и диагностикой восстановления.
+- Изолированная репетиция распаковки, `stage-ro`, проверки bash-фрагментов и
+  загрузки read-only провайдера прошла на VPS без токена и без изменения
+  production mount. Полная regression-контейнерная проверка `10b2f35` также
+  завершилась успешно; production acceptance остаётся открытой.
+
 ## 2026-12-04 — apply a reviewed transfer limit from ChunkFUSE CLI
 
 - `increase-transfer-limit` updates the existing stopped sandbox ledger

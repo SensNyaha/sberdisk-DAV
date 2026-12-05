@@ -1,70 +1,205 @@
-# Go SberDisk read-only candidate — runbook
+# Эксплуатация на Ubuntu 24.04
 
-This describes **implemented** features, not future commands. For build and
-installation details see `docs/BUILD_AND_OPERATE.md`.
+Штатный сервис rclone монтирует СберДиск для чтения. Экспериментальная
+запись Transmission работает через отдельный ChunkFUSE mount и выделенный
+тестовый каталог в облаке. [Текущая приёмка и открытые условия](RELEASE_STATUS.md).
 
-## 1. Verify the binaries
+## Установка и первое чтение
 
-```bash
-./sberdisk-linux-amd64 help
-./rclone-sberdisk-linux-amd64 version
-```
-
-## 2. Secure manual login
-
-Perform Sber ID sign-in in a regular browser on your trusted computer.
-Extract **only** a fresh SberDisk JWT through an authorized, locally controlled
-process. Never copy Sber ID SSO cookies to a VPS.
+На новой Ubuntu 24.04 amd64 установите `fuse3`, `unzip` и `python3`.
+Сверьте ZIP с SHA-256 из отчёта о сборке. Пример использует проверенный
+архив `d7b7b78`. [Отчёт и SHA-256](OFFLINE_RC_BUILD.md#2026-12-05-linux-candidate-from-d7b7b78).
 
 ```bash
+archive="$PWD/go-sberdisk-dav-rc-d7b7b78-linux-amd64.zip"
+expected=53d48c9c713ed432cba5c4db7eaca9c83b0a1a1b04317ac06f4e078ee6f3da2a
+printf '%s  %s\n' "$expected" "$archive" | sha256sum --strict -c - || exit 1
 umask 077
-read -r -s -p 'JWT: ' JWT; echo
-printf '%s\n' "$JWT" | ./sberdisk-linux-amd64 token import --file /home/sberdisk/.config/go-sberdisk/token.json
-unset JWT
-./sberdisk-linux-amd64 doctor --token-file /home/sberdisk/.config/go-sberdisk/token.json
+work=$(mktemp -d)
+unzip -q "$archive" -d "$work" || exit 1
+mkdir "$work/source"
+tar -xf "$work/source.tar" -C "$work/source" || exit 1
+cd "$work/source"
+python3 scripts/package_offline_rc.py verify "$archive" || exit 1
+release=/opt/sberdav/releases/d7b7b78dd458d219e679f27c5a39cfaad945af15
 ```
 
-## 3. Remote agent (recommended)
+Подготовьте пару rclone и плагина с `stage-ro`, затем установите
+`sberdav-mount.service` и `sberdav-mount.path` для нового пустого
+`/mnt/sberdisk`. Команды используют каталог исходников и переменные
+`archive`, `expected` и `release` из примера. В инструкции установки
+передайте `expected_sha256="$expected"` и `commit=${release##*/}`.
+[Установка и откат](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
 
-First establish a real Tailscale/WireGuard path between VPS and trusted PC,
-with private CA / mTLS certificates. See `docs/REMOTE_AUTH.md` for the exact
-`auth-agent serve` and `auth remote-pull` commands.
-
-An agent can only send a JWT already present in its protected token file.
-Re-login still needs an operator when server SSO ends or MFA is needed.
-The VPS has outbound HTTPS access to the agent; no public inbound VPS ports.
-
-Run the `deploy/systemd/sberdisk-auth-pull.timer` once networking and
-credentials are configured. Make sure the private key and token directory
-are inaccessible to other users.
-
-## 4. Read-only rclone
+Установите CLI авторизации из проверенного архива. Для первого импорта
+выберите защищённый файл с одним свежим JWT, полученным на доверенном
+компьютере через штатный вход в Сбер ID. Путь к файлу задаёт
+`protected_input`. Импорт читает stdin под пользователем сервиса.
 
 ```bash
-mkdir -p /mnt/sberdisk
-./rclone-sberdisk-linux-amd64 lsf sber:
-./rclone-sberdisk-linux-amd64 copy sber: /tmp/sberdisk-copy
-./rclone-sberdisk-linux-amd64 mount sber: /mnt/sberdisk --read-only --vfs-cache-mode=off
+sudo install -m 0755 "$work/bin/sberdisk-auth" /usr/local/bin/sberdisk-auth
+sudo install -d -m 0700 -o sberdav -g sberdav /run/sberdav-credentials
+sudo -u sberdav sberdisk-auth token import \
+  --file /run/sberdav-credentials/token.json < "$protected_input"
+sudo -u sberdav sberdisk-auth doctor --token-file /run/sberdav-credentials/token.json
+systemctl is-active sberdav-mount.service
+findmnt --mountpoint /mnt/sberdisk -o TARGET,FSTYPE,OPTIONS
 ```
 
-Never enable RW until real API write contracts are verified and live
-testing is explicitly authorized in a disposable test directory.
+Ожидайте `HTTP 200 (authorized)` и монтирование `fuse.rclone` с `ro`.
+Прочитайте известный файл от имени `sberdav`. Для обновления JWT через
+доверенный ПК используйте [mTLS watcher через частную сеть](OFFLINE_RC_BUILD.md#restore-the-credential-from-the-trusted-agent).
+Длительное обновление после истечения SSO и фактическая приёмка маршрута
+через частную сеть указаны в [условиях выпуска](RELEASE_STATUS.md).
 
-## 5. Diagnostics
+## Отдельная проверка Transmission
 
-- 401: stale/revoked JWT; issue fresh login on trusted PC and re-pull.
-- 403: permission issue; do not retry as another identity.
-- 404: path missing.
-- 429/5xx: SDK read-only requests use bounded retries; check rate limits.
-- 302 on download: cross-domain redirect deliberately refused.
-- Range not honored: partial resume fails closed.
-- If auth-agent is unreachable: check overlay peer connectivity, port, mTLS
-  chain, server SAN, ACLs and expiry; never turn off TLS verification.
-- FUSE errors: check FUSE3 installation, `/dev/fuse`, permissions and journal.
-- Inspect CLI exit codes and systemd journal; do not log full cookies/JWT.
+Установите `transmission-cli` из Ubuntu. Выберите один тестовый v1-торрент
+с доступным вам сидером и итоговым файлом до 8 МиБ. Облачный каталог,
+лимиты и разрешённые эффекты задаются до запуска. В примере диапазон
+по размеру нужен для первого ограниченного прогона. Для проверенных
+более крупных сценариев смотрите [прогоны по размерам](ORDINARY_LARGE_FILE_TIER.md).
 
-## 6. Required before real v1
+```bash
+tag="guide_$(date -u +%Y%m%d_%H%M%S)"
+scope="/_go_sberdisk_rwtest_$tag"
+printf '%s\n' "${scope#/}"
+```
 
-Implement and verify local chromedp SSO reuse, upload sessions and file
-mutations, signed download redirect host allowlist, real FUSE tests, end-to-end
-NAT topology test and official repository module path.
+Создайте в СберДиске новый пустой каталог с напечатанным именем.
+ChunkFUSE проверяет его существование через GET. Используйте отдельный
+локальный каталог на диске под журналы и состояние этого запуска.
+
+```bash
+base="/var/lib/sberdav/validation/$tag"
+mnt="$base/mnt"
+owner=/opt/sberdav/validation/bin/sberdisk-chunkfuse
+hook=/opt/sberdav/validation/bin/sberdisk-complete
+token_file=/run/sberdav-credentials/token.json
+sudo install -d -m 0755 /opt/sberdav/validation/bin
+sudo install -m 0755 "$work/bin/sberdisk-chunkfuse" "$owner"
+sudo install -m 0755 deploy/transmission/sberdisk-complete.sh "$hook"
+sudo install -d -m 0700 -o sberdav -g sberdav \
+  "$base" "$mnt" "$base/state" "$base/queue" "$base/journal" "$base/transmission"
+backend=( -backend=sberdisk "-sandbox-root=$scope" "-token-file=$token_file"
+  "-state=$base/state" "-sdk-journal-dir=$base/journal" -block-bytes=65536
+  -stage-max-bytes=524288 -total-stage-max-bytes=2097152
+  -max-live-file-bytes=8388608 -max-live-transfer-bytes=500000000
+  -network-max-requests=2 -network-rate-mibps=2 )
+mount_args=( "${backend[@]}" -multi "-completion-queue=$base/queue" "-mountpoint=$mnt" )
+profile="$work/chunkfuse-session.sh"
+declare -p scope base mnt owner hook token_file backend mount_args release > "$profile"
+printf '%s\n' "$profile"
+sudo -u sberdav "$owner" -action=preflight "${backend[@]}" || exit 1
+sudo -u sberdav "$owner" -action=mount "${mount_args[@]}" -approve-live-writes
+```
+
+Оставьте владельца FUSE в его терминале и дождитесь монтирования. В новом
+сеансе Bash выполните `source` с путём, который напечатал предыдущий блок.
+Этот файл содержит аргументы и пути, а JWT хранится отдельно в tmpfs.
+Перенесите оригинальный `.torrent`
+из выбранного локального файла `torrent_input` в каталог с правами `0600`.
+Регистрация метаданных выполняется до старта Transmission. Hook ставит
+задание в очередь, проверка содержимого и публикация идут в ChunkFUSE.
+
+```bash
+findmnt --mountpoint "$mnt" || exit 1
+sudo install -m 0600 -o sberdav -g sberdav "$torrent_input" "$base/input.torrent"
+sudo -u sberdav "$owner" -action=register-completion \
+  -completion-queue "$base/queue" -completion-torrent "$base/input.torrent" || exit 1
+sudo -u sberdav env SBERDISK_CHUNKFUSE_BIN="$owner" SBERDISK_COMPLETION_QUEUE="$base/queue" \
+  transmission-cli -M -g "$base/transmission" -w "$mnt" -f "$hook" "$base/input.torrent"
+```
+
+Команды клиента используют фактические параметры stock Transmission 4.0.5.
+Настройки qBittorrent проверяются отдельно. [Совместимость](TODO_TORRENT_PIPELINE.md#p0-01).
+В отдельном терминале `completion-status` читает очередь без сетевой
+операции. Подтвердите публикацию через штатный rclone в `files/` тестового
+облачного каталога. Скачайте итоговый файл в отдельный локальный путь и
+сравните размер и SHA-256 с исходным файлом сидера. Сохраните конфигурацию
+Transmission и текущие аргументы владельца до следующего запуска.
+
+```bash
+sudo -u sberdav "$owner" -action=completion-status -completion-queue "$base/queue"
+```
+
+Задайте `final_name` как исходный относительный путь файла внутри `files/`,
+а `seed_file` как путь к эталону. Эти команды читают пульт `sber:` через
+установленный read-only плагин.
+
+```bash
+final_remote="sber:${scope#/}/files"
+sudo -u sberdav env RCLONE_PLUGIN_PATH="$release/plugins-ro" "$release/bin/rclone" \
+  --config /etc/sberdav/rclone.conf lsf --recursive "$final_remote"
+sudo -u sberdav env RCLONE_PLUGIN_PATH="$release/plugins-ro" "$release/bin/rclone" \
+  --config /etc/sberdav/rclone.conf copyto "$final_remote/$final_name" "$base/verified-final"
+sha256sum "$seed_file"
+sudo -u sberdav sha256sum "$base/verified-final"
+```
+
+## Очистка, квота и холодное чтение
+
+Первый запуск выше публикует финал и сохраняет исходные чанки. Для
+автоматического soft-delete привяжите [политику](TORRENT_COMPLETION_DYNAMIC_OWNED_GC.md)
+к созданной очереди, namespace и тестовому каталогу. Задайте проверенный
+файл `gc_policy`, его `gc_sha` и конкретные накопительные пределы числа
+заданий, объектов и байтов. После допуска этой очистки запустите владельца
+с теми же аргументами до старта Transmission.
+
+```bash
+sudo -u sberdav "$owner" -action=mount "${mount_args[@]}" -approve-live-writes \
+  -completion-cleanup-policy "$gc_policy" -completion-cleanup-policy-sha256 "$gc_sha" \
+  -approve-chunk-delete -approve-live-cleanup
+```
+
+Автоматический возврат квоты требует [отдельной политики purge](TORRENT_COMPLETION_OWNER_PURGE.md)
+на ту же очередь и исходную GC-политику. После допуска необратимого
+удаления добавьте к запуску `-completion-purge-policy`,
+`-completion-purge-policy-sha256` и `-approve-trash-purge`.
+
+Для ручной проверки остановите сначала клиент, затем владельца FUSE.
+Дождитесь размонтирования и сформируйте read-only план исходных чанков
+по сохранённым данным. `infohash` берут из проверенного v1-торрента.
+
+```bash
+sudo -u sberdav "$owner" -action=plan-completion-gc "${mount_args[@]}" \
+  -completion-infohash "$infohash" -gc-plan-output "$base/gc-plan.json"
+```
+
+План содержит точные ID и SHA-256 финала и исходных чанков. После
+проверки целей и разрешения на их очистку используйте [адресный GC](TORRENT_COMPLETION_GC_EXECUTION_ACCEPTANCE.md)
+и, при отдельном необратимом допуске, [адресный purge](TORRENT_COMPLETION_PURGE_ACTIONS.md).
+Утверждённые лимиты политики и накопительный журнал сохраняются между
+запусками.
+
+Soft-delete переносит данные в корзину. Возврат квоты подтверждает отдельное
+наблюдение после purge. Запишите показатель доступных байтов до и после
+цикла с теми же backend-аргументами и учтите другие операции на аккаунте.
+После завершения очистки можно открыть тот же том с `-read-only` и без
+флагов записи. Сверьте полный SHA-256 итогового файла после холодного
+монтирования и проверьте дерево через обычный rclone.
+
+```bash
+sudo -u sberdav "$owner" -action=preflight "${backend[@]}"
+sudo -u sberdav "$owner" -action=mount "${mount_args[@]}" -read-only
+```
+
+## Сеть, перезапуск и диагностика
+
+- При остановке передачи сохраните `state`, `queue`, SDK-журнал и
+  каталог конфигурации Transmission. Эти файлы необходимы для
+  продолжения с тем же торрентом и накопленным расходом.
+- После перезагрузки восстановите JWT в `/run/sberdav-credentials` через
+  штатный watcher или импорт. Служба чтения стартует через `.path`.
+  Для тестовой записи поднимите тот же том с исходными аргументами и
+  политиками, проверьте `findmnt`, затем запустите тот же Transmission
+  с исходным торрентом и `--verify` для проверки сохранённых кусков.
+- При ошибке авторизации сверьте ответ `doctor`. Обновите JWT через
+  доверенный браузер. Для недоступного mTLS-агента проверьте частный
+  маршрут, срок сертификата и имя сервера. Сохраняйте проверку TLS.
+- При неясном результате запроса сохраните журнал и остановите владельца.
+  `completion-status` показывает задание и его локальную фазу. В
+  версиях с `completion-cleanup-status` локальные журналы также показывают
+  число подтверждений, намерений и нетронутых чанков. [Поля статуса](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue).
+  Не удаляйте маркеры и не повторяйте неизвестный POST. Используйте
+  исходный план и [GET-only восстановление](TORRENT_COMPLETION_PURGE_ACTIONS.md#actions-and-recovery).
