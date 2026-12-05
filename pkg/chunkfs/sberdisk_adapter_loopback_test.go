@@ -882,12 +882,16 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 		wantError          error
 		wantGETs           int32
 		resetBeforeHeaders bool
+		signed422          bool
 	}{
-		{"recovers whole interval", nil, 2, false},
-		{"recovers connection reset", nil, 2, true},
-		{"repeated stall", context.DeadlineExceeded, 2, false},
-		{"changed revision", ErrCorrupt, 1, false},
-		{"cache retry denied", ErrBudget, 1, false},
+		{"recovers whole interval", nil, 2, false, false},
+		{"recovers connection reset", nil, 2, true, false},
+		{"recovers signed 422", nil, 2, false, true},
+		{"signed 422 revision changed", ErrCorrupt, 1, false, true},
+		{"signed 422 budget denied", ErrBudget, 1, false, true},
+		{"repeated stall", context.DeadlineExceeded, 2, false, false},
+		{"changed revision", ErrCorrupt, 1, false, false},
+		{"cache retry denied", ErrBudget, 1, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			limit, interval, request := int64(2*size), int64(size), size
@@ -906,6 +910,15 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 					if r.Header.Get("Range") != wantRange {
 						t.Error("GET does not request the exact original range", r.Header.Get("Range"))
 						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if attempt == 1 && tc.signed422 {
+						if tc.wantError == ErrCorrupt {
+							mock.mu.Lock()
+							mock.changedAt = "different"
+							mock.mu.Unlock()
+						}
+						w.WriteHeader(http.StatusUnprocessableEntity)
 						return
 					}
 					if attempt == 1 && tc.resetBeforeHeaders {
@@ -992,8 +1005,14 @@ func TestMeteredDirectPublicationRangeRetry(t *testing.T) {
 			}
 			if tc.wantError == ErrCorrupt {
 				phase, cause := PublishedReadFailure(err)
-				if phase != "published_range_close" || !errors.Is(cause, ErrCorrupt) {
-					t.Fatal("diagnostic hid the controlling close proof", phase, cause)
+				wantPhase := "published_range_close"
+				if tc.signed422 {
+					wantPhase = "published_retry_lookup"
+					wantBytes += interval // retry reserved before checking the fresh identity
+					wantOps++
+				}
+				if phase != wantPhase || !errors.Is(cause, ErrCorrupt) {
+					t.Fatal("diagnostic hid the controlling identity proof", phase, cause)
 				}
 			}
 			if err == nil && (n != len(out) || !bytes.Equal(out, data)) {

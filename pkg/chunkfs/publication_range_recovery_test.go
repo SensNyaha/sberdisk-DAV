@@ -173,7 +173,7 @@ func TestPublishedRangeRetriesExactRemainderOnce(t *testing.T) {
 	payload := strings.Repeat("original signed bytes\n", 256)
 	size := int64(len(payload))
 	const prefix = 3
-	for _, mode := range []string{"open 502", "partial response", "persistent", "retry budget exhausted", "identity changes"} {
+	for _, mode := range []string{"open 502", "open signed 422", "persistent signed 422", "metadata 422", "partial response", "persistent", "retry budget exhausted", "identity changes"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			limit := 2 * size
@@ -191,6 +191,12 @@ func TestPublishedRangeRetriesExactRemainderOnce(t *testing.T) {
 			proof := publishedRangeRecovery{
 				openAt: func(_ context.Context, off, length int64) (io.ReadCloser, error) {
 					opened = append(opened, [2]int64{off, length})
+					if mode == "persistent signed 422" || mode == "open signed 422" && len(opened) == 1 {
+						return nil, &sdk.APIError{Operation: "signed download", StatusCode: http.StatusUnprocessableEntity}
+					}
+					if mode == "metadata 422" {
+						return nil, &sdk.APIError{Operation: "list files", StatusCode: http.StatusUnprocessableEntity}
+					}
 					if mode == "persistent" || mode == "open 502" && len(opened) == 1 {
 						return nil, &sdk.APIError{Operation: "signed download", StatusCode: http.StatusBadGateway}
 					}
@@ -210,7 +216,7 @@ func TestPublishedRangeRetriesExactRemainderOnce(t *testing.T) {
 			want := [][2]int64{{0, size}}
 			var wantErr error
 			switch mode {
-			case "open 502", "persistent":
+			case "open 502", "persistent", "open signed 422", "persistent signed 422":
 				want = append(want, [2]int64{0, size})
 			case "partial response":
 				want = append(want, [2]int64{prefix, size - prefix})
@@ -222,6 +228,12 @@ func TestPublishedRangeRetriesExactRemainderOnce(t *testing.T) {
 			if mode == "persistent" {
 				if !sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) {
 					t.Fatal("persistent failure lost signed status", err)
+				}
+			} else if mode == "persistent signed 422" || mode == "metadata 422" {
+				var response *sdk.APIError
+				if !errors.As(err, &response) || response.StatusCode != http.StatusUnprocessableEntity ||
+					sdk.IsSignedDownloadStatus(err, http.StatusUnprocessableEntity) != (mode == "persistent signed 422") {
+					t.Fatal("terminal 422 lost its origin", err)
 				}
 			} else if !errors.Is(err, wantErr) || wantErr == nil && string(got) != payload {
 				t.Fatal("range result differs", err)

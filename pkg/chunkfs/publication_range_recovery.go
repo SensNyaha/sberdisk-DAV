@@ -155,7 +155,10 @@ func (r *publishedRangeReader) canRetry(err error) bool {
 func retryablePublicationRange(err error) bool {
 	kind := sdk.TransportFailureKind(err)
 	return kind == "unexpected_eof" || kind == "timeout" || kind == "deadline" ||
-		errors.Is(err, syscall.ECONNRESET) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway)
+		errors.Is(err, syscall.ECONNRESET) || sdk.IsSignedDownloadStatus(err, http.StatusBadGateway) ||
+		// A signed range may be rejected even after the metadata lookup succeeded.
+		// Refresh the exact publication once, never retry a metadata API 422.
+		sdk.IsSignedDownloadStatus(err, http.StatusUnprocessableEntity)
 }
 
 func publicationRangeRetryContext(ctx context.Context, failure error) context.Context {
