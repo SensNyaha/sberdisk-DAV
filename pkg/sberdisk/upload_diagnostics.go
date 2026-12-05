@@ -432,6 +432,16 @@ func TransportFailureKind(err error) string {
 		kind = "timeout"
 	case errors.Is(err, syscall.ECONNRESET):
 		kind = "connection_reset"
+	case errors.Is(err, syscall.ECONNABORTED):
+		kind = "connection_aborted"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		kind = "connection_refused"
+	case errors.Is(err, syscall.EHOSTUNREACH):
+		kind = "host_unreachable"
+	case errors.Is(err, syscall.ENETUNREACH):
+		kind = "network_unreachable"
+	case errors.Is(err, syscall.EPIPE), errors.Is(err, net.ErrClosed):
+		kind = "connection_closed"
 	case errors.As(err, &operation) && operation.Op == "dial":
 		kind = "dial"
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):

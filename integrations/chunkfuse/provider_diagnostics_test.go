@@ -353,6 +353,34 @@ func TestUndispatchedUploadGETDiagnosticsRetainSafeCause(t *testing.T) {
 	}
 }
 
+func TestUploadPreflightLogsFixedNetworkFailureLabels(t *testing.T) {
+	for _, tc := range []struct {
+		cause error
+		label string
+	}{
+		{syscall.ECONNABORTED, "connection_aborted"},
+		{syscall.ECONNREFUSED, "connection_refused"},
+		{syscall.EHOSTUNREACH, "host_unreachable"},
+		{syscall.ENETUNREACH, "network_unreachable"},
+		{syscall.EPIPE, "connection_closed"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			var output bytes.Buffer
+			old := log.Writer()
+			log.SetOutput(&output)
+			defer log.SetOutput(old)
+			wrapped := errors.Join(sdk.ErrSandboxUploadNotDispatched,
+				fmt.Errorf("private-host signed-url-secret: %w", tc.cause))
+			logProviderFailure(wrapped)
+			got := output.String()
+			want := "uncertain=false stage=upload_preflight cause=" + tc.label
+			if !strings.Contains(got, want) || strings.Contains(got, "private-host") || strings.Contains(got, "secret") {
+				t.Fatalf("unsafe or missing upload preflight category: %s", got)
+			}
+		})
+	}
+}
+
 func TestProviderDiagnosticsIdentifyFinalSourcePhase(t *testing.T) {
 	var output bytes.Buffer
 	old := log.Writer()

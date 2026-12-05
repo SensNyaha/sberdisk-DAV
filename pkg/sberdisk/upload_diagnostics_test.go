@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -29,6 +30,12 @@ func TestV112UploadTransportClassificationNeverWrapsPrivateCause(t *testing.T) {
 		{context.Canceled, "cancelled"},
 		{&net.DNSError{Name: "private-host", Err: "private-dns-reply"}, "dns"},
 		{&net.OpError{Op: "dial", Err: errors.New("private-connect-details")}, "dial"},
+		{syscall.ECONNABORTED, "connection_aborted"},
+		{syscall.ECONNREFUSED, "connection_refused"},
+		{syscall.EHOSTUNREACH, "host_unreachable"},
+		{syscall.ENETUNREACH, "network_unreachable"},
+		{syscall.EPIPE, "connection_closed"},
+		{net.ErrClosed, "connection_closed"},
 		{x509.UnknownAuthorityError{}, "tls_unknown_authority"},
 		{x509.HostnameError{Host: "private-host"}, "tls_hostname"},
 		{io.ErrUnexpectedEOF, "unexpected_eof"},
