@@ -1,5 +1,20 @@
 # Backlog v1.0 — Torrent Storage и общая интеграция
 
+P0-03, 2026-12-06 UTC. После сохранения bounded recovery поведения для
+ошибки чтения immutable final новый GET-only recovery на VPS перевёл
+combined purge из `blocked` в `recovered`, сохранив 905 confirmed, один
+retained и 330 untouched. Ledger вырос на 637534196 байт/108 ops. Следующий
+точно проверенный pass завершился: 64/64 чанка (134217728 байт) получили
+purge confirmation и 128 exact SDK receipt-файлов; retained ID не тронут.
+Состояние теперь 969 confirmed, один retained, 266 untouched. Ledger
+32636075787/36000000000 байт и 16658 ops без сброса; этот pass потратил
+637534196 байт/236 ops. VPS 1 CPU/1 GiB, пик около 33 MB, swap/OOM 0,
+test mount отсутствует, production RO PID 2123201 без рестартов. Полные
+приватные планы и receipt evidence находятся в ignored `dist/`; consumed
+v17 нельзя повторять. Следующий pass должен заново закрепить текущие SHA
+transaction/ledger и следующие 64 ID. Полная очистка, cold read, rclone и
+production acceptance остаются открытыми.
+
 P0-02, 2026-12-05 UTC. Upload preflight допускает ограниченный повтор
 полного `/files` GET после дополнительно классифицированных отказа соединения
 и сетевой недоступности. Connection-refused/network-unreachable пройдены в

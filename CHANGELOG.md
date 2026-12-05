@@ -12,6 +12,11 @@
 
 # Changelog
 
+## 2026-12-06 — recovered and advanced the VPS combined purge
+
+- The new immutable-final body retry completed a real GET-only recovery on VPS: the blocked transaction became `recovered` with its exact 905 confirmations, one retained target, and 330 untouched targets preserved. The fresh final proof spent 637,534,196 bytes and 108 operations; SDK mutation journal remained unchanged.
+- A separate reviewed v17 resume pass purged exactly 64 of the next 64 owned chunks (134,217,728 bytes) and independently confirmed all 128 SDK attempt/absence receipts by provider ID and size. Transaction state is 969 confirmed, one retained, 266 untouched. The pass spent 637,534,196 bytes and 236 operations; cumulative ledger is 32,636,075,787 / 36,000,000,000 bytes and 16,658 operations, with no reset. Owner process exited successfully, test mount absent, VPS peak about 33 MB with zero swap/OOM, and production RO PID 2123201 remained active without restart. Do not replay v16 or v17. Private plans and evidence stay ignored under `dist/`; the remaining cleanup, cold-read, ordinary-reader and production acceptance work is open.
+
 ## 2026-12-05 — one bounded restart for failed immutable-final reads
 
 - Completion GC now restarts a full immutable-final proof once after any body-read error when close succeeded and the caller context remains live. The second GET must still pass full size, SHA-256, and post-read identity checks; close errors, cancellation, integrity failures, and a second read failure stop the proof. The focused Linux regression binary compiled locally, `go vet` passed, and the targeted offline test passed on the VPS. This VPS regression used no SberDisk credentials or API requests; the prior live cleanup run remains blocked and was not replayed.
