@@ -1,3 +1,15 @@
+## 2026-12-05 - VPS owner-purge recovery records retained exact ID
+
+- A bounded, GET-only successor confirmed provider ID `1524174472` (2 MiB)
+  remains in Trash and safely changed its owner transaction state from
+  unresolved `intent` to `retained`. The 585 prior confirmations remain; 650
+  other sources remain unattempted. No purge POST was sent or replayed, and the
+  SDK journal stayed unchanged. Ledger delta: 637,534,196 bytes and 108 ops;
+  final 28,097,838,943/32,000,000,000 bytes and 15,100 ops. VPS peak memory
+  47,144,960 bytes, OOM events zero, test mount absent, production RO PID
+  2123201 unchanged. The remaining targets, cold readback and production
+  acceptance are still open. See `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
+
 # Changelog
 
 ## 2026-12-05 — owner purge recovery retains exact still-trashed intent

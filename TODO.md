@@ -2471,3 +2471,14 @@ scope требует явного решения пользователя; backl
   cause=other сохранены и не объяснены последующим PASS. Dynamic policy/finer
   admission/fairness/automatic purge/large/production остаются открытыми.
   [Приёмка и пределы](docs/TORRENT_COMPLETION_RECOVERED_STARTUP.md).
+
+
+P0-03 follow-up, 2026-12-05 UTC: GET-only VPS recovery of the combined
+1236-source purge transaction passed. Exact unresolved provider ID 1524174472
+was confirmed still in Trash and marked `retained`; 585 prior confirmations
+remain, 650 IDs remain unattempted. No purge POST or SDK journal write occurred.
+Cumulative ledger is 28,097,838,943/32,000,000,000 bytes and 15,100 operations.
+The next bounded resume must skip the retained ID and process only reviewed
+remaining targets. Cold final readback and full v1/production acceptance remain
+open. Evidence: `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`, section
+"GET-only inspection of the unresolved combined purge intent".

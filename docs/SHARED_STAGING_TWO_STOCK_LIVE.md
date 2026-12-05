@@ -1780,14 +1780,34 @@ pending receipt. It never interprets that observation as permission to resend
 the POST. Resume must continue other reviewed IDs while permanently skipping
 this retained ID in the same transaction; future observations still require
 it to remain exactly in Trash. This path is covered by local race and actual
-SIGKILL fixture tests, but has not yet been run against the retained VPS actor.
-The latest ledger is
-27,460,304,747/32,000,000,000 bytes and 14,992 operations; transaction SHA
-remains unchanged. The inspect made zero provider mutations and did not write
-the SDK journal. Neither earlier request was replayed; the prior actor's
-transaction remains blocked until a separately reviewed successor applies
-the new local recovery code. The other 650 reviewed source IDs remain
-untouched by the original purge.
+SIGKILL fixture tests and has now passed a bounded GET-only VPS successor.
+At the checkpoint before recovery, the ledger was
+27,460,304,747/32,000,000,000 bytes and 14,992 operations. A v8 Linux
+successor (`owner` SHA-256
+`ae7f75edef06ebb07d95e2a0e43f014fc1e817d3ca5dc3ec4d12f66c965c6a5e`)
+ran `recover-completion-purge` as `sberdav` in a bounded systemd unit. Two
+wrapper-only launches before v8 failed before starting the owner (one cgroup
+path bug and one Python text-buffering error); both left the transaction,
+ledger, and SDK journal unchanged. They made no API calls.
+
+The v8 GET-only recovery passed. It freshly confirmed provider ID
+`1524174472` (2,097,152 bytes) is still in Trash, with no attempt or pending
+receipt, and committed the owner transaction as `recovered`: 585 confirmed,
+one retained, 650 untouched. It sent zero provider mutations and changed
+zero SDK journal files. The reviewed ledger envelope was respected: +637,534,196
+bytes and +108 operations, resulting in 28,097,838,943/32,000,000,000 bytes
+and 15,100 operations. The exact unresolved ID is permanently skipped by
+this transaction; the unknown purge POST was never replayed.
+
+The v8 unit peaked at 47,144,960 bytes; all memory events were zero. The test
+mount is absent, the unit is terminal, and production `fuse.rclone` remains
+read-only at PID 2123201 with zero restarts. The separate ledger guard stopped
+normally below its +1 GiB/+5000-operation envelope. The after-transaction SHA-256
+is `bb366e3ccbf9ead6567f8a44ac65c03a37cc6e9dd9af86fb1c52fb345e5dac36`; the
+terminal report SHA-256 is `545bed82d3017a8879ba264edd3abe716e49cba56a927a7e45ae9065a6c6fe64`.
+The 650 other reviewed IDs remain untouched and need a separate bounded
+resume/purge run. Cold final readback and overall production acceptance remain
+open.
 
 CLI unit tests and `go vet ./cmd/sberdisk` passed on Windows; Docker
 `go test -race ./cmd/sberdisk` passed with networking disabled. The Linux VPS
@@ -1805,4 +1825,4 @@ passed in 217.983s; the full current ChunkFUSE race suite passed in 793.382s,
 and `go vet ./...` plus the current CLI build passed in network-disabled
 Docker. Earlier validation first timed out at the default 600s, then exposed
 one stale progress-log assertion; the assertion was corrected before the
-current full pass. No VPS successor has applied this recovery yet.
+current full pass. The bounded VPS successor has applied this recovery as recorded above; its follow-on purge remains open.
