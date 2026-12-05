@@ -11,6 +11,14 @@
 | M4 Operations | The production VPS RO mount is active. A private baseline, upgrade and rollback rehearsal passed full cold readback and EROFS in all three stages. The real 608 MiB two-client run passed both full cold reads and exact quota reconciliation at one CPU and 2 GiB with zero OOM events. [Upgrade proof](OFFLINE_RC_BUILD.md#native-read-only-upgrade-and-rollback-rehearsal) · [Terminal VPS audit](SHARED_STAGING_TWO_STOCK_LIVE.md#native-608-mib-two-client-publication-and-cold-read-acceptance) | Repeated mixed load with cleanup, actual production activation and reboot, hosted CI and live network topology |
 | M5 Release | The `d7b7b78` Linux/amd64 candidate and `7df4d17` Windows/amd64 tools archives reproduced their SHA-256 and passed extraction checks. [Linux package](OFFLINE_RC_BUILD.md#2026-12-05-linux-candidate-from-d7b7b78) · [Windows package](OFFLINE_RC_BUILD.md#2026-12-04-windows-tools-from-7df4d17) | The remaining A/B gates and public release review |
 
+The focused `completion-cleanup-status` check passed against the
+original live 3 GiB queue and a locked read-only snapshot on the VPS.
+It reports only durable local status. The 608 MiB alpha cleanup awaits
+the separate terminal quota audit. An independent alpha audit gates
+the fresh beta source review against the resulting queue.
+[Status command](TORRENT_COMPLETION_PURGE_ACTIONS.md#inspect-cleanup-from-the-local-queue) ·
+[Two-job evidence](SHARED_STAGING_TWO_STOCK_LIVE.md#separate-get-only-review-of-the-beta-sources).
+
 ## 2026-12-02 — earlier Linux candidates and VPS preparation
 
 The internal `c4d43f8` Linux/amd64 candidate includes the bounded

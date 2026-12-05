@@ -1577,6 +1577,27 @@ negative control refused the absent audit with no launch marker or actor.
 An offline terminal fixture with all 626 receipts accepted the expected
 state and rejected both an edited source receipt and an edited beta file.
 
+A separate dispatcher `cbaf8a697221488e925020cba518ca04` is waiting for
+the exact 3 GiB quota-audit invocation. It admits the single alpha
+soft-delete run for the 626 reviewed sources only after the terminal
+quota proof passes. The root-local observer
+`cace018899a2471eb6de2587a4cdcd33` verifies the same alpha owner exits,
+matches all 626 Trash receipts and compares every unaffected path
+against the original inventory. Its checked exceptions are the alpha
+manifest, the GC protocol field, the cumulative ledger and the new
+transaction and receipts.
+
+After that observer succeeds, dispatcher
+`d5acd29e329c47f2b127a28693e017a0` admits a fresh beta GET-only plan
+with the checked `d7b7b78` binary. The planner will see the current
+queue and SDK journal through read-only mounts. Its final and 610
+source IDs, bytes and SHA-256 values must match the independent beta
+review. An offline control accepts the change to the shared queue and
+the alpha manifest and rejects altered beta IDs, SHA-256, manifest or
+namespace. Each dependent service exits before dispatch if its exact
+predecessor fails. The beta follow-up is a review with no mutation
+authority.
+
 | Private result | SHA-256 |
 | --- | --- |
 | Fresh beta GC review | `4770b1b0501c49826ed09b9d3dce946bc9f107d991009828ac2ce281af141554` |
