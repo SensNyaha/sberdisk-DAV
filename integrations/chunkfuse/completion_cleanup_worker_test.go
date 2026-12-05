@@ -446,6 +446,12 @@ func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.
 	if !errors.Is(err, io.ErrUnexpectedEOF) || !strings.Contains(output.String(), "cause=unexpected_eof object=source step=payload") || strings.Contains(output.String(), "secret") {
 		t.Fatal("review cause hidden or leaked")
 	}
+	output.Reset()
+	err = &cleanupStageError{"review", &gcObjectReviewError{"source", "metadata_before", fmt.Errorf("private payload: %w", &sdk.APIError{Operation: "/private?token=secret", StatusCode: http.StatusBadGateway})}}
+	logCleanupFailure(err)
+	if !strings.Contains(output.String(), "cause=provider_http") || !strings.Contains(output.String(), "http=502") || strings.Contains(output.String(), "private") || strings.Contains(output.String(), "secret") {
+		t.Fatal("provider HTTP status missing or private API details leaked")
+	}
 	for _, c := range []struct {
 		cause       error
 		step, label string

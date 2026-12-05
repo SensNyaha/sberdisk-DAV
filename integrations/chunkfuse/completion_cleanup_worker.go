@@ -141,6 +141,7 @@ func (e *cleanupStageError) Unwrap() error { return e.cause }
 // policy contents, or provider URLs. Keep the original error chain intact.
 func logCleanupFailure(err error) {
 	stage, cause := "other", "other"
+	httpStatus := 0
 	var e *cleanupStageError
 	if errors.As(err, &e) {
 		switch e.stage {
@@ -182,6 +183,13 @@ func logCleanupFailure(err error) {
 	case errors.Is(err, io.EOF):
 		cause = "eof"
 	}
+	// APIError exposes only the numeric status as safe diagnostic data. Keep
+	// Operation out of the log because it may contain provider-specific text.
+	var apiErr *sdk.APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode >= 100 && apiErr.StatusCode <= 599 {
+		cause = "provider_http"
+		httpStatus = apiErr.StatusCode
+	}
 	object, step := "other", "other"
 	var review *gcObjectReviewError
 	if errors.As(err, &review) {
@@ -200,10 +208,10 @@ func logCleanupFailure(err error) {
 		return
 	}
 	if phase := chunkfs.BlockReadFailurePhase(err); phase != "" {
-		log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s read_phase=%s", stage, cause, object, step, phase)
+		log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s read_phase=%s http=%d", stage, cause, object, step, phase, httpStatus)
 		return
 	}
-	log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s", stage, cause, object, step)
+	log.Printf("CHUNKFS_CLEANUP_FAILURE stage=%s cause=%s object=%s step=%s http=%d", stage, cause, object, step, httpStatus)
 }
 
 type completionCleanupWorker struct {
