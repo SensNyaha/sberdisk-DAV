@@ -32,6 +32,52 @@ API setup because its private scratch path lacked a writable systemd
 allowance. Those processes issued no SberDisk request. The successful run
 used a fresh unit with only the exact private state parent in `ReadWritePaths`.
 
+## Exact source cleanup and final-only readback in the same scope (2026-12-06)
+
+The completed scope above was continued with two exact GET-reviewed GC plans.
+The first plan soft-deleted 7/7 sources (458752 bytes). Its queue binding
+update made the old second plan stale; that plan stopped with `ErrBusy` before
+creating a transaction or issuing deletes. A fresh GET-only plan proved the
+same two remaining source IDs, keys, path digests and SHA-256 values, plus the
+same final IDs and owner receipts. It then soft-deleted 2/2 sources
+(131072 bytes). Both exact GC transactions reached `complete`.
+
+A separate fresh purge plan covered exactly those nine trash identities and
+the three original finals. Exact-ID purge reached `complete`, confirmed all
+9/9 sources, retained zero, and increased provider available quota by exactly
+589824 bytes. Purge plan SHA-256: `67d22a18f57487104269070fc6d5070069d7b2c9236958dc8c828d53a8d7b9b1`.
+The original finals remained:
+
+| Path | Provider ID | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `files/solo.bin` | 1531031804 | 393229 | `6bbe3ebe195bd060b8c51cd00a4fbfe6161f42e7a644fe40c09bcd0a03193998` |
+| `files/Release/alpha/same.bin` | 1531031915 | 49003 | `4fe0cf823008eddbb02bc591c29aa9e97202691f7d77eb55aafa2cede1127444` |
+| `files/Release/beta/same.bin` | 1531031909 | 65017 | `9647f155d5c8a03bc1e30cb2f415671a3677dfb691fcd61adbfc0b23570f96dd` |
+
+A new cold RO kernel FUSE mount read all three final files and matched their
+full SHA-256 and local seed bytes. A write attempt returned `EROFS`; the mount
+was cleanly removed. A separate normal rclone 1.75.2-DEV process loaded the
+deployed `plugins-ro` backend and copied exactly the three objects beneath
+`scope/files` (507249 bytes) to a local audit directory. All three SHA-256
+values matched. rclone emitted `ERROR internal error: no overview data found
+for "sberdisk"` during its overview probe, but the copy completed with exit
+status 0 and all three files present. This diagnostic remains visible rather
+than being treated as a clean log.
+
+After the final readback the cumulative namespace ledger was
+11213176/20000000 reserved bytes and 441 attempted operations, with no reset.
+The GC, purge and cold-read units all exited successfully; the production RO
+mount stayed at PID 2123201 and no test mount remained. The owner-policy
+mounted worker attempt stopped before mounting because this namespace had no
+prior `cleanup-owned-policy.json`; it issued no API requests. The successful
+cleanup used separately reviewed exact GC plans and a separate exact purge
+plan. The full private review (including each source ID, key, path digest,
+SHA-256 and all final proofs) is ignored under
+`dist/vps-ordinary-stagefair-0430c95c78cd4b14/gc-purge-review.json`, SHA-256
+`dfba12b7032fa116c69a7d48a164dc6dadc46021c1e80c203c56152d2248865d`. Final
+receipt/ledger/readback archive SHA-256:
+`3db96b697f7295683d838c4532fd3158ce5347e45c32fdbf8ffb1daf0eddc518`.
+
 This preflight tests Linux kernel FUSE and stock Transmission against a
 loopback SberDisk emulator. Docker uses 2 vCPU and 2 GiB RAM. A transient
 systemd service on the VPS can use an explicit 1 or 2 vCPU profile with

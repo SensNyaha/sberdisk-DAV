@@ -1,3 +1,17 @@
+P0-01, 2026-12-06 UTC. Continued the fresh v146 ordinary staging-progress
+scope with exact GET-reviewed GC and purge: 7+2 sources soft-deleted, then
+exactly 9 source chunks (589824 bytes) purged. The first stale second-job GC
+plan was rejected before transaction/effects after queue binding changed;
+its replacement GET plan proved the same IDs/path digests/SHA and finals.
+Quota available increased exactly 589824 bytes. Cold final-only FUSE read
+matched all three full SHA values and returned EROFS. Normal RO rclone 1.75.2
+copied the same three files (507249 bytes) and matched all SHA values, though
+it emitted an overview diagnostic with exit 0. Ledger 11213176/20M bytes,
+441 operations; no reset. Production RO PID 2123201 unchanged. This validates
+manual exact GC/purge and post-purge reads for this scope; mounted owner-policy
+cleanup, fault acceptance and endurance remain open. See
+docs/VPS_KERNEL_PREFLIGHT.md and ignored dist/vps-ordinary-stagefair-0430c95c78cd4b14/gc-purge-review.json.
+
 P0-01, 2026-12-06 UTC. Fresh real-API ordinary staging fairness test passed on
 the VPS: second file write/fsync/read completed while the first file still had
 24 staged records; both stock Transmission jobs published three ordinary
