@@ -349,7 +349,10 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, f
 		t.Fatal("default namespace bootstrap did not remain payload-free ordinary")
 	}
 	if cleanup {
-		gcValue := rehashOwnedConfig(t, completionCleanupConfig{Policy: completionCleanupPolicy{Version: 3, Mode: "owned-soft-delete-scoped", Owned: &completionCleanupOwnedPolicy{State: state, Queue: queue, Scope: root, QueueID: n.completionQueueID, MaxJobs: 2, MaxSourceObjects: 32, MaxSourceBytes: 32 * block}}, Journal: journal})
+		// This fixture has two completed jobs and four 64-KiB source blocks.
+		// Keep the lifetime policy at those exact fixture ceilings instead of
+		// granting the generic 32-source allowance used by larger stress cases.
+		gcValue := rehashOwnedConfig(t, completionCleanupConfig{Policy: completionCleanupPolicy{Version: 3, Mode: "owned-soft-delete-scoped", Owned: &completionCleanupOwnedPolicy{State: state, Queue: queue, Scope: root, QueueID: n.completionQueueID, MaxJobs: 2, MaxSourceObjects: 4, MaxSourceBytes: 4 * block}}, Journal: journal})
 		gc = &gcValue
 		purgePolicy := completionOwnerPurgePolicy{Version: 1, Mode: "owned-scoped-purge", GCPolicySHA256: gc.SHA256, Owned: *gc.Policy.Owned}
 		raw, err := ownerPurgePolicyBytes(purgePolicy)
@@ -542,7 +545,7 @@ func ordinaryStockLifecycle(t *testing.T, live, cleanup, stagingProgress bool, f
 			}
 		}
 	}
-	if objects < 4 || objects > 32 || sourceBytes != int64(objects)*block {
+	if objects != 4 || sourceBytes != 4*block {
 		t.Fatal("source lifetime scope")
 	}
 	for file, want := range expected {

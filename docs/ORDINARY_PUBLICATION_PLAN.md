@@ -2,15 +2,17 @@
 
 Namespace3/default ordinary layout, sealed original paths, producer fencing,
 whole-list GET collision preflight and owner-context completion/GC integration
-are implemented. Fresh stock single/multifile real automatic finals and an
+are implemented. A fresh VPS stock fixture also passed mounted automatic
+owner-policy GC and purge for exactly four sources (262144 bytes), with
+independent SDK listing, final reads, cold RO/EROFS and source-absence proof.
+Fresh stock single/multifile real automatic finals and an
 independent normal RO rclone read passed. On 2026-12-06 a separate exact-plan
 continuation in a fresh ordinary scope also completed GC and purge for nine
 sources, preserved three final IDs/SHA, returned exactly 589824 quota bytes,
 and passed post-purge cold FUSE/EROFS plus normal rclone full-file reads. The
 rclone process still logged an overview diagnostic despite exiting zero and
-matching all bytes. Equivalent ordinary-layout fault acceptance, real mounted
-owner-policy cleanup acceptance and broader endurance remain open; the full
-P0 goal is not complete. See the current
+matching all bytes. Broader ordinary-layout fault acceptance, larger workloads
+and endurance remain open; the full P0 goal is not complete. See the current
 [implementation/upgrade/validation report](ORDINARY_PUBLICATION_NAMESPACE.md)
 and [VPS GC/purge evidence](VPS_KERNEL_PREFLIGHT.md#exact-source-cleanup-and-final-only-readback-in-the-same-scope-2026-12-06).
 

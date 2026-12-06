@@ -1,3 +1,14 @@
+P0-01, 2026-12-06 UTC. Fresh VPS ordinary-layout stock test passed the full
+mounted owner-policy final→GC→purge path. Two jobs produced three ordinary
+final files, then automatically soft-deleted and purged exactly four source
+chunks (262144 bytes). Independent SDK listing, nil-writer final reads and
+cold read-only FUSE matched final bytes; all source IDs were absent and writes
+returned EROFS. Ledger 3273880/20M bytes, 150 ops, no reset. 1 CPU/2 GiB unit
+peaked at 19.5 MiB with zero OOM events; production RO PID 2123201 unchanged.
+This closes the small fixture's automatic cleanup gate, not broader v1
+acceptance. See docs/VPS_KERNEL_PREFLIGHT.md and ignored
+dist/vps-auto-cleanup-4ffa7501abb24628/.
+
 P0-01, 2026-12-06 UTC. Continued the fresh v146 ordinary staging-progress
 scope with exact GET-reviewed GC and purge: 7+2 sources soft-deleted, then
 exactly 9 source chunks (589824 bytes) purged. The first stale second-job GC

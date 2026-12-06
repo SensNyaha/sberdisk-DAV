@@ -1,5 +1,32 @@
 # Offline kernel preflight for Docker and VPS
 
+## Mounted automatic ordinary GC/purge (2026-12-06)
+
+Fresh scope `/_go_sberdisk_rwtest_v135ordinary_4ffa7501abb24628` passed
+`TestOrdinaryStockRealAutomaticLifecycle` against the real API. Both stock
+Transmission jobs published three ordinary finals. The mounted owner
+automatically soft-deleted and permanently purged exactly four source chunks
+(262144 bytes): two for each job. The test policy and assertion both cap the
+fixture at four source objects. No uncertain request was replayed.
+
+Independent normal SDK listing found only the three expected output files;
+nil-writer reads and a cold read-only FUSE mount matched their complete bytes.
+The cold mount rejected writes with `EROFS`, all four source objects were
+confirmed absent, the same owner exited successfully, and the mount was
+removed. Quota net delta was 184021 bytes. The transfer ledger ended at
+3273880/20000000 bytes and 150 operations, with no reset. The unit ran 149.756
+seconds under 1 CPU/2 GiB/no swap, peaked at 19542016 bytes, and reported zero
+OOM events. Production read-only rclone remained PID 2123201.
+
+The exact run plan is `dist/vps-auto-cleanup-4ffa7501abb24628/review.json`
+(SHA-256 `5ce01aeb091af227b9121292f40fcd6349860b78db37dafe2b80e2dcc1617975`).
+The private evidence archive is in the same ignored directory, SHA-256
+`37de260d17af2369fb1bc0d7dfa093bf4bdeee6c4af753a0fe28ca7c07bf96a2`.
+Test binary SHA-256 is `301b5d8aa4b86a72540df634044e6c4c3f268493f125d598aa164e1cf4a71fbb`;
+owner CLI SHA-256 is `731d8555597dfb7a5dfe1ebf8f98e0cc02a1eceed5dc2ebf06a4089e248746e`.
+This closes the small ordinary fixture's mounted owner-policy cleanup gate;
+larger workloads, fault recovery and endurance remain open.
+
 ## Live ordinary staging fairness checkpoint (2026-12-06)
 
 Fresh scope `/_go_sberdisk_rwtest_v146stagefair_0430c95c78cd4b14` passed
