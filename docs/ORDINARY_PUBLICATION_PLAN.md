@@ -5,6 +5,8 @@ whole-list GET collision preflight and owner-context completion/GC integration
 are implemented. A fresh VPS stock fixture also passed mounted automatic
 owner-policy GC and purge for exactly four sources (262144 bytes), with
 independent SDK listing, final reads, cold RO/EROFS and source-absence proof.
+Afterward, installed normal RO rclone copied the same three files from files/
+and matched all seed bytes and SHA values after purge.
 Fresh stock single/multifile real automatic finals and an
 independent normal RO rclone read passed. On 2026-12-06 a separate exact-plan
 continuation in a fresh ordinary scope also completed GC and purge for nine

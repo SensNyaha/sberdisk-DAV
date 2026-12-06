@@ -5,6 +5,10 @@ chunks (262144 bytes). Independent SDK listing, nil-writer final reads and
 cold read-only FUSE matched final bytes; all source IDs were absent and writes
 returned EROFS. Ledger 3273880/20M bytes, 150 ops, no reset. 1 CPU/2 GiB unit
 peaked at 19.5 MiB with zero OOM events; production RO PID 2123201 unchanged.
+Deployed normal rclone then copied all three files after purge and matched
+their seed SHA/size; its separate 372145-byte/21-operation reservation leaves
+the same ledger at 3646025/20M and 171 ops. rclone emitted a non-fatal overview
+diagnostic despite exit 0. No cloud writes or additional cleanup occurred.
 This closes the small fixture's automatic cleanup gate, not broader v1
 acceptance. See docs/VPS_KERNEL_PREFLIGHT.md and ignored
 dist/vps-auto-cleanup-4ffa7501abb24628/.

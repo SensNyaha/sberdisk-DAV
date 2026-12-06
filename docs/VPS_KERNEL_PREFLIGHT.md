@@ -27,6 +27,22 @@ owner CLI SHA-256 is `731d8555597dfb7a5dfe1ebf8f98e0cc02a1eceed5dc2ebf06a4089e24
 This closes the small ordinary fixture's mounted owner-policy cleanup gate;
 larger workloads, fault recovery and endurance remain open.
 
+After cleanup, deployed rclone 1.75.2-DEV with the installed RO plugin copied
+the same three files from this scope to a separate local directory. All three
+sizes and SHA-256 values matched the original local seeds, totaling 184021
+bytes. Before the reader ran, seven no-cloud reservation actions added
+372145 bytes and 21 operations to the same ledger. The cumulative ledger is
+now 3646025/20000000 bytes and 171 operations, without reset. The rclone unit
+exited 0 in 1.930s with a 1.1 MiB peak and no swap; the production mount stayed
+at PID 2123201 and the test mount was absent. rclone emitted the diagnostic
+"ERROR internal error: no overview data found for sberdisk" while completing
+the copy successfully. Keep that diagnostic visible. The exact plan,
+readback output, result and local copies are under ignored
+dist/vps-auto-cleanup-4ffa7501abb24628/; plan SHA-256
+f615077034ad2c58a29080a665a197f119b2c36857c098315643ee3c82fe43e9.
+The result JSON SHA-256 is
+6baf4adcb41a7495807b3ef787321552b9528b3ece7c31116a5406c3c5ceb20d.
+
 ## Live ordinary staging fairness checkpoint (2026-12-06)
 
 Fresh scope `/_go_sberdisk_rwtest_v146stagefair_0430c95c78cd4b14` passed
