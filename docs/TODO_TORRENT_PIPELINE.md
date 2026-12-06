@@ -861,8 +861,12 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P1-01
 
-**Crash recovery. Приоритет P1; статус TODO.**
-
+**Crash recovery. Priority P1; status IN_PROGRESS.**
+- 2026-12-06: a focused test now cuts the successful session-creation response
+  body mid-JSON. It verifies one session POST, a retained uncertain outcome,
+  and refusal to repeat. The Linux race passed in Docker and on the VPS with
+  `PrivateNetwork`; it does not prove the remote session was absent. See
+  [VPS test evidence](VPS_UPLOAD_SESSION_RESPONSE_CUT.md).
 - Результат: durable known/uncertain state переживает crash клиента/FUSE/
   VPS и сети, не повторяет потенциально выполненный POST и не теряет ACK bytes.
 - Код: [records/recovery](../pkg/chunkfs/volume_io.go),

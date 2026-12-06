@@ -1,3 +1,6 @@
+## 2026-12-06 — Truncated upload-session response recovery
+
+- Added a regression for a session-creation POST whose successful response body is cut mid-JSON. The SDK retains the uncertain marker and refuses to repeat the pathname mutation. Focused Linux race passed in Docker and on the VPS under `PrivateNetwork` with no credentials or provider access. This validates quarantine behavior only; it does not prove whether SberDisk created a session. See `docs/VPS_UPLOAD_SESSION_RESPONSE_CUT.md`.
 ## 2026-12-06 — Safer upload-preflight transport diagnostics
 
 - Added fixed transport-family labels for otherwise unclassified preflight failures. The label is derived only from Go error types; it never includes error text or private request details. Existing GET retry bounds, durable name claims, and no-replay behavior are unchanged. Focused SDK and ChunkFUSE Linux race tests passed offline and on the VPS under `PrivateNetwork`. This adds diagnostic detail for any future failure; it does not explain or authorize replay of the retained 1-GiB actor. See `docs/VPS_KERNEL_PREFLIGHT.md`.

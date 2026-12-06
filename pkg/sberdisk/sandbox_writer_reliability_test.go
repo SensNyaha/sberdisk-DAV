@@ -666,6 +666,45 @@ func TestSandboxLostSessionResponseQuarantinesPath(t *testing.T) {
 	}
 }
 
+func TestSandboxTruncatedSessionResponseQuarantinesPath(t *testing.T) {
+	var sessions, gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			gets.Add(1)
+			emptyRemoteList(w)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Errorf("hijack failed: %v", err)
+				return
+			}
+			// The provider accepted the request and began a success response,
+			// but the body is cut before a complete session can be recovered.
+			_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 64\r\nConnection: close\r\n\r\n{\"sessions\":[")
+			_ = conn.Close()
+		default:
+			t.Errorf("unexpected request route %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	writer := offlineUploadWriter(t, srv.URL)
+	file := safeConcurrentTestRoot + "/truncated-session-response.bin"
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", 4, strings.NewReader("DATA"))
+	var protocol *UploadProtocolError
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &protocol) ||
+		protocol.Stage != "session_response" {
+		t.Fatalf("truncated successful response must remain uncertain: %v", err)
+	}
+	_, retryErr := writer.Upload(context.Background(), file, "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) || gets.Load() != 1 || sessions.Load() != 1 {
+		t.Fatalf("truncated response led to mutation replay: err=%v GET=%d sessions=%d",
+			retryErr, gets.Load(), sessions.Load())
+	}
+}
+
 func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
 	const secretSessionID = "secretUPLOADsessionID999"
 	var sessions, files atomic.Int32
