@@ -1,3 +1,13 @@
+P0-01/P0-02, 2026-12-06 UTC. Commit `b350c64` marks Linux-lock-dependent
+fragmented-staging tests to skip on unsupported Windows builds. From that
+commit, full `pkg/chunkfs` and `pkg/sberdisk` tests and three ordinary-layout
+stock Transmission/kernel/FUSE loopback cases passed on the native VPS under
+1 CPU/2 GiB systemd limits, with external network and credentials hidden.
+Delayed visibility and signed-GET reset cases did not replay mutations.
+Production RO PID 2123201 remained active with zero restarts. These were
+non-race offline tests; real API and endurance gates remain open. See
+`docs/VPS_KERNEL_PREFLIGHT.md`.
+
 P0-03, 2026-12-06 UTC. VPS shared purge: v22 completed 64 exact targets;
 independent audit verified 128 receipt files. v23 covered the final 10 and
 owner log plus durable queue record Phase=complete: 1235 confirmed, one
@@ -2221,8 +2231,8 @@ live-тесты используют отдельные одноразовые s
 
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
-| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial | ordinary stock/final/GC/purge/cold | масштабирование и fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
-| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
+| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial; ordinary stock/kernel/FUSE loopback lifecycle and delayed visibility/reset VPS PASS | ordinary stock/final/GC/purge/cold; large readback | scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
+| P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL; VPS shared cleanup: 1235 confirmed, one unknown retained | purge/readback for 69, 106, 172 and 1235 sources; post-purge cold FUSE + normal rclone full SHA | fault recovery and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB publication/cold read | post-purge 3 GiB cold FUSE and ordinary rclone ID/size/full SHA verified; rclone unit terminal-report wrapper exited 1 | larger than 3 GiB, interruption matrix and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |

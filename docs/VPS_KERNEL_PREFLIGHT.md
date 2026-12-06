@@ -225,6 +225,33 @@ expected loopback TLS negative-control diagnostics and still returned PASS.
 Both binaries were removed. The production read-only service remained active
 at PID 2123201 with zero restarts.
 
+## 2026-12-06 — ordinary-layout stock kernel tests on the native VPS
+
+The Linux `integrations/chunkfuse` test binary and matching production owner
+were built from `b350c64` with Go 1.27.4, `linux/amd64` and
+`CGO_ENABLED=0`. Their SHA-256 values were
+`d994f5d6201a12dc617ab2c3bb2f3fd1cc4da95f2c7a8ff07aa4c1666e231f54` and
+`a46cd081ef400c7ee86a69d12a50470a53ac6164fadfbc4e65273e16eb37f596`.
+The matching owner was explicitly supplied to the test harness because Go is
+not installed on the VPS.
+
+Three separate transient systemd units ran under `PrivateNetwork`, private
+mount namespace and `/tmp`, hidden `/mnt` and credential/config paths, one CPU,
+2 GiB memory, no swap and a 20-minute deadline. All passed:
+
+- `TestOrdinaryStockSDKKernelAutomaticLifecycle` — 11.284 s;
+- `TestOrdinaryStockSDKKernelLateChunkVisibility` — 23.918 s;
+- `TestOrdinaryStockSDKKernelSignedChunkReset` — 11.347 s.
+
+Each exercised stock Transmission, ordinary single-file and multifile
+publication, emulator-owned source cleanup, cold RO reads and EROFS. The
+fault cases verified delayed source visibility and a reset signed GET without
+replaying mutations. This is kernel/FUSE and loopback-emulator evidence, not
+real SberDisk API acceptance. The binaries were removed after the runs. The
+production read-only service remained active at PID 2123201 with zero
+restarts. The runs used non-race binaries and do not claim race-detector
+coverage.
+
 ## Native live publication fixture
 
 The Linux integration suite includes
