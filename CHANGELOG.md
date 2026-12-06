@@ -1,3 +1,6 @@
+## 2026-12-06 — HTTP/2 upload-session response cut
+
+- The offline mutation guard now permits HTTPS test endpoints only on loopback with an explicit port; TLS verification remains enabled. Added a real HTTP/2 TLS stream-reset regression: after a partial successful session response, the SDK keeps the path quarantined and sends no repeat POST. Five focused race tests passed in Docker and on the VPS with `PrivateNetwork`, no token or provider API access. The complete SDK race suite and vet passed in Docker. Multipart mid-body and simultaneous client/FUSE kill remain open. See `docs/VPS_UPLOAD_SESSION_RESPONSE_CUT.md`.
 ## 2026-12-06 — Truncated upload-session response recovery
 
 - Added a regression for a session-creation POST whose successful response body is cut mid-JSON. The SDK retains the uncertain marker and refuses to repeat the pathname mutation. Focused Linux race passed in Docker and on the VPS under `PrivateNetwork` with no credentials or provider access. This validates quarantine behavior only; it does not prove whether SberDisk created a session. See `docs/VPS_UPLOAD_SESSION_RESPONSE_CUT.md`.

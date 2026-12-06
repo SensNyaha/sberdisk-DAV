@@ -129,7 +129,7 @@ func BuildDeleteMutation(fileIDs []string) (ObservedMutation, error) {
 
 func isOfflineMutationEndpoint(raw string) bool {
 	target, err := url.Parse(raw)
-	if err != nil || target.Scheme != "http" || target.User != nil ||
+	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.User != nil ||
 		target.RawQuery != "" || target.Fragment != "" || target.Path != "" {
 		return false
 	}

@@ -862,11 +862,14 @@ Transmission, затем отдельная совместимость qBittorre
 ## P1-01
 
 **Crash recovery. Priority P1; status IN_PROGRESS.**
-- 2026-12-06: a focused test now cuts the successful session-creation response
-  body mid-JSON. It verifies one session POST, a retained uncertain outcome,
-  and refusal to repeat. The Linux race passed in Docker and on the VPS with
-  `PrivateNetwork`; it does not prove the remote session was absent. See
-  [VPS test evidence](VPS_UPLOAD_SESSION_RESPONSE_CUT.md).
+- 2026-12-06: session-response recovery now covers a truncated HTTP/1 JSON body
+  and a reset HTTP/2 TLS stream after HTTP 200. Both retain the uncertain
+  marker and refuse a second session POST. The HTTPS loopback fixture guard
+  keeps TLS verification on and rejects external endpoints. Five focused race
+  tests passed in Docker and on the VPS under `PrivateNetwork`, without
+  credentials or provider API access. This does not prove the remote session
+  was absent. Multipart body interruption and simultaneous process/FUSE kill
+  remain open. See [VPS evidence](VPS_UPLOAD_SESSION_RESPONSE_CUT.md).
 - Результат: durable known/uncertain state переживает crash клиента/FUSE/
   VPS и сети, не повторяет потенциально выполненный POST и не теряет ACK bytes.
 - Код: [records/recovery](../pkg/chunkfs/volume_io.go),

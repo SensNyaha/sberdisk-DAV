@@ -158,14 +158,16 @@ func TestOfflineMutationErrorDoesNotRetryOrLeakSecret(t *testing.T) {
 }
 
 func TestOfflineEndpointStrictlyLocal(t *testing.T) {
-	for _, u := range []string{"", APIEndpoint, "https://127.0.0.1:8000", "http://127.0.0.1.evil:8000",
+	for _, u := range []string{"", APIEndpoint, "http://127.0.0.1.evil:8000", "https://127.0.0.1.evil:8000",
 		"http://example.com:8000", "http://127.0.0.1:8000/path", "http://user@localhost:8000",
-		"http://localhost:8000?token=thing", "http://localhost", "file:///localhost"} {
+		"https://example.com:8000", "https://user@localhost:8000", "http://localhost:8000?token=thing",
+		"http://localhost", "file:///localhost"} {
 		if isOfflineMutationEndpoint(u) {
 			t.Errorf("accepted external endpoint %q", u)
 		}
 	}
-	for _, u := range []string{"http://127.0.0.1:8123", "http://localhost:9999", "http://[::1]:8123"} {
+	for _, u := range []string{"http://127.0.0.1:8123", "http://localhost:9999", "http://[::1]:8123",
+		"https://127.0.0.1:8123", "https://localhost:9999", "https://[::1]:8123"} {
 		if !isOfflineMutationEndpoint(u) {
 			t.Errorf("rejected loopback %q", u)
 		}

@@ -705,6 +705,62 @@ func TestSandboxTruncatedSessionResponseQuarantinesPath(t *testing.T) {
 	}
 }
 
+func TestSandboxTruncatedHTTP2SessionResponseQuarantinesPath(t *testing.T) {
+	var sessions, gets, http2Sessions atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			gets.Add(1)
+			emptyRemoteList(w)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			if r.ProtoMajor == 2 {
+				http2Sessions.Add(1)
+			} else {
+				t.Errorf("session POST did not use HTTP/2: %s", r.Proto)
+			}
+			if _, err := io.Copy(io.Discard, r.Body); err != nil {
+				t.Errorf("read session request: %v", err)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			flusher, ok := w.(http.Flusher)
+			if !ok {
+				t.Error("HTTP/2 response writer does not support flush")
+				return
+			}
+			flusher.Flush()
+			_, _ = io.WriteString(w, `{"sessions":[`)
+			flusher.Flush()
+			panic(http.ErrAbortHandler)
+		default:
+			t.Errorf("unexpected request route %s", r.URL.Path)
+		}
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+
+	writer := offlineUploadWriter(t, srv.URL)
+	testClient := srv.Client()
+	writer.c.httpClient = testClient
+	writer.c.uploadHTTPClient = testClient
+	file := safeConcurrentTestRoot + "/truncated-http2-session-response.bin"
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", 4, strings.NewReader("DATA"))
+	var protocol *UploadProtocolError
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &protocol) ||
+		protocol.Stage != "session_response" || sessions.Load() != 1 || http2Sessions.Load() != 1 {
+		t.Fatalf("truncated HTTP/2 success response must remain uncertain: sessions=%d h2=%d error=%v",
+			sessions.Load(), http2Sessions.Load(), err)
+	}
+	_, retryErr := writer.Upload(context.Background(), file, "application/octet-stream", 4, forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) || gets.Load() != 1 || sessions.Load() != 1 {
+		t.Fatalf("truncated HTTP/2 response led to mutation replay: err=%v GET=%d sessions=%d",
+			retryErr, gets.Load(), sessions.Load())
+	}
+}
+
 func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
 	const secretSessionID = "secretUPLOADsessionID999"
 	var sessions, files atomic.Int32
