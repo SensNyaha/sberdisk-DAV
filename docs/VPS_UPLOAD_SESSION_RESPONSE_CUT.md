@@ -21,10 +21,9 @@ VPS test binary SHA-256:
 Private log and result are retained under ignored
 `dist/vps-session-response-cut-review/`.
 
-This covers truncation of the successful session-creation response body. It
-does not prove the provider did not retain the session, and quarantine remains
-in place. Full active HTTP/2, multipart mid-body, simultaneous process/FUSE
-kill, and broader restart fault coverage remain open.
+The truncated session responses do not prove the provider discarded a session;
+quarantine remains in place. HTTP/2 and multipart-body reset coverage follow.
+Simultaneous process/FUSE kill and broader restart fault coverage remain open.
 
 ## HTTP/2 session response stream reset
 
@@ -51,7 +50,27 @@ Private evidence is under ignored `dist/vps-http2-session-cut-review/`.
 After the five targeted cases, the complete `go test -race ./pkg/sberdisk -count=1`
 package suite passed in Docker in 61.462s, and `go vet ./pkg/sberdisk` passed.
 
-The four pre-existing security/recovery tests cover endpoint guard, lost
-session response, HTTP/1 truncated session response and lost multipart
-response. This still does not inject a partial multipart request body or kill
-the HTTP/2 client and FUSE owner together.
+
+## Multipart request body reset
+
+On 2026-12-06 a local provider fixture accepted the upload session, read only
+32 KiB of a 4 MiB multipart file part, and reset the TCP connection. The SDK
+reported a multipart transport failure with source progress evidence, kept
+the pathname quarantined, and did not repeat either POST. The targeted race
+case passed in 0.06s on the VPS.
+
+The six focused cases (endpoint guard, lost and truncated session responses,
+HTTP/2 session stream reset, lost multipart response, and partial multipart
+body reset) passed under `-race` in Docker and on VPS. Unit
+`vps-upload-cuts-review.service`, invocation
+`d458957249f44d9b887143af46ca15f2`, ran as `sberdav` with `PrivateNetwork`, one
+CPU and 1 GiB memory, no token/provider API, and exited 0 in 1.182s. The
+production read-only unit remained active. VPS test binary SHA-256:
+`6e84c8ebb963a956d3e9be6091612ec4655dda84817eca2098aa70929fd05402`.
+Private evidence is under ignored `dist/vps-upload-cuts-review/`.
+
+After adding the partial-body test, the complete `go test -race
+./pkg/sberdisk -count=1` suite passed in Docker in 61.935s, and
+`go vet ./pkg/sberdisk` passed. A server reset proves only that this client did
+not finish the request; it does not prove whether the provider retained any
+partial upload state. Simultaneous FUSE/owner kill remains open.

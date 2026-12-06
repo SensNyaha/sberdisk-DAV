@@ -825,3 +825,73 @@ func TestSandboxLostMultipartResponseDoesNotLeakSessionID(t *testing.T) {
 			err, sessions.Load(), files.Load())
 	}
 }
+
+func TestSandboxMultipartBodyResetQuarantinesPath(t *testing.T) {
+	const payloadSize = 4 << 20
+	const providerReadBytes = 32 << 10
+	var sessions, bodies atomic.Int32
+	var received atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files":
+			emptyRemoteList(w)
+		case "/upload/multisessions":
+			sessions.Add(1)
+			var request struct{ Files []UploadFileSpec }
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Files) != 1 {
+				t.Errorf("invalid session request: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			file := request.Files[0]
+			fmt.Fprintf(w, `{"sessions":[{"id":%d,"sessionId":"body-cut-session","size":%d,"filePath":%q,"fileId":"77"}]}`,
+				file.ID, file.Size, file.FilePath)
+		case "/upload/file/body-cut-session":
+			bodies.Add(1)
+			parts, err := r.MultipartReader()
+			if err != nil {
+				t.Errorf("multipart reader: %v", err)
+				return
+			}
+			part, err := parts.NextPart()
+			if err != nil {
+				t.Errorf("multipart file part: %v", err)
+				return
+			}
+			n, err := io.CopyN(io.Discard, part, providerReadBytes)
+			if err != nil || n != providerReadBytes {
+				t.Errorf("read partial multipart body: bytes=%d error=%v", n, err)
+				return
+			}
+			received.Store(n)
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Errorf("hijack failed: %v", err)
+				return
+			}
+			_ = conn.Close()
+		default:
+			t.Errorf("unexpected request route %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	writer := offlineUploadWriter(t, srv.URL)
+	file := safeConcurrentTestRoot + "/multipart-body-cut.bin"
+	payload := bytes.Repeat([]byte("m"), payloadSize)
+	_, err := writer.Upload(context.Background(), file, "application/octet-stream", int64(len(payload)), bytes.NewReader(payload))
+	var transport *UploadTransportError
+	var progress *MultipartSourceProgress
+	if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !errors.As(err, &transport) ||
+		transport.Stage != "multipart" || !errors.As(err, &progress) ||
+		received.Load() != providerReadBytes || received.Load() >= payloadSize ||
+		progress.ReadBytes <= 0 || progress.ReadBytes > payloadSize {
+		t.Fatalf("partial multipart body reset was not quarantined: received=%d progress=%+v error=%v",
+			received.Load(), progress, err)
+	}
+	_, retryErr := writer.Upload(context.Background(), file, "application/octet-stream", int64(len(payload)), forbiddenInputReader{})
+	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 || bodies.Load() != 1 {
+		t.Fatalf("partial multipart body reset led to replay: err=%v session=%d multipart=%d",
+			retryErr, sessions.Load(), bodies.Load())
+	}
+}

@@ -1,3 +1,6 @@
+## 2026-12-06 — Partial multipart request body reset
+
+- Added a TCP reset fixture after the peer reads 32 KiB from a 4 MiB multipart part. SDK quarantine and no-replay passed in Docker and VPS race runs; the complete SDK race suite and vet passed in Docker. The test does not infer remote cleanup from a client-side reset. Simultaneous client/FUSE kill remains open. See `docs/VPS_UPLOAD_SESSION_RESPONSE_CUT.md`.
 ## 2026-12-06 — HTTP/2 upload-session response cut
 
 - The offline mutation guard now permits HTTPS test endpoints only on loopback with an explicit port; TLS verification remains enabled. Added a real HTTP/2 TLS stream-reset regression: after a partial successful session response, the SDK keeps the path quarantined and sends no repeat POST. Five focused race tests passed in Docker and on the VPS with `PrivateNetwork`, no token or provider API access. The complete SDK race suite and vet passed in Docker. Multipart mid-body and simultaneous client/FUSE kill remain open. See `docs/VPS_UPLOAD_SESSION_RESPONSE_CUT.md`.
