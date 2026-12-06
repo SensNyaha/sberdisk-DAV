@@ -868,8 +868,13 @@ Transmission, затем отдельная совместимость qBittorre
   remains quarantined and is not replayed. Six focused race tests passed in
   Docker and on VPS with `PrivateNetwork`, without credentials or provider API
   access. The complete SDK race suite and vet passed in Docker. A reset does
-  not prove remote cleanup. Simultaneous process/FUSE kill remains open. See
-  [VPS evidence](VPS_UPLOAD_SESSION_RESPONSE_CUT.md).
+  not prove remote cleanup. The existing active-write simultaneous
+  Transmission/FUSE-owner SIGKILL test also passed on the native VPS kernel
+  under `PrivateNetwork`: GET-only recovery retained staged data, stock
+  Transmission resumed, and the final 8 MiB SHA matched. Live-provider
+  simultaneous kill and the wider restart matrix remain open. See
+  [upload-cut VPS evidence](VPS_UPLOAD_SESSION_RESPONSE_CUT.md) and
+  [dual-crash evidence](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-06--current-checkout-native-vps-dual-sigkill-rerun).
 - Результат: durable known/uncertain state переживает crash клиента/FUSE/
   VPS и сети, не повторяет потенциально выполненный POST и не теряет ACK bytes.
 - Код: [records/recovery](../pkg/chunkfs/volume_io.go),

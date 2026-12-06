@@ -233,3 +233,30 @@ The preliminary logs retain a sparse-tail expectation error and a
 test counter that compared against the emulator's consumed sessions.
 Live dual-crash, reboot, unknown multipart and corrupt-journal
 disposition are separate acceptance boundaries.
+
+## 2026-12-06 — current checkout, native VPS dual-SIGKILL rerun
+
+The existing `TestStockTransmissionAndOwnerSIGKILLDuringWrite` passed on the
+VPS from the current checkout under `systemd-run` with `PrivateNetwork`,
+`PrivateMounts`, `PrivateTmp`, one CPU and a 2 GiB memory ceiling. It used the
+loopback TLS emulator and stock `transmission-cli`; no SberDisk token or API
+was available to the unit. The test binary was built with `-race` and the
+matching current completion CLI was built from the same checkout.
+
+During `pressure_verify`, the test confirmed two committed blocks and 32
+durable staged records, then delivered SIGKILL to the exact Transmission and
+FUSE-owner processes while the verification GET was held. A fresh GET-only
+FUSE owner recovered three source pieces and retained the unrelated staged
+records without a POST. Stock Transmission resumed, reused 7,602,176 webseed
+bytes, and completed the original 8,388,608-byte torrent. The final SHA-256
+matched `9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262`.
+The interrupted source session and multipart request were each observed once;
+the durable ledger ended at 43,515,904 bytes and 106 operations.
+
+The final run passed in 64.11s, with 89.3 MiB peak unit memory, 8.514 CPU
+seconds and no swap. Production read-only mount PID 2123201 remained active.
+The VPS test binaries and log were removed after copying the private log into
+ignored `dist/vps-dual-crash-review.log` (SHA-256
+`fc48268fdb7384e486b02e2da7968d296c59c903cd4ac2a9dda1084802369808`). This
+confirms the offline loopback crash path on the VPS kernel; it does not close
+live-provider dual-crash, reboot, unknown multipart or corrupt-journal gates.
