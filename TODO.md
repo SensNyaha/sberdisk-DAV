@@ -1,3 +1,15 @@
+P0-02, 2026-12-06 UTC. Coordinated the immutable metadata reset retry with
+upload preflight's complete-listing retry. Upload preflight now suppresses
+the per-GET retry and keeps its bounded whole-list restart; immutable readers
+retain one safe GET retry. This fixes two observed suite failures that could
+otherwise exceed preflight's request budget. Four focused local regressions,
+`go vet ./pkg/sberdisk`, and the complete Linux `pkg/sberdisk` test suite on
+the VPS passed. The VPS run used `PrivateNetwork`, 1 CPU/512 MiB, no credentials
+or SberDisk API and exited 0 in 61.5s. Binary SHA-256
+`45ee5485302aadd40575ed44368b65a903dda8f0e9cca8612651c675a7e81464`.
+See `docs/VPS_KERNEL_PREFLIGHT.md`; initial failed suite evidence is retained
+under `dist/vps-sberdisk-linux-package-20261206/`.
+
 P0-04, 2026-12-06 UTC. Fresh candidate-build read-only cold FUSE run on the
 same 3 GiB final passed after `Client.Find` gained the bounded immutable GET
 connection-reset retry. It read 3,221,225,435 bytes with the original full

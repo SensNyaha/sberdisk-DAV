@@ -214,7 +214,11 @@ func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
 	// This is a GET-only lookup used by immutable readers to pin a provider
 	// object before checking its exact receipt and content digest. Allow its
 	// one bounded pre-response connection-reset retry just like FindFirst.
-	return c.findInParent(context.WithValue(ctx, immutableLookupResetRetryKey{}, true), path.Clean(fullPath), false)
+	findCtx := ctx
+	if ctx.Value(immutableLookupResetRetryKey{}) != false {
+		findCtx = context.WithValue(ctx, immutableLookupResetRetryKey{}, true)
+	}
+	return c.findInParent(findCtx, path.Clean(fullPath), false)
 }
 
 // IsPathMissing reports that Find or FindFirst exhausted a valid listing

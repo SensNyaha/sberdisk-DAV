@@ -540,7 +540,11 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		_, err := w.c.Find(ctx, full)
+		// This caller retries the complete listing below. Suppress Find's
+		// immutable-reader per-request reset retry so one failed page cannot
+		// multiply the whole-list retry budget or mix snapshots.
+		lookupCtx := context.WithValue(ctx, immutableLookupResetRetryKey{}, false)
+		_, err := w.c.Find(lookupCtx, full)
 		if err == nil {
 			return true, nil
 		}

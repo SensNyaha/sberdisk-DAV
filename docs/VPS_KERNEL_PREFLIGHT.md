@@ -57,6 +57,30 @@ owner log SHA-256 is
 The evidence bundle is retained under ignored `dist/`; the earlier failed
 invocation remains preserved separately and was not restarted.
 
+## 2026-12-06 — complete Linux SDK suite after retry-budget coordination
+
+The first full `pkg/sberdisk` Linux run exposed a retry-budget interaction:
+immutable `Find` retried one reset inside a page GET while the upload
+preflight also retried the complete listing. This exceeded the preflight's
+bounded attempt count and could dispatch the session request after the
+fixture's expected refusal point. The failed run and its failure evidence
+were retained.
+
+The fix lets `Find` honor an explicit no-inner-retry context. The upload
+preflight uses that mode and retains ownership of its one complete-listing
+retry; ordinary immutable readers still get one reset retry. Four focused
+tests passed locally, covering immutable reset recovery and the complete-list
+preflight reset cases. `go vet ./pkg/sberdisk` passed.
+
+A newly built full SDK test binary then passed on the VPS in a
+`PrivateNetwork=yes` unit, with no credential or SberDisk API access. Unit
+`sberdisk-linux-sdk-pkg-r2-20261206.service` exited 0 after 61.5 seconds under
+1 CPU, 512 MiB RAM and no swap. Binary SHA-256:
+`45ee5485302aadd40575ed44368b65a903dda8f0e9cca8612651c675a7e81464`.
+The separate metadata reset regression also passed on the VPS. This confirms
+the complete SDK package on Linux after the fix; it is not the full-repository
+race/vet/release acceptance.
+
 ## Mounted automatic ordinary GC/purge (2026-12-06)
 
 Fresh scope `/_go_sberdisk_rwtest_v135ordinary_4ffa7501abb24628` passed
