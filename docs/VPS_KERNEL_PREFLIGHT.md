@@ -1,5 +1,37 @@
 # Offline kernel preflight for Docker and VPS
 
+## Live ordinary staging fairness checkpoint (2026-12-06)
+
+Fresh scope `/_go_sberdisk_rwtest_v146stagefair_0430c95c78cd4b14` passed
+`TestOrdinaryStockRealProgressBetweenStagingTurns` against the real API on
+the 1-vCPU/4-GiB VPS. The unit itself was capped at 1 CPU, 2 GiB RAM, and no
+swap; it completed in 94 seconds with 23.4 MiB peak memory and no OOM. The
+production read-only mount remained on PID 2123201.
+
+The stock Transmission fixture wrote/fsynced/read the second file while 24
+records for the first file remained staged. One first-file block had become
+provider-confirmed by then. Both torrents completed and published three
+ordinary files totaling 507249 bytes. Independent nil-writer/cold reads
+verified all three finals and retained sources; writes returned EROFS. The
+final IDs/SHA-256 were: `files/solo.bin` 1531031804 / `6bbe3ebe195bd060b8c51cd00a4fbfe6161f42e7a644fe40c09bcd0a03193998`,
+`files/Release/alpha/same.bin` 1531031915 / `4fe0cf823008eddbb02bc591c29aa9e97202691f7d77eb55aafa2cede1127444`,
+and `files/Release/beta/same.bin` 1531031909 / `9647f155d5c8a03bc1e30cb2f415671a3677dfb691fcd61adbfc0b23570f96dd`.
+
+All nine source objects (589824 bytes) were retained. No delete or purge POST
+was issued; both cleanup plans are dry-run and explicitly not mutation
+authorized. The cumulative transfer ledger is 4388292/20000000 reserved
+bytes and 78 attempted operations; it was not reset. The preflight confirmed
+profile authorization and 1042227349183 available quota with zero mutations.
+The runtime unit exited successfully, the production mount stayed at the
+same PID, and the JWT remained in its original tmpfs path. Private evidence
+and exact review live under ignored `dist/vps-ordinary-stagefair-0430c95c78cd4b14/`.
+
+Two launcher-only starts failed before any test/API code ran (unsupported
+verbose flag, then shell line endings); a third test process stopped before
+API setup because its private scratch path lacked a writable systemd
+allowance. Those processes issued no SberDisk request. The successful run
+used a fresh unit with only the exact private state parent in `ReadWritePaths`.
+
 This preflight tests Linux kernel FUSE and stock Transmission against a
 loopback SberDisk emulator. Docker uses 2 vCPU and 2 GiB RAM. A transient
 systemd service on the VPS can use an explicit 1 or 2 vCPU profile with

@@ -1,3 +1,12 @@
+P0-01, 2026-12-06 UTC. Fresh real-API ordinary staging fairness test passed on
+the VPS: second file write/fsync/read completed while the first file still had
+24 staged records; both stock Transmission jobs published three ordinary
+finals (507249 bytes) and cold nil-writer checks verified final/source bytes
+and EROFS. All nine sources remain. No cleanup or purge POSTs. Ledger
+4388292/20M bytes, 78 operations, no reset. Unit peak 23.4 MiB, 1 CPU/2 GiB
+limit, production RO PID 2123201 unchanged. This advances P0-01 testing only;
+broader P0 acceptance remains open. See docs/VPS_KERNEL_PREFLIGHT.md.
+
 P0-01/P0-02, 2026-12-06 UTC. Commit `b350c64` marks Linux-lock-dependent
 fragmented-staging tests to skip on unsupported Windows builds. From that
 commit, full `pkg/chunkfs` and `pkg/sberdisk` tests and three ordinary-layout
