@@ -5451,3 +5451,32 @@ exact GET ranges, exact ledger charges, an uninterrupted concurrent
 stream, bounded expiry and concurrent preference updates. Vet passed;
 all cgroup memory events were zero. This is offline proof only. Native
 performance and the full successor regression remain acceptance gates.
+
+## 2026-12-06 — ordinary rclone read of the purged 3 GiB final
+
+A single strict-TLS ordinary rclone `copyto` read the retained final at
+`/_go_sberdisk_rwtest_v150large_eacdfc24b0e44197/files/large-ordinary.bin`.
+The provider identity listings immediately before and after the copy were
+identical: ID `1526547846`, size `3221225435`. The VPS copy had the exact
+expected size and SHA-256
+`68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+No provider mutation was used. The existing reservation remained unchanged
+at `90104765138/96000000000` bytes and `37635` operations.
+
+The read ran as `sberdav` under a 1-vCPU, 2-GiB, no-swap systemd unit. A
+preflight confirmed that the credential was available through a read-only
+bind mount and the production FUSE path was absent inside the private unit.
+The production read-only mount remained PID `2123201`, with no restart. The
+rclone host/plugin were the sealed build from commit `cab8fb0`; this is an
+independent reader result for that build, not a rebuild of the newer source.
+
+The action unit `v150large-rclone-readback-v3.service`, invocation
+`b5c0acc951df446f82f0d38e80f48d21`, exited 1 after the copy. Its controller
+terminal receipt was not written, so the unit is not recorded as a clean
+PASS and the action was not rerun. A separate audit verified the exact local
+size/SHA, matching before/after identity CSVs, unchanged ledger and terminal
+unit state. The retained private audit is in ignored
+`dist/current-rc-readback-v3/independent-audit.json` (SHA-256
+`68e0f70d24f11f0ff9fb57ef9c92f5d0212d5b139f08e8620496e451d857fc3d`). The
+provider data-integrity readback passes; controller terminal-reporting
+reliability remains open.
