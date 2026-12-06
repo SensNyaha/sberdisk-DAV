@@ -192,6 +192,28 @@ ChunkFUSE vet and CLI build passed.
 The VPS live read-only rclone checkpoint is recorded separately in the
 [release audit](RELEASE_STATUS.md). The live publication result follows.
 
+## 2026-12-06 — focused fragmented-staging regressions on the native VPS
+
+The committed `b350c64` test change marks the fragmented-staging fixtures as
+Linux-only. The volume uses the Linux exclusive-lock implementation; the
+Windows fallback intentionally refuses to open it. This prevents those Linux
+fixtures from being reported as Windows product failures while keeping them
+active on the target platform.
+
+A `linux/amd64`, `CGO_ENABLED=0` test binary built from that commit had SHA-256
+`82e821b00ac78e10dba79b8f94faaaebbe7293b36025da0ee0136a713285b4b8`. On the
+VPS, three fragmented-stage tests and the `TestStage` regression family passed
+in two transient systemd units. Each unit used `PrivateNetwork`, a private
+mount namespace, hidden `/mnt` and credential/config paths, one CPU, a 2 GiB
+memory cap and no swap. Both returned exit status zero; the highest reported
+unit memory peak was 1.1 MiB. The production read-only mount remained active
+at PID 2123201 with zero restarts.
+
+These were focused non-race tests against local temporary files. They made no
+SberDisk API calls and do not replace the full ChunkFS race suite or sustained
+provider workload acceptance. The matching test binary was removed from the
+VPS after the run.
+
 ## Native live publication fixture
 
 The Linux integration suite includes
