@@ -25,6 +25,9 @@ func (s *headroomStore) PutOnce(ctx context.Context, key string, data []byte) er
 // thousands of identical prefixes of the fixture manifest.
 func fragmentedHeadroomVolume(t *testing.T, count, length int) (*Volume, *headroomStore, Options) {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("fragmented staging exercises require the Linux volume lock implementation")
+	}
 	s := &headroomStore{OfflineStore: OfflineStore{Root: t.TempDir()}}
 	o := Options{Dir: filepath.Join(t.TempDir(), "volume"), Store: s, BlockBytes: 4 << 20, MaxStageBytes: 192 << 20, MaxSizeBytes: 1 << 30}
 	v, err := Open(o)
