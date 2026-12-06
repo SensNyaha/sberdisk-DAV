@@ -211,7 +211,10 @@ func (c *Client) Find(ctx context.Context, fullPath string) (Entry, error) {
 	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
 		return Entry{}, errors.New("expected absolute non-root path")
 	}
-	return c.findInParent(ctx, path.Clean(fullPath), false)
+	// This is a GET-only lookup used by immutable readers to pin a provider
+	// object before checking its exact receipt and content digest. Allow its
+	// one bounded pre-response connection-reset retry just like FindFirst.
+	return c.findInParent(context.WithValue(ctx, immutableLookupResetRetryKey{}, true), path.Clean(fullPath), false)
 }
 
 // IsPathMissing reports that Find or FindFirst exhausted a valid listing

@@ -74,7 +74,7 @@ func TestMetadataGETResetSharesImmutableLookupRetry(t *testing.T) {
 		{"immutable persistent", true, syscall.ECONNRESET, 2},
 		{"immutable mixed EOF", true, io.ErrUnexpectedEOF, 2},
 		{"immutable mixed timeout", true, context.DeadlineExceeded, 2},
-		{"full listing", false, nil, 1},
+		{"exact lookup", false, nil, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, err := New(fakeSource{c: Credentials{Authorization: "only-local-fixture"}})
@@ -99,9 +99,6 @@ func TestMetadataGETResetSharesImmutableLookupRetry(t *testing.T) {
 			}
 			file, err := lookup(t.Context(), target)
 			want := tc.second
-			if !tc.usePresence {
-				want = syscall.ECONNRESET
-			}
 			if calls != tc.calls || !errors.Is(err, want) ||
 				err == nil && file.ID != 42 ||
 				err != nil && (strings.Contains(err.Error(), "private-cloud-directory") || strings.Contains(err.Error(), "example.invalid")) {

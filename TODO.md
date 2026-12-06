@@ -2609,3 +2609,16 @@ The next bounded resume must skip the retained ID and process only reviewed
 remaining targets. Cold final readback and full v1/production acceptance remain
 open. Evidence: `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`, section
 "GET-only inspection of the unresolved combined purge intent".
+P0-04, 2026-12-06 UTC. Fresh 3 GiB cold FUSE read against the real API
+failed at 915 MiB with `connection_reset` during `published_cache_lookup`
+(metadata GET before the signed range). It made no mutations; the mount was
+removed, the unit exited 1, peak memory was 66,109,440 bytes and OOM events
+were zero. The cumulative ledger is now 91,152,292,562/96,000,000,000 bytes
+and 40,620 operations, without reset. Production RO PID 2123201 was unchanged.
+The actor is preserved and must not be replayed. `Client.Find` now opts into
+the existing single bounded connection-reset retry used by immutable GET
+lookups; focused regression and lookup tests pass locally. A fresh bounded
+VPS read is still needed to validate this correction. See
+`docs/VPS_KERNEL_PREFLIGHT.md`; private evidence is in ignored
+`dist/fresh3gib-current-cold-long-1949bdcadd8d468b/`.
+

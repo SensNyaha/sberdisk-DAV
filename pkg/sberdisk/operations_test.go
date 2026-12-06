@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -52,6 +54,30 @@ func TestListAllAndFind(t *testing.T) {
 	_, err = c.Find(context.Background(), "/docs/missing")
 	if !IsStatus(err, 404) {
 		t.Fatalf("expected 404, got %v", err)
+	}
+}
+
+type findResetRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f findResetRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestFindRetriesImmutableMetadataConnectionReset(t *testing.T) {
+	var calls atomic.Int32
+	c := newMock(t, func(http.ResponseWriter, *http.Request) {})
+	c.httpClient = &http.Client{Transport: findResetRoundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" || r.URL.Query().Get("parent") != "/docs" || r.URL.Query().Get("page") != "1" {
+			t.Errorf("unexpected immutable lookup request: %s %s", r.Method, r.URL)
+		}
+		if calls.Add(1) == 1 {
+			return nil, &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(
+			`{"data":[{"id":7,"name":"target.bin","bytes":123}],"meta":{"current_page":1,"last_page":1}}`)), Request: r}, nil
+	})}
+
+	entry, err := c.Find(t.Context(), "/docs/target.bin")
+	if err != nil || entry.ID != 7 || entry.Bytes != 123 || calls.Load() != 2 {
+		t.Fatalf("immutable lookup did not recover once after reset: entry=%+v calls=%d err=%v", entry, calls.Load(), err)
 	}
 }
 

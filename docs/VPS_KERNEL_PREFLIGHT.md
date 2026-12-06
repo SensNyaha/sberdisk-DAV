@@ -1,5 +1,31 @@
 # Offline kernel preflight for Docker and VPS
 
+## 2026-12-06 — failed 3 GiB cold read and bounded metadata retry
+
+A fresh read-only cold FUSE run against the existing 3 GiB ordinary final
+stopped at 915 MiB with `connection_reset` in `published_cache_lookup`, the
+metadata GET performed before its signed range read. There were no writes or
+cleanup requests. The unit exited 1, removed its mount, peaked at 66109440
+bytes, and reported zero OOM events. Production read-only PID 2123201 remained
+unchanged. The consumed invocation is preserved and must not be replayed.
+
+The namespace ledger advanced to 91152292562/96000000000 bytes and 40620
+operations, with no reset. Its transfer-budget counters show the request
+failed after 984612864 application bytes had been admitted in this run; the
+read cache remained at its configured 16 MiB. This isolates a metadata
+connection-reset path, rather than a memory-pressure failure.
+
+`Client.Find` now opts its GET-only immutable metadata lookup into the
+existing one-time connection-reset retry. A focused regression injects one
+`ECONNRESET`, then returns the normal exact listing response. The regression
+and neighboring Find tests pass locally. A new separately bounded read-only
+VPS run is required to validate the correction against the real API; do not
+restart the failed invocation. Local private plan, runner and terminal
+evidence are under ignored
+`dist/fresh3gib-current-cold-long-1949bdcadd8d468b/`. Terminal report SHA-256
+`152cd53460cf858b6d31119ff5ca6aad921eeb34d283dc652a64f292523d110e`; owner
+log SHA-256 `d55beda7c202a7a924843be5157756cf2ba4505460086bef287c9de2f61f66c1`.
+
 ## Mounted automatic ordinary GC/purge (2026-12-06)
 
 Fresh scope `/_go_sberdisk_rwtest_v135ordinary_4ffa7501abb24628` passed
