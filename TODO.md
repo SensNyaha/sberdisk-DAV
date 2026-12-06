@@ -1,3 +1,16 @@
+P0-04, 2026-12-06 UTC. Fresh candidate-build read-only cold FUSE run on the
+same 3 GiB final passed after `Client.Find` gained the bounded immutable GET
+connection-reset retry. It read 3,221,225,435 bytes with the original full
+SHA-256, enforced EROFS, unmounted, and made zero provider mutations. Ledger
+advanced without reset from 91,152,292,562/96,000,000,000 bytes and 40,620
+ops to 94,390,295,213 bytes and 49,851 ops. Peak was 67,768,320 bytes; OOM
+counters were zero; production RO PID 2123201 remained unchanged. This proves
+the full large cold-read path on the fixed candidate, but no real reset was
+observed in this pass. Earlier launcher/preflight failures and the original
+read failure are preserved, not replayed. See
+`docs/VPS_KERNEL_PREFLIGHT.md`; private evidence is in ignored
+`dist/fresh3gib-find-reset-live-r6-20261206/`.
+
 P0-01, 2026-12-06 UTC. Fresh VPS ordinary-layout stock test passed the full
 mounted owner-policy final→GC→purge path. Two jobs produced three ordinary
 final files, then automatically soft-deleted and purged exactly four source
@@ -2617,8 +2630,7 @@ were zero. The cumulative ledger is now 91,152,292,562/96,000,000,000 bytes
 and 40,620 operations, without reset. Production RO PID 2123201 was unchanged.
 The actor is preserved and must not be replayed. `Client.Find` now opts into
 the existing single bounded connection-reset retry used by immutable GET
-lookups; focused regression and lookup tests pass locally. A fresh bounded
-VPS read is still needed to validate this correction. See
+lookups; focused regression and lookup tests pass locally. The fresh bounded
+VPS read subsequently passed; see the result at the top of this file and in
 `docs/VPS_KERNEL_PREFLIGHT.md`; private evidence is in ignored
 `dist/fresh3gib-current-cold-long-1949bdcadd8d468b/`.
-

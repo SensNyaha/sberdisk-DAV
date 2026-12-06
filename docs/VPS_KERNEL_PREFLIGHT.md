@@ -26,6 +26,37 @@ evidence are under ignored
 `152cd53460cf858b6d31119ff5ca6aad921eeb34d283dc652a64f292523d110e`; owner
 log SHA-256 `d55beda7c202a7a924843be5157756cf2ba4505460086bef287c9de2f61f66c1`.
 
+## 2026-12-06 — fresh 3 GiB cold read after metadata retry fix
+
+A fresh invocation using the committed `Client.Find` reset-retry change
+completed the same 3 GiB final-only cold FUSE read against the real API.
+It read 3221225435 bytes and matched the full SHA-256
+`68da13963bd6e56002bb4fb8c2612d68e245a7dd40bc51046cb65e8e468ff41b`.
+The read-only FUSE mount returned `EROFS` for a write open and was removed.
+The owner exited, no provider mutations were sent, and the owner state/queue/
+journal inventory stayed byte-identical apart from the transfer ledger.
+
+The cumulative ledger advanced without reset from 91152292562/96000000000
+bytes and 40620 operations to 94390295213/96000000000 bytes and 49851
+operations. The run reserved 3238002651 bytes, including 16777216 bytes
+beyond the final content. Its 1 CPU/2 GiB/no-swap unit peaked at 67768320
+bytes with all OOM counters at zero. Production rclone remained PID 2123201;
+its `/mnt/sberdisk` mount was still read-only. The test mount was absent after
+exit. This validates the complete large cold read on the candidate build; it
+does not prove that a live connection reset occurred during this pass.
+
+The one-use plan is ignored at
+`dist/fresh3gib-find-reset-live-r6-20261206/action.json`, SHA-256
+`e5dc67c87825ff417ceb042aee0bbee328ff5f627af28bbd99e09fee8c3ce21c`.
+The owner binary SHA-256 is
+`aa2a87e73019adeb800ec0a05b05481525aadd781b30873c1e3634815bdeba82`.
+Terminal report SHA-256 is
+`675f2f3d603b98416a7daf749f81f9a1d3230c5737c5418a59efbbdb7a41bfd6`;
+owner log SHA-256 is
+`d4bdcf114bd4f20c5fa829cb08cf6df0a578cd43141fc41a8bf1d1edfd41a85b`.
+The evidence bundle is retained under ignored `dist/`; the earlier failed
+invocation remains preserved separately and was not restarted.
+
 ## Mounted automatic ordinary GC/purge (2026-12-06)
 
 Fresh scope `/_go_sberdisk_rwtest_v135ordinary_4ffa7501abb24628` passed
