@@ -214,6 +214,17 @@ SberDisk API calls and do not replace the full ChunkFS race suite or sustained
 provider workload acceptance. The matching test binary was removed from the
 VPS after the run.
 
+The same commit's complete `pkg/chunkfs` and `pkg/sberdisk` Go test binaries
+were then run in separate units with the same network, credential, mount,
+CPU, memory and swap isolation. They returned PASS in 2m17s and 1m00s. Their
+SHA-256 values were `82e821b00ac78e10dba79b8f94faaaebbe7293b36025da0ee0136a713285b4b8`
+and `a0fa0a3946f1648e52c13f11878440c5979d688e6982d4136a636981e572acf6`.
+They were built with Go 1.27.4 for `linux/amd64` and `CGO_ENABLED=0`; therefore
+these runs do not claim race-detector coverage. The SDK suite printed its
+expected loopback TLS negative-control diagnostics and still returned PASS.
+Both binaries were removed. The production read-only service remained active
+at PID 2123201 with zero restarts.
+
 ## Native live publication fixture
 
 The Linux integration suite includes
