@@ -377,14 +377,16 @@ func TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer lock.Close()
 		if err := os.WriteFile(os.Getenv("SBERDISK_REPLACEMENT_LOCK_READY"), []byte("ready"), 0600); err != nil {
+			_ = lock.Close()
 			t.Fatal(err)
 		}
 		for {
 			if _, err := os.Stat(os.Getenv("SBERDISK_REPLACEMENT_LOCK_RELEASE")); err == nil {
-				return
+				// Simulate a process crash: the OS must release the advisory lock.
+				os.Exit(0)
 			} else if !errors.Is(err, os.ErrNotExist) {
+				_ = lock.Close()
 				t.Fatal("inspect lock release:", err)
 			}
 			time.Sleep(10 * time.Millisecond)

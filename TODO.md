@@ -1,3 +1,9 @@
+P1-02, 2026-12-07. The replacement subprocess exclusion regression now exits
+its lock-owning process without running cleanup, proving the OS releases the
+sidecar after process termination. The writer remains blocked before provider
+I/O while the process lives and succeeds after its exit. Five native Windows
+runs, SDK vet and diff checks passed; Linux hosted CI execution remains pending.
+
 P1-05, 2026-12-07. The sealed source ZIP audit now rejects private material
 under nested `.ssh` directories and common SSH key filenames, in addition to
 PEM/JWT signatures and existing runtime-secret paths. New nested SSH, opaque
