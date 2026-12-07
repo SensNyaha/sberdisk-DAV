@@ -1,3 +1,8 @@
+P1-02, 2026-12-08. After strict replacement-journal decoding, the complete
+offline replacement/recovery test selection (`go test ./pkg/sberdisk -run
+'(Replacement|V123)'`) passed on Windows; `go vet ./pkg/sberdisk` passed.
+Provider crash acceptance remains separate.
+
 P1-02/P1-05, 2026-12-08. Replacement journal reads now bind Lstat to the
 opened regular file, enforce private mode and an 8 KiB bound, and reject
 duplicate or unknown JSON fields before interpreting transaction state.
