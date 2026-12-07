@@ -243,7 +243,9 @@ func IsPathMissing(err error) bool {
 // its first observed match. It does not establish a whole-parent snapshot.
 // Absence still exhausts pagination, and malformed pages are never absence.
 // Immutable readers must independently verify their expected content SHA.
-// Each metadata GET allows one pre-response retry across timeout, EOF and reset.
+// Metadata GETs allow one pre-response retry for timeout, EOF or reset. This
+// lookup permits one additional retry only after two consecutive timeouts;
+// EOF/reset retries retain the one-retry limit.
 func (c *Client) FindFirst(ctx context.Context, fullPath string) (Entry, error) {
 	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
 		return Entry{}, errors.New("expected absolute non-root path")
