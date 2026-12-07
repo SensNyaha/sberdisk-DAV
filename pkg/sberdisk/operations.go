@@ -34,6 +34,7 @@ var ErrRangeUnsupported = errors.New("server ignored HTTP Range; refusing incomp
 
 type immutableLookupResetRetryKey struct{}
 type freshUploadPreflightKey struct{}
+type uploadPreflightLookupKey struct{}
 
 // Retrying operations here are GET only. Never replay unverified write operations.
 func (c *Client) request(ctx context.Context, method, resource string, q url.Values, rangeHeader string) (*http.Response, error) {
@@ -79,7 +80,8 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		}
 		res, err := client.Do(req)
 		if err != nil {
-			// GETs share one retry for pre-response timeout and EOF.
+			// General GETs share one retry for pre-response timeout and EOF.
+			// Upload preflight opts out and restarts the complete listing instead.
 			// Immutable reads permit one additional retry only when the first two
 			// failures were consecutive pre-response timeouts. Any HTTP response
 			// breaks that timeout streak. EOF/reset retries
@@ -91,6 +93,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 			retryEOF := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 			retryReset := ctx.Value(immutableLookupResetRetryKey{}) == true &&
 				TransportFailureKind(err) == "connection_reset"
+			preflightLookup := ctx.Value(uploadPreflightLookupKey{}) == true
 			if (retryTimeout || retryReset) && ctx.Err() == nil {
 				// HTTP/2 can retain a live connection whose streams no
 				// longer receive headers. A second GET on that same idle
@@ -100,8 +103,14 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				client.CloseIdleConnections()
 			}
 			retryLimit := 1
+			if preflightLookup {
+				// A failed page invalidates the complete listing snapshot. Let the
+				// upload owner restart from page one instead of retrying this page
+				// inside the immutable-reader request loop.
+				retryLimit = 0
+			}
 			if ctx.Value(immutableLookupResetRetryKey{}) == true && retryTimeout &&
-				consecutiveImmutableTimeouts > 0 {
+				consecutiveImmutableTimeouts > 0 && !preflightLookup {
 				retryLimit = 2
 			}
 			if !(retryTimeout || retryEOF || retryReset) || transportRetries >= retryLimit || attempt == 3 || ctx.Err() != nil {
@@ -155,6 +164,12 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				}
 				continue
 			}
+		}
+		if ctx.Value(uploadPreflightLookupKey{}) == true &&
+			(res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500) {
+			// Retryable server responses also restart the whole listing in the
+			// upload owner, so pagination never continues across response epochs.
+			return nil, apiErr
 		}
 		if res.StatusCode != 429 && res.StatusCode < 500 {
 			return nil, apiErr

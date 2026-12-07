@@ -540,10 +540,10 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		// This caller retries the complete listing below. Suppress Find's
-		// immutable-reader per-request reset retry so one failed page cannot
-		// multiply the whole-list retry budget or mix snapshots.
+		// This caller retries the complete listing below. Suppress per-request
+		// transport/status retries so a failed page cannot mix listing epochs.
 		lookupCtx := context.WithValue(ctx, immutableLookupResetRetryKey{}, false)
+		lookupCtx = context.WithValue(lookupCtx, uploadPreflightLookupKey{}, true)
 		_, err := w.c.Find(lookupCtx, full)
 		if err == nil {
 			return true, nil
@@ -551,16 +551,24 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 		if IsPathMissing(err) {
 			return false, nil
 		}
+		if ctx.Err() != nil {
+			return false, err
+		}
+		transient := transientUploadLookupError(err)
+		structural := errors.Is(err, ErrInvalidPagination)
 		var api *APIError
-		if ctx.Err() != nil || errors.As(err, &api) {
+		if errors.As(err, &api) && !transient {
+			return false, err
+		}
+		if !transient && !structural {
 			return false, err
 		}
 		var wait time.Duration
 		switch {
 		case attempt == 0:
-			firstTransient = transientUploadLookupError(err)
+			firstTransient = transient
 			wait = 200 * time.Millisecond
-		case attempt == 1 && firstTransient && transientUploadLookupError(err):
+		case attempt == 1 && firstTransient && transient:
 			wait = 2 * time.Second
 			// A connection can stay in use through other HTTP/2 streams
 			// after its listing responses start failing. Run the final
@@ -568,6 +576,9 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 			ctx = context.WithValue(ctx, freshUploadPreflightKey{}, true)
 		default:
 			return false, err
+		}
+		if errors.As(err, &api) && api.RetryAfter > wait {
+			wait = min(api.RetryAfter, 10*time.Second)
 		}
 		select {
 		case <-ctx.Done():
@@ -578,6 +589,10 @@ func (w *SandboxWriter) uploadTargetExists(ctx context.Context, full string) (bo
 }
 
 func transientUploadLookupError(err error) bool {
+	var api *APIError
+	if errors.As(err, &api) {
+		return api.StatusCode == http.StatusTooManyRequests || api.StatusCode >= 500 && api.StatusCode <= 599
+	}
 	switch TransportFailureKind(err) {
 	case "connection_reset", "connection_aborted", "connection_refused",
 		"host_unreachable", "network_unreachable", "connection_closed",

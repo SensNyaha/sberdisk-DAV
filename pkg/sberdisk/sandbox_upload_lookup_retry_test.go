@@ -26,7 +26,10 @@ func TestTransientUploadLookupErrorUsesBoundedNetworkCategories(t *testing.T) {
 		{"closed socket", syscall.EPIPE, true},
 		{"closed connection", net.ErrClosed, true},
 		{"connection reset", syscall.ECONNRESET, true},
-		{"HTTP error", &APIError{Operation: "/files", StatusCode: http.StatusBadGateway}, false},
+		{"HTTP forbidden", &APIError{Operation: "/files", StatusCode: http.StatusForbidden}, false},
+		{"HTTP too many requests", &APIError{Operation: "/files", StatusCode: http.StatusTooManyRequests}, true},
+		{"HTTP service unavailable", &APIError{Operation: "/files", StatusCode: http.StatusServiceUnavailable}, true},
+		{"timeout", context.DeadlineExceeded, true},
 		{"cancelled", context.Canceled, false},
 		{"unclassified", errors.New("private transport detail"), false},
 	} {
@@ -253,6 +256,88 @@ func TestSandboxUploadPreflightRestartsListingAfterTransientLaterPage(t *testing
 	}
 	if page1.Load() != 2 || page2.Load() != 2 || posts.Load() != 0 {
 		t.Fatal("retry did not restart all pages or dispatched mutation", page1.Load(), page2.Load(), posts.Load())
+	}
+	if exists, err := writer.journal.contains(full); err != nil || exists {
+		t.Fatal("existing target left an upload claim", exists, err)
+	}
+}
+
+func TestSandboxUploadPreflightRestartsListingAfterLaterPageTimeout(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/preflight-later-page-timeout.bin"
+	var page1, page2, posts atomic.Int32
+	writer := persistentMockWriter(t, "http://127.0.0.1:1", t.TempDir())
+	writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Errorf("unexpected preflight request: %s %s", r.Method, r.URL.Path)
+			return trashReply(http.StatusBadRequest, `{}`)
+		}
+		switch r.URL.Query().Get("page") {
+		case "1":
+			page1.Add(1)
+			return trashReply(http.StatusOK, `{"data":[{"id":11,"name":"other.bin","bytes":1}],"meta":{"current_page":1,"last_page":2,"total":2}}`)
+		case "2":
+			if page2.Add(1) == 1 {
+				return nil, context.DeadlineExceeded
+			}
+			return trashReply(http.StatusOK, `{"data":[{"id":12,"name":"preflight-later-page-timeout.bin","bytes":1}],"meta":{"current_page":2,"last_page":2,"total":2}}`)
+		default:
+			t.Errorf("lookup did not restart from page one: %q", r.URL.RawQuery)
+			return trashReply(http.StatusBadRequest, `{}`)
+		}
+	})
+	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		posts.Add(1)
+		t.Errorf("preflight dispatched a session POST after finding the target: %s %s", r.Method, r.URL.Path)
+		return trashReply(http.StatusBadRequest, `{}`)
+	})
+
+	if _, err := writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{}); err == nil ||
+		errors.Is(err, ErrSandboxUploadNotDispatched) || errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("complete restarted listing did not refuse the existing target", err)
+	}
+	if page1.Load() != 2 || page2.Load() != 2 || posts.Load() != 0 {
+		t.Fatal("timeout retry continued a partial listing instead of restarting", page1.Load(), page2.Load(), posts.Load())
+	}
+	if exists, err := writer.journal.contains(full); err != nil || exists {
+		t.Fatal("existing target left an upload claim", exists, err)
+	}
+}
+
+func TestSandboxUploadPreflightRestartsListingAfterLaterPageHTTP503(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/preflight-later-page-503.bin"
+	var page1, page2, posts atomic.Int32
+	writer := persistentMockWriter(t, "http://127.0.0.1:1", t.TempDir())
+	writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Errorf("unexpected preflight request: %s %s", r.Method, r.URL.Path)
+			return trashReply(http.StatusBadRequest, `{}`)
+		}
+		switch r.URL.Query().Get("page") {
+		case "1":
+			page1.Add(1)
+			return trashReply(http.StatusOK, `{"data":[{"id":11,"name":"other.bin","bytes":1}],"meta":{"current_page":1,"last_page":2,"total":2}}`)
+		case "2":
+			if page2.Add(1) == 1 {
+				return trashReply(http.StatusServiceUnavailable, `{}`)
+			}
+			return trashReply(http.StatusOK, `{"data":[{"id":12,"name":"preflight-later-page-503.bin","bytes":1}],"meta":{"current_page":2,"last_page":2,"total":2}}`)
+		default:
+			t.Errorf("lookup did not restart from page one: %q", r.URL.RawQuery)
+			return trashReply(http.StatusBadRequest, `{}`)
+		}
+	})
+	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		posts.Add(1)
+		t.Errorf("preflight dispatched a session POST after finding the target: %s %s", r.Method, r.URL.Path)
+		return trashReply(http.StatusBadRequest, `{}`)
+	})
+
+	if _, err := writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{}); err == nil ||
+		errors.Is(err, ErrSandboxUploadNotDispatched) || errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("complete restarted listing did not refuse the existing target", err)
+	}
+	if page1.Load() != 2 || page2.Load() != 2 || posts.Load() != 0 {
+		t.Fatal("HTTP 503 retry continued a partial listing instead of restarting", page1.Load(), page2.Load(), posts.Load())
 	}
 	if exists, err := writer.journal.contains(full); err != nil || exists {
 		t.Fatal("existing target left an upload claim", exists, err)

@@ -1,3 +1,13 @@
+P0-04, 2026-12-08. Upload preflight now disables per-page transport and
+retryable-status retries. A timeout or 429/5xx on any page returns to the
+owner, which restarts from page one under the existing bounded whole-list
+policy; the last pass uses a fresh connection and honors bounded Retry-After.
+Malformed pagination still receives its existing single fresh whole-list
+check. New two-page regressions prove page-two timeout and HTTP 503 restart at
+page one and refuse the target without any session POST. Focused matrix passed
+three repetitions; the full SDK package passed on Windows in 60.976s with
+vet. Linux runtime remains unverified locally.
+
 P0-02/P0-04, 2026-12-08. Upload now checks caller cancellation after a
 successful absent-target GET and immediately before the non-replayable session
 dispatch boundary. If already cancelled there, it releases the durable claim
