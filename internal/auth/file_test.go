@@ -38,6 +38,22 @@ func TestSaveAndRead(t *testing.T) {
 	}
 }
 
+func TestCredentialFileRejectsDuplicateJSONKeys(t *testing.T) {
+	for _, data := range []string{
+		`{"authorization":"first","authorization":"second"}`,
+		`{"authorization":"first","Authorization":"second"}`,
+		`{"api_session":"first","api_session":"second","authorization":"token"}`,
+	} {
+		if _, err := decodeCredentials([]byte(data)); err == nil {
+			t.Fatalf("accepted duplicate credential JSON keys: %s", data)
+		}
+	}
+	got, err := decodeCredentials([]byte(`{"authorization":"token","api_session":"session","metadata":"legacy"}`))
+	if err != nil || got != (sberdisk.Credentials{Authorization: "token", APISession: "session"}) {
+		t.Fatal("valid legacy credential object changed", got, err)
+	}
+}
+
 func TestCredentialPublishDeadlineWhileAnotherWriterHoldsGuard(t *testing.T) {
 	store := FileSource{Path: filepath.Join(t.TempDir(), "token.json")}
 	old := sberdisk.Credentials{Authorization: "original"}

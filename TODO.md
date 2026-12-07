@@ -1,3 +1,8 @@
+P1-03/P1-05, 2026-12-07. Local token-file parsing now rejects duplicate
+JSON object keys, including case-folded aliases, while preserving valid
+`authorization`/`api_session` files with unrelated legacy fields. Five native
+Windows repetitions and auth vet passed; Windows CI repeats the regression.
+
 P1-03, 2026-12-07. The mTLS response decoder now also rejects duplicate
 `authorization` keys; it accepts exactly one object field, one bounded JSON
 value and no trailing data. Valid, duplicate/trailing/oversized, unknown-field

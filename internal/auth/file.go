@@ -1,11 +1,13 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -51,6 +53,9 @@ func (s FileSource) read() ([]byte, error) {
 
 func decodeCredentials(b []byte) (sberdisk.Credentials, error) {
 	var c sberdisk.Credentials
+	if err := rejectDuplicateJSONKeys(b); err != nil {
+		return c, errors.New("token file contains invalid JSON")
+	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, errors.New("token file contains invalid JSON")
 	}
@@ -60,6 +65,40 @@ func decodeCredentials(b []byte) (sberdisk.Credentials, error) {
 		return c, errors.New("authorization is empty")
 	}
 	return c, nil
+}
+
+func rejectDuplicateJSONKeys(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	opening, err := decoder.Token()
+	if err != nil || opening != json.Delim('{') {
+		return errors.New("expected one JSON object")
+	}
+	seen := make(map[string]struct{})
+	for decoder.More() {
+		field, err := decoder.Token()
+		name, ok := field.(string)
+		if err != nil || !ok {
+			return errors.New("invalid JSON object key")
+		}
+		canonical := strings.ToLower(name)
+		if _, duplicate := seen[canonical]; duplicate {
+			return errors.New("duplicate JSON object key")
+		}
+		seen[canonical] = struct{}{}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return err
+		}
+	}
+	closing, err := decoder.Token()
+	if err != nil || closing != json.Delim('}') {
+		return errors.New("unterminated JSON object")
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return errors.New("trailing JSON data")
+	}
+	return nil
 }
 
 type tokenRevision struct {
