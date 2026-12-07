@@ -82,6 +82,24 @@ func TestCredentialFileSizeIsBoundedForReadAndWrite(t *testing.T) {
 	}
 }
 
+func TestCredentialFileRejectsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("native symlink credential guard")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.json")
+	if err := Save(target, sberdisk.Credentials{Authorization: "must-not-follow"}); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "token.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (FileSource{Path: link}).Credentials(t.Context()); err == nil || !strings.Contains(err.Error(), "regular, non-symlink") {
+		t.Fatal("credential source followed a symlink", err)
+	}
+}
+
 func TestCredentialPublishDeadlineWhileAnotherWriterHoldsGuard(t *testing.T) {
 	store := FileSource{Path: filepath.Join(t.TempDir(), "token.json")}
 	old := sberdisk.Credentials{Authorization: "original"}

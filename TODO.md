@@ -1,3 +1,9 @@
+P1-03, 2026-12-08. Added a Linux symlink refusal regression for token files:
+FileSource must not follow the link to the credential target. The test is
+included in the existing Linux full race job; the local Windows invocation
+skipped it by platform. Docker Engine was not reachable locally, so Linux
+runtime evidence awaits that CI job.
+
 P1-03/P0-05, 2026-12-08. Token files now use bounded reads (64 KiB maximum,
 including growth after open) and bounded atomic writes; oversized or heavily
 escaped credentials are rejected before replacing the current file. A 24 KiB
