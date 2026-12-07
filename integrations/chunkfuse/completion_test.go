@@ -300,19 +300,12 @@ func TestCompletionFalseEventCannotPublishOrResetBlockedState(t *testing.T) {
 	if _, err = n.WriteAt(ctx, id, []byte{99}, 17); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 3; i++ {
-		j, _ := q.readJob(m.InfoHash)
-		j.NotBefore = time.Time{}
-		if q.save(m.InfoHash+".job", j, false) != nil {
-			t.Fatal("fixture")
-		}
-		if err = q.process(ctx, n, m.InfoHash); err == nil {
-			t.Fatal("corrupt torrent accepted")
-		}
+	if err = q.process(ctx, n, m.InfoHash); err == nil {
+		t.Fatal("corrupt torrent accepted")
 	}
 	j, err := q.readJob(m.InfoHash)
-	if err != nil || j.State != "blocked" || len(j.Entries) != 0 {
-		t.Fatal("failed verifier not blocked")
+	if err != nil || j.State != "blocked" || j.Attempts != 1 || len(j.Entries) != 0 {
+		t.Fatal("definitive piece mismatch was retried instead of blocked for review", j.State, j.Attempts, err)
 	}
 	if _, ok := v.FinalState(); ok {
 		t.Fatal("false completion created final intent")

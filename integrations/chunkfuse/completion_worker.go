@@ -28,6 +28,11 @@ var errCompletionStagingProgress = errors.New("completion staging advanced")
 var errCompletionSourceChanged = errors.New("completion source changed during verification")
 var errCompletionRetryStateUnavailable = errors.New("cannot persist completion publication retry state")
 
+func completionVerificationRequiresReview(err error) bool {
+	return errors.Is(err, chunkfs.ErrPending) || errors.Is(err, chunkfs.ErrCorrupt) ||
+		errors.Is(err, chunkfs.ErrInvalid) || errors.Is(err, errNSInvalid) || errors.Is(err, errNSMissing)
+}
+
 func (n *namespace) completionVolume(file string) (*chunkfs.Volume, string, error) {
 	id := nsRoot
 	for _, part := range strings.Split(file, "/") {
@@ -415,7 +420,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		if err != nil {
 			logCompletionVerificationFailure(err)
 			j.Attempts++
-			if j.Attempts >= completionMaxFailedAttempts || errors.Is(err, chunkfs.ErrPending) {
+			if j.Attempts >= completionMaxFailedAttempts || completionVerificationRequiresReview(err) {
 				j.State = "blocked"
 			} else {
 				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
