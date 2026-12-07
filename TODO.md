@@ -1,3 +1,10 @@
+P1-03/P1-05, 2026-12-08. Added static regression checks tying the native mTLS
+auth watcher to its `LoadCredential` inputs, private tmpfs token path, and
+mount path/service gate. The checks reject inline credential Environment and
+assert service identity, 0700 runtime directory, 0077 umask and hardening.
+Full Python CI passed 379 tests / 3 platform skips. These static checks do not
+replace systemd reboot, disconnect/reconnect or overlay ACL acceptance.
+
 P1-02, 2026-12-08. After interrupted completed-generation archive recovery,
 the full `go test ./pkg/sberdisk -count=1` passed on Windows in 60.438s;
 `go vet ./pkg/sberdisk`, `git diff --check`, and clean worktree passed.
