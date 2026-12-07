@@ -144,6 +144,29 @@ hex-аргумент и передаёт его в локальный `enqueue-c
 не ставит задание. Хук только ставит локальное durable-задание: независимая
 проверка metainfo и содержимого выполняется владельцем ChunkFUSE.
 
+Пример для отдельного systemd unit `qbittorrent-nox.service` (подставьте
+реальные пути и имя unit; qBittorrent и владелец очереди должны иметь доступ
+к одному и тому же private queue):
+
+```bash
+sudo install -m 0755 deploy/qbittorrent/sberdisk-complete.sh \
+  /usr/local/bin/sberdisk-qbittorrent-complete
+sudo systemctl edit qbittorrent-nox.service
+```
+
+Добавьте в открывшийся drop-in:
+
+```ini
+[Service]
+Environment="SBERDISK_COMPLETION_QUEUE=/var/lib/sberdav/validation/REPLACE_TAG/queue"
+Environment="SBERDISK_CHUNKFUSE_BIN=/opt/sberdav/validation/bin/sberdisk-chunkfuse"
+```
+
+Перезапустите qBittorrent unit, задайте торренту save path `$mnt`, включите
+completion command из блока выше, затем проверьте `completion-status` и
+независимое чтение финала. Не запускайте Transmission и qBittorrent одновременно
+на одном торренте или одном скачиваемом каталоге.
+
 Наличие hook и unit-тесты не доказывают совместимость реального qBittorrent
 через FUSE. До отдельной приёмки проверьте single/multifile, завершение,
 перезапуск клиента и холодное read-only чтение с полным SHA-256.
