@@ -136,11 +136,12 @@ def verify_members(archive):
 
 
 def verify(package):
-    with package.open("rb") as source, zipfile.ZipFile(source) as archive:
+    with package.open("rb") as source:
         check_package_file(source)
-        manifest = verify_members(archive)
-        source.seek(0)
-        return {"passed": True, "archive_sha256": hash_stream(source), "manifest": manifest}
+        with zipfile.ZipFile(source) as archive:
+            manifest = verify_members(archive)
+            source.seek(0)
+            return {"passed": True, "archive_sha256": hash_stream(source), "manifest": manifest}
 
 
 def check_package_file(source):

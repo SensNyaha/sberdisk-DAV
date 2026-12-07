@@ -104,8 +104,9 @@ class OfflineRCPackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ZIP exceeds uncompressed size limit"):
                 p.verify(self.output)
         with patch.object(p, "MAX_PACKAGE_BYTES", self.output.stat().st_size - 1):
-            with self.assertRaisesRegex(ValueError, "package size limit"):
-                p.verify(self.output)
+            with patch.object(p.zipfile, "ZipFile", side_effect=AssertionError("ZIP parsed before size check")):
+                with self.assertRaisesRegex(ValueError, "package size limit"):
+                    p.verify(self.output)
 
     def test_changed_or_extra_member_is_rejected_by_the_standalone_verifier(self):
         self.build()
