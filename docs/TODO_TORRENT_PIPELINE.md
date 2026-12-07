@@ -2,13 +2,17 @@
 P0-05 bounded admission checkpoint, 2026-12-08. `NetworkBudget.acquire` now
 admits requests FIFO with at most four queued callers per permit; overload
 returns `ErrNetworkBusy` before dispatch, mapped to FUSE `EBUSY`. Cancellation
-removes a queued caller or returns a raced grant exactly once. Three focused
-Linux regressions passed five repetitions each under `PrivateNetwork`, 5% CPU,
+removes a queued caller or returns a raced grant exactly once. A definitely
+pre-dispatch `ErrNetworkBusy` during automatic finalization now records a
+bounded durable retry/backoff; a wrapped `ErrPending` remains blocked. The
+queue and completion-backpressure Linux regressions passed five repetitions
+each under `PrivateNetwork`, 5% CPU,
 256 MiB and a 180-second systemd limit; ChunkFUSE errno/diagnostic regression
 also passed five repetitions under the same limits. `go vet ./pkg/chunkfs`,
 Linux test-binary cross-compilation and formatting checks passed. This closes
-only bounded request admission: P0-05's sustained mixed-load, per-torrent
-progress, bounded disk/RSS, ENOSPC and endurance acceptance remain open. The
+only bounded request admission and safe congestion retry: P0-05's sustained
+mixed-load, per-torrent progress, bounded disk/RSS, ENOSPC and endurance
+acceptance remain open. The
 4 GiB live actor had already exited with status 1 at 2026-12-07 22:11:39
 UTC (0 restarts; systemd peak 961 MiB); its failed scope was preserved and not
 restarted. Hosted Linux CI is still required.

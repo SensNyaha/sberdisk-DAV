@@ -457,7 +457,12 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		batch[i] = finalBatchEntry{e.File, e.Size, e.SHA256}
 	}
 	if err = finalizeBatch(ctx, n, batch); err != nil {
-		if separatePhases && n.publicationPrefix != "" && ctx.Err() == nil && errors.Is(err, errFinalBatchSourceTimeout) && j.Attempts < completionMaxFailedAttempts {
+		retrySourceTimeout := n.publicationPrefix != "" && errors.Is(err, errFinalBatchSourceTimeout)
+		// Network admission refusal happens before dispatch. Retry it with the
+		// same durable backoff as a safe source timeout, but never let an
+		// ErrPending/unknown upload result enter this branch.
+		retryAdmissionBusy := errors.Is(err, chunkfs.ErrNetworkBusy) && !errors.Is(err, chunkfs.ErrPending)
+		if separatePhases && ctx.Err() == nil && (retrySourceTimeout || retryAdmissionBusy) && j.Attempts < completionMaxFailedAttempts {
 			before := j
 			j.Attempts++
 			if j.Attempts == completionMaxFailedAttempts {
@@ -471,8 +476,12 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 			if j.State == "blocked" {
 				return err
 			}
-			logProviderFailure(err)
-			log.Print("CHUNKFS_COMPLETION_FINAL_SOURCE_RETRY_SCHEDULED")
+			if retryAdmissionBusy {
+				log.Print("CHUNKFS_COMPLETION_NETWORK_ADMISSION_RETRY_SCHEDULED")
+			} else {
+				logProviderFailure(err)
+				log.Print("CHUNKFS_COMPLETION_FINAL_SOURCE_RETRY_SCHEDULED")
+			}
 			return nil
 		}
 		return q.block(ctx, j, err)

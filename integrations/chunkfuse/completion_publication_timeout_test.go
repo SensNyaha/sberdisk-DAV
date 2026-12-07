@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,7 +21,134 @@ type completionPublicationTimeoutStore struct {
 	chunkfs.OfflineStore
 	readFailure error
 	uploadFails bool
+	uploadError error
 	uploads     int
+}
+
+func TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob(t *testing.T) {
+	ctx := t.Context()
+	base := t.TempDir()
+	queueDir := filepath.Join(base, "queue")
+	if err := os.Mkdir(queueDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	policy := networkPolicy{MaxRequests: 1, BytesPerSecond: 64 << 20}
+	state := filepath.Join(base, "state")
+	n, err := openNamespaceWithLayout(state, store, 4096, 8192, 32768, 0, namespaceMount, queueDir, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutOnce(ctx, "final/hold.bin", []byte("hold-open-request-permit")); err != nil {
+		t.Fatal("create local permit fixture", err)
+	}
+	defer n.close()
+	q, err := openCompletionQueue(queueDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.prepare(ctx, n, filepath.Join(base, "mnt")); err != nil {
+		t.Fatal(err)
+	}
+	file, err := n.create(nsRoot, "one.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{0x5a}, 19003)
+	if count, err := n.WriteAt(ctx, file.ID, payload, 0); err != nil || count != len(payload) {
+		t.Fatal("stage source", count, err)
+	}
+	if err := n.Sync(ctx, file.ID); err != nil {
+		t.Fatal("sync source", err)
+	}
+	raw := completionMetainfo([]string{file.Name}, [][]byte{payload}, false)
+	meta, err := parseCompletionTorrent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.register(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.enqueue(ctx, meta.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		if err := q.processTracked(ctx, n, meta.InfoHash, nil, true); err != nil && !errors.Is(err, errCompletionStagingProgress) {
+			t.Fatal("prepare completion", err)
+		}
+		job, err := q.readJob(meta.InfoHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.State == "verified" {
+			break
+		}
+		if i == 4 {
+			t.Fatalf("completion did not reach verified state: %s", job.State)
+		}
+	}
+
+	finals, ok := n.store.(chunkfs.FinalStore)
+	if !ok {
+		t.Fatal("namespace cache does not expose final reads")
+	}
+	heldReader, err := finals.OpenFinal(ctx, "final/hold.bin")
+	if err != nil {
+		t.Fatal("hold one network permit with an open immutable final", err)
+	}
+	defer heldReader.Close()
+	waiters := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		key := fmt.Sprintf("test/queued-%d", i)
+		go func() {
+			_, err := n.store.Get(ctx, key)
+			waiters <- err
+		}()
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for n.networkBudget.Stats().Waiters != 4 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if stats := n.networkBudget.Stats(); stats.Waiters != 4 || stats.Active != 1 {
+		t.Fatal("could not fill bounded network wait queue", stats)
+	}
+	var complete bool
+	if err := q.processTracked(ctx, n, meta.InfoHash, &complete, true); err != nil || complete {
+		t.Fatal("transient admission pressure blocked the completion job", complete, err)
+	}
+	job, err := q.readJob(meta.InfoHash)
+	if err != nil || job.State != "verified" || job.Attempts != 1 || !job.NotBefore.After(time.Now()) {
+		t.Fatal("network admission pressure did not persist bounded backoff", job.State, job.Attempts, err)
+	}
+	if _, exists := n.volume(file.ID).FinalState(); exists {
+		t.Fatal("pre-dispatch network refusal created a final intent")
+	}
+	if err := heldReader.Close(); err != nil {
+		t.Fatal("release held network permit", err)
+	}
+	for i := 0; i < 4; i++ {
+		if err := <-waiters; !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("queued offline read returned unexpected result", err)
+		}
+	}
+	if stats := n.networkBudget.Stats(); stats.Active != 0 || stats.Waiters != 0 {
+		t.Fatal("network queue did not drain", stats)
+	}
+	elapsed := job
+	elapsed.NotBefore = time.Time{}
+	if err := q.saveJobIfCurrent(ctx, job, elapsed); err != nil {
+		t.Fatal("release persisted backoff in test fixture", err)
+	}
+	if err := q.processTracked(ctx, n, meta.InfoHash, &complete, true); err != nil || !complete {
+		t.Fatal("completion did not recover after admission pressure", complete, err)
+	}
+	finished, err := q.readJob(meta.InfoHash)
+	if err != nil || finished.State != "complete" || finished.Attempts != 1 {
+		t.Fatal("successful retry lost durable attempt history", finished.State, finished.Attempts, err)
+	}
+	if final, exists := n.volume(file.ID).FinalState(); !exists || !final.Verified {
+		t.Fatal("completion retry did not publish and verify the final", exists, final.Verified)
+	}
 }
 
 func (s *completionPublicationTimeoutStore) Get(ctx context.Context, key string) ([]byte, error) {
@@ -32,6 +160,9 @@ func (s *completionPublicationTimeoutStore) Get(ctx context.Context, key string)
 
 func (s *completionPublicationTimeoutStore) PutPublishedOnce(ctx context.Context, p chunkfs.Publication, r io.Reader) error {
 	s.uploads++
+	if s.uploadError != nil {
+		return s.uploadError
+	}
 	if s.uploadFails {
 		return chunkfs.ErrSignedBlockReadTimeout
 	}
@@ -40,7 +171,7 @@ func (s *completionPublicationTimeoutStore) PutPublishedOnce(ctx context.Context
 
 func TestCompletionPublicationSignedSourceTimeout(t *testing.T) {
 	const block = 4096
-	for _, mode := range []string{"recover", "exhaust", "uncertain_upload", "spent_budget"} {
+	for _, mode := range []string{"recover", "exhaust", "uncertain_upload", "busy_unknown_upload", "spent_budget"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			root := t.TempDir()
@@ -122,6 +253,8 @@ func TestCompletionPublicationSignedSourceTimeout(t *testing.T) {
 			switch mode {
 			case "uncertain_upload":
 				store.readFailure, store.uploadFails = nil, true
+			case "busy_unknown_upload":
+				store.readFailure, store.uploadError = nil, chunkfs.ErrNetworkBusy
 			case "spent_budget":
 				store.readFailure = errors.Join(chunkfs.ErrSignedBlockReadTimeout, chunkfs.ErrBudget)
 			}
@@ -133,7 +266,7 @@ func TestCompletionPublicationSignedSourceTimeout(t *testing.T) {
 					t.Fatal("durable seal changed", readErr)
 				}
 				final, hasFinal := n.volume(file.ID).FinalState()
-				if mode == "uncertain_upload" {
+				if mode == "uncertain_upload" || mode == "busy_unknown_upload" {
 					if !errors.Is(err, chunkfs.ErrPending) || complete || job.State != "blocked" || job.Attempts != 0 || !hasFinal || final.Verified || store.uploads != 1 {
 						t.Fatal("unsafe upload retry admission", err, job.State, store.uploads)
 					}
