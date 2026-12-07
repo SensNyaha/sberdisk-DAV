@@ -4,7 +4,8 @@ owner, which restarts from page one under the existing bounded whole-list
 policy; the last pass uses a fresh connection and honors bounded Retry-After.
 Malformed pagination still receives its existing single fresh whole-list
 check. New two-page regressions prove page-two timeout and HTTP 503 restart at
-page one and refuse the target without any session POST. Focused matrix passed
+page one and refuse the target without any session POST. The 503 regression
+also verifies a one-second `Retry-After` is observed. Focused matrices passed
 three repetitions; the full SDK package passed on Windows in 60.976s with
 vet. Linux runtime remains unverified locally.
 

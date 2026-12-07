@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestTransientUploadLookupErrorUsesBoundedNetworkCategories(t *testing.T) {
@@ -318,7 +319,9 @@ func TestSandboxUploadPreflightRestartsListingAfterLaterPageHTTP503(t *testing.T
 			return trashReply(http.StatusOK, `{"data":[{"id":11,"name":"other.bin","bytes":1}],"meta":{"current_page":1,"last_page":2,"total":2}}`)
 		case "2":
 			if page2.Add(1) == 1 {
-				return trashReply(http.StatusServiceUnavailable, `{}`)
+				response, err := trashReply(http.StatusServiceUnavailable, `{}`)
+				response.Header.Set("Retry-After", "1")
+				return response, err
 			}
 			return trashReply(http.StatusOK, `{"data":[{"id":12,"name":"preflight-later-page-503.bin","bytes":1}],"meta":{"current_page":2,"last_page":2,"total":2}}`)
 		default:
@@ -332,9 +335,13 @@ func TestSandboxUploadPreflightRestartsListingAfterLaterPageHTTP503(t *testing.T
 		return trashReply(http.StatusBadRequest, `{}`)
 	})
 
+	started := time.Now()
 	if _, err := writer.UploadOwned(t.Context(), full, "application/octet-stream", 1, forbiddenInputReader{}); err == nil ||
 		errors.Is(err, ErrSandboxUploadNotDispatched) || errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
 		t.Fatal("complete restarted listing did not refuse the existing target", err)
+	}
+	if elapsed := time.Since(started); elapsed < 900*time.Millisecond {
+		t.Fatal("preflight ignored Retry-After", elapsed)
 	}
 	if page1.Load() != 2 || page2.Load() != 2 || posts.Load() != 0 {
 		t.Fatal("HTTP 503 retry continued a partial listing instead of restarting", page1.Load(), page2.Load(), posts.Load())
