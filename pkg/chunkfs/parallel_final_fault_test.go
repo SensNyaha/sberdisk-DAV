@@ -53,7 +53,7 @@ func v108VolumeFixture(t *testing.T) (*Volume, OfflineStore, []byte) {
 	store := OfflineStore{Root: filepath.Join(base, "cloud")}
 	v, err := Open(Options{Dir: filepath.Join(base, "volume"), Store: store, BlockBytes: block, MaxStageBytes: 2 << 20})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("open parallel-final fixture volume: %v", err)
 	}
 	want := make([]byte, count*block+123)
 	for i := range want {
@@ -66,11 +66,11 @@ func v108VolumeFixture(t *testing.T) (*Volume, OfflineStore, []byte) {
 		}
 		n, err := v.WriteAt(context.Background(), want[off:end], int64(off))
 		if err != nil || n != end-off {
-			t.Fatalf("write block at %d n=%d: %v", off, n, err)
+			t.Fatalf("write parallel-final fixture block at %d n=%d: %v", off, n, err)
 		}
 	}
 	if err := v.Sync(context.Background()); err != nil {
-		t.Fatal(err)
+		t.Fatalf("sync parallel-final fixture volume: %v", err)
 	}
 	return v, store, want
 }

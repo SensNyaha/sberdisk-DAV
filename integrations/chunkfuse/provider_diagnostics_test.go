@@ -231,6 +231,9 @@ func TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine(t *testing.T
 	if treeErr(context.Canceled) != syscall.EINTR {
 		t.Fatal("plain cancellation changed")
 	}
+	if treeErr(chunkfs.ErrNetworkBusy) != syscall.EBUSY {
+		t.Fatal("network queue overload did not remain distinguishable from disk exhaustion")
+	}
 	if treeErr(errors.Join(chunkfs.ErrPending, chunkfs.ErrBudget)) != syscall.EIO {
 		t.Fatal("quarantine softened into disk-full retry")
 	}

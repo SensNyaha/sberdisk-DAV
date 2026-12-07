@@ -1,4 +1,17 @@
 # Torrent Storage: подробные задачи
+P0-05 bounded admission checkpoint, 2026-12-08. `NetworkBudget.acquire` now
+admits requests FIFO with at most four queued callers per permit; overload
+returns `ErrNetworkBusy` before dispatch, mapped to FUSE `EBUSY`. Cancellation
+removes a queued caller or returns a raced grant exactly once. Three focused
+Linux regressions passed five repetitions each under `PrivateNetwork`, 5% CPU,
+256 MiB and a 180-second systemd limit; ChunkFUSE errno/diagnostic regression
+also passed five repetitions under the same limits. `go vet ./pkg/chunkfs`,
+Linux test-binary cross-compilation and formatting checks passed. This closes
+only bounded request admission: P0-05's sustained mixed-load, per-torrent
+progress, bounded disk/RSS, ENOSPC and endurance acceptance remain open. The
+current 4 GiB live actor was observed active and left untouched. Hosted Linux
+CI is still required.
+
 P0-03/P0-04 VPS checkpoint, 2026-12-06: the shared purge transaction reached
 terminal `complete` with 1,235 confirmed targets, one unknown request retained,
 and no unattempted targets. A post-purge cold FUSE read and normal rclone

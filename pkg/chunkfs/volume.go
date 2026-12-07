@@ -26,11 +26,12 @@ import (
 const maxManifestBytes int64 = 64 << 20
 
 var (
-	ErrBusy    = errors.New("chunkfs: another writer holds the volume")
-	ErrPending = errors.New("chunkfs: uncertain remote put; reconcile before writing")
-	ErrCorrupt = errors.New("chunkfs: content differs from durable journal")
-	ErrBudget  = errors.New("chunkfs: staging budget exceeded")
-	ErrInvalid = errors.New("chunkfs: invalid configuration or state")
+	ErrBusy        = errors.New("chunkfs: another writer holds the volume")
+	ErrNetworkBusy = errors.New("chunkfs: network request queue is full")
+	ErrPending     = errors.New("chunkfs: uncertain remote put; reconcile before writing")
+	ErrCorrupt     = errors.New("chunkfs: content differs from durable journal")
+	ErrBudget      = errors.New("chunkfs: staging budget exceeded")
+	ErrInvalid     = errors.New("chunkfs: invalid configuration or state")
 )
 
 // Only the admission wrappers set this when the upload never reached their

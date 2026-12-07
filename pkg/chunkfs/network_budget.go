@@ -12,12 +12,15 @@ import (
 // NetworkBudget is a process-local, mount-wide admission and application
 // payload pacing gate. It controls logical Store calls, not necessarily
 // individual SDK HTTP requests (one upload may involve session creation).
+// The request queue is FIFO and bounded to four waiters per active permit.
 // Rate excludes TLS, HTTP metadata, retries and provider-side transfers.
 type NetworkBudget struct {
 	permits       chan struct{}
 	streaming     chan struct{}
 	paceTurn      chan struct{}
 	mu            sync.Mutex
+	waiters       []*networkWaiter
+	waiterLimit   int
 	rate          int64
 	burst         int64
 	tokens        float64
@@ -26,10 +29,16 @@ type NetworkBudget struct {
 	peak          int64
 	admittedBytes uint64
 }
+type networkWaiter struct {
+	ready   chan struct{}
+	granted bool // guarded by NetworkBudget.mu
+}
 type NetworkBudgetStats struct {
 	Active             int64
 	Peak               int64
 	Limit              int
+	Waiters            int
+	WaiterLimit        int
 	ApplicationBytes   uint64
 	RateBytesPerSecond int64
 }
@@ -37,13 +46,15 @@ type NetworkBudgetStats struct {
 const NetworkPaceChunk = 64 << 10
 const DefaultNetworkBytesPerSecond int64 = 16 << 20
 const DefaultNetworkConcurrentRequests = 8
+const NetworkBudgetWaitersPerPermit = 4
 
 func NewNetworkBudget(maxConcurrent int, bytesPerSecond int64) (*NetworkBudget, error) {
 	if maxConcurrent < 1 || maxConcurrent > 64 || bytesPerSecond < 64<<10 || bytesPerSecond > 1<<30 {
 		return nil, ErrInvalid
 	}
 	return &NetworkBudget{permits: make(chan struct{}, maxConcurrent),
-		streaming: make(chan struct{}, maxConcurrent-1), paceTurn: make(chan struct{}, 1), rate: bytesPerSecond,
+		streaming: make(chan struct{}, maxConcurrent-1), paceTurn: make(chan struct{}, 1),
+		waiterLimit: maxConcurrent * NetworkBudgetWaitersPerPermit, rate: bytesPerSecond,
 		burst: NetworkPaceChunk, tokens: NetworkPaceChunk, last: time.Now()}, nil
 }
 
@@ -78,6 +89,7 @@ func (b *NetworkBudget) Stats() NetworkBudgetStats {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return NetworkBudgetStats{Active: b.active, Peak: b.peak, Limit: cap(b.permits),
+		Waiters: len(b.waiters), WaiterLimit: b.waiterLimit,
 		ApplicationBytes: b.admittedBytes, RateBytesPerSecond: b.rate}
 }
 func (b *NetworkBudget) acquire(ctx context.Context) (func(), error) {
@@ -87,35 +99,103 @@ func (b *NetworkBudget) acquire(ctx context.Context) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	select {
-	case b.permits <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	// This second pre-lock check preserves the cancellation boundary for a
+	// caller delayed by unrelated budget accounting.
 	if err := ctx.Err(); err != nil {
-		<-b.permits
 		return nil, err
 	}
 	b.mu.Lock()
 	if err := ctx.Err(); err != nil {
 		b.mu.Unlock()
-		<-b.permits
 		return nil, err
 	}
+	if len(b.waiters) == 0 && len(b.permits) < cap(b.permits) {
+		b.permits <- struct{}{}
+		release := b.admitLocked()
+		b.mu.Unlock()
+		return release, nil
+	}
+	if len(b.waiters) >= b.waiterLimit {
+		b.mu.Unlock()
+		return nil, ErrNetworkBusy
+	}
+	w := &networkWaiter{ready: make(chan struct{})}
+	b.waiters = append(b.waiters, w)
+	b.mu.Unlock()
+	select {
+	case <-w.ready:
+		release := b.releaseFunc()
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
+	case <-ctx.Done():
+		b.mu.Lock()
+		if !w.granted {
+			b.removeWaiterLocked(w)
+			b.mu.Unlock()
+			return nil, ctx.Err()
+		}
+		b.mu.Unlock()
+		b.releasePermit()
+		return nil, ctx.Err()
+	}
+}
+
+// admitLocked accounts a permit already held in b.permits. The returned
+// release function returns it and hands it to the oldest queued waiter.
+func (b *NetworkBudget) admitLocked() func() {
 	b.active++
 	if b.active > b.peak {
 		b.peak = b.active
 	}
-	b.mu.Unlock()
+	return b.releaseFunc()
+}
+
+func (b *NetworkBudget) releaseFunc() func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			b.mu.Lock()
-			b.active--
-			b.mu.Unlock()
-			<-b.permits
+			b.releasePermit()
 		})
-	}, nil
+	}
+}
+
+func (b *NetworkBudget) releasePermit() {
+	b.mu.Lock()
+	b.active--
+	<-b.permits
+	if len(b.waiters) > 0 {
+		w := b.popWaiterLocked()
+		b.permits <- struct{}{}
+		b.active++
+		if b.active > b.peak {
+			b.peak = b.active
+		}
+		w.granted = true
+		close(w.ready)
+	}
+	b.mu.Unlock()
+}
+
+func (b *NetworkBudget) popWaiterLocked() *networkWaiter {
+	w := b.waiters[0]
+	copy(b.waiters, b.waiters[1:])
+	b.waiters[len(b.waiters)-1] = nil
+	b.waiters = b.waiters[:len(b.waiters)-1]
+	return w
+}
+
+func (b *NetworkBudget) removeWaiterLocked(target *networkWaiter) {
+	for i, w := range b.waiters {
+		if w == target {
+			copy(b.waiters[i:], b.waiters[i+1:])
+			b.waiters[len(b.waiters)-1] = nil
+			b.waiters = b.waiters[:len(b.waiters)-1]
+			return
+		}
+	}
 }
 
 // Pace reserves at most 64 KiB each iteration. Token refills are shared

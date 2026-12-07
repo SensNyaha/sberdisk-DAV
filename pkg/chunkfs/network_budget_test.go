@@ -290,6 +290,136 @@ func TestNetworkBudgetCancellationWaitingForAccounting(t *testing.T) {
 	}
 }
 
+func waitForNetworkWaiters(t *testing.T, budget *NetworkBudget, want int) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if got := budget.Stats().Waiters; got == want {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("network waiter count did not reach %d: %+v", want, budget.Stats())
+}
+
+func TestNetworkBudgetWaitQueueIsBoundedAndFIFO(t *testing.T) {
+	budget, err := NewNetworkBudget(1, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerRelease, err := budget.acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const waiterCount = NetworkBudgetWaitersPerPermit
+	var orderMu sync.Mutex
+	var order []int
+	done := make(chan error, waiterCount)
+	for i := 0; i < waiterCount; i++ {
+		started := make(chan struct{})
+		go func(index int) {
+			close(started)
+			release, err := budget.acquire(t.Context())
+			if err != nil {
+				done <- err
+				return
+			}
+			orderMu.Lock()
+			order = append(order, index)
+			orderMu.Unlock()
+			release()
+			done <- nil
+		}(i)
+		<-started
+		waitForNetworkWaiters(t, budget, i+1)
+	}
+	if stats := budget.Stats(); stats.Waiters != stats.WaiterLimit || stats.Active != 1 {
+		t.Fatalf("unexpected full queue state: %+v", stats)
+	}
+	if _, err := budget.acquire(t.Context()); !errors.Is(err, ErrNetworkBusy) {
+		t.Fatalf("over-capacity request was not rejected explicitly: %v", err)
+	}
+	raw := &v110NetworkMock{}
+	store, err := NewNetworkStore(raw, budget, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutOnce(t.Context(), "chunk/no-queue-capacity", []byte("x")); !errors.Is(err, ErrNetworkBusy) ||
+		!errors.Is(err, errPutNotDispatched) || raw.uploadCalls != 0 {
+		t.Fatalf("overloaded put was not safely refused before dispatch: calls=%d err=%v", raw.uploadCalls, err)
+	}
+	ownerRelease()
+	for i := 0; i < waiterCount; i++ {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal("queued request failed after permit release", err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("queued request did not make progress")
+		}
+	}
+	for i, got := range order {
+		if got != i {
+			t.Fatalf("network waiters were not served FIFO: %v", order)
+		}
+	}
+	if stats := budget.Stats(); stats.Active != 0 || stats.Waiters != 0 || len(budget.permits) != 0 {
+		t.Fatalf("network admission leaked state: %+v", stats)
+	}
+}
+
+func TestNetworkBudgetCanceledWaiterReleasesQueueSlot(t *testing.T) {
+	budget, err := NewNetworkBudget(1, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerRelease, err := budget.acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	canceled := make(chan error, 1)
+	go func() {
+		_, err := budget.acquire(ctx)
+		canceled <- err
+	}()
+	waitForNetworkWaiters(t, budget, 1)
+	cancel()
+	select {
+	case err := <-canceled:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("waiter cancellation was lost", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("canceled waiter did not return")
+	}
+	if stats := budget.Stats(); stats.Waiters != 0 || stats.Active != 1 {
+		t.Fatalf("canceled waiter retained admission state: %+v", stats)
+	}
+	completed := make(chan error, 1)
+	go func() {
+		release, err := budget.acquire(t.Context())
+		if err == nil {
+			release()
+		}
+		completed <- err
+	}()
+	waitForNetworkWaiters(t, budget, 1)
+	ownerRelease()
+	select {
+	case err := <-completed:
+		if err != nil {
+			t.Fatal("remaining waiter did not progress", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("remaining waiter stalled after owner release")
+	}
+	if stats := budget.Stats(); stats.Active != 0 || stats.Waiters != 0 {
+		t.Fatalf("network admission did not drain: %+v", stats)
+	}
+}
+
 func TestNetworkBudgetZeroBytePacePreservesCancellation(t *testing.T) {
 	b, err := NewNetworkBudget(1, 64<<20)
 	if err != nil {

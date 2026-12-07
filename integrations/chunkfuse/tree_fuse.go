@@ -78,6 +78,8 @@ func treeErr(err error) syscall.Errno {
 		return syscall.EINVAL
 	case errors.Is(err, errNSSealed):
 		return syscall.EROFS
+	case errors.Is(err, chunkfs.ErrNetworkBusy):
+		return syscall.EBUSY
 	case errors.Is(err, chunkfs.ErrBudget), errors.Is(err, syscall.ENOSPC):
 		return syscall.ENOSPC
 	case errors.Is(err, context.Canceled):
