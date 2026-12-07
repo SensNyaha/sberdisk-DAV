@@ -1,3 +1,10 @@
+P1-02, 2026-12-08. Completed replacement-journal archiving now resumes after
+a crash that left an exact byte-prefix in its generation archive. It appends
+only bytes proven against the still-active completed record; conflicting or
+non-prefix archives remain blocked. Regression preserves the old bytes and
+proves the next generation succeeds. The full replacement/V123 selection,
+vet and diff checks passed on Windows; Linux CI remains necessary.
+
 P1-05, 2026-12-08. CI now runs `go mod verify` in each of the root,
 ChunkFUSE and rclone modules after their tests. Local verification passed for
 root and ChunkFUSE; rclone needed an uncached `bazil.org/fuse` module file and

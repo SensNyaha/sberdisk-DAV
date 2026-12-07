@@ -193,27 +193,47 @@ func (w *SandboxWriter) archiveCompletedReplacement(r replacementRecord) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	created := err == nil
 	if errors.Is(err, os.ErrExist) {
-		// A crash after archiving may leave the active completed record too.
-		// The target guard serializes writers while we prove the copy is exact.
+		// A crash during the first write can leave a strict prefix. Resume only
+		// from the active completed record's exact bytes; conflicting evidence
+		// remains quarantined. Keep the opened inode through validation/write.
 		info, inspectErr := os.Lstat(archive)
-		if inspectErr != nil || !info.Mode().IsRegular() || info.Size() != int64(len(data)) {
+		if inspectErr != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > int64(len(data)) || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 			return ErrReplacementPending
 		}
-		existing, readErr := os.ReadFile(archive)
-		if readErr != nil || !bytes.Equal(existing, data) {
-			return ErrReplacementPending
-		}
-		f, err = os.OpenFile(archive, os.O_RDWR, 0)
+		f, err = os.OpenFile(archive, os.O_RDWR|os.O_APPEND, 0)
 		if err != nil {
-			return err
+			return ErrReplacementPending
+		}
+		opened, statErr := f.Stat()
+		if statErr != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) || runtime.GOOS != "windows" && opened.Mode().Perm()&0077 != 0 {
+			return errors.Join(ErrReplacementPending, f.Close())
+		}
+		existing, readErr := io.ReadAll(io.LimitReader(f, int64(len(data))+1))
+		if readErr != nil || len(existing) > len(data) || !bytes.Equal(existing, data[:len(existing)]) {
+			return errors.Join(ErrReplacementPending, f.Close())
+		}
+		if len(existing) < len(data) {
+			n, writeErr := f.Write(data[len(existing):])
+			if writeErr != nil || n != len(data)-len(existing) {
+				if writeErr == nil {
+					writeErr = io.ErrShortWrite
+				}
+				return errors.Join(writeErr, f.Close())
+			}
 		}
 	} else if err != nil {
 		return err
-	} else {
-		if _, err := f.Write(data); err != nil {
-			return errors.Join(err, f.Close())
+	}
+	if created {
+		n, writeErr := f.Write(data)
+		if writeErr != nil || n != len(data) {
+			if writeErr == nil {
+				writeErr = io.ErrShortWrite
+			}
+			return errors.Join(writeErr, f.Close())
 		}
 	}
 	if err = errors.Join(f.Sync(), f.Close()); err != nil {

@@ -263,13 +263,17 @@ func TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration(t *tes
 	if activeErr != nil || archiveErr != nil || !bytes.Equal(active, completedBefore) || !bytes.Equal(retained, different) || f.uploads != 1 || f.renames != 2 {
 		t.Fatal("conflicting archive or active journal changed", activeErr, archiveErr)
 	}
-	// The exact archive exists but the previous process never removed the
-	// completed active record. A later generation can continue safely.
-	if err = os.WriteFile(archive, completedBefore, 0600); err != nil {
+	// A crash during the archive write leaves only a prefix. It can be resumed
+	// from the exact active completed record before the next generation starts.
+	if err = os.WriteFile(archive, completedBefore[:len(completedBefore)/2], 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = w.ReplaceWithBackup(context.Background(), full, r.Current.ID, "application/octet-stream", int64(len(third)), bytes.NewReader(third)); err != nil {
-		t.Fatal("identical archive prevented next generation", err)
+		t.Fatal("exact archive prefix prevented next generation", err)
+	}
+	retained, archiveErr = os.ReadFile(archive)
+	if archiveErr != nil || !bytes.Equal(retained, completedBefore) {
+		t.Fatal("archive prefix recovery differs from active completed record", archiveErr)
 	}
 	history, _ := filepath.Glob(filepath.Join(w.journal.dir, "*.completed-replacement"))
 	if len(history) != 1 || f.uploads != 2 || f.renames != 4 || f.deletes != 0 {
