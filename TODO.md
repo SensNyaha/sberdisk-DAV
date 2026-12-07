@@ -1,3 +1,10 @@
+P1-03/P1-05, 2026-12-08. Remote credential import no longer strips
+`ErrCredentialDurabilityUncertain` into a generic persistence error. A fault
+regression proves the caller receives the safe sentinel, not the injected
+filesystem detail, and can re-read the visible replacement. Ten focused
+Windows repetitions, full auth tests, vet and Linux/amd64 test-binary
+cross-compile passed.
+
 P1-03/P1-05, 2026-12-08. A failure syncing the credential directory happens
 after atomic rename and can leave the new value visible without confirmed
 crash durability. Auth now exposes `ErrCredentialDurabilityUncertain`; an

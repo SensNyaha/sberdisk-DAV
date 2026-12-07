@@ -167,10 +167,15 @@ func SyncRemoteToken(ctx context.Context, source Renewer, file string) (bool, er
 }
 
 func syncRemoteToken(ctx context.Context, source Renewer, file string, verify func(context.Context, sberdisk.Credentials) error) (bool, error) {
-	if source == nil || file == "" {
+	store := FileSource{Path: file}
+	return syncRemoteTokenWithSaver(ctx, source, store, verify, store.saveIfCurrent)
+}
+
+func syncRemoteTokenWithSaver(ctx context.Context, source Renewer, store FileSource, verify func(context.Context, sberdisk.Credentials) error,
+	save func(context.Context, tokenRevision, sberdisk.Credentials) (sberdisk.Credentials, bool, error)) (bool, error) {
+	if source == nil || store.Path == "" || verify == nil || save == nil {
 		return false, errors.New("remote source and private token file required")
 	}
-	store := FileSource{Path: file}
 	starting, err := store.snapshot()
 	if err != nil {
 		return false, errors.New("cannot inspect remote credential store")
@@ -189,10 +194,15 @@ func syncRemoteToken(ctx context.Context, source Renewer, file string, verify fu
 		}
 		return false, err
 	}
-	current, updated, err := store.saveIfCurrent(ctx, starting.revision, next)
+	current, updated, err := save(ctx, starting.revision, next)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
+		}
+		if errors.Is(err, ErrCredentialDurabilityUncertain) {
+			// Do not leak local filesystem details, but preserve the fact that
+			// the new credential may already be visible after atomic rename.
+			return false, ErrCredentialDurabilityUncertain
 		}
 		return false, errors.New("cannot persist verified remote credential")
 	}
