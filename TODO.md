@@ -1,3 +1,7 @@
+P1-05, 2026-12-08. Windows focused CI now repeats the new upload-preflight
+timeout/503 full-list restart and pre-dispatch cancellation boundaries five
+times, in addition to the complete SDK regression suite.
+
 P0-04, 2026-12-08. Upload preflight now disables per-page transport and
 retryable-status retries. A timeout or 429/5xx on any page returns to the
 owner, which restarts from page one under the existing bounded whole-list
