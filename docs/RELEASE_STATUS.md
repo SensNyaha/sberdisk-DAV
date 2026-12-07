@@ -1,5 +1,14 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-08 — current-head checkpoint
+
+| Gate | Current evidence | Acceptance still open |
+| --- | --- | --- |
+| P0-02 upload/recovery | Current head `cc1ea2f` adds a regression for cancellation after target preflight when durable pending-marker release itself fails. The result remains uncertain, no session POST is sent, and original pending evidence remains recoverable. Ten Windows repetitions and the full Windows SDK suite passed. | Linux hosted race gate and provider-side process-crash/recovery boundaries. |
+| P0-04 upload preflight | Current `3288243` bounds Retry-After delta-seconds and HTTP-date parsing before duration conversion. Later-page timeout/503 restarts the entire listing; focused tests, full Windows SDK suite, SDK/auth vet and Linux/amd64 SDK test-binary cross-compile passed. | Hosted Linux CI and a fresh live large-file retry. The known `sberdav-v1-4g-6a9cc38de1e1475d.service` was still active at the latest read-only status check; no restart was issued. |
+| P1-03/P1-05 auth and CI | Windows CI now includes focused repeated auth/journal cases plus complete SDK and auth package suites. | Hosted GitHub Actions, fresh interactive bootstrap/expiry acceptance and real outbound-only private-overlay/reboot checks. |
+| Release decision | No production-readiness claim follows from these local checks. Existing 2026-12-05 M0–M5 audit remains the last broad lifecycle/package evidence. | Full successor Linux/ChunkFUSE/rclone CI, remaining P0/P1 live lifecycle and recovery gates, operations acceptance and public release review. |
+
 ## 2026-12-05 — v1 acceptance checkpoint
 
 | Milestone | Implemented and tested | Acceptance still open |
