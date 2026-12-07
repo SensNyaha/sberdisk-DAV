@@ -1,3 +1,9 @@
+P1-03/P1-05, 2026-12-07. Windows CI now repeats the exact-host SSO URL,
+unique top-level account target and non-interactive confirmation DOM tests
+five times; `go vet` also covers `internal/auth` on Windows. The focused native
+Windows run and vet passed locally. This adds platform regression coverage;
+fresh attended SSO/MFA and hosted GitHub Actions acceptance remain open.
+
 P0-02, 2026-12-07. Windows journal portability review found that an
 existing directory at a pending-marker path can make `CreateFile` report
 access denied rather than `os.ErrExist`. The upload journal now checks for an
