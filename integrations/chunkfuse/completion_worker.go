@@ -493,7 +493,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	}
 	j.State = "complete"
 	if err = q.locked(ctx, func() error { return q.save(hash+".job", j, false) }); err != nil {
-		return err
+		return errors.Join(errCompletionStateUnavailable, err)
 	}
 	if complete != nil {
 		*complete = true
@@ -514,7 +514,10 @@ func (q *completionQueue) saveJobIfCurrent(ctx context.Context, before, after co
 		if !reflect.DeepEqual(current, before) {
 			return errNSBusy
 		}
-		return q.save(before.InfoHash+".job", after, false)
+		if err := q.save(before.InfoHash+".job", after, false); err != nil {
+			return errors.Join(errCompletionStateUnavailable, err)
+		}
+		return nil
 	})
 }
 

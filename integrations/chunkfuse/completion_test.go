@@ -351,6 +351,28 @@ func TestCompletionFailureStateWriteFailureIsExplicitAndPreservesJob(t *testing.
 	}
 }
 
+func TestCompletionSealWriteFailureDoesNotPublishOrLosePendingJob(t *testing.T) {
+	n, q, m, _ := completionFixture(t, false)
+	q.reviewOnly = true
+	err := q.process(context.Background(), n, m.InfoHash)
+	if !errors.Is(err, errCompletionStateUnavailable) || !errors.Is(err, syscall.EROFS) {
+		t.Fatal("seal persistence refusal was not explicit", err)
+	}
+	job, readErr := q.readJob(m.InfoHash)
+	if readErr != nil || job.State != "pending" || job.Attempts != 0 || len(job.Entries) != 0 {
+		t.Fatal("failed seal write changed the pending job", job.State, job.Attempts, len(job.Entries), readErr)
+	}
+	for _, entry := range m.Files {
+		_, id, err := n.completionVolume(entry.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, exists := n.volume(id).FinalState(); exists {
+			t.Fatal("failed seal write created a final intent")
+		}
+	}
+}
+
 type completionFaultStore struct {
 	chunkfs.OfflineStore
 	applied bool
