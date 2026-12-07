@@ -140,9 +140,12 @@ qBittorrent передайте `SBERDISK_COMPLETION_QUEUE` и при необх�
 `SBERDISK_CHUNKFUSE_BIN` через его service environment. qBittorrent 4.6.3
 [подставляет `%I` как v1 infohash, а при его отсутствии — `-`](https://github.com/qbittorrent/qBittorrent/blob/release-4.6.3/src/app/application.cpp#L469-L500); wrapper принимает ровно один 40-значный
 hex-аргумент и передаёт его в локальный `enqueue-completion` без shell eval.
-Для v2-only torrent `%I` не даёт поддерживаемый v1 infohash, поэтому очередь
-не ставит задание. Хук только ставит локальное durable-задание: независимая
-проверка metainfo и содержимого выполняется владельцем ChunkFUSE.
+Для v2-only torrent `%I` раскрывается в `-` и wrapper отказывает. Hybrid
+может предоставить v1 hash, но строгая регистрация исходного metainfo
+отклоняет поле `meta version`, поэтому задание не создаётся. Сейчас очередь
+принимает только чистый BitTorrent v1. Хук только ставит локальное
+durable-задание: независимая проверка metainfo и содержимого выполняется
+владельцем ChunkFUSE.
 
 Пример для отдельного systemd unit `qbittorrent-nox.service` (подставьте
 реальные пути и имя unit; qBittorrent и владелец очереди должны иметь доступ
