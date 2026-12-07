@@ -13,9 +13,11 @@ unknown; no production API retry behavior was expanded by these checks.
 P0-01, 2026-12-07 UTC. Added a qBittorrent completion wrapper for the already
 registered v1 torrent queue: it accepts exactly one 40-hex infohash from
 qBittorrent's `%I` expansion and invokes only local `enqueue-completion`.
-Focused Linux hook tests compile for linux/amd64; CI now repeats the hook
-boundary tests five times with `-race`. Runtime tests and real qBittorrent
-4.6.3 through FUSE remain open. Docker Engine and WSL were
+Focused Linux hook tests compile for linux/amd64; the shell wrapper smoke test
+passed under Git Bash (exact argv with spaces, invalid/v2-only hashes rejected,
+no injection). CI now repeats the hook boundary tests five times with `-race`.
+Linux runtime tests and real qBittorrent 4.6.3 through FUSE remain open.
+Docker Engine and WSL were
 unavailable in this session, and VPS SSH currently has no usable key. The
 runbook records POSIX disk I/O (`disk_io_type=2`), hook configuration and the
 separate end-to-end acceptance gate.
