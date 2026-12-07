@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -103,10 +104,21 @@ func (s RemoteSource) Renew(ctx context.Context) (sberdisk.Credentials, error) {
 	if resp.StatusCode != http.StatusOK {
 		return sberdisk.Credentials{}, fmt.Errorf("agent HTTP %d", resp.StatusCode)
 	}
+	const maxCredentialResponse = 16 << 10
+	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxCredentialResponse+1))
+	if err != nil || len(payload) > maxCredentialResponse {
+		return sberdisk.Credentials{}, errors.New("invalid agent response")
+	}
 	var data struct {
 		Authorization string `json:"authorization"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&data); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&data); err != nil {
+		return sberdisk.Credentials{}, errors.New("invalid agent response")
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return sberdisk.Credentials{}, errors.New("invalid agent response")
 	}
 	if strings.TrimSpace(data.Authorization) == "" {

@@ -1,3 +1,10 @@
+P1-03/P1-05, 2026-12-07. The mTLS credential client now bounds agent responses,
+rejects unknown JSON fields and requires exactly one JSON value before
+accepting a JWT. Native Windows tests passed three repetitions with valid
+credential-only transfer plus trailing-object/text, unknown-field and oversized
+response refusals; auth vet passed. Windows CI repeats these cases five times.
+Fresh SSO/MFA and real overlay rotation remain open.
+
 P1-02, 2026-12-07. The replacement subprocess exclusion regression now exits
 its lock-owning process without running cleanup, proving the OS releases the
 sidecar after process termination. The writer remains blocked before provider

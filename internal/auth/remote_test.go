@@ -9,9 +9,11 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,5 +100,35 @@ func TestRemoteMTLSJWTOnly(t *testing.T) {
 	remote.ServerName = "wrong.test"
 	if _, e := remote.Renew(context.Background()); e == nil {
 		t.Fatal("mTLS server identity not verified")
+	}
+}
+
+func TestRemoteMTLSRejectsAmbiguousCredentialResponses(t *testing.T) {
+	dir := t.TempDir()
+	caFile, serverCert, serverKey, clientCert, clientKey := remoteTestCertificates(t, dir)
+	for name, body := range map[string]string{
+		"trailing object": `{"authorization":"first"}{"authorization":"second"}`,
+		"trailing text":   `{"authorization":"first"} unexpected`,
+		"unknown field":   `{"authorization":"first","api_session":"private"}`,
+		"oversized":       `{"authorization":"` + strings.Repeat("a", 16<<10) + `"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server, err := NewAgentServer("127.0.0.1:0", caFile, serverCert, serverKey, filepath.Join(dir, "unused-token.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			server.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(body))
+			})
+			ts := httptest.NewUnstartedServer(server.Handler)
+			ts.TLS = server.TLSConfig
+			ts.StartTLS()
+			defer ts.Close()
+			remote := RemoteSource{Endpoint: ts.URL, CAFile: caFile, CertFile: clientCert, KeyFile: clientKey, ServerName: "agent.test"}
+			if _, err := remote.Renew(context.Background()); err == nil {
+				t.Fatal("accepted ambiguous or oversized agent response")
+			}
+		})
 	}
 }
