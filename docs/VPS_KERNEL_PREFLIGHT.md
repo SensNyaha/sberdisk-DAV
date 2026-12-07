@@ -1,5 +1,24 @@
 # Offline kernel preflight for Docker and VPS
 
+## 2026-12-07 — fragmented staging and upload preflight
+
+The current Linux `pkg/chunkfs` binary passed seven targeted staging tests on
+the VPS, including 3,072 sparse 16 KiB records while retaining 144 MiB of
+stage-byte headroom, record-pressure compaction, tiny-fragment ceilings,
+old-reader reopen, and durable-manifest preservation on compaction failure.
+SHA-256: `5da96fe869e13e594c818ddd64e98aa7433a2b157364509bb5d6718b35445aaa`.
+
+The current SDK binary passed the upload-lookup classifier and all
+`SandboxUploadPreflight` regressions three times on VPS. Coverage includes
+full pagination restart after page/body failures, changed/repeated page
+metadata, cancellation, bounded transient retries, and a fresh HTTP/2
+connection while an earlier stream remains active. The run used
+`PrivateNetwork`, 1 CPU, 512 MiB, no swap, and no credentials/provider API.
+SHA-256: `e586cb4b5fc5d0b325b8f295d6154957eb5b07a2669607bb6b0195f4ec9fd5bf`.
+These are offline regressions only. The underlying cause of the earlier real
+provider upload-preflight transport failure remains unknown; these checks do
+not establish live recovery for that failure.
+
 ## 2026-12-07 — bounded FUSE teardown and full ChunkFUSE suite
 
 The test mount teardown now runs `fusermount3 -u` and mount termination under

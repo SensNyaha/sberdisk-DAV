@@ -1,3 +1,15 @@
+P0-01/P0-02, 2026-12-07 UTC. Current-head VPS checks completed the next
+fragmented-stage and upload-preflight review. Seven `pkg/chunkfs` regressions
+passed, including 3,072 sparse 16 KiB records with 144 MiB byte headroom,
+record-limit compaction, tiny fragments and manifest-preserving failures.
+SDK upload-preflight classifier, full-list restart, fresh-connection HTTP/2
+escape, retry-boundary and cancellation regressions passed three repetitions.
+Both Linux binaries ran in `PrivateNetwork`, without credentials/API or swap;
+SHA-256 values were `5da96fe869e13e594c818ddd64e98aa7433a2b157364509bb5d6718b35445aaa`
+and `e586cb4b5fc5d0b325b8f295d6154957eb5b07a2669607bb6b0195f4ec9fd5bf`.
+The provider cause of the earlier real upload-preflight failure remains
+unknown; no production API retry behavior was expanded by these checks.
+
 P0-01/P0-02, 2026-12-07 UTC. Bounded the stock completion test's FUSE teardown
 to a shared 20-second unmount/termination deadline. A full offline VPS
 ChunkFUSE suite then passed: 314 PASS, 111 explicit opt-in SKIP, 0 FAIL in
