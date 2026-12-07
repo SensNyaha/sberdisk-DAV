@@ -1,3 +1,10 @@
+P1-02, 2026-12-08. Expanded replacement-journal refusal coverage: duplicate
+keys, unknown fields, >8 KiB input, and group/world-readable mode all must
+retain the original evidence and cause zero provider requests; the existing
+Linux symlink case remains. Focused recovery tests passed three Windows
+repetitions with vet/diff checks. Linux permission/symlink execution awaits
+the Linux CI job. Provider crash acceptance remains separate.
+
 P1-02, 2026-12-08. After strict replacement-journal decoding, the complete
 offline replacement/recovery test selection (`go test ./pkg/sberdisk -run
 '(Replacement|V123)'`) passed on Windows; `go vet ./pkg/sberdisk` passed.
