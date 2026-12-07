@@ -1,3 +1,12 @@
+P0-02, 2026-12-08. A stable completion verification failure carrying
+`ErrCorrupt`, `ErrInvalid`, `ErrPending`, or a missing namespace entry now
+durably blocks the job on its first failed pass. This avoids rereading a
+confirmed bad torrent piece up to the generic retry ceiling; transport,
+resource and source-change errors retain bounded retry. The false-completion
+regression now asserts one attempt/no final, and CI repeats it five times.
+Linux-target ChunkFUSE build, vet and test-binary compile passed; runtime/race
+execution awaits hosted Linux CI.
+
 P1-05, 2026-12-08. The Linux formatting gate now checks every tracked Go file
 with NUL-safe Git path enumeration, including standalone plugins and nested
 modules, while ignoring private ignored artifacts under `dist/`. The same

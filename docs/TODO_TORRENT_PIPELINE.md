@@ -1,4 +1,13 @@
 # Torrent Storage: подробные задачи
+P0-02 checkpoint, 2026-12-08. Definitive completion verification errors
+(`ErrCorrupt`, `ErrInvalid`, `ErrPending`, and missing namespace entries) now
+persist `blocked` on the first failure. Transport/resource errors and
+concurrent source changes retain bounded retry. The false-completion test
+asserts one attempt, no seal/final and duplicate events cannot unblock it;
+CI repeats this case five times. Final Linux-target build, `go vet` and
+test-binary compilation passed. The Linux runtime/race regression has not run
+in this environment; hosted CI remains required.
+
 P0-05 bounded admission checkpoint, 2026-12-08. `NetworkBudget.acquire` now
 admits requests FIFO with at most four queued callers per permit; overload
 returns `ErrNetworkBusy` before dispatch, mapped to FUSE `EBUSY`. Cancellation
