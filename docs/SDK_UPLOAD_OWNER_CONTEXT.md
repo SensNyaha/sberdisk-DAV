@@ -51,6 +51,8 @@ Windows sandbox's default temp path denied some file operations, and a
 20-repeat run had intermittent `testing.TempDir` cleanup errors after the
 assertions. These are retained as local test-environment limits. This change
 has not yet run on the VPS; the current shell has no SSH key/agent available.
+The focused Windows checks are now a dedicated CI job; its hosted result is
+pending.
 
 No cloud request schema, endpoint, TLS validation, overwrite rule or POST
 retry behavior changed. A lost session/multipart response or local receipt
