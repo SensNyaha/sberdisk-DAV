@@ -9,8 +9,9 @@ also passed five repetitions under the same limits. `go vet ./pkg/chunkfs`,
 Linux test-binary cross-compilation and formatting checks passed. This closes
 only bounded request admission: P0-05's sustained mixed-load, per-torrent
 progress, bounded disk/RSS, ENOSPC and endurance acceptance remain open. The
-current 4 GiB live actor was observed active and left untouched. Hosted Linux
-CI is still required.
+the 4 GiB live actor had already exited with status 1 at 2026-12-07 22:11:39
+UTC (0 restarts; systemd peak 961 MiB); its failed scope was preserved and not
+restarted. Hosted Linux CI is still required.
 
 P0-03/P0-04 VPS checkpoint, 2026-12-06: the shared purge transaction reached
 terminal `complete` with 1,235 confirmed targets, one unknown request retained,

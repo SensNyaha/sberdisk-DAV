@@ -13,7 +13,11 @@ SDK pending-upload markers and no volume pending intent. The cumulative ledger
 is 12,629,049,344 of 96,000,000,000 bytes in 3,011 operations; none is refunded
 or reset. The service exited 1 after closing the test mount. Peak memory was
 951.6 MiB, swap was zero, and production rclone PID 2123201 remained mounted
-read-only and unchanged. No final was published and no cleanup was run.
+read-only and unchanged. No final was published and no cleanup was run. A later
+read-only systemd audit identified its unit as
+`sberdav-v1-4g-6a9cc38de1e1475d.service`: it exited at 2026-12-07 22:11:39 UTC
+with status 1, zero restarts, and a 961 MiB systemd memory peak. This terminal
+record confirms the same failed actor; it does not authorize replay or cleanup.
 
 In response, immutable metadata lookups now allow one extra GET only after
 two consecutive pre-response timeouts; the ordinary one-retry limit and
