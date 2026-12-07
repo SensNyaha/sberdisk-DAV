@@ -1,3 +1,9 @@
+P1-05, 2026-12-07. The sealed source ZIP audit now rejects private material
+under nested `.ssh` directories and common SSH key filenames, in addition to
+PEM/JWT signatures and existing runtime-secret paths. New nested SSH, opaque
+key-file and JWT negative fixtures pass in the full 375-test Python suite
+(3 platform-specific skips). Hosted CI and licensing/TOS review remain open.
+
 P1-02/P1-05, 2026-12-07. Replacement target exclusion now has a subprocess
 regression: a second process holds the exact journal sidecar, the writer is
 refused before provider I/O, and replacement proceeds after the owner exits.

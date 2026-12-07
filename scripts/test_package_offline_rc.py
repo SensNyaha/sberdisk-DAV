@@ -65,7 +65,12 @@ class OfflineRCPackageTests(unittest.TestCase):
         for name, body, reason in (
             ("../private.txt", b"fixture", "unsafe"),
             ("examples/token.json", b"fixture", "private runtime filename"),
+            ("examples/.ssh/config", b"fixture", "unsafe"),
+            ("examples/id_ed25519", b"opaque private material", "private runtime filename"),
             ("examples/config.txt", b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----", "credential signature"),
+            ("examples/access.txt",
+             b"eyJabcdefghijklmnop.abcdefghijklmnopqrstuvwx.abcdefghijklmnopqrstuvwx",
+             "credential signature"),
         ):
             with self.subTest(name=name):
                 self.tar_member(name, body)

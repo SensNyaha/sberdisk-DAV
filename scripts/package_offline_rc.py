@@ -39,6 +39,11 @@ PRIVATE_CONTENT = re.compile(
     rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|"
     rb"\beyJ[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{24,}\b"
 )
+PRIVATE_DIRS = {".git", ".codex", ".aws", ".ssh", "dist"}
+PRIVATE_NAMES = {
+    ".env", ".netrc", "token", "token.json", "credentials", "credentials.json",
+    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+}
 
 
 def is_hex(value, length):
@@ -53,14 +58,14 @@ def inspect_source(stream):
             path = PurePosixPath(member.name)
             require(not path.is_absolute() and str(path) == member.name and ".." not in path.parts
                     and "\\" not in member.name and ":" not in member.name
-                    and path.parts and path.parts[0].casefold() not in {".git", ".codex", ".aws", "dist"}
+                    and path.parts and not any(part.casefold() in PRIVATE_DIRS for part in path.parts)
                     and member.name.casefold() not in seen,
                     "unsafe or duplicate path in source archive")
             seen.add(member.name.casefold())
             require(member.isdir() or member.isfile(), "non-regular member in source archive")
             if member.isfile():
                 require(path.suffix.casefold() not in {".env", ".pem", ".key", ".pfx", ".p12", ".har"}
-                        and path.name.casefold() not in {".env", "token.json", "credentials.json"},
+                        and path.name.casefold() not in PRIVATE_NAMES,
                         "private runtime filename in source archive")
                 require(PRIVATE_CONTENT.search(archive.extractfile(member).read()) is None,
                         "credential signature in source archive")
