@@ -123,6 +123,31 @@ Transmission и текущие аргументы владельца до сле
 sudo -u sberdav "$owner" -action=completion-status -completion-queue "$base/queue"
 ```
 
+Для qBittorrent 4.6.3 сначала выберите в **Tools → Options → Advanced → Disk
+IO type** значение **POSIX-compliant** и перезапустите клиент. В Web API 4.6.3
+это `disk_io_type=2`. Сохраните исходный `.torrent` в закрытом каталоге и
+зарегистрируйте его в той же очереди до добавления торрента — команда выше
+остаётся такой же. В **Options → Downloads → Run external program on torrent
+completion** задайте:
+
+```text
+/usr/local/bin/sberdisk-qbittorrent-complete %I
+```
+
+Установите `deploy/qbittorrent/sberdisk-complete.sh` как
+`/usr/local/bin/sberdisk-qbittorrent-complete` с режимом `0755`, а процессу
+qBittorrent передайте `SBERDISK_COMPLETION_QUEUE` и при необходимости
+`SBERDISK_CHUNKFUSE_BIN` через его service environment. qBittorrent 4.6.3
+[подставляет `%I` как v1 infohash, а при его отсутствии — `-`](https://github.com/qbittorrent/qBittorrent/blob/release-4.6.3/src/app/application.cpp#L469-L500); wrapper принимает ровно один 40-значный
+hex-аргумент и передаёт его в локальный `enqueue-completion` без shell eval.
+Для v2-only torrent `%I` не даёт поддерживаемый v1 infohash, поэтому очередь
+не ставит задание. Хук только ставит локальное durable-задание: независимая
+проверка metainfo и содержимого выполняется владельцем ChunkFUSE.
+
+Наличие hook и unit-тесты не доказывают совместимость реального qBittorrent
+через FUSE. До отдельной приёмки проверьте single/multifile, завершение,
+перезапуск клиента и холодное read-only чтение с полным SHA-256.
+
 Задайте `final_name` как исходный относительный путь файла внутри `files/`,
 а `seed_file` как путь к эталону. Эти команды читают пульт `sber:` через
 установленный read-only плагин.

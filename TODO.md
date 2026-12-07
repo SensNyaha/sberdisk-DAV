@@ -10,6 +10,15 @@ and `e586cb4b5fc5d0b325b8f295d6154957eb5b07a2669607bb6b0195f4ec9fd5bf`.
 The provider cause of the earlier real upload-preflight failure remains
 unknown; no production API retry behavior was expanded by these checks.
 
+P0-01, 2026-12-07 UTC. Added a qBittorrent completion wrapper for the already
+registered v1 torrent queue: it accepts exactly one 40-hex infohash from
+qBittorrent's `%I` expansion and invokes only local `enqueue-completion`.
+Focused Linux hook tests compile for linux/amd64; runtime tests and real
+qBittorrent 4.6.3 through FUSE remain open. Docker Engine and WSL were
+unavailable in this session, and VPS SSH currently has no usable key. The
+runbook records POSIX disk I/O (`disk_io_type=2`), hook configuration and the
+separate end-to-end acceptance gate.
+
 P0-01/P0-02, 2026-12-07 UTC. Bounded the stock completion test's FUSE teardown
 to a shared 20-second unmount/termination deadline. A full offline VPS
 ChunkFUSE suite then passed: 314 PASS, 111 explicit opt-in SKIP, 0 FAIL in

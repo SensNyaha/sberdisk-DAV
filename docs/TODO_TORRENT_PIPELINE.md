@@ -256,6 +256,12 @@ Transmission, затем отдельная совместимость qBittorre
   [cleanup and recovery evidence](ORDINARY_PUBLICATION_RECOVERY.md).
 - Осталось подтвердить более крупные торренты, длительную работу и recovery
   после обрыва реального HTTP-запроса в новом layout.
+- qBittorrent completion wrapper реализован отдельно от Transmission hook:
+  зарегистрированный v1 infohash передаётся через аргумент `%I`, wrapper
+  проверяет ровно 40 hex-символов и вызывает только локальный
+  `enqueue-completion`. Это закрывает подключение события, но не реальную
+  совместимость клиента через FUSE; single/multifile qBittorrent acceptance
+  остаётся отдельным критерием.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.
