@@ -200,8 +200,11 @@ bytes. Before the reader ran, seven no-cloud reservation actions added
 now 3646025/20000000 bytes and 171 operations, without reset. The rclone unit
 exited 0 in 1.930s with a 1.1 MiB peak and no swap; the production mount stayed
 at PID 2123201 and the test mount was absent. rclone emitted the diagnostic
-"ERROR internal error: no overview data found for sberdisk" while completing
-the copy successfully. Keep that diagnostic visible. The exact plan,
+`ERROR internal error: no overview data found for sberdisk` while completing
+the copy successfully. This comes from rclone v1.75.2 backend registration
+when no embedded overview metadata exists for the out-of-tree `sberdisk`
+backend ([registry source](https://github.com/rclone/rclone/blob/v1.75.2/fs/registry.go#L405-L409));
+it is not a SberDisk API error. Keep it visible. The exact plan,
 readback output, result and local copies are under ignored
 dist/vps-auto-cleanup-4ffa7501abb24628/; plan SHA-256
 f615077034ad2c58a29080a665a197f119b2c36857c098315643ee3c82fe43e9.
@@ -268,9 +271,11 @@ was cleanly removed. A separate normal rclone 1.75.2-DEV process loaded the
 deployed `plugins-ro` backend and copied exactly the three objects beneath
 `scope/files` (507249 bytes) to a local audit directory. All three SHA-256
 values matched. rclone emitted `ERROR internal error: no overview data found
-for "sberdisk"` during its overview probe, but the copy completed with exit
-status 0 and all three files present. This diagnostic remains visible rather
-than being treated as a clean log.
+for "sberdisk"` during backend registration, but the copy completed with exit
+status 0 and all three files present. The pinned registry logs when embedded
+overview metadata is missing for an out-of-tree backend
+([source](https://github.com/rclone/rclone/blob/v1.75.2/fs/registry.go#L405-L409));
+the diagnostic remains visible and is not classified as a clean log.
 
 After the final readback the cumulative namespace ledger was
 11213176/20000000 reserved bytes and 441 attempted operations, with no reset.

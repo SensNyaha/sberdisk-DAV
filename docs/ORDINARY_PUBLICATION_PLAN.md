@@ -12,9 +12,14 @@ independent normal RO rclone read passed. On 2026-12-06 a separate exact-plan
 continuation in a fresh ordinary scope also completed GC and purge for nine
 sources, preserved three final IDs/SHA, returned exactly 589824 quota bytes,
 and passed post-purge cold FUSE/EROFS plus normal rclone full-file reads. The
-rclone process still logged an overview diagnostic despite exiting zero and
-matching all bytes. Broader ordinary-layout fault acceptance, larger workloads
-and endurance remain open; the full P0 goal is not complete. See the current
+rclone process logged `no overview data found for "sberdisk"` while exiting
+zero and matching all bytes. This is emitted during rclone backend registration:
+the pinned [v1.75.2 registry](https://github.com/rclone/rclone/blob/v1.75.2/fs/registry.go#L405-L409)
+loads overview metadata and logs when none is embedded for the out-of-tree
+backend. It is not a provider request or copy error; keep it visible and do not
+hide it by lowering log levels. Broader ordinary-layout fault acceptance,
+larger workloads and endurance remain open; the full P0 goal is not complete.
+See the current
 [implementation/upgrade/validation report](ORDINARY_PUBLICATION_NAMESPACE.md)
 and [VPS GC/purge evidence](VPS_KERNEL_PREFLIGHT.md#exact-source-cleanup-and-final-only-readback-in-the-same-scope-2026-12-06).
 
