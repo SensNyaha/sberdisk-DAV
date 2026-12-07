@@ -15,8 +15,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.10'
-      - name: Verify Windows journal serialization and multipart recovery
-        run: go test ./pkg/sberdisk -run '^(TestUploadJournalInspectionSerializesCompleteMarkerStates|TestUploadJournalChecksumReplacementWithConcurrentReaders|TestUploadJournalPersistentWindowsHandleFailsClosed|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead)$' -count=5
+      - name: Run complete SDK suite on Windows
+        run: go test ./pkg/sberdisk
       - name: Vet SDK on Windows
         run: go vet ./pkg/sberdisk
   sdk:
