@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.10'
-      - name: Verify Windows pending-marker sharing and multipart recovery
+      - name: Verify Windows journal serialization and multipart recovery
         run: go test ./pkg/sberdisk -run '^(TestUploadJournalChecksumReplacementWithConcurrentReaders|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead)$' -count=5
       - name: Vet SDK on Windows
         run: go vet ./pkg/sberdisk

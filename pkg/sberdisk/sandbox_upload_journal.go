@@ -167,7 +167,7 @@ func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadI
 	if !st.Mode().IsRegular() || runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0 {
 		return result, ErrSandboxUploadOutcomeUncertain
 	}
-	f, err := openJournalMarker(marker)
+	f, err := os.Open(marker)
 	if err != nil {
 		return result, err
 	}
