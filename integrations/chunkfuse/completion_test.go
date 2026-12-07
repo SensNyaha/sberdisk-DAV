@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -322,6 +323,31 @@ func TestCompletionFalseEventCannotPublishOrResetBlockedState(t *testing.T) {
 	}
 	if err = q.enqueue(ctx, m.InfoHash, "/foreign/mount", true); err == nil {
 		t.Fatal("wrong client destination accepted")
+	}
+}
+
+func TestCompletionFailureStateWriteFailureIsExplicitAndPreservesJob(t *testing.T) {
+	n, q, m, _ := completionFixture(t, false)
+	ctx := context.Background()
+	_, id, err := n.completionVolume(m.Files[0].File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.WriteAt(ctx, id, []byte{99}, 17); err != nil {
+		t.Fatal(err)
+	}
+	// Model a queue that can still be read but cannot persist the failed pass.
+	q.reviewOnly = true
+	err = q.process(ctx, n, m.InfoHash)
+	if !errors.Is(err, errCompletionStateUnavailable) || !errors.Is(err, chunkfs.ErrCorrupt) || !errors.Is(err, syscall.EROFS) {
+		t.Fatal("failure-state persistence refusal was not explicit", err)
+	}
+	job, readErr := q.readJob(m.InfoHash)
+	if readErr != nil || job.State != "pending" || job.Attempts != 0 {
+		t.Fatal("failed state write changed the original queue record", job.State, job.Attempts, readErr)
+	}
+	if _, exists := n.volume(id).FinalState(); exists {
+		t.Fatal("failed state write created a final intent")
 	}
 }
 

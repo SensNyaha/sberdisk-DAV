@@ -26,7 +26,7 @@ const (
 
 var errCompletionStagingProgress = errors.New("completion staging advanced")
 var errCompletionSourceChanged = errors.New("completion source changed during verification")
-var errCompletionRetryStateUnavailable = errors.New("cannot persist completion publication retry state")
+var errCompletionStateUnavailable = errors.New("cannot persist completion job state")
 
 func completionVerificationRequiresReview(err error) bool {
 	return errors.Is(err, chunkfs.ErrPending) || errors.Is(err, chunkfs.ErrCorrupt) ||
@@ -476,7 +476,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 				j.NotBefore = time.Now().Add(time.Duration(1<<j.Attempts) * time.Second)
 			}
 			if saveErr := q.saveJobAfterPass(ctx, before, j); saveErr != nil {
-				return errors.Join(errCompletionRetryStateUnavailable, err, saveErr)
+				return errors.Join(errCompletionStateUnavailable, err, saveErr)
 			}
 			if j.State == "blocked" {
 				return err
@@ -526,7 +526,7 @@ func (q *completionQueue) block(ctx context.Context, j completionJob, cause erro
 
 func (q *completionQueue) saveFailedPass(ctx context.Context, before, after completionJob, cause error) error {
 	if err := q.saveJobAfterPass(ctx, before, after); err != nil {
-		return errors.Join(cause, err)
+		return errors.Join(errCompletionStateUnavailable, cause, err)
 	}
 	return cause
 }
@@ -573,8 +573,8 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 					return // do not repeatedly retry a corrupt/failed durable event
 				}
 				logProviderFailure(err)
-				if errors.Is(err, errCompletionRetryStateUnavailable) {
-					log.Print("CHUNKFS_COMPLETION_RETRY_STATE_UNAVAILABLE")
+				if errors.Is(err, errCompletionStateUnavailable) {
+					log.Print("CHUNKFS_COMPLETION_STATE_UNAVAILABLE")
 					return
 				}
 				if errors.Is(err, errCompletionSourceChanged) {
