@@ -1,3 +1,10 @@
+P1-02/P1-05, 2026-12-07. Replacement target exclusion now has a subprocess
+regression: a second process holds the exact journal sidecar, the writer is
+refused before provider I/O, and replacement proceeds after the owner exits.
+The test passed five times in native Windows; `go vet ./pkg/sberdisk` passed.
+Windows CI repeats it five times; Linux CI includes it in the root package race
+suite. Hosted CI and real-provider conflicting-client behavior remain open.
+
 P1-03/P1-05, 2026-12-07. Windows CI now repeats the exact-host SSO URL,
 unique top-level account target and non-interactive confirmation DOM tests
 five times; `go vet` also covers `internal/auth` on Windows. The focused native

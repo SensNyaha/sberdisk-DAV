@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/go-sberdisk/internal/filelock"
 	"example.com/go-sberdisk/internal/testtemp"
@@ -366,6 +368,81 @@ func TestReplacementRefusesSecondJournalOwnerBeforeLookup(t *testing.T) {
 	}
 	if _, err := w.ReplaceWithBackup(t.Context(), full, 10, "application/octet-stream", 1, strings.NewReader("x")); err != nil {
 		t.Fatal("replacement failed after lock release", err)
+	}
+}
+
+func TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup(t *testing.T) {
+	if lockPath := os.Getenv("SBERDISK_REPLACEMENT_LOCK_HELPER"); lockPath != "" {
+		lock, err := filelock.Acquire(lockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		if err := os.WriteFile(os.Getenv("SBERDISK_REPLACEMENT_LOCK_READY"), []byte("ready"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			if _, err := os.Stat(os.Getenv("SBERDISK_REPLACEMENT_LOCK_RELEASE")); err == nil {
+				return
+			} else if !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("inspect lock release:", err)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	w, f := newReplaceFixture(t, 0, false)
+	full := f.root + "/file.bin"
+	ready := filepath.Join(w.journal.dir, "replacement-lock-ready")
+	releaseOwner := filepath.Join(w.journal.dir, "replacement-lock-release")
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup$")
+	cmd.Env = append(os.Environ(),
+		"SBERDISK_REPLACEMENT_LOCK_HELPER="+w.replacementPath(full)+".guard",
+		"SBERDISK_REPLACEMENT_LOCK_READY="+ready,
+		"SBERDISK_REPLACEMENT_LOCK_RELEASE="+releaseOwner,
+	)
+	if err := cmd.Start(); err != nil {
+		t.Fatal("start lock owner process:", err)
+	}
+	waited := false
+	defer func() {
+		if !waited {
+			_ = os.WriteFile(releaseOwner, []byte("release"), 0600)
+			_ = cmd.Wait()
+		}
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("inspect lock owner readiness:", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("lock owner process did not become ready")
+		}
+		if err := ctx.Err(); err != nil {
+			t.Fatal("lock owner process ended early:", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := w.ReplaceWithBackup(ctx, full, 10, "application/octet-stream", 1, strings.NewReader("x")); !errors.Is(err, ErrReplacementPending) {
+		t.Fatal("cross-process owner did not block replacement:", err)
+	}
+	if f.requests != 0 {
+		t.Fatal("busy replacement contacted the provider:", f.requests)
+	}
+	if err := os.WriteFile(releaseOwner, []byte("release"), 0600); err != nil {
+		t.Fatal("release lock owner process:", err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatal("lock owner process failed:", err)
+	}
+	waited = true
+	if _, err := w.ReplaceWithBackup(ctx, full, 10, "application/octet-stream", 1, strings.NewReader("x")); err != nil {
+		t.Fatal("replacement failed after cross-process owner exited:", err)
 	}
 }
 

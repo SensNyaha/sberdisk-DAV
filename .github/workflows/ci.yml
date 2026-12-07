@@ -15,8 +15,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.10'
-      - name: Verify Windows journal serialization, quarantine and multipart recovery
-        run: go test ./pkg/sberdisk -run '^(TestUploadJournalInspectionSerializesCompleteMarkerStates|TestUploadJournalChecksumReplacementWithConcurrentReaders|TestUploadJournalPersistentWindowsHandleFailsClosed|TestSandboxJournalUploadLookupFailureRequiresDurableRelease|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead)$' -count=5
+      - name: Verify Windows journal and cross-process replacement recovery
+        run: go test ./pkg/sberdisk -run '^(TestUploadJournalInspectionSerializesCompleteMarkerStates|TestUploadJournalChecksumReplacementWithConcurrentReaders|TestUploadJournalPersistentWindowsHandleFailsClosed|TestSandboxJournalUploadLookupFailureRequiresDurableRelease|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead|TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup)$' -count=5
       - name: Verify Windows SSO host and confirmation-page boundaries
         run: go test ./internal/auth -run '^(TestAllowedSSOPageExactHosts|TestKnownAccountTargetMustBeUniqueAndTopLevel|TestV117ConfirmationDOMRequiresNoInteractiveFields)$' -count=5
       - name: Vet SDK on Windows
