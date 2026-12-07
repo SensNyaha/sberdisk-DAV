@@ -110,6 +110,12 @@ func (j *sandboxUploadJournal) acquireUpload(full string, size int64, owner, pre
 		return ErrSandboxUploadOutcomeUncertain
 	}
 	if err != nil {
+		// Windows may report an existing directory at this pathname as
+		// ERROR_ACCESS_DENIED instead of ERROR_FILE_EXISTS. Any existing
+		// marker path must quarantine the upload, regardless of its type.
+		if _, statErr := os.Lstat(j.marker(full)); statErr == nil {
+			return ErrSandboxUploadOutcomeUncertain
+		}
 		return fmt.Errorf("sandbox upload journal acquire failed: %w", err)
 	}
 	record := PendingUploadInfo{

@@ -58,7 +58,7 @@ func TestSandboxRecoveryJournalV11CompatibilityAndPrivacy(t *testing.T) {
 	if err != nil || newInfo.SourceSHA256 != strings.Repeat("a", 64) || newInfo.ExpectedSize != 4 {
 		t.Fatalf("checksum wasn't persisted: %+v %v", newInfo, err)
 	}
-	if stat, err := os.Stat(j.marker(next)); err != nil || stat.Mode().Perm() != 0600 {
+	if stat, err := os.Stat(j.marker(next)); err != nil || runtime.GOOS != "windows" && stat.Mode().Perm() != 0600 {
 		t.Fatalf("journal permissions: %v %v", stat, err)
 	}
 	if _, err := ReadSandboxPendingUpload(safeConcurrentTestRoot, dir, "/outside.bin"); !errors.Is(err, ErrWriteContractUnverified) {

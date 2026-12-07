@@ -1,3 +1,12 @@
+P0-02, 2026-12-07. Windows journal portability review found that an
+existing directory at a pending-marker path can make `CreateFile` report
+access denied rather than `os.ErrExist`. The upload journal now checks for an
+existing path after any create-exclusive error and retains the uncertain
+upload quarantine. Windows permission assertions now account for ACL-based
+protection instead of POSIX mode bits. Full `go test ./pkg/sberdisk` passed
+on Windows; the affected quarantine/privacy tests passed five repetitions and
+`go vet ./pkg/sberdisk` passed. Linux VPS/live acceptance is unchanged.
+
 P0-01/P0-02, 2026-12-07 UTC. Current-head VPS checks completed the next
 fragmented-stage and upload-preflight review. Seven `pkg/chunkfs` regressions
 passed, including 3,072 sparse 16 KiB records with 144 MiB byte headroom,

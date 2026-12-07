@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -107,7 +108,7 @@ func TestSandboxJournalLostResponseSurvivesWriterRestart(t *testing.T) {
 		t.Fatalf("expected uncertain 503, got %v", err)
 	}
 	st, err := os.Stat(first.journal.marker(file))
-	if err != nil || st.Mode().Perm() != 0600 {
+	if err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
 		t.Fatalf("marker missing/not private: %v %v", st, err)
 	}
 	if strings.Contains(filepath.Base(first.journal.marker(file)), "uncertain") {
@@ -315,14 +316,16 @@ func TestSandboxJournalRequiresPrivatePersistentDirectory(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewSandboxWriterWithJournal(c, safeConcurrentTestRoot, dir); err == nil {
-		t.Fatal("world-readable journal directory accepted")
-	}
-	if err := os.Chmod(dir, 0700); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewSandboxWriterWithJournal(c, safeConcurrentTestRoot, dir); err == nil {
+			t.Fatal("world-readable journal directory accepted")
+		}
+		if err := os.Chmod(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := NewSandboxWriterWithJournal(c, safeConcurrentTestRoot, dir); err != nil {
 		t.Fatalf("private directory refused: %v", err)
