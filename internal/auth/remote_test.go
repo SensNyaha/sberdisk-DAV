@@ -132,3 +132,21 @@ func TestRemoteMTLSRejectsAmbiguousCredentialResponses(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteMTLSRejectsUntrustedClientCertificate(t *testing.T) {
+	serverDir, clientDir := t.TempDir(), t.TempDir()
+	caFile, serverCert, serverKey, _, _ := remoteTestCertificates(t, serverDir)
+	_, _, _, clientCert, clientKey := remoteTestCertificates(t, clientDir)
+	server, err := NewAgentServer("127.0.0.1:0", caFile, serverCert, serverKey, filepath.Join(serverDir, "unused-token.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(server.Handler)
+	ts.TLS = server.TLSConfig
+	ts.StartTLS()
+	defer ts.Close()
+	remote := RemoteSource{Endpoint: ts.URL, CAFile: caFile, CertFile: clientCert, KeyFile: clientKey, ServerName: "agent.test"}
+	if _, err := remote.Renew(context.Background()); err == nil {
+		t.Fatal("accepted a client certificate from an untrusted CA")
+	}
+}

@@ -18,7 +18,7 @@ jobs:
       - name: Verify Windows journal and cross-process replacement recovery
         run: go test ./pkg/sberdisk -run '^(TestUploadJournalInspectionSerializesCompleteMarkerStates|TestUploadJournalChecksumReplacementWithConcurrentReaders|TestUploadJournalPersistentWindowsHandleFailsClosed|TestSandboxJournalUploadLookupFailureRequiresDurableRelease|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead|TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup)$' -count=5
       - name: Verify Windows SSO host and confirmation-page boundaries
-        run: go test ./internal/auth -run '^(TestAllowedSSOPageExactHosts|TestKnownAccountTargetMustBeUniqueAndTopLevel|TestV117ConfirmationDOMRequiresNoInteractiveFields|TestRemoteMTLSJWTOnly|TestRemoteMTLSRejectsAmbiguousCredentialResponses)$' -count=5
+        run: go test ./internal/auth -run '^(TestAllowedSSOPageExactHosts|TestKnownAccountTargetMustBeUniqueAndTopLevel|TestV117ConfirmationDOMRequiresNoInteractiveFields|TestRemoteMTLSJWTOnly|TestRemoteMTLSRejectsAmbiguousCredentialResponses|TestRemoteMTLSRejectsUntrustedClientCertificate)$' -count=5
       - name: Vet SDK on Windows
         run: go vet ./pkg/sberdisk ./internal/auth
   sdk:

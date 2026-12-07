@@ -1,3 +1,8 @@
+P1-03, 2026-12-07. Added a negative mTLS agent test using a client
+certificate signed by a different CA; the handshake is rejected. Five native
+Windows repetitions and auth vet passed; Windows CI repeats the case. Live
+overlay ACL/revocation and attended SSO remain open.
+
 P1-03/P1-05, 2026-12-07. The mTLS credential client now bounds agent responses,
 rejects unknown JSON fields and requires exactly one JSON value before
 accepting a JWT. Native Windows tests passed three repetitions with valid
