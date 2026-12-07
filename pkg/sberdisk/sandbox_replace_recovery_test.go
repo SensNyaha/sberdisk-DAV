@@ -27,20 +27,50 @@ func TestReplacementJournalRejectsDuplicateKeysAndSymlink(t *testing.T) {
 	if bytes.Equal(duplicate, valid) {
 		t.Fatal("fixture did not contain the completed phase")
 	}
-	if err := os.WriteFile(journal, duplicate, 0600); err != nil {
-		t.Fatal(err)
+	if len(valid) >= 8193 {
+		t.Fatal("valid replacement journal no longer fits the bounded fixture")
 	}
-	requests := f.requests
-	if _, err := w.InspectReplacement(t.Context(), full); !errors.Is(err, ErrReplacementPending) {
-		t.Fatal("duplicate transaction key was accepted", err)
-	}
-	if f.requests != requests {
-		t.Fatal("ambiguous local record caused provider access")
-	}
-	if err := os.WriteFile(journal, valid, 0600); err != nil {
-		t.Fatal(err)
+	unknown := append(bytes.Clone(valid[:len(valid)-1]), []byte(`,"unexpected":true}`)...)
+	oversized := append(bytes.Clone(valid), bytes.Repeat([]byte{' '}, 8193-len(valid))...)
+	for name, data := range map[string][]byte{"duplicate key": duplicate, "unknown field": unknown, "over 8 KiB": oversized} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(journal, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			requests := f.requests
+			if _, err := w.InspectReplacement(t.Context(), full); !errors.Is(err, ErrReplacementPending) {
+				t.Fatal("invalid transaction record was accepted", err)
+			}
+			got, err := os.ReadFile(journal)
+			if err != nil || !bytes.Equal(got, data) {
+				t.Fatal("refusal changed the evidence", err)
+			}
+			if f.requests != requests {
+				t.Fatal("invalid local record caused provider access")
+			}
+		})
 	}
 	if runtime.GOOS != "windows" {
+		if err := os.WriteFile(journal, valid, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(journal, 0644); err != nil {
+			t.Fatal(err)
+		}
+		requests := f.requests
+		if _, err := w.InspectReplacement(t.Context(), full); !errors.Is(err, ErrReplacementPending) {
+			t.Fatal("public transaction journal was accepted", err)
+		}
+		got, err := os.ReadFile(journal)
+		if err != nil || !bytes.Equal(got, valid) {
+			t.Fatal("permission refusal changed the evidence", err)
+		}
+		if f.requests != requests {
+			t.Fatal("public local record caused provider access")
+		}
+		if err := os.Chmod(journal, 0600); err != nil {
+			t.Fatal(err)
+		}
 		backup := filepath.Join(w.journal.dir, "replacement-record-target")
 		if err := os.Rename(journal, backup); err != nil {
 			t.Fatal(err)
