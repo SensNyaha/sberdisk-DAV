@@ -222,6 +222,65 @@ func TestSandboxUploadCancellationAfterPreflightIsDefinitelyNotDispatched(t *tes
 	}
 }
 
+func TestSandboxUploadPreDispatchReleaseFailureStaysQuarantined(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/preflight-cancel-release-failure.bin"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	writer := persistentMockWriter(t, "http://127.0.0.1:1", t.TempDir())
+	marker := writer.journal.marker(full)
+	held := marker + ".held-by-test"
+	var gets, posts atomic.Int32
+	writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Errorf("unexpected preflight request: %s %s", r.Method, r.URL.Path)
+			return trashReply(http.StatusBadRequest, `{}`)
+		}
+		gets.Add(1)
+		if err := os.Rename(marker, held); err != nil {
+			t.Fatal("could not preserve original pending marker", err)
+		}
+		if err := os.Mkdir(marker, 0700); err != nil {
+			t.Fatal("could not create marker-path obstruction", err)
+		}
+		if err := os.WriteFile(marker+string(os.PathSeparator)+"keep", []byte("test"), 0600); err != nil {
+			t.Fatal("could not make marker-path obstruction nonempty", err)
+		}
+		cancel() // Cancellation is observed after absence proof; release now fails.
+		return trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+	})
+	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		posts.Add(1)
+		t.Errorf("cancelled preflight reached mutation transport: %s %s", r.Method, r.URL.Path)
+		return trashReply(http.StatusBadRequest, `{}`)
+	})
+
+	_, err := writer.UploadOwned(ctx, full, "application/octet-stream", 1, forbiddenInputReader{})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || errors.Is(err, ErrSandboxUploadNotDispatched) {
+		t.Fatal("failed durable release was reported as definite no-dispatch", err)
+	}
+	if gets.Load() != 1 || posts.Load() != 0 {
+		t.Fatal("release failure reached an unexpected request boundary", gets.Load(), posts.Load())
+	}
+	if st, statErr := os.Stat(marker); statErr != nil || !st.IsDir() {
+		t.Fatal("marker-path obstruction disappeared after release failure", statErr)
+	}
+	if st, statErr := os.Stat(held); statErr != nil || !st.Mode().IsRegular() {
+		t.Fatal("original pending evidence was not retained", statErr)
+	}
+	if err := os.Remove(marker + string(os.PathSeparator) + "keep"); err != nil {
+		t.Fatal("could not remove test obstruction sentinel", err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal("could not remove test obstruction directory", err)
+	}
+	if err := os.Rename(held, marker); err != nil {
+		t.Fatal("could not restore original pending marker", err)
+	}
+	if pending, err := ReadSandboxPendingUpload(writer.root, writer.journal.dir, full); err != nil || pending.ExpectedSize != 1 {
+		t.Fatal("restored pending evidence was not readable", pending, err)
+	}
+}
+
 func TestSandboxUploadPreflightRestartsListingAfterTransientLaterPage(t *testing.T) {
 	const full = safeConcurrentTestRoot + "/preflight-later-page-reset.bin"
 	var page1, page2, posts atomic.Int32

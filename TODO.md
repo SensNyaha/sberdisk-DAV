@@ -1,3 +1,11 @@
+P0-02/P1-05, 2026-12-08. Added a pre-dispatch cancellation recovery regression
+that forces durable pending-marker release to fail. The upload remains
+classified as uncertain, never as definitely undispatched; no session POST is
+sent and the original pending evidence remains recoverable. Ten focused
+Windows repetitions, the full Windows SDK suite (62.449s), SDK/auth vet and
+Linux/amd64 SDK test-binary cross-compile passed. This covers local release
+failure classification, not a provider-side crash boundary.
+
 P0-04, 2026-12-08. Retry-After parsing now supports delta-seconds and HTTP-date
 without multiplying untrusted large integers before capping them at ten
 seconds. Past, malformed, zero, future-date, maximum-uint and bounded numeric
