@@ -17,10 +17,13 @@ func TestQBittorrentCompletionHookPassesOnlyValidatedInfohash(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("POSIX shell unavailable")
 	}
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "hook test bin")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	hook := filepath.Clean("../../deploy/qbittorrent/sberdisk-complete.sh")
-	capture := filepath.Join(dir, "argv")
-	fakeCLI := filepath.Join(dir, "fake-chunkfuse")
+	capture := filepath.Join(dir, "captured argv")
+	fakeCLI := filepath.Join(dir, "fake chunkfuse")
 	fake := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOOK_CAPTURE\"\n"
 	if err := os.WriteFile(fakeCLI, []byte(fake), 0700); err != nil {
 		t.Fatal(err)
@@ -49,10 +52,13 @@ func TestQBittorrentCompletionHookRejectsInvalidInfohashWithoutExec(t *testing.T
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("POSIX shell unavailable")
 	}
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "hook test bin")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	hook := filepath.Clean("../../deploy/qbittorrent/sberdisk-complete.sh")
-	capture := filepath.Join(dir, "argv")
-	fakeCLI := filepath.Join(dir, "fake-chunkfuse")
+	capture := filepath.Join(dir, "captured argv")
+	fakeCLI := filepath.Join(dir, "fake chunkfuse")
 	if err := os.WriteFile(fakeCLI, []byte("#!/bin/sh\ntouch \"$HOOK_CAPTURE\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
