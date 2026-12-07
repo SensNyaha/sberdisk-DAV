@@ -1,3 +1,9 @@
+P1-02, 2026-12-08. After interrupted completed-generation archive recovery,
+the full `go test ./pkg/sberdisk -count=1` passed on Windows in 60.438s;
+`go vet ./pkg/sberdisk`, `git diff --check`, and clean worktree passed.
+The VPS actor remained active and unchanged. Linux CI and live-provider crash
+acceptance remain open.
+
 P1-02, 2026-12-08. Completed replacement-journal archiving now resumes after
 a crash that left an exact byte-prefix in its generation archive. It appends
 only bytes proven against the still-active completed record; conflicting or
