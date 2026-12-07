@@ -159,6 +159,10 @@ func validPendingDigest(digest string) bool {
 func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadInfo, error) {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
+	return j.readMarkerLocked(marker, digest)
+}
+
+func (j *sandboxUploadJournal) readMarkerLocked(marker, digest string) (PendingUploadInfo, error) {
 	result := PendingUploadInfo{PathDigest: digest, ExpectedSize: -1}
 	st, err := os.Lstat(marker)
 	if err != nil {
@@ -213,6 +217,8 @@ func (j *sandboxUploadJournal) info(full string) (PendingUploadInfo, error) {
 
 // list is a local operation only: it never calls the cloud.
 func (j *sandboxUploadJournal) list() ([]PendingUploadInfo, error) {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
 	entries, err := os.ReadDir(j.dir)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox journal scan failed: %w", err)
@@ -227,7 +233,7 @@ func (j *sandboxUploadJournal) list() ([]PendingUploadInfo, error) {
 		if !validPendingDigest(digest) || !entry.Type().IsRegular() {
 			return nil, errors.New("invalid pending marker type or name; quarantine retained")
 		}
-		info, err := j.readMarker(filepath.Join(j.dir, name), digest)
+		info, err := j.readMarkerLocked(filepath.Join(j.dir, name), digest)
 		if err != nil {
 			return nil, err
 		}
@@ -237,6 +243,8 @@ func (j *sandboxUploadJournal) list() ([]PendingUploadInfo, error) {
 }
 
 func (j *sandboxUploadJournal) hasAnyPending(ctx context.Context) (bool, error) {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
 	dir, err := os.Open(j.dir)
 	if err != nil {
 		return false, fmt.Errorf("sandbox upload journal scan failed: %w", err)
@@ -265,6 +273,8 @@ func (j *sandboxUploadJournal) hasAnyPending(ctx context.Context) (bool, error) 
 }
 
 func (j *sandboxUploadJournal) contains(full string) (bool, error) {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
 	_, err := os.Lstat(j.marker(full))
 	if err == nil {
 		return true, nil
@@ -281,7 +291,9 @@ func (j *sandboxUploadJournal) setSourceChecksum(full, digest string) error {
 	if !validPendingDigest(digest) {
 		return errors.New("invalid source SHA-256")
 	}
-	info, err := j.info(full)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	info, err := j.readMarkerLocked(j.marker(full), j.digest(full))
 	if err != nil {
 		return err
 	}
@@ -289,11 +301,13 @@ func (j *sandboxUploadJournal) setSourceChecksum(full, digest string) error {
 		return errors.New("cannot update source checksum in this pending marker")
 	}
 	info.SourceSHA256 = digest
-	return j.replacePendingRecord(full, info)
+	return j.replacePendingRecordLocked(full, info)
 }
 
 func (j *sandboxUploadJournal) recordMultipartAcknowledgment(full string) error {
-	info, err := j.info(full)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	info, err := j.readMarkerLocked(j.marker(full), j.digest(full))
 	if err != nil {
 		return err
 	}
@@ -302,12 +316,16 @@ func (j *sandboxUploadJournal) recordMultipartAcknowledgment(full string) error 
 		return errors.New("cannot record multipart acknowledgment in this pending marker")
 	}
 	info.MultipartAcknowledged = true
-	return j.replacePendingRecord(full, info)
+	return j.replacePendingRecordLocked(full, info)
 }
 
 func (j *sandboxUploadJournal) replacePendingRecord(full string, info PendingUploadInfo) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	return j.replacePendingRecordLocked(full, info)
+}
+
+func (j *sandboxUploadJournal) replacePendingRecordLocked(full string, info PendingUploadInfo) error {
 	body, err := json.Marshal(info)
 	if err != nil {
 		return err
@@ -329,7 +347,7 @@ func (j *sandboxUploadJournal) replacePendingRecord(full string, info PendingUpl
 	if writeErr != nil || closeErr != nil {
 		return errors.Join(writeErr, closeErr)
 	}
-	if err := os.Rename(tmp.Name(), j.marker(full)); err != nil {
+	if err := renameJournalMarker(tmp.Name(), j.marker(full)); err != nil {
 		return err
 	}
 	return j.syncDirectory()

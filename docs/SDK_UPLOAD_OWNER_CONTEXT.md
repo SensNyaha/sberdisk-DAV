@@ -44,19 +44,22 @@ open can still make Windows reject replacement. That failure keeps the old
 pending marker and quarantines the upload; cross-process journal access is
 not claimed as supported.
 
-The focused concurrent-reader/checksum and early-multipart-response tests
-passed five repetitions on Windows with `TEMP`/`TMP` directed to a writable
-workspace; `go vet ./pkg/sberdisk` passed. A Linux/amd64 SDK test binary was
-cross-compiled (SHA-256
-`f239233f9f44ebd2341de0663f86a68591c18f868b4c77eff5e352d632f0e5ae`). The
+Windows retries transient `ERROR_ACCESS_DENIED`/sharing violations for a
+bounded 140 ms before returning an error. Persistent external handles still
+fail closed. The focused inspection, concurrent-reader, persistent-handle and
+early-multipart-response tests passed five repetitions on Windows with
+`TEMP`/`TMP` directed to a writable workspace; `go vet ./pkg/sberdisk`
+passed. A Linux/amd64 SDK test binary was cross-compiled (SHA-256
+`e586cb4b5fc5d0b325b8f295d6154957eb5b07a2669607bb6b0195f4ec9fd5bf`). The
 Windows sandbox's default temp path denied some file operations, and a
 20-repeat run had intermittent `testing.TempDir` cleanup errors after the
 assertions. These are retained as local test-environment limits. This change
 has not yet run on the VPS; the current shell has no SSH key/agent available.
 An experimental test that held a separate marker handle across replacement
 failed with Windows `Access is denied`, even when that handle requested delete
-sharing; it was removed after confirming the supported same-process case. The
-focused Windows checks are a dedicated CI job; its hosted result is pending.
+sharing; the durable regression now verifies that this leaves the old marker
+intact and succeeds after the handle closes. The focused Windows checks are a
+dedicated CI job; its hosted result is pending.
 
 No cloud request schema, endpoint, TLS validation, overwrite rule or POST
 retry behavior changed. A lost session/multipart response or local receipt

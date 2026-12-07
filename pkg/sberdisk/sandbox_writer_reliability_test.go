@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -174,6 +176,103 @@ func TestUploadJournalChecksumReplacementWithConcurrentReaders(t *testing.T) {
 	info, err := journal.info(full)
 	if err != nil || info.SourceSHA256 != checksum {
 		t.Fatalf("checksum proof not visible after replacement: digest_present=%t err=%v", info.SourceSHA256 != "", err)
+	}
+}
+
+func TestUploadJournalInspectionSerializesCompleteMarkerStates(t *testing.T) {
+	journalDir := t.TempDir()
+	if err := os.Chmod(journalDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openSandboxUploadJournal(safeConcurrentTestRoot, journalDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := safeConcurrentTestRoot + "/inspection-race.bin"
+	sum := sha256.Sum256([]byte("fixture"))
+	checksum := hex.EncodeToString(sum[:])
+	start := make(chan struct{})
+	errorsSeen := make(chan error, 16)
+	var readers sync.WaitGroup
+	for worker := 0; worker < 4; worker++ {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			<-start
+			for i := 0; i < 250; i++ {
+				if _, err := journal.list(); err != nil {
+					errorsSeen <- err
+					return
+				}
+				if _, err := journal.hasAnyPending(t.Context()); err != nil {
+					errorsSeen <- err
+					return
+				}
+				if _, err := journal.contains(full); err != nil {
+					errorsSeen <- err
+					return
+				}
+			}
+		}()
+	}
+	close(start)
+	for i := 0; i < 100; i++ {
+		if err := journal.acquire(full, 4096); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.setSourceChecksum(full, checksum); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.recordMultipartAcknowledgment(full); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.release(full); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readers.Wait()
+	close(errorsSeen)
+	for err := range errorsSeen {
+		t.Errorf("journal inspection observed a partial marker: %v", err)
+	}
+}
+
+func TestUploadJournalPersistentWindowsHandleFailsClosed(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows file sharing semantics")
+	}
+	journalDir := t.TempDir()
+	journal, err := openSandboxUploadJournal(safeConcurrentTestRoot, journalDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := safeConcurrentTestRoot + "/persistent-reader.bin"
+	if err := journal.acquire(full, 4096); err != nil {
+		t.Fatal(err)
+	}
+	handle, err := os.Open(journal.marker(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("fixture"))
+	checksum := hex.EncodeToString(sum[:])
+	if err := journal.setSourceChecksum(full, checksum); err == nil {
+		_ = handle.Close()
+		t.Fatal("persistent external marker handle unexpectedly allowed replacement")
+	}
+	info, inspectErr := journal.info(full)
+	if inspectErr != nil || info.SourceSHA256 != "" {
+		_ = handle.Close()
+		t.Fatalf("failed replacement changed the old marker: checksum_present=%t err=%v", info.SourceSHA256 != "", inspectErr)
+	}
+	if err := handle.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.setSourceChecksum(full, checksum); err != nil {
+		t.Fatalf("replacement did not succeed after external handle closed: %v", err)
+	}
+	if err := journal.release(full); err != nil {
+		t.Fatal(err)
 	}
 }
 
