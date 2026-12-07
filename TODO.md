@@ -1,3 +1,10 @@
+P1-02/P1-05, 2026-12-08. Linux CI now repeats the offline replacement
+subprocess SIGKILL cut after the durable candidate receipt five times under
+`-race`. The cut requires exact child SIGKILL, retained preparing state, one
+upload/no rename before restart, then exact recovery without replay. Linux
+test-binary cross-compilation and vet passed; hosted runtime acceptance remains
+open.
+
 P1-02/P1-05, 2026-12-08. Windows focused CI now repeats three replacement
 recovery boundaries five times: lost backup/publication rename responses stay
 blocked after writer restart, and recovery never dispatches a previously
