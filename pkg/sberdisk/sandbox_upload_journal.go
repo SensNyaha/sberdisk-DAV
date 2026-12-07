@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,7 @@ type PendingUploadInfo struct {
 type sandboxUploadJournal struct {
 	dir  string
 	root string
+	mu   sync.RWMutex
 }
 
 func openSandboxUploadJournal(root, dir string) (*sandboxUploadJournal, error) {
@@ -101,6 +103,8 @@ func (j *sandboxUploadJournal) acquireUpload(full string, size int64, owner, pre
 		preparedSHA != "" && (owner != "" || size < 0 || !validPendingDigest(preparedSHA)) {
 		return ErrWriteContractUnverified
 	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	f, err := os.OpenFile(j.marker(full), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, os.ErrExist) {
 		return ErrSandboxUploadOutcomeUncertain
@@ -153,6 +157,8 @@ func validPendingDigest(digest string) bool {
 }
 
 func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadInfo, error) {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
 	result := PendingUploadInfo{PathDigest: digest, ExpectedSize: -1}
 	st, err := os.Lstat(marker)
 	if err != nil {
@@ -161,7 +167,7 @@ func (j *sandboxUploadJournal) readMarker(marker, digest string) (PendingUploadI
 	if !st.Mode().IsRegular() || runtime.GOOS != "windows" && st.Mode().Perm()&0077 != 0 {
 		return result, ErrSandboxUploadOutcomeUncertain
 	}
-	f, err := os.Open(marker)
+	f, err := openJournalMarker(marker)
 	if err != nil {
 		return result, err
 	}
@@ -300,6 +306,8 @@ func (j *sandboxUploadJournal) recordMultipartAcknowledgment(full string) error 
 }
 
 func (j *sandboxUploadJournal) replacePendingRecord(full string, info PendingUploadInfo) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	body, err := json.Marshal(info)
 	if err != nil {
 		return err
@@ -332,6 +340,8 @@ func (j *sandboxUploadJournal) replacePendingRecord(full string, info PendingUpl
 // is ambiguous. An unresolved request must keep its marker. Recovery of a
 // confirmed owner receipt uses PrepareConfirmedSandboxUploadRelease first.
 func (j *sandboxUploadJournal) release(full string) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	if err := os.Remove(j.marker(full)); err != nil {
 		return fmt.Errorf("sandbox upload journal release failed: %w", err)
 	}

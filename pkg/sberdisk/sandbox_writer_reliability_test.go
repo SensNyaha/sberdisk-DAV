@@ -44,6 +44,8 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 	wantSHA := sha256.Sum256(payload)
 	var sessions, multipart atomic.Int32
 	var completeSource atomic.Bool
+	var sourceCheckErr error
+	var sourceMarker PendingUploadInfo
 	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
 		response := func(status int, body string) *http.Response {
 			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}
@@ -79,6 +81,7 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 			deadline := time.Now().Add(3 * time.Second)
 			for time.Now().Before(deadline) {
 				info, err := journal.info(full)
+				sourceMarker, sourceCheckErr = info, err
 				if err == nil && info.SourceSHA256 == hex.EncodeToString(wantSHA[:]) {
 					completeSource.Store(true)
 					break
@@ -97,7 +100,7 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 	var protocol *UploadProtocolError
 	if !completeSource.Load() || !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !IsStatus(err, http.StatusServiceUnavailable) ||
 		!errors.As(err, &protocol) || protocol.Stage != "multipart_trailer" || protocol.Kind != "write" {
-		t.Fatalf("early HTTP status or stream uncertainty lost: source_complete=%t status503=%t protocol=%v", completeSource.Load(), IsStatus(err, http.StatusServiceUnavailable), protocol)
+		t.Fatalf("early HTTP status or stream uncertainty lost: source_complete=%t marker_version=%d marker_sha256_present=%t marker_error=%v status503=%t protocol=%v error=%v", completeSource.Load(), sourceMarker.Version, sourceMarker.SourceSHA256 != "", sourceCheckErr, IsStatus(err, http.StatusServiceUnavailable), protocol, err)
 	}
 	marker, err := journal.info(full)
 	if err != nil || marker.ExpectedSize != int64(len(payload)) || marker.SourceSHA256 != hex.EncodeToString(wantSHA[:]) {
@@ -106,6 +109,71 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 	_, retryErr := writer.Upload(ctx, full, "application/octet-stream", int64(len(payload)), forbiddenInputReader{})
 	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) || sessions.Load() != 1 || multipart.Load() != 1 {
 		t.Fatal("uncertain multipart was replayed")
+	}
+}
+
+func TestUploadJournalChecksumReplacementWithConcurrentReaders(t *testing.T) {
+	journalDir := t.TempDir()
+	if err := os.Chmod(journalDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openSandboxUploadJournal(safeConcurrentTestRoot, journalDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := safeConcurrentTestRoot + "/checksum-replacement.bin"
+	if err := journal.acquire(full, 4096); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("fixture"))
+	checksum := hex.EncodeToString(sum[:])
+	baseline := safeConcurrentTestRoot + "/checksum-baseline.bin"
+	if err := journal.acquire(baseline, 4096); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.setSourceChecksum(baseline, checksum); err != nil {
+		t.Fatalf("atomic checksum replacement failed without concurrent readers: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := journal.release(full); err != nil {
+			t.Errorf("release checksum marker: %v", err)
+		}
+		if err := journal.release(baseline); err != nil {
+			t.Errorf("release baseline marker: %v", err)
+		}
+	})
+	stop := make(chan struct{})
+	started := make(chan struct{})
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		firstRead := true
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				if _, err := journal.info(full); err != nil {
+					return
+				}
+				if firstRead {
+					close(started)
+					firstRead = false
+				}
+			}
+		}
+	}()
+	<-started
+	if err := journal.setSourceChecksum(full, checksum); err != nil {
+		close(stop)
+		<-readerDone
+		t.Fatalf("atomic checksum replacement failed with concurrent readers: %v", err)
+	}
+	close(stop)
+	<-readerDone
+	info, err := journal.info(full)
+	if err != nil || info.SourceSHA256 != checksum {
+		t.Fatalf("checksum proof not visible after replacement: digest_present=%t err=%v", info.SourceSHA256 != "", err)
 	}
 }
 

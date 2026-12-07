@@ -33,6 +33,25 @@ content inspection can observe an uncertain upload but cannot create an owner
 receipt or clear quarantine. The legacy candidate-adoption helper refuses
 the new pending format.
 
+## Concurrent pending-marker reads on Windows — 2026-12-07
+
+The upload journal now serializes marker creation, reads, atomic replacement
+and release within one SDK process. Windows opens marker files with delete
+sharing so a reader can coexist with replacement and removal. The update
+remains write-temp, fsync, atomic rename, directory-sync; it does not fall
+back to deleting the old marker before rename. If durable replacement fails,
+the pending marker continues to quarantine the upload.
+
+The focused concurrent-reader/checksum and early-multipart-response tests
+passed five repetitions on Windows with `TEMP`/`TMP` directed to a writable
+workspace; `go vet ./pkg/sberdisk` passed. A Linux/amd64 SDK test binary built
+successfully (SHA-256
+`f57319dc6c568a36553e7d19cff0a2e46370576a4aca9336a5886558090295b1`). The
+Windows sandbox's default temp path denied some file operations, and a
+20-repeat run had intermittent `testing.TempDir` cleanup errors after the
+assertions. These are retained as local test-environment limits. This change
+has not yet run on the VPS; the current shell has no SSH key/agent available.
+
 No cloud request schema, endpoint, TLS validation, overwrite rule or POST
 retry behavior changed. A lost session/multipart response or local receipt
 failure retains the original pending3 record. A new writer, including one
