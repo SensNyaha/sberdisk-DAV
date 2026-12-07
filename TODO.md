@@ -1,3 +1,9 @@
+P1-02/P1-05, 2026-12-08. Replacement journal reads now bind Lstat to the
+opened regular file, enforce private mode and an 8 KiB bound, and reject
+duplicate or unknown JSON fields before interpreting transaction state.
+Duplicate-key/recovery tests passed three Windows repetitions; Windows CI
+repeats the gate five times, while Linux CI exercises symlink refusal.
+
 P1-03, 2026-12-08. Added a Linux symlink refusal regression for token files:
 FileSource must not follow the link to the credential target. The test is
 included in the existing Linux full race job; the local Windows invocation

@@ -12,6 +12,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	"example.com/go-sberdisk/internal/filelock"
 )
@@ -106,14 +108,23 @@ func (w *SandboxWriter) loadReplacement(full string) (replacementRecord, error) 
 	if err != nil {
 		return r, err
 	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 8192 {
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 8192 || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return r, ErrReplacementPending
 	}
-	data, err := os.ReadFile(name)
+	f, err := os.Open(name)
 	if err != nil {
 		return r, err
 	}
-	if json.Unmarshal(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Target != full || !validPendingDigest(r.Transaction) || r.Candidate != path.Join(path.Dir(full), ".go-sberdisk-new-"+r.Transaction+".bin") || r.Backup != path.Join(path.Dir(full), ".go-sberdisk-previous-"+r.Transaction+".bin") || r.PreviousID <= 0 || r.PreviousSize < 0 || r.Size < 0 || !validPendingDigest(r.PreviousSHA256) {
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) || runtime.GOOS != "windows" && opened.Mode().Perm()&0077 != 0 {
+		return r, ErrReplacementPending
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 8193))
+	if err != nil || len(data) == 0 || len(data) > 8192 {
+		return r, ErrReplacementPending
+	}
+	if decodeReplacementRecord(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Target != full || !validPendingDigest(r.Transaction) || r.Candidate != path.Join(path.Dir(full), ".go-sberdisk-new-"+r.Transaction+".bin") || r.Backup != path.Join(path.Dir(full), ".go-sberdisk-previous-"+r.Transaction+".bin") || r.PreviousID <= 0 || r.PreviousSize < 0 || r.Size < 0 || !validPendingDigest(r.PreviousSHA256) {
 		return replacementRecord{}, ErrReplacementPending
 	}
 	switch r.Phase {
@@ -132,6 +143,48 @@ func (w *SandboxWriter) loadReplacement(full string) (replacementRecord, error) 
 		return replacementRecord{}, ErrReplacementPending
 	}
 	return r, nil
+}
+
+func decodeReplacementRecord(data []byte, out *replacementRecord) error {
+	check := json.NewDecoder(bytes.NewReader(data))
+	opening, err := check.Token()
+	if err != nil || opening != json.Delim('{') {
+		return ErrReplacementPending
+	}
+	seen := make(map[string]struct{})
+	for check.More() {
+		field, err := check.Token()
+		name, ok := field.(string)
+		if err != nil || !ok {
+			return ErrReplacementPending
+		}
+		key := strings.ToLower(name)
+		if _, duplicate := seen[key]; duplicate {
+			return ErrReplacementPending
+		}
+		seen[key] = struct{}{}
+		var value json.RawMessage
+		if err := check.Decode(&value); err != nil {
+			return err
+		}
+	}
+	closing, err := check.Token()
+	if err != nil || closing != json.Delim('}') {
+		return ErrReplacementPending
+	}
+	var extra any
+	if !errors.Is(check.Decode(&extra), io.EOF) {
+		return ErrReplacementPending
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(out); err != nil {
+		return err
+	}
+	if !errors.Is(decoder.Decode(&extra), io.EOF) {
+		return ErrReplacementPending
+	}
+	return nil
 }
 
 func (w *SandboxWriter) archiveCompletedReplacement(r replacementRecord) error {

@@ -6,9 +6,56 @@ import (
 	"errors"
 	"os"
 	"path"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestReplacementJournalRejectsDuplicateKeysAndSymlink(t *testing.T) {
+	w, f := newReplaceFixture(t, 0, false)
+	full := path.Join(f.root, "file.bin")
+	if _, err := w.ReplaceWithBackup(t.Context(), full, 10, "application/octet-stream", 1, strings.NewReader("x")); err != nil {
+		t.Fatal("fixture replacement failed", err)
+	}
+	journal := w.replacementPath(full)
+	valid, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := bytes.Replace(valid, []byte(`"phase":"complete"`), []byte(`"phase":"published","phase":"complete"`), 1)
+	if bytes.Equal(duplicate, valid) {
+		t.Fatal("fixture did not contain the completed phase")
+	}
+	if err := os.WriteFile(journal, duplicate, 0600); err != nil {
+		t.Fatal(err)
+	}
+	requests := f.requests
+	if _, err := w.InspectReplacement(t.Context(), full); !errors.Is(err, ErrReplacementPending) {
+		t.Fatal("duplicate transaction key was accepted", err)
+	}
+	if f.requests != requests {
+		t.Fatal("ambiguous local record caused provider access")
+	}
+	if err := os.WriteFile(journal, valid, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		backup := filepath.Join(w.journal.dir, "replacement-record-target")
+		if err := os.Rename(journal, backup); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(backup, journal); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.InspectReplacement(t.Context(), full); !errors.Is(err, ErrReplacementPending) {
+			t.Fatal("symlinked transaction journal was accepted", err)
+		}
+		if f.requests != requests {
+			t.Fatal("symlinked local record caused provider access")
+		}
+	}
+}
 
 func TestResumeReplacementBeforeFirstRename(t *testing.T) {
 	for _, cut := range []struct {
