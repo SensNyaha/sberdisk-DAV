@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -27,6 +28,7 @@ const (
 var errCompletionStagingProgress = errors.New("completion staging advanced")
 var errCompletionSourceChanged = errors.New("completion source changed during verification")
 var errCompletionStateUnavailable = errors.New("cannot persist completion job state")
+var errCompletionRecordInvalid = errors.New("completion job record requires review")
 
 func completionVerificationRequiresReview(err error) bool {
 	return errors.Is(err, chunkfs.ErrPending) || errors.Is(err, chunkfs.ErrCorrupt) ||
@@ -366,6 +368,9 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		cancelAdmission()
 	}
 	if err != nil {
+		if errors.Is(err, errNSInvalid) || errors.Is(err, os.ErrNotExist) {
+			return errors.Join(errCompletionRecordInvalid, err)
+		}
 		return err
 	}
 
@@ -549,6 +554,7 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 	tick := time.NewTicker(completionPollInterval)
 	defer tick.Stop()
 	historyFull := false
+	invalidRecords := make(map[string]bool)
 	for {
 		select {
 		case <-ctx.Done():
@@ -560,13 +566,30 @@ func (q *completionQueue) run(ctx context.Context, n *namespace) {
 			log.Print("CHUNKFS_COMPLETION_QUEUE_INVALID")
 			return
 		}
+		activeHashes := make(map[string]struct{}, len(hashes))
+		for _, hash := range hashes {
+			activeHashes[hash] = struct{}{}
+		}
+		for hash := range invalidRecords {
+			if _, active := activeHashes[hash]; !active {
+				delete(invalidRecords, hash)
+			}
+		}
 		for _, hash := range hashes {
 			if ctx.Err() != nil {
 				return
 			}
+			if invalidRecords[hash] {
+				continue
+			}
 			complete := false
 			err := q.processTracked(ctx, n, hash, &complete, true)
 			if err != nil {
+				if errors.Is(err, errCompletionRecordInvalid) {
+					invalidRecords[hash] = true
+					log.Print("CHUNKFS_COMPLETION_RECORD_INVALID_RETAINED_FOR_REVIEW")
+					continue
+				}
 				if errors.Is(err, errCompletionCleanupFull) {
 					log.Print("CHUNKFS_COMPLETION_CLEANUP_EVENTS_FULL")
 					return // completed records remain; no half-second rescan storm

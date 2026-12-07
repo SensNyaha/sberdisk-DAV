@@ -1,3 +1,12 @@
+P0-02, 2026-12-08. A completion job record corrupted after the mounted worker
+starts is now quarantined in that worker's bounded in-memory review set after
+the first invalid read. It remains on disk; unrelated jobs continue, and the
+worker emits one fixed diagnostic instead of rescanning/logging it every
+500 ms. A Linux regression corrupts a later registered record while an earlier
+job is held in verification, then requires the earlier job to complete and the
+corrupt record to remain. Linux-target test-binary compilation and vet passed;
+runtime/race acceptance remains with hosted Linux CI.
+
 P0-02, 2026-12-08. A stable completion verification failure carrying
 `ErrCorrupt`, `ErrInvalid`, `ErrPending`, or a missing namespace entry now
 durably blocks the job on its first failed pass. This avoids rereading a

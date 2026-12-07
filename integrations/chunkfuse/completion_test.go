@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -483,6 +484,137 @@ func TestCompletionQueueRejectsCorruptionRebindingAndOverflow(t *testing.T) {
 	}
 	if _, err := q.readJob(m.InfoHash); err == nil {
 		t.Fatal("corrupt job accepted")
+	}
+}
+
+type completionConcurrentLog struct {
+	mu sync.Mutex
+	bytes.Buffer
+}
+
+func (b *completionConcurrentLog) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Buffer.Write(p)
+}
+
+func (b *completionConcurrentLog) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Buffer.String()
+}
+
+func TestCompletionWorkerQuarantinesRuntimeCorruptRecordOnce(t *testing.T) {
+	n, q, m, _ := completionFixture(t, false)
+	v, id, err := n.completionVolume(m.Files[0].File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = v.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	state, cloud := n.dir, n.scope
+	n.close()
+	n, err = openNamespaceWithConfig(state, chunkfs.OfflineStore{Root: cloud}, 4096, 8192, 16384, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.close)
+	v, id, err = n.completionVolume(m.Files[0].File)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var invalidHash string
+	for i := 0; i < 128; i++ {
+		name := fmt.Sprintf("registered-%03d.bin", i)
+		raw := completionMetainfo([]string{name}, [][]byte{{byte(i)}}, false)
+		other, parseErr := parseCompletionTorrent(raw)
+		if parseErr != nil {
+			t.Fatal(parseErr)
+		}
+		if other.InfoHash <= m.InfoHash {
+			continue
+		}
+		if err = q.register(context.Background(), raw); err != nil {
+			t.Fatal(err)
+		}
+		invalidHash = other.InfoHash
+		break
+	}
+	if invalidHash == "" {
+		t.Fatal("could not create a later queue record")
+	}
+
+	release := make(chan struct{})
+	store := &completionPhaseStore{
+		batchProbeStore: &batchProbeStore{OfflineStore: chunkfs.OfflineStore{Root: n.scope}},
+		sourceEntered:   make(chan struct{}),
+		sourceRelease:   release,
+	}
+	n.volume(id).Close()
+	v, err = chunkfs.Open(chunkfs.Options{Dir: n.volumePath(id), Store: store, BlockBytes: 4096, MaxStageBytes: 8192})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.volumes[id] = v
+	if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+		t.Fatal(err)
+	}
+	logOutput := &completionConcurrentLog{}
+	oldLogOutput := log.Writer()
+	log.SetOutput(logOutput)
+	defer log.SetOutput(oldLogOutput)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		q.run(ctx, n)
+		close(done)
+	}()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("completion worker exit was not confirmed")
+		}
+	}()
+
+	select {
+	case <-store.sourceEntered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("worker did not begin verification of the first job")
+	}
+	if err = os.WriteFile(filepath.Join(q.dir, invalidHash+".job"), []byte("not a job record\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+
+	deadline := time.After(10 * time.Second)
+	for {
+		job, readErr := q.readJob(m.InfoHash)
+		if readErr == nil && job.State == "complete" {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("valid neighboring job did not complete: state=%q err=%v", job.State, readErr)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if _, err = q.readJob(invalidHash); err == nil {
+		t.Fatal("corrupt record was repaired or discarded")
+	}
+	time.Sleep(3 * completionPollInterval)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("completion worker exit was not confirmed")
+	}
+	if count := strings.Count(logOutput.String(), "CHUNKFS_COMPLETION_RECORD_INVALID_RETAINED_FOR_REVIEW"); count != 1 {
+		t.Fatalf("runtime-corrupt record should be reported once, got %d diagnostics", count)
 	}
 }
 
