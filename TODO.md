@@ -1,3 +1,9 @@
+P1-02/P1-05, 2026-12-08. Windows focused CI now repeats three replacement
+recovery boundaries five times: lost backup/publication rename responses stay
+blocked after writer restart, and recovery never dispatches a previously
+uncertain rename again. All three passed five local Windows repetitions.
+Provider-side crash acceptance and hosted Linux race remain open.
+
 P0-02, 2026-12-08. A completion job record corrupted after the mounted worker
 starts is now quarantined in that worker's bounded in-memory review set after
 the first invalid read while its hash remains active. It remains on disk;
