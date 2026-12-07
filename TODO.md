@@ -1,3 +1,8 @@
+P1-05, 2026-12-08. The rclone module CI now race-tests and vets every
+`cmd/...` package. These command packages already had unit tests but were
+previously only formatted or built indirectly; the full module command test
+scope is now explicit. Local hosted-runner execution remains unverified.
+
 P1-02/P1-05, 2026-12-08. Linux CI now repeats the offline replacement
 subprocess SIGKILL cut after the durable candidate receipt five times under
 `-race`. The cut requires exact child SIGKILL, retained preparing state, one
