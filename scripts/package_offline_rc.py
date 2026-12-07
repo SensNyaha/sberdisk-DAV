@@ -44,6 +44,8 @@ PRIVATE_NAMES = {
     ".env", ".netrc", "token", "token.json", "credentials", "credentials.json",
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
 }
+MAX_SOURCE_MEMBER_BYTES = 16 << 20
+MAX_SOURCE_BYTES = 64 << 20
 
 
 def is_hex(value, length):
@@ -53,6 +55,7 @@ def is_hex(value, length):
 def inspect_source(stream):
     seen = set()
     count = 0
+    source_bytes = 0
     with tarfile.open(fileobj=stream, mode="r:") as archive:
         for member in archive:
             path = PurePosixPath(member.name)
@@ -64,6 +67,11 @@ def inspect_source(stream):
             seen.add(member.name.casefold())
             require(member.isdir() or member.isfile(), "non-regular member in source archive")
             if member.isfile():
+                require(0 <= member.size <= MAX_SOURCE_MEMBER_BYTES,
+                        "source archive member exceeds size limit")
+                source_bytes += member.size
+                require(source_bytes <= MAX_SOURCE_BYTES,
+                        "source archive exceeds uncompressed size limit")
                 require(path.suffix.casefold() not in {".env", ".pem", ".key", ".pfx", ".p12", ".har"}
                         and path.name.casefold() not in PRIVATE_NAMES,
                         "private runtime filename in source archive")

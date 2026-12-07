@@ -1,3 +1,9 @@
+P1-05, 2026-12-08. The standalone release ZIP verifier now bounds source-TAR
+inspection to 16 MiB per regular member and 64 MiB total before scanning for
+private credential signatures. Regression tests cover both limits and prove
+the output ZIP is not created on refusal. The package test module and Python
+compile/diff checks passed on Windows; Linux-only stage-ro cases remain CI.
+
 P1-02, 2026-12-08. Expanded replacement-journal refusal coverage: duplicate
 keys, unknown fields, >8 KiB input, and group/world-readable mode all must
 retain the original evidence and cause zero provider requests; the existing

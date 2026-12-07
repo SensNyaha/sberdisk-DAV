@@ -33,11 +33,15 @@ class OfflineRCPackageTests(unittest.TestCase):
             self.artifacts[name] = p.digest(path)
 
     def tar_member(self, name, data):
+        self.tar_members([(name, data)])
+
+    def tar_members(self, members):
         with tarfile.open(self.source, "w", format=tarfile.PAX_FORMAT,
                           pax_headers={"comment": COMMIT}) as archive:
-            member = tarfile.TarInfo(name)
-            member.size = len(data)
-            archive.addfile(member, io.BytesIO(data))
+            for name, data in members:
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
 
     def build(self, output=None, source_sha=None):
         with patch.object(p, "audit", return_value={"artifacts": self.artifacts}):
@@ -77,6 +81,19 @@ class OfflineRCPackageTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     self.build()
                 self.assertFalse(self.output.exists())
+
+    def test_source_archive_member_and_total_sizes_are_bounded(self):
+        with patch.object(p, "MAX_SOURCE_MEMBER_BYTES", 8):
+            self.tar_member("large.bin", b"x" * 9)
+            with self.assertRaisesRegex(ValueError, "member exceeds size limit"):
+                self.build()
+        self.assertFalse(self.output.exists())
+
+        with patch.object(p, "MAX_SOURCE_BYTES", 8):
+            self.tar_members([("one.bin", b"12345"), ("two.bin", b"6789")])
+            with self.assertRaisesRegex(ValueError, "uncompressed size limit"):
+                self.build()
+        self.assertFalse(self.output.exists())
 
     def test_changed_or_extra_member_is_rejected_by_the_standalone_verifier(self):
         self.build()
