@@ -1,5 +1,24 @@
 # Ordinary large-file tiers
 
+## 2026-12-08 — fresh 4 GiB metadata-retry run started
+
+A fresh `TestLargeOrdinaryStock4GiBFourMiBRealProvider` actor is running from
+source commit `a59a5a7`, which contains the immutable-metadata timeout retry.
+The exact run plan is retained privately under ignored `dist/` with SHA-256
+`aab93b015a43420c05439e153bf830e92ea566485826de682fecc86bf769d162`. Test
+binary SHA-256 is `d26de1416767ef30edc611e81fbc03bb43ede00835d8f154e49d45c20cdb2a16`;
+the matching current ChunkFUSE CLI SHA-256 is
+`0a77f79689c7415e093126edc9bd49a3cec66f79d6367f5e2c74d26edabe2928`.
+The new disposable root passed the real-TLS GET-only absence/quota preflight;
+available quota was 1,031,589,902,969 bytes against a 17,179,869,036-byte
+minimum. The actor is bounded to 4,294,967,259 final bytes, 4 MiB blocks,
+768 MiB stage, 96 GB cumulative transfer ledger, four concurrent network
+requests, 8 MiB/s application rate, one CPU, 2 GiB RAM and a 9-hour systemd
+wall limit. It performs no GC, deletion or purge. The recorded unit is
+`sberdav-v1-4g-live-a59a5a7-427b23417cd641d0.service`; initial status was
+`active/running`, PID 905015, zero restarts. This is an in-progress attempt,
+not acceptance. The prior failed actor and its evidence remain untouched.
+
 ## 2026-12-07 — live 4 GiB attempt stopped on metadata timeout
 
 The fresh real-provider `TestLargeOrdinaryStock4GiBFourMiBRealProvider` actor
