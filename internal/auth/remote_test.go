@@ -151,3 +151,33 @@ func TestRemoteMTLSRejectsUntrustedClientCertificate(t *testing.T) {
 		t.Fatal("accepted a client certificate from an untrusted CA")
 	}
 }
+
+func TestRemoteMTLSAgentRateLimitRecovers(t *testing.T) {
+	dir := t.TempDir()
+	caFile, serverCert, serverKey, clientCert, clientKey := remoteTestCertificates(t, dir)
+	tokenFile := filepath.Join(dir, "token.json")
+	if err := Save(tokenFile, sberdisk.Credentials{Authorization: "rate-limit-fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewAgentServer("127.0.0.1:0", caFile, serverCert, serverKey, tokenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(server.Handler)
+	ts.TLS = server.TLSConfig
+	ts.StartTLS()
+	defer ts.Close()
+	remote := RemoteSource{Endpoint: ts.URL, CAFile: caFile, CertFile: clientCert, KeyFile: clientKey, ServerName: "agent.test"}
+	first, err := remote.Renew(context.Background())
+	if err != nil || first.Authorization != "rate-limit-fixture" {
+		t.Fatal("first authenticated request failed", err)
+	}
+	if _, err := remote.Renew(context.Background()); err == nil || !strings.Contains(err.Error(), "agent HTTP 429") {
+		t.Fatal("immediate repeat was not rate limited", err)
+	}
+	time.Sleep(time.Second)
+	third, err := remote.Renew(context.Background())
+	if err != nil || third.Authorization != first.Authorization {
+		t.Fatal("rate limit did not recover", err)
+	}
+}

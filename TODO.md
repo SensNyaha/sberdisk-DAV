@@ -1,3 +1,8 @@
+P1-03/P1-05, 2026-12-07. Added mTLS agent rate-limit acceptance: the first
+authenticated JWT fetch succeeds, an immediate repeat receives HTTP 429, and
+the endpoint recovers after the one-second window. Five native Windows runs
+and auth vet passed; Windows CI repeats the test five times.
+
 P1-03/P1-05, 2026-12-07. Local token-file parsing now rejects duplicate
 JSON object keys, including case-folded aliases, while preserving valid
 `authorization`/`api_session` files with unrelated legacy fields. Five native
