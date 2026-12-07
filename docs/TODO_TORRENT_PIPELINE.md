@@ -8,7 +8,11 @@ CI repeats this case five times. Final Linux-target build, `go vet` and
 test-binary compilation passed. The Linux runtime/race regression has not run
 in this environment; hosted CI remains required. Fixed privacy-safe log labels
 distinguish corruption, missing entries, source changes and network admission;
-the redaction regression is included in the same repeated CI selection.
+the redaction regression is included in the same repeated CI selection. A
+failed durable queue-state write now returns an explicit unavailable sentinel
+and stops the worker; its read-only queue regression confirms the original
+pending job and no final intent are preserved. Runtime/race execution remains
+for hosted Linux CI.
 
 P0-05 bounded admission checkpoint, 2026-12-08. `NetworkBudget.acquire` now
 admits requests FIFO with at most four queued callers per permit; overload

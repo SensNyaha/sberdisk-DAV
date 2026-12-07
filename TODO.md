@@ -9,6 +9,10 @@ execution awaits hosted Linux CI.
 The associated diagnostics use fixed labels for corruption, missing entries,
 source changes and network admission pressure; regressions reject private
 URLs/paths and this diagnostic case is repeated in Linux CI.
+If the worker cannot durably save a failed-pass state, it now returns a
+dedicated sentinel and stops instead of rereading the same source. A
+read-only-queue regression verifies that the pending record remains unchanged
+and no final intent appears; Linux build/vet/test-binary compilation passed.
 
 P1-05, 2026-12-08. The Linux formatting gate now checks every tracked Go file
 with NUL-safe Git path enumeration, including standalone plugins and nested
