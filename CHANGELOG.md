@@ -1,3 +1,7 @@
+## 2026-12-07 — upload journal inspection and bounded Windows replacement
+
+- Serialized upload-journal scans and reads with same-process marker updates so diagnostic/recovery readers cannot observe partial marker transitions. Windows retries transient rename sharing failures for a bounded 140 ms and fails closed if a separate handle continues to block replacement. Focused Windows regressions and vet passed; Linux SDK/ChunkFS VPS suites passed under `PrivateNetwork`. The full VPS ChunkFUSE suite exposed and led to correction of a stale 12-hour expectation for the 4 GiB saturation case; the focused corrected test passed. A post-fix full run stalled in a stock/FUSE test after publication; that test passes when isolated, and both outcomes are retained as an unresolved suite-level issue. See `docs/SDK_UPLOAD_OWNER_CONTEXT.md` and `docs/VPS_KERNEL_PREFLIGHT.md`.
+
 ## 2026-12-06 — Partial multipart request body reset
 
 - Added a TCP reset fixture after the peer reads 32 KiB from a 4 MiB multipart part. SDK quarantine and no-replay passed in Docker and VPS race runs; the complete SDK race suite and vet passed in Docker. The test does not infer remote cleanup from a client-side reset. Simultaneous client/FUSE kill remains open. See `docs/VPS_UPLOAD_SESSION_RESPONSE_CUT.md`.

@@ -53,8 +53,19 @@ passed. A Linux/amd64 SDK test binary was cross-compiled (SHA-256
 `e586cb4b5fc5d0b325b8f295d6154957eb5b07a2669607bb6b0195f4ec9fd5bf`). The
 Windows sandbox's default temp path denied some file operations, and a
 20-repeat run had intermittent `testing.TempDir` cleanup errors after the
-assertions. These are retained as local test-environment limits. This change
-has not yet run on the VPS; the current shell has no SSH key/agent available.
+assertions. These are retained as local test-environment limits. Full Linux
+`pkg/sberdisk` and `pkg/chunkfs` suites passed on the VPS under
+`PrivateNetwork`, 1 CPU/2 GiB and no swap; no credentials or provider API were
+available. The complete ChunkFUSE run found one unrelated stale expectation
+in the maximum ordinary completion pass-time test; it was corrected to the
+implementation's 16-hour saturation at the 4 GiB publication ceiling, and
+the focused test passed on VPS. A subsequent full ChunkFUSE rerun stalled in
+`TestCompletionStockTransmissionSDKKernelFUSE` after both jobs published
+their finals; the Go dump retained the main test goroutine waiting for the
+subtest but could not capture the active FUSE goroutine. The same test had
+passed in the preceding full run and passed again by itself in 9.45 seconds.
+Full ChunkFUSE acceptance remains open; see `docs/VPS_KERNEL_PREFLIGHT.md`
+for the terminal evidence and limits.
 An experimental test that held a separate marker handle across replacement
 failed with Windows `Access is denied`, even when that handle requested delete
 sharing; the durable regression now verifies that this leaves the old marker

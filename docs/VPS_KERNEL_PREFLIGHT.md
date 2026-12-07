@@ -1,5 +1,50 @@
 # Offline kernel preflight for Docker and VPS
 
+## 2026-12-07 — journal concurrency regression and VPS package run
+
+Commit `bbbadfd` serializes upload-journal marker inspection with in-process
+updates and adds bounded Windows rename retries that retain the old marker
+on persistent sharing failures. Linux `pkg/sberdisk` and `pkg/chunkfs` test
+binaries passed on the VPS under `PrivateNetwork=yes`, 1 CPU, 2 GiB and no
+swap; the credential path was inaccessible. Their SHA-256 values were
+`e586cb4b5fc5d0b325b8f295d6154957eb5b07a2669607bb6b0195f4ec9fd5bf` and
+`5da96fe869e13e594c818ddd64e98aa7433a2b157364509bb5d6718b35445aaa`.
+
+The first full ChunkFUSE invocation stopped after discovering its test CLI
+helper had not been included. A separate complete invocation with the current
+helper ran 18m09s under the same network and CPU isolation, peaked at
+361.3 MiB, used no swap, and recorded zero OOM events. It reported 313 tests
+passed, 111 explicit opt-in skips, and one failure in
+`TestMountedCompletionPassLimit`: the expected duration for inputs exceeding
+the 4 GiB publication ceiling was 12 hours, while the implementation correctly
+saturated the sum at 4 GiB and returned 16 hours. The test expectation now
+uses explicit `time.Duration` values and expects 16 hours. Its rebuilt Linux
+test binary passed that focused test on the VPS in 35 ms (binary SHA-256
+`1c4b66fffb8b588f146fa06d782e23f279dfdb82fc48100cc1aea1efa6342a43`).
+
+Follow-up full-suite rerun on the fixed binary did not finish: it stalled in
+`TestCompletionStockTransmissionSDKKernelFUSE` after both stock test jobs
+reported successful final publication. A Go SIGQUIT dump showed the main
+test goroutine waiting for that subtest; the active FUSE goroutine stack was
+unavailable. The diagnostic runner was stopped after the test made no progress
+for several minutes, at 366.3 MiB peak and zero OOM events. This same stock
+test passed in the previous full run (9.20s), and a separate focused run after
+the stall passed in 9.45s. The hang is retained as an unresolved intermittent
+full-suite issue. The focused pass-limit test remains green; full ChunkFUSE
+acceptance is open.
+
+The full-run log is retained in ignored
+`dist/vps-current-head-bbbadfd-chunkfuse-full.log` (SHA-256
+`a3a29888fc1774236a6e01168dd51e9ee6ee0e187a4e5b5fc54888327e188cb6`). The
+post-fix hang log and Go dump are retained under ignored
+`dist/vps-current-head-bbbadfd-chunkfuse-rerun-hang.log` (SHA-256
+`af1cd9a240c051b56a4645fc8bee17c582bf3f6af45f95500387e7c02caa7f3f`). The
+isolated `TestCompletionStockTransmissionSDKKernelFUSE` pass log is retained
+under ignored `dist/vps-current-head-bbbadfd-completion-client-focused.log`
+(SHA-256 `592b6c1df7aa8601211ea94fbed3a8fae72f28f78ea9fca3e2a32431d8f1f2cb`).
+production read-only service remained active at PID 2123201. No SberDisk
+credentials or provider API were available to these runs.
+
 ## 2026-12-06 — failed 3 GiB cold read and bounded metadata retry
 
 A fresh read-only cold FUSE run against the existing 3 GiB ordinary final

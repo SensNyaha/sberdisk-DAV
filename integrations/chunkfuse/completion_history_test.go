@@ -25,25 +25,25 @@ func TestMountedCompletionPassLimit(t *testing.T) {
 	for _, tc := range []struct {
 		ordinary bool
 		sizes    []int64
-		minutes  time.Duration
+		want     time.Duration
 	}{
-		{true, nil, 30},
-		{false, []int64{512 << 20}, 30},
-		{true, []int64{128 << 20}, 30},
-		{true, []int64{128 << 20, 1}, 60},
-		{true, []int64{256<<20 - 37}, 60},
-		{true, []int64{512<<20 - 37}, 120},
-		{true, []int64{512<<20 + 1}, 150},
-		{true, []int64{1<<30 - 37}, 240},
-		{true, []int64{3<<30 - 37}, 720},
-		{true, []int64{1<<63 - 1, 1<<63 - 1}, 720},
+		{true, nil, 30 * time.Minute},
+		{false, []int64{512 << 20}, 30 * time.Minute},
+		{true, []int64{128 << 20}, 30 * time.Minute},
+		{true, []int64{128 << 20, 1}, 60 * time.Minute},
+		{true, []int64{256<<20 - 37}, 60 * time.Minute},
+		{true, []int64{512<<20 - 37}, 120 * time.Minute},
+		{true, []int64{512<<20 + 1}, 150 * time.Minute},
+		{true, []int64{1<<30 - 37}, 240 * time.Minute},
+		{true, []int64{3<<30 - 37}, 720 * time.Minute},
+		{true, []int64{1<<63 - 1, 1<<63 - 1}, 16 * time.Hour},
 	} {
 		var files []completionFile
 		for _, size := range tc.sizes {
 			files = append(files, completionFile{Size: size})
 		}
-		if got := completionPassLimit(tc.ordinary, files); got != tc.minutes*time.Minute {
-			t.Fatalf("ordinary=%v sizes=%v: got %v, want %v minutes", tc.ordinary, tc.sizes, got, tc.minutes)
+		if got := completionPassLimit(tc.ordinary, files); got != tc.want {
+			t.Fatalf("ordinary=%v sizes=%v: got %v, want %v", tc.ordinary, tc.sizes, got, tc.want)
 		}
 	}
 }

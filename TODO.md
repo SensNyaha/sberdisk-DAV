@@ -10,6 +10,20 @@ or SberDisk API and exited 0 in 61.5s. Binary SHA-256
 See `docs/VPS_KERNEL_PREFLIGHT.md`; initial failed suite evidence is retained
 under `dist/vps-sberdisk-linux-package-20261206/`.
 
+P0-02/P0-01, 2026-12-07 UTC. Commit `bbbadfd` serializes upload-journal
+inspection with marker updates and adds bounded Windows sharing-violation
+rename retries without deleting the old marker. Focused Windows checks/vet
+passed. Full Linux `pkg/sberdisk` and `pkg/chunkfs` suites passed on the VPS
+under `PrivateNetwork`, 1 CPU/2 GiB and no swap. Full ChunkFUSE reported
+313 PASS/111 explicit opt-in SKIP and one stale 12-hour expectation for the
+4 GiB publication-ceiling case; that test now expects 16 hours. The focused
+fixed test passed on VPS; a full rerun stalled in
+`TestCompletionStockTransmissionSDKKernelFUSE` after both test finals were
+published; the same test passed in the preceding suite and in a separate
+9.45-second focused VPS run. A Go dump and logs are preserved for diagnosis.
+No provider API or credentials were available, and
+production RO PID 2123201 stayed active. See `docs/VPS_KERNEL_PREFLIGHT.md`.
+
 P0-04, 2026-12-06 UTC. Fresh candidate-build read-only cold FUSE run on the
 same 3 GiB final passed after `Client.Find` gained the bounded immutable GET
 connection-reset retry. It read 3,221,225,435 bytes with the original full
