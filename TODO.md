@@ -1,3 +1,8 @@
+P1-05, 2026-12-08. CI now runs `go mod verify` in each of the root,
+ChunkFUSE and rclone modules after their tests. Local verification passed for
+root and ChunkFUSE; rclone needed an uncached `bazil.org/fuse` module file and
+the network proxy reset the request. Hosted CI must confirm this new step.
+
 P1-05, 2026-12-08. The standalone release ZIP verifier now bounds source-TAR
 inspection to 16 MiB per regular member and 64 MiB total, and ZIP inputs to
 512 MiB, entries to 256 MiB, and total uncompressed data to 1 GiB. Container
