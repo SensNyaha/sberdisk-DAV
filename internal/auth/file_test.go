@@ -54,6 +54,34 @@ func TestCredentialFileRejectsDuplicateJSONKeys(t *testing.T) {
 	}
 }
 
+func TestCredentialFileSizeIsBoundedForReadAndWrite(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token.json")
+	original := sberdisk.Credentials{Authorization: "original-token"}
+	if err := Save(file, original); err != nil {
+		t.Fatal(err)
+	}
+	validLarge := sberdisk.Credentials{Authorization: strings.Repeat("x", 24<<10)}
+	if err := Save(file, validLarge); err != nil {
+		t.Fatal("rejected a valid credential below the serialized-size cap", err)
+	}
+	if err := Save(file, sberdisk.Credentials{Authorization: strings.Repeat("x", maxCredentialFileBytes)}); err == nil {
+		t.Fatal("saved credential data above the file limit")
+	}
+	if err := Save(file, sberdisk.Credentials{Authorization: strings.Repeat("\x01", maxCredentialFileBytes/6)}); err == nil {
+		t.Fatal("saved escaped credential data above the file limit")
+	}
+	if got, err := (FileSource{Path: file}).Credentials(t.Context()); err != nil || got != validLarge {
+		t.Fatal("rejected save changed the current credential", got, err)
+	}
+	tooLarge := `{"authorization":"` + strings.Repeat("x", maxCredentialFileBytes) + `"}`
+	if err := os.WriteFile(file, []byte(tooLarge), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (FileSource{Path: file}).Credentials(t.Context()); err == nil || !strings.Contains(err.Error(), "64 KiB limit") {
+		t.Fatal("read accepted an oversized credential file", err)
+	}
+}
+
 func TestCredentialPublishDeadlineWhileAnotherWriterHoldsGuard(t *testing.T) {
 	store := FileSource{Path: filepath.Join(t.TempDir(), "token.json")}
 	old := sberdisk.Credentials{Authorization: "original"}

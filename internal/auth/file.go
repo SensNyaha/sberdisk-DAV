@@ -22,6 +22,8 @@ import (
 // replace the file without restarting the rclone backend.
 type FileSource struct{ Path string }
 
+const maxCredentialFileBytes = 64 << 10
+
 func (s FileSource) Credentials(_ context.Context) (sberdisk.Credentials, error) {
 	b, err := s.read()
 	if err != nil {
@@ -41,12 +43,27 @@ func (s FileSource) read() ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("token file must be a regular, non-symlink file")
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("token file permissions must be 0600 or stricter")
-	}
-	b, err := os.ReadFile(s.Path)
+	f, err := os.Open(s.Path)
 	if err != nil {
 		return nil, fmt.Errorf("read token file: %w", err)
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return nil, errors.New("token file changed while opening")
+	}
+	if runtime.GOOS != "windows" && opened.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("token file permissions must be 0600 or stricter")
+	}
+	if opened.Size() > maxCredentialFileBytes {
+		return nil, errors.New("token file exceeds the 64 KiB limit")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxCredentialFileBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read token file: %w", err)
+	}
+	if len(b) > maxCredentialFileBytes {
+		return nil, errors.New("token file exceeds the 64 KiB limit")
 	}
 	return b, nil
 }
@@ -193,6 +210,17 @@ func acquireTokenGuard(ctx context.Context, file string) (*filelock.Lock, error)
 }
 
 func saveFile(ctx context.Context, file string, c sberdisk.Credentials) error {
+	if len(c.Authorization)+len(c.APISession) > maxCredentialFileBytes {
+		return errors.New("credential data exceeds the 64 KiB file limit")
+	}
+	encoded, err := json.Marshal(c)
+	if err != nil {
+		return errors.New("cannot encode credential file")
+	}
+	encoded = append(encoded, '\n')
+	if len(encoded) > maxCredentialFileBytes {
+		return errors.New("credential data exceeds the 64 KiB file limit")
+	}
 	temp, err := os.CreateTemp(filepath.Dir(file), ".sberdisk-token-*")
 	if err != nil {
 		return err
@@ -202,8 +230,7 @@ func saveFile(ctx context.Context, file string, c sberdisk.Credentials) error {
 		temp.Close()
 		return err
 	}
-	enc := json.NewEncoder(temp)
-	if err := enc.Encode(c); err != nil {
+	if _, err := temp.Write(encoded); err != nil {
 		temp.Close()
 		return err
 	}

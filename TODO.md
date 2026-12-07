@@ -1,3 +1,9 @@
+P1-03/P0-05, 2026-12-08. Token files now use bounded reads (64 KiB maximum,
+including growth after open) and bounded atomic writes; oversized or heavily
+escaped credentials are rejected before replacing the current file. A 24 KiB
+credential remains supported. Five native Windows repetitions, auth vet and
+diff checks passed; Windows CI repeats the read/write bound regression.
+
 P1-03/P1-05, 2026-12-07. Added mTLS agent rate-limit acceptance: the first
 authenticated JWT fetch succeeds, an immediate repeat receives HTTP 429, and
 the endpoint recovers after the one-second window. Five native Windows runs

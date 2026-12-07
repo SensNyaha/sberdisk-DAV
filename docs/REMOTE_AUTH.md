@@ -56,6 +56,8 @@ validates changed JWTs against the provider before atomic replacement,
 preserves the old file on failure, and skips rewriting unchanged tokens.
 Polling failures back off with redacted status output. SIGINT/SIGTERM stops
 the process; service restart is bounded in the template.
+Credential JSON is limited to 64 KiB on reads and writes; duplicate object
+keys are rejected so a token file cannot select credentials ambiguously.
 
 Automatic renewal and the watcher compare the token file with its contents
 before the network request. If another command published credentials during
