@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"example.com/go-sberdisk/internal/testtemp"
 )
 
 func TestQuarantineHealthLocalOnlyAndNoRelease(t *testing.T) {
 	root := safeConcurrentTestRoot
-	journal := t.TempDir()
+	journal := testtemp.Dir(t)
 	if err := os.Chmod(journal, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +85,7 @@ func TestQuarantineHealthLocalOnlyAndNoRelease(t *testing.T) {
 }
 func TestQuarantineHealthFutureClockAndCorruptFailClosed(t *testing.T) {
 	root := safeConcurrentTestRoot
-	journal := t.TempDir()
+	journal := testtemp.Dir(t)
 	if err := os.Chmod(journal, 0700); err != nil {
 		t.Fatal(err)
 	}

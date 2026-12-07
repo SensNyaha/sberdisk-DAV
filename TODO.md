@@ -1,3 +1,16 @@
+P0-04/P1-05, 2026-12-08. Immutable lookup retry now grants the extra attempt
+only when pre-response timeouts are consecutive; any intervening HTTP response
+resets the timeout streak while preserving the total transport retry budget.
+Regression covers `timeout -> 500 -> timeout` stopping without a fourth GET,
+and the existing two-consecutive-timeout recovery remains covered. Full
+`pkg/sberdisk` passed in 61.340s; auth tests, vet and diff checks passed too.
+
+P1-03/P1-05, 2026-12-08. Two Windows tests that reproduced intermittent
+`t.TempDir` cleanup races now use the repository's bounded `testtemp.Dir`
+cleanup helper. Each passed ten focused repetitions. Full `pkg/sberdisk`
+and `internal/auth` passed afterward; this addresses Windows temp cleanup,
+not the separate Linux race/hosted CI gates.
+
 P1-02, 2026-12-08. The replacement history regression now covers both archive
 crash cuts: resuming a partial exact prefix and accepting a fully written exact
 archive while the completed active record remains. Ten repetitions, vet and

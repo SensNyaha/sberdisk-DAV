@@ -52,7 +52,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	}
 	unauthorizedRefreshUsed := false
 	transportRetries := 0
-	immutableTimeoutRetries := 0
+	consecutiveImmutableTimeouts := 0
 	for attempt := 0; attempt < 4; attempt++ {
 		creds, err := c.source.Credentials(ctx)
 		if err != nil {
@@ -81,7 +81,8 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		if err != nil {
 			// GETs share one retry for pre-response timeout and EOF.
 			// Immutable reads permit one additional retry only when the first two
-			// failures were consecutive pre-response timeouts. EOF/reset retries
+			// failures were consecutive pre-response timeouts. Any HTTP response
+			// breaks that timeout streak. EOF/reset retries
 			// keep their original one-retry contract.
 			// Writer lookups have their own bounded whole-list retry.
 			var netErr net.Error
@@ -100,7 +101,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 			}
 			retryLimit := 1
 			if ctx.Value(immutableLookupResetRetryKey{}) == true && retryTimeout &&
-				transportRetries > 0 && immutableTimeoutRetries == transportRetries {
+				consecutiveImmutableTimeouts > 0 {
 				retryLimit = 2
 			}
 			if !(retryTimeout || retryEOF || retryReset) || transportRetries >= retryLimit || attempt == 3 || ctx.Err() != nil {
@@ -120,8 +121,10 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				return nil, fmt.Errorf("sberdisk %s GET transport: %w", resource, err)
 			}
 			transportRetries++
-			if retryTimeout {
-				immutableTimeoutRetries++
+			if ctx.Value(immutableLookupResetRetryKey{}) == true && retryTimeout {
+				consecutiveImmutableTimeouts++
+			} else {
+				consecutiveImmutableTimeouts = 0
 			}
 			select {
 			case <-ctx.Done():
@@ -130,6 +133,9 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				continue
 			}
 		}
+		// A successful HTTP exchange, including a retryable status response,
+		// interrupts any run of consecutive pre-response timeouts.
+		consecutiveImmutableTimeouts = 0
 		if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusPartialContent {
 			return res, nil
 		}

@@ -55,7 +55,7 @@ func TestCredentialFileRejectsDuplicateJSONKeys(t *testing.T) {
 }
 
 func TestCredentialFileSizeIsBoundedForReadAndWrite(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "token.json")
+	file := filepath.Join(testtemp.Dir(t), "token.json")
 	original := sberdisk.Credentials{Authorization: "original-token"}
 	if err := Save(file, original); err != nil {
 		t.Fatal(err)

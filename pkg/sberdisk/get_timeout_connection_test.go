@@ -2,10 +2,13 @@ package sberdisk
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -67,6 +70,30 @@ func TestImmutableMetadataLookupAllowsTwoBoundedTimeoutRetries(t *testing.T) {
 					blocked, requests.Load(), connections.Load(), h2.Load(), entry, err)
 			}
 		})
+	}
+}
+
+func TestImmutableMetadataExtraRetryRequiresConsecutiveTimeouts(t *testing.T) {
+	var requests atomic.Int64
+	c, err := New(fakeSource{c: Credentials{Authorization: "only-local-fixture"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.endpoint = "https://example.invalid"
+	c.httpClient.Transport = testRoundTrip(func(req *http.Request) (*http.Response, error) {
+		switch requests.Add(1) {
+		case 1, 3:
+			return nil, context.DeadlineExceeded
+		case 2:
+			return &http.Response{StatusCode: http.StatusInternalServerError, Header: make(http.Header),
+				Body: io.NopCloser(strings.NewReader("{}")), Request: req}, nil
+		default:
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+				Body: io.NopCloser(strings.NewReader(`{"data":[{"id":123,"name":"target.bin","bytes":4194304}],"meta":{"current_page":1,"last_page":1}}`)), Request: req}, nil
+		}
+	})
+	if _, err = c.FindFirst(t.Context(), "/docs/target.bin"); !errors.Is(err, context.DeadlineExceeded) || requests.Load() != 3 {
+		t.Fatalf("non-consecutive timeouts received the extra retry: requests=%d error=%v", requests.Load(), err)
 	}
 }
 
