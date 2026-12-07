@@ -6,6 +6,9 @@ resource and source-change errors retain bounded retry. The false-completion
 regression now asserts one attempt/no final, and CI repeats it five times.
 Linux-target ChunkFUSE build, vet and test-binary compile passed; runtime/race
 execution awaits hosted Linux CI.
+The associated diagnostics use fixed labels for corruption, missing entries,
+source changes and network admission pressure; regressions reject private
+URLs/paths and this diagnostic case is repeated in Linux CI.
 
 P1-05, 2026-12-08. The Linux formatting gate now checks every tracked Go file
 with NUL-safe Git path enumeration, including standalone plugins and nested
