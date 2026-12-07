@@ -1,5 +1,26 @@
 # Ordinary large-file tiers
 
+## 2026-12-07 — live 4 GiB attempt stopped on metadata timeout
+
+The fresh real-provider `TestLargeOrdinaryStock4GiBFourMiBRealProvider` actor
+stopped after 14,349.60s at 89.5% of the stock download. A FUSE write failed
+while assembling a pressured block: `cause=timeout read_phase=metadata`.
+Earlier slow uploads/verifications had returned successfully. The failure is
+retained; the actor was not restarted. Its registered job has no final and no
+entries. The volume has 769 current and 489 retired source blocks plus 6,119
+staged records. All 1,258 source uploads have durable owned receipts, with no
+SDK pending-upload markers and no volume pending intent. The cumulative ledger
+is 12,629,049,344 of 96,000,000,000 bytes in 3,011 operations; none is refunded
+or reset. The service exited 1 after closing the test mount. Peak memory was
+951.6 MiB, swap was zero, and production rclone PID 2123201 remained mounted
+read-only and unchanged. No final was published and no cleanup was run.
+
+In response, immutable metadata lookups now allow one extra GET only after
+two consecutive pre-response timeouts; the ordinary one-retry limit and
+existing EOF/reset behavior are unchanged. The full `pkg/sberdisk` and
+`pkg/chunkfs` unit suites passed on the Linux VPS with the updated SDK. A fresh
+4 GiB live attempt and exact cleanup of this failed scope remain open.
+
 ## 2026-12-06 — opt-in 4 GiB stock/FUSE acceptance on the VPS
 
 The 4 GiB tier is explicit; the default CLI file limit and transfer budget

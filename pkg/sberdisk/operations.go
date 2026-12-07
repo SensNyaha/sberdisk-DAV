@@ -52,6 +52,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	}
 	unauthorizedRefreshUsed := false
 	transportRetries := 0
+	immutableTimeoutRetries := 0
 	for attempt := 0; attempt < 4; attempt++ {
 		creds, err := c.source.Credentials(ctx)
 		if err != nil {
@@ -79,7 +80,9 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		res, err := client.Do(req)
 		if err != nil {
 			// GETs share one retry for pre-response timeout and EOF.
-			// Immutable read lookups also admit a reset within that budget.
+			// Immutable reads permit one additional retry only when the first two
+			// failures were consecutive pre-response timeouts. EOF/reset retries
+			// keep their original one-retry contract.
 			// Writer lookups have their own bounded whole-list retry.
 			var netErr net.Error
 			retryTimeout := errors.Is(err, context.DeadlineExceeded) ||
@@ -95,7 +98,12 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				// and the separate non-replayable upload pool stay intact.
 				client.CloseIdleConnections()
 			}
-			if !(retryTimeout || retryEOF || retryReset) || transportRetries >= 1 || attempt == 3 || ctx.Err() != nil {
+			retryLimit := 1
+			if ctx.Value(immutableLookupResetRetryKey{}) == true && retryTimeout &&
+				transportRetries > 0 && immutableTimeoutRetries == transportRetries {
+				retryLimit = 2
+			}
+			if !(retryTimeout || retryEOF || retryReset) || transportRetries >= retryLimit || attempt == 3 || ctx.Err() != nil {
 				// net/http wraps transport failures in *url.Error, whose
 				// Error() contains the full private cloud path and query.
 				// Retain the underlying error for errors.Is/As, but never
@@ -112,6 +120,9 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 				return nil, fmt.Errorf("sberdisk %s GET transport: %w", resource, err)
 			}
 			transportRetries++
+			if retryTimeout {
+				immutableTimeoutRetries++
+			}
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()

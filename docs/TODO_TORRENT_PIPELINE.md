@@ -34,6 +34,19 @@ connection, so only systemd exit status and resource evidence remain. Live 4 GiB
 provider publication, cleanup, quota and resource acceptance remain open. See
 [the large-file tier report](ORDINARY_LARGE_FILE_TIER.md#2026-12-06--opt-in-4-gib-stockfuse-acceptance-on-the-vps).
 
+P0-04 live checkpoint, 2026-12-07. The fresh 4 GiB real-provider actor failed
+at 89.5% after 14,349.60s when a pressure-assembly metadata GET timed out and
+the stock client received EIO. Preserve the scope: 769 current + 489 retired
+source objects, 6,119 staged records, 1,258 matching durable owned receipts,
+no upload-pending marker, no volume pending intent and no final. Ledger
+12,629,049,344/96,000,000,000 bytes, 3,011 ops; do not reset or replay. The
+service exited, test mount disappeared, peak memory 951.6 MiB, swap 0, and the
+read-only production rclone mount/PID remained unchanged. Immutable metadata
+GETs now allow one extra retry only after two consecutive timeouts. Full SDK
+and ChunkFS unit suites passed on the VPS with the change. A new live scope is
+still required to prove the fix; exact cleanup of the failed scope is open. See
+[the failure and retry record](ORDINARY_LARGE_FILE_TIER.md#2026-12-07--live-4-gib-attempt-stopped-on-metadata-timeout).
+
 P0-01 layout checkpoint (2026-11-19): new CLI namespaces default to namespace3/
 files with original torrent paths and queue publication fences. Whole-list
 collision preflight and owner-context GC/purge proof implemented. Full root619/

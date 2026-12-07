@@ -163,10 +163,17 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 }
 
 func (c *Client) getJSON(ctx context.Context, resource string, query url.Values, output any) error {
-	// Allow one bounded retry of a pre-response transport timeout or EOF.
-	// Each metadata GET still has a 30-second response-header timeout;
-	// this overall budget permits a second idempotent GET, never a POST.
-	ctx, cancel := context.WithTimeout(ctx, 70*time.Second)
+	// Ordinary metadata GETs get one bounded pre-response retry. Immutable
+	// block lookups can get one additional retry after two consecutive timeouts:
+	// stage-pressure assembly must not turn a provider metadata stall into a
+	// torrent write EIO after hours of progress. Every request still has a
+	// 30-second response-header timeout; this remains GET-only and the caller's
+	// own deadline can be shorter.
+	timeout := 70 * time.Second
+	if ctx.Value(immutableLookupResetRetryKey{}) == true {
+		timeout = 110 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	res, err := c.request(ctx, http.MethodGet, resource, query, "")
 	if err != nil {
