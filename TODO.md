@@ -1,3 +1,15 @@
+P1-03/P1-05, 2026-12-08. A source-wide Windows run exposed one remaining
+SDK temp cleanup race in `TestConfirmedOwnedUploadPendingRelease`; its fixture
+now uses the bounded repository helper. This only addresses cleanup and does
+not alter journal assertions. The same run also confirmed the expected
+platform boundary: `chunkmerge`'s directory fsync and symlink tests require
+Linux and are not part of the Windows gate.
+
+The next full SDK repetition exposed the same cleanup race in
+`TestSandboxRecoveryDetectsReplacementDuringReadback`; that fixture also now
+uses the helper. Both focused regressions passed ten repetitions, and the full
+SDK package passed on Windows in 61.362s afterward.
+
 P1-05, 2026-12-08. The Windows journal CI selection now repeats the completed
 replacement-history archive recovery and consecutive immutable-timeout
 regression five times. These cases were already in Linux's full race suite;

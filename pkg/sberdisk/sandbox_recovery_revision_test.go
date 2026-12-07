@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"example.com/go-sberdisk/internal/testtemp"
 )
 
 func TestSandboxRecoveryDetectsReplacementDuringReadback(t *testing.T) {
@@ -68,7 +70,7 @@ func TestSandboxRecoveryDetectsReplacementDuringReadback(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			writer := persistentMockWriter(t, srv.URL, t.TempDir())
+			writer := persistentMockWriter(t, srv.URL, testtemp.Dir(t))
 			if err := writer.journal.acquire(p, 4); err != nil {
 				t.Fatal(err)
 			}

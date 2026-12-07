@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"example.com/go-sberdisk/internal/testtemp"
 )
 
 func TestConfirmedOwnedUploadPendingRelease(t *testing.T) {
@@ -15,7 +17,7 @@ func TestConfirmedOwnedUploadPendingRelease(t *testing.T) {
 	sha := strings.Repeat("b", 64)
 	for _, kind := range []string{"matching", "absent", "no-receipt", "foreign-owner", "changed-marker"} {
 		t.Run(kind, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testtemp.Dir(t)
 			if err := os.Chmod(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
