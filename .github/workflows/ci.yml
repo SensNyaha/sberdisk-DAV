@@ -36,6 +36,10 @@ jobs:
           go-version: '1.26.10'
       - name: Go formatting
         run: test -z "$(gofmt -l cmd pkg internal)"
+      - name: Repeat Linux credential durability and bounded admission regressions
+        run: |
+          go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification)$'
+          go test -race -count=5 ./pkg/chunkfs -run '^(TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting)$'
       - run: go test -race ./cmd/... ./internal/... ./pkg/...
       - name: Verify chunk compactor with loopback-only real SDK HTTP protocol
         run: go test -race -tags sberdisk_offline_lab -count=1 ./pkg/chunkmerge
@@ -72,6 +76,9 @@ jobs:
       - name: Run offline ChunkFUSE race tests
         working-directory: integrations/chunkfuse
         run: go test -race -count=1 ./...
+      - name: Repeat bounded-admission FUSE error mapping
+        working-directory: integrations/chunkfuse
+        run: go test -race -count=5 -run '^TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine$' .
       - name: Verify qBittorrent completion hook argument boundary
         working-directory: integrations/chunkfuse
         run: go test -race -count=5 -run '^TestQBittorrentCompletionHook' .
