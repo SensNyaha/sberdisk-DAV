@@ -5,12 +5,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -372,21 +375,24 @@ func TestInterruptedGCReviewLargeOwnedConfirmedPrefix(t *testing.T) {
 	if err != nil || after != original || deletes.Load() != 2 || f.posts.Load() != 0 || !errors.Is(f.q.gcFence(ctx), chunkfs.ErrBusy) {
 		t.Fatal("GET review changed non-budget evidence, dispatched a POST, or released the fence", err)
 	}
-	for _, pattern := range []string{filepath.Join(f.journal, "*.upload-owned"), filepath.Join(f.q.dir, ownedCleanupLedgerName)} {
-		files, err := filepath.Glob(pattern)
-		if err != nil || len(files) == 0 {
-			t.Fatal("fixture lacks immutable ownership evidence", err)
+	source := tx.Plan.Files[0].Sources[0]
+	full := tx.Plan.Scope + "/" + source.Key
+	originDigest := sha256.Sum256([]byte("sberdisk-sandbox-upload-v1\x00" + tx.Plan.Scope + "\x00" + full))
+	origin := filepath.Join(f.journal, hex.EncodeToString(originDigest[:])+"-"+strconv.FormatInt(source.Identity.ID, 10)+".upload-owned")
+	for _, evidence := range []string{origin, filepath.Join(f.q.dir, ownedCleanupLedgerName)} {
+		if _, err := os.Stat(evidence); err != nil {
+			t.Fatal("fixture lacks exact immutable ownership evidence", err)
 		}
 		before := f.budget.Stats()
-		if err = os.Rename(files[0], files[0]+".held"); err != nil {
+		if err := os.Rename(evidence, evidence+".held"); err != nil {
 			t.Fatal(err)
 		}
 		_, err = reviewInterruptedCompletionGC(ctx, f.n, f.q, tx.PlanSHA256, f.journal, f.proof, check)
-		if restore := os.Rename(files[0]+".held", files[0]); restore != nil {
+		if restore := os.Rename(evidence+".held", evidence); restore != nil {
 			t.Fatal(restore)
 		}
 		if err == nil || f.budget.Stats() != before || deletes.Load() != 2 || f.posts.Load() != 0 {
-			t.Fatal("review accepted missing origin or policy evidence or spent ledger before refusal", err)
+			t.Fatalf("review did not refuse missing evidence without side effects: err=%v budget_before=%+v budget_after=%+v deletes=%d posts=%d evidence=%s", err, before, f.budget.Stats(), deletes.Load(), f.posts.Load(), evidence)
 		}
 	}
 }

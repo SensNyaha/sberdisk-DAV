@@ -1,5 +1,25 @@
 # Offline kernel preflight for Docker and VPS
 
+## 2026-12-07 — bounded FUSE teardown and full ChunkFUSE suite
+
+The test mount teardown now runs `fusermount3 -u` and mount termination under
+one shared 20-second deadline. This closes the unbounded unmount path that
+stalled the preceding full run after both stock test jobs had published.
+The stock Transmission/SDK/kernel-FUSE case passed three isolated VPS runs.
+
+The next full run exposed one flaky test fixture: its `*.upload-owned` glob
+could hide an unrelated receipt, allowing a review GET to spend budget before
+the intended missing-origin refusal. The test now removes the exact receipt
+for a source in its GC plan. The corrected test passed 10 consecutive VPS
+runs. Final full ChunkFUSE suite passed in 18m18s: 314 PASS, 111 explicit
+opt-in SKIP, 0 FAIL. It ran with `PrivateNetwork`, 1 CPU, 2 GiB memory cap,
+no swap, and no credentials/API access. Sampled cgroup memory peaked at
+382,922,752 bytes; OOM counters stayed zero. Production read-only mount PID
+2123201 remained unchanged. Test binary SHA-256
+`0042edf10a735f6aae346986ed4d3f61427c37ae8aac59a64f56be8143664b23`; full
+log SHA-256 `26a8c2c46d614338d70cd6947b3f95af19ca307c94071f7735f6d9ecdecfc219`
+is retained under ignored `dist/vps-current-head-chunkfuse-final.log`.
+
 ## 2026-12-07 — journal concurrency regression and VPS package run
 
 Commit `bbbadfd` serializes upload-journal marker inspection with in-process

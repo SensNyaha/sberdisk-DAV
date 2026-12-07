@@ -1,3 +1,16 @@
+P0-01/P0-02, 2026-12-07 UTC. Bounded the stock completion test's FUSE teardown
+to a shared 20-second unmount/termination deadline. A full offline VPS
+ChunkFUSE suite then passed: 314 PASS, 111 explicit opt-in SKIP, 0 FAIL in
+18m18s, under PrivateNetwork/1 CPU/2 GiB/no swap and without credentials or
+SberDisk API. The suite exposed a flaky test that removed the first globbed
+upload receipt rather than a receipt bound to its GC plan; the fixture now
+removes the exact planned source receipt and passed 10 consecutive VPS runs.
+Sampled memory peak was 382,922,752 bytes, OOM counters were zero, and
+production RO PID 2123201 remained unchanged. Linux ChunkFUSE `go vet .`
+passed. Binary SHA-256 `0042edf10a735f6aae346986ed4d3f61427c37ae8aac59a64f56be8143664b23`;
+log SHA-256 `26a8c2c46d614338d70cd6947b3f95af19ca307c94071f7735f6d9ecdecfc219`.
+See `docs/VPS_KERNEL_PREFLIGHT.md`; full log stays private in ignored `dist`.
+
 P0-02, 2026-12-06 UTC. Coordinated the immutable metadata reset retry with
 upload preflight's complete-listing retry. Upload preflight now suppresses
 the per-GET retry and keeps its bounded whole-list restart; immutable readers

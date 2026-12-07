@@ -197,7 +197,12 @@ func runCompletionClientScenario(t *testing.T, live, prepareGC bool) {
 		if !mounted {
 			return
 		}
-		if exec.Command("fusermount3", "-u", mnt).Run() != nil {
+		unmountCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if exec.CommandContext(unmountCtx, "fusermount3", "-u", mnt).Run() != nil {
+			if errors.Is(unmountCtx.Err(), context.DeadlineExceeded) {
+				t.Fatal("same mount unmount deadline exceeded; no replacement")
+			}
 			t.Fatal("same mount unmount failed")
 		}
 		select {
@@ -206,7 +211,7 @@ func runCompletionClientScenario(t *testing.T, live, prepareGC bool) {
 				t.Fatal("mount exit failed")
 			}
 			mounted = false
-		case <-time.After(20 * time.Second):
+		case <-unmountCtx.Done():
 			t.Fatal("mount termination unconfirmed; no replacement")
 		}
 	}
