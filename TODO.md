@@ -1,3 +1,16 @@
+P0-05, 2026-12-08. Completion workers now persist bounded backoff after a
+definite pre-dispatch `ErrNetworkBusy`; an `ErrPending`/unknown upload result
+still blocks without replay. The queue saturation and worker-backpressure
+Linux regressions passed five repetitions under `PrivateNetwork`, 5% CPU and
+256 MiB before a test-only deferred-close cleanup. Final Linux-target
+ChunkFUSE build, vet and test-binary compile passed after that cleanup, and
+the CI repeat selection includes the new regression. Commit `a67407a`.
+Hosted Linux race execution remains open. Windows package-wide ChunkFS tests
+are not evidence here because sandbox temp-directory fsync is denied. A fresh
+VPS status query was denied by automatic review when routed through Desktop
+Commander; local OpenSSH has no available agent/key access in this sandbox, so
+the independent 4 GiB actor was not inspected or changed.
+
 P1-03/P1-05, 2026-12-08. Remote credential import no longer strips
 `ErrCredentialDurabilityUncertain` into a generic persistence error. A fault
 regression proves the caller receives the safe sentinel, not the injected
