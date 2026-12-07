@@ -64,6 +64,9 @@ jobs:
       - name: Run offline ChunkFUSE race tests
         working-directory: integrations/chunkfuse
         run: go test -race -count=1 ./...
+      - name: Verify qBittorrent completion hook argument boundary
+        working-directory: integrations/chunkfuse
+        run: go test -race -count=5 -run '^TestQBittorrentCompletionHook' .
       - name: Verify mandatory failure-artifact and manifest guards
         working-directory: integrations/chunkfuse
         run: |
