@@ -654,15 +654,6 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	if exists {
 		return Entry{}, errors.New("refusing overwrite: target already exists")
 	}
-	// The completed GET preflight is the last safe point to observe caller
-	// cancellation before the non-replayable session POST intent is retained.
-	// If cancellation is already visible, release the claim as a definite
-	// no-dispatch outcome; after the next boundary, any transport error remains
-	// quarantined because dispatch can no longer be disproven.
-	if err := ctx.Err(); err != nil {
-		lookupFailed = true
-		return Entry{}, err
-	}
 	serial := w.uploadSerial.Add(1)
 	if serial > math.MaxInt32 {
 		return Entry{}, errors.New("upload request ID exhausted")
@@ -673,6 +664,14 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	spec := UploadFileSpec{ID: requestID, AutoRename: false, Category: "Autoload", CreatesFolders: true, FilePath: full, FileType: mimeType, Size: size}
 	mutation, err := BuildUploadSessionMutation([]UploadFileSpec{spec})
 	if err != nil {
+		return Entry{}, err
+	}
+	// This is the last safe point to observe cancellation before retaining the
+	// non-replayable session POST intent. If cancellation is already visible,
+	// release the claim as definite no-dispatch; after this boundary, transport
+	// errors remain quarantined because dispatch can no longer be disproven.
+	if err := ctx.Err(); err != nil {
+		lookupFailed = true
 		return Entry{}, err
 	}
 	// Once a session POST could have been sent, retain the marker for

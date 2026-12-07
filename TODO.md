@@ -4,7 +4,7 @@ dispatch boundary. If already cancelled there, it releases the durable claim
 as definite no-dispatch rather than creating a false uncertain-upload
 quarantine. A deterministic test cancels after the GET response and proves
 one GET, zero POSTs, preserved context error and no pending marker. Ten focused
-repetitions, full Windows SDK tests (61.084s), SDK vet and current Linux/amd64
+repetitions, full Windows SDK tests (61.220s), SDK vet and current Linux/amd64
 test-binary cross-compile passed. This does not change classification once
 the mutation dispatch boundary is crossed.
 
