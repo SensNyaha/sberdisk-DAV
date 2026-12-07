@@ -44,6 +44,24 @@ func TestCredentialDirectorySync(t *testing.T) {
 	}
 }
 
+func TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token.json")
+	old := sberdisk.Credentials{Authorization: "old-token"}
+	if err := Save(file, old); err != nil {
+		t.Fatal("save original credential", err)
+	}
+	syncFailure := errors.New("injected directory sync failure")
+	next := sberdisk.Credentials{Authorization: "new-token"}
+	err := saveFileWithDirectorySync(t.Context(), file, next, func(string) error { return syncFailure })
+	if !errors.Is(err, ErrCredentialDurabilityUncertain) || !errors.Is(err, syncFailure) {
+		t.Fatalf("directory sync failure lost uncertain commit classification: %v", err)
+	}
+	got, readErr := (FileSource{Path: file}).Credentials(t.Context())
+	if readErr != nil || got != next {
+		t.Fatalf("atomic replacement visibility was misreported: %+v, %v", got, readErr)
+	}
+}
+
 func TestCredentialFileRejectsDuplicateJSONKeys(t *testing.T) {
 	for _, data := range []string{
 		`{"authorization":"first","authorization":"second"}`,

@@ -143,6 +143,11 @@ func (s FileSource) snapshot() (tokenSnapshot, error) {
 
 var errTokenChanged = errors.New("credential file changed during renewal")
 
+// ErrCredentialDurabilityUncertain means the credential file was atomically
+// replaced, but syncing its parent directory failed. The new value may be
+// visible now, while survival across a system crash is not confirmed.
+var ErrCredentialDurabilityUncertain = errors.New("credential replacement durability uncertain")
+
 // saveIfCurrent compares the pre-renewal snapshot and publishes under the same
 // lock as imports. A concurrent valid import may be returned to the caller.
 func (s FileSource) saveIfCurrent(ctx context.Context, expected tokenRevision, next sberdisk.Credentials) (sberdisk.Credentials, bool, error) {
@@ -210,6 +215,13 @@ func acquireTokenGuard(ctx context.Context, file string) (*filelock.Lock, error)
 }
 
 func saveFile(ctx context.Context, file string, c sberdisk.Credentials) error {
+	return saveFileWithDirectorySync(ctx, file, c, syncTokenDirectory)
+}
+
+func saveFileWithDirectorySync(ctx context.Context, file string, c sberdisk.Credentials, syncDirectory func(string) error) error {
+	if syncDirectory == nil {
+		return errors.New("credential directory sync is required")
+	}
 	if len(c.Authorization)+len(c.APISession) > maxCredentialFileBytes {
 		return errors.New("credential data exceeds the 64 KiB file limit")
 	}
@@ -247,7 +259,10 @@ func saveFile(ctx context.Context, file string, c sberdisk.Credentials) error {
 	if err := os.Rename(temp.Name(), file); err != nil {
 		return err
 	}
-	return syncTokenDirectory(filepath.Dir(file))
+	if err := syncDirectory(filepath.Dir(file)); err != nil {
+		return fmt.Errorf("%w: %w", ErrCredentialDurabilityUncertain, err)
+	}
+	return nil
 }
 
 func syncTokenDirectory(dir string) error {

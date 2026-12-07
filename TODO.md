@@ -1,3 +1,11 @@
+P1-03/P1-05, 2026-12-08. A failure syncing the credential directory happens
+after atomic rename and can leave the new value visible without confirmed
+crash durability. Auth now exposes `ErrCredentialDurabilityUncertain`; an
+injected directory-sync failure regression proves the caller can distinguish
+this state and re-read the visible replacement. Ten focused Windows
+repetitions, full auth tests, vet and Linux/amd64 test-binary cross-compile
+passed. Actual Linux filesystem failure injection remains untested.
+
 P1-03/P1-05, 2026-12-08. Credential replacement now syncs the containing
 directory after the private temporary file is flushed and atomically renamed,
 so Linux reports success only after the new directory entry is durable. The
