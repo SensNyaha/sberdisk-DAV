@@ -26,17 +26,23 @@ func logCompletionVerificationFailure(err error) {
 	switch {
 	case errors.Is(err, chunkfs.ErrPending):
 		cause = "pending"
+	case errors.Is(err, errCompletionSourceChanged):
+		cause = "source_changed"
 	case errors.Is(err, chunkfs.ErrCorrupt):
 		cause = "corrupt"
 	case errors.Is(err, chunkfs.ErrBudget), errors.Is(err, syscall.ENOSPC):
 		cause = "budget"
-	case errors.Is(err, chunkfs.ErrInvalid):
+	case errors.Is(err, chunkfs.ErrNetworkBusy):
+		cause = "network_busy"
+	case errors.Is(err, chunkfs.ErrInvalid), errors.Is(err, errNSInvalid):
 		cause = "invalid"
 	case errors.Is(err, io.ErrNoProgress):
 		cause = "no_progress"
 	case errors.Is(err, os.ErrClosed), errors.Is(err, io.ErrClosedPipe):
 		cause = "closed"
 	case errors.Is(err, os.ErrNotExist):
+		cause = "missing"
+	case errors.Is(err, errNSMissing):
 		cause = "missing"
 	case errors.Is(err, syscall.EIO):
 		cause = "local_io"
