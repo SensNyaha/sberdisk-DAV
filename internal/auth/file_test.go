@@ -38,6 +38,12 @@ func TestSaveAndRead(t *testing.T) {
 	}
 }
 
+func TestCredentialDirectorySync(t *testing.T) {
+	if err := syncTokenDirectory(t.TempDir()); err != nil {
+		t.Fatal("sync credential directory", err)
+	}
+}
+
 func TestCredentialFileRejectsDuplicateJSONKeys(t *testing.T) {
 	for _, data := range []string{
 		`{"authorization":"first","authorization":"second"}`,

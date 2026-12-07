@@ -1,3 +1,11 @@
+P1-03/P1-05, 2026-12-08. Credential replacement now syncs the containing
+directory after the private temporary file is flushed and atomically renamed,
+so Linux reports success only after the new directory entry is durable. The
+Windows path retains its existing atomic-rename behavior because Go does not
+provide reliable directory-handle sync there. Full Windows auth tests, auth/
+CLI vet and Linux/amd64 test-binary cross-compile passed; actual Linux fsync
+execution remains for hosted CI.
+
 P0-02/P1-05, 2026-12-08. Added a pre-dispatch cancellation recovery regression
 that forces durable pending-marker release to fail. The upload remains
 classified as uncertain, never as definitely undispatched; no session POST is

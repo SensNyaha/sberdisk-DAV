@@ -244,5 +244,25 @@ func saveFile(ctx context.Context, file string, c sberdisk.Credentials) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return os.Rename(temp.Name(), file)
+	if err := os.Rename(temp.Name(), file); err != nil {
+		return err
+	}
+	return syncTokenDirectory(filepath.Dir(file))
+}
+
+func syncTokenDirectory(dir string) error {
+	if runtime.GOOS == "windows" {
+		// Go cannot reliably open and sync directory handles on Windows.
+		return nil
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("open token directory for sync: %w", err)
+	}
+	syncErr := f.Sync()
+	closeErr := f.Close()
+	if syncErr != nil || closeErr != nil {
+		return fmt.Errorf("sync token directory: %w", errors.Join(syncErr, closeErr))
+	}
+	return nil
 }
