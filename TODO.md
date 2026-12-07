@@ -3,8 +3,10 @@ that forces durable pending-marker release to fail. The upload remains
 classified as uncertain, never as definitely undispatched; no session POST is
 sent and the original pending evidence remains recoverable. Ten focused
 Windows repetitions, the full Windows SDK suite (62.449s), SDK/auth vet and
-Linux/amd64 SDK test-binary cross-compile passed. This covers local release
-failure classification, not a provider-side crash boundary.
+Linux/amd64 SDK test-binary cross-compile passed. The Windows journal CI
+selection now repeats this boundary five times; that exact selection passed
+locally in 18.983s. This covers local release failure classification, not a
+provider-side crash boundary.
 
 P0-04, 2026-12-08. Retry-After parsing now supports delta-seconds and HTTP-date
 without multiplying untrusted large integers before capping them at ten
