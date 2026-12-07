@@ -1,3 +1,9 @@
+P1-05, 2026-12-08. The Linux formatting gate now checks every tracked Go file
+with NUL-safe Git path enumeration, including standalone plugins and nested
+modules, while ignoring private ignored artifacts under `dist/`. The same
+tracked-file check returned no unformatted files locally. Hosted CI remains
+unrun.
+
 P0-05, 2026-12-08. Completion workers now persist bounded backoff after a
 definite pre-dispatch `ErrNetworkBusy`; an `ErrPending`/unknown upload result
 still blocks without replay. The queue saturation and worker-backpressure

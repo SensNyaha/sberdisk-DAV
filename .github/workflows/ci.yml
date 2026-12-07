@@ -35,7 +35,7 @@ jobs:
         with:
           go-version: '1.26.10'
       - name: Go formatting
-        run: test -z "$(gofmt -l cmd pkg internal)"
+        run: test -z "$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)"
       - name: Repeat Linux credential durability and bounded admission regressions
         run: |
           go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification)$'
