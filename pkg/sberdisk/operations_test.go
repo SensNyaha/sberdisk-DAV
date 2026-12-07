@@ -282,6 +282,32 @@ func TestRateLimitRetry(t *testing.T) {
 		t.Fatalf("err %v count %d", err, attempts.Load())
 	}
 }
+
+func TestBoundedRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	future := now.Add(5 * time.Second).Format(http.TimeFormat)
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"0", 0},
+		{"1", time.Second},
+		{"10", 10 * time.Second},
+		{"18446744073709551615", 10 * time.Second}, // Clamp before duration multiplication.
+		{future, 5 * time.Second},
+		{now.Add(time.Hour).Format(http.TimeFormat), 10 * time.Second},
+		{now.Add(-time.Second).Format(http.TimeFormat), 0},
+		{"-1", 0},
+		{"not-a-date", 0},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			if got := boundedRetryAfter(tc.value, now); got != tc.want {
+				t.Fatalf("boundedRetryAfter(%q)=%s, want %s", tc.value, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRetryCancellation(t *testing.T) {
 	c := newMock(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)

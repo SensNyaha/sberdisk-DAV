@@ -1,3 +1,9 @@
+P0-04, 2026-12-08. Retry-After parsing now supports delta-seconds and HTTP-date
+without multiplying untrusted large integers before capping them at ten
+seconds. Past, malformed, zero, future-date, maximum-uint and bounded numeric
+cases pass. Five focused repetitions, the full Windows SDK suite (62.667s),
+SDK/auth vet and Linux/amd64 SDK test-binary cross-compile passed.
+
 P1-05, 2026-12-08. Windows focused CI now repeats the new upload-preflight
 timeout/503 full-list restart and pre-dispatch cancellation boundaries five
 times, in addition to the complete SDK regression suite.

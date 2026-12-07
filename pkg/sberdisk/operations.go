@@ -148,10 +148,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusPartialContent {
 			return res, nil
 		}
-		retryAfter := time.Duration(0)
-		if seconds, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && seconds > 0 {
-			retryAfter = time.Duration(seconds) * time.Second
-		}
+		retryAfter := boundedRetryAfter(res.Header.Get("Retry-After"), time.Now())
 		res.Body.Close()
 		apiErr := &APIError{Operation: resource, StatusCode: res.StatusCode, RetryAfter: retryAfter}
 		if res.StatusCode == http.StatusUnauthorized && !unauthorizedRefreshUsed {
@@ -181,8 +178,8 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		if retryAfter > backoff {
 			backoff = retryAfter
 		}
-		if backoff > 10*time.Second {
-			backoff = 10 * time.Second
+		if backoff > maxRetryAfter {
+			backoff = maxRetryAfter
 		}
 		timer := time.NewTimer(backoff)
 		select {
@@ -201,6 +198,31 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 }
 
 const maxFileListPages = 10000
+
+const maxRetryAfter = 10 * time.Second
+
+func boundedRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	seconds, err := strconv.ParseUint(value, 10, 64)
+	if err == nil {
+		if seconds == 0 {
+			return 0
+		}
+		if seconds >= uint64(maxRetryAfter/time.Second) {
+			return maxRetryAfter
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	retryAt, err := http.ParseTime(value)
+	if err != nil {
+		return 0
+	}
+	delay := retryAt.Sub(now)
+	if delay <= 0 {
+		return 0
+	}
+	return min(delay, maxRetryAfter)
+}
 
 // ErrInvalidPagination is safe to classify without exposing a cloud path or
 // server response. It never proves target absence or authorizes a mutation.
