@@ -1,3 +1,8 @@
+P1-02, 2026-12-08. The replacement history regression now covers both archive
+crash cuts: resuming a partial exact prefix and accepting a fully written exact
+archive while the completed active record remains. Ten repetitions, vet and
+diff checks passed on Windows; unrelated archive bytes still block.
+
 P1-03/P1-05, 2026-12-08. Added static regression checks tying the native mTLS
 auth watcher to its `LoadCredential` inputs, private tmpfs token path, and
 mount path/service gate. The checks reject inline credential Environment and

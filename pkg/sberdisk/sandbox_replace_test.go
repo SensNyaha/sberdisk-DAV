@@ -268,15 +268,36 @@ func TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration(t *tes
 	if err = os.WriteFile(archive, completedBefore[:len(completedBefore)/2], 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = w.ReplaceWithBackup(context.Background(), full, r.Current.ID, "application/octet-stream", int64(len(third)), bytes.NewReader(third)); err != nil {
+	r2, err := w.ReplaceWithBackup(context.Background(), full, r.Current.ID, "application/octet-stream", int64(len(third)), bytes.NewReader(third))
+	if err != nil {
 		t.Fatal("exact archive prefix prevented next generation", err)
 	}
 	retained, archiveErr = os.ReadFile(archive)
 	if archiveErr != nil || !bytes.Equal(retained, completedBefore) {
 		t.Fatal("archive prefix recovery differs from active completed record", archiveErr)
 	}
+	completed2, err := w.loadReplacement(full)
+	if err != nil || completed2.Phase != "complete" {
+		t.Fatal("second completed generation missing", err)
+	}
+	completed2Bytes, err := os.ReadFile(w.replacementPath(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive2 := filepath.Join(w.journal.dir, w.journal.digest(full)+"."+completed2.Transaction+".completed-replacement")
+	if err = os.WriteFile(archive2, completed2Bytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fourth := []byte("fourth-version")
+	if _, err = w.ReplaceWithBackup(context.Background(), full, r2.Current.ID, "application/octet-stream", int64(len(fourth)), bytes.NewReader(fourth)); err != nil {
+		t.Fatal("exact completed archive prevented next generation", err)
+	}
+	retained, archiveErr = os.ReadFile(archive2)
+	if archiveErr != nil || !bytes.Equal(retained, completed2Bytes) {
+		t.Fatal("exact completed archive changed", archiveErr)
+	}
 	history, _ := filepath.Glob(filepath.Join(w.journal.dir, "*.completed-replacement"))
-	if len(history) != 1 || f.uploads != 2 || f.renames != 4 || f.deletes != 0 {
+	if len(history) != 2 || f.uploads != 3 || f.renames != 6 || f.deletes != 0 {
 		t.Fatal("independent replacement history or operations incorrect")
 	}
 }
