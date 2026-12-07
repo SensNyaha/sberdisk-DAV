@@ -16,6 +16,10 @@ regression five times. These cases were already in Linux's full race suite;
 this closes the Windows-specific coverage gap for archive recovery and makes
 the retry contract explicit in the focused job.
 
+The Windows CI job now also runs the complete SDK and auth package suites
+after the repeated boundary tests. Both full packages passed locally on
+Windows; GitHub-hosted execution remains pending.
+
 P0-04/P1-05, 2026-12-08. Immutable lookup retry now grants the extra attempt
 only when pre-response timeouts are consecutive; any intervening HTTP response
 resets the timeout streak while preserving the total transport retry budget.
