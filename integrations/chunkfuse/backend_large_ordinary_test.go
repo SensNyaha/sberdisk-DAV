@@ -112,6 +112,18 @@ var largeStock3GiBFourMiB = largeStockTier{
 	coldFull:     true,
 }
 
+var largeStock4GiBFourMiB = largeStockTier{
+	scopePattern: `^/_go_sberdisk_rwtest_v151large_[a-f0-9]{16}$`,
+	size:         (4 << 30) - 37,
+	maxFile:      4 << 30,
+	block:        4 << 20,
+	stage:        768 << 20,
+	directStage:  768 << 20,
+	ledger:       96_000_000_000,
+	timeout:      8 * time.Hour,
+	coldFull:     true,
+}
+
 // The webseed and metainfo generator share a deterministic byte source. It
 // supports overlapping ranges without materializing a full seed file.
 type largeStockSeed struct {
@@ -203,6 +215,13 @@ func TestLargeOrdinaryStock3GiBFourMiBKernelOffline(t *testing.T) {
 	runLargeOrdinaryStock(t, largeStock3GiBFourMiB, false)
 }
 
+func TestLargeOrdinaryStock4GiBFourMiBKernelOffline(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_4_GIB_4_MIB_STOCK") != "1" {
+		t.Skip("explicit 4 GiB stock kernel test with 4 MiB blocks")
+	}
+	runLargeOrdinaryStock(t, largeStock4GiBFourMiB, false)
+}
+
 func TestLargeOrdinaryStockRealProvider(t *testing.T) {
 	runLargeOrdinaryStockLive(t, largeStock112MiB, "SBERDISK_LIVE_LARGE_ORDINARY_STOCK")
 }
@@ -232,6 +251,55 @@ func TestLargeOrdinaryStock3GiBFourMiBRealProvider(t *testing.T) {
 	tier.timeout = 24 * time.Hour
 	tier.requireQuotaAdmission = true
 	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_3_GIB_4_MIB_STOCK")
+}
+
+func TestLargeOrdinaryStock4GiBFourMiBRealProvider(t *testing.T) {
+	tier := largeStock4GiBFourMiB
+	tier.timeout = 24 * time.Hour
+	tier.requireQuotaAdmission = true
+	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_4_GIB_4_MIB_STOCK")
+}
+
+// TestLargeOrdinaryStock4GiBGetOnlyScopePreflight proves the exact disposable
+// root is absent and the account has enough room before the separately gated
+// stock publication test can send its first mutation. The client itself blocks
+// every non-GET request.
+func TestLargeOrdinaryStock4GiBGetOnlyScopePreflight(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_4_GIB_SCOPE_PREFLIGHT") != "1" {
+		t.Skip("explicit GET-only 4 GiB scope and quota preflight")
+	}
+	root := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	if !regexp.MustCompile(largeStock4GiBFourMiB.scopePattern).MatchString(root) {
+		t.Fatal("fresh disposable 4 GiB scope required")
+	}
+	parent, token := stockLivePaths(t, "SBERDISK_LARGE_STOCK")
+	client, err := sdk.NewReadOnly(privateJSONCredentials{path: token})
+	if err != nil {
+		t.Fatal("read-only SDK client", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := client.ProfileReachable(ctx); err != nil {
+		t.Fatal("verified TLS profile preflight", err)
+	}
+	if _, err := client.Find(ctx, root); !sdk.IsPathMissing(err) {
+		t.Fatal("fresh test root must be absent", err)
+	}
+	journal := filepath.Join(parent, "4g-get-only-preflight-journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal("create private GET-only preflight journal", err)
+	}
+	defer os.Remove(journal)
+	store, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, largeStock4GiBFourMiB.block, largeStock4GiBFourMiB.maxFile)
+	if err != nil {
+		t.Fatal("read-only quota adapter", err)
+	}
+	quota, err := store.ReadQuota(ctx)
+	minimum := 4 * largeStock4GiBFourMiB.size
+	if err != nil || !quota.Valid() || quota.AvailableBytes < minimum {
+		t.Fatal("insufficient or invalid quota for planned 4 GiB tier", err)
+	}
+	t.Logf("LARGE_ORDINARY_4_GIB_GET_ONLY_PREFLIGHT_PASS scope_absent=true available_bytes=%d used_bytes=%d total_bytes=%d required_minimum_bytes=%d", quota.AvailableBytes, quota.UsedBytes, quota.TotalBytes, minimum)
 }
 
 func runLargeOrdinaryStockLive(t *testing.T, tier largeStockTier, env string) {

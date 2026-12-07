@@ -22,6 +22,18 @@ fault/endurance matrix remain open. The complete 1 GiB cycle separately
 passed GC, purge and ordinary rclone readback.
 [Native 3 GiB acceptance](ORDINARY_LARGE_FILE_TIER.md#signed-422-during-the-post-purge-3-gib-cold-read).
 
+P0-04 implementation checkpoint, 2026-12-06. Added a separate opt-in 4 GiB
+ordinary-publication tier using 4 MiB blocks and the existing 96 GB large-file
+payload-ledger ceiling. Default per-file and cumulative limits are unchanged;
+existing 3 GiB scopes remain within their prior ledger bounds. The native VPS
+stock/FUSE offline run passed automatic publication, independent full SHA,
+cold full read/ranges and EROFS in 2h56m33s with 1.7 GiB peak memory and no
+swap. The full native `pkg/chunkfs` suite and focused 4 GiB ledger/volume tests
+also passed. The run did not access SberDisk; stdout was lost with the SSH
+connection, so only systemd exit status and resource evidence remain. Live 4 GiB
+provider publication, cleanup, quota and resource acceptance remain open. See
+[the large-file tier report](ORDINARY_LARGE_FILE_TIER.md#2026-12-06--opt-in-4-gib-stockfuse-acceptance-on-the-vps).
+
 P0-01 layout checkpoint (2026-11-19): new CLI namespaces default to namespace3/
 files with original torrent paths and queue publication fences. Whole-list
 collision preflight and owner-context GC/purge proof implemented. Full root619/

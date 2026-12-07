@@ -47,3 +47,6 @@ cleanup-gc-result-*.json
 # Python HAR schema tools
 __pycache__/
 *.pyc
+
+
+integrations/chunkfuse/dist

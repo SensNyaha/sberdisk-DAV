@@ -38,7 +38,8 @@ const (
 	DefaultLiveObjectMax          int64 = 100_000_000
 	immutableBlockDownloadTimeout       = 2 * time.Minute
 	LargePublicationThreshold     int64 = 1 << 30
-	MaxLivePublicationBytes       int64 = 3 << 30
+	// This explicit opt-in tier is separate from the unchanged default CLI cap.
+	MaxLivePublicationBytes       int64 = 4 << 30
 	MinLargePublicationBlockBytes int64 = 2 << 20
 )
 

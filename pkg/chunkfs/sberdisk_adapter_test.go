@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -20,6 +21,9 @@ func (noNetworkSource) Credentials(context.Context) (sdk.Credentials, error) {
 }
 
 func TestOrdinaryPublicationTierBindsAdapterAndTransferLimit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("publication ledger lock behavior requires Linux")
+	}
 	client, err := sdk.New(noNetworkSource{})
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,29 @@
 # Ordinary large-file tiers
 
+## 2026-12-06 — opt-in 4 GiB stock/FUSE acceptance on the VPS
+
+The 4 GiB tier is explicit; the default CLI file limit and transfer budget
+remain 100 MB and 500 MB. The native Linux test binary
+`23a42c7e5df006f2389b8f3c3c4405e70a1ac59ecfd9f28c590b85c06b0bf988` ran
+`TestLargeOrdinaryStock4GiBFourMiBKernelOffline` on the production VPS with
+stock Transmission, the current CLI and kernel FUSE. The 4,294,967,259-byte
+seed completed automatic publication; the independent full-final SHA check,
+cold full read, three cold ranges and `EROFS` assertion all passed. The
+systemd unit exited 0 after 2h56m33s, consuming 42m26.583s CPU. Peak memory
+was 1.7 GiB, swap peak was zero, and no test FUSE mount remained. The owner
+ran offline with private networking and no SberDisk token access; this does
+not establish live-provider acceptance. The successful harness removed its
+private test artifacts. Its stdout pipe was lost when the SSH connection
+reset, so the exact fixture SHA and test-reported sampled-memory value were
+not retained; systemd's successful exit is the available completion proof.
+
+A separate native Linux `pkg/chunkfs` run passed in 2m18.282s on one CPU,
+with a 237.8 MiB peak and zero swap. The focused 4 GiB boundary/ledger tests
+also passed. `go vet ./pkg/chunkfs ./pkg/sberdisk` passed locally. The
+Windows-hosted Go unit run is not valid Linux evidence: several tests depend
+on Linux file-lock and directory-fsync behavior and fail under Windows.
+Live 4 GiB SberDisk acceptance and owned-source cleanup remain open.
+
 ## 2026-12-02 — full cold 3 GiB kernel read
 
 The `a81f52e` offline ext4 run passed in 5129.71s with stock

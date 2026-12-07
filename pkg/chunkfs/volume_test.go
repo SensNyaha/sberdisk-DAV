@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -179,11 +180,15 @@ func TestSparseHolesReadAsZero(t *testing.T) {
 }
 
 func TestLargeVolumeRetainsStagedTailAtLegacyRecordLimit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("large staged-volume lock behavior requires Linux")
+	}
 	for _, tc := range []struct {
 		name              string
 		maxSize, maxStage int64
 	}{
 		{"explicit_3_GiB", 3 << 30, 2 << 20},
+		{"explicit_4_GiB", 4 << 30, 2 << 20},
 		{"offline_large_stage", 0, 768 << 20},
 		{"live_1_GiB", 1 << 30, 192 << 20},
 	} {
