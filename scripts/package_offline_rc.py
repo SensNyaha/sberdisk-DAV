@@ -46,6 +46,9 @@ PRIVATE_NAMES = {
 }
 MAX_SOURCE_MEMBER_BYTES = 16 << 20
 MAX_SOURCE_BYTES = 64 << 20
+MAX_PACKAGE_BYTES = 512 << 20
+MAX_ZIP_MEMBER_BYTES = 256 << 20
+MAX_ZIP_UNCOMPRESSED_BYTES = 1 << 30
 
 
 def is_hex(value, length):
@@ -106,9 +109,15 @@ def verify_members(archive):
     entries = archive.infolist()
     require(len(entries) == len(PAYLOAD) + 1 and {e.filename for e in entries} == PAYLOAD | {MANIFEST},
             "unexpected, duplicate or missing ZIP member")
+    uncompressed = 0
     for info in entries:
         require(info.create_system == 3 and info.external_attr >> 16 == mode(info.filename),
                 "unexpected ZIP file type or permissions")
+        require(0 <= info.file_size <= MAX_ZIP_MEMBER_BYTES,
+                "ZIP member exceeds uncompressed size limit")
+        uncompressed += info.file_size
+        require(uncompressed <= MAX_ZIP_UNCOMPRESSED_BYTES,
+                "ZIP exceeds uncompressed size limit")
     require(archive.getinfo(MANIFEST).file_size <= 16384, "oversized ZIP manifest")
     manifest = json.loads(archive.read(MANIFEST))
     require(manifest["version"] == 1 and manifest["target"] == "linux/amd64" and
@@ -128,9 +137,16 @@ def verify_members(archive):
 
 def verify(package):
     with package.open("rb") as source, zipfile.ZipFile(source) as archive:
+        check_package_file(source)
         manifest = verify_members(archive)
         source.seek(0)
         return {"passed": True, "archive_sha256": hash_stream(source), "manifest": manifest}
+
+
+def check_package_file(source):
+    info = os.fstat(source.fileno())
+    require(stat.S_ISREG(info.st_mode) and info.st_size <= MAX_PACKAGE_BYTES,
+            "ZIP is not a regular file or exceeds package size limit")
 
 
 def sync_directory(path):
@@ -154,6 +170,7 @@ def stage_ro(package, archive_sha, releases):
                 "releases directory must be owned by the installer and private to writes")
         fcntl.flock(fd, fcntl.LOCK_EX)
         with package.open("rb") as source:
+            check_package_file(source)
             require(hash_stream(source) == archive_sha, "ZIP checksum differs")
             with zipfile.ZipFile(source) as archive:
                 manifest = verify_members(archive)
