@@ -1,3 +1,13 @@
+P0-02/P0-04, 2026-12-08. Upload now checks caller cancellation after a
+successful absent-target GET and immediately before the non-replayable session
+dispatch boundary. If already cancelled there, it releases the durable claim
+as definite no-dispatch rather than creating a false uncertain-upload
+quarantine. A deterministic test cancels after the GET response and proves
+one GET, zero POSTs, preserved context error and no pending marker. Ten focused
+repetitions, full Windows SDK tests (61.084s), SDK vet and current Linux/amd64
+test-binary cross-compile passed. This does not change classification once
+the mutation dispatch boundary is crossed.
+
 P1-03/P1-05, 2026-12-08. A source-wide Windows run exposed one remaining
 SDK temp cleanup race in `TestConfirmedOwnedUploadPendingRelease`; its fixture
 now uses the bounded repository helper. This only addresses cleanup and does

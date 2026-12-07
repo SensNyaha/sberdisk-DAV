@@ -184,6 +184,40 @@ func TestSandboxUploadPreflightRetriesOnlyMetadataGET(t *testing.T) {
 	}
 }
 
+func TestSandboxUploadCancellationAfterPreflightIsDefinitelyNotDispatched(t *testing.T) {
+	const full = safeConcurrentTestRoot + "/preflight-cancel-before-session.bin"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	writer := persistentMockWriter(t, "http://127.0.0.1:1", t.TempDir())
+	var gets, posts atomic.Int32
+	writer.c.httpClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/files" {
+			t.Errorf("unexpected preflight request: %s %s", r.Method, r.URL.Path)
+			return trashReply(http.StatusBadRequest, `{}`)
+		}
+		gets.Add(1)
+		response, err := trashReply(http.StatusOK, `{"data":[],"meta":{"current_page":1,"last_page":1,"total":0}}`)
+		cancel() // The GET proved absence, then the caller cancelled before POST.
+		return response, err
+	})
+	writer.c.uploadHTTPClient.Transport = testRoundTrip(func(r *http.Request) (*http.Response, error) {
+		posts.Add(1)
+		t.Errorf("cancelled preflight reached mutation transport: %s %s", r.Method, r.URL.Path)
+		return trashReply(http.StatusBadRequest, `{}`)
+	})
+
+	_, err := writer.UploadOwned(ctx, full, "application/octet-stream", 1, forbiddenInputReader{})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrSandboxUploadNotDispatched) || errors.Is(err, ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("post-preflight cancellation was not classified as definite no-dispatch", err)
+	}
+	if gets.Load() != 1 || posts.Load() != 0 {
+		t.Fatal("cancelled upload sent unexpected requests", gets.Load(), posts.Load())
+	}
+	if pending, err := writer.journal.contains(full); err != nil || pending {
+		t.Fatal("definitely undispatched upload retained a journal marker", pending, err)
+	}
+}
+
 func TestSandboxUploadPreflightRestartsListingAfterTransientLaterPage(t *testing.T) {
 	const full = safeConcurrentTestRoot + "/preflight-later-page-reset.bin"
 	var page1, page2, posts atomic.Int32

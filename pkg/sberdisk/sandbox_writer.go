@@ -654,6 +654,15 @@ func (w *SandboxWriter) upload(ctx context.Context, full, mimeType string, size 
 	if exists {
 		return Entry{}, errors.New("refusing overwrite: target already exists")
 	}
+	// The completed GET preflight is the last safe point to observe caller
+	// cancellation before the non-replayable session POST intent is retained.
+	// If cancellation is already visible, release the claim as a definite
+	// no-dispatch outcome; after the next boundary, any transport error remains
+	// quarantined because dispatch can no longer be disproven.
+	if err := ctx.Err(); err != nil {
+		lookupFailed = true
+		return Entry{}, err
+	}
 	serial := w.uploadSerial.Add(1)
 	if serial > math.MaxInt32 {
 		return Entry{}, errors.New("upload request ID exhausted")
