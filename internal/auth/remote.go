@@ -109,22 +109,32 @@ func (s RemoteSource) Renew(ctx context.Context) (sberdisk.Credentials, error) {
 	if err != nil || len(payload) > maxCredentialResponse {
 		return sberdisk.Credentials{}, errors.New("invalid agent response")
 	}
-	var data struct {
-		Authorization string `json:"authorization"`
-	}
 	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&data); err != nil {
+	opening, err := decoder.Token()
+	if err != nil || opening != json.Delim('{') || !decoder.More() {
+		return sberdisk.Credentials{}, errors.New("invalid agent response")
+	}
+	field, err := decoder.Token()
+	name, ok := field.(string)
+	if err != nil || !ok || name != "authorization" {
+		return sberdisk.Credentials{}, errors.New("invalid agent response")
+	}
+	var authorization string
+	if err := decoder.Decode(&authorization); err != nil || decoder.More() {
+		return sberdisk.Credentials{}, errors.New("invalid agent response")
+	}
+	closing, err := decoder.Token()
+	if err != nil || closing != json.Delim('}') {
 		return sberdisk.Credentials{}, errors.New("invalid agent response")
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return sberdisk.Credentials{}, errors.New("invalid agent response")
 	}
-	if strings.TrimSpace(data.Authorization) == "" {
+	if strings.TrimSpace(authorization) == "" {
 		return sberdisk.Credentials{}, ErrActionRequired
 	}
-	return sberdisk.Credentials{Authorization: data.Authorization}, nil
+	return sberdisk.Credentials{Authorization: authorization}, nil
 }
 func (s RemoteSource) Credentials(ctx context.Context) (sberdisk.Credentials, error) {
 	return s.Renew(ctx)

@@ -110,6 +110,7 @@ func TestRemoteMTLSRejectsAmbiguousCredentialResponses(t *testing.T) {
 		"trailing object": `{"authorization":"first"}{"authorization":"second"}`,
 		"trailing text":   `{"authorization":"first"} unexpected`,
 		"unknown field":   `{"authorization":"first","api_session":"private"}`,
+		"duplicate field": `{"authorization":"first","authorization":"second"}`,
 		"oversized":       `{"authorization":"` + strings.Repeat("a", 16<<10) + `"}`,
 	} {
 		t.Run(name, func(t *testing.T) {

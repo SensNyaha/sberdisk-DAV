@@ -1,3 +1,8 @@
+P1-03, 2026-12-07. The mTLS response decoder now also rejects duplicate
+`authorization` keys; it accepts exactly one object field, one bounded JSON
+value and no trailing data. Valid, duplicate/trailing/oversized, unknown-field
+and untrusted-client-CA cases passed five Windows repetitions; auth vet passed.
+
 P1-03, 2026-12-07. Added a negative mTLS agent test using a client
 certificate signed by a different CA; the handshake is rejected. Five native
 Windows repetitions and auth vet passed; Windows CI repeats the case. Live
