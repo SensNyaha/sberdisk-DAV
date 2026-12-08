@@ -68,6 +68,14 @@ jobs:
         run: CGO_ENABLED=0 go build -o /tmp/sberdisk-auth ./cmd/sberdisk
       - name: Verify downloaded module checksums
         run: go mod verify
+  offline-rc-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and reproduce the sealed internal Linux release candidate
+        run: bash scripts/ci_offline_rc_package.sh
   chunkfuse-core:
     # Linux package tests deliberately skip kernel FUSE and live-provider
     # suites unless explicit opt-in and /dev/fuse are present. Those remain
