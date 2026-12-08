@@ -47,16 +47,20 @@ zero restarts and zero service OOM events. Invocation
 `315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`. Hosted
 GitHub CI and provider-side crash acceptance remain open.
 
-P0-04 checkpoint, 2026-12-08. The fresh live 4 GiB actor completed automatic
-publication and independent GET-only final/source review, then hit Go's 8-hour
-test timeout during the full cold FUSE SHA read. Three cold ranges passed;
-full cold SHA and EROFS remain unproven. The exact stale test mount was
-unmounted and the production RO mount remained active. Durable ledger at exit:
-45935067025/96000000000 reserved bytes, 9481 operations. The cold full-read
-harness now uses a separate `cat` consumer, progress logging, and a 90-minute
-deadline that kills the reader and stops the exact test mount. Byte count and
-full SHA remain required. See `docs/ORDINARY_LARGE_FILE_TIER.md`; Linux runtime
-verification of this change remains open.
+P0-04 follow-up, 2026-12-08. The original fresh live 4 GiB actor completed
+automatic publication and independent GET-only final/source review, then hit
+Go's 8-hour test timeout during its full cold FUSE SHA read. That actor remains
+failed and was not replayed. A separately authorized GET-only audit of the
+retained final then passed using the original cumulative ledger and a
+mutation-blocked SDK client: all 4,294,967,259 bytes matched SHA-256
+`8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b`, three
+cold ranges and EROFS passed, and queue/namespace digests were unchanged. The
+ledger advanced from 50,247,139,217/96,000,000,000 bytes and 14,096 operations
+to 54,542,204,780 bytes and 18,195 operations, without reset or refund. The
+read-only mount and cgroup were absent after exit; production RO stayed
+unchanged. The later audit closes the cold-read gap for that retained 4 GiB
+final, but does not turn the timed-out writer actor into a pass or close fresh
+uninterrupted large-tier acceptance. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
 
 P0-02 checkpoint, 2026-12-08. The FUSE-required Ubuntu CI job now includes
 `TestOrdinaryCompletionInterruptedRequestKernel` under `-race`. It requires
