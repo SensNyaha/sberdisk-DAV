@@ -212,8 +212,20 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v153qbittorrent_[a-f0-9]{16}$`).MatchString(root) {
 			t.Fatal("fresh unique qBittorrent cloud scope required")
 		}
-		parent, tokenPath := stockLivePaths(t, "SBERDISK_QBITTORRENT")
-		token = tokenPath
+		var parent string
+		if prepareOnly {
+			// Plan preparation has no provider client and must remain possible
+			// while credentials are absent or expired. The writer path below
+			// still validates the token file and tmpfs boundary.
+			parent = os.Getenv("SBERDISK_QBITTORRENT_PARENT")
+			if err := privateDir(parent); err != nil {
+				t.Fatal("qBittorrent preparation requires a private state parent")
+			}
+		} else {
+			var tokenPath string
+			parent, tokenPath = stockLivePaths(t, "SBERDISK_QBITTORRENT")
+			token = tokenPath
+		}
 		base = filepath.Join(parent, "qbittorrent-"+filepath.Base(root))
 		if err := os.Mkdir(base, 0700); err != nil {
 			if !errors.Is(err, os.ErrExist) || prepareOnly || os.Getenv("SBERDISK_LIVE_QBITTORRENT_PLAN_SHA256") == "" {
