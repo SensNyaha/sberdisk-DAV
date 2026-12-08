@@ -15,6 +15,14 @@
   test now validates token presence before creating local scope state and
   records the plan SHA in its terminal receipt. Real-provider acceptance
   remains open until a valid non-empty private token is available.
+- After a valid JWT was securely copied from the Windows credential store,
+  Windows and VPS `doctor` both returned HTTP 200 with certificate validation
+  enabled. The next one-use scope
+  `/_go_sberdisk_rwtest_v116dual_ce51a61bc6d748ec` created only its empty
+  provider root, then failed before the first transfer: the parent pre-created
+  a mountpoint that the owner helper creates itself. The scope is retained and
+  will not be replayed. The harness no longer pre-creates that mountpoint;
+  rebuilt Linux test binary SHA-256 is recorded by the next run.
 - VPS disk was 85% used with 6,507,831,296 bytes free at final check; net
   used-space change over this work was +98,304 bytes. Docker overlay was 6.8
   GiB, Go build cache 681 MiB and retained test/evidence data about 1.2 GiB;

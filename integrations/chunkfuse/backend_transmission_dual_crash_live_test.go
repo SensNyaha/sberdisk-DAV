@@ -112,7 +112,7 @@ func TestV116RealProviderTransmissionAndOwnerDualSIGKILL(t *testing.T) {
 	if os.Mkdir(base, 0700) != nil {
 		t.Fatal("one-use live state already exists or unavailable; inspect, do not reset")
 	}
-	for _, name := range []string{"state", "journal", "mnt", "seed", "config", "client-first", "client-resume"} {
+	for _, name := range []string{"state", "journal", "seed", "config", "client-first", "client-resume"} {
 		if os.Mkdir(filepath.Join(base, name), 0700) != nil {
 			t.Fatal("one-use private fixture setup failed")
 		}
