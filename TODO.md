@@ -1,3 +1,11 @@
+P0-02/P0-03, 2026-12-08. Linux CI now repeats four offline GC/purge lost-response
+recovery cases five times under `-race`, covering owner cleanup, worker snapshot
+freezing, GC resume and purge recovery; the SDK CI also repeats owned purge
+writer-free recovery five times. The SDK test passed five local repetitions,
+and the Linux/amd64 ChunkFUSE test binary compiled locally. The first local
+race attempt could not run because this Windows environment has cgo disabled;
+hosted Linux race execution remains pending. CI change `3040f3f` is committed.
+
 P0-01, 2026-12-08. Linux ChunkFUSE CI now repeats four ordinary-publication
 guards five times under `-race`: whole-list foreign collision before any final
 intent, lost producer binding, old producer/owner refusal and namespace format
