@@ -190,20 +190,19 @@ Linux-target `go vet` and `go mod verify` passed. This used `CGO_ENABLED=0` and
 proves neither Linux runtime/race tests nor cgo plugin builds; hosted CI remains
 open.
 
-P0-04, 2026-12-08. Reconnected to the VPS with the existing `id_ed25519` key.
-The fresh bounded `a59a5a7` 4 GiB actor
-`sberdav-v1-4g-live-a59a5a7-427b23417cd641d0.service` is active (PID 905015,
-started 2026-12-07 22:30:51 UTC, no restarts). At 2026-12-08 00:53:44 UTC its
-ledger was 8057257984/96000000000 bytes and 1921 operations; cgroup peak was
-996306944 bytes under a 2 GiB limit. A read-only systemd check at 02:08:16 UTC
-still showed active/running, PID 905015, zero restarts, and a 1004630016-byte
-memory peak. A read-only check at 2026-12-08 03:44 UTC still showed the same
-active PID and zero restarts; systemd logged `LARGE_ORDINARY_STOCK_CALLBACK_ENTERED`
-at 03:20:59 UTC. The ledger was re-read at 03:50:07 UTC: 18937282560/96000000000
-bytes and 4517 operations. A same-time systemd check showed PID 905015, zero
-restarts, active/running, and a 1022906368-byte (about 976 MiB) memory peak under
-the 2 GiB limit. This remains an in-progress attempt, not acceptance. Prior
-failed actor and its evidence remain untouched.
+P0-04, 2026-12-08. The fresh bounded `a59a5a7` 4 GiB actor completed automatic
+publication and independent GET-only final/source review, then timed out after
+8h during the full cold FUSE SHA read. Three cold ranges passed; full cold SHA
+and the later EROFS check are unproven. At terminal state the durable ledger
+was 45935067025/96000000000 reserved bytes and 9481 operations; transfer-budget
+attempted bytes were 34598813622 in 6718 attempts. Systemd peak was
+1044930560 bytes with zero swap. The unit failed at 2026-12-08 06:30:51 UTC;
+its stale test mount was explicitly unmounted after verifying the exact
+disposable path, and production read-only PID 2123201 remained mounted.
+No GC/delete/purge or replay occurred. Evidence remains on the VPS. The cold
+full-SHA harness now has a 90-minute bounded external consumer and progress
+logging; exact byte count and SHA remain required. Linux runtime verification
+of this fix and the 4 GiB live acceptance remain open.
 
 P0-02/P0-05, 2026-12-08. The offline publication-timeout matrix now reopens
 the namespace and queue after a dispatched upload enters `ErrPending` quarantine,
@@ -2869,7 +2868,7 @@ live-тесты используют отдельные одноразовые s
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial; ordinary stock/kernel/FUSE loopback lifecycle and delayed visibility/reset VPS PASS; qBittorrent POSIX/FUSE CI gate added, runtime pending | ordinary stock/final/GC/purge/cold; large readback | qBittorrent hosted run and cloud publication; scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL; VPS shared cleanup: 1235 confirmed, one unknown retained | purge/readback for 69, 106, 172 and 1235 sources; post-purge cold FUSE + normal rclone full SHA | fault recovery and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB publication/cold read; offline VPS 4 GiB stock/FUSE full-SHA/EROFS PASS | post-purge 3 GiB cold FUSE and ordinary rclone ID/size/full SHA verified | first live 4 GiB run stopped at 89.5% on metadata timeout; failed scope retained, bounded retry fix passes SDK/ChunkFS VPS suites; fresh `a59a5a7` actor active at 02:08 UTC, memory peak 1,004,630,016 bytes; latest ledger remains 00:53 UTC at 8.06 GB/96 GB; not yet accepted; failed-scope cleanup, interruption matrix, endurance | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB publication/cold read; offline VPS 4 GiB stock/FUSE full-SHA/EROFS PASS | post-purge 3 GiB cold FUSE and ordinary rclone ID/size/full SHA verified | latest live `a59a5a7` actor completed publication and independent GET review, then hit Go's 8h timeout while cold-reading the full 4 GiB final through FUSE; full cold SHA and EROFS unproven. Harness fix adds bounded read progress/cleanup but awaits Linux runtime. Preserve scope/evidence; no replay. Failed-scope cleanup, interruption matrix and endurance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body: Docker/VPS race PASS; offline VPS active-write dual-SIGKILL recovery PASS | live-provider simultaneous kill and wider restart fault matrix | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |

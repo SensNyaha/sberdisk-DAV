@@ -1,23 +1,42 @@
 # Ordinary large-file tiers
 
-## 2026-12-08 — fresh 4 GiB metadata-retry run started
+## 2026-12-08 — fresh 4 GiB publication passed; cold full FUSE read timed out
 
-A fresh `TestLargeOrdinaryStock4GiBFourMiBRealProvider` actor is running from
-source commit `a59a5a7`, which contains the immutable-metadata timeout retry.
-The exact run plan is retained privately under ignored `dist/` with SHA-256
+A fresh `TestLargeOrdinaryStock4GiBFourMiBRealProvider` actor ran from source
+commit `a59a5a7`, which contains the immutable-metadata timeout retry. The
+exact run plan is retained privately under ignored `dist/` with SHA-256
 `aab93b015a43420c05439e153bf830e92ea566485826de682fecc86bf769d162`. Test
 binary SHA-256 is `d26de1416767ef30edc611e81fbc03bb43ede00835d8f154e49d45c20cdb2a16`;
 the matching current ChunkFUSE CLI SHA-256 is
 `0a77f79689c7415e093126edc9bd49a3cec66f79d6367f5e2c74d26edabe2928`.
 The new disposable root passed the real-TLS GET-only absence/quota preflight;
 available quota was 1,031,589,902,969 bytes against a 17,179,869,036-byte
-minimum. The actor is bounded to 4,294,967,259 final bytes, 4 MiB blocks,
+minimum. The actor was bounded to 4,294,967,259 final bytes, 4 MiB blocks,
 768 MiB stage, 96 GB cumulative transfer ledger, four concurrent network
 requests, 8 MiB/s application rate, one CPU, 2 GiB RAM and a 9-hour systemd
 wall limit. It performs no GC, deletion or purge. The recorded unit is
 `sberdav-v1-4g-live-a59a5a7-427b23417cd641d0.service`; initial status was
-`active/running`, PID 905015, zero restarts. This is an in-progress attempt,
-not acceptance. The prior failed actor and its evidence remain untouched.
+`active/running`, PID 905015, zero restarts. Automatic final publication and
+the independent GET-only final/source review completed. The fresh cold
+read-only FUSE mount passed the three range checks, then the test process
+blocked in the full-file SHA read until Go's 8-hour test timeout at
+2026-12-08 06:30:51 UTC. The final full FUSE SHA and subsequent `EROFS`
+assertion are therefore unproven; this actor is not acceptance. At exit the
+durable ledger was 45,935,067,025/96,000,000,000 reserved bytes and 9,481
+operations; the owner's transfer budget recorded 34,598,813,622 attempted
+payload bytes in 6,718 attempts. Systemd recorded 54m50s CPU, a
+1,044,930,560-byte memory peak, and zero swap. No `result.json` or quota-after
+record was produced. The exact stale test mount was subsequently unmounted;
+no test process or test mount remains. Production read-only rclone PID 2123201
+and `/mnt/sberdisk` remained mounted. No GC, deletion or purge was run, and the
+actor was not replayed. The failed scope and all evidence remain retained.
+
+The harness now streams the cold full SHA through a bounded `cat` consumer,
+logs byte progress every 30 seconds, and applies a 90-minute deadline. On
+deadline it kills the consumer and unmounts the exact cold test mount before
+returning a failure. The full byte-count and SHA checks remain mandatory; this
+changes timeout observability and cleanup only. Linux runtime verification of
+this harness fix remains open.
 
 ## 2026-12-07 — live 4 GiB attempt stopped on metadata timeout
 

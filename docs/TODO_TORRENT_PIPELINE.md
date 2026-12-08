@@ -1,4 +1,15 @@
 # Torrent Storage: подробные задачи
+P0-04 checkpoint, 2026-12-08. The fresh live 4 GiB actor completed automatic
+publication and independent GET-only final/source review, then hit Go's 8-hour
+test timeout during the full cold FUSE SHA read. Three cold ranges passed;
+full cold SHA and EROFS remain unproven. The exact stale test mount was
+unmounted and the production RO mount remained active. Durable ledger at exit:
+45935067025/96000000000 reserved bytes, 9481 operations. The cold full-read
+harness now uses a separate `cat` consumer, progress logging, and a 90-minute
+deadline that kills the reader and stops the exact test mount. Byte count and
+full SHA remain required. See `docs/ORDINARY_LARGE_FILE_TIER.md`; Linux runtime
+verification of this change remains open.
+
 P0-02 checkpoint, 2026-12-08. The FUSE-required Ubuntu CI job now includes
 `TestOrdinaryCompletionInterruptedRequestKernel` under `-race`. It requires
 explicit PASS records and the boundary evidence marker for both session

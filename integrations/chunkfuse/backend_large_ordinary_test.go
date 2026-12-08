@@ -31,6 +31,64 @@ import (
 )
 
 const largeStockName = "large-ordinary.bin"
+const largeColdFullReadTimeout = 90 * time.Minute
+
+type largeColdReadProgress struct {
+	reader io.Reader
+	bytes  *atomic.Int64
+}
+
+func (r largeColdReadProgress) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	r.bytes.Add(int64(n))
+	return n, err
+}
+
+func readLargeColdFullSHA(t *testing.T, ctx context.Context, path string, stop func()) (int64, string, error) {
+	t.Helper()
+	cat, err := exec.LookPath("cat")
+	if err != nil {
+		return 0, "", errors.New("cold full SHA consumer unavailable")
+	}
+	readCtx, cancel := context.WithTimeout(ctx, largeColdFullReadTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(readCtx, cat, path)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return 0, "", errors.New("cold full SHA pipe unavailable")
+	}
+	if err := cmd.Start(); err != nil {
+		return 0, "", errors.New("cold full SHA consumer did not start")
+	}
+	var copied atomic.Int64
+	digest := sha256.New()
+	copyDone := make(chan error, 1)
+	started := time.Now()
+	go func() {
+		_, copyErr := io.CopyBuffer(digest, largeColdReadProgress{reader: stdout, bytes: &copied}, make([]byte, 1<<20))
+		copyDone <- copyErr
+	}()
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case copyErr := <-copyDone:
+			waitErr := cmd.Wait()
+			if readCtx.Err() != nil {
+				return copied.Load(), hex.EncodeToString(digest.Sum(nil)), errors.Join(readCtx.Err(), copyErr, waitErr)
+			}
+			return copied.Load(), hex.EncodeToString(digest.Sum(nil)), errors.Join(copyErr, waitErr)
+		case <-ticker.C:
+			t.Logf("LARGE_ORDINARY_COLD_FULL_RUNNING elapsed=%s bytes=%d", time.Since(started).Round(time.Second), copied.Load())
+		case <-readCtx.Done():
+			_ = cmd.Process.Kill()
+			stop()
+			copyErr := <-copyDone
+			waitErr := cmd.Wait()
+			return copied.Load(), hex.EncodeToString(digest.Sum(nil)), errors.Join(readCtx.Err(), copyErr, waitErr)
+		}
+	}
+}
 
 type largeStockTier struct {
 	scopePattern          string
@@ -639,16 +697,14 @@ func runLargeOrdinaryStockActor(t *testing.T, tier largeStockTier, live bool, re
 			t.Fatal("cold kernel range differs", at, e)
 		}
 	}
-	if tier.coldFull {
-		digest := sha256.New()
-		n, readErr := io.CopyBuffer(digest, io.LimitReader(fd, seed.size+1), make([]byte, 1<<20))
-		if readErr != nil || n != seed.size || hex.EncodeToString(digest.Sum(nil)) != wantSHA {
-			fd.Close()
-			t.Fatal("cold kernel full SHA differs", n, readErr)
-		}
-	}
 	if err := fd.Close(); err != nil {
 		t.Fatal("close cold kernel file", err)
+	}
+	if tier.coldFull {
+		n, gotSHA, readErr := readLargeColdFullSHA(t, ctx, mnt+"/"+largeStockName, stop)
+		if readErr != nil || n != seed.size || gotSHA != wantSHA {
+			t.Fatal("cold kernel full SHA differs", n, readErr)
+		}
 	}
 	w, err := os.OpenFile(mnt+"/"+largeStockName, os.O_WRONLY, 0)
 	if w != nil {
