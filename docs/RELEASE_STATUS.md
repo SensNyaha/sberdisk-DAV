@@ -63,6 +63,13 @@ This covers the new review-only completion-queue open path and confirms the
 read-only mount does not run the worker or alter its durable job. Hosted Linux
 execution remains pending.
 
+P1-05, 2026-12-08. The sealed source archive for `1c6abaf` passed the production
+private-content scanner: 949 files, SHA-256
+`2ba7aae848eb64629473a59d7bb8d8d61c3e4ecf7465ae3743048712979cb5b2`.
+The new Ubuntu FUSE step has not run on hosted CI. Local Windows `bash -n` could
+not execute because the available `bash.exe` stub is denied by Windows; no
+success is claimed for that check.
+
 | Gate | Current evidence | Acceptance still open |
 | --- | --- | --- |
 | P0-01 ordinary publication | Linux ChunkFUSE CI repeats four namespace format/binding/whole-list collision guards five times under `-race`. The qBittorrent kernel gate runs stock multi-file download through the production wrapper and offline completion worker, checks unique final receipts/SHA, EROFS and cold read-only final reads. The opt-in real-provider path has a separate no-cloud-change prepare-only pass; writes require the exact reviewed plan SHA-256, verified TLS/auth, quota headroom and unique root. A durable consumed marker prevents replay after writer start; scope is capped at 8 MiB, sources/finals retained, no GC/delete/purge. New Linux unit cases cover deterministic plan bytes, exact approval, and payload cap rejection; they enter `chunkfuse-core` CI but have not run locally. Linux/amd64 test-binary cross-compile and `go vet` passed. The live test was not run because the separate 4 GiB VPS writer is still active. | Hosted kernel/FUSE runtime, live qBittorrent cloud publication, larger and endurance acceptance, recovery across live HTTP interruptions. |
