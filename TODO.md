@@ -3,8 +3,10 @@ phase-transition and recovery evidence matrix five times, covering preparation,
 strict refusal with incomplete proof, publication of only the unattempted
 rename, exact post-publication recovery and foreign/missing evidence. The six
 selected tests passed five local Windows repetitions in 9.180s. Provider-side
-crash acceptance and hosted Linux race remain open. Linux CI now runs the same
-six phase tests five times under `-race`; hosted execution remains pending.
+crash acceptance and hosted Linux race remain open. The expanded eight-case
+selection, including both uncertain-rename no-replay guards, passed five local
+Windows repetitions. Linux CI now repeats all eight under `-race`; hosted
+execution remains pending.
 The existing 16-test Windows focused step had one initial `t.TempDir`
 `RemoveAll` failure (`directory is not empty`) in its release-failure case;
 that case passed 10 isolated repetitions and the exact full step passed five
