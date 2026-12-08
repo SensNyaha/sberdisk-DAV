@@ -131,14 +131,17 @@ are separate observations, not a provider transactional accounting API.
 ## Remaining work
 
 The provider-side session-creation and multipart-body interruption cuts are
-accepted below. Cancellation during an unknown HTTP result, simultaneous
-client/FUSE crash, corrupt/missing local metadata and power loss remain
-distinct unaccepted scenarios.
-P0-02 still needs cancellable-shutdown acceptance and a usable blocked
-recovery runbook/notification. Queue history retention and large-torrent
-fairness remain open. GC must not interpret a callback or a safely blocked
-case as permission to delete sources. P0-03 destructive/live quota tests
-still require separately scoped approval.
+accepted below. Bounded normal unmount while a final upload response is held
+after dispatch, followed by same-fixture GET-only recovery, is accepted in the
+[shutdown report](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md). A separate
+graceful worker cancel during a read-only source GET preserves the pending
+attempt and is recorded in the 2026-12-09 section below. These checks do not
+prove every cancellation phase. Live simultaneous client/FUSE crash,
+corrupt/missing local metadata and power loss remain unaccepted. P0-02 also
+needs the blocked recovery runbook/notification. Queue history retention and
+large-torrent fairness remain open. GC must not interpret a callback or a
+safely blocked case as permission to delete sources. P0-03 destructive/live
+quota tests still require separately scoped approval.
 
 ## Operator runbook: blocked completion
 
@@ -292,8 +295,10 @@ and its log is retained separately.
 
 These two request boundaries are now live-tested. Separately, graceful
 completion-worker cancellation during a blocked read-only source GET passed
-with the pending job unchanged at attempt 0 and no seal. This does not cover
-cancellation after mutation dispatch. The live request cuts do not prove the
-provider's internal transaction semantics or session expiry; concurrent-client
-crash, power-loss, corrupt-journal, hosted CI, and the remaining P0/P1 release
-gates remain open.
+with the pending job unchanged at attempt 0 and no seal. Normal unmount during
+a held final POST response and same-fixture GET-only recovery are covered by
+the [shutdown report](TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md). These do not
+establish every cancellation phase or live simultaneous client/FUSE crash.
+The live request cuts do not prove the provider's internal transaction
+semantics or session expiry; power-loss, corrupt-journal, hosted CI, and the
+remaining P0/P1 release gates remain open.

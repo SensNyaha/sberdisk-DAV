@@ -12,8 +12,9 @@ Graceful worker cancellation during a blocked read-only source GET also passed
 on the VPS under `PrivateNetwork`, CPU 20%, RAM 768 MiB and no swap. It exited
 0 in 47.27s, left the job pending at attempt 0 with no seal, and made no API
 request; the exact temporary binary was removed. Provider request-cut
-acceptance is now covered; hosted CI and cancellable mutation, concurrent-client,
-metadata-corruption and power-loss boundaries remain open.
+acceptance is now covered; hosted CI and cancellation at other mutation
+phases, live simultaneous client/FUSE crash, metadata-corruption and power-loss
+boundaries remain open.
 
 P1-01, 2026-12-08 follow-up. The required stock Transmission / owner-write
 SIGKILL CI selection passed twice under `-race` on the target VPS (65.51s and
@@ -534,9 +535,12 @@ Transmission, затем отдельная совместимость qBittorre
   seal и освобождены 64 active slots без SDK writer. Binding v2 защищает
   только queue-enabled старые mounts; новый namespace v2 закрывает также
   omission и отвергается предыдущим owner даже без queue flag.
-  Bounded unknown-response
-  normal shutdown проверен; general HTTP/2/mid-body/session fault acceptance
-  остаётся шире этого теста. Не повторять уже реализованную очередь заново.
+  Bounded normal unmount during an unknown final response is live-tested with
+  same-fixture GET-only recovery. Real session-creation and multipart-body
+  SIGKILL cuts also pass separately. Graceful cancel during a blocked
+  read-only source GET preserves attempt=0 and no seal (2026-12-09 offline
+  VPS regression). General HTTP/2 cancellation and live simultaneous
+  client/FUSE-owner crash remain open. Не повторять уже реализованную очередь заново.
   Actual SIGKILL до/после seal, final intent, SDK return, Volume Verified и
   queue complete проверены; recovery runbook и selected local status доступны.
   Обработчик читает задание и публикует событие уже завершённого задания

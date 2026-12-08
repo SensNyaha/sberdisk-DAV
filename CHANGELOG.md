@@ -1,6 +1,6 @@
 ## 2026-12-09 — Preserve completion retry state on graceful cancellation
 
-- A worker cancelled during read-only source verification now exits without incrementing the completion attempt counter or scheduling backoff. Corrupt or uncertain state retains the existing review/quarantine behavior; cancellation after publication dispatch is unchanged. The new regression passed on the target VPS with `PrivateNetwork`, 20% CPU, 768 MiB RAM and no swap; the job remained pending at attempt 0 with no seal or provider requests. See `docs/TODO_TORRENT_PIPELINE.md`.
+- A worker cancelled during read-only source verification now exits without incrementing the completion attempt counter or scheduling backoff. Corrupt or uncertain state retains the existing review/quarantine behavior. The new regression passed on the target VPS with `PrivateNetwork`, 20% CPU, 768 MiB RAM and no swap; the job remained pending at attempt 0 with no seal or provider requests. Bounded normal unmount during an unknown final POST response is covered separately in `docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md`.
 
 ## 2026-12-07 — upload journal inspection and bounded Windows replacement
 
