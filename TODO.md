@@ -1,3 +1,10 @@
+P1-05, 2026-12-08. In an isolated temporary Go module cache, all 15 rclone
+workflow package targets passed Linux/amd64 `go test -c` (test-bearing packages
+compiled their tests); the tagged offline-lab backend test also compiled.
+Linux-target `go vet` and `go mod verify` passed. This used `CGO_ENABLED=0` and
+proves neither Linux runtime/race tests nor cgo plugin builds; hosted CI remains
+open.
+
 P0-04, 2026-12-08. Reconnected to the VPS with the existing `id_ed25519` key.
 The fresh bounded `a59a5a7` 4 GiB actor
 `sberdav-v1-4g-live-a59a5a7-427b23417cd641d0.service` is active (PID 905015,
