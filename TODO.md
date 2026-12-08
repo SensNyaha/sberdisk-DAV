@@ -19,6 +19,17 @@ prerequisites or a test skip cannot count as acceptance. This is the offline
 loopback crash/resume gate, not live-provider crash acceptance. Hosted
 execution remains pending.
 
+P0-02, 2026-12-08. The FUSE-required Linux CI job now also runs
+`TestCompletionShutdownDuringUnknownHTTP` under `-race` and requires explicit
+PASS for both provider-applied and provider-absent outcomes. The test exercises
+normal unmount, durable blocked/quarantine state, cold FUSE read/EROFS, and
+GET-only recovery without an upload replay; it uses only the loopback mock.
+The Linux/amd64 test package cross-compiled locally. The sealed source archive
+for `ca72adf` passed the production private-content scanner: 947 files,
+9,052,160 bytes, SHA-256
+`9f4879fd0929e7a0d7185c03b4dede38d0f98969592b7a750ff6f42f9e1612cf`.
+Hosted kernel-FUSE race execution remains pending.
+
 P1-03, 2026-12-08. Remote token sync now checks caller cancellation after
 `Renewer.Renew` and after provider verification. A non-cooperative stage that
 returns success after cancellation cannot trigger later verification or
