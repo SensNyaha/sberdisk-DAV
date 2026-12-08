@@ -170,6 +170,14 @@ func completionCrashTLS(cfg completionCrashConfig) (func(), error) {
 	http.DefaultTransport = tr
 	return func() { tr.CloseIdleConnections(); http.DefaultTransport = old }, nil
 }
+
+func completionCrashLiveTokenFile() string {
+	if p := strings.TrimSpace(os.Getenv("SBERDISK_LIVE_TOKEN_FILE")); p != "" {
+		return p
+	}
+	return "/run/sberdisk/token.json"
+}
+
 func completionCrashStore(cfg completionCrashConfig) (*chunkfs.TransferBudget, *chunkfs.SberDiskAdapter, error) {
 	return openCompletionCrashStore(cfg, true)
 }
@@ -177,7 +185,7 @@ func completionCrashStore(cfg completionCrashConfig) (*chunkfs.TransferBudget, *
 func openCompletionCrashStore(cfg completionCrashConfig, writable bool) (*chunkfs.TransferBudget, *chunkfs.SberDiskAdapter, error) {
 	var source sdk.CredentialSource = v96Creds{}
 	if cfg.Live {
-		source = privateJSONCredentials{path: "/run/sberdisk/token.json"}
+		source = privateJSONCredentials{path: completionCrashLiveTokenFile()}
 	}
 	c, err := sdk.New(source)
 	if err != nil {
@@ -766,7 +774,11 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 			base = "/data/ordinary-completion-response"
 		}
 		if requestCut {
-			base = "/data/ordinary-completion-interruption"
+			// Each real API root is one-use because the interrupted POST must
+			// never be replayed. Keep evidence for separate roots in distinct
+			// directories so a later stage cannot overwrite an earlier result.
+			suffix := strings.TrimPrefix(template.Root, "/_go_sberdisk_rwtest_v140ordinaryinterrupt_")
+			base = filepath.Join("/data", "ordinary-completion-interruption-"+suffix)
 		}
 		if settlementCut {
 			base = "/data/ordinary-confirmed-marker"
@@ -799,7 +811,7 @@ func completionCrashStagesRun(t *testing.T, live, ordinary bool, stages []string
 	defer restore()
 	var source sdk.CredentialSource = v96Creds{}
 	if live {
-		source = privateJSONCredentials{path: "/run/sberdisk/token.json"}
+		source = privateJSONCredentials{path: completionCrashLiveTokenFile()}
 	}
 	client, err := sdk.New(source)
 	if err != nil {
