@@ -238,6 +238,12 @@ prerequisites or a test skip cannot count as acceptance. This is the offline
 loopback crash/resume gate, not live-provider crash acceptance. Hosted
 execution remains pending.
 
+P1-02/P1-05, 2026-12-09. Linux SDK CI now requires five explicit PASS lines
+for the isolated subprocess SIGKILL cut after the replacement candidate receipt,
+under `-race`. A missing or renamed test can no longer make an empty `-run`
+selection look green. This strengthens the offline CI gate; hosted execution
+and the remaining replacement acceptance are still open.
+
 P0-02, 2026-12-08. The FUSE-required Linux CI job now also runs
 `TestCompletionShutdownDuringUnknownHTTP` under `-race` and requires explicit
 PASS for both provider-applied and provider-absent outcomes. The test exercises

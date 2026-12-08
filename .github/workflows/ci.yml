@@ -43,7 +43,16 @@ jobs:
           go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification|TestRemoteTokenSyncStopsAfterCancellationFromNonCooperativeStage|TestVerifiedRenewalStatusWaitHonorsDeadline|TestPeriodicRejectsLateSuccess|TestV120Server401OverridesDistantExpiryOnce|TestV120OnlyUnauthorizedStartsBrowser|TestV120RejectedTokenFailureSharesCooldown|TestV120ReplacementVerificationDoesNotRefreshTwice|TestV120UsableFallbackDoesNotHideFailedPreemptiveRenewal)$'
           go test -race -count=5 ./pkg/chunkfs -run '^(TestV110GlobalRequestPermitsAcrossMixedOperations|TestV110FinalStreamHoldsPermitUntilClosed|TestV110AggregateRateAcrossConcurrentChunkUploads|TestV110CancelledRateWaitNeverCallsProvider|TestV110NetworkStoreFinalAndRangePacing|TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting|TestNetworkBudgetZeroBytePacePreservesCancellation|TestNetworkPacingSmallRequestWaitsBehindEarlierChunk)$'
       - name: Repeat Linux subprocess replacement crash recovery
-        run: go test -race -count=5 ./pkg/sberdisk -run '^TestReplacementSIGKILLAfterCandidateReceipt$'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -run '^TestReplacementSIGKILLAfterCandidateReceipt$' -v ./pkg/sberdisk 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementSIGKILLAfterCandidateReceipt ' || true)"
+          test "$passes" -eq 5
       - name: Repeat owned purge unknown-outcome recovery without replay
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends$'
       - name: Repeat Linux replacement recovery phase and evidence regressions
