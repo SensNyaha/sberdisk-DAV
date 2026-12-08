@@ -11,6 +11,21 @@ the production private-content scanner: 947 files, 9,041,920 bytes, SHA-256
 `9d272e6153b0f4ca2f240bbc1f6fe08f96eb31b5eeb6ed3987c24d1942415e55`.
 Hosted execution remains required.
 
+P1-05, 2026-12-08. Added a dedicated Ubuntu CI job that dynamically builds
+the rclone host and plugin from the same module graph, then exercises
+registration, `lsf`, `copy`, a read-only kernel FUSE mount, exact file bytes,
+and write rejection using only the TLS loopback mock. The runner must expose
+`/dev/fuse`; missing FUSE is a hard failure. The mock now accepts an isolated
+state directory so its CA remains inside the test's private temp scope. The
+driver pins the API hostname to loopback, refuses conflicting overrides and
+unsets proxy variables before using a dummy credential. Locally, `bash -n`,
+`go test ./testdata/mockapi`, `go vet ./testdata/mockapi`, and diff checks
+passed; kernel runtime execution is unavailable on Windows. The sealed archive
+for `daf84cf` passed the production private-content scanner: 948 files,
+9,062,400 bytes, SHA-256
+`80f8a1abac7e49096a87676f4eb686e50a2162e658f3f74bce8541276e2976b8`.
+Hosted Linux FUSE execution remains pending.
+
 P1-01, 2026-12-08. Added a dedicated Ubuntu Linux CI job for
 `TestStockTransmissionAndOwnerSIGKILLDuringWrite`, installing stock
 Transmission and kernel FUSE, requiring `/dev/fuse`, and running the test
