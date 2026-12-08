@@ -1,3 +1,10 @@
+P0-05/P0-02, 2026-12-08. The network-admission completion regression now
+closes and reopens the namespace and queue after a definitely pre-dispatch
+`ErrNetworkBusy`, asserts that the exact `NotBefore` and attempt count survive,
+then advances only the fixture clock/state and proves publication succeeds.
+Linux-target ChunkFUSE test-binary compilation, gofmt and `git diff --check`
+passed; runtime race acceptance remains for hosted Linux CI.
+
 P1-03/P1-05, 2026-12-08. Linux CI now repeats both auth polling deadline
 regressions five times under race: a status check must honor its caller deadline
 while another renewal holds the manager, and a late successful poll result is

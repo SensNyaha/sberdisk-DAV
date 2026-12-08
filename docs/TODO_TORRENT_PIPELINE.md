@@ -19,7 +19,10 @@ admits requests FIFO with at most four queued callers per permit; overload
 returns `ErrNetworkBusy` before dispatch, mapped to FUSE `EBUSY`. Cancellation
 removes a queued caller or returns a raced grant exactly once. A definitely
 pre-dispatch `ErrNetworkBusy` during automatic finalization now records a
-bounded durable retry/backoff; a wrapped `ErrPending` remains blocked. The
+bounded durable retry/backoff; a wrapped `ErrPending` remains blocked. Its
+regression now closes and reopens the namespace/queue after the refusal, checks
+that the exact `NotBefore` and attempt count survive, and then proves publication
+after the fixture advances past backoff. The
 queue and completion-backpressure Linux regressions passed five repetitions
 each under `PrivateNetwork`, 5% CPU,
 256 MiB and a 180-second systemd limit; ChunkFUSE errno/diagnostic regression

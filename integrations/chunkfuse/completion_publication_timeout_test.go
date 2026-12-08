@@ -134,6 +134,25 @@ func TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob(t *testing.T) {
 	if stats := n.networkBudget.Stats(); stats.Active != 0 || stats.Waiters != 0 {
 		t.Fatal("network queue did not drain", stats)
 	}
+	n.close()
+	n, err = openNamespaceWithLayout(state, store, 4096, 8192, 32768, 0, namespaceMount, queueDir, policy)
+	if err != nil {
+		t.Fatal("reopen namespace after pre-dispatch refusal", err)
+	}
+	defer n.close()
+	q, err = openCompletionQueue(queueDir)
+	if err != nil {
+		t.Fatal("reopen completion queue after pre-dispatch refusal", err)
+	}
+	if err := q.prepare(ctx, n, filepath.Join(base, "mnt")); err != nil {
+		t.Fatal("reprepare completion queue after restart", err)
+	}
+	reopened, err := q.readJob(meta.InfoHash)
+	if err != nil || reopened.State != "verified" || reopened.Attempts != 1 ||
+		!reopened.NotBefore.Equal(job.NotBefore) || !reopened.NotBefore.After(time.Now()) {
+		t.Fatal("pre-dispatch backoff or attempt history did not survive restart", reopened, err)
+	}
+	job = reopened
 	elapsed := job
 	elapsed.NotBefore = time.Time{}
 	if err := q.saveJobIfCurrent(ctx, job, elapsed); err != nil {
