@@ -26,6 +26,12 @@ archive for `3d615cc` passed the private-content scanner: 949 files,
 `3a89545657e538e34a2b1150c5e726c67e0280b5959f14f113225153d862dafb`.
 Hosted CI and fresh external clone/build remain pending.
 
+P1-05, 2026-12-08. The sealed source archive at commit
+`6803daa212f0586002e1c95191c2a36a62186d1c` passed the private-content scanner:
+949 files, 9,144,320 archive bytes, SHA-256
+`9ff6c4ac1da016dee92eee01a4671f4f0b5939d8cc95be36b69adc5401440b35`.
+This verifies the source archive only; hosted CI remains pending.
+
 P0-04, 2026-12-08. The fresh live 4 GiB actor completed automatic publication
 and independent GET-only final/source review, then hit Go's 8-hour test timeout
 during the full cold FUSE SHA read. Three cold ranges passed; full cold SHA and

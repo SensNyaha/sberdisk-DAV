@@ -21,6 +21,12 @@ previously invoking the kernel test. No production limits or retry behavior
 changed. Linux/amd64 test-binary compilation and vet passed locally; hosted
 kernel-FUSE execution remains pending.
 
+P1-05, 2026-12-08. The sealed source archive at commit
+`6803daa212f0586002e1c95191c2a36a62186d1c` passed the private-content scanner:
+949 files, 9,144,320 archive bytes, SHA-256
+`9ff6c4ac1da016dee92eee01a4671f4f0b5939d8cc95be36b69adc5401440b35`.
+Hosted CI and fresh external clone/build remain pending.
+
 P0-02/P0-04, 2026-12-08. Linux FUSE CI now repeats the queue-bound read-only
 mount/no-worker regression five times under `-race` and requires five explicit
 PASS results. The regression checks exact queue and namespace digests as well
