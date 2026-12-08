@@ -321,7 +321,10 @@ Transmission, затем отдельная совместимость qBittorre
   root, verified TLS/auth и quota preflight; durable plan фиксирует исходные
   файлы/SHA, infohash и лимит 8 МиБ. Сценарий сохраняет исходные чанки и два
   финала, записывает provider-ID receipts и проверяет холодное чтение новым
-  read-only SDK-клиентом; GC, soft-delete и purge отсутствуют. Linux/amd64
+  read-only SDK-клиентом; GC, soft-delete и purge отсутствуют. План создаётся
+  отдельным `SBERDISK_LIVE_QBITTORRENT_PREPARE_ONLY=1` запуском без облачных
+  изменений; writer требует точный `SBERDISK_LIVE_QBITTORRENT_PLAN_SHA256`, а
+  durable consumed marker запрещает replay после начала writer. Linux/amd64
   test-binary cross-compile и ChunkFUSE vet прошли. Live actor не запускался,
   пока на VPS работал отдельный 4-ГиБ тест; hosted kernel и live-provider
   acceptance остаются открытыми.

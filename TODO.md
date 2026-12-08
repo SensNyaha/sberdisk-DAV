@@ -10,9 +10,11 @@ Linux cross-compilation and vet passed locally; Docker/FUSE is unavailable here,
 so hosted Linux runtime remains unverified. Live cloud publication from
 qBittorrent remains a separate P0-01 gate. An opt-in real-provider harness is
 now implemented with exact root-pattern, verified-TLS/auth and quota preflight,
-an 8 MiB cumulative payload ledger, durable expected-file SHA plan, retained
-sources/finals, provider-ID receipts and a fresh cold read-only audit. It has
-not run against SberDisk; no GC, soft-delete or purge is in this scenario.
+an 8 MiB cumulative payload ledger, separate prepare-only plan generation and
+exact plan-SHA approval before cloud writes, retained sources/finals,
+provider-ID receipts and a fresh cold read-only audit. A durable consumed marker
+prevents rerunning a scope after writer start. It has not run against SberDisk;
+no GC, soft-delete or purge is in this scenario.
 
 P0-01 follow-up, 2026-12-08. The stock qBittorrent FUSE test now requires
 successful SIGINT and a zero exit code from qBittorrent after the download and
