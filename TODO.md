@@ -3218,3 +3218,10 @@ lookups; focused regression and lookup tests pass locally. The fresh bounded
 VPS read subsequently passed; see the result at the top of this file and in
 `docs/VPS_KERNEL_PREFLIGHT.md`; private evidence is in ignored
 `dist/fresh3gib-current-cold-long-1949bdcadd8d468b/`.
+P0-02, 2026-12-08. The FUSE-required Ubuntu CI job now runs the ordinary
+session-creation and TCP-acknowledged multipart-body SIGKILL recovery test under
+`-race`. It requires explicit PASS and boundary markers for both stages, so a
+skip or a cut at the wrong point fails CI. Fresh-process checks retain the
+blocked owner evidence and prove no final upload replay or visible output.
+This is loopback-only coverage; hosted execution and live-provider crash
+acceptance remain open.

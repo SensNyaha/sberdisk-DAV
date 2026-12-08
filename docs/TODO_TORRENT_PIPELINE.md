@@ -1,4 +1,13 @@
 # Torrent Storage: подробные задачи
+P0-02 checkpoint, 2026-12-08. The FUSE-required Ubuntu CI job now includes
+`TestOrdinaryCompletionInterruptedRequestKernel` under `-race`. It requires
+explicit PASS records and the boundary evidence marker for both session
+creation and a multipart body prefix acknowledged by TCP before the owner is
+SIGKILLed. The fresh-process recovery must retain the blocked job/pending
+marker, issue no new final call, and show no output object. This is offline
+loopback crash coverage; hosted Linux FUSE execution and live-provider crash
+acceptance remain open.
+
 P0-02 checkpoint, 2026-12-08. Definitive completion verification errors
 (`ErrCorrupt`, `ErrInvalid`, `ErrPending`, and missing namespace entries) now
 persist `blocked` on the first failure. Transport/resource errors and

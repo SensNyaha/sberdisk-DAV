@@ -120,6 +120,20 @@ jobs:
           for outcome in applied absent; do
             printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$outcome "
           done
+      - name: Verify session and acknowledged multipart SIGKILL recovery without replay
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=1 -timeout=70m -run '^TestOrdinaryCompletionInterruptedRequestKernel$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          for stage in session body; do
+            printf '%s\n' "$output" | grep -q -- "^--- PASS: TestOrdinaryCompletionInterruptedRequestKernel/$stage "
+            printf '%s\n' "$output" | grep -q -- "COMPLETION_EARLY_REQUEST_BOUNDARY_PASS stage=$stage "
+          done
   chunkfuse-qbittorrent-fuse:
     runs-on: ubuntu-24.04
     steps:
