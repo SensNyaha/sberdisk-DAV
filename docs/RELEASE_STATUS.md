@@ -46,6 +46,30 @@ restarts and zero service OOM events. VPS disk use rose by 24576 bytes, leaving
 bytes, with swap still disabled. No temp artifacts needed manual removal.
 Hosted GitHub CI and provider-side crash acceptance remain pending.
 
+P0-02, 2026-12-08. `TestOrdinaryCompletionInterruptedRequestKernel` passed on
+the target VPS under `-race` in 7.54s. Its session-creation boundary and its
+multipart-body boundary both emitted PASS; the latter read 32768 payload bytes
+and observed 33630 TCP ACKed bytes before SIGKILL. Fresh recovery retained the
+blocked state and made zero new final calls or replay. It ran loopback-only
+under 50% CPU / 512 MiB / no-swap limits with no provider credentials/API.
+Invocation `0748ef6f6910497fbef8b266ebce2d36`, binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`. Test
+mounts were removed; production RO stayed active. Hosted CI and real-provider
+request-cut acceptance remain open.
+
+P1-01, 2026-12-08. The required stock Transmission/owner active-write SIGKILL
+gate passed twice under `-race` on the VPS (65.51s and 65.11s per cycle).
+Recovery issued zero replay POSTs; each stock client resumed and verified the
+full 8 MiB final SHA-256
+`9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262`.
+Invocation `fd3a71af85324c9eba8157c4aff33c56`, same binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`. Its
+unit used 50% CPU, 512 MiB and no swap; peak memory was 333.9 MiB. SSD use
+increased 94208 bytes; 6942130176 bytes remained free. Available RAM changed
+2574561280 -> 2545295360 bytes. The unit exited zero, production RO stayed at
+PID 2123201 with zero restarts/OOM events, and test mounts/processes were gone.
+Hosted CI and provider-side crash/recovery remain pending.
+
 P1-05, 2026-12-08. The sealed source archive for documentation checkpoint
 `9e5cc03e4647a56d252508a3d182292e6e547ac1` passed the production
 private-content audit: 949 files, 9,154,560 bytes, SHA-256

@@ -1,3 +1,29 @@
+P1-01, 2026-12-08 follow-up. The required stock Transmission/owner active-write
+SIGKILL CI selection passed twice under `-race` on the Ubuntu 24.04 VPS, each
+cycle in about 65s. Both cycles recovered acknowledged staged bytes without
+reposting the uncertain upload, then resumed Transmission and verified the
+complete 8 MiB final at SHA-256
+`9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262`.
+Invocation `fd3a71af85324c9eba8157c4aff33c56`, race binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`; systemd
+limited the unit to 50% CPU and 512 MiB with no swap, reporting peak 333.9 MiB.
+Exit was zero; test mounts/processes were gone. Production RO PID 2123201 had
+zero restarts and zero service OOM events. Disk used rose 94208 bytes (free
+6942224384 -> 6942130176); host available RAM changed from 2574561280 to
+2545295360 bytes, swap remained zero. No test artifact needed manual removal.
+Hosted CI and separate provider-side crash acceptance remain open.
+
+P0-02, 2026-12-08 follow-up. `TestOrdinaryCompletionInterruptedRequestKernel`
+passed both required boundaries on the Ubuntu 24.04 VPS under `-race` in
+7.54s: session-creation response cut and multipart body cut after 32768 source
+bytes, with 33630 TCP ACKed bytes. Both recovery states remained blocked with
+zero new final calls/replay. Invocation
+`0748ef6f6910497fbef8b266ebce2d36`, race binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`; loopback
+fixture, no provider credentials/API. The 50% CPU / 512 MiB / no-swap unit
+exited cleanly and its test mounts were removed. Hosted CI and real-provider
+request-cut acceptance remain open.
+
 P0-02, 2026-12-08 follow-up. The current kernel-FUSE
 `TestCompletionShutdownDuringUnknownHTTP` CI selection passed on the Ubuntu
 24.04 VPS in 4.66s under `-race`; both `applied` and `absent` subtests emitted

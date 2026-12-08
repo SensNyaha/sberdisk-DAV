@@ -1,4 +1,28 @@
 # Torrent Storage: подробные задачи
+P1-01, 2026-12-08 follow-up. The required stock Transmission / owner-write
+SIGKILL CI selection passed twice under `-race` on the target VPS (65.51s and
+65.11s per cycle). Both cycles recovered acknowledged staged bytes with zero
+replay POSTs, resumed the stock client, and verified the complete 8 MiB final
+SHA-256 `9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262`.
+Invocation `fd3a71af85324c9eba8157c4aff33c56`, binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`. The
+systemd unit was bounded to 50% CPU and 512 MiB RAM, used no swap, and reported
+333.9 MiB peak. Test process/mounts were gone at exit; production RO stayed on
+PID 2123201 with zero restarts and zero service OOM events. SSD used bytes
+increased 94208 (free 6942224384 -> 6942130176); host available RAM changed
+2574561280 -> 2545295360 bytes. Hosted CI and real-provider crash acceptance
+remain open.
+
+P0-02, 2026-12-08 follow-up. `TestOrdinaryCompletionInterruptedRequestKernel`
+passed its session-creation and multipart-body cuts on the target VPS under
+`-race` in 7.54s. At the body cut, 32768 payload bytes were read and 33630
+TCP bytes ACKed. Both processes were killed; fresh recovery left the jobs
+blocked with zero new final calls or replay. Invocation
+`0748ef6f6910497fbef8b266ebce2d36`, binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`; loopback
+only, no provider credentials/API. Hosted CI and real-provider request-cut
+acceptance remain open.
+
 P0-02, 2026-12-08 follow-up. The required Ubuntu kernel-FUSE CI selection
 `TestCompletionShutdownDuringUnknownHTTP` passed on the target VPS under
 `-race` in 4.66s. Both `applied` and `absent` unknown-response cases emitted
