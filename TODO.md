@@ -8,6 +8,12 @@ Linux cross-compilation passed locally; Docker/FUSE is unavailable here, so
 hosted Linux runtime remains unverified. Cloud publication from qBittorrent
 remains a separate P0-01 gate.
 
+P0-01 follow-up, 2026-12-08. The stock qBittorrent FUSE test now requires
+successful SIGINT and a zero exit code from qBittorrent after the download and
+completion-hook assertions. Linux/amd64 test-binary cross-compilation and
+ChunkFUSE vet passed locally; actual kernel execution still requires hosted
+Linux CI because the local Docker engine is unavailable.
+
 P1-05, 2026-12-08. Added an Ubuntu CI job that builds the internal Linux RC
 from an audited `git archive`, pins the Go 1.26.11 amd64 image digest, resolves
 all three module graphs before the isolated phase, and runs two builds with no

@@ -347,8 +347,12 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if calls, err := os.ReadFile(hookCalls); err != nil || string(calls) != "x" {
 		t.Fatalf("qBittorrent completion hook was invoked more than once: count=%q err=%v", calls, err)
 	}
-	_ = cmd.Process.Signal(os.Interrupt)
-	_ = cmd.Wait()
+	if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatalf("stop qBittorrent: %v", err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("qBittorrent did not exit cleanly after SIGINT: %v", err)
+	}
 	stopped = true
 	_ = logFile.Close()
 	if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {

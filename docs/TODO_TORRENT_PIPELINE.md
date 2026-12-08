@@ -305,6 +305,10 @@ Transmission, затем отдельная совместимость qBittorre
   фактическим `%I` без SberDisk API. Cross-compile и vet прошли;
   hosted runtime пока не подтверждён. Реальная публикация через completion queue,
   final/GC/purge для qBittorrent остаются открытыми.
+- 08.12.2026 follow-up: qBittorrent FUSE gate теперь требует успешного SIGINT
+  и нулевого exit code клиента, а не только успешной загрузки и callback.
+  Linux/amd64 test-binary cross-compile и go vet прошли. Hosted kernel runtime
+  и live cloud publication остаются открытыми.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.
