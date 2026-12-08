@@ -1,3 +1,8 @@
+P0-05, 2026-12-08. Linux network-admission CI now repeats zero-byte cancellation
+and paced FIFO fairness alongside bounded queue/cancellation cases. Both new
+regressions passed five local Windows repetitions; hosted Linux race remains
+pending.
+
 P1-05, 2026-12-08. Linux CI now creates a sealed `git archive HEAD` and runs
 the production package private-content scanner against it. This makes source
 archive releaseability a workflow gate rather than a manual-only check. Hosted

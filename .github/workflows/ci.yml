@@ -41,7 +41,7 @@ jobs:
       - name: Repeat Linux credential durability, polling deadline and bounded admission regressions
         run: |
           go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification|TestVerifiedRenewalStatusWaitHonorsDeadline|TestPeriodicRejectsLateSuccess|TestV120Server401OverridesDistantExpiryOnce|TestV120OnlyUnauthorizedStartsBrowser|TestV120RejectedTokenFailureSharesCooldown|TestV120ReplacementVerificationDoesNotRefreshTwice|TestV120UsableFallbackDoesNotHideFailedPreemptiveRenewal)$'
-          go test -race -count=5 ./pkg/chunkfs -run '^(TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting)$'
+          go test -race -count=5 ./pkg/chunkfs -run '^(TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting|TestNetworkBudgetZeroBytePacePreservesCancellation|TestNetworkPacingSmallRequestWaitsBehindEarlierChunk)$'
       - name: Repeat Linux subprocess replacement crash recovery
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestReplacementSIGKILLAfterCandidateReceipt$'
       - name: Repeat Linux replacement recovery phase and evidence regressions
