@@ -1,3 +1,20 @@
+P1-05, 2026-12-08 follow-up. The sealed source for commit
+`585ad95cb4044d488614a2120da6ef522fe23775` passed the private-content audit
+(949 files, source SHA-256
+`e797e8d40a19d04a4938c8ceba2d876afd4241b60ff3fe65349caabc1ea9cf71`). Two
+offline Linux/amd64 RC builds from the exact pinned Go 1.26.11 Trixie image
+passed binary allowlist, ABI/plugin loading, dependency and checksum audits;
+their six-binary checksums and two ZIPs matched byte-for-byte. RC ZIP SHA-256
+`0739b15520aff77ed2fa426b44e24ca79e22267e6f590df955cfe072cb8e285a`,
+59,384,703 bytes, with `production_accepted=false`. Build memory peaks were
+889,036,800 and 390,238,208 bytes, all OOM counters zero. Local package
+verification passed again; ZIP and evidence are retained in ignored `dist/`.
+VPS disk peaked at 86% (5.89 GB free) and ended at 84% (6.71 GB free) after
+removing 797,557,585 bytes of temporary files and workdirs plus the exact
+tagged builder image; host RAM available at teardown was 2.53 GB, swap 0.
+Production RO PID 2123201 had zero restarts/OOM events. Hosted CI, external
+clone/build, deployment A/B and production acceptance remain open.
+
 P1-01, 2026-12-08 follow-up. The required stock Transmission/owner active-write
 SIGKILL CI selection passed twice under `-race` on the Ubuntu 24.04 VPS, each
 cycle in about 65s. Both cycles recovered acknowledged staged bytes without

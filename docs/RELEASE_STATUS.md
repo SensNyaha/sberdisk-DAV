@@ -70,6 +70,21 @@ increased 94208 bytes; 6942130176 bytes remained free. Available RAM changed
 PID 2123201 with zero restarts/OOM events, and test mounts/processes were gone.
 Hosted CI and provider-side crash/recovery remain pending.
 
+P1-05, 2026-12-08. The sealed source for commit
+`585ad95cb4044d488614a2120da6ef522fe23775` passed the private-content audit
+(949 files, tar SHA-256
+`e797e8d40a19d04a4938c8ceba2d876afd4241b60ff3fe65349caabc1ea9cf71`). Two
+offline Linux/amd64 builds from the pinned Go 1.26.11 Trixie image passed the
+binary allowlist, ABI/plugin loading, dependency and checksum audits; their
+six-binary checksums and two ZIPs matched byte-for-byte. The internal RC ZIP
+is 59,384,703 bytes, SHA-256
+`0739b15520aff77ed2fa426b44e24ca79e22267e6f590df955cfe072cb8e285a`, with
+`production_accepted=false`. Build memory peaks were 889,036,800 and 390,238,208
+bytes, with zero OOM events. A separate local package verification passed.
+The ZIP and audit evidence are retained in ignored `dist/rc-build-585ad95/`.
+This verifies reproducibility for that exact commit, not deployment or a public
+release. Hosted CI and a fresh external clone/build remain pending.
+
 P1-05, 2026-12-08. The sealed source archive for documentation checkpoint
 `9e5cc03e4647a56d252508a3d182292e6e547ac1` passed the production
 private-content audit: 949 files, 9,154,560 bytes, SHA-256
