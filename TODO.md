@@ -5,6 +5,10 @@ rename, exact post-publication recovery and foreign/missing evidence. The six
 selected tests passed five local Windows repetitions in 9.180s. Provider-side
 crash acceptance and hosted Linux race remain open. Linux CI now runs the same
 six phase tests five times under `-race`; hosted execution remains pending.
+The existing 16-test Windows focused step had one initial `t.TempDir`
+`RemoveAll` failure (`directory is not empty`) in its release-failure case;
+that case passed 10 isolated repetitions and the exact full step passed five
+repetitions on rerun. Preserve the transient and watch hosted Windows results.
 
 P1-05, 2026-12-08. In an isolated temporary Go module cache, all 15 rclone
 workflow package targets passed Linux/amd64 `go test -c` (test-bearing packages
