@@ -24,7 +24,7 @@ RO_PAYLOAD = {"bin/rclone", "plugins-ro/librcloneplugin_backend_sberdisk.so"}
 READ_ME = b"""go-sberdisk-DAV internal Linux/amd64 release candidate
 
 The source archive is a sealed Git snapshot. The separate build script
-reproduces the audited Linux build with Go 1.26.10, CGO and warmed module
+reproduces the audited Linux build with Go 1.26.11, CGO and warmed module
 caches. See docs/OFFLINE_RC_BUILD.md in the repository for the build and
 audit environment.
 

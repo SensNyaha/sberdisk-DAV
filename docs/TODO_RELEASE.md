@@ -153,6 +153,11 @@
   сканер: 949 файлов, 9 082 880 байт, SHA-256
   `82a28b9c8ab9bf4db793f209859d317e463b801c3e6d5b9d517ee2671d18e00b`.
   Hosted runtime ещё не запускался.
+- 08.12.2026: CI и активные Docker toolchains обновлены с Go 1.26.10 до
+  security patch 1.26.11; образ сборки релизного ZIP и активные rclone/RO
+  WebDAV builders закреплены на одном linux/amd64 Trixie manifest digest.
+  RC auditor, упаковщик и fixtures обновлены согласованно. Image build и
+  hosted CI ещё не проверены в этом изменении.
 - 22.11.2026: три ранее неотформатированных `testdata/*.go` приведены
   к gofmt, CI formatting gate охватывает root `*.go` и `testdata/*.go`.
   Это закрывает известный gap форматирования ChunkFUSE, но не все остальные

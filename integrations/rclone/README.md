@@ -16,7 +16,7 @@ plugin was successfully tested against a real SberDisk FUSE mount
 
 ## Build (Linux/amd64)
 
-Pin rclone **v1.75.2** and **Go 1.26.10**. Prefer the verified native
+Pin rclone **v1.75.2** and **Go 1.26.11**. Prefer the verified native
 plugin plus a matching rclone host compiled with exactly the same
 compiler and Go dependency graph. Avoid loading the `.so` into an
 independently built or differently versioned rclone executable.

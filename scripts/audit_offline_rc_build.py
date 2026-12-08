@@ -79,7 +79,7 @@ def audit(root):
                 and (not name.endswith(".so") or typ == 3),
                 "wrong ELF architecture/type: " + name)
         info = regular(root, "evidence/" + path.name + ".buildinfo.txt").read_text()
-        require(info.splitlines()[0].endswith("go1.26.10"), "wrong Go toolchain: " + name)
+        require(info.splitlines()[0].endswith("go1.26.11"), "wrong Go toolchain: " + name)
         for setting in ("GOOS=linux", "GOARCH=amd64", "GOAMD64=v1",
                         "CGO_ENABLED=1", "-trimpath=true",
                         "-buildmode=" + ("plugin" if name.endswith(".so") else "exe")):

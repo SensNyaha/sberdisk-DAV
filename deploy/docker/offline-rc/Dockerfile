@@ -1,6 +1,6 @@
 # The offline release builder is Linux/amd64 only. Pin the platform manifest,
 # not the mutable multi-architecture tag.
-FROM amd64/golang:1.26.10@sha256:3eca740eb349175cc59f462d409fc324a8239ab3ffdf73d8e63175a041c08b6b
+FROM golang:1.26.11-trixie@sha256:e38b9d87c900de416a12351135e18daa9e477a79faa60fcb108f9b8279b85f8c
 
 WORKDIR /src
 

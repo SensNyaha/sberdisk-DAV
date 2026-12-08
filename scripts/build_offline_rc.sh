@@ -15,7 +15,7 @@ export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=1
 export GOMAXPROCS=2
 unset GOFLAGS GOEXPERIMENT GOOS GOARCH GOAMD64 CGO_CFLAGS CGO_CPPFLAGS CGO_CXXFLAGS CGO_LDFLAGS
 export GOOS=linux GOARCH=amd64 GOAMD64=v1
-test "$(go version)" = 'go version go1.26.10 linux/amd64'
+test "$(go version)" = 'go version go1.26.11 linux/amd64'
 test -f go.mod
 test -d integrations/rclone
 test -d /artifacts

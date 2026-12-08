@@ -1,5 +1,5 @@
 # Build context: repository root; only public Go source and module sums.
-FROM golang:1.26 AS build
+FROM golang:1.26.11-trixie@sha256:e38b9d87c900de416a12351135e18daa9e477a79faa60fcb108f9b8279b85f8c AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # Immutable public module dependencies are downloaded only when go.mod

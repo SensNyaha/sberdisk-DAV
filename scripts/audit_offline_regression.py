@@ -80,7 +80,7 @@ def audit_regression(root, archive, archive_sha, runner_sha):
     require(regular(root, "runner.log").read_text().splitlines() == PHASES, "regression phases incomplete or out of order")
     container = json.loads(regular(root, "container.json").read_bytes())
     terminal_container(container)
-    require(regular(root, "go-version.txt").read_text().strip() == "go version go1.26.10 linux/amd64",
+    require(regular(root, "go-version.txt").read_text().strip() == "go version go1.26.11 linux/amd64",
             "regression Go toolchain differs")
     require(regular(root, "gofmt.log").stat().st_size == 0, "gofmt reported unformatted files")
 

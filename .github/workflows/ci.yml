@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Verify Windows journal and cross-process replacement recovery
         run: go test ./pkg/sberdisk -run '^(TestUploadJournalInspectionSerializesCompleteMarkerStates|TestUploadJournalChecksumReplacementWithConcurrentReaders|TestUploadJournalPersistentWindowsHandleFailsClosed|TestSandboxJournalUploadLookupFailureRequiresDurableRelease|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead|TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup|TestReplacementJournalRejectsDuplicateKeysAndSymlink|TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration|TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart|TestResumeReplacementBeforeBackupNeverRepeatsAnUncertainFirstRename|TestResumeReplacementNeverReplaysAnUncertainPublication|TestImmutableMetadataExtraRetryRequiresConsecutiveTimeouts|TestSandboxUploadPreflightRestartsListingAfterLaterPageTimeout|TestSandboxUploadPreflightRestartsListingAfterLaterPageHTTP503|TestSandboxUploadCancellationAfterPreflightIsDefinitelyNotDispatched|TestSandboxUploadPreDispatchReleaseFailureStaysQuarantined)$' -count=5
       - name: Repeat replacement recovery phase and evidence regressions
@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Go formatting
         run: test -z "$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)"
       - name: Repeat Linux credential durability, polling deadline and bounded admission regressions
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Install stock Transmission and kernel FUSE prerequisites
         run: |
           sudo apt-get update
@@ -128,7 +128,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Install qBittorrent 4.6.3, libtorrent 2.0.10 and kernel FUSE
         run: |
           sudo apt-get update
@@ -164,7 +164,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Check ChunkFUSE formatting and vet
         working-directory: integrations/chunkfuse
         run: |
@@ -208,7 +208,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Test backend
         working-directory: integrations/rclone
         run: |
@@ -280,7 +280,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
       - name: Install kernel FUSE and isolated integration prerequisites
         run: |
           sudo apt-get update

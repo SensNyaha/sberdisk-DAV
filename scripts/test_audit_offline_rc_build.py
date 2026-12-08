@@ -24,7 +24,7 @@ class OfflineRCBuildAuditTests(unittest.TestCase):
             struct.pack_into("<HH", header, 16, 3 if name.endswith(".so") else 2, 62)
             p.write_bytes(header)
             rows.append(hashlib.sha256(header).hexdigest() + "  " + name)
-            info = p.name + ": go1.26.10\n"
+            info = p.name + ": go1.26.11\n"
             for setting in ("GOOS=linux", "GOARCH=amd64", "GOAMD64=v1",
                             "CGO_ENABLED=1", "-trimpath=true",
                             "-buildmode=" + ("plugin" if name.endswith(".so") else "exe")):

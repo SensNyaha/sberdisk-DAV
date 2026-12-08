@@ -32,8 +32,8 @@ docker run --name "sberdisk-rc-build-$commit" \
 python3 scripts/audit_offline_rc_build.py "$out/rc-build"
 ```
 
-The build requires Go 1.26.10, Linux/amd64, CGO, offline caches and rclone
-module v1.75.2. It produces a matching host and two plugins from one immutable
+The current build requires Go 1.26.11, Linux/amd64, CGO, offline caches and
+rclone module v1.75.2. It produces a matching host and two plugins from one immutable
 source tree and toolchain. The separate host has no embedded SberDisk
 provider. RO plugin registers only `sberdisk`; the separate experimental
 RW plugin registers `sberdisk_rw_test` and its imported read-only delegate

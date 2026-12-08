@@ -18,7 +18,7 @@ class OfflineRegressionAuditTest(unittest.TestCase):
         self.runner_sha = digest(self.root/"run.sh")
         self.put("exit", "0\n")
         self.put("runner.log", "\n".join(PHASES)+"\n")
-        self.put("go-version.txt", "go version go1.26.10 linux/amd64\n")
+        self.put("go-version.txt", "go version go1.26.11 linux/amd64\n")
         self.put("gofmt.log", "")
         self.put("memory.peak", "2048\n")
         self.put("memory.events", "oom 0\noom_kill 0\noom_group_kill 0\n")
