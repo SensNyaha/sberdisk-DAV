@@ -38,16 +38,22 @@ client, then requires cold range/full-SHA, EROFS and unchanged queue/namespace.
 Read-only FUSE opens the completion queue in review-only mode. The authorized
 tmpfs token was verified present with mode 0600. First live reader used small
 `cat` reads and was stopped after 64,094,208 bytes in 4m; preserve ledger
-46,001,356,689/96,000,000,000 and 10,044 ops. The consumer now requests 1 MiB
-blocks. Linux/amd64 test-binary compilation and ChunkFUSE vet passed. Production
-RO mount remains `/mnt/sberdisk`; the current v3 reader is active on its exact
-test mount under the bounded systemd scope. See docs/ORDINARY_LARGE_FILE_TIER.md.
+spend. The v3 1 MiB-block reader then stopped at its 90-minute read deadline
+after 4,233,101,312 / 4,294,967,259 bytes. Partial SHA was
+`d577940af430a32823f6253ab0bb61014ac86bd2a240027f789aa2d6e496e87f`; full SHA
+and EROFS were not proven. Its original 96 GB ledger is preserved at
+50,247,139,217 bytes / 14,096 ops (no reset/refund); the exact test mount and
+scope/cgroup are gone. Production `/mnt/sberdisk` remains the original
+read-only `sber: fuse.rclone` mount. A permission-denied pre-exec attempt did
+not start the test or change the ledger. The current GET-only continuation is
+`sberdav-v151-coldro-audit-v4b.scope`, invocation
+`e1bbc5784cf9444183f85364d50a15dc`, using the same scope and original ledger,
+the 110-minute helper and 2-hour outer limit; binary SHA-256
+`6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`.
+Never restart the writer actor. See docs/ORDINARY_LARGE_FILE_TIER.md.
 The FUSE-required Ubuntu CI job also repeats the queue-bound read-only mount
 regression five times under `-race` and requires explicit PASS lines; it checks
 the exact queue and namespace digests before and after the mount.
-The v3 reader has a 90-minute bounded consumer; its fallback build raises this
-to 110 minutes inside the same 2-hour outer test bound. Do not start it unless
-v3 ends without a full SHA/EROFS result.
 
 Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
 PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.

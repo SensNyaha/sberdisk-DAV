@@ -1,3 +1,15 @@
+P0-04, 2026-12-08. The retained 4 GiB GET-only cold FUSE reader v3 reached
+4,233,101,312 of 4,294,967,259 bytes and stopped at its 90-minute read deadline;
+partial SHA `d577940af430a32823f6253ab0bb61014ac86bd2a240027f789aa2d6e496e87f`,
+full SHA and EROFS unproven. The exact test mount and scope/cgroup were removed,
+production RO remained unchanged, and the original cumulative ledger was
+preserved at 50,247,139,217 / 96,000,000,000 bytes and 14,096 ops. A first v4
+start failed before test execution because the uploaded file lacked its execute
+bit; SHA and ledger were unchanged. The corrected v4b audit is active under a
+2-hour outer limit with its 110-minute cold-read helper, mutation-blocked SDK
+and exact original scope/plan; invocation `e1bbc5784cf9444183f85364d50a15dc`.
+Do not start another reader while it runs.
+
 P0-01/P0-05, 2026-12-08. The required Ubuntu kernel-FUSE job now runs
 `TestKernelStagingCompactsRecordsWithNoTransfer` under `-race` and requires an
 explicit PASS line. This closes the hosted runtime gap for 6,144 fragmented

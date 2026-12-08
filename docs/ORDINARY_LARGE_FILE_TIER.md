@@ -5595,7 +5595,24 @@ bytes / 563 ops); no refund or reset. The helper now uses `dd` with 1 MiB
 reads to reduce small FUSE read calls. A later live 1 MiB-block reader reached
 558 MiB after 11.5 minutes; one provider range read took 62 seconds across
 metadata lookup/open. The bounded consumer timeout is now 110 minutes inside
-the unchanged 2-hour outer test limit; the current 90-minute binary was left
-running and will not be restarted unless it reaches its limit without
-completion. Linux/amd64 test-binary cross-compilation and `go vet ./...` passed.
+the unchanged 2-hour outer test limit. The earlier 90-minute reader has ended;
+its retained partial result and the separate v4b continuation are recorded
+below. Linux/amd64 test-binary cross-compilation and `go vet ./...` passed.
 Full cold SHA and EROFS remain open pending a complete read.
+
+The v3 live 1 MiB reader stopped at its 90-minute read deadline after
+4,233,101,312 of 4,294,967,259 bytes. Its partial digest was
+`d577940af430a32823f6253ab0bb61014ac86bd2a240027f789aa2d6e496e87f`; that is
+not full-file acceptance. The 96 GB ledger advanced to
+50,247,139,217 bytes / 14,096 operations and was neither reset nor refunded.
+The test mount and scope/cgroup were absent afterward, while production RO
+`/mnt/sberdisk` remained the same `sber: fuse.rclone` mount. A pre-exec
+permission-denied launch did not run the test or change the ledger.
+
+A separate v4b GET-only continuation is now active on the same retained final
+and original ledger. It uses the 110-minute consumer inside the unchanged
+2-hour test/scope bound, one CPU, 2 GiB and no swap; the SDK client is
+mutation-blocked. Invocation is `e1bbc5784cf9444183f85364d50a15dc`, and the
+test binary SHA-256 is
+`6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`. It must
+still prove full SHA-256, EROFS, unchanged queue/namespace and clean teardown.
