@@ -44,6 +44,8 @@ jobs:
           go test -race -count=5 ./pkg/chunkfs -run '^(TestV110GlobalRequestPermitsAcrossMixedOperations|TestV110FinalStreamHoldsPermitUntilClosed|TestV110AggregateRateAcrossConcurrentChunkUploads|TestV110CancelledRateWaitNeverCallsProvider|TestV110NetworkStoreFinalAndRangePacing|TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting|TestNetworkBudgetZeroBytePacePreservesCancellation|TestNetworkPacingSmallRequestWaitsBehindEarlierChunk)$'
       - name: Repeat Linux subprocess replacement crash recovery
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestReplacementSIGKILLAfterCandidateReceipt$'
+      - name: Repeat owned purge unknown-outcome recovery without replay
+        run: go test -race -count=5 ./pkg/sberdisk -run '^TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends$'
       - name: Repeat Linux replacement recovery phase and evidence regressions
         run: go test -race -count=5 ./pkg/sberdisk -run '^(TestResumeReplacementBeforeFirstRename|TestResumeReplacementBeforeBackupRefusesUnprovedCandidateOrLayout|TestResumeReplacementBeforeBackupNeverRepeatsAnUncertainFirstRename|TestResumeReplacementPublishesOnlyTheUnattemptedRename|TestResumeReplacementNeverReplaysAnUncertainPublication|TestResumeReplacementRefusesUnprovedBackupOrVacancy|TestRecoverPublishedReplacementSettlesOnlyAfterExactProof|TestRecoverPublishedReplacementRefusesMissingOrForeignEvidence)$'
       - run: go test -race ./cmd/... ./internal/... ./pkg/...
@@ -95,6 +97,9 @@ jobs:
       - name: Repeat ordinary publication binding and collision preflight
         working-directory: integrations/chunkfuse
         run: go test -race -count=5 -run '^(TestOrdinaryNamespaceWholeListForeignCollisionHasNoFinalIntent|TestOrdinaryNamespaceProducerRefusesLostLayoutBinding|TestOrdinaryNamespaceOldProducerAndOwnerRefuseWithoutMutation|TestOrdinaryNamespaceFormatAndDefaultSelection)$' .
+      - name: Repeat GC and purge unknown-outcome no-replay recovery
+        working-directory: integrations/chunkfuse
+        run: go test -race -count=5 -run '^(TestCompletionCleanupOwnedUnknownDeleteRecoveryNoReplay|TestCompletionCleanupWorkerUnknownDeleteFreezesSnapshotNoReplay|TestGCExecutionLostResponseRecoveryAndResumeNeverReplay|TestCompletionPurgeLostResponseRecoveryNeverReposts)$' .
       - name: Verify mandatory failure-artifact and manifest guards
         working-directory: integrations/chunkfuse
         run: |
