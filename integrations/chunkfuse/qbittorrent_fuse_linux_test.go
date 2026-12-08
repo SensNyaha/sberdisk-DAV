@@ -350,16 +350,24 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if len(completedJob.Entries) != len(originals) {
 		t.Fatalf("completed final entry count=%d want=%d", len(completedJob.Entries), len(originals))
 	}
+	seenFinals := make(map[string]bool, len(originals))
 	for _, entry := range completedJob.Entries {
+		if !strings.HasPrefix(entry.File, "Release/") {
+			t.Fatalf("completed final escaped torrent root: %q", entry.File)
+		}
 		name := strings.TrimPrefix(entry.File, "Release/")
 		expected, ok := originals[name]
-		if !ok || entry.Size != int64(len(expected)) {
+		if !ok || seenFinals[name] || entry.Size != int64(len(expected)) {
 			t.Fatalf("unexpected completed final entry %q size=%d", entry.File, entry.Size)
 		}
+		seenFinals[name] = true
 		sum := sha256.Sum256(expected)
 		if entry.SHA256 != hex.EncodeToString(sum[:]) {
 			t.Fatalf("completion receipt SHA-256 mismatch for %s", entry.File)
 		}
+	}
+	if len(seenFinals) != len(originals) {
+		t.Fatalf("unique completed final count=%d want=%d", len(seenFinals), len(originals))
 	}
 	for name, expected := range originals {
 		got, err := os.ReadFile(filepath.Join(mnt, "Release", filepath.FromSlash(name)))
