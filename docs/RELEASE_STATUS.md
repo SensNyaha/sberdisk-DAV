@@ -2,15 +2,24 @@
 
 ## 2026-12-08 — current-head checkpoint
 
-Current source head before this checkpoint update is `947c03e`, following
-`8d9a612` (Windows journal gate evidence), `11e9726` (Windows cleanup retry),
+Current source head before this checkpoint update is `e300b81`, following
+`947c03e` (qBittorrent unit plan gates), `8d9a612` (Windows journal gate evidence), `11e9726` (Windows cleanup retry),
 `6168226` (release evidence update), `c6986b3` (qBittorrent plan review),
 `bf4d2f0` (release evidence update), `da8c19c` (qBittorrent live harness),
 `8047b5d` (release evidence update), `c1ea851` (qBittorrent unique receipts),
 `1d2490c` (qBittorrent completion/final/cold-read flow), `4d1b909`
 (qBittorrent clean shutdown) and `716beb2` (patched Go toolchain pins). Its
 949-file source archive passed the production private-content scanner; archive
-SHA-256 `529e11c2397a2be3ce9c2833cd0576a879b2ecbbc638b1cd5ded9a69173d2802`.
+SHA-256 `e8a8e1fa764c21c803119fda54b7c30500db38d60076386720e0be37144947fc`.
+
+P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
+request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks
+both explicit boundary markers and both subtest PASS lines, then requires
+fresh-process quarantine with no replay or visible output. The Linux/amd64
+test binary compiled locally; the Windows host cannot run kernel FUSE/race, so
+hosted CI runtime is pending. Commit `e300b81` source archive passed the
+private-content scanner: 949 files, 9,103,360 bytes, SHA-256
+`e8a8e1fa764c21c803119fda54b7c30500db38d60076386720e0be37144947fc`.
 
 | Gate | Current evidence | Acceptance still open |
 | --- | --- | --- |
