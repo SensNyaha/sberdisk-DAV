@@ -324,10 +324,12 @@ Transmission, затем отдельная совместимость qBittorre
   read-only SDK-клиентом; GC, soft-delete и purge отсутствуют. План создаётся
   отдельным `SBERDISK_LIVE_QBITTORRENT_PREPARE_ONLY=1` запуском без облачных
   изменений; writer требует точный `SBERDISK_LIVE_QBITTORRENT_PLAN_SHA256`, а
-  durable consumed marker запрещает replay после начала writer. Linux/amd64
-  test-binary cross-compile и ChunkFUSE vet прошли. Live actor не запускался,
-  пока на VPS работал отдельный 4-ГиБ тест; hosted kernel и live-provider
-  acceptance остаются открытыми.
+  durable consumed marker запрещает replay после начала writer. Добавлены
+  безсетевые Linux unit cases детерминированности плана, лимитов, точного SHA
+  и отказа при изменении плана; они входят в `chunkfuse-core` CI. Linux/amd64
+  test-binary cross-compile и ChunkFUSE vet прошли, но эти runtime tests здесь
+  не исполнялись. Live actor не запускался, пока на VPS работал отдельный
+  4-ГиБ тест; hosted kernel и live-provider acceptance остаются открытыми.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

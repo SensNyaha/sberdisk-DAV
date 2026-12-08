@@ -33,6 +33,126 @@ import (
 	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
+const (
+	qbittorrentLiveTransferCap   int64 = 8 << 20
+	qbittorrentLiveMaxFinalBytes int64 = 16 << 20
+)
+
+type qbittorrentLivePlannedFile struct {
+	Path   string
+	Size   int
+	SHA256 string
+}
+
+type qbittorrentLiveScopePlan struct {
+	Version                int
+	ScopeRoot              string
+	TorrentInfoHash        string
+	PlannedFiles           []qbittorrentLivePlannedFile
+	SourcePayloadBytes     int64
+	CumulativePayloadLimit int64
+	MaxFinalBytes          int64
+	MaxTorrentJobs         int
+	MaxTransferOperations  uint64
+	RootCreationRequests   int
+	Cleanup                string
+}
+
+func makeQBittorrentLiveScopePlan(root, infoHash string, originals map[string][]byte) (qbittorrentLiveScopePlan, []byte, error) {
+	plan := qbittorrentLiveScopePlan{
+		Version: 1, ScopeRoot: root, TorrentInfoHash: infoHash,
+		CumulativePayloadLimit: qbittorrentLiveTransferCap,
+		MaxFinalBytes:          qbittorrentLiveMaxFinalBytes,
+		MaxTorrentJobs:         1, MaxTransferOperations: chunkfs.MaxLiveTransferOps,
+		RootCreationRequests: 1, Cleanup: "retain sources and both finals; no GC, soft-delete, or purge",
+	}
+	names := make([]string, 0, len(originals))
+	for name, data := range originals {
+		if name == "" || data == nil || int64(len(data)) > qbittorrentLiveMaxFinalBytes {
+			return qbittorrentLiveScopePlan{}, nil, errors.New("invalid planned qBittorrent file")
+		}
+		names = append(names, name)
+		plan.SourcePayloadBytes += int64(len(data))
+		if plan.SourcePayloadBytes > qbittorrentLiveTransferCap {
+			return qbittorrentLiveScopePlan{}, nil, errors.New("planned qBittorrent payload exceeds live cap")
+		}
+	}
+	sort.Strings(names)
+	plan.PlannedFiles = make([]qbittorrentLivePlannedFile, 0, len(names))
+	for _, name := range names {
+		data := originals[name]
+		sum := sha256.Sum256(data)
+		plan.PlannedFiles = append(plan.PlannedFiles, qbittorrentLivePlannedFile{
+			Path: "files/Release/" + name, Size: len(data), SHA256: hex.EncodeToString(sum[:]),
+		})
+	}
+	var encoded bytes.Buffer
+	if err := json.NewEncoder(&encoded).Encode(plan); err != nil {
+		return qbittorrentLiveScopePlan{}, nil, err
+	}
+	return plan, encoded.Bytes(), nil
+}
+
+func validateQBittorrentLivePlan(reviewed, expected []byte, approvedSHA string) error {
+	if !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(approvedSHA) {
+		return errors.New("invalid reviewed plan SHA-256")
+	}
+	if !bytes.Equal(reviewed, expected) {
+		return errors.New("reviewed plan differs from this run")
+	}
+	sum := sha256.Sum256(reviewed)
+	if hex.EncodeToString(sum[:]) != approvedSHA {
+		return errors.New("reviewed plan SHA-256 mismatch")
+	}
+	return nil
+}
+
+func TestQBittorrentLiveScopePlanIsDeterministicAndBounded(t *testing.T) {
+	first := map[string][]byte{"beta/b.bin": []byte("beta"), "alpha/a.bin": []byte("alpha")}
+	second := map[string][]byte{"alpha/a.bin": []byte("alpha"), "beta/b.bin": []byte("beta")}
+	p1, encoded1, err := makeQBittorrentLiveScopePlan("/_go_sberdisk_rwtest_v153qbittorrent_0123456789abcdef", strings.Repeat("a", 40), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, encoded2, err := makeQBittorrentLiveScopePlan("/_go_sberdisk_rwtest_v153qbittorrent_0123456789abcdef", strings.Repeat("a", 40), second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(encoded1, encoded2) || len(p1.PlannedFiles) != 2 || p1.SourcePayloadBytes != 9 ||
+		p1.CumulativePayloadLimit != 8<<20 || p1.MaxFinalBytes != 16<<20 || p1.MaxTorrentJobs != 1 ||
+		p1.MaxTransferOperations != chunkfs.MaxLiveTransferOps || p1.RootCreationRequests != 1 ||
+		p1.Cleanup != "retain sources and both finals; no GC, soft-delete, or purge" ||
+		p1.PlannedFiles[0].Path != "files/Release/alpha/a.bin" || p1.PlannedFiles[1].Path != "files/Release/beta/b.bin" ||
+		p2.SourcePayloadBytes != p1.SourcePayloadBytes {
+		t.Fatalf("scope plan is not deterministic or has unexpected bounds: %+v", p1)
+	}
+	if _, _, err := makeQBittorrentLiveScopePlan("/_go_sberdisk_rwtest_v153qbittorrent_0123456789abcdef", strings.Repeat("a", 40), map[string][]byte{"large.bin": make([]byte, qbittorrentLiveTransferCap+1)}); err == nil {
+		t.Fatal("oversized live scope plan was accepted")
+	}
+}
+
+func TestQBittorrentLiveScopePlanRequiresExactApproval(t *testing.T) {
+	_, expected, err := makeQBittorrentLiveScopePlan("/_go_sberdisk_rwtest_v153qbittorrent_0123456789abcdef", strings.Repeat("b", 40), map[string][]byte{"alpha/a.bin": []byte("payload")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(expected)
+	approved := hex.EncodeToString(sum[:])
+	if err := validateQBittorrentLivePlan(expected, expected, approved); err != nil {
+		t.Fatalf("exact reviewed plan refused: %v", err)
+	}
+	if err := validateQBittorrentLivePlan(expected, expected, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("mismatched reviewed plan SHA was accepted")
+	}
+	changed := append(append([]byte(nil), expected...), ' ')
+	if err := validateQBittorrentLivePlan(changed, expected, approved); err == nil {
+		t.Fatal("modified plan bytes were accepted")
+	}
+	if err := validateQBittorrentLivePlan(expected, expected, ""); err == nil {
+		t.Fatal("missing approval SHA was accepted")
+	}
+}
+
 // TestQBittorrentPOSIXKernelFUSELoopback exercises the stock Ubuntu client
 // against the real ChunkFUSE mount. The only tracker and webseed are loopback;
 // no provider credentials or external peer are used.
@@ -118,8 +238,6 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	var liveBudget *chunkfs.TransferBudget
 	var store chunkfs.Store
 	var err error
-	const liveTransferCap int64 = 8 << 20
-	const maxFinalBytes int64 = 16 << 20
 	if !live {
 		store = chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
 	}
@@ -185,37 +303,10 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 			t.Fatal("original torrent failed local validation")
 		}
 		plannedInfoHash = meta.InfoHash
-		type plannedFile struct {
-			Path   string
-			Size   int
-			SHA256 string
+		plan, expectedPlan, err := makeQBittorrentLiveScopePlan(root, meta.InfoHash, originals)
+		if err != nil {
+			t.Fatal("could not construct bounded live scope plan")
 		}
-		planFiles := make([]plannedFile, 0, len(originals))
-		names := make([]string, 0, len(originals))
-		var plannedBytes int64
-		for name, data := range originals {
-			names = append(names, name)
-			plannedBytes += int64(len(data))
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			data := originals[name]
-			sum := sha256.Sum256(data)
-			planFiles = append(planFiles, plannedFile{Path: "files/Release/" + name, Size: len(data), SHA256: hex.EncodeToString(sum[:])})
-		}
-		plan := struct {
-			Version                int
-			ScopeRoot              string
-			TorrentInfoHash        string
-			PlannedFiles           []plannedFile
-			SourcePayloadBytes     int64
-			CumulativePayloadLimit int64
-			MaxFinalBytes          int64
-			MaxTorrentJobs         int
-			MaxTransferOperations  uint64
-			RootCreationRequests   int
-			Cleanup                string
-		}{1, root, meta.InfoHash, planFiles, plannedBytes, liveTransferCap, maxFinalBytes, 1, chunkfs.MaxLiveTransferOps, 1, "retain sources and both finals; no GC, soft-delete, or purge"}
 		planPath := filepath.Join(base, "live-scope-plan.json")
 		if prepareOnly {
 			if err := completionCrashWrite(planPath, plan); err != nil {
@@ -225,25 +316,20 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 			if err != nil {
 				t.Fatal("read durable live scope plan")
 			}
+			if !bytes.Equal(planBytes, expectedPlan) {
+				t.Fatal("durable live scope plan differs from planned bytes")
+			}
 			sum := sha256.Sum256(planBytes)
 			t.Logf("QBITTORRENT_SBERDISK_SCOPE_PREPARED plan=%s sha256=%s root=%s", planPath, hex.EncodeToString(sum[:]), root)
 			return
 		}
 		approvedPlanSHA := os.Getenv("SBERDISK_LIVE_QBITTORRENT_PLAN_SHA256")
-		if !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(approvedPlanSHA) {
-			t.Fatal("live qBittorrent run requires the reviewed plan SHA-256")
-		}
 		planBytes, err := os.ReadFile(planPath)
 		if err != nil {
 			t.Fatal("reviewed live qBittorrent scope plan is missing")
 		}
-		var expectedPlan bytes.Buffer
-		if err := json.NewEncoder(&expectedPlan).Encode(plan); err != nil || !bytes.Equal(planBytes, expectedPlan.Bytes()) {
-			t.Fatal("prepared live qBittorrent scope plan differs from this run")
-		}
-		sum := sha256.Sum256(planBytes)
-		if hex.EncodeToString(sum[:]) != approvedPlanSHA {
-			t.Fatal("live qBittorrent scope plan SHA-256 does not match review")
+		if err := validateQBittorrentLivePlan(planBytes, expectedPlan, approvedPlanSHA); err != nil {
+			t.Fatal("live qBittorrent scope review failed")
 		}
 	}
 	profile := filepath.Join(base, "profile")
@@ -388,15 +474,15 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 		if err != nil {
 			t.Fatal("sandbox writer preflight failed")
 		}
-		adapter, err := chunkfs.NewSberDiskPublicationAdapter(liveClient, liveWriter, root, filepath.Join(base, "journal"), 65536, maxFinalBytes)
+		adapter, err := chunkfs.NewSberDiskPublicationAdapter(liveClient, liveWriter, root, filepath.Join(base, "journal"), 65536, qbittorrentLiveMaxFinalBytes)
 		if err != nil {
 			t.Fatal("publication adapter preflight failed")
 		}
 		quota, err := adapter.ReadQuota(ctx)
-		if err != nil || !quota.Valid() || quota.AvailableBytes < liveTransferCap {
+		if err != nil || !quota.Valid() || quota.AvailableBytes < qbittorrentLiveTransferCap {
 			t.Fatal("provider quota preflight failed")
 		}
-		liveBudget, err = chunkfs.NewTransferBudget(adapter, state, root, liveTransferCap, 65536, maxFinalBytes)
+		liveBudget, err = chunkfs.NewTransferBudget(adapter, state, root, qbittorrentLiveTransferCap, 65536, qbittorrentLiveMaxFinalBytes)
 		if err != nil {
 			t.Fatal("bounded transfer ledger unavailable")
 		}
@@ -422,7 +508,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	}
 	mountDone := make(chan error, 1)
 	go func() {
-		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, maxFinalBytes, false, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
+		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, qbittorrentLiveMaxFinalBytes, false, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
 	}()
 	t.Cleanup(func() {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
@@ -659,11 +745,11 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 		if err != nil || readClient.ProfileReachable(ctx) != nil {
 			t.Fatal("fresh read-only provider client preflight failed")
 		}
-		readAdapter, err := chunkfs.NewSberDiskPublicationAdapter(readClient, nil, root, filepath.Join(base, "journal"), 65536, maxFinalBytes)
+		readAdapter, err := chunkfs.NewSberDiskPublicationAdapter(readClient, nil, root, filepath.Join(base, "journal"), 65536, qbittorrentLiveMaxFinalBytes)
 		if err != nil {
 			t.Fatal("cold read-only publication adapter unavailable")
 		}
-		liveBudget, err = chunkfs.NewTransferBudget(readAdapter, state, root, liveTransferCap, 65536, maxFinalBytes)
+		liveBudget, err = chunkfs.NewTransferBudget(readAdapter, state, root, qbittorrentLiveTransferCap, 65536, qbittorrentLiveMaxFinalBytes)
 		if err != nil {
 			t.Fatal("cold read-only transfer ledger reopen failed")
 		}
@@ -673,7 +759,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	}
 	mountDone = make(chan error, 1)
 	go func() {
-		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, maxFinalBytes, true, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
+		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, qbittorrentLiveMaxFinalBytes, true, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
 	}()
 	for i := 0; i < 100; i++ {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {

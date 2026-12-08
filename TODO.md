@@ -12,9 +12,11 @@ qBittorrent remains a separate P0-01 gate. An opt-in real-provider harness is
 now implemented with exact root-pattern, verified-TLS/auth and quota preflight,
 an 8 MiB cumulative payload ledger, separate prepare-only plan generation and
 exact plan-SHA approval before cloud writes, retained sources/finals,
-provider-ID receipts and a fresh cold read-only audit. A durable consumed marker
-prevents rerunning a scope after writer start. It has not run against SberDisk;
-no GC, soft-delete or purge is in this scenario.
+provider-ID receipts and a fresh cold read-only audit. Offline Linux unit cases
+assert deterministic plan bytes, exact SHA approval and the hard payload ceiling;
+they still need runtime execution on Linux CI.
+A durable consumed marker prevents rerunning a scope after writer start. It has
+not run against SberDisk; no GC, soft-delete or purge is in this scenario.
 
 P0-01 follow-up, 2026-12-08. The stock qBittorrent FUSE test now requires
 successful SIGINT and a zero exit code from qBittorrent after the download and
