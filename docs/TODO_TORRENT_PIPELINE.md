@@ -295,20 +295,27 @@ Transmission, затем отдельная совместимость qBittorre
 - qBittorrent completion wrapper реализован отдельно от Transmission hook:
   зарегистрированный v1 infohash передаётся через аргумент `%I`, wrapper
   проверяет ровно 40 hex-символов и вызывает только локальный
-  `enqueue-completion`. Это закрывает подключение события, но не реальную
-  совместимость клиента через FUSE; single/multifile qBittorrent acceptance
-  остаётся отдельным критерием.
+  `enqueue-completion`. Linux gate дополнительно гоняет stock multi-file
+  торрент через kernel ChunkFUSE, production wrapper и настоящий offline
+  completion queue/worker; сверяет финальные размеры/SHA, запрещает запись
+  через FUSE и после холодного read-only remount читает только готовые finals.
 - 08.12.2026: добавлен отдельный Linux CI gate на штатном Ubuntu 24.04
   qBittorrent 4.6.3/libtorrent 2.0.10. Он проверяет сохранённый и активный
   `DiskIOType=Posix`, локальный private multi-file webseed, загрузку в реальный
   kernel ChunkFUSE, точные байты/SHA и однократный вызов production wrapper с
-  фактическим `%I` без SberDisk API. Cross-compile и vet прошли;
-  hosted runtime пока не подтверждён. Реальная публикация через completion queue,
-  final/GC/purge для qBittorrent остаются открытыми.
+  фактическим `%I` без SberDisk API. Test-binary cross-compile и vet прошли;
+  hosted runtime пока не подтверждён. Offline completion/final и cold read
+  покрыты; live SberDisk publication и GC/purge для qBittorrent остаются
+  открытыми.
 - 08.12.2026 follow-up: qBittorrent FUSE gate теперь требует успешного SIGINT
   и нулевого exit code клиента, а не только успешной загрузки и callback.
   Linux/amd64 test-binary cross-compile и go vet прошли. Hosted kernel runtime
   и live cloud publication остаются открытыми.
+- 08.12.2026 follow-up: gate теперь использует production `register-completion`
+  и `enqueue-completion` CLI, доводит задание до `complete` через настоящий
+  offline worker, проверяет сохранённые final receipts, EROFS и холодное
+  read-only чтение finals. Linux/amd64 cross-compile и vet прошли; исполнение
+  на hosted kernel CI и live SberDisk publication остаются открытыми.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

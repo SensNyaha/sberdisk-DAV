@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -22,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -42,8 +44,9 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	cli := currentCompletionCLI(t, false)
 	base := t.TempDir()
-	for _, dir := range []string{"config", "state", "cloud", "mnt", "seed/Release/alpha", "seed/Release/beta"} {
+	for _, dir := range []string{"config", "state", "cloud", "mnt", "queue", "seed/Release/alpha", "seed/Release/beta"} {
 		if err := os.MkdirAll(filepath.Join(base, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -89,6 +92,9 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if out, err := exec.CommandContext(ctx, "transmission-create", "-p", "-s", "64", "-t", webURL+"/announce", "-w", webURL+"/", "-o", torrent, filepath.Join(base, "seed/Release")).CombinedOutput(); err != nil {
 		t.Fatalf("create loopback torrent: %v: %s", err, out)
 	}
+	if err := os.Chmod(torrent, 0600); err != nil {
+		t.Fatal(err)
+	}
 	profile := filepath.Join(base, "profile")
 	conf := filepath.Join(profile, "qBittorrent/config/qBittorrent.conf")
 	if err := os.MkdirAll(filepath.Dir(conf), 0700); err != nil {
@@ -112,7 +118,7 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	hookCapture := filepath.Join(hookDir, "captured argv")
 	hookCalls := filepath.Join(hookDir, "invocation count")
 	fakeCLI := filepath.Join(hookDir, "fake chunkfuse")
-	fakeProgram := "#!/bin/sh\nprintf x >> \"$HOOK_CALLS\"\nprintf '%s\\n' \"$@\" > \"$HOOK_CAPTURE.$$\"\nmv \"$HOOK_CAPTURE.$$\" \"$HOOK_CAPTURE\"\n"
+	fakeProgram := "#!/bin/sh\nset -eu\nprintf x >> \"$HOOK_CALLS\"\nprintf '%s\\n' \"$@\" > \"$HOOK_CAPTURE.$$\"\nmv \"$HOOK_CAPTURE.$$\" \"$HOOK_CAPTURE\"\nexec \"$REAL_CHUNKFUSE_BIN\" \"$@\"\n"
 	if err := os.WriteFile(fakeCLI, []byte(fakeProgram), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +126,8 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "TMPDIR=" + base, "XDG_CONFIG_HOME=" + filepath.Join(base, "config"), "XDG_DATA_HOME=" + filepath.Join(base, "data"), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost", "SBERDISK_COMPLETION_QUEUE=/private/completion queue", "SBERDISK_CHUNKFUSE_BIN=" + fakeCLI, "HOOK_CAPTURE=" + hookCapture, "HOOK_CALLS=" + hookCalls}
+	queueDir := filepath.Join(base, "queue")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "TMPDIR=" + base, "XDG_CONFIG_HOME=" + filepath.Join(base, "config"), "XDG_DATA_HOME=" + filepath.Join(base, "data"), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost", "SBERDISK_COMPLETION_QUEUE=" + queueDir, "SBERDISK_CHUNKFUSE_BIN=" + fakeCLI, "REAL_CHUNKFUSE_BIN=" + cli, "HOOK_CAPTURE=" + hookCapture, "HOOK_CALLS=" + hookCalls}
 	logFile, err := os.OpenFile(filepath.Join(base, "qbittorrent.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		t.Fatal(err)
@@ -215,9 +222,10 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 
 	state, mnt := filepath.Join(base, "state"), filepath.Join(base, "mnt")
+	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
 	mountDone := make(chan error, 1)
 	go func() {
-		mountDone <- runMultiWithStore(mnt, state, chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}, 65536, 4<<20, 8<<20, 16<<20)
+		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, 16<<20, false, queueDir)
 	}()
 	t.Cleanup(func() {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
@@ -237,6 +245,10 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 	if exec.Command("mountpoint", "-q", mnt).Run() != nil {
 		t.Fatal("FUSE mount did not become ready")
+	}
+	register := exec.CommandContext(ctx, cli, "-action", "register-completion", "-completion-queue", queueDir, "-completion-torrent", torrent)
+	if output, err := register.CombinedOutput(); err != nil {
+		t.Fatalf("register original torrent in production completion queue: %v: %s", err, output)
 	}
 	f, err := os.Open(torrent)
 	if err != nil {
@@ -308,6 +320,47 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if len(infohash) != 40 {
 		t.Fatalf("qBittorrent returned invalid v1 infohash %q", infohash)
 	}
+	if infohash != strings.ToLower(infohash) {
+		t.Fatalf("qBittorrent returned non-canonical infohash %q", infohash)
+	}
+	queue, err := openCompletionQueue(queueDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobDeadline := time.Now().Add(20 * time.Second)
+	var completedJob completionJob
+	for time.Now().Before(jobDeadline) {
+		job, readErr := queue.readJob(infohash)
+		if readErr == nil && job.State == "complete" {
+			completedJob = job
+			break
+		}
+		if readErr == nil && job.State == "blocked" {
+			t.Fatalf("qBittorrent completion job blocked after %d attempts", job.Attempts)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("completion queue did not finalize qBittorrent torrent before test deadline")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	if completedJob.State != "complete" {
+		t.Fatal("production completion worker did not publish qBittorrent torrent")
+	}
+	if len(completedJob.Entries) != len(originals) {
+		t.Fatalf("completed final entry count=%d want=%d", len(completedJob.Entries), len(originals))
+	}
+	for _, entry := range completedJob.Entries {
+		name := strings.TrimPrefix(entry.File, "Release/")
+		expected, ok := originals[name]
+		if !ok || entry.Size != int64(len(expected)) {
+			t.Fatalf("unexpected completed final entry %q size=%d", entry.File, entry.Size)
+		}
+		sum := sha256.Sum256(expected)
+		if entry.SHA256 != hex.EncodeToString(sum[:]) {
+			t.Fatalf("completion receipt SHA-256 mismatch for %s", entry.File)
+		}
+	}
 	for name, expected := range originals {
 		got, err := os.ReadFile(filepath.Join(mnt, "Release", filepath.FromSlash(name)))
 		if err != nil || !bytes.Equal(got, expected) {
@@ -336,7 +389,7 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	wantHookArgs := []string{"-action", "enqueue-completion", "-completion-queue", "/private/completion queue", "-completion-infohash", infohash}
+	wantHookArgs := []string{"-action", "enqueue-completion", "-completion-queue", queueDir, "-completion-infohash", infohash}
 	if !reflect.DeepEqual(hookArgs, wantHookArgs) {
 		t.Fatalf("qBittorrent completion hook argv mismatch: got %q want %q", hookArgs, wantHookArgs)
 	}
@@ -346,6 +399,14 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	if calls, err := os.ReadFile(hookCalls); err != nil || string(calls) != "x" {
 		t.Fatalf("qBittorrent completion hook was invoked more than once: count=%q err=%v", calls, err)
+	}
+	writeProbe, err := os.OpenFile(filepath.Join(mnt, "Release", "alpha", "a.bin"), os.O_WRONLY, 0)
+	if err == nil {
+		_, err = writeProbe.Write([]byte{0})
+		_ = writeProbe.Close()
+	}
+	if !errors.Is(err, syscall.EROFS) {
+		t.Fatalf("completed qBittorrent final still accepts writes: %v", err)
 	}
 	if err := cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Fatalf("stop qBittorrent: %v", err)
@@ -366,5 +427,40 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("FUSE process did not exit")
 	}
-	t.Logf("QBITTORRENT_POSIX_KERNEL_FUSE_LOOPBACK_AND_HOOK_PASS version=%s files=%d bytes=%d", strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
+	mountDone = make(chan error, 1)
+	go func() {
+		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, 16<<20, true, queueDir)
+	}()
+	for i := 0; i < 100; i++ {
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			break
+		}
+		select {
+		case err := <-mountDone:
+			t.Fatalf("cold read-only FUSE mount failed: %v", err)
+		default:
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if exec.Command("mountpoint", "-q", mnt).Run() != nil {
+		t.Fatal("cold read-only FUSE mount did not become ready")
+	}
+	for name, expected := range originals {
+		got, err := os.ReadFile(filepath.Join(mnt, "Release", filepath.FromSlash(name)))
+		if err != nil || !bytes.Equal(got, expected) {
+			t.Fatalf("cold final-only FUSE read mismatch for %s: %v", name, err)
+		}
+	}
+	if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {
+		t.Fatalf("unmount cold qBittorrent FUSE test: %v", err)
+	}
+	select {
+	case err := <-mountDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cold FUSE process did not exit")
+	}
+	t.Logf("QBITTORRENT_POSIX_KERNEL_FUSE_COMPLETION_AND_COLD_FINAL_PASS version=%s files=%d bytes=%d", strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
 }
