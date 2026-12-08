@@ -45,6 +45,9 @@ test mount under the bounded systemd scope. See docs/ORDINARY_LARGE_FILE_TIER.md
 The FUSE-required Ubuntu CI job also repeats the queue-bound read-only mount
 regression five times under `-race` and requires explicit PASS lines; it checks
 the exact queue and namespace digests before and after the mount.
+The v3 reader has a 90-minute bounded consumer; its fallback build raises this
+to 110 minutes inside the same 2-hour outer test bound. Do not start it unless
+v3 ends without a full SHA/EROFS result.
 
 Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
 PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.

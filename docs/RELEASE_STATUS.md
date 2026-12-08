@@ -47,6 +47,12 @@ Spend was retained: 46,001,356,689/96,000,000,000 bytes, 10,044 ops (increase
 66,289,664/563). The consumer now uses 1 MiB `dd` reads. Full cold SHA/EROFS
 remain open; no writer replay or ledger reset.
 
+A second live read-only run with 1 MiB `dd` blocks reached 558 MiB after 11.5m.
+One signed range took 62s across metadata lookup and range open; observed
+throughput projects close to the 90m helper deadline. That exact systemd scope
+continues. A fallback build raises only the bounded read window to 110m, within
+the same 2h outer timeout; it will not overlap or restart the current run.
+
 P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
 request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks
 both explicit boundary markers and both subtest PASS lines, then requires

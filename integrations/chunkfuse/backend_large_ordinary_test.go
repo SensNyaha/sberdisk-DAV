@@ -31,7 +31,7 @@ import (
 )
 
 const largeStockName = "large-ordinary.bin"
-const largeColdFullReadTimeout = 90 * time.Minute
+const largeColdFullReadTimeout = 110 * time.Minute
 
 type largeColdReadProgress struct {
 	reader io.Reader

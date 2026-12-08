@@ -19,6 +19,13 @@ remained exact, test mount absent, production RO unchanged. The consumer now
 uses 1 MiB `dd` reads. Linux/amd64 test binary cross-compilation and vet passed;
 full SHA/EROFS remain open. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
 
+P0-04 read-deadline follow-up, 2026-12-08. A live 1 MiB-block reader reached
+558 MiB after 11.5 minutes; one provider range read took 62 seconds across
+metadata lookup/open. The 2-hour outer test bound still applies; the cold
+consumer deadline is raised to 110 minutes so bounded transport delays do not
+force a false timeout. Full size/SHA/EROFS and the original ledger ceiling stay
+mandatory. Current 90-minute binary remains active and is not restarted.
+
 P0-01, 2026-12-08. Added a dedicated Ubuntu 24.04 qBittorrent FUSE gate using
 exact apt versions qBittorrent 4.6.3-1build2 / libtorrent 2.0.10-1.1build2.
 The test configures and verifies POSIX disk I/O, downloads a private multi-file

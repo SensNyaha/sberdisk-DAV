@@ -5592,6 +5592,10 @@ deadline. The test mount was removed, production RO remained mounted, and the
 plan SHA stayed exact. The original ledger was retained at
 `46,001,356,689/96,000,000,000` bytes and `10,044` ops (increase of 66,289,664
 bytes / 563 ops); no refund or reset. The helper now uses `dd` with 1 MiB
-reads to reduce small FUSE read calls. Linux/amd64 test-binary
-cross-compilation and `go vet ./...` passed. Full cold SHA and EROFS remain
-open pending a complete read.
+reads to reduce small FUSE read calls. A later live 1 MiB-block reader reached
+558 MiB after 11.5 minutes; one provider range read took 62 seconds across
+metadata lookup/open. The bounded consumer timeout is now 110 minutes inside
+the unchanged 2-hour outer test limit; the current 90-minute binary was left
+running and will not be restarted unless it reaches its limit without
+completion. Linux/amd64 test-binary cross-compilation and `go vet ./...` passed.
+Full cold SHA and EROFS remain open pending a complete read.
