@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 func ownerPurgeConfig(t *testing.T, f *purgeFixture, gc completionCleanupConfig) completionOwnerPurgeConfig {

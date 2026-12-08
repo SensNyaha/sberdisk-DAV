@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/go-sberdisk/internal/testtemp"
+	"github.com/SensNyaha/sberdisk-DAV/internal/testtemp"
 )
 
 func TestConfirmedOwnedUploadPendingRelease(t *testing.T) {

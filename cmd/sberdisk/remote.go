@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"example.com/go-sberdisk/internal/auth"
+	"github.com/SensNyaha/sberdisk-DAV/internal/auth"
 )
 
 func runRemotePull(ctx context.Context, args []string) error {

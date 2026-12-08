@@ -17,8 +17,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // The 512 MiB live provider inventory has 172 original source objects.

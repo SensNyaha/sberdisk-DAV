@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 func v66TorrentMetadata(t *testing.T, root string, piece []byte, multi bool) (string, string) {

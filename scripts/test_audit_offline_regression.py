@@ -70,9 +70,9 @@ class OfflineRegressionAuditTest(unittest.TestCase):
         log = (self.root/"root-race.log").read_text()
         missing = "\n".join(line for line in log.splitlines()
                              if "internal/filelock" not in line)+"\n"
-        for modified in (missing, log+"ok\texample.com/go-sberdisk/dist/private\t0.01s\n",
-                         log+"ok\texample.com/go-sberdisk/dist/private\t(cached)\n",
-                         log+"?\texample.com/go-sberdisk/dist/private\t[no test files]\n"):
+        for modified in (missing, log+"ok\tgithub.com/SensNyaha/sberdisk-DAV/dist/private\t0.01s\n",
+                         log+"ok\tgithub.com/SensNyaha/sberdisk-DAV/dist/private\t(cached)\n",
+                         log+"?\tgithub.com/SensNyaha/sberdisk-DAV/dist/private\t[no test files]\n"):
             with self.subTest(modified=modified):
                 self.put("root-race.log", modified)
                 with self.assertRaisesRegex(ValueError, "unexpected or missing root package status"):

@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // Exercise the real GC transaction at the scale of the accepted 384 MiB

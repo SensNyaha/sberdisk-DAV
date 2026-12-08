@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // Confirmed queue state alone is not evidence that the SDK intent was

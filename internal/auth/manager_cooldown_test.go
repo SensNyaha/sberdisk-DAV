@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func TestV117Failed401RefreshSingleAttemptPerCooldown(t *testing.T) {

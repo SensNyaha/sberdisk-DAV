@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // No worker on a kernel read-only queue-bound mount. Both callers use an

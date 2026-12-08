@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 const agentPath = "/v1/credential"

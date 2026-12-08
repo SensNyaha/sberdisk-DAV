@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // Exercise the 512 MiB inventory shape through the real SDK against the

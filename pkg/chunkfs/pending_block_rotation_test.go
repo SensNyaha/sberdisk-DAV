@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 type rewriteRotationStore struct {

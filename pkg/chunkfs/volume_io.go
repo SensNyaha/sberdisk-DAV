@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func (v *Volume) writeRecord(p []byte, index, offset, endSize int64) error {

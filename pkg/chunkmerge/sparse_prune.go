@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // SparsePruneAssessment proves that one exact verified cloud part is

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 type credentials struct{ file string }

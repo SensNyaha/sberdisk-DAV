@@ -22,7 +22,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"example.com/go-sberdisk/internal/testtemp"
+	"github.com/SensNyaha/sberdisk-DAV/internal/testtemp"
 )
 
 func ownedUploadFixture(t *testing.T, collision bool) (*SandboxWriter, string, []byte, *atomic.Int32) {

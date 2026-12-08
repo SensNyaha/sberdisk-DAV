@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 
-	"example.com/go-sberdisk/pkg/chunkmerge"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 type retainedReceivedAudit struct {

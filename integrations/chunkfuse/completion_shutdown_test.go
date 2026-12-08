@@ -28,8 +28,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // Test-only direct verified TLS connection. HTTP/1.1 + no keep-alive makes

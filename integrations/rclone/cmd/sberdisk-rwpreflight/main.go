@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"example.com/go-sberdisk-rclone/backendrw"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backendrw"
 )
 
 func run() error {

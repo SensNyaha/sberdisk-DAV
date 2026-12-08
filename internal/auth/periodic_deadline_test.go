@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // A successful profile probe must not allow the status check to wait

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 // runTorrentPiecePlanCommand returns a bounded diagnostic projection.

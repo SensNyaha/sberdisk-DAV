@@ -11,7 +11,7 @@ import (
 	"path"
 	"strings"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // SberDiskStore uses the already tested SDK sandbox writer. Every output is a

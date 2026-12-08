@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // A torrent piece crosses from a 16,383-byte staged file into the next

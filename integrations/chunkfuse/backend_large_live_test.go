@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // Explicit live opt-in only. No source directory is recreated, no credential

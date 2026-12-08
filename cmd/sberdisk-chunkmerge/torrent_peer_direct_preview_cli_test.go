@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 	"os"
 	"os/exec"
 	"path/filepath"

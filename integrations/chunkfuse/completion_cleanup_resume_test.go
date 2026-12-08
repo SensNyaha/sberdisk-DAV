@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 type cleanupBeforeProofFailure struct {

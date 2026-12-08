@@ -2,4 +2,4 @@
 // PRODUCTION read-only SberDisk plugin; mock RW is in a separate build.
 package main
 
-import _ "example.com/go-sberdisk-rclone/backend"
+import _ "github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backend"

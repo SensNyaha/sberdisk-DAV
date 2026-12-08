@@ -4,7 +4,7 @@
 package main
 
 import (
-	_ "example.com/go-sberdisk-rclone/backend"
+	_ "github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backend"
 	_ "github.com/rclone/rclone/backend/local"
 	"github.com/rclone/rclone/cmd"
 	_ "github.com/rclone/rclone/cmd/serve/webdav"

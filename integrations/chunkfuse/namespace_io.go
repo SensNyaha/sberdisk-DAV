@@ -9,7 +9,7 @@ import (
 	"os"
 	"sort"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // namespaceIOLock serializes mutations that share staging admission. A file

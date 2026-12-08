@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 // runTorrentSubslotCLI handles local create-only fragment assembly.

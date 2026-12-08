@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkmerge"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 // Local-only producer: no credentials, SDK client or namespace writer.

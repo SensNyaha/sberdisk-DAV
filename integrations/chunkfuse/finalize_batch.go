@@ -12,7 +12,7 @@ import (
 	"os"
 	"strings"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // Batch completion is per file, not atomic across files. Existing durable

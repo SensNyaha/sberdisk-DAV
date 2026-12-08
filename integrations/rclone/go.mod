@@ -1,9 +1,9 @@
-module example.com/go-sberdisk-rclone
+module github.com/SensNyaha/sberdisk-DAV/integrations/rclone
 
 go 1.26.0
 
 require (
-	example.com/go-sberdisk v0.0.0
+	github.com/SensNyaha/sberdisk-DAV v0.0.0
 	github.com/rclone/rclone v1.75.2
 )
 
@@ -61,4 +61,4 @@ require (
 	moul.io/http2curl/v2 v2.3.0 // indirect
 )
 
-replace example.com/go-sberdisk => ../..
+replace github.com/SensNyaha/sberdisk-DAV => ../..

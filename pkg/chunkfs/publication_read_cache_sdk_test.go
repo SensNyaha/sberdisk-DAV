@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func TestPublishedSequentialSDKRangeProofsAndBoundedPayload(t *testing.T) {

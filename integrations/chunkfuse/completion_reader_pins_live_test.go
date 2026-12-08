@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // Read an existing cloud source on an independent local copy. The original

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 // runTorrentPeerNetworkCLI is the ONLY v73 CLI entry point with a dial.

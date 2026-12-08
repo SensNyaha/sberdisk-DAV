@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // A one-shot fault for the first immutable block PUT. With commit=true the

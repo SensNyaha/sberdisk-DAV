@@ -5,7 +5,7 @@
 package main
 
 import (
-	_ "example.com/go-sberdisk-rclone/fuselab"
+	_ "github.com/SensNyaha/sberdisk-DAV/integrations/rclone/fuselab"
 	_ "github.com/rclone/rclone/backend/local"
 	"github.com/rclone/rclone/cmd"
 	_ "github.com/rclone/rclone/cmd/mount"

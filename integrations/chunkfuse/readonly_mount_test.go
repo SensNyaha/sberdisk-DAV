@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 func TestV118ReadOnlyLiveConfigRejectsMutationApprovals(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // SparsePipelineStatus is a local-only, non-secret overview. It does not

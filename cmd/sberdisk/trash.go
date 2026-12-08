@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk/internal/auth"
-	"example.com/go-sberdisk/pkg/chunkfs"
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/internal/auth"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func runTrash(parent context.Context, args []string) error {

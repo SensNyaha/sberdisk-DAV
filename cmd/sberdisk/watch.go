@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"example.com/go-sberdisk/internal/auth"
+	"github.com/SensNyaha/sberdisk-DAV/internal/auth"
 )
 
 func pollingPolicy(interval, timeout time.Duration) (auth.PollPolicy, error) {

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // SberDiskAdapter is an EXPERIMENTAL network adapter, not enabled by the

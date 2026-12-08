@@ -1,4 +1,4 @@
-module example.com/go-sberdisk
+module github.com/SensNyaha/sberdisk-DAV
 
 go 1.25
 

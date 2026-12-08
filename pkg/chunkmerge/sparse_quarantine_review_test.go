@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func createV60ReviewFixture(t *testing.T) (string, string, string, string, SparseStageSpec, *stageMockStore) {

@@ -15,7 +15,7 @@ import (
 	"runtime"
 	"strings"
 
-	"example.com/go-sberdisk/internal/filelock"
+	"github.com/SensNyaha/sberdisk-DAV/internal/filelock"
 )
 
 // ErrReplacementPending forbids restarting a multi-step replacement.

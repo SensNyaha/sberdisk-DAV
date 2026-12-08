@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/internal/testtemp"
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/internal/testtemp"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func TestV120Server401OverridesDistantExpiryOnce(t *testing.T) {

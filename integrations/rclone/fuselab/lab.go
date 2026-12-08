@@ -16,8 +16,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"example.com/go-sberdisk-rclone/backendrw"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backendrw"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config/configmap"
 )

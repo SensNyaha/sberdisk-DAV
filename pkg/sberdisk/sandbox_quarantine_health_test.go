@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/internal/testtemp"
+	"github.com/SensNyaha/sberdisk-DAV/internal/testtemp"
 )
 
 func TestQuarantineHealthLocalOnlyAndNoRelease(t *testing.T) {

@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk-rclone/backend"
-	"example.com/go-sberdisk-rclone/backendrw"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backend"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backendrw"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func openCandidate(cacheDir, source string) (*os.File, error) {

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // A decorator can supply a malformed observation even when its SDK

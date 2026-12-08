@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // Abort the actual TLS TCP connection before GET response headers, after

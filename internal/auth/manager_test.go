@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func makeJWT(exp time.Time) string {

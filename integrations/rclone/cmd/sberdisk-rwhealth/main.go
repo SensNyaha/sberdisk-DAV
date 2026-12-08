@@ -12,7 +12,7 @@ import (
 	"os"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func encodeHealth(w io.Writer, format string, h sdk.SandboxQuarantineHealth) error {

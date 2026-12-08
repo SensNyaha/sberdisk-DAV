@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk/internal/filelock"
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/internal/filelock"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // FileSource reads on every request so a future auth-agent can atomically

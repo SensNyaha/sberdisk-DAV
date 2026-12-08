@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 type PollPolicy struct{ Interval, AttemptTimeout, MaxBackoff time.Duration }

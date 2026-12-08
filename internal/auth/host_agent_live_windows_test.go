@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // Bounded native Windows fixture for a separate Linux consumer. Uses the

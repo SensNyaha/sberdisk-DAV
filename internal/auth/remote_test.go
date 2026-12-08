@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func certFile(t *testing.T, dir, name string, data []byte) string {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 // This command promotes complete local, trusted fragments into v56

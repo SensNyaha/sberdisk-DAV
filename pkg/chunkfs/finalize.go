@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // FinalStore accepts a full file as a STREAM with a known exact length,

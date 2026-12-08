@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 )

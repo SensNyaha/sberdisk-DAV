@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 const (

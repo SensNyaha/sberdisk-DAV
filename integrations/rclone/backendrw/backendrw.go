@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"example.com/go-sberdisk-rclone/backend"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backend"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 	"github.com/rclone/rclone/fs"
 	rcloneconfig "github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/config/configmap"

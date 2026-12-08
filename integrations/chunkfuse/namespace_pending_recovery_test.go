@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // Simulates a failed acknowledgement from an immutable cloud block upload.

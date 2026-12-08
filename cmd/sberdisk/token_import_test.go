@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/go-sberdisk/internal/auth"
+	"github.com/SensNyaha/sberdisk-DAV/internal/auth"
 )
 
 func TestTokenImportPreservesCredentialOnInvalidInput(t *testing.T) {

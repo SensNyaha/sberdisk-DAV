@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 const testRoot = "/_go_sberdisk_rwtest_v111_1234567890abcdef"

@@ -191,8 +191,9 @@
 - Тесты: unit config; integration install/upgrade/rollback; fault corrupt
   config/plugin/credentials; live authorized deployment только после Docker
   gates, без самовольного VPS доступа; secret negative fixtures.
-- Зависимости: все P0, P1-01..04, P2 docs/metrics; URL/account topology от
-  пользователя при необходимости. Не менять module path сейчас без анализа.
+- Зависимости: все P0, P1-01..04, P2 docs/metrics; URL/account topology
+  задаётся утверждённым окружением. Канонический module path выведен из
+  настроенного GitHub origin; локальные изменения ещё не опубликованы.
 - Риски: Go plugin ABI version-sensitive; CI green/ZIP сам по себе не v1.
 
 ## P2-01

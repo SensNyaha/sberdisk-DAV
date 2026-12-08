@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
-	"example.com/go-sberdisk/pkg/chunkmerge"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 const retainedStockSeedLimit = 150 << 20

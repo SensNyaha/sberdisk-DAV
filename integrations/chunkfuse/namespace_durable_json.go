@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // Namespace metadata may contain many files, but no single tree can be

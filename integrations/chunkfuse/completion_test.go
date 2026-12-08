@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 func completionMetainfo(names []string, data [][]byte, multi bool) []byte {

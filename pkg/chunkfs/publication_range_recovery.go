@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"syscall"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 const (

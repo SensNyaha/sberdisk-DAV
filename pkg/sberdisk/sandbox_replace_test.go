@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/internal/filelock"
-	"example.com/go-sberdisk/internal/testtemp"
+	"github.com/SensNyaha/sberdisk-DAV/internal/filelock"
+	"github.com/SensNyaha/sberdisk-DAV/internal/testtemp"
 )
 
 type replaceFixture struct {

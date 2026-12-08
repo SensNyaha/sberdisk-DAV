@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkmerge"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 const (

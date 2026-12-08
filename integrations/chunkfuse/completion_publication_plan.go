@@ -6,7 +6,7 @@ import (
 	"context"
 	"io"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 func publicationForGCFile(f completionGCFile) chunkfs.Publication {

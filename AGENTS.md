@@ -900,7 +900,9 @@ Not implemented or not verified:
 - Real mid-body/session-creation crash recovery, pending-FUSE reconciliation
   and simultaneous client/FUSE hard-crash recovery (v116 covers client-only
   SIGKILL/recheck, v115 lost successful SDK receipt, v113 quiescent dirty FUSE).
-- Real module path (example.com/go-sberdisk is a starter placeholder).
+- The Go module path follows the configured GitHub origin. Module-path
+  publication does not mean the current local commits have been pushed or that
+  any v1 production-acceptance gate has passed.
 
 Security:
 - No real cookies, JWT, HAR, OIDC state, mTLS private key or browser profile

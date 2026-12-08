@@ -15,12 +15,12 @@ MEMORY_BYTES = 2 << 30
 PHASES = ["ROOT_RACE_VET_PASS", "RCLONE_RACE_VET_PASS", "CHUNKFUSE_RACE_VET_PASS",
           "V1_OFFLINE_REGRESSION_AND_BUILD_PASS", "phase=completed exit=0"]
 PACKAGE_REQUIREMENTS = {
-    "root": {f"example.com/go-sberdisk/{name}" for name in (
+    "root": {f"github.com/SensNyaha/sberdisk-DAV/{name}" for name in (
         "cmd/sberdisk", "cmd/sberdisk-chunkmerge", "cmd/sberdisk-fuse-crash-probe",
         "cmd/sberdisk-live-canary", "cmd/sberdisk-spool-canary", "internal/auth",
         "pkg/chunkfs", "pkg/chunkmerge", "pkg/sberdisk")},
-    "rclone": {f"example.com/go-sberdisk-rclone/{name}" for name in ("backend", "backendrw", "mockrw")},
-    "chunkfuse": {"example.com/go-sberdisk-chunkfuse"},
+    "rclone": {f"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/{name}" for name in ("backend", "backendrw", "mockrw")},
+    "chunkfuse": {"github.com/SensNyaha/sberdisk-DAV/integrations/chunkfuse"},
 }
 KERNEL_CASES = {
     "TestLargeOrdinaryStockKernelOffline",
@@ -33,8 +33,8 @@ KERNEL_CASES = {
 
 
 ROOT_NO_TEST_PACKAGES = {
-    "example.com/go-sberdisk/internal/filelock",
-    "example.com/go-sberdisk/internal/testtemp",
+    "github.com/SensNyaha/sberdisk-DAV/internal/filelock",
+    "github.com/SensNyaha/sberdisk-DAV/internal/testtemp",
 }
 
 

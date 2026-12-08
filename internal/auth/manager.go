@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // ErrActionRequired indicates SSO/MFA/phone/CAPTCHA or missing credentials need a human.

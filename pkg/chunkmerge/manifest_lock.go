@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"example.com/go-sberdisk/internal/filelock"
+	"github.com/SensNyaha/sberdisk-DAV/internal/filelock"
 )
 
 // ErrManifestBusy signals that another cooperative compactor is active.

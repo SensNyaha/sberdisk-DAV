@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	merge "example.com/go-sberdisk/pkg/chunkmerge"
+	merge "github.com/SensNyaha/sberdisk-DAV/pkg/chunkmerge"
 )
 
 func serveV73CLIPeer(c net.Conn, infohash string, expected []byte) error {

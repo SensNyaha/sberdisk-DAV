@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 const testPipelineRoot = "/_go_sberdisk_rwtest_v59pipeline11"

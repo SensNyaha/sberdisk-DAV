@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"example.com/go-sberdisk-rclone/backend"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backend"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 type ProbeResult struct {

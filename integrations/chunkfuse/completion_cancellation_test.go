@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // Unlike a failed SHA-1 piece, an interrupted provider GET does not establish

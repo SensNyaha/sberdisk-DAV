@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	"example.com/go-sberdisk-rclone/backend"
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/backend"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 func run() error {

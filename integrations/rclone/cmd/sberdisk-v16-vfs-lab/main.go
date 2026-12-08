@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"example.com/go-sberdisk-rclone/mockrw"
+	"github.com/SensNyaha/sberdisk-DAV/integrations/rclone/mockrw"
 	_ "github.com/rclone/rclone/backend/local" // rclone VFS data and metadata cache
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"

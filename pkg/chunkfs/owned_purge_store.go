@@ -3,7 +3,7 @@ package chunkfs
 import (
 	"context"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // OwnedPurgeStore is deliberately separate from path-only cleanup. Recovery

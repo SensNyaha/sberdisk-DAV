@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // SparseQuarantineReview is a privacy-safe, strictly READ-ONLY diagnostic.

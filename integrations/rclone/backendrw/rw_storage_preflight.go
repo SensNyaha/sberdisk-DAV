@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	sdk "example.com/go-sberdisk/pkg/sberdisk"
+	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
 // RWStoragePreflight is local-only; all fields are safe to output.

@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"example.com/go-sberdisk/pkg/chunkfs"
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 // A dedicated direct-volume cloud canary exercises the production chunkfs

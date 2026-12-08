@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"example.com/go-sberdisk/internal/auth"
+	"github.com/SensNyaha/sberdisk-DAV/internal/auth"
 )
 
 // Browser SSO is an authentication helper for the native rclone backend,
