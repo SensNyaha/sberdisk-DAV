@@ -8,8 +8,9 @@ start failed before test execution because the uploaded file lacked its execute
 bit; SHA and ledger were unchanged. The corrected v4b audit is active under a
 2-hour outer limit with its 110-minute cold-read helper, mutation-blocked SDK
 and exact original scope/plan; invocation `e1bbc5784cf9444183f85364d50a15dc`.
-At 2026-12-08 16:25 UTC it had read 1,572,864,000 bytes in 30 minutes. Do not
-start another reader while it runs.
+At 2026-12-08 16:55 UTC it had read 3,149,922,304 bytes in 60 minutes. One
+metadata lookup took 31.5s and completed. Do not start another reader while it
+runs.
 
 P0-01/P0-05, 2026-12-08. The required Ubuntu kernel-FUSE job now runs
 `TestKernelStagingCompactsRecordsWithNoTransfer` under `-race` and requires an

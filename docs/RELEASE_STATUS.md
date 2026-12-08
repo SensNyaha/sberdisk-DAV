@@ -64,8 +64,9 @@ A successor GET-only v4b run is active in systemd scope
 `e1bbc5784cf9444183f85364d50a15dc`. It is bound to the same retained final,
 plan and queue/namespace digests, uses a mutation-blocked SDK client and the
 original cumulative ledger, with a 110-minute helper and 2-hour outer limit.
-At 2026-12-08 16:25 UTC it had read 1,572,864,000 bytes in 30m. The
-repetitive FUSE splice-size warnings are non-fatal. Full byte count/SHA, cold
+At 2026-12-08 16:55 UTC it had read 3,149,922,304 bytes in 60m. One slow
+metadata lookup took 31.5s and completed; repetitive FUSE splice-size warnings
+are non-fatal. Full byte count/SHA, cold
 EROFS, unchanged queue/namespace/ledger evidence and teardown remain required;
 do not start another reader or replay the writer.
 
