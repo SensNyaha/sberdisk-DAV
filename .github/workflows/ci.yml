@@ -251,7 +251,7 @@ jobs:
       - name: Install kernel FUSE and isolated integration prerequisites
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fuse3 libcap2-bin gcc
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fuse3 libcap2-bin gcc python3
           sudo modprobe fuse
           test -c /dev/fuse
           test -r /dev/fuse

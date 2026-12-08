@@ -141,7 +141,8 @@ The Ubuntu CI workflow runs
 with a local TLS mock and a required `/dev/fuse`. It verifies that the host
 does not embed the backend, loads the separately built plugin, runs recursive
 listing and copy, mounts the mock read-only through kernel FUSE, compares both
-files byte-for-byte, and confirms that a write fails. The script pins
+files byte-for-byte, and checks that a write fails specifically with Linux
+`EROFS`. The script pins
 `apigw.sberdisk.ru` to loopback, refuses conflicting host overrides, and
 disables proxy environment variables before using a dummy fixture credential.
 It never contacts SberDisk or uses user credentials. A missing FUSE device is

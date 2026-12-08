@@ -6,7 +6,7 @@ if [[ "$(uname -s)" != Linux ]]; then
   echo "Linux is required for the rclone FUSE integration" >&2
   exit 1
 fi
-for tool in go gcc sudo setcap fusermount3 mountpoint findmnt getent awk grep cmp sed seq; do
+for tool in go gcc sudo setcap fusermount3 mountpoint findmnt getent awk grep cmp sed seq python3; do
   command -v "$tool" >/dev/null || { echo "required tool missing: $tool" >&2; exit 1; }
 done
 if [[ ! -c /dev/fuse || ! -r /dev/fuse || ! -w /dev/fuse ]]; then
@@ -104,8 +104,22 @@ options="$(findmnt -n -o OPTIONS --target "$mount_dir")"
 if [[ ",$options," != *,ro,* ]]; then echo "FUSE mount is not read-only" >&2; exit 1; fi
 printf 'go-sberdisk native plugin fixture\n' | cmp - "$mount_dir/hello.txt"
 printf 'nested file served via rclone plugin\n' | cmp - "$mount_dir/demo/nested.txt"
-if printf 'must not be written\n' >"$mount_dir/write-probe" 2>/dev/null; then echo "read-only FUSE mount accepted a write" >&2; exit 1; fi
-if [[ -e "$mount_dir/write-probe" ]]; then echo "write probe exists after read-only rejection" >&2; exit 1; fi
+python3 - "$mount_dir/write-probe" <<'PY'
+import errno
+import os
+import sys
+
+try:
+    fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+except OSError as exc:
+    if exc.errno != errno.EROFS:
+        raise SystemExit(f"write failed with errno {exc.errno}, expected EROFS")
+else:
+    os.close(fd)
+    os.unlink(sys.argv[1])
+    raise SystemExit("read-only FUSE mount accepted a write")
+PY
+if [[ -e "$mount_dir/write-probe" ]]; then echo "write probe exists after EROFS" >&2; exit 1; fi
 fusermount3 -u "$mount_dir"
 wait "$mount_pid"
 mount_pid=""
