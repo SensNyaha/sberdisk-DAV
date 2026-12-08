@@ -47,11 +47,21 @@ Spend was retained: 46,001,356,689/96,000,000,000 bytes, 10,044 ops (increase
 66,289,664/563). The consumer now uses 1 MiB `dd` reads. Full cold SHA/EROFS
 remain open; no writer replay or ledger reset.
 
-A second live read-only run with 1 MiB `dd` blocks reached 558 MiB after 11.5m.
-One signed range took 62s across metadata lookup and range open; observed
-throughput projects close to the 90m helper deadline. That exact systemd scope
-continues. A fallback build raises only the bounded read window to 110m, within
-the same 2h outer timeout; it will not overlap or restart the current run.
+The v3 live read-only run with 1 MiB `dd` blocks reached 4,233,101,312 of
+4,294,967,259 bytes before its 90-minute deadline; its full SHA and EROFS
+checks remain unproven. Its retained ledger ended at 50,247,139,217/96 GB and
+14,096 operations. The exact test mount and systemd scope were removed, while
+production RO PID 2123201 remained mounted.
+
+A successor GET-only v4b run is active in systemd scope
+`sberdav-v151-coldro-audit-v4b.scope`, invocation
+`e1bbc5784cf9444183f85364d50a15dc`. It is bound to the same retained final,
+plan and queue/namespace digests, uses a mutation-blocked SDK client and the
+original cumulative ledger, with a 110-minute helper and 2-hour outer limit.
+At 2026-12-08 16:20 UTC it had read 1,283,457,024 bytes in 24m30s. The
+repetitive FUSE splice-size warnings are non-fatal. Full byte count/SHA, cold
+EROFS, unchanged queue/namespace/ledger evidence and teardown remain required;
+do not start another reader or replay the writer.
 
 P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
 request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks
