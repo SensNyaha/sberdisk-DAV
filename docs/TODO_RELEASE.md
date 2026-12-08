@@ -145,6 +145,10 @@
   stock Transmission/FUSE crash gate с запретом засчитывать skip. Source
   архив commit `704f839` прошёл сканер. Hosted run, полная A/B проверка и
   installation/recovery acceptance остаются незакрытыми.
+- 08.12.2026: добавлен ещё один Ubuntu kernel-FUSE gate для qBittorrent
+  4.6.3/libtorrent 2.0.10 с проверкой реального `DiskIOType=Posix` и локальной
+  многофайловой загрузки. Linux/amd64 compile и vet прошли, source archive
+  commit `284bb77` прошёл приватный сканер; hosted runtime ещё не запускался.
 - 22.11.2026: три ранее неотформатированных `testdata/*.go` приведены
   к gofmt, CI formatting gate охватывает root `*.go` и `testdata/*.go`.
   Это закрывает известный gap форматирования ChunkFUSE, но не все остальные
