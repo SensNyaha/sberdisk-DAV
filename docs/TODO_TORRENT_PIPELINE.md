@@ -316,6 +316,15 @@ Transmission, затем отдельная совместимость qBittorre
   offline worker, проверяет сохранённые final receipts, EROFS и холодное
   read-only чтение finals. Linux/amd64 cross-compile и vet прошли; исполнение
   на hosted kernel CI и live SberDisk publication остаются открытыми.
+- 08.12.2026 follow-up: добавлен отдельный opt-in
+  `TestQBittorrentPOSIXKernelFUSERealSberDisk`. Он требует отдельный уникальный
+  root, verified TLS/auth и quota preflight; durable plan фиксирует исходные
+  файлы/SHA, infohash и лимит 8 МиБ. Сценарий сохраняет исходные чанки и два
+  финала, записывает provider-ID receipts и проверяет холодное чтение новым
+  read-only SDK-клиентом; GC, soft-delete и purge отсутствуют. Linux/amd64
+  test-binary cross-compile и ChunkFUSE vet прошли. Live actor не запускался,
+  пока на VPS работал отдельный 4-ГиБ тест; hosted kernel и live-provider
+  acceptance остаются открытыми.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

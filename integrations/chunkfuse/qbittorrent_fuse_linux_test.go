@@ -20,6 +20,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -28,28 +30,113 @@ import (
 	"time"
 
 	"example.com/go-sberdisk/pkg/chunkfs"
+	sdk "example.com/go-sberdisk/pkg/sberdisk"
 )
 
 // TestQBittorrentPOSIXKernelFUSELoopback exercises the stock Ubuntu client
 // against the real ChunkFUSE mount. The only tracker and webseed are loopback;
 // no provider credentials or external peer are used.
 func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
+	runQBittorrentPOSIXKernelFUSE(t, false)
+}
+
+func TestQBittorrentPOSIXKernelFUSERealSberDisk(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_QBITTORRENT_FUSE") != "1" {
+		t.Skip("explicit qBittorrent real-provider acceptance required")
+	}
+	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
+		t.Fatal("real qBittorrent publication requires explicit live-write approval")
+	}
+	runQBittorrentPOSIXKernelFUSE(t, true)
+}
+
+func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	for _, bin := range []string{"qbittorrent-nox", "transmission-create", "fusermount3", "mountpoint"} {
 		if _, err := exec.LookPath(bin); err != nil {
+			if live {
+				t.Fatalf("live qBittorrent acceptance dependency missing: %s", bin)
+			}
 			t.Skipf("%s is not installed", bin)
 		}
 	}
 	if _, err := os.Stat("/dev/fuse"); err != nil {
+		if live {
+			t.Fatal("live qBittorrent acceptance requires kernel FUSE")
+		}
 		t.Skip("no Linux FUSE device")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	timeout := 90 * time.Second
+	if live {
+		timeout = 20 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cli := currentCompletionCLI(t, false)
+	cli := currentCompletionCLI(t, live)
 	base := t.TempDir()
-	for _, dir := range []string{"config", "state", "cloud", "mnt", "queue", "seed/Release/alpha", "seed/Release/beta"} {
+	root := "/_go_sberdisk_rwtest_v96mockonly"
+	var token string
+	var plannedInfoHash string
+	if live {
+		root = os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+		if !regexp.MustCompile(`^/_go_sberdisk_rwtest_v153qbittorrent_[a-f0-9]{16}$`).MatchString(root) {
+			t.Fatal("fresh unique qBittorrent cloud scope required")
+		}
+		parent, tokenPath := stockLivePaths(t, "SBERDISK_QBITTORRENT")
+		token = tokenPath
+		base = filepath.Join(parent, "qbittorrent-"+filepath.Base(root))
+		if err := os.Mkdir(base, 0700); err != nil {
+			t.Fatal("one-use private qBittorrent state scope unavailable")
+		}
+	}
+	for _, dir := range []string{"config", "state", "cloud", "mnt", "queue", "journal", "seed/Release/alpha", "seed/Release/beta"} {
 		if err := os.MkdirAll(filepath.Join(base, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
+	}
+	var liveClient *sdk.Client
+	var liveWriter *sdk.SandboxWriter
+	var liveBudget *chunkfs.TransferBudget
+	var store chunkfs.Store
+	var err error
+	const liveTransferCap int64 = 8 << 20
+	const maxFinalBytes int64 = 16 << 20
+	if live {
+		if err := validateCloudDNS(ctx); err != nil {
+			t.Fatal("cloud DNS preflight failed")
+		}
+		liveClient, err = sdk.New(privateJSONCredentials{path: token})
+		if err != nil || liveClient.ProfileReachable(ctx) != nil {
+			t.Fatal("verified-TLS authentication preflight failed")
+		}
+		if _, err := liveClient.Find(ctx, root); !sdk.IsPathMissing(err) {
+			t.Fatal("fresh qBittorrent cloud root is not absent")
+		}
+		liveWriter, err = sdk.NewSandboxWriterWithJournal(liveClient, root, filepath.Join(base, "journal"))
+		if err != nil {
+			t.Fatal("sandbox writer preflight failed")
+		}
+		adapter, err := chunkfs.NewSberDiskPublicationAdapter(liveClient, liveWriter, root, filepath.Join(base, "journal"), 65536, maxFinalBytes)
+		if err != nil {
+			t.Fatal("publication adapter preflight failed")
+		}
+		quota, err := adapter.ReadQuota(ctx)
+		if err != nil || !quota.Valid() || quota.AvailableBytes < liveTransferCap {
+			t.Fatal("provider quota preflight failed")
+		}
+		liveBudget, err = chunkfs.NewTransferBudget(adapter, filepath.Join(base, "state"), root, liveTransferCap, 65536, maxFinalBytes)
+		if err != nil {
+			t.Fatal("bounded transfer ledger unavailable")
+		}
+		defer func() {
+			if liveBudget != nil {
+				if err := liveBudget.Close(); err != nil {
+					t.Errorf("close live transfer ledger: %v", err)
+				}
+			}
+		}()
+		store = liveBudget
+	} else {
+		store = chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
 	}
 	originals := map[string][]byte{"alpha/a.bin": make([]byte, 192*1024+17), "beta/b.bin": make([]byte, 131*1024+9)}
 	rng := rand.New(rand.NewSource(20261208))
@@ -222,10 +309,59 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 
 	state, mnt := filepath.Join(base, "state"), filepath.Join(base, "mnt")
-	store := chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	if live {
+		torrentBytes, err := os.ReadFile(torrent)
+		if err != nil {
+			t.Fatal("read original torrent for scope plan")
+		}
+		meta, err := parseCompletionTorrent(torrentBytes)
+		if err != nil {
+			t.Fatal("original torrent failed local validation")
+		}
+		plannedInfoHash = meta.InfoHash
+		type plannedFile struct {
+			Path   string
+			Size   int
+			SHA256 string
+		}
+		planFiles := make([]plannedFile, 0, len(originals))
+		names := make([]string, 0, len(originals))
+		var plannedBytes int64
+		for name, data := range originals {
+			names = append(names, name)
+			plannedBytes += int64(len(data))
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			data := originals[name]
+			sum := sha256.Sum256(data)
+			planFiles = append(planFiles, plannedFile{Path: "files/Release/" + name, Size: len(data), SHA256: hex.EncodeToString(sum[:])})
+		}
+		torrentSum := sha256.Sum256(torrentBytes)
+		plan := struct {
+			Version                int
+			ScopeRoot              string
+			TorrentInfoHash        string
+			TorrentSHA256          string
+			PlannedFiles           []plannedFile
+			SourcePayloadBytes     int64
+			CumulativePayloadLimit int64
+			MaxFinalBytes          int64
+			MaxTorrentJobs         int
+			MaxTransferOperations  uint64
+			RootCreationRequests   int
+			Cleanup                string
+		}{1, root, meta.InfoHash, hex.EncodeToString(torrentSum[:]), planFiles, plannedBytes, liveTransferCap, maxFinalBytes, 1, chunkfs.MaxLiveTransferOps, 1, "retain sources and both finals; no GC, soft-delete, or purge"}
+		if err := completionCrashWrite(filepath.Join(base, "live-scope-plan.json"), plan); err != nil {
+			t.Fatal("durable live scope plan unavailable")
+		}
+		if _, err := liveWriter.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal("fresh provider sandbox creation failed; preserve scope")
+		}
+	}
 	mountDone := make(chan error, 1)
 	go func() {
-		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, 16<<20, false, queueDir)
+		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, maxFinalBytes, false, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
 	}()
 	t.Cleanup(func() {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
@@ -323,11 +459,18 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if infohash != strings.ToLower(infohash) {
 		t.Fatalf("qBittorrent returned non-canonical infohash %q", infohash)
 	}
+	if live && infohash != plannedInfoHash {
+		t.Fatal("qBittorrent infohash differs from the pre-mutation scope plan")
+	}
 	queue, err := openCompletionQueue(queueDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobDeadline := time.Now().Add(20 * time.Second)
+	jobTimeout := 20 * time.Second
+	if live {
+		jobTimeout = 8 * time.Minute
+	}
+	jobDeadline := time.Now().Add(jobTimeout)
 	var completedJob completionJob
 	for time.Now().Before(jobDeadline) {
 		job, readErr := queue.readJob(infohash)
@@ -360,6 +503,9 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 		if !ok || seenFinals[name] || entry.Size != int64(len(expected)) {
 			t.Fatalf("unexpected completed final entry %q size=%d", entry.File, entry.Size)
 		}
+		if live && entry.ID == "" {
+			t.Fatalf("provider final ID is missing for %s", entry.File)
+		}
 		seenFinals[name] = true
 		sum := sha256.Sum256(expected)
 		if entry.SHA256 != hex.EncodeToString(sum[:]) {
@@ -368,6 +514,15 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 	if len(seenFinals) != len(originals) {
 		t.Fatalf("unique completed final count=%d want=%d", len(seenFinals), len(originals))
+	}
+	if live {
+		if err := completionCrashWrite(filepath.Join(base, "live-final-receipts.json"), struct {
+			ScopeRoot string
+			Job       completionJob
+			Ledger    chunkfs.TransferBudgetStats
+		}{root, completedJob, liveBudget.Stats()}); err != nil {
+			t.Fatal("durable final receipt audit unavailable")
+		}
 	}
 	for name, expected := range originals {
 		got, err := os.ReadFile(filepath.Join(mnt, "Release", filepath.FromSlash(name)))
@@ -435,9 +590,29 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("FUSE process did not exit")
 	}
+	if live {
+		if err := liveBudget.Close(); err != nil {
+			t.Fatal("close RW transfer ledger before cold reopen")
+		}
+		readClient, err := sdk.NewReadOnly(privateJSONCredentials{path: token})
+		if err != nil || readClient.ProfileReachable(ctx) != nil {
+			t.Fatal("fresh read-only provider client preflight failed")
+		}
+		readAdapter, err := chunkfs.NewSberDiskPublicationAdapter(readClient, nil, root, filepath.Join(base, "journal"), 65536, maxFinalBytes)
+		if err != nil {
+			t.Fatal("cold read-only publication adapter unavailable")
+		}
+		liveBudget, err = chunkfs.NewTransferBudget(readAdapter, state, root, liveTransferCap, 65536, maxFinalBytes)
+		if err != nil {
+			t.Fatal("cold read-only transfer ledger reopen failed")
+		}
+		store = liveBudget
+	} else {
+		store = chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}
+	}
 	mountDone = make(chan error, 1)
 	go func() {
-		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, 16<<20, true, queueDir)
+		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, maxFinalBytes, true, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
 	}()
 	for i := 0; i < 100; i++ {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
@@ -470,5 +645,21 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("cold FUSE process did not exit")
 	}
-	t.Logf("QBITTORRENT_POSIX_KERNEL_FUSE_COMPLETION_AND_COLD_FINAL_PASS version=%s files=%d bytes=%d", strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
+	marker := "QBITTORRENT_POSIX_KERNEL_FUSE_COMPLETION_AND_COLD_FINAL_PASS"
+	if live {
+		if err := completionCrashWrite(filepath.Join(base, "live-cold-audit.json"), struct {
+			ScopeRoot     string
+			ColdFinalRead bool
+			EROFS         bool
+			Ledger        chunkfs.TransferBudgetStats
+			FinalReceipts []completionEntry
+		}{root, true, true, liveBudget.Stats(), completedJob.Entries}); err != nil {
+			t.Fatal("durable cold read-only audit unavailable")
+		}
+		marker = "QBITTORRENT_SBERDISK_POSIX_KERNEL_FUSE_COMPLETION_AND_COLD_FINAL_PASS"
+		stats := liveBudget.Stats()
+		t.Logf("%s scope=%s version=%s files=%d bytes=%d reserved_bytes=%d attempts=%d", marker, root, strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]), stats.ReservedBytes, stats.AttemptedOps)
+	} else {
+		t.Logf("%s version=%s files=%d bytes=%d", marker, strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
+	}
 }
