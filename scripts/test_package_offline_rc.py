@@ -73,7 +73,7 @@ class OfflineRCPackageTests(unittest.TestCase):
             ("examples/id_ed25519", b"opaque private material", "private runtime filename"),
             ("examples/config.txt", b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----", "credential signature"),
             ("examples/access.txt",
-             b"eyJabcdefghijklmnop.abcdefghijklmnopqrstuvwx.abcdefghijklmnopqrstuvwx",
+             b"eyJ" + b"abcdefghijklmnop." + b"abcdefghijklmnopqrstuvwx." + b"abcdefghijklmnopqrstuvwx",
              "credential signature"),
         ):
             with self.subTest(name=name):
