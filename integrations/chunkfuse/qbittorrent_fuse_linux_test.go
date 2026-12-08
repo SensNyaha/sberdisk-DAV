@@ -638,14 +638,20 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	}
 	jobDeadline := time.Now().Add(jobTimeout)
 	var completedJob completionJob
+	var lastJob completionJob
+	var lastReadErr error
 	for time.Now().Before(jobDeadline) {
 		job, readErr := queue.readJob(infohash)
+		lastReadErr = readErr
 		if readErr == nil && job.State == "complete" {
 			completedJob = job
 			break
 		}
 		if readErr == nil && job.State == "blocked" {
 			t.Fatalf("qBittorrent completion job blocked after %d attempts", job.Attempts)
+		}
+		if readErr == nil {
+			lastJob = job
 		}
 		select {
 		case <-ctx.Done():
@@ -654,7 +660,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 		}
 	}
 	if completedJob.State != "complete" {
-		t.Fatal("production completion worker did not publish qBittorrent torrent")
+		t.Fatalf("production completion worker did not publish qBittorrent torrent: state=%q attempts=%d entries=%d last_read_error=%v", lastJob.State, lastJob.Attempts, len(lastJob.Entries), lastReadErr)
 	}
 	if len(completedJob.Entries) != len(originals) {
 		t.Fatalf("completed final entry count=%d want=%d", len(completedJob.Entries), len(originals))
