@@ -301,8 +301,9 @@ Transmission, затем отдельная совместимость qBittorre
 - 08.12.2026: добавлен отдельный Linux CI gate на штатном Ubuntu 24.04
   qBittorrent 4.6.3/libtorrent 2.0.10. Он проверяет сохранённый и активный
   `DiskIOType=Posix`, локальный private multi-file webseed, загрузку в реальный
-  kernel ChunkFUSE и точные байты/SHA без SberDisk API. Cross-compile прошёл;
-  hosted runtime пока не подтверждён. Публикация через completion queue,
+  kernel ChunkFUSE, точные байты/SHA и однократный вызов production wrapper с
+  фактическим `%I` без SberDisk API. Cross-compile и vet прошли;
+  hosted runtime пока не подтверждён. Реальная публикация через completion queue,
   final/GC/purge для qBittorrent остаются открытыми.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;

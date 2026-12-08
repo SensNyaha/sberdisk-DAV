@@ -14,9 +14,11 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -98,12 +100,27 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 	port := portListener.Addr().(*net.TCPAddr).Port
 	_ = portListener.Close()
-	config := fmt.Sprintf("[BitTorrent]\nSession\\DiskIOType=Posix\n[Preferences]\nWebUI\\Address=127.0.0.1\nWebUI\\Port=%d\nWebUI\\LocalHostAuth=false\nWebUI\\AuthSubnetWhitelistEnabled=true\nWebUI\\AuthSubnetWhitelist=127.0.0.1/32\nWebUI\\CSRFProtection=false\nWebUI\\HostHeaderValidation=false\n", port)
+	config := fmt.Sprintf("[BitTorrent]\nSession\\DiskIOType=Posix\nSession\\DHTEnabled=false\nSession\\LSDEnabled=false\nSession\\PeXEnabled=false\n[Preferences]\nWebUI\\Address=127.0.0.1\nWebUI\\Port=%d\nWebUI\\LocalHostAuth=false\nWebUI\\AuthSubnetWhitelistEnabled=true\nWebUI\\AuthSubnetWhitelist=127.0.0.1/32\nWebUI\\CSRFProtection=false\nWebUI\\HostHeaderValidation=false\n", port)
 	if err := os.WriteFile(conf, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(ctx, "qbittorrent-nox", "--profile="+profile, "--webui-port="+strconv.Itoa(port), "--confirm-legal-notice")
-	cmd.Env = append(os.Environ(), "HOME="+base, "XDG_CONFIG_HOME="+filepath.Join(base, "config"), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost")
+	hookDir := filepath.Join(base, "hook bin")
+	if err := os.MkdirAll(hookDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	hookCapture := filepath.Join(hookDir, "captured argv")
+	hookCalls := filepath.Join(hookDir, "invocation count")
+	fakeCLI := filepath.Join(hookDir, "fake chunkfuse")
+	fakeProgram := "#!/bin/sh\nprintf x >> \"$HOOK_CALLS\"\nprintf '%s\\n' \"$@\" > \"$HOOK_CAPTURE.$$\"\nmv \"$HOOK_CAPTURE.$$\" \"$HOOK_CAPTURE\"\n"
+	if err := os.WriteFile(fakeCLI, []byte(fakeProgram), 0700); err != nil {
+		t.Fatal(err)
+	}
+	completionHook, err := filepath.Abs("../../deploy/qbittorrent/sberdisk-complete.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "TMPDIR=" + base, "XDG_CONFIG_HOME=" + filepath.Join(base, "config"), "XDG_DATA_HOME=" + filepath.Join(base, "data"), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost", "SBERDISK_COMPLETION_QUEUE=/private/completion queue", "SBERDISK_CHUNKFUSE_BIN=" + fakeCLI, "HOOK_CAPTURE=" + hookCapture, "HOOK_CALLS=" + hookCalls}
 	logFile, err := os.OpenFile(filepath.Join(base, "qbittorrent.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +182,37 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if diskIO, ok := prefs["disk_io_type"].(float64); !ok || diskIO != 2 {
 		t.Fatalf("qBittorrent POSIX disk I/O is not active: disk_io_type=%v", prefs["disk_io_type"])
 	}
+	for _, key := range []string{"dht", "lsd", "pex"} {
+		if prefs[key] != false {
+			t.Fatalf("qBittorrent external peer discovery %s is enabled: %v", key, prefs[key])
+		}
+	}
+	wantHookProgram := "sh " + strconv.Quote(completionHook) + " %I"
+	setPrefs, _ := json.Marshal(map[string]any{
+		"autorun_enabled": true,
+		"autorun_program": wantHookProgram,
+	})
+	setPrefsResp, err := api.PostForm(baseAPI+"/app/setPreferences", url.Values{"json": {string(setPrefs)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = setPrefsResp.Body.Close()
+	if setPrefsResp.StatusCode != http.StatusOK {
+		t.Fatalf("enable qBittorrent completion hook: HTTP %d", setPrefsResp.StatusCode)
+	}
+	verifyHookPrefsResp, err := api.Get(baseAPI + "/app/preferences")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hookPrefs map[string]any
+	if err := json.NewDecoder(verifyHookPrefsResp.Body).Decode(&hookPrefs); err != nil {
+		_ = verifyHookPrefsResp.Body.Close()
+		t.Fatal(err)
+	}
+	_ = verifyHookPrefsResp.Body.Close()
+	if hookPrefs["autorun_enabled"] != true || hookPrefs["autorun_program"] != wantHookProgram {
+		t.Fatalf("qBittorrent did not retain the completion hook: enabled=%v program=%v", hookPrefs["autorun_enabled"], hookPrefs["autorun_program"])
+	}
 
 	state, mnt := filepath.Join(base, "state"), filepath.Join(base, "mnt")
 	mountDone := make(chan error, 1)
@@ -225,6 +273,7 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 		t.Fatalf("add torrent: status=%d body=%q", addResp.StatusCode, addBody)
 	}
 	complete := false
+	var infohash string
 	downloadDeadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(downloadDeadline) {
 		resp, err := api.Get(baseAPI + "/torrents/info")
@@ -236,6 +285,7 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 				if json.Unmarshal(data, &torrents) == nil {
 					for _, torrent := range torrents {
 						if progress, ok := torrent["progress"].(float64); ok && progress == 1 {
+							infohash, _ = torrent["hash"].(string)
 							complete = true
 							break
 						}
@@ -255,6 +305,9 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	if !complete {
 		t.Fatal("qBittorrent did not finish loopback torrent")
 	}
+	if len(infohash) != 40 {
+		t.Fatalf("qBittorrent returned invalid v1 infohash %q", infohash)
+	}
 	for name, expected := range originals {
 		got, err := os.ReadFile(filepath.Join(mnt, "Release", filepath.FromSlash(name)))
 		if err != nil || !bytes.Equal(got, expected) {
@@ -267,6 +320,32 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	}
 	if seedGets.Load() == 0 {
 		t.Fatal("qBittorrent did not fetch the loopback webseed")
+	}
+	var hookArgs []string
+	hookDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(hookDeadline) {
+		if calls, err := os.ReadFile(hookCalls); err == nil && len(calls) > 0 {
+			if data, readErr := os.ReadFile(hookCapture); readErr == nil {
+				hookArgs = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+				break
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("qBittorrent completion hook did not run")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	wantHookArgs := []string{"-action", "enqueue-completion", "-completion-queue", "/private/completion queue", "-completion-infohash", infohash}
+	if !reflect.DeepEqual(hookArgs, wantHookArgs) {
+		t.Fatalf("qBittorrent completion hook argv mismatch: got %q want %q", hookArgs, wantHookArgs)
+	}
+	if calls, err := os.ReadFile(hookCalls); err != nil || string(calls) != "x" {
+		t.Fatalf("qBittorrent completion hook invocation count=%q err=%v", calls, err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if calls, err := os.ReadFile(hookCalls); err != nil || string(calls) != "x" {
+		t.Fatalf("qBittorrent completion hook was invoked more than once: count=%q err=%v", calls, err)
 	}
 	_ = cmd.Process.Signal(os.Interrupt)
 	_ = cmd.Wait()
@@ -283,5 +362,5 @@ func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("FUSE process did not exit")
 	}
-	t.Logf("QBITTORRENT_POSIX_KERNEL_FUSE_LOOPBACK_PASS version=%s files=%d bytes=%d", strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
+	t.Logf("QBITTORRENT_POSIX_KERNEL_FUSE_LOOPBACK_AND_HOOK_PASS version=%s files=%d bytes=%d", strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
 }

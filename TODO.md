@@ -2,7 +2,8 @@ P0-01, 2026-12-08. Added a dedicated Ubuntu 24.04 qBittorrent FUSE gate using
 exact apt versions qBittorrent 4.6.3-1build2 / libtorrent 2.0.10-1.1build2.
 The test configures and verifies POSIX disk I/O, downloads a private multi-file
 torrent from a loopback-only tracker/webseed into the real kernel ChunkFUSE
-mount, and checks exact bytes/SHA. No SberDisk credentials or API are used.
+mount, checks exact bytes/SHA, and verifies the completion hook receives the
+client's `%I` exactly once. No SberDisk credentials or API are used.
 Linux cross-compilation passed locally; Docker/FUSE is unavailable here, so
 hosted Linux runtime remains unverified. Cloud publication from qBittorrent
 remains a separate P0-01 gate.
