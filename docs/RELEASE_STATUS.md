@@ -2,7 +2,8 @@
 
 ## 2026-12-08 — current-head checkpoint
 
-Current source head before this checkpoint update is `e300b81`, following
+Current source head before this checkpoint update is `5fd6b19`, following
+`c00067b` (interrupted-request release evidence), `e300b81` (interrupted-request CI),
 `947c03e` (qBittorrent unit plan gates), `8d9a612` (Windows journal gate evidence), `11e9726` (Windows cleanup retry),
 `6168226` (release evidence update), `c6986b3` (qBittorrent plan review),
 `bf4d2f0` (release evidence update), `da8c19c` (qBittorrent live harness),
@@ -10,7 +11,16 @@ Current source head before this checkpoint update is `e300b81`, following
 `1d2490c` (qBittorrent completion/final/cold-read flow), `4d1b909`
 (qBittorrent clean shutdown) and `716beb2` (patched Go toolchain pins). Its
 949-file source archive passed the production private-content scanner; archive
-SHA-256 `e8a8e1fa764c21c803119fda54b7c30500db38d60076386720e0be37144947fc`.
+SHA-256 `ecfea345db33f9269841b584e495f07bad2e04f27f80dcc6407015b6deeef993`.
+
+P0-04, 2026-12-08. The fresh live 4 GiB actor completed automatic publication
+and independent GET-only final/source review, then hit Go's 8-hour test timeout
+during the full cold FUSE SHA read. Three cold ranges passed; full cold SHA and
+EROFS remain unproven. Its exact stale test mount was unmounted after verifying
+the disposable path; production RO PID 2123201 remained mounted. The test
+harness now uses a separate `cat` consumer, reports byte progress every 30
+seconds, and stops the exact cold mount after a 90-minute deadline. Full byte
+count and SHA checks remain mandatory. Linux FUSE runtime validation is open.
 
 P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
 request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks
