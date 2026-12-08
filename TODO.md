@@ -11,6 +11,14 @@ the production private-content scanner: 947 files, 9,041,920 bytes, SHA-256
 `9d272e6153b0f4ca2f240bbc1f6fe08f96eb31b5eeb6ed3987c24d1942415e55`.
 Hosted execution remains required.
 
+P1-01, 2026-12-08. Added a dedicated Ubuntu Linux CI job for
+`TestStockTransmissionAndOwnerSIGKILLDuringWrite`, installing stock
+Transmission and kernel FUSE, requiring `/dev/fuse`, and running the test
+twice under `-race`. The step counts explicit `PASS` lines so missing
+prerequisites or a test skip cannot count as acceptance. This is the offline
+loopback crash/resume gate, not live-provider crash acceptance. Hosted
+execution remains pending.
+
 P0-02/P0-03, 2026-12-08. Linux CI now repeats four offline GC/purge lost-response
 recovery cases five times under `-race`, covering owner cleanup, worker snapshot
 freezing, GC resume and purge recovery; the SDK CI also repeats owned purge

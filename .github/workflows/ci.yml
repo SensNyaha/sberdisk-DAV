@@ -76,6 +76,37 @@ jobs:
           persist-credentials: false
       - name: Build and reproduce the sealed internal Linux release candidate
         run: bash scripts/ci_offline_rc_package.sh
+  chunkfuse-stock-crash:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
+      - name: Install stock Transmission and kernel FUSE prerequisites
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fuse3 transmission-cli
+          sudo modprobe fuse
+          test -c /dev/fuse
+          test -r /dev/fuse
+          test -w /dev/fuse
+          command -v fusermount3
+          command -v transmission-cli
+      - name: Repeat stock and owner active-write SIGKILL recovery without skip
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=2 -timeout=10m -run '^TestStockTransmissionAndOwnerSIGKILLDuringWrite$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestStockTransmissionAndOwnerSIGKILLDuringWrite ' || true)"
+          test "$passes" -eq 2
   chunkfuse-core:
     # Linux package tests deliberately skip kernel FUSE and live-provider
     # suites unless explicit opt-in and /dev/fuse are present. Those remain
