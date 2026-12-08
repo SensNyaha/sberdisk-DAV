@@ -51,6 +51,8 @@ fi
 
 # Do not allow ambient proxy configuration to route the fixture credential.
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+# Keep the negative host-embedding check independent of runner environment.
+unset RCLONE_PLUGIN_PATH
 mkdir -p "$work/plugins" "$work/no-plugins" "$work/copied" "$mount_dir"
 (
   cd "$repo/integrations/rclone"
