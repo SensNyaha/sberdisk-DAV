@@ -179,7 +179,7 @@ jobs:
       - name: Test backend
         working-directory: integrations/rclone
         run: |
-          test -z "$(gofmt -l backend backendrw cmd plugin plugin-rwtest)"
+          test -z "$(gofmt -l backend backendrw cmd plugin plugin-rwtest testdata/mockapi)"
           go test -race ./backend ./backendrw ./mockrw
           go test -race ./cmd/...
           go test -race -tags sberdisk_offline_lab -run TestV46RcloneEmptyDirectoryRootMkdirAndRmdir ./backendrw
