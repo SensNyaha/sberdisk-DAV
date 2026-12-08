@@ -31,6 +31,13 @@ closes the prior namespace2 harness gap for the two-file case, not the broad
 P0-01 acceptance gate. Hosted CI and wider scaling/recovery/endurance remain
 open.
 
+P1-05, 2026-12-08. The sealed source archive for documentation checkpoint
+`9e5cc03e4647a56d252508a3d182292e6e547ac1` passed the production
+private-content audit: 949 files, 9,154,560 bytes, SHA-256
+`b18ae17cbe47228ba3874d6bbaf39d63318039f799d44275be87971153128615`.
+This verifies the sealed source content only; hosted CI and a fresh external
+clone/build remain pending.
+
 P0-01 follow-up, 2026-12-08. The opt-in real qBittorrent 4.6.3/libtorrent
 2.0.10 writer passed on the target Ubuntu 24.04 VPS under `-race` (test
 49.56s/package 50.589s), but the test mounted namespace2. Production-mount
