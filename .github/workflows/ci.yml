@@ -40,7 +40,7 @@ jobs:
         run: test -z "$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)"
       - name: Repeat Linux credential durability, polling deadline and bounded admission regressions
         run: |
-          go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification|TestVerifiedRenewalStatusWaitHonorsDeadline|TestPeriodicRejectsLateSuccess)$'
+          go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification|TestVerifiedRenewalStatusWaitHonorsDeadline|TestPeriodicRejectsLateSuccess|TestV120Server401OverridesDistantExpiryOnce|TestV120OnlyUnauthorizedStartsBrowser|TestV120RejectedTokenFailureSharesCooldown|TestV120ReplacementVerificationDoesNotRefreshTwice|TestV120UsableFallbackDoesNotHideFailedPreemptiveRenewal)$'
           go test -race -count=5 ./pkg/chunkfs -run '^(TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting)$'
       - name: Repeat Linux subprocess replacement crash recovery
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestReplacementSIGKILLAfterCandidateReceipt$'

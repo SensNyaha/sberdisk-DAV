@@ -1,3 +1,9 @@
+P1-03, 2026-12-08. Linux auth CI now repeats five server-authoritative JWT
+rotation regressions under `-race`: only 401 triggers renewal, 403/429/5xx do
+not start the browser, cooldown is shared, replacement verification does not
+refresh recursively, and preemptive renewal failure remains visible. All five
+passed five local Windows repetitions; hosted Linux race remains pending.
+
 P0-02/P0-05, 2026-12-08. The Linux ChunkFUSE repeated race selection now also
 includes `TestCompletionUnknownFinalRecoveryNeverReposts`, which verifies both
 applied and absent unknown final outcomes across restart without a second POST.
