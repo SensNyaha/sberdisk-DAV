@@ -115,7 +115,7 @@ func TestMultipartEarlyHTTPStatusRetainedAfterSourceRead(t *testing.T) {
 }
 
 func TestUploadJournalChecksumReplacementWithConcurrentReaders(t *testing.T) {
-	journalDir := t.TempDir()
+	journalDir := newRetryingJournalTestDir(t)
 	if err := os.Chmod(journalDir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestUploadJournalPersistentWindowsHandleFailsClosed(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows file sharing semantics")
 	}
-	journalDir := t.TempDir()
+	journalDir := newRetryingJournalTestDir(t)
 	journal, err := openSandboxUploadJournal(safeConcurrentTestRoot, journalDir)
 	if err != nil {
 		t.Fatal(err)
@@ -274,6 +274,30 @@ func TestUploadJournalPersistentWindowsHandleFailsClosed(t *testing.T) {
 	if err := journal.release(full); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func newRetryingJournalTestDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return t.TempDir()
+	}
+	dir, err := os.MkdirTemp("", "sberdisk-journal-handle-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			if err := os.RemoveAll(dir); err == nil {
+				return
+			} else if time.Now().After(deadline) {
+				t.Errorf("remove Windows journal test directory: %v", err)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	return dir
 }
 
 const safeConcurrentTestRoot = "/_go_sberdisk_rwtest_testconcurrency2026"

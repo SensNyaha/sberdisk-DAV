@@ -35,7 +35,7 @@ func TestSandboxJournalUploadLookupFailureRequiresDurableRelease(t *testing.T) {
 	const file = safeConcurrentTestRoot + "/lookup.bin"
 	for _, breakRelease := range []bool{false, true} {
 		t.Run(fmt.Sprintf("release-fails=%t", breakRelease), func(t *testing.T) {
-			dir := t.TempDir()
+			dir := newRetryingJournalTestDir(t)
 			journal := sandboxUploadJournal{dir: dir, root: safeConcurrentTestRoot}
 			var gets, posts atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -55,6 +55,13 @@
 - Зависимости: P0 приоритетнее. P1-01 добавляет общие crash guards.
 - Риски: provider CAS/atomic overwrite не подтверждены; local lock не
   защищает от независимого веб-клиента; backups видны и расходуют квоту.
+- 08.12.2026: Windows CI selection дважды воспроизвёл нестабильный teardown
+  `t.TempDir` в journal-сценариях с атомарной заменой marker-файлов. Для трёх
+  затронутых тестов добавлен собственный cleanup: полный `RemoveAll` остаётся
+  обязательным, временные отказы повторяются не дольше 2 секунд, постоянная
+  ошибка тест проваливает. Persistent-handle regression прошёл 100 повторов;
+  Windows recovery selections и полный SDK suite прошли, vet прошёл. Это
+  устраняет флейк тестовой среды и не меняет durability contract.
 
 ## P1-03
 
