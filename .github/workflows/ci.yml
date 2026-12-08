@@ -107,6 +107,19 @@ jobs:
           printf '%s\n' "$output"
           passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestStockTransmissionAndOwnerSIGKILLDuringWrite ' || true)"
           test "$passes" -eq 2
+      - name: Verify applied and absent unknown-final outcomes on kernel FUSE
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=1 -timeout=15m -run '^TestCompletionShutdownDuringUnknownHTTP$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          for outcome in applied absent; do
+            printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$outcome "
+          done
   chunkfuse-core:
     # Linux package tests deliberately skip kernel FUSE and live-provider
     # suites unless explicit opt-in and /dev/fuse are present. Those remain
