@@ -1,3 +1,23 @@
+P0-01, 2026-12-08 follow-up. A fresh, unique ordinary-layout scope
+`/_go_sberdisk_rwtest_v153qbittorrent_a4dc1f85b96e3c72` passed the real
+qBittorrent 4.6.3/libtorrent 2.0.10 kernel-FUSE writer under `-race` on the
+Ubuntu 24.04 VPS in 43.22s. The harness required namespace3 `files/` binding
+before download. Both finals passed cold read-only FUSE size/SHA and EROFS;
+the continuously mounted production read-only rclone filesystem independently
+read the exact ordinary paths and matched both full SHA-256 values:
+`files/Release/alpha/a.bin` (196625 B,
+`f1157f3aad4bdd0d4185a25d35a06514e6b5df2bfb81c400bbdf5ac9e723c92e`) and
+`files/Release/beta/b.bin` (134153 B,
+`24040bd90d17e9f6161a7080437844eb0b8e3753799405244997161ff0964b39`).
+The plan SHA-256 was
+`be0ff326cfeb13cba1b97d68402046e75895bd9228178c03bc82393b4f9e53a4`; the
+durable ledger ended at 2037812/8388608 bytes and 29 operations with no reset.
+Provider sources/finals were retained; this scope performs no GC, soft-delete
+or purge. Test FUSE mount was absent after teardown and production RO PID
+2123201 remained active with zero restarts. Disk remained at 84% (6.94 GB
+free), available RAM 2.57 GB, swap 0. Hosted CI and wider scaling/recovery/
+endurance gates remain open.
+
 P0-01, 2026-12-08. The opt-in real qBittorrent 4.6.3/libtorrent 2.0.10
 provider writer completed on the target Ubuntu 24.04 VPS under `-race` in
 50.589s (test 49.56s), but a follow-up production-mount review found that the

@@ -2,7 +2,7 @@
 
 ## 2026-12-08 — current-head checkpoint
 
-Current source head before this checkpoint update is `62f92be`, following
+Current source head before this checkpoint update is `27b1d0d`, following
 `fb8757d` (4 GiB cold-read evidence),
 `5fd6b19` (bounded cold-read harness),
 `c00067b` (interrupted-request release evidence), `e300b81` (interrupted-request CI),
@@ -13,7 +13,23 @@ Current source head before this checkpoint update is `62f92be`, following
 `1d2490c` (qBittorrent completion/final/cold-read flow), `4d1b909`
 (qBittorrent clean shutdown) and `716beb2` (patched Go toolchain pins). Its
 949-file source archive passed the production private-content scanner; archive
-SHA-256 `3a89545657e538e34a2b1150c5e726c67e0280b5959f14f113225153d862dafb`.
+SHA-256 `2692fdf831303d9e23394699a354676395bf1d73fb039218f9b32e98a8d5c2ab`.
+
+P0-01 follow-up, 2026-12-08. A fresh ordinary-layout qBittorrent 4.6.3 /
+libtorrent 2.0.10 kernel-FUSE writer passed under `-race` on the Ubuntu 24.04
+VPS in 43.22s. The scope was
+`/_go_sberdisk_rwtest_v153qbittorrent_a4dc1f85b96e3c72`, bound to namespace3
+`files/` by plan SHA-256
+`be0ff326cfeb13cba1b97d68402046e75895bd9228178c03bc82393b4f9e53a4`.
+Both cold FUSE finals matched size/full SHA and rejected writes with EROFS.
+The continuous production RO rclone mount independently read the ordinary
+`files/Release/alpha/a.bin` and `files/Release/beta/b.bin` paths with the same
+full SHA values. The durable ledger ended at 2037812/8388608 bytes and 29
+operations; no GC, soft-delete, or purge ran. The test mount was absent after
+teardown; production RO PID 2123201 remained active with zero restarts. This
+closes the prior namespace2 harness gap for the two-file case, not the broad
+P0-01 acceptance gate. Hosted CI and wider scaling/recovery/endurance remain
+open.
 
 P0-01 follow-up, 2026-12-08. The opt-in real qBittorrent 4.6.3/libtorrent
 2.0.10 writer passed on the target Ubuntu 24.04 VPS under `-race` (test
