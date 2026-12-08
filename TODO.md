@@ -1,3 +1,13 @@
+P0-01/P0-05, 2026-12-08. The required Ubuntu kernel-FUSE job now runs
+`TestKernelStagingCompactsRecordsWithNoTransfer` under `-race` and requires an
+explicit PASS line. This closes the hosted runtime gap for 6,144 fragmented
+16 KiB staging records, bounded 192 MiB local staging, durable acknowledged
+reads after local compaction, and zero provider traffic. The same headroom and
+record-pressure behavior had already passed on the VPS; the CI gate was not
+previously invoking the kernel test. No production limits or retry behavior
+changed. Linux/amd64 test-binary compilation and vet passed locally; hosted
+kernel-FUSE execution remains pending.
+
 P0-02/P0-04, 2026-12-08. Linux FUSE CI now repeats the queue-bound read-only
 mount/no-worker regression five times under `-race` and requires five explicit
 PASS results. The regression checks exact queue and namespace digests as well
