@@ -5,7 +5,9 @@ test while keeping credential scanning strict. The seven package unit checks
 passed (two Linux staging skips). The sealed `8aacc3b` source archive passed
 the existing private-content audit: 945 files, 9,031,680 bytes, SHA-256
 `16aa4261180d5fe80ce5a4c92464bcc67534249632cfde11249eda79d93e30ac`.
-The Linux binary ZIP remains unbuilt because Docker is unavailable.
+After the fixture change, the complete offline Python audit passed 379 tests
+in 33.789s with three Linux-only skips. The Linux binary ZIP remains unbuilt
+because Docker is unavailable.
 
 P1-03, 2026-12-08. Linux auth CI now repeats five server-authoritative JWT
 rotation regressions under `-race`: only 401 triggers renewal, 403/429/5xx do
