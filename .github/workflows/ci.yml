@@ -132,7 +132,7 @@ jobs:
       - name: Install qBittorrent 4.6.3, libtorrent 2.0.10 and kernel FUSE
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fuse3 qbittorrent-nox transmission-cli
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fuse3 qbittorrent-nox=4.6.3-1build2 libtorrent-rasterbar2.0t64=2.0.10-1.1build2 transmission-cli
           qbittorrent-nox --version | grep -F 'v4.6.3'
           libtorrent_version="$(dpkg-query -W -f='${Version}' libtorrent-rasterbar2.0t64)"
           case "$libtorrent_version" in 2.0.10-*) ;; *) echo "unexpected libtorrent version: $libtorrent_version" >&2; exit 1 ;; esac
