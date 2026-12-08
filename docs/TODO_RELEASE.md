@@ -158,10 +158,11 @@
   сканер: 949 файлов, 9 082 880 байт, SHA-256
   `82a28b9c8ab9bf4db793f209859d317e463b801c3e6d5b9d517ee2671d18e00b`.
   Hosted runtime ещё не запускался.
-- 08.12.2026: последующий live qBittorrent real-provider kernel-FUSE прогон
-  прошёл на целевом VPS с полными cold SHA/size, EROFS и двумя provider-ID
-  receipts. Это закрывает только этот live gate; hosted GitHub CI, offline RC
-  A/B и deployment/rollback acceptance остаются открытыми.
+- 08.12.2026: live qBittorrent real-provider kernel-FUSE прогон прошёл, но
+  production-mount review выявил использование legacy namespace2 вместо
+  обычного `files/` layout. Harness исправлен с namespace3 guard; новый live
+  scoped run ещё требуется. Hosted GitHub CI, offline RC A/B и deployment/
+  rollback acceptance остаются открытыми.
 - 08.12.2026: CI и активные Docker toolchains обновлены с Go 1.26.10 до
   security patch 1.26.11; образ сборки релизного ZIP и активные rclone/RO
   WebDAV builders закреплены на одном linux/amd64 Trixie manifest digest.

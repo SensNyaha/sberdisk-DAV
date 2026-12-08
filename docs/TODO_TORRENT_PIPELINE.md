@@ -347,16 +347,24 @@ Transmission, затем отдельная совместимость qBittorre
   durable consumed marker запрещает replay после начала writer. Добавлены
   безсетевые Linux unit cases детерминированности плана, лимитов, точного SHA
   и отказа при изменении плана; они входят в `chunkfuse-core` CI. Linux/amd64
-  test-binary cross-compile и ChunkFUSE vet прошли. Live actor subsequently
-  passed on the target Ubuntu 24.04 VPS; details below.
-- 08.12.2026 live qBittorrent acceptance: `TestQBittorrentPOSIXKernelFUSERealSberDisk`
-  passed under `-race` (test 49.56s, package 50.589s) using the exact reviewed
-  plan SHA `d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21`
-  and root `/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`.
-  qBittorrent 4.6.3/libtorrent 2.0.10 downloaded two files (330778 B total),
-  the production callback registered both, the actual completion queue/worker
-  published both finals, and cold read-only FUSE verified each full size/SHA;
-  write attempts returned EROFS. Final receipts: `Release/alpha/a.bin`,
+  test-binary cross-compile and ChunkFUSE vet passed. The first live actor
+  passed on the target Ubuntu 24.04 VPS but used namespace2; production mount
+  review found only legacy `chunkfs/` and `final/` entries, so it does not
+  establish the planned ordinary namespace. It remains a valid legacy-path
+  callback/cold-read test and must not be replayed.
+- 08.12.2026 follow-up: the qBittorrent real-provider harness now passes the
+  completion queue as the immutable publication binding on both writer and
+  cold RO mounts, and asserts namespace version3, `files/` prefix and exact
+  queue binding before starting the torrent. The previous live scope remains
+  consumed; a new unique PREPARE_ONLY plan and fresh ordinary-layout live run
+  are required. No test result is claimed for this harness change until its
+  Linux kernel-FUSE and real-provider runs complete.
+- Historical namespace2 qBittorrent live run used plan SHA
+  `d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21` and root
+  `/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`. It downloaded two
+  files (330778 B total), the production callback registered both, the queue
+  worker published two finals, and cold legacy FUSE verified their full
+  size/SHA; writes returned EROFS. Receipts: `Release/alpha/a.bin`,
   196625 B, SHA-256 `f1157f3aad4bdd0d4185a25d35a06514e6b5df2bfb81c400bbdf5ac9e723c92e`,
   provider ID `93b5781c03743c9d4a068dd4393bc0fa`; `Release/beta/b.bin`,
   134153 B, SHA-256 `24040bd90d17e9f6161a7080437844eb0b8e3753799405244997161ff0964b39`,
@@ -365,8 +373,10 @@ Transmission, затем отдельная совместимость qBittorre
   458752 B cold-read traffic). Sources and finals remain; this test performed
   no GC, soft-delete, or purge. The durable consumed marker forbids replay.
   Teardown confirmed qBittorrent/test mount absent and production RO PID
-  2123201 unchanged. Independent normal-rclone review is still unverified;
-  hosted CI, larger workloads and live fault/endurance acceptance remain open.
+  2123201 unchanged. The production mount exposed neither planned ordinary
+  file; probing it returned ENOENT. Its ledger/receipts are historical and
+  its plan is consumed. Hosted CI, namespace3 live acceptance, larger workloads
+  and live fault/endurance remain open.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

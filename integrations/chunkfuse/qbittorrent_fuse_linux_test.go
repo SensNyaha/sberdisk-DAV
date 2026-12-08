@@ -520,7 +520,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	}
 	mountDone := make(chan error, 1)
 	go func() {
-		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, qbittorrentLiveMaxFinalBytes, false, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
+		mountDone <- runMultiMountLifecycleLayout(mnt, state, store, 65536, 4<<20, 8<<20, qbittorrentLiveMaxFinalBytes, false, queueDir, nil, nil, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
 	}()
 	t.Cleanup(func() {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
@@ -540,6 +540,13 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	}
 	if exec.Command("mountpoint", "-q", mnt).Run() != nil {
 		t.Fatal("FUSE mount did not become ready")
+	}
+	var namespaceDisk nsDisk
+	if err := completionRead(filepath.Join(state, "tree.json"), &namespaceDisk); err != nil {
+		t.Fatal("read mounted qBittorrent namespace format")
+	}
+	if namespaceDisk.Version != 3 || namespaceDisk.PublicationPrefix != ordinaryPublicationPrefix || namespaceDisk.CompletionQueue != queueDir {
+		t.Fatalf("qBittorrent test requires the bound ordinary publication namespace, got version=%d prefix=%q", namespaceDisk.Version, namespaceDisk.PublicationPrefix)
 	}
 	register := exec.CommandContext(ctx, cli, "-action", "register-completion", "-completion-queue", queueDir, "-completion-torrent", torrent)
 	if output, err := register.CombinedOutput(); err != nil {
@@ -771,7 +778,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	}
 	mountDone = make(chan error, 1)
 	go func() {
-		mountDone <- runMultiMountWithCompletion(mnt, state, store, 65536, 4<<20, 8<<20, qbittorrentLiveMaxFinalBytes, true, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
+		mountDone <- runMultiMountLifecycleLayout(mnt, state, store, 65536, 4<<20, 8<<20, qbittorrentLiveMaxFinalBytes, true, queueDir, nil, nil, queueDir, networkPolicy{MaxRequests: 4, BytesPerSecond: 4 << 20})
 	}()
 	for i := 0; i < 100; i++ {
 		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
