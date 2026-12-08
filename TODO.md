@@ -1,3 +1,10 @@
+P1-02/P1-05, 2026-12-08. Windows CI now repeats the offline replacement
+phase-transition and recovery evidence matrix five times, covering preparation,
+strict refusal with incomplete proof, publication of only the unattempted
+rename, exact post-publication recovery and foreign/missing evidence. The six
+selected tests passed five local Windows repetitions in 9.180s. Provider-side
+crash acceptance and hosted Linux race remain open.
+
 P1-05, 2026-12-08. In an isolated temporary Go module cache, all 15 rclone
 workflow package targets passed Linux/amd64 `go test -c` (test-bearing packages
 compiled their tests); the tagged offline-lab backend test also compiled.
