@@ -88,7 +88,7 @@ jobs:
         run: go test -race -count=1 ./...
       - name: Repeat network admission and completion backpressure regressions
         working-directory: integrations/chunkfuse
-        run: go test -race -count=5 -run '^(TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine|TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob|TestCompletionPublicationSignedSourceTimeout|TestCompletionFalseEventCannotPublishOrResetBlockedState|TestCompletionFailureStateWriteFailureIsExplicitAndPreservesJob|TestCompletionSealWriteFailureDoesNotPublishOrLosePendingJob|TestCompletionVerificationDiagnosticsKeepPrivateValuesOut|TestCompletionWorkerQuarantinesRuntimeCorruptRecordOnce|TestCompletionUnknownFinalRecoveryNeverReposts)$' .
+        run: go test -race -count=5 -run '^(TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine|TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob|TestCompletionPublicationSignedSourceTimeout|TestCompletionFalseEventCannotPublishOrResetBlockedState|TestCompletionFailureStateWriteFailureIsExplicitAndPreservesJob|TestCompletionSealWriteFailureDoesNotPublishOrLosePendingJob|TestCompletionVerificationDiagnosticsKeepPrivateValuesOut|TestCompletionWorkerQuarantinesRuntimeCorruptRecordOnce|TestCompletionUnknownFinalRecoveryNeverReposts|TestCompletionSingleAndCrossFilePiecesPublishAndSeal)$' .
       - name: Verify qBittorrent completion hook argument boundary
         working-directory: integrations/chunkfuse
         run: go test -race -count=5 -run '^TestQBittorrentCompletionHook' .

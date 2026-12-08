@@ -1,3 +1,9 @@
+P0-02, 2026-12-08. The focused Linux completion race selection now also repeats
+`TestCompletionSingleAndCrossFilePiecesPublishAndSeal` five times. This covers
+cross-file piece verification, per-file final SHA/seals, duplicate callback
+idempotence and seal recovery after namespace reopen. Linux/amd64 test-binary
+cross-compilation passed locally; hosted Linux race execution remains pending.
+
 P0-05, 2026-12-08. Linux network-admission CI now repeats ten cases covering
 global permits across mixed operations, streaming permits, aggregate rate,
 pre-dispatch cancellation, final/range pacing, bounded FIFO, cancellation
