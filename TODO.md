@@ -181,9 +181,13 @@ started 2026-12-07 22:30:51 UTC, no restarts). At 2026-12-08 00:53:44 UTC its
 ledger was 8057257984/96000000000 bytes and 1921 operations; cgroup peak was
 996306944 bytes under a 2 GiB limit. A read-only systemd check at 02:08:16 UTC
 still showed active/running, PID 905015, zero restarts, and a 1004630016-byte
-memory peak. The ledger was not re-read, so the earlier ledger snapshot is the
-latest confirmed progress. This is not an acceptance result. Prior failed actor
-and its evidence remain untouched.
+memory peak. A read-only check at 2026-12-08 03:44 UTC still showed the same
+active PID and zero restarts; systemd logged `LARGE_ORDINARY_STOCK_CALLBACK_ENTERED`
+at 03:20:59 UTC. The cgroup peak is 1020600320 bytes (about 973 MiB) under its
+2 GiB limit. The ledger was not re-read, so 8057257984/96000000000 bytes and
+1921 operations at 00:53:44 UTC remain the latest confirmed ledger snapshot.
+This is not an acceptance result. Prior failed actor and its evidence remain
+untouched.
 
 P0-02/P0-05, 2026-12-08. The offline publication-timeout matrix now reopens
 the namespace and queue after a dispatched upload enters `ErrPending` quarantine,
