@@ -318,6 +318,205 @@ func TestLargeOrdinaryStock4GiBFourMiBRealProvider(t *testing.T) {
 	runLargeOrdinaryStockLive(t, tier, "SBERDISK_LIVE_4_GIB_4_MIB_STOCK")
 }
 
+// TestLargeOrdinaryStock4GiBRetainedColdReadOnly resumes only the read-only
+// acceptance phase of a completed actor. It binds to the exact retained plan,
+// final identity and queue/namespace digests; the SDK client itself rejects
+// every mutation request.
+func TestLargeOrdinaryStock4GiBRetainedColdReadOnly(t *testing.T) {
+	if os.Getenv("SBERDISK_LIVE_4_GIB_RETAINED_COLD_RO") != "1" {
+		t.Skip("explicit retained 4 GiB cold read-only acceptance")
+	}
+	root := os.Getenv("SBERDISK_LIVE_TEST_ROOT")
+	if !regexp.MustCompile(largeStock4GiBFourMiB.scopePattern).MatchString(root) || root != "/_go_sberdisk_rwtest_v151large_427b23417cd641d0" {
+		t.Fatal("exact retained 4 GiB disposable scope required")
+	}
+	parent, token := stockLivePaths(t, "SBERDISK_LARGE_STOCK")
+	base := filepath.Join(parent, "large-ordinary")
+	state, queue, journal := filepath.Join(base, "state"), filepath.Join(base, "queue"), filepath.Join(base, "journal")
+	planPath := os.Getenv("SBERDISK_LARGE_STOCK_RETAINED_PLAN")
+	if planPath == "" {
+		planPath = filepath.Join(base, "retained-plan.json")
+	}
+	rawPlan, err := os.ReadFile(planPath)
+	if err != nil {
+		t.Fatal("retained read-only plan unavailable", err)
+	}
+	planSHA := sha256.Sum256(rawPlan)
+	if hex.EncodeToString(planSHA[:]) != "94271e5e4a65b6d7ba9c328a75381c22e42102e01839d19adfc8d7a0083f53ed" {
+		t.Fatal("retained plan digest differs")
+	}
+	var plan completionGCPlan
+	if err := completionRead(planPath, &plan); err != nil {
+		t.Fatal("decode retained plan", err)
+	}
+	const expectedSHA = "8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b"
+	const expectedBytes int64 = 4_294_967_259
+	if plan.Backend != "sberdisk" || plan.Scope != root || filepath.Clean(plan.State) != filepath.Clean(state) || filepath.Clean(plan.Queue) != filepath.Clean(queue) ||
+		plan.SourceObjects != 1491 || plan.SourceBytes != 6_253_707_264 || plan.FinalBytes != expectedBytes || plan.MutationAuthorized ||
+		plan.PublicationProtocol != 1 || plan.PublicationPrefix != ordinaryPublicationPrefix || len(plan.Files) != 1 {
+		t.Fatal("retained plan scope or final set differs")
+	}
+	file := plan.Files[0]
+	if file.File != largeStockName || file.Final.Key != ordinaryPublicationPrefix+"/"+largeStockName || file.Final.Identity.ID != 1_535_182_494 ||
+		file.Final.Identity.Size != expectedBytes || file.Final.SHA256 != expectedSHA || len(file.Sources) != plan.SourceObjects || !validPublicationPlan(plan) {
+		t.Fatal("retained final identity differs")
+	}
+	var beforeTree nsDisk
+	if err := completionRead(filepath.Join(state, "tree.json"), &beforeTree); err != nil {
+		t.Fatal("read retained namespace", err)
+	}
+	treeDigest, err := reviewDigest(beforeTree)
+	if err != nil || treeDigest != plan.NamespaceSHA256 {
+		t.Fatal("retained namespace digest differs", err)
+	}
+	q, err := openCompletionQueueForReview(queue)
+	if err != nil {
+		t.Fatal("open retained queue for read-only review", err)
+	}
+	jobs, queueDigest, err := q.reviewJobs(context.Background())
+	if err != nil || queueDigest != plan.QueueSHA256 {
+		t.Fatal("retained queue digest differs", err)
+	}
+	job, err := q.readJob(plan.InfoHash)
+	if err != nil || job.State != "complete" || len(job.Entries) != 1 || job.Entries[0].File != file.File || job.Entries[0].ID != file.ID ||
+		job.Entries[0].Size != expectedBytes || job.Entries[0].SHA256 != expectedSHA || len(jobs) == 0 {
+		t.Fatal("retained completed job differs", err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "mnt")); err != nil {
+		t.Fatal("original read-only mount directory unavailable", err)
+	}
+	if exec.Command("mountpoint", "-q", filepath.Join(base, "mnt")).Run() == nil {
+		t.Fatal("retained mountpoint is already mounted")
+	}
+	for _, name := range []string{"fusermount3", "mountpoint"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Fatal("kernel FUSE prerequisite unavailable", name)
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Fatal("kernel FUSE device unavailable", err)
+	}
+	client, err := sdk.NewReadOnly(privateJSONCredentials{path: token})
+	if err != nil {
+		t.Fatal("create mutation-blocked SDK client", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
+	defer cancel()
+	if err := client.ProfileReachable(ctx); err != nil {
+		t.Fatal("verified TLS/auth preflight", err)
+	}
+	adapter, err := chunkfs.NewSberDiskPublicationAdapter(client, nil, root, journal, largeStock4GiBFourMiB.block, largeStock4GiBFourMiB.maxFile)
+	if err != nil {
+		t.Fatal("read-only publication adapter", err)
+	}
+	budget, err := chunkfs.NewTransferBudget(adapter, state, root, largeStock4GiBFourMiB.ledger, largeStock4GiBFourMiB.block, largeStock4GiBFourMiB.maxFile)
+	if err != nil {
+		t.Fatal("reopen cumulative transfer ledger", err)
+	}
+	defer budget.Close()
+	beforeBudget := budget.Stats()
+	if beforeBudget.ReservedBytes != 45_935_067_025 || beforeBudget.AttemptedOps != 9_481 || beforeBudget.MaximumBytes != largeStock4GiBFourMiB.ledger {
+		t.Fatal("retained cumulative ledger differs")
+	}
+	mnt := filepath.Join(base, "mnt")
+	mountDone := make(chan error, 1)
+	go func() {
+		mountDone <- runMultiMountLifecycleLayout(mnt, state, budget, largeStock4GiBFourMiB.block, largeStock4GiBFourMiB.stage,
+			largeStock4GiBFourMiB.stage+largeStock4GiBFourMiB.block, largeStock4GiBFourMiB.maxFile, true, queue, nil, nil, queue,
+			networkPolicy{MaxRequests: 4, BytesPerSecond: 8 << 20})
+	}()
+	stopped := false
+	mountExited := false
+	var mountErr error
+	stop := func() {
+		t.Helper()
+		if stopped {
+			return
+		}
+		stopped = true
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {
+				t.Errorf("unmount retained cold reader: %v", err)
+			}
+		}
+		if !mountExited {
+			select {
+			case mountErr = <-mountDone:
+				mountExited = true
+			case <-time.After(30 * time.Second):
+				t.Errorf("read-only FUSE owner did not exit")
+			}
+		}
+		if mountErr != nil {
+			t.Errorf("read-only FUSE owner exit: %v", mountErr)
+		}
+	}
+	defer stop()
+	mountTimer := time.NewTimer(90 * time.Second)
+	defer mountTimer.Stop()
+	for exec.Command("mountpoint", "-q", mnt).Run() != nil {
+		select {
+		case err := <-mountDone:
+			mountExited, mountErr = true, err
+			t.Fatal("read-only FUSE owner stopped before mount", err)
+		case <-mountTimer.C:
+			t.Fatal("read-only FUSE mount not confirmed")
+		case <-ctx.Done():
+			t.Fatal("read-only FUSE mount deadline", ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	seed := largeStockSeed{size: expectedBytes}
+	fd, err := os.Open(filepath.Join(mnt, largeStockName))
+	if err != nil {
+		t.Fatal("open retained final through cold FUSE", err)
+	}
+	for _, at := range []int64{0, expectedBytes/2 - 4096, expectedBytes - 32768} {
+		var got, want [32768]byte
+		_, seedErr := seed.ReadAt(want[:], at)
+		if n, readErr := fd.ReadAt(got[:], at); readErr != nil || seedErr != nil || n != len(want) || got != want {
+			_ = fd.Close()
+			t.Fatal("retained cold range differs", at, readErr)
+		}
+	}
+	if err := fd.Close(); err != nil {
+		t.Fatal("close retained cold range reader", err)
+	}
+	n, gotSHA, readErr := readLargeColdFullSHA(t, ctx, filepath.Join(mnt, largeStockName), stop)
+	if readErr != nil || n != expectedBytes || gotSHA != expectedSHA {
+		t.Fatal("retained cold full SHA differs", n, gotSHA, readErr)
+	}
+	w, err := os.OpenFile(filepath.Join(mnt, largeStockName), os.O_WRONLY, 0)
+	if w != nil {
+		_ = w.Close()
+	}
+	if !errors.Is(err, syscall.EROFS) {
+		t.Fatal("retained cold mount did not enforce EROFS", err)
+	}
+	stop()
+	if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+		t.Fatal("retained read-only mount remains active")
+	}
+	var afterTree nsDisk
+	if err := completionRead(filepath.Join(state, "tree.json"), &afterTree); err != nil {
+		t.Fatal("re-read retained namespace", err)
+	}
+	afterTreeDigest, err := reviewDigest(afterTree)
+	if err != nil || afterTreeDigest != plan.NamespaceSHA256 {
+		t.Fatal("read-only cold audit changed namespace", err)
+	}
+	_, afterQueueDigest, err := q.reviewJobs(context.Background())
+	if err != nil || afterQueueDigest != plan.QueueSHA256 {
+		t.Fatal("read-only cold audit changed completion queue", err)
+	}
+	afterBudget := budget.Stats()
+	if afterBudget.ReservedBytes <= beforeBudget.ReservedBytes || afterBudget.AttemptedOps <= beforeBudget.AttemptedOps ||
+		afterBudget.ReservedBytes > afterBudget.MaximumBytes || afterBudget.AttemptedOps > chunkfs.MaxLiveTransferOps {
+		t.Fatal("read-only GET spend was not durably recorded within the original limits")
+	}
+	t.Logf("LARGE_ORDINARY_4_GIB_RETAINED_COLD_READ_ONLY_PASS bytes=%d final_id=%d sha256=%s ledger_bytes=%d ledger_ops=%d mutations=blocked", n, file.Final.Identity.ID, gotSHA, afterBudget.ReservedBytes, afterBudget.AttemptedOps)
+}
+
 // TestLargeOrdinaryStock4GiBGetOnlyScopePreflight proves the exact disposable
 // root is absent and the account has enough room before the separately gated
 // stock publication test can send its first mutation. The client itself blocks

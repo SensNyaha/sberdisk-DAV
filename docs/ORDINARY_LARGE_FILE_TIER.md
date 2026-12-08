@@ -5567,3 +5567,24 @@ unit state. The retained private audit is in ignored
 `68e0f70d24f11f0ff9fb57ef9c92f5d0212d5b139f08e8620496e451d857fc3d`). The
 provider data-integrity readback passes; controller terminal-reporting
 reliability remains open.
+
+## 2026-12-08 — retained 4 GiB cold read-only acceptance path
+
+The live `v151large_427b23417cd641d0` actor completed publication and an
+independent GET-only review of the final and all 1,491 source objects, but its
+8-hour process timed out during the full cold FUSE SHA read. The actor is
+terminal and must not be replayed. Three cold ranges had passed; full SHA and
+EROFS were not established.
+
+`TestLargeOrdinaryStock4GiBRetainedColdReadOnly` continues only that readback.
+It requires the exact retained plan digest, scope, provider ID, final size/SHA,
+queue digest and namespace digest. It creates the SDK client with
+`sdk.NewReadOnly`, reopens the existing 96 GB transfer ledger without changing
+its ceiling or counters, and requires three cold ranges, full-byte SHA-256,
+`EROFS`, and unchanged queue/namespace digests. The only allowed state change
+is the cumulative ledger increasing for observed GET traffic. It uses the
+original mountpoint because the completion queue binding includes that path.
+Read-only queue binding now opens through the review-only API; any binding
+migration fails closed. Linux/amd64 test-binary cross-compilation and
+`go vet ./...` passed. No live read has run yet; the exact authorized tmpfs
+credential path still needs read-only availability and mode verification.

@@ -301,7 +301,11 @@ func runMultiMountLifecycleLayout(mountpoint, state string, store chunkfs.Store,
 	defer ns.close()
 	var queue *completionQueue
 	if queueDir != "" {
-		queue, err = openCompletionQueue(queueDir)
+		if readOnly {
+			queue, err = openCompletionQueueForReview(queueDir)
+		} else {
+			queue, err = openCompletionQueue(queueDir)
+		}
 		if err != nil {
 			return err
 		}

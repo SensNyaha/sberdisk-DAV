@@ -33,7 +33,14 @@ EROFS remain unproven. Its exact stale test mount was unmounted after verifying
 the disposable path; production RO PID 2123201 remained mounted. The test
 harness now uses a separate `cat` consumer, reports byte progress every 30
 seconds, and stops the exact cold mount after a 90-minute deadline. Full byte
-count and SHA checks remain mandatory. Linux FUSE runtime validation is open.
+count and SHA checks remain mandatory. A separate opt-in GET-only audit now
+resumes only this retained final, bound to the exact plan SHA, final ID/size/SHA,
+and queue/namespace digests. It reopens (without resetting) the original ledger,
+uses an SDK client that rejects mutations, and requires cold ranges, full SHA,
+EROFS, unchanged queue/namespace, and bounded ledger growth. Read-only FUSE
+queue access now uses review-only locking and fails closed if binding changes.
+Linux/amd64 test-binary compilation and ChunkFUSE vet pass; live cold-read
+acceptance remains open pending verification of the approved tmpfs credential.
 
 P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
 request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks

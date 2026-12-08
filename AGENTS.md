@@ -29,6 +29,18 @@ Maintainer workflow:
 - Commit each reviewed block of changes promptly, including its validation
   and material limits. Never include private runtime data or credentials.
 
+Latest 2026-12-08 P0-04 follow-up: the live 4 GiB actor published its final and
+passed independent GET-only final/source review, then timed out during the full
+cold FUSE SHA. Do not replay the actor. A separate opt-in GET-only audit is now
+bound to its retained plan SHA, exact final ID/size/SHA, and queue/namespace
+digests; it uses the original cumulative ledger and a mutation-blocked SDK
+client, then requires cold range/full-SHA, EROFS and unchanged queue/namespace.
+Read-only FUSE opens the completion queue in review-only mode. Linux/amd64
+test-binary compilation and ChunkFUSE vet passed; no live read has run because
+the approved tmpfs credential's availability/permissions still need a clean
+read-only check. Production RO mount was confirmed on `/mnt/sberdisk`; the
+failed actor's test mount is absent. See docs/ORDINARY_LARGE_FILE_TIER.md.
+
 Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
 PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.
 Separate normal rclone full536870875B/SHA PASS61s; ledger7419821932/12GB/3669,
