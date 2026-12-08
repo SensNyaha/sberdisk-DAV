@@ -45,7 +45,7 @@ jobs:
       - name: Repeat Linux subprocess replacement crash recovery
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestReplacementSIGKILLAfterCandidateReceipt$'
       - name: Repeat Linux replacement recovery phase and evidence regressions
-        run: go test -race -count=5 ./pkg/sberdisk -run '^(TestResumeReplacementBeforeFirstRename|TestResumeReplacementBeforeBackupRefusesUnprovedCandidateOrLayout|TestResumeReplacementPublishesOnlyTheUnattemptedRename|TestResumeReplacementRefusesUnprovedBackupOrVacancy|TestRecoverPublishedReplacementSettlesOnlyAfterExactProof|TestRecoverPublishedReplacementRefusesMissingOrForeignEvidence)$'
+        run: go test -race -count=5 ./pkg/sberdisk -run '^(TestResumeReplacementBeforeFirstRename|TestResumeReplacementBeforeBackupRefusesUnprovedCandidateOrLayout|TestResumeReplacementBeforeBackupNeverRepeatsAnUncertainFirstRename|TestResumeReplacementPublishesOnlyTheUnattemptedRename|TestResumeReplacementNeverReplaysAnUncertainPublication|TestResumeReplacementRefusesUnprovedBackupOrVacancy|TestRecoverPublishedReplacementSettlesOnlyAfterExactProof|TestRecoverPublishedReplacementRefusesMissingOrForeignEvidence)$'
       - run: go test -race ./cmd/... ./internal/... ./pkg/...
       - name: Verify chunk compactor with loopback-only real SDK HTTP protocol
         run: go test -race -tags sberdisk_offline_lab -count=1 ./pkg/chunkmerge
