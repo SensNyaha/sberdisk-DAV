@@ -2777,9 +2777,9 @@ live-тесты используют отдельные одноразовые s
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body: Docker/VPS race PASS; offline VPS active-write dual-SIGKILL recovery PASS | live-provider simultaneous kill and wider restart fault matrix | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
-| P1-03 | Авторизация и службы | P1 | TODO | partial | existing Windows SSO | fresh/MFA/expiry/real NAT | [детали](docs/TODO_RELEASE.md#p1-03) |
+| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | existing Windows SSO and VPS loopback mTLS service | fresh attended bootstrap/MFA, real outbound-only overlay, reboot and expiry soak | [детали](docs/TODO_RELEASE.md#p1-03) |
 | P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | публикация и холодное чтение двух файлов на 608 МиБ | длительная нагрузка с очисткой, отказами и перезапуском | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
-| P1-05 | Воспроизводимый релиз | P1 | TODO | partial | not deployed | A/B gates; module URL | [детали](docs/TODO_RELEASE.md#p1-05) |
+| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | sealed reproducible Linux ZIP, source scanner and dedicated CI jobs implemented | internal read-only staging/rollback rehearsal | hosted CI, complete A/B and deployment acceptance; module URL ownership | [детали](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |
 

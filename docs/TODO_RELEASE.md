@@ -132,13 +132,19 @@
   GitHub Actions checkout/setup-go обновлены до Node24-совместимых v6,
   checkout не сохраняет credentials, workflow-token ограничен `contents: read`.
   Локальная проверка ChunkFUSE race/vet прошла, но GitHub Actions run и
-  kernel FUSE/live в CI ещё не подтверждены. P1-05 остаётся TODO.
+  kernel FUSE/live в CI ещё не подтверждены. Остальные части P1-05 остаются
+  открытыми.
 - Действия: module-path impact analysis (example.com пока placeholder);
   выбрать реальный URL после известного ownership, не массовый rename
   на выдуманный домен; exact toolchain/build flags/dependencies/ABI manifests;
   CI для всех modules и actual FUSE gates с skip detection; config failures,
   test rootless/least privilege; installation/update rollback. ZIP allowlist,
   secret/private-state scan и licensing/TOS review.
+- 08.12.2026: P1-05 переведён в `IN_PROGRESS`: CI теперь включает архивный
+  приватный сканер, воспроизводимую offline RC упаковку и отдельный Linux
+  stock Transmission/FUSE crash gate с запретом засчитывать skip. Source
+  архив commit `704f839` прошёл сканер. Hosted run, полная A/B проверка и
+  installation/recovery acceptance остаются незакрытыми.
 - 22.11.2026: три ранее неотформатированных `testdata/*.go` приведены
   к gofmt, CI formatting gate охватывает root `*.go` и `testdata/*.go`.
   Это закрывает известный gap форматирования ChunkFUSE, но не все остальные
