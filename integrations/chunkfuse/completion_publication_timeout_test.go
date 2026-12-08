@@ -42,7 +42,7 @@ func TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob(t *testing.T) {
 	if err := store.PutOnce(ctx, "final/hold.bin", []byte("hold-open-request-permit")); err != nil {
 		t.Fatal("create local permit fixture", err)
 	}
-	defer n.close()
+	defer func() { n.close() }()
 	q, err := openCompletionQueue(queueDir)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,6 @@ func TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob(t *testing.T) {
 	if err != nil {
 		t.Fatal("reopen namespace after pre-dispatch refusal", err)
 	}
-	defer n.close()
 	q, err = openCompletionQueue(queueDir)
 	if err != nil {
 		t.Fatal("reopen completion queue after pre-dispatch refusal", err)
