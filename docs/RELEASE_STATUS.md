@@ -2,7 +2,9 @@
 
 ## 2026-12-08 — current-head checkpoint
 
-Current source head before this checkpoint update is `5fd6b19`, following
+Current source head before this checkpoint update is `3d615cc`, following
+`fb8757d` (4 GiB cold-read evidence),
+`5fd6b19` (bounded cold-read harness),
 `c00067b` (interrupted-request release evidence), `e300b81` (interrupted-request CI),
 `947c03e` (qBittorrent unit plan gates), `8d9a612` (Windows journal gate evidence), `11e9726` (Windows cleanup retry),
 `6168226` (release evidence update), `c6986b3` (qBittorrent plan review),
@@ -11,7 +13,18 @@ Current source head before this checkpoint update is `5fd6b19`, following
 `1d2490c` (qBittorrent completion/final/cold-read flow), `4d1b909`
 (qBittorrent clean shutdown) and `716beb2` (patched Go toolchain pins). Its
 949-file source archive passed the production private-content scanner; archive
-SHA-256 `ecfea345db33f9269841b584e495f07bad2e04f27f80dcc6407015b6deeef993`.
+SHA-256 `3a89545657e538e34a2b1150c5e726c67e0280b5959f14f113225153d862dafb`.
+
+P1-05, 2026-12-08. Replaced the starter module paths with the configured
+origin: `github.com/SensNyaha/sberdisk-DAV`, and matching
+`/integrations/chunkfuse` and `/integrations/rclone` module paths. Read-only
+`git ls-remote` confirmed that origin's `main` currently points to `e300b81`;
+the new local commits have not been pushed. Root CI-scope vet, ChunkFUSE Linux
+vet, rclone vet and `go mod verify` passed with the updated paths. The source
+archive for `3d615cc` passed the private-content scanner: 949 files,
+9,113,600 bytes, SHA-256
+`3a89545657e538e34a2b1150c5e726c67e0280b5959f14f113225153d862dafb`.
+Hosted CI and fresh external clone/build remain pending.
 
 P0-04, 2026-12-08. The fresh live 4 GiB actor completed automatic publication
 and independent GET-only final/source review, then hit Go's 8-hour test timeout
