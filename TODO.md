@@ -3,11 +3,14 @@ path for the completed `v151large_427b23417cd641d0` scope. It binds to the exact
 retained plan SHA, final ID/size/SHA, and queue/namespace digests; the SDK client
 is GET-only, and the original cumulative ledger is reopened without reset. It
 requires full cold SHA-256, range checks, EROFS, unchanged queue/namespace and
-ledger growth within the existing ceiling. Read-only FUSE now opens the
-completion queue in review-only mode so a required binding write fails closed.
-Linux/amd64 test binary cross-compilation and `go vet ./...` passed. No live
-read was run: the approved tmpfs credential path still needs a successful
-read-only availability/permissions check. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
+ledger growth within the existing ceiling. Read-only FUSE opens the completion
+queue in review-only mode so a required binding write fails closed. The first
+live reader used small `cat` reads and was stopped after 64,094,208 output bytes
+in 4 minutes at about 16 MiB/min. Ledger spend was preserved: 46,001,356,689 /
+96,000,000,000 bytes, 10,044 ops (delta 66,289,664 bytes / 563 ops); plan SHA
+remained exact, test mount absent, production RO unchanged. The consumer now
+uses 1 MiB `dd` reads. Linux/amd64 test binary cross-compilation and vet passed;
+full SHA/EROFS remain open. See `docs/ORDINARY_LARGE_FILE_TIER.md`.
 
 P0-01, 2026-12-08. Added a dedicated Ubuntu 24.04 qBittorrent FUSE gate using
 exact apt versions qBittorrent 4.6.3-1build2 / libtorrent 2.0.10-1.1build2.
@@ -2879,7 +2882,7 @@ live-тесты используют отдельные одноразовые s
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | partial; ordinary stock/kernel/FUSE loopback lifecycle and delayed visibility/reset VPS PASS; qBittorrent POSIX/FUSE CI gate added, runtime pending | ordinary stock/final/GC/purge/cold; large readback | qBittorrent hosted run and cloud publication; scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS | single+multi; ordinary recovery with original receipt; two-client progress | unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL; VPS shared cleanup: 1235 confirmed, one unknown retained | purge/readback for 69, 106, 172 and 1235 sources; post-purge cold FUSE + normal rclone full SHA | fault recovery and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB publication/cold read; offline VPS 4 GiB stock/FUSE full-SHA/EROFS PASS | post-purge 3 GiB cold FUSE and ordinary rclone ID/size/full SHA verified | live `a59a5a7` actor completed publication and independent GET review, then hit Go's 8h timeout during the 4 GiB cold FUSE SHA; full SHA and EROFS remain unproven. A separate exact-plan GET-only cold audit is now implemented and cross-compiled; live run awaits verification of the approved tmpfs credential. Preserve scope/evidence; no replay. Failed-scope cleanup, interruption matrix and endurance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB publication/cold read; offline VPS 4 GiB stock/FUSE full-SHA/EROFS PASS | post-purge 3 GiB cold FUSE and ordinary rclone ID/size/full SHA verified | live `a59a5a7` actor completed publication and independent GET review, then hit Go's 8h timeout during the 4 GiB cold FUSE SHA; full SHA and EROFS remain unproven. A separate exact-plan GET-only cold audit is implemented. Its first reader was stopped after 64,094,208 bytes/4m because throughput was ~16 MiB/min; ledger is preserved at 46,001,356,689/96,000,000,000 and 10,044 ops. The reader now uses 1 MiB blocks; preserve scope/evidence and never replay writer. Failed-scope cleanup, interruption matrix and endurance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body: Docker/VPS race PASS; offline VPS active-write dual-SIGKILL recovery PASS | live-provider simultaneous kill and wider restart fault matrix | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |

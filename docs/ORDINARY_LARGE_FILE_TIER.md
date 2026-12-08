@@ -5585,6 +5585,13 @@ its ceiling or counters, and requires three cold ranges, full-byte SHA-256,
 is the cumulative ledger increasing for observed GET traffic. It uses the
 original mountpoint because the completion queue binding includes that path.
 Read-only queue binding now opens through the review-only API; any binding
-migration fails closed. Linux/amd64 test-binary cross-compilation and
-`go vet ./...` passed. No live read has run yet; the exact authorized tmpfs
-credential path still needs read-only availability and mode verification.
+migration fails closed. The exact authorized tmpfs credential was verified at
+mode `0600`. The first live read-only attempt used `cat`; after four minutes it
+had read 64,094,208 bytes (~16 MiB/min), so it was stopped before the bounded
+deadline. The test mount was removed, production RO remained mounted, and the
+plan SHA stayed exact. The original ledger was retained at
+`46,001,356,689/96,000,000,000` bytes and `10,044` ops (increase of 66,289,664
+bytes / 563 ops); no refund or reset. The helper now uses `dd` with 1 MiB
+reads to reduce small FUSE read calls. Linux/amd64 test-binary
+cross-compilation and `go vet ./...` passed. Full cold SHA and EROFS remain
+open pending a complete read.

@@ -35,11 +35,13 @@ cold FUSE SHA. Do not replay the actor. A separate opt-in GET-only audit is now
 bound to its retained plan SHA, exact final ID/size/SHA, and queue/namespace
 digests; it uses the original cumulative ledger and a mutation-blocked SDK
 client, then requires cold range/full-SHA, EROFS and unchanged queue/namespace.
-Read-only FUSE opens the completion queue in review-only mode. Linux/amd64
-test-binary compilation and ChunkFUSE vet passed; no live read has run because
-the approved tmpfs credential's availability/permissions still need a clean
-read-only check. Production RO mount was confirmed on `/mnt/sberdisk`; the
-failed actor's test mount is absent. See docs/ORDINARY_LARGE_FILE_TIER.md.
+Read-only FUSE opens the completion queue in review-only mode. The authorized
+tmpfs token was verified present with mode 0600. First live reader used small
+`cat` reads and was stopped after 64,094,208 bytes in 4m; preserve ledger
+46,001,356,689/96,000,000,000 and 10,044 ops. The consumer now requests 1 MiB
+blocks. Linux/amd64 test-binary compilation and ChunkFUSE vet passed. Production
+RO mount remains `/mnt/sberdisk`; test mount is absent. See
+docs/ORDINARY_LARGE_FILE_TIER.md.
 
 Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
 PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.

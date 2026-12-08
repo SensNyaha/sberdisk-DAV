@@ -39,8 +39,13 @@ and queue/namespace digests. It reopens (without resetting) the original ledger,
 uses an SDK client that rejects mutations, and requires cold ranges, full SHA,
 EROFS, unchanged queue/namespace, and bounded ledger growth. Read-only FUSE
 queue access now uses review-only locking and fails closed if binding changes.
-Linux/amd64 test-binary compilation and ChunkFUSE vet pass; live cold-read
-acceptance remains open pending verification of the approved tmpfs credential.
+The approved tmpfs token was verified at mode 0600. The first live read-only
+attempt used `cat`, reached 64,094,208 bytes in 4m (~16 MiB/min), and was
+deliberately stopped before its 90m deadline. No write request was available to
+the SDK client; the test mount is absent and production RO PID 2123201 remains.
+Spend was retained: 46,001,356,689/96,000,000,000 bytes, 10,044 ops (increase
+66,289,664/563). The consumer now uses 1 MiB `dd` reads. Full cold SHA/EROFS
+remain open; no writer replay or ledger reset.
 
 P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
 request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks
