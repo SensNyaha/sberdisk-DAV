@@ -1,3 +1,9 @@
+P0-02/P0-05, 2026-12-08. The Linux ChunkFUSE repeated race selection now also
+includes `TestCompletionUnknownFinalRecoveryNeverReposts`, which verifies both
+applied and absent unknown final outcomes across restart without a second POST.
+Its Linux/amd64 test binary cross-compiles locally; Windows excludes this
+Linux-only package at build time, so hosted Linux race execution remains open.
+
 P1-02/P1-05, 2026-12-08. Windows CI now repeats the offline replacement
 phase-transition and recovery evidence matrix five times, covering preparation,
 strict refusal with incomplete proof, publication of only the unattempted
