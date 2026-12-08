@@ -1,3 +1,16 @@
+P1-05, 2026-12-08. Added an Ubuntu CI job that builds the internal Linux RC
+from an audited `git archive`, pins the Go 1.26.10 amd64 image digest, resolves
+all three module graphs before the isolated phase, and runs two builds with no
+network, no capabilities, read-only root filesystem, 2 CPU/2 GiB and bounded
+PIDs. It independently audits both six-binary outputs, compares binary
+checksums, packages/verifies both ZIPs and requires byte-identical archives.
+The five applicable offline packager tests passed locally (two Linux staging
+tests skipped); the Docker build and Linux runtime remain unverified locally
+because the daemon is unavailable. The sealed `34c3c1d` source archive passed
+the production private-content scanner: 947 files, 9,041,920 bytes, SHA-256
+`9d272e6153b0f4ca2f240bbc1f6fe08f96eb31b5eeb6ed3987c24d1942415e55`.
+Hosted execution remains required.
+
 P0-02/P0-03, 2026-12-08. Linux CI now repeats four offline GC/purge lost-response
 recovery cases five times under `-race`, covering owner cleanup, worker snapshot
 freezing, GC resume and purge recovery; the SDK CI also repeats owned purge
