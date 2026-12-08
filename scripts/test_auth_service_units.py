@@ -62,8 +62,18 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         for key, expected in (
             ("NoNewPrivileges", "yes"),
             ("PrivateTmp", "yes"),
+            ("PrivateDevices", "yes"),
             ("ProtectHome", "yes"),
             ("ProtectSystem", "strict"),
+            ("ProtectKernelTunables", "yes"),
+            ("ProtectKernelModules", "yes"),
+            ("ProtectControlGroups", "yes"),
+            ("RestrictSUIDSGID", "yes"),
+            ("LockPersonality", "yes"),
+            ("RestrictRealtime", "yes"),
+            ("CapabilityBoundingSet", ""),
+            ("AmbientCapabilities", ""),
+            ("RestrictAddressFamilies", "AF_UNIX AF_INET AF_INET6"),
             ("Restart", "on-failure"),
         ):
             self.assertEqual(one(unit, "Service", key), expected)
