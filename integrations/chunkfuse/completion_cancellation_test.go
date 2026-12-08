@@ -176,6 +176,70 @@ func TestCompletionCanceledSourceGETIsNotCorrupt(t *testing.T) {
 	}
 }
 
+func TestCompletionWorkerShutdownDuringSourceGETPreservesAttempt(t *testing.T) {
+	n, q, meta, _, offline := ordinaryCompletionFixture(t)
+	ctx := context.Background()
+	blocked := &completionCanceledGET{OfflineStore: offline, entered: make(chan struct{}, 1)}
+	for _, file := range meta.Files {
+		v, id, err := n.completionVolume(file.File)
+		if err != nil {
+			t.Fatal("resolve completion volume", err)
+		}
+		if err = n.Sync(ctx, id); err != nil {
+			t.Fatal("flush source before cold verification", err)
+		}
+		if err = v.Close(); err != nil {
+			t.Fatal("close source volume", err)
+		}
+		v, err = chunkfs.Open(chunkfs.Options{
+			Dir: n.volumePath(id), Store: blocked, BlockBytes: n.blocks,
+			MaxStageBytes: n.budget, MaxSizeBytes: n.maxLogical,
+			SpoolBudget: n.spoolBudget, FinalRAMBudget: n.finalRAMBudget,
+		})
+		if err != nil {
+			t.Fatal("reopen source with cancellable remote reader", err)
+		}
+		n.mu.Lock()
+		n.volumes[id] = v
+		n.mu.Unlock()
+	}
+	n.mu.Lock()
+	n.store = blocked
+	n.mu.Unlock()
+
+	workerCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		q.run(workerCtx, n)
+	}()
+	select {
+	case <-blocked.entered:
+	case <-time.After(5 * time.Second):
+		cancel()
+		<-done
+		t.Fatal("completion worker did not begin its source GET")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("completion worker did not stop after source GET cancellation")
+	}
+
+	job, err := q.readJob(meta.InfoHash)
+	if err != nil || job.State != "pending" || job.Attempts != 0 || !job.NotBefore.IsZero() || len(job.Entries) != 0 {
+		t.Fatalf("graceful cancellation changed completion retry state: state=%q attempts=%d entries=%d err=%v", job.State, job.Attempts, len(job.Entries), err)
+	}
+	n.mu.Lock()
+	sealed := len(n.completionSeals)
+	n.mu.Unlock()
+	if sealed != 0 {
+		t.Fatalf("cancelled verification persisted %d completion seals", sealed)
+	}
+}
+
 type completionDeadlineProbe struct {
 	chunkfs.OfflineStore
 	remaining chan time.Duration

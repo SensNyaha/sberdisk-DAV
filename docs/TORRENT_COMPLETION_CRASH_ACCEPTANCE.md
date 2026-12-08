@@ -290,7 +290,10 @@ after printing each PASS marker because PowerShell CRLF was passed to its final
 launcher invocation without live opt-in variables skipped before any API call
 and its log is retained separately.
 
-These two request boundaries are now live-tested. They do not prove the
-provider's internal transaction semantics or session expiry, and they do not
-close cancellation, concurrent-client crash, power-loss, corrupt-journal,
-hosted CI, or the remaining P0/P1 release gates.
+These two request boundaries are now live-tested. Separately, graceful
+completion-worker cancellation during a blocked read-only source GET passed
+with the pending job unchanged at attempt 0 and no seal. This does not cover
+cancellation after mutation dispatch. The live request cuts do not prove the
+provider's internal transaction semantics or session expiry; concurrent-client
+crash, power-loss, corrupt-journal, hosted CI, and the remaining P0/P1 release
+gates remain open.

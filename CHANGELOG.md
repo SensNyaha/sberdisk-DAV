@@ -1,3 +1,7 @@
+## 2026-12-09 — Preserve completion retry state on graceful cancellation
+
+- A worker cancelled during read-only source verification now exits without incrementing the completion attempt counter or scheduling backoff. Corrupt or uncertain state retains the existing review/quarantine behavior; cancellation after publication dispatch is unchanged. The new regression passed on the target VPS with `PrivateNetwork`, 20% CPU, 768 MiB RAM and no swap; the job remained pending at attempt 0 with no seal or provider requests. See `docs/TODO_TORRENT_PIPELINE.md`.
+
 ## 2026-12-07 — upload journal inspection and bounded Windows replacement
 
 - Serialized upload-journal scans and reads with same-process marker updates so diagnostic/recovery readers cannot observe partial marker transitions. Windows retries transient rename sharing failures for a bounded 140 ms and fails closed if a separate handle continues to block replacement. Focused Windows regressions and vet passed; Linux SDK/ChunkFS VPS suites passed under `PrivateNetwork`. The full VPS ChunkFUSE suite exposed and led to correction of a stale 12-hour expectation for the 4 GiB saturation case; the focused corrected test passed. A post-fix full run stalled in a stock/FUSE test after publication; that test passes when isolated, and both outcomes are retained as an unresolved suite-level issue. See `docs/SDK_UPLOAD_OWNER_CONTEXT.md` and `docs/VPS_KERNEL_PREFLIGHT.md`.

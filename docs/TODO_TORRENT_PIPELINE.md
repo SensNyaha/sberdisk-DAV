@@ -8,8 +8,12 @@ TCP-ACKed bytes. Each scope retained its 5 MB ledger and all source/evidence;
 no GC/delete/purge ran. Cgroup peaks were 180240384 and 314429440 bytes,
 with zero swap/OOM events. Test details and the wrapper's post-PASS `df`
 CRLF error are recorded in `TORRENT_COMPLETION_CRASH_ACCEPTANCE.md`.
-Provider request-cut acceptance is now covered; hosted CI and other HTTP,
-concurrent-client, metadata-corruption and power-loss boundaries remain open.
+Graceful worker cancellation during a blocked read-only source GET also passed
+on the VPS under `PrivateNetwork`, CPU 20%, RAM 768 MiB and no swap. It exited
+0 in 47.27s, left the job pending at attempt 0 with no seal, and made no API
+request; the exact temporary binary was removed. Provider request-cut
+acceptance is now covered; hosted CI and cancellable mutation, concurrent-client,
+metadata-corruption and power-loss boundaries remain open.
 
 P1-01, 2026-12-08 follow-up. The required stock Transmission / owner-write
 SIGKILL CI selection passed twice under `-race` on the target VPS (65.51s and

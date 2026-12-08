@@ -423,6 +423,13 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 			return nil
 		}
 		if err != nil {
+			// A graceful worker shutdown during read-only verification is not a
+			// failed completion attempt. Preserve the pending job so repeated
+			// service restarts cannot exhaust its retry budget. Uncertain or
+			// corrupt source state still follows the review/quarantine path.
+			if errors.Is(err, context.Canceled) && errors.Is(ctx.Err(), context.Canceled) && !completionVerificationRequiresReview(err) {
+				return err
+			}
 			logCompletionVerificationFailure(err)
 			j.Attempts++
 			if j.Attempts >= completionMaxFailedAttempts || completionVerificationRequiresReview(err) {
