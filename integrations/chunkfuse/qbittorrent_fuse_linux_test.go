@@ -660,7 +660,13 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 		}
 	}
 	if completedJob.State != "complete" {
-		t.Fatalf("production completion worker did not publish qBittorrent torrent: state=%q attempts=%d entries=%d last_read_error=%v", lastJob.State, lastJob.Attempts, len(lastJob.Entries), lastReadErr)
+		hookCallsBytes, _ := os.ReadFile(hookCalls)
+		hookArgsBytes, _ := os.ReadFile(hookCapture)
+		qbLog, _ := os.ReadFile(filepath.Join(base, "qbittorrent.log"))
+		if len(qbLog) > 2048 {
+			qbLog = qbLog[len(qbLog)-2048:]
+		}
+		t.Fatalf("production completion worker did not publish qBittorrent torrent: state=%q attempts=%d entries=%d last_read_error=%v hook_invocations=%d hook_args=%q qbittorrent_log_tail=%q", lastJob.State, lastJob.Attempts, len(lastJob.Entries), lastReadErr, len(hookCallsBytes), hookArgsBytes, qbLog)
 	}
 	if len(completedJob.Entries) != len(originals) {
 		t.Fatalf("completed final entry count=%d want=%d", len(completedJob.Entries), len(originals))
