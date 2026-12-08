@@ -25,7 +25,8 @@ returns success after cancellation cannot trigger later verification or
 credential persistence. The regression checks both cancellation boundaries,
 no extra save, and preservation of the existing token file. Commit `cba50e3`
 passed 50 local repetitions and `go vet ./internal/auth`; Linux CI repeats it
-five times under `-race`. Its sealed source archive passed the production
+five times under `-race`. The full auth test binary also cross-compiled for
+Linux/amd64. Its sealed source archive passed the production
 private-content scanner: 947 files, SHA-256
 `8c04d1bea399725fd2cac774f69a97b444d619fef2918fc035976e4342dee612`.
 Hosted Linux race execution remains pending.
