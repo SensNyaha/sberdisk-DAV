@@ -121,7 +121,7 @@
 
 ## P1-05
 
-**Полноценный воспроизводимый релиз. Приоритет P1; статус TODO.**
+**Полноценный воспроизводимый релиз. Приоритет P1; статус IN_PROGRESS.**
 
 - Результат: проверенные linux/amd64 CLI и парные host/plugin, текущие
   source/CI/docs/units, installation/update/recovery и чистый release ZIP.
@@ -141,9 +141,7 @@
   Локальная проверка ChunkFUSE race/vet прошла, но GitHub Actions run и
   kernel FUSE/live в CI ещё не подтверждены. Остальные части P1-05 остаются
   открытыми.
-- Действия: module-path impact analysis (example.com пока placeholder);
-  выбрать реальный URL после известного ownership, не массовый rename
-  на выдуманный домен; exact toolchain/build flags/dependencies/ABI manifests;
+- Действия: проверить exact toolchain/build flags/dependencies/ABI manifests;
   CI для всех modules и actual FUSE gates с skip detection; config failures,
   test rootless/least privilege; installation/update rollback. ZIP allowlist,
   secret/private-state scan и licensing/TOS review.
@@ -160,6 +158,10 @@
   сканер: 949 файлов, 9 082 880 байт, SHA-256
   `82a28b9c8ab9bf4db793f209859d317e463b801c3e6d5b9d517ee2671d18e00b`.
   Hosted runtime ещё не запускался.
+- 08.12.2026: последующий live qBittorrent real-provider kernel-FUSE прогон
+  прошёл на целевом VPS с полными cold SHA/size, EROFS и двумя provider-ID
+  receipts. Это закрывает только этот live gate; hosted GitHub CI, offline RC
+  A/B и deployment/rollback acceptance остаются открытыми.
 - 08.12.2026: CI и активные Docker toolchains обновлены с Go 1.26.10 до
   security patch 1.26.11; образ сборки релизного ZIP и активные rclone/RO
   WebDAV builders закреплены на одном linux/amd64 Trixie manifest digest.

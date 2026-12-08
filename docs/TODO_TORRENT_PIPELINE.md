@@ -347,9 +347,26 @@ Transmission, затем отдельная совместимость qBittorre
   durable consumed marker запрещает replay после начала writer. Добавлены
   безсетевые Linux unit cases детерминированности плана, лимитов, точного SHA
   и отказа при изменении плана; они входят в `chunkfuse-core` CI. Linux/amd64
-  test-binary cross-compile и ChunkFUSE vet прошли, но эти runtime tests здесь
-  не исполнялись. Live actor не запускался, пока на VPS работал отдельный
-  4-ГиБ тест; hosted kernel и live-provider acceptance остаются открытыми.
+  test-binary cross-compile и ChunkFUSE vet прошли. Live actor subsequently
+  passed on the target Ubuntu 24.04 VPS; details below.
+- 08.12.2026 live qBittorrent acceptance: `TestQBittorrentPOSIXKernelFUSERealSberDisk`
+  passed under `-race` (test 49.56s, package 50.589s) using the exact reviewed
+  plan SHA `d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21`
+  and root `/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`.
+  qBittorrent 4.6.3/libtorrent 2.0.10 downloaded two files (330778 B total),
+  the production callback registered both, the actual completion queue/worker
+  published both finals, and cold read-only FUSE verified each full size/SHA;
+  write attempts returned EROFS. Final receipts: `Release/alpha/a.bin`,
+  196625 B, SHA-256 `f1157f3aad4bdd0d4185a25d35a06514e6b5df2bfb81c400bbdf5ac9e723c92e`,
+  provider ID `93b5781c03743c9d4a068dd4393bc0fa`; `Release/beta/b.bin`,
+  134153 B, SHA-256 `24040bd90d17e9f6161a7080437844eb0b8e3753799405244997161ff0964b39`,
+  provider ID `b4eb47ce93f57d953081434cefef4fa1`. The ledger ended at
+  2037812/8388608 bytes and 25 ops (1699584 B application traffic;
+  458752 B cold-read traffic). Sources and finals remain; this test performed
+  no GC, soft-delete, or purge. The durable consumed marker forbids replay.
+  Teardown confirmed qBittorrent/test mount absent and production RO PID
+  2123201 unchanged. Independent normal-rclone review is still unverified;
+  hosted CI, larger workloads and live fault/endurance acceptance remain open.
 - DoD: оба layout проходят полный цикл автоматически и повторно после
   restart; final bytes независимы; повторный completion не создаёт копий;
   только finals видны пользователю; manifests/receipts/ledger сохранены.

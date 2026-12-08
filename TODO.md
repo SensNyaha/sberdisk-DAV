@@ -1,6 +1,27 @@
+P0-01, 2026-12-08. The opt-in real qBittorrent 4.6.3/libtorrent 2.0.10
+provider writer completed on the target Ubuntu 24.04 VPS under `-race` in
+50.589s (test 49.56s). Exact prepared scope root
+`/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`, infohash
+`44c76dfba73a6acf328abd79e03888ab46bc85f0`, and plan SHA-256
+`d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21`.
+Two finals passed full cold read-only FUSE SHA/size checks and writes failed
+with EROFS: `Release/alpha/a.bin` 196625 B, SHA-256
+`f1157f3aad4bdd0d4185a25d35a06514e6b5df2bfb81c400bbdf5ac9e723c92e`, ID
+`93b5781c03743c9d4a068dd4393bc0fa`; `Release/beta/b.bin` 134153 B, SHA-256
+`24040bd90d17e9f6161a7080437844eb0b8e3753799405244997161ff0964b39`, ID
+`b4eb47ce93f57d953081434cefef4fa1`. Ledger ended at 2037812/8388608 bytes
+and 25 operations, no reset; measured application transfer was 1699584 B,
+cold read traffic 458752 B. Sources and finals were retained; no GC/delete/
+purge was run. qBittorrent and test mount were absent at teardown; production
+RO mount PID 2123201 remained unchanged. The durable consumed marker forbids
+writer replay. Independent ordinary-rclone SHA/size review was attempted as
+the mount owner but its SSH session could not be re-established from the
+current workstation profile (no agent or profile keys); do not claim that
+check passed. Hosted CI and wider scaling/recovery/endurance gates remain open.
+
 P0-02/P0-04, 2026-12-08. Current committed `TestCompletionBindingKernelReadOnlyRestoresWithoutWorker` passed the exact Ubuntu CI selection five times under `-race` on the target Ubuntu 24.04 VPS: 5/5 explicit PASS, package 1.681s. It checks cold final bytes, EROFS, and unchanged durable job, queue and namespace across the review-only read-only mount. No provider API is used. Production `/mnt/sberdisk` remained read-only; hosted CI is still pending. Source commit `0406c5e4899c8c19173a03e026936fa17fc5b990`.
 
-P0-01, 2026-12-08. Credential-free qBittorrent live-scope PREPARE_ONLY PASS under Linux -race (1.062s). Exact plan: root `/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`, infohash `44c76dfba73a6acf328abd79e03888ab46bc85f0`, 2 files/330778 source bytes, plan SHA-256 `d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21`; files: `files/Release/alpha/a.bin` 196625 B SHA-256 `f1157f3aad4bdd0d4185a25d35a06514e6b5df2bfb81c400bbdf5ac9e723c92e`, `files/Release/beta/b.bin` 134153 B SHA-256 `24040bd90d17e9f6161a7080437844eb0b8e3753799405244997161ff0964b39`. Bounds: one torrent, 8 MiB cumulative payload, 16 MiB/final, 50000 ops; retain sources/finals, no GC/delete/purge. Independent review confirmed 0600 plan, empty cloud store, no consumed marker and unchanged production RO mount. No provider API call occurred. The writer is not started because the tmpfs token file is empty; it is now mode 0600. Plan remains prepared and must be used only with its exact SHA.
+P0-01, 2026-12-08. Historical credential-free qBittorrent PREPARE_ONLY evidence for root `/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`, infohash `44c76dfba73a6acf328abd79e03888ab46bc85f0`, 330778 source bytes, plan SHA-256 `d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21`. The plan was subsequently consumed by the live writer described above; do not treat it as pending or replay it.
 
 P0-04, 2026-12-08. Retained GET-only v4b cold FUSE acceptance PASS4868.77s:
 4,294,967,259 bytes, full SHA-256
@@ -2923,7 +2944,7 @@ live-тесты используют отдельные одноразовые s
 
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
-| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback race gate PASS; fragmented staging compaction kernel-FUSE -race PASS on target VPS; exact credential-free real-provider plan prepared (330778 B), no cloud API calls | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; live provider writer awaits usable JWT; scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
+| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback and real-provider writer/cold-final/EROFS gates PASS; fragmented staging compaction kernel-FUSE -race PASS on target VPS | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; independent ordinary-rclone qB final review; scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS; read-only queue-bound kernel FUSE no-worker regression 5/5 race PASS on target VPS | single+multi; ordinary recovery with original receipt; two-client progress | hosted Linux CI; unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL; VPS shared cleanup: 1235 confirmed, one unknown retained | purge/readback for 69, 106, 172 and 1235 sources; post-purge cold FUSE + normal rclone full SHA | fault recovery and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB and retained 4 GiB publication/cold read; 4 GiB full FUSE SHA, cold ranges and EROFS PASS | 4 GiB final and source GET review; read-only FUSE final review | failed/timeout actors retained; interruption matrix, broader resource and endurance acceptance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
