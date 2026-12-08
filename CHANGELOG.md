@@ -1,3 +1,29 @@
+## 2026-12-09 — Real-provider Transmission/FUSE dual-crash recovery PASS
+
+- One-use scope `/_go_sberdisk_rwtest_v116dual_2ac1d36a63574c2f` passed
+  against SberDisk with verified TLS. Stock Transmission and its separately
+  owned FUSE writer were SIGKILLed at an acknowledged partial-write boundary.
+  Cold read-only recovery verified provider identities, staged records and
+  EROFS; Transmission resumed and produced the exact 8 MiB final SHA-256
+  `f05d7fc1a3a636e5acdaee76a78350a1fdb28d6e4aabd6c10a9ec0fc5cf6e366`.
+  The run reused eight pre-crash blocks, verified 48 staged records, and ended
+  at cumulative ledger 29,360,128/150,000,000 bytes and 112 operations. Plan
+  SHA-256 `5bb71828270f2349802fe2f13235b97553d188830da8ba841178d11b4df17975`;
+  unit `sberdav-v116-dualcrash-2ac1d36a63574c2f.service` exited 0 in 150.71s,
+  peak memory 44,716,032 bytes, swap 0, restarts 0. No final publication,
+  cleanup, delete or purge was part of this test. Earlier failed scopes remain
+  retained and must not be replayed.
+- A separate mutation-blocked local audit of terminal receipts, sealed plan,
+  seed SHA, manifest and original cumulative ledger passed. It confirmed no
+  pending SDK upload intent and no test mount. VPS disk before temporary-binary
+  removal was 35,038,072,832 used / 6,470,725,632 free; after removing only
+  `/var/tmp/v116-dualcrash-linux.test` (22,507,520 bytes), it was
+  35,015,565,312 used / 6,493,233,152 free (85%). Since the recorded turn
+  baseline, used space is up 14,696,448 bytes. Available host RAM was
+  2,568,564,736 bytes, swap 0; production RO PID 2123201 remained active with
+  zero restarts and 30,703,616-byte current / 32,559,104-byte peak memory.
+  Credential remained on tmpfs with mode 0600. Hosted CI, broader restart/fault
+  coverage, multi-client endurance and production acceptance remain open.
 ## 2026-12-09 — Prepared real Transmission/FUSE dual-crash gate
 
 - Added an opt-in real-provider test that stops stock Transmission at a stable

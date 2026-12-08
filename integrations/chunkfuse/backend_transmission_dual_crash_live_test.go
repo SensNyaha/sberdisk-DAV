@@ -94,7 +94,7 @@ func TestV116RealProviderTransmissionAndOwnerDualSIGKILL(t *testing.T) {
 	if _, err := exec.LookPath("transmission-create"); err != nil {
 		t.Fatal("stock Transmission creator is required", err)
 	}
-	for _, name := range []string{"fusermount3", "mountpoint"} {
+	for _, name := range []string{"fusermount3"} {
 		if _, err := exec.LookPath(name); err != nil {
 			t.Fatal("kernel FUSE tools required", err)
 		}
@@ -239,7 +239,8 @@ func TestV116RealProviderTransmissionAndOwnerDualSIGKILL(t *testing.T) {
 		t.Fatal("exact owner scope unavailable")
 	}
 
-	mounted := func() bool { return exec.Command("mountpoint", "-q", filepath.Join(base, "mnt")).Run() == nil }
+	mountpoint := filepath.Join(base, "mnt")
+	mounted := func() bool { return v116MountInfoHas(mountpoint) }
 	type ownedMount struct {
 		cmd  *exec.Cmd
 		done chan error
@@ -250,6 +251,9 @@ func TestV116RealProviderTransmissionAndOwnerDualSIGKILL(t *testing.T) {
 		t.Helper()
 		if owner != nil || mounted() {
 			t.Fatal("previous owner or exact test mount still active")
+		}
+		if _, err := os.Lstat(mountpoint); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("owned mountpoint path must be absent before each mount", err)
 		}
 		logFile, err := os.OpenFile(filepath.Join(base, phase+"-owner.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
@@ -331,12 +335,23 @@ func TestV116RealProviderTransmissionAndOwnerDualSIGKILL(t *testing.T) {
 		}
 		owner = nil
 		if kill && mounted() {
-			if e := exec.Command("fusermount3", "-uz", filepath.Join(base, "mnt")).Run(); e != nil {
+			if e := exec.Command("fusermount3", "-uz", mountpoint).Run(); e != nil && mounted() {
 				t.Fatal("detach stale mount after exact owner SIGKILL", e)
 			}
 		}
 		if mounted() {
 			t.Fatal("test mount remains after owner termination")
+		}
+		entries, err := os.ReadDir(mountpoint)
+		if err == nil {
+			if len(entries) != 0 {
+				t.Fatal("test mountpoint contains local data after unmount")
+			}
+			if err = os.Remove(mountpoint); err != nil {
+				t.Fatal("remove exact empty test mountpoint after unmount", err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("inspect exact mountpoint after unmount", err)
 		}
 		if err := v116Receipt(base, phase+"-owner-exit.json", map[string]any{"killed": kill, "exit": "terminal", "mount_absent": true}); err != nil {
 			t.Fatal("owner terminal receipt", err)
@@ -570,7 +585,7 @@ func TestV116RealProviderTransmissionAndOwnerDualSIGKILL(t *testing.T) {
 	stopOwner(false, "recovery-ro")
 	if v116Receipt(base, "readonly-recovery.json", map[string]any{
 		"provider_identities_unchanged": true, "verified_blocks": len(partial.Blocks),
-		"verified_staged_records": len(partial.Records), "eroffs": true,
+		"verified_staged_records": len(partial.Records), "erofs": true,
 		"ledger_before": crashBudget.ReservedBytes, "ledger_after": readBudget.ReservedBytes,
 	}); err != nil {
 		t.Fatal("GET-only recovery receipt unavailable")
@@ -666,6 +681,146 @@ resumeWait:
 	t.Logf("V116_LIVE_TRANSMISSION_OWNER_DUAL_SIGKILL_READONLY_RECOVERY_RESUME_PASS plan_sha256=%s bytes=%d sha256=%s reused_blocks=%d staged_records=%d ledger_bytes=%d ops=%d", hex.EncodeToString(planSHA[:]), v116Bytes, expectedSHA, len(partial.Blocks), len(partial.Records), finalBudget.ReservedBytes, finalBudget.AttemptedOps)
 }
 
+// TestV116DualCrashTerminalScopeAudit independently checks the retained local
+// plan, crash/recovery receipts, source digest, transfer ledger and pending
+// SDK intents. It performs no provider requests or mutations.
+func TestV116DualCrashTerminalScopeAudit(t *testing.T) {
+	base := os.Getenv("SBERDISK_V116_DUAL_CRASH_AUDIT_BASE")
+	root := os.Getenv("SBERDISK_V116_DUAL_CRASH_AUDIT_ROOT")
+	if base == "" && root == "" {
+		t.Skip("retained V116 dual-crash audit opt-in required")
+	}
+	if base == "" || !regexp.MustCompile(v116DualRootPattern).MatchString(root) || !filepath.IsAbs(base) {
+		t.Fatal("exact retained test state and root are required")
+	}
+	read := func(name string, target any) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(base, name))
+		if err != nil || json.Unmarshal(data, target) != nil {
+			t.Fatalf("retained %s receipt is unavailable or invalid", name)
+		}
+		return data
+	}
+	var plan struct {
+		Root             string `json:"root"`
+		Bytes            int64  `json:"bytes"`
+		SourceSHA256     string `json:"source_sha256"`
+		MaxTransfer      int64  `json:"max_transfer_bytes"`
+		MaxFinal         int64  `json:"max_final_bytes"`
+		BlockBytes       int64  `json:"block_bytes"`
+		MaxSourceObjects int64  `json:"max_source_objects"`
+		GC               bool   `json:"gc"`
+		Purge            bool   `json:"purge"`
+	}
+	planBytes := read("plan.json", &plan)
+	planDigest := sha256.Sum256(planBytes)
+	var seal struct {
+		SHA256       string `json:"sha256"`
+		Scope        string `json:"scope"`
+		SourceSHA256 string `json:"source_sha256"`
+	}
+	read("plan-seal.json", &seal)
+	planSHA := hex.EncodeToString(planDigest[:])
+	if plan.Root != root || plan.Bytes != v116Bytes || plan.MaxTransfer != v116Transfer ||
+		plan.MaxFinal != v116MaxFile || plan.BlockBytes != v116Block ||
+		plan.MaxSourceObjects != v116Bytes/v116Block || plan.GC || plan.Purge ||
+		seal.SHA256 != planSHA || seal.Scope != root || seal.SourceSHA256 != plan.SourceSHA256 {
+		t.Fatal("retained live plan or plan seal does not match the authorized bounds")
+	}
+	var crash struct {
+		Root                string `json:"root"`
+		SourceSHA256        string `json:"source_sha256"`
+		ClientPID           int    `json:"client_pid"`
+		OwnerPID            int    `json:"owner_pid"`
+		CommittedBlocks     int    `json:"committed_blocks"`
+		StagedRecords       int    `json:"staged_records"`
+		SeedBodyBytes       int64  `json:"seed_body_bytes"`
+		PendingSourceIntent bool   `json:"pending_source_intent"`
+		GC                  bool   `json:"gc"`
+		Purge               bool   `json:"purge"`
+	}
+	read("dual-crash.json", &crash)
+	if crash.Root != root || crash.SourceSHA256 != plan.SourceSHA256 || crash.ClientPID <= 0 ||
+		crash.OwnerPID <= 0 || crash.ClientPID == crash.OwnerPID || crash.CommittedBlocks < 2 ||
+		crash.StagedRecords == 0 || crash.SeedBodyBytes != v116Bytes/2 || crash.PendingSourceIntent || crash.GC || crash.Purge {
+		t.Fatal("retained dual-crash boundary receipt is incomplete or outside plan")
+	}
+	var terminal struct {
+		ClientSIGKILL bool   `json:"client_sigkill"`
+		OwnerSIGKILL  bool   `json:"owner_sigkill"`
+		BothExited    bool   `json:"both_exit_confirmed"`
+		MountAbsent   bool   `json:"mount_absent"`
+		LedgerBytes   int64  `json:"reserved_bytes"`
+		Operations    uint64 `json:"operations"`
+	}
+	read("crash-terminal.json", &terminal)
+	var recovery struct {
+		IdentitiesUnchanged bool  `json:"provider_identities_unchanged"`
+		VerifiedBlocks      int   `json:"verified_blocks"`
+		VerifiedRecords     int   `json:"verified_staged_records"`
+		EROFS               bool  `json:"erofs"`
+		EROFFSLegacy        bool  `json:"eroffs"`
+		LedgerBefore        int64 `json:"ledger_before"`
+		LedgerAfter         int64 `json:"ledger_after"`
+	}
+	read("readonly-recovery.json", &recovery)
+	if !terminal.ClientSIGKILL || !terminal.OwnerSIGKILL || !terminal.BothExited || !terminal.MountAbsent ||
+		!recovery.IdentitiesUnchanged || recovery.VerifiedBlocks < crash.CommittedBlocks ||
+		recovery.VerifiedRecords != crash.StagedRecords || !(recovery.EROFS || recovery.EROFFSLegacy) || recovery.LedgerBefore != terminal.LedgerBytes ||
+		recovery.LedgerAfter <= recovery.LedgerBefore || recovery.LedgerAfter > v116Transfer {
+		t.Fatal("retained dual-crash or GET-only recovery evidence is incomplete")
+	}
+	var result struct {
+		Root              string `json:"root"`
+		SourceBytes       int64  `json:"source_bytes"`
+		SourceSHA256      string `json:"source_sha256"`
+		PlanSHA256        string `json:"plan_sha256"`
+		ReusedBlocks      int    `json:"pre_crash_blocks_reused"`
+		VerifiedRecords   int    `json:"pre_crash_records_verified"`
+		LedgerBytes       int64  `json:"ledger_bytes"`
+		LedgerOperations  uint64 `json:"ledger_operations"`
+		GC                bool   `json:"gc"`
+		Purge             bool   `json:"purge"`
+		ProcessesTerminal bool   `json:"all_owned_processes_terminal"`
+		TestMountAbsent   bool   `json:"test_mount_absent"`
+	}
+	read("result.json", &result)
+	if result.Root != root || result.SourceBytes != v116Bytes || result.SourceSHA256 != plan.SourceSHA256 ||
+		result.PlanSHA256 != planSHA || result.ReusedBlocks != crash.CommittedBlocks ||
+		result.VerifiedRecords != crash.StagedRecords || result.LedgerBytes > v116Transfer ||
+		result.LedgerOperations < terminal.Operations || result.GC || result.Purge ||
+		!result.ProcessesTerminal || !result.TestMountAbsent {
+		t.Fatal("terminal live result does not match the sealed plan and crash receipts")
+	}
+	seed, err := os.Open(filepath.Join(base, "seed", "LiveV116", "payload.bin"))
+	if err != nil {
+		t.Fatal("retained seed unavailable")
+	}
+	digest := sha256.New()
+	count, copyErr := io.CopyBuffer(digest, io.LimitReader(seed, v116Bytes+1), make([]byte, 32<<10))
+	if err = errors.Join(copyErr, seed.Close()); err != nil || count != v116Bytes || hex.EncodeToString(digest.Sum(nil)) != plan.SourceSHA256 {
+		t.Fatal("retained seed does not match sealed full-file digest")
+	}
+	manifest, err := v116Snapshot(filepath.Join(base, "state"))
+	if err != nil || manifest.Pending != nil || manifest.Size != v116Bytes ||
+		len(manifest.Blocks) < result.ReusedBlocks || int64(len(manifest.Blocks)) > plan.MaxSourceObjects {
+		t.Fatal("terminal provider source manifest is incomplete or pending", err)
+	}
+	pending, err := sdk.ListSandboxPendingUploads(root, filepath.Join(base, "journal"))
+	if err != nil || len(pending) != 0 {
+		t.Fatal("SDK upload journal retains pending or unreviewable intents", err)
+	}
+	ledger, err := v116ReadBudgetState(filepath.Join(base, "state", "transfer-budget.json"))
+	if err != nil || ledger.Scope != root || ledger.MaximumBytes != v116Transfer ||
+		ledger.ReservedBytes != result.LedgerBytes || ledger.AttemptedOps != result.LedgerOperations {
+		t.Fatal("terminal cumulative ledger differs from signed test result", err)
+	}
+	if _, err = os.Lstat(filepath.Join(base, "mnt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("exact test mountpoint remains after terminal cleanup", err)
+	}
+	t.Logf("V116_DUAL_CRASH_TERMINAL_LOCAL_AUDIT_PASS plan_sha256=%s root=%s bytes=%d sha256=%s blocks=%d pending=0 ledger_bytes=%d ops=%d", planSHA, root, result.SourceBytes, result.SourceSHA256, len(manifest.Blocks), ledger.ReservedBytes, ledger.AttemptedOps)
+}
+
 func v116ReadBudgetState(path string) (chunkfs.TransferBudgetStats, error) {
 	var state chunkfs.TransferBudgetStats
 	p, err := os.ReadFile(path)
@@ -679,4 +834,19 @@ func v116ReadBudgetState(path string) (chunkfs.TransferBudgetStats, error) {
 func mustJSON(value any) []byte {
 	p, _ := json.Marshal(value)
 	return p
+}
+
+func v116MountInfoHas(mountpoint string) bool {
+	contents, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return false
+	}
+	decode := strings.NewReplacer("\\040", " ", "\\011", "\t", "\\012", "\n", "\\134", "\\")
+	for _, line := range strings.Split(string(contents), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 4 && decode.Replace(fields[4]) == mountpoint {
+			return true
+		}
+	}
+	return false
 }
