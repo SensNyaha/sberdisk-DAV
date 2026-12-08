@@ -26,6 +26,13 @@ sources/finals were retained and no cleanup/purge ran. See
 `docs/TODO_TORRENT_PIPELINE.md` for exact receipt evidence. Independent
 ordinary-rclone review and hosted CI remain open.
 
+P1-05, 2026-12-08. The sealed source archive at commit
+`6077f451acba4711930bd7d1051798ae19610dd9` passed the production
+private-content scanner: 949 files, 9,144,320 archive bytes, SHA-256
+`d3581d54851d62509d38fffa515e7e550487667ed1a1303a29886b31b7a881a2`.
+This verifies the source archive only; hosted CI and external clone/build
+remain pending.
+
 P1-05, 2026-12-08. Replaced the starter module paths with the configured
 origin: `github.com/SensNyaha/sberdisk-DAV`, and matching
 `/integrations/chunkfuse` and `/integrations/rclone` module paths. Read-only
