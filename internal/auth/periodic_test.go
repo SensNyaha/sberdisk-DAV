@@ -153,27 +153,42 @@ func TestV119ChangedRemoteMustPassVerificationBeforeReplacement(t *testing.T) {
 }
 
 func TestRemoteTokenSyncPreservesUncertainDurabilityClassification(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "token.json")
-	old := sberdisk.Credentials{Authorization: "old-fixture"}
-	next := sberdisk.Credentials{Authorization: "new-fixture"}
-	if err := Save(file, old); err != nil {
-		t.Fatal("save original credential", err)
-	}
-	store := FileSource{Path: file}
-	source := RenewFunc(func(context.Context) (sberdisk.Credentials, error) { return next, nil })
-	syncFailure := errors.New("private directory failure detail")
-	save := func(ctx context.Context, _ tokenRevision, candidate sberdisk.Credentials) (sberdisk.Credentials, bool, error) {
-		err := saveFileWithDirectorySync(ctx, file, candidate, func(string) error { return syncFailure })
-		return candidate, false, err
-	}
-	changed, err := syncRemoteTokenWithSaver(t.Context(), source, store,
-		func(context.Context, sberdisk.Credentials) error { return nil }, save)
-	if changed || err != ErrCredentialDurabilityUncertain {
-		t.Fatalf("remote import lost or exposed uncertain durability state: changed=%t err=%v", changed, err)
-	}
-	got, readErr := store.Credentials(t.Context())
-	if readErr != nil || got != next {
-		t.Fatalf("visible replacement could not be recovered: %+v, %v", got, readErr)
+	for _, cancelDuringSync := range []bool{false, true} {
+		name := "directory sync failure"
+		if cancelDuringSync {
+			name = "cancellation during directory sync failure"
+		}
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "token.json")
+			old := sberdisk.Credentials{Authorization: "old-fixture"}
+			next := sberdisk.Credentials{Authorization: "new-fixture"}
+			if err := Save(file, old); err != nil {
+				t.Fatal("save original credential", err)
+			}
+			store := FileSource{Path: file}
+			source := RenewFunc(func(context.Context) (sberdisk.Credentials, error) { return next, nil })
+			syncFailure := errors.New("private directory failure detail")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			save := func(saveCtx context.Context, _ tokenRevision, candidate sberdisk.Credentials) (sberdisk.Credentials, bool, error) {
+				err := saveFileWithDirectorySync(saveCtx, file, candidate, func(string) error {
+					if cancelDuringSync {
+						cancel()
+					}
+					return syncFailure
+				})
+				return candidate, false, err
+			}
+			changed, err := syncRemoteTokenWithSaver(ctx, source, store,
+				func(context.Context, sberdisk.Credentials) error { return nil }, save)
+			if changed || !errors.Is(err, ErrCredentialDurabilityUncertain) {
+				t.Fatalf("remote import lost or exposed uncertain durability state: changed=%t err=%v", changed, err)
+			}
+			got, readErr := store.Credentials(t.Context())
+			if readErr != nil || got != next {
+				t.Fatalf("visible replacement could not be recovered: %+v, %v", got, readErr)
+			}
+		})
 	}
 }
 

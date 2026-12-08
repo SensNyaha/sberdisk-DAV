@@ -92,6 +92,14 @@ private-content scanner: 947 files, SHA-256
 `8c04d1bea399725fd2cac774f69a97b444d619fef2918fc035976e4342dee612`.
 Hosted Linux race execution remains pending.
 
+P1-03, 2026-12-08. Remote-token replacement now preserves
+`ErrCredentialDurabilityUncertain` even if cancellation arrives after atomic
+rename while syncing the containing directory. The regression proves the new
+credential is visible and the uncertain durability state is reported both with
+and without concurrent cancellation. The focused case passed five local
+repetitions and `go vet ./internal/auth` passed; hosted Linux race execution
+remains pending.
+
 CI gate commit `704f839` passed the production source archive audit: 947 files,
 9,052,160 bytes, SHA-256
 `3a456492934ee99560d91a881d810fc65cbe7160ea22152902c9316815821147`.
@@ -183,11 +191,11 @@ ledger was 8057257984/96000000000 bytes and 1921 operations; cgroup peak was
 still showed active/running, PID 905015, zero restarts, and a 1004630016-byte
 memory peak. A read-only check at 2026-12-08 03:44 UTC still showed the same
 active PID and zero restarts; systemd logged `LARGE_ORDINARY_STOCK_CALLBACK_ENTERED`
-at 03:20:59 UTC. The cgroup peak is 1020600320 bytes (about 973 MiB) under its
-2 GiB limit. The ledger was not re-read, so 8057257984/96000000000 bytes and
-1921 operations at 00:53:44 UTC remain the latest confirmed ledger snapshot.
-This is not an acceptance result. Prior failed actor and its evidence remain
-untouched.
+at 03:20:59 UTC. The ledger was re-read at 03:50:07 UTC: 18937282560/96000000000
+bytes and 4517 operations. A same-time systemd check showed PID 905015, zero
+restarts, active/running, and a 1022906368-byte (about 976 MiB) memory peak under
+the 2 GiB limit. This remains an in-progress attempt, not acceptance. Prior
+failed actor and its evidence remain untouched.
 
 P0-02/P0-05, 2026-12-08. The offline publication-timeout matrix now reopens
 the namespace and queue after a dispatched upload enters `ErrPending` quarantine,

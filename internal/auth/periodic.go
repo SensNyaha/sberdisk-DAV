@@ -208,13 +208,14 @@ func syncRemoteTokenWithSaver(ctx context.Context, source Renewer, store FileSou
 	}
 	current, updated, err := save(ctx, starting.revision, next)
 	if err != nil {
+		// Atomic replacement may already be visible even when the caller's
+		// context is canceled. Preserve that durability uncertainty so callers
+		// do not mistake it for a definitely unapplied cancellation.
+		if errors.Is(err, ErrCredentialDurabilityUncertain) {
+			return false, ErrCredentialDurabilityUncertain
+		}
 		if ctx.Err() != nil {
 			return false, ctx.Err()
-		}
-		if errors.Is(err, ErrCredentialDurabilityUncertain) {
-			// Do not leak local filesystem details, but preserve the fact that
-			// the new credential may already be visible after atomic rename.
-			return false, ErrCredentialDurabilityUncertain
 		}
 		return false, errors.New("cannot persist verified remote credential")
 	}
