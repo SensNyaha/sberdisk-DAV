@@ -15,12 +15,12 @@
   test now validates token presence before creating local scope state and
   records the plan SHA in its terminal receipt. Real-provider acceptance
   remains open until a valid non-empty private token is available.
-- VPS disk was 85% used with 6,507,864,064 bytes free at the last check; net
-  used-space change over this work was +53,248 bytes. Docker overlay was 6.8
+- VPS disk was 85% used with 6,507,831,296 bytes free at final check; net
+  used-space change over this work was +98,304 bytes. Docker overlay was 6.8
   GiB, Go build cache 681 MiB and retained test/evidence data about 1.2 GiB;
   none was removed because it is active build state or retained evidence. Host
-  available RAM was 2,569,400,320 bytes, swap 0; production RO rclone PID
-  2123201 remained active with 0 restarts and about 31 MiB peak. No OOM was
+  available RAM was 2,579,402,752 bytes, swap 0; production RO rclone PID
+  2123201 remained active with 0 restarts and 31 MiB peak. No OOM was
   reported. No temporary VPS artifacts were removed.
 
 ## 2026-12-09 — Preserve completion retry state on graceful cancellation
