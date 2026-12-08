@@ -130,9 +130,10 @@ are separate observations, not a provider transactional accounting API.
 
 ## Remaining work
 
-Actual interrupted multipart/session creation, cancellation during an
-unknown HTTP result, simultaneous client/FUSE crash, corrupt/missing
-local metadata and power loss remain distinct unaccepted scenarios.
+The provider-side session-creation and multipart-body interruption cuts are
+accepted below. Cancellation during an unknown HTTP result, simultaneous
+client/FUSE crash, corrupt/missing local metadata and power loss remain
+distinct unaccepted scenarios.
 P0-02 still needs cancellable-shutdown acceptance and a usable blocked
 recovery runbook/notification. Queue history retention and large-torrent
 fairness remain open. GC must not interpret a callback or a safely blocked
@@ -260,3 +261,36 @@ ignored `dist/vps-dual-crash-review.log` (SHA-256
 `fc48268fdb7384e486b02e2da7968d296c59c903cd4ac2a9dda1084802369808`). This
 confirms the offline loopback crash path on the VPS kernel; it does not close
 live-provider dual-crash, reboot, unknown multipart or corrupt-journal gates.
+
+## 2026-12-08 — live provider request-cut acceptance
+
+Two fresh one-use scopes passed `TestOrdinaryCompletionInterruptedRequestReal`
+on the actual SberDisk API under `-race`, Go 1.26.11, and kernel FUSE. TLS
+verification remained enabled. The exact test source is commit `2dba1e1`; its
+949-file source archive passed the private-content audit with SHA-256
+`1789659da3efcd9b942796e45af45a5eaa71c7ec368d44b1c2fd6fb955ac9c95`.
+
+The session case killed the owner on the first response byte from the verified
+TLS session-creation POST, before multipart data was sent. The body case killed
+it after a 32,768-byte multipart prefix had been read and 34,100 TCP bytes had
+been acknowledged. Both fresh-process recoveries retained the exact pending
+marker, left the job blocked, observed an empty final directory, verified the
+original staged bytes through read-only FUSE, and made zero new final POSTs.
+Both mounts returned EROFS for writes. The unknown session/upload outcomes,
+source objects, local journals and original evidence remain retained; neither
+scope performed GC, soft-delete, or purge.
+
+The separate 5,000,000-byte ledgers ended at 114,934 bytes / 24 operations for
+the session cut and 409,674 bytes / 72 operations for the body cut. Runtime
+was 35.11s and 86.28s. Container memory peaks were 180,240,384 and 314,429,440
+bytes respectively, with 2 GiB maximum, zero swap and zero OOM events. Go test
+itself exited successfully in both cases. The outer SSH wrapper returned 1
+after printing each PASS marker because PowerShell CRLF was passed to its final
+`df` path argument; a separate post-run VPS check succeeded. The initial
+launcher invocation without live opt-in variables skipped before any API call
+and its log is retained separately.
+
+These two request boundaries are now live-tested. They do not prove the
+provider's internal transaction semantics or session expiry, and they do not
+close cancellation, concurrent-client crash, power-loss, corrupt-journal,
+hosted CI, or the remaining P0/P1 release gates.

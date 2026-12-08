@@ -1,4 +1,16 @@
 # Torrent Storage: подробные задачи
+P0-02, 2026-12-09 follow-up. Actual-provider session-creation and multipart
+body request cuts both passed in separate fresh scopes with verified TLS,
+`-race`, and kernel FUSE. SIGKILL recovery retained the original pending
+markers, blocked each job, kept final directories empty, returned EROFS and
+made zero final replays. The body cut observed a 32768-byte prefix and 34100
+TCP-ACKed bytes. Each scope retained its 5 MB ledger and all source/evidence;
+no GC/delete/purge ran. Cgroup peaks were 180240384 and 314429440 bytes,
+with zero swap/OOM events. Test details and the wrapper's post-PASS `df`
+CRLF error are recorded in `TORRENT_COMPLETION_CRASH_ACCEPTANCE.md`.
+Provider request-cut acceptance is now covered; hosted CI and other HTTP,
+concurrent-client, metadata-corruption and power-loss boundaries remain open.
+
 P1-01, 2026-12-08 follow-up. The required stock Transmission / owner-write
 SIGKILL CI selection passed twice under `-race` on the target VPS (65.51s and
 65.11s per cycle). Both cycles recovered acknowledged staged bytes with zero
