@@ -182,6 +182,12 @@ func syncRemoteTokenWithSaver(ctx context.Context, source Renewer, store FileSou
 	}
 	next, err := source.Renew(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	next.Authorization = strings.TrimSpace(next.Authorization)
@@ -189,9 +195,15 @@ func syncRemoteTokenWithSaver(ctx context.Context, source Renewer, store FileSou
 		return false, ErrActionRequired
 	}
 	if err := verify(ctx, next); err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
 		if sberdisk.IsStatus(err, http.StatusUnauthorized) {
 			return false, ErrActionRequired
 		}
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	current, updated, err := save(ctx, starting.revision, next)

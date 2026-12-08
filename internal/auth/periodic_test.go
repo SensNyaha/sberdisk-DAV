@@ -230,3 +230,51 @@ func TestRemoteSyncKeepsCredentialsPublishedDuringVerification(t *testing.T) {
 		t.Fatal("remote sync overwrote credentials already published", err)
 	}
 }
+
+func TestRemoteTokenSyncStopsAfterCancellationFromNonCooperativeStage(t *testing.T) {
+	for _, cancelAt := range []string{"renew", "verify"} {
+		t.Run(cancelAt, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "token.json")
+			old := sberdisk.Credentials{Authorization: "old-fixture"}
+			next := sberdisk.Credentials{Authorization: "new-fixture"}
+			if err := Save(file, old); err != nil {
+				t.Fatal("save original credential", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var verifies, saves atomic.Int32
+			source := RenewFunc(func(context.Context) (sberdisk.Credentials, error) {
+				if cancelAt == "renew" {
+					cancel()
+				}
+				return next, nil
+			})
+			store := FileSource{Path: file}
+			changed, err := syncRemoteTokenWithSaver(ctx, source, store,
+				func(context.Context, sberdisk.Credentials) error {
+					verifies.Add(1)
+					if cancelAt == "verify" {
+						cancel()
+					}
+					return nil
+				}, func(ctx context.Context, expected tokenRevision, candidate sberdisk.Credentials) (sberdisk.Credentials, bool, error) {
+					saves.Add(1)
+					return store.saveIfCurrent(ctx, expected, candidate)
+				})
+			if changed || !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled remote sync returned changed=%t err=%v", changed, err)
+			}
+			wantVerifies := int32(1)
+			if cancelAt == "renew" {
+				wantVerifies = 0
+			}
+			if verifies.Load() != wantVerifies || saves.Load() != 0 {
+				t.Fatalf("canceled sync continued: verifies=%d saves=%d", verifies.Load(), saves.Load())
+			}
+			got, readErr := store.Credentials(context.Background())
+			if readErr != nil || got != old {
+				t.Fatalf("canceled sync changed credentials: got=%+v err=%v", got, readErr)
+			}
+		})
+	}
+}
