@@ -14,15 +14,13 @@ the earlier v3 timeout; never replay the writer. Invocation
 `e1bbc5784cf9444183f85364d50a15dc`, test binary SHA-256
 `6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`.
 
-P0-01/P0-05, 2026-12-08. The required Ubuntu kernel-FUSE job now runs
+P0-01/P0-05, 2026-12-08. The required Ubuntu kernel-FUSE job runs
 `TestKernelStagingCompactsRecordsWithNoTransfer` under `-race` and requires an
-explicit PASS line. This closes the hosted runtime gap for 6,144 fragmented
-16 KiB staging records, bounded 192 MiB local staging, durable acknowledged
-reads after local compaction, and zero provider traffic. The same headroom and
-record-pressure behavior had already passed on the VPS; the CI gate was not
-previously invoking the kernel test. No production limits or retry behavior
-changed. Linux/amd64 test-binary compilation and vet passed locally; hosted
-kernel-FUSE execution remains pending.
+explicit PASS line. The exact test passed on the target Ubuntu 24.04 VPS in
+10.671s (Go 1.26.0): 6,144 fragmented 16 KiB records, 192 MiB staging cap,
+durable acknowledged reads after local compaction, and zero provider traffic.
+The test teardown completed and production `/mnt/sberdisk` remained RO. Hosted
+GitHub kernel-FUSE execution remains pending; no hosted result is claimed.
 
 P1-05, 2026-12-08. The sealed source archive at commit
 `6803daa212f0586002e1c95191c2a36a62186d1c` passed the private-content scanner:
@@ -2925,11 +2923,11 @@ live-тесты используют отдельные одноразовые s
 
 | ID | Задача | Приоритет | Статус | Offline | Live | Blocker | Evidence |
 |---|---|---|---|---|---|---|---|
-| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback race gate PASS; exact credential-free real-provider plan prepared (330778 B), no cloud API calls | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; live provider writer awaits usable JWT; scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
+| P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback race gate PASS; fragmented staging compaction kernel-FUSE -race PASS on target VPS; exact credential-free real-provider plan prepared (330778 B), no cloud API calls | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; live provider writer awaits usable JWT; scaling and fault/endurance; P0-04/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS; read-only queue-bound kernel FUSE no-worker regression 5/5 race PASS on target VPS | single+multi; ordinary recovery with original receipt; two-client progress | hosted Linux CI; unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
 | P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge, kernel/SIGKILL; VPS shared cleanup: 1235 confirmed, one unknown retained | purge/readback for 69, 106, 172 and 1235 sources; post-purge cold FUSE + normal rclone full SHA | fault recovery and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB and retained 4 GiB publication/cold read; 4 GiB full FUSE SHA, cold ranges and EROFS PASS | 4 GiB final and source GET review; read-only FUSE final review | failed/timeout actors retained; interruption matrix, broader resource and endurance acceptance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
-| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4 | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
+| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body: Docker/VPS race PASS; offline VPS active-write dual-SIGKILL recovery PASS | live-provider simultaneous kill and wider restart fault matrix | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
 | P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | existing Windows SSO and VPS loopback mTLS service | fresh attended bootstrap/MFA, real outbound-only overlay, reboot and expiry soak | [детали](docs/TODO_RELEASE.md#p1-03) |
