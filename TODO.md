@@ -2,8 +2,10 @@ P1-05, 2026-12-08. The current source archive was correctly rejected because a
 packager unit test embedded a JWT-shaped synthetic fixture as contiguous source
 text. The fixture now concatenates fragments, preserving the runtime redaction
 test while keeping credential scanning strict. The seven package unit checks
-passed (two Linux staging skips); a fresh sealed HEAD archive audit remains to
-be recorded after commit. This does not build the Linux binary ZIP.
+passed (two Linux staging skips). The sealed `8aacc3b` source archive passed
+the existing private-content audit: 945 files, 9,031,680 bytes, SHA-256
+`16aa4261180d5fe80ce5a4c92464bcc67534249632cfde11249eda79d93e30ac`.
+The Linux binary ZIP remains unbuilt because Docker is unavailable.
 
 P1-03, 2026-12-08. Linux auth CI now repeats five server-authoritative JWT
 rotation regressions under `-race`: only 401 triggers renewal, 403/429/5xx do
