@@ -1,3 +1,9 @@
+P0-01, 2026-12-08. Linux ChunkFUSE CI now repeats four ordinary-publication
+guards five times under `-race`: whole-list foreign collision before any final
+intent, lost producer binding, old producer/owner refusal and namespace format
+selection. The Linux/amd64 test binary cross-compiled locally; hosted Linux
+execution and live qBittorrent cloud acceptance remain open.
+
 P0-02, 2026-12-08. The focused Linux completion race selection now also repeats
 `TestCompletionSingleAndCrossFilePiecesPublishAndSeal` five times. This covers
 cross-file piece verification, per-file final SHA/seals, duplicate callback
