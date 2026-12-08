@@ -1,3 +1,8 @@
+P1-05, 2026-12-08. Linux CI now creates a sealed `git archive HEAD` and runs
+the production package private-content scanner against it. This makes source
+archive releaseability a workflow gate rather than a manual-only check. Hosted
+execution remains pending.
+
 P1-05, 2026-12-08. The current source archive was correctly rejected because a
 packager unit test embedded a JWT-shaped synthetic fixture as contiguous source
 text. The fixture now concatenates fragments, preserving the runtime redaction
