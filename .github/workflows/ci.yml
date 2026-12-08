@@ -134,6 +134,18 @@ jobs:
             printf '%s\n' "$output" | grep -q -- "^--- PASS: TestOrdinaryCompletionInterruptedRequestKernel/$stage "
             printf '%s\n' "$output" | grep -q -- "COMPLETION_EARLY_REQUEST_BOUNDARY_PASS stage=$stage "
           done
+      - name: Repeat read-only queue-bound mount without worker or queue writes
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -timeout=5m -run '^TestCompletionBindingKernelReadOnlyRestoresWithoutWorker$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestCompletionBindingKernelReadOnlyRestoresWithoutWorker ' || true)"
+          test "$passes" -eq 5
   chunkfuse-qbittorrent-fuse:
     runs-on: ubuntu-24.04
     steps:

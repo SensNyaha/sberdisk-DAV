@@ -40,8 +40,10 @@ tmpfs token was verified present with mode 0600. First live reader used small
 `cat` reads and was stopped after 64,094,208 bytes in 4m; preserve ledger
 46,001,356,689/96,000,000,000 and 10,044 ops. The consumer now requests 1 MiB
 blocks. Linux/amd64 test-binary compilation and ChunkFUSE vet passed. Production
-RO mount remains `/mnt/sberdisk`; test mount is absent. See
-docs/ORDINARY_LARGE_FILE_TIER.md.
+RO mount remains `/mnt/sberdisk`; the current v3 reader is active on its exact
+test mount under the bounded systemd scope. See docs/ORDINARY_LARGE_FILE_TIER.md.
+The FUSE-required Ubuntu CI job also repeats the queue-bound read-only mount
+regression five times under `-race` and requires explicit PASS lines.
 
 Latest VPS checkpoint (2026-11-28): fresh native 512 MiB stock on `70a012b`
 PASS4498.73s, full final/all507 source ID/SHA, cold RO/EROFS, peak206229504B.
