@@ -134,6 +134,19 @@ The Ubuntu-matched binaries are preserved at
 `dist/rclone-ubuntu24.04/librcloneplugin_backend_sberdisk.so`.
 They must remain paired with the exact Go and rclone build graph.
 
+## CI kernel FUSE integration
+
+The Ubuntu CI workflow runs
+[`scripts/ci_rclone_plugin_fuse.sh`](../../scripts/ci_rclone_plugin_fuse.sh)
+with a local TLS mock and a required `/dev/fuse`. It verifies that the host
+does not embed the backend, loads the separately built plugin, runs recursive
+listing and copy, mounts the mock read-only through kernel FUSE, compares both
+files byte-for-byte, and confirms that a write fails. The script pins
+`apigw.sberdisk.ru` to loopback, refuses conflicting host overrides, and
+disables proxy environment variables before using a dummy fixture credential.
+It never contacts SberDisk or uses user credentials. A missing FUSE device is
+a hard CI failure, not a skipped integration.
+
 ## TLS certificate validation (per remote)
 
 To bypass certificate verification only for the SberDisk backend:

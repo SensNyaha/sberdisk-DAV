@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,11 @@ const hello = "go-sberdisk native plugin fixture\n"
 const nested = "nested file served via rclone plugin\n"
 
 func main() {
-	if err := os.MkdirAll("/tmp/sberdisk-mock", 0700); err != nil {
+	mockDir := os.Getenv("SBERDISK_MOCK_DIR")
+	if mockDir == "" {
+		mockDir = "/tmp/sberdisk-mock"
+	}
+	if err := os.MkdirAll(mockDir, 0700); err != nil {
 		log.Fatal(err)
 	}
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -61,7 +66,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile("/tmp/sberdisk-mock/ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(mockDir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0600); err != nil {
 		log.Fatal(err)
 	}
 	mux := http.NewServeMux()
