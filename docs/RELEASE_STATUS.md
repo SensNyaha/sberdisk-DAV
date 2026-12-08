@@ -29,6 +29,16 @@ attended SSO/MFA and private-overlay acceptance, and P1-05 external clone plus
 install/upgrade/rollback acceptance. The internal RC is not a production
 release.
 
+P0-03 follow-up, 2026-12-09: the previously unresolved two-job cleanup was
+reconciled and resumed. The v23 service completed with exit 0: 1,235 exact
+reviewed sources were purged and one unknown target remained retained without
+POST replay. Post-purge cold FUSE and normal rclone both matched the two final
+SHA-256 values; provider quota increased by 2,589,978,624 bytes. The cumulative
+ledger ended at 38,172,556,988/42,000,000,000 bytes and 19,829 operations.
+See [the purge recovery and readback record](VPS_PURGE_RECOVERY_V21.md).
+Broader purge fault recovery, mixed-load endurance, hosted CI and production
+acceptance remain open.
+
 ## 2026-12-08 — current-head checkpoint
 
 Current source head before this checkpoint update is `27b1d0d`, following
