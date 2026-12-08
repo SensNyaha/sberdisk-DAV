@@ -1,7 +1,9 @@
 P0-02/P0-04, 2026-12-08. Linux FUSE CI now repeats the queue-bound read-only
 mount/no-worker regression five times under `-race` and requires five explicit
-PASS results. The mount opens the queue through review-only locking; a required
-binding write fails closed. Hosted Linux execution is pending.
+PASS results. The regression checks exact queue and namespace digests as well
+as the completed job before/after. The mount opens the queue through
+review-only locking; a required binding write fails closed. Linux/amd64
+cross-compilation and vet passed; hosted Linux execution is pending.
 
 P0-04, 2026-12-08. Added an opt-in retained 4 GiB cold read-only acceptance
 path for the completed `v151large_427b23417cd641d0` scope. It binds to the exact

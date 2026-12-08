@@ -98,6 +98,18 @@ func TestCompletionBindingKernelReadOnlyRestoresWithoutWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, cloud := n.dir, n.scope
+	var treeBefore nsDisk
+	if err := completionRead(n.statePath(), &treeBefore); err != nil {
+		t.Fatal("read namespace before read-only mount", err)
+	}
+	treeDigest, err := reviewDigest(treeBefore)
+	if err != nil {
+		t.Fatal("digest namespace before read-only mount", err)
+	}
+	_, queueDigest, err := q.reviewJobs(t.Context())
+	if err != nil {
+		t.Fatal("digest completion queue before read-only mount", err)
+	}
 	n.close()
 	before, err := os.ReadFile(filepath.Join(q.dir, m.InfoHash+".job"))
 	if err != nil {
@@ -107,5 +119,16 @@ func TestCompletionBindingKernelReadOnlyRestoresWithoutWorker(t *testing.T) {
 	after, err := os.ReadFile(filepath.Join(q.dir, m.InfoHash+".job"))
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("read-only mount ran completion/archive worker")
+	}
+	var treeAfter nsDisk
+	if err := completionRead(filepath.Join(state, "tree.json"), &treeAfter); err != nil {
+		t.Fatal("read namespace after read-only mount", err)
+	}
+	if got, err := reviewDigest(treeAfter); err != nil || got != treeDigest {
+		t.Fatal("read-only mount changed namespace state", err)
+	}
+	_, queueAfter, err := q.reviewJobs(t.Context())
+	if err != nil || queueAfter != queueDigest {
+		t.Fatal("read-only mount changed completion queue", err)
 	}
 }

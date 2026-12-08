@@ -60,8 +60,9 @@ P0-02/P0-04, 2026-12-08. The FUSE-required Ubuntu job now repeats
 `TestCompletionBindingKernelReadOnlyRestoresWithoutWorker` five times under
 `-race`, requires five explicit PASS lines, and fails if kernel FUSE is missing.
 This covers the new review-only completion-queue open path and confirms the
-read-only mount does not run the worker or alter its durable job. Hosted Linux
-execution remains pending.
+read-only mount does not run the worker or alter its durable job, queue digest,
+or namespace digest. Linux/amd64 test-binary compilation and ChunkFUSE vet pass;
+hosted Linux execution remains pending.
 
 P1-05, 2026-12-08. The sealed source archive for `1c6abaf` passed the production
 private-content scanner: 949 files, SHA-256
