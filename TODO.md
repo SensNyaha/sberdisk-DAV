@@ -19,6 +19,12 @@ prerequisites or a test skip cannot count as acceptance. This is the offline
 loopback crash/resume gate, not live-provider crash acceptance. Hosted
 execution remains pending.
 
+CI gate commit `704f839` passed the production source archive audit: 947 files,
+9,052,160 bytes, SHA-256
+`3a456492934ee99560d91a881d810fc65cbe7160ea22152902c9316815821147`.
+The focused Linux/amd64 ChunkFUSE test package cross-compiled locally and
+`git diff --check` passed. Hosted Linux/FUSE execution is still required.
+
 P0-02/P0-03, 2026-12-08. Linux CI now repeats four offline GC/purge lost-response
 recovery cases five times under `-race`, covering owner cleanup, worker snapshot
 freezing, GC resume and purge recovery; the SDK CI also repeats owned purge

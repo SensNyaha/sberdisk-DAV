@@ -2,8 +2,10 @@
 
 ## 2026-12-08 — current-head checkpoint
 
-Current source candidate is `3040f3f`; release/checkpoint metadata may follow
-in docs-only commits.
+Current source candidate is `704f839`; release/checkpoint metadata may follow
+in docs-only commits. Its sealed source archive passed the production
+private-content scanner: 947 files, 9,052,160 bytes, SHA-256
+`3a456492934ee99560d91a881d810fc65cbe7160ea22152902c9316815821147`.
 
 | Gate | Current evidence | Acceptance still open |
 | --- | --- | --- |
