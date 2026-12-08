@@ -2,7 +2,7 @@
 
 ## 2026-12-08 — current-head checkpoint
 
-Current source candidate is `849bede`; release/checkpoint metadata may follow
+Current source candidate is `9f2595b`; release/checkpoint metadata may follow
 in docs-only commits.
 
 | Gate | Current evidence | Acceptance still open |
