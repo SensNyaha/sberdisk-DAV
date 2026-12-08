@@ -45,11 +45,16 @@ and EROFS were not proven. Its original 96 GB ledger is preserved at
 50,247,139,217 bytes / 14,096 ops (no reset/refund); the exact test mount and
 scope/cgroup are gone. Production `/mnt/sberdisk` remains the original
 read-only `sber: fuse.rclone` mount. A permission-denied pre-exec attempt did
-not start the test or change the ledger. The current GET-only continuation is
-`sberdav-v151-coldro-audit-v4b.scope`, invocation
-`e1bbc5784cf9444183f85364d50a15dc`, using the same scope and original ledger,
-the 110-minute helper and 2-hour outer limit; binary SHA-256
-`6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`.
+not start the test or change the ledger. The GET-only v4b continuation passed
+in 4868.77s: all 4,294,967,259 cold bytes matched SHA-256
+`8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b`, three
+ranges passed, and EROFS held. Exact plan SHA, final ID/size/SHA, queue digest,
+and namespace digest matched; the SDK rejected mutations. The ledger advanced
+without reset/refund from 50,247,139,217/96,000,000,000 bytes and 14,096 ops to
+54,542,204,780 bytes and 18,195 ops. Independent teardown found the scope and
+cgroup inactive/absent, test mount absent, and the same production RO PID
+2123201 and `/mnt/sberdisk` mount. Invocation `e1bbc5784cf9444183f85364d50a15dc`,
+binary SHA-256 `6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`.
 Never restart the writer actor. See docs/ORDINARY_LARGE_FILE_TIER.md.
 The FUSE-required Ubuntu CI job also repeats the queue-bound read-only mount
 regression five times under `-race` and requires explicit PASS lines; it checks

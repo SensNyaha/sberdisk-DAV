@@ -5609,10 +5609,16 @@ The test mount and scope/cgroup were absent afterward, while production RO
 `/mnt/sberdisk` remained the same `sber: fuse.rclone` mount. A pre-exec
 permission-denied launch did not run the test or change the ledger.
 
-A separate v4b GET-only continuation is now active on the same retained final
-and original ledger. It uses the 110-minute consumer inside the unchanged
-2-hour test/scope bound, one CPU, 2 GiB and no swap; the SDK client is
-mutation-blocked. Invocation is `e1bbc5784cf9444183f85364d50a15dc`, and the
-test binary SHA-256 is
-`6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`. It must
-still prove full SHA-256, EROFS, unchanged queue/namespace and clean teardown.
+A separate v4b GET-only continuation passed in 4868.77s on the same retained
+final and original ledger. With a 110-minute consumer inside the unchanged
+2-hour test/scope bound, one CPU and 2 GiB/no swap, it read all 4,294,967,259
+bytes and matched SHA-256
+`8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b`. Three
+cold ranges, EROFS, exact plan/final identity, and unchanged queue/namespace
+digests passed. The SDK blocked mutations. The ledger advanced from
+50,247,139,217/96,000,000,000 bytes and 14,096 ops to 54,542,204,780 bytes and
+18,195 ops without reset/refund. Independent teardown found the scope/cgroup
+and exact test mount absent; production RO PID 2123201 remained unchanged.
+Invocation is `e1bbc5784cf9444183f85364d50a15dc`; test binary SHA-256 is
+`6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`. The
+earlier v3 timeout remains retained and the writer was not replayed.

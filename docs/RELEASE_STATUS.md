@@ -59,16 +59,16 @@ checks remain unproven. Its retained ledger ended at 50,247,139,217/96 GB and
 14,096 operations. The exact test mount and systemd scope were removed, while
 production RO PID 2123201 remained mounted.
 
-A successor GET-only v4b run is active in systemd scope
-`sberdav-v151-coldro-audit-v4b.scope`, invocation
-`e1bbc5784cf9444183f85364d50a15dc`. It is bound to the same retained final,
-plan and queue/namespace digests, uses a mutation-blocked SDK client and the
-original cumulative ledger, with a 110-minute helper and 2-hour outer limit.
-At 2026-12-08 16:55 UTC it had read 3,149,922,304 bytes in 60m. One slow
-metadata lookup took 31.5s and completed; repetitive FUSE splice-size warnings
-are non-fatal. Full byte count/SHA, cold
-EROFS, unchanged queue/namespace/ledger evidence and teardown remain required;
-do not start another reader or replay the writer.
+The GET-only v4b run passed in 4868.77s. It read all 4,294,967,259 bytes with
+SHA-256 `8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b`,
+passed three cold ranges and EROFS, and retained exact plan/final identity plus
+queue and namespace digests. The SDK rejected all mutations. The cumulative
+ledger advanced without reset/refund from 50,247,139,217/96 GB and 14,096 ops
+to 54,542,204,780 bytes and 18,195 ops. The exact scope and cgroup are absent,
+the test mount is absent, and production RO PID 2123201 and `/mnt/sberdisk`
+remain unchanged. Invocation `e1bbc5784cf9444183f85364d50a15dc`; test binary
+SHA-256 `6f5e69c3ee492f49bce86a95777fa90931a34d49d9e289ae3e4f2a44c81b899f`.
+The earlier v3 timeout remains retained; the writer actor was not replayed.
 
 P0-02, 2026-12-08. Added ordinary upload-session and acknowledged multipart
 request-body SIGKILL recovery to the FUSE-required Ubuntu CI job. It checks
