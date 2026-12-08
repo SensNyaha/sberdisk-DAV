@@ -149,8 +149,10 @@
   4.6.3-1build2/libtorrent 2.0.10-1.1build2 с точной фиксацией apt версий,
   проверкой реального `DiskIOType=Posix`, локальной многофайловой загрузки и
   однократного production wrapper callback с qBittorrent `%I`. Linux/amd64
-  compile и vet прошли, source archive
-  commit `284bb77` прошёл приватный сканер; hosted runtime ещё не запускался.
+  compile и vet прошли. Source archive commit `3dd2c06` прошёл приватный
+  сканер: 949 файлов, 9 082 880 байт, SHA-256
+  `82a28b9c8ab9bf4db793f209859d317e463b801c3e6d5b9d517ee2671d18e00b`.
+  Hosted runtime ещё не запускался.
 - 22.11.2026: три ранее неотформатированных `testdata/*.go` приведены
   к gofmt, CI formatting gate охватывает root `*.go` и `testdata/*.go`.
   Это закрывает известный gap форматирования ChunkFUSE, но не все остальные
