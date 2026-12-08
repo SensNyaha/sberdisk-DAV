@@ -30,6 +30,11 @@ the production source scanner: 948 files, 9,062,400 bytes, SHA-256
 `de684ac5c5d3378ab230592c6c1307b46fa92ffdf898dda1fa366081cacdf007`.
 Hosted Linux FUSE execution remains pending.
 
+Follow-up `7bd913c` clears any inherited `RCLONE_PLUGIN_PATH` before the
+negative host-embedding check. The shell syntax check and sealed source audit
+passed; archive SHA-256 is
+`8270e152c84f7b941645cfb397e8945970353a1dbb46e10373cb60b11d099af1`.
+
 P1-01, 2026-12-08. Added a dedicated Ubuntu Linux CI job for
 `TestStockTransmissionAndOwnerSIGKILLDuringWrite`, installing stock
 Transmission and kernel FUSE, requiring `/dev/fuse`, and running the test
