@@ -1,3 +1,10 @@
+P1-03/P1-05, 2026-12-08. Linux CI now repeats both auth polling deadline
+regressions five times under race: a status check must honor its caller deadline
+while another renewal holds the manager, and a late successful poll result is
+reported as a retry after the attempt deadline. The tests use local files and
+injected verification; no browser, provider API or credentials are required.
+Hosted Linux execution remains open.
+
 P1-05, 2026-12-08. The rclone module CI now race-tests and vets every
 `cmd/...` package. These command packages already had unit tests but were
 previously only formatted or built indirectly; the full module command test
