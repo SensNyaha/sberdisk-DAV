@@ -359,6 +359,27 @@ Transmission, затем отдельная совместимость qBittorre
   consumed; a new unique PREPARE_ONLY plan and fresh ordinary-layout live run
   are required. No test result is claimed for this harness change until its
   Linux kernel-FUSE and real-provider runs complete.
+- 08.12.2026 follow-up: the corrected harness passed on the Ubuntu 24.04 VPS
+  under `-race` in 43.22s. Fresh scope
+  `/_go_sberdisk_rwtest_v153qbittorrent_a4dc1f85b96e3c72`, infohash
+  `44c76dfba73a6acf328abd79e03888ab46bc85f0`, plan SHA-256
+  `be0ff326cfeb13cba1b97d68402046e75895bd9228178c03bc82393b4f9e53a4`.
+  qBittorrent 4.6.3 downloaded both files through kernel FUSE; the queue
+  worker completed two namespace3 finals. Cold RO FUSE verified both full
+  sizes/SHA, returned EROFS for writes, and the continuous production RO
+  rclone mount read both `files/Release/...` paths with matching full SHA.
+  The ledger ended at 2037812/8388608 bytes and 29 ops without reset; no
+  source cleanup or purge ran. The scope remains consumed and its sources,
+  finals and evidence stay retained. Test mount/client/processes were absent;
+  production RO PID 2123201 remained active with zero restarts. At teardown
+  VPS disk use was 84% with 6,942,318,592 bytes free; available RAM was
+  2,567,303,168 bytes, swap 0. Production-service cgroup memory events were
+  all zero. Race binary SHA-256
+  `315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a5`;
+  saved final-receipt SHA-256 `4aebec1fa714ce23ba1ccaa08b0e316986dd92c7135017ce9fa056887c3b5410`,
+  cold-audit SHA-256 `709a2eae9b6e3cdce1e21cd6933d56cbe3c05fb43e2eaeedd2bfc6d135a460bb`.
+  This closes the namespace3 live two-file qBittorrent path check only;
+  hosted CI, larger workloads and live fault/restart/endurance remain open.
 - Historical namespace2 qBittorrent live run used plan SHA
   `d824b68e529ac07736339c8aedd86e38f0f29d14ad7ed1758a55f1699aa45a21` and root
   `/_go_sberdisk_rwtest_v153qbittorrent_9ed13986f1604a47`. It downloaded two
