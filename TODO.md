@@ -1,3 +1,19 @@
+P0-02, 2026-12-08 follow-up. The current kernel-FUSE
+`TestCompletionShutdownDuringUnknownHTTP` CI selection passed on the Ubuntu
+24.04 VPS in 4.66s under `-race`; both `applied` and `absent` subtests emitted
+PASS markers. Each recovered on cold RO FUSE, rejected writes with EROFS and
+never replayed the unknown upload. The fixture used loopback only, no SberDisk
+credentials/API. It ran in a systemd cgroup capped at 50% CPU and 512 MiB RAM
+with swap disabled, invocation
+`0d404aba920544f99cced81ec434415f`, race binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a5`. After
+teardown the test mount and cgroup were absent; production RO PID 2123201
+remained active, restart count 0, service OOM events 0. Hosted GitHub CI and
+provider-side crash acceptance remain open. VPS disk used bytes increased by
+24576 (free 6942269440 -> 6942244864); available host RAM changed from
+2578817024 to 2583101440 bytes, with swap still 0. No temp artifacts needed
+manual removal.
+
 P0-01, 2026-12-08 follow-up. A fresh, unique ordinary-layout scope
 `/_go_sberdisk_rwtest_v153qbittorrent_a4dc1f85b96e3c72` passed the real
 qBittorrent 4.6.3/libtorrent 2.0.10 kernel-FUSE writer under `-race` on the

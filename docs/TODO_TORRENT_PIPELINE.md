@@ -1,4 +1,16 @@
 # Torrent Storage: подробные задачи
+P0-02, 2026-12-08 follow-up. The required Ubuntu kernel-FUSE CI selection
+`TestCompletionShutdownDuringUnknownHTTP` passed on the target VPS under
+`-race` in 4.66s. Both `applied` and `absent` unknown-response cases emitted
+PASS markers, reopened cold read-only FUSE, rejected writes with EROFS and
+never replayed the request. The fixture used loopback only, without SberDisk
+credentials/API. It ran under a 50% CPU / 512 MiB / no-swap systemd limit and
+teardown left no test mount/cgroup; production RO stayed on PID 2123201 with
+zero restarts and zero service OOM events. Invocation
+`0d404aba920544f99cced81ec434415f`, race binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`. Hosted
+GitHub CI and provider-side crash acceptance remain open.
+
 P0-04 checkpoint, 2026-12-08. The fresh live 4 GiB actor completed automatic
 publication and independent GET-only final/source review, then hit Go's 8-hour
 test timeout during the full cold FUSE SHA read. Three cold ranges passed;

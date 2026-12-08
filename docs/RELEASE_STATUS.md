@@ -31,6 +31,21 @@ closes the prior namespace2 harness gap for the two-file case, not the broad
 P0-01 acceptance gate. Hosted CI and wider scaling/recovery/endurance remain
 open.
 
+P0-02, 2026-12-08. Current kernel-FUSE recovery selection
+`TestCompletionShutdownDuringUnknownHTTP` passed on the Ubuntu 24.04 VPS in
+4.66s under `-race`, with explicit PASS for both `applied` and `absent`
+unknown-response outcomes. Both cold read-only mounts returned EROFS and
+recovery made no upload replay. This was loopback-only and did not use the
+SberDisk API or credentials. The systemd scope was limited to 50% CPU and
+512 MiB RAM with swap disabled; invocation
+`0d404aba920544f99cced81ec434415f`, race binary SHA-256
+`315d97588e826696d09aa0f53a1152e666f7125982173abf592ac1fb2a0116a`. Teardown
+left no test mount/cgroup; production RO PID 2123201 remained active with zero
+restarts and zero service OOM events. VPS disk use rose by 24576 bytes, leaving
+6942244864 bytes free; host available RAM changed from 2578817024 to 2583101440
+bytes, with swap still disabled. No temp artifacts needed manual removal.
+Hosted GitHub CI and provider-side crash acceptance remain pending.
+
 P1-05, 2026-12-08. The sealed source archive for documentation checkpoint
 `9e5cc03e4647a56d252508a3d182292e6e547ac1` passed the production
 private-content audit: 949 files, 9,154,560 bytes, SHA-256
