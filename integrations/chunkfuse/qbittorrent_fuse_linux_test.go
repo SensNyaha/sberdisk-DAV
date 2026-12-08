@@ -347,7 +347,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 	if err := os.WriteFile(conf, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "qbittorrent-nox", "--profile="+profile, "--webui-port="+strconv.Itoa(port), "--confirm-legal-notice")
+	cmd := exec.CommandContext(ctx, "qbittorrent-nox", "--profile="+profile, "--webui-port="+strconv.Itoa(port))
 	hookDir := filepath.Join(base, "hook bin")
 	if err := os.MkdirAll(hookDir, 0700); err != nil {
 		t.Fatal(err)
@@ -364,7 +364,7 @@ func runQBittorrentPOSIXKernelFUSE(t *testing.T, live bool) {
 		t.Fatal(err)
 	}
 	queueDir := filepath.Join(base, "queue")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "TMPDIR=" + base, "XDG_CONFIG_HOME=" + filepath.Join(base, "config"), "XDG_DATA_HOME=" + filepath.Join(base, "data"), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost", "SBERDISK_COMPLETION_QUEUE=" + queueDir, "SBERDISK_CHUNKFUSE_BIN=" + fakeCLI, "REAL_CHUNKFUSE_BIN=" + cli, "HOOK_CAPTURE=" + hookCapture, "HOOK_CALLS=" + hookCalls}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "TMPDIR=" + base, "XDG_CONFIG_HOME=" + filepath.Join(base, "config"), "XDG_DATA_HOME=" + filepath.Join(base, "data"), "QBT_CONFIRM_LEGAL_NOTICE=1", "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost", "SBERDISK_COMPLETION_QUEUE=" + queueDir, "SBERDISK_CHUNKFUSE_BIN=" + fakeCLI, "REAL_CHUNKFUSE_BIN=" + cli, "HOOK_CAPTURE=" + hookCapture, "HOOK_CALLS=" + hookCalls}
 	logFile, err := os.OpenFile(filepath.Join(base, "qbittorrent.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		t.Fatal(err)
