@@ -292,6 +292,16 @@ func TestCompletionPublicationSignedSourceTimeout(t *testing.T) {
 					if err := q.processTracked(ctx, n, hash, &complete, true); err != nil || store.uploads != 1 {
 						t.Fatal("uncertain upload replayed", err, store.uploads)
 					}
+					reopenWithoutCache()
+					beforePoll := ledger.Stats()
+					persisted, readErr := q.readJob(hash)
+					if readErr != nil || persisted.State != "blocked" || persisted.Attempts != 0 ||
+						!reflect.DeepEqual(persisted.Entries, sealed.Entries) {
+						t.Fatal("uncertain publication quarantine changed after reopen", persisted, readErr)
+					}
+					if err := q.processTracked(ctx, n, hash, &complete, true); err != nil || store.uploads != 1 || ledger.Stats() != beforePoll {
+						t.Fatal("reopened worker replayed or dispatched a quarantined upload", err, store.uploads)
+					}
 					break
 				}
 				if mode == "spent_budget" {

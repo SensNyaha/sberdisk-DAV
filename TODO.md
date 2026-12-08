@@ -1,3 +1,10 @@
+P0-02/P0-05, 2026-12-08. The offline publication-timeout matrix now reopens
+the namespace and queue after a dispatched upload enters `ErrPending` quarantine,
+then verifies a further worker poll preserves the exact blocked job and causes
+no additional upload, ledger reservation or operation. The test is in the
+five-repeat Linux ChunkFUSE race selection; Linux-target test-binary compile,
+vet, gofmt and diff checks passed. Runtime remains for hosted Linux CI.
+
 P0-05/P0-02, 2026-12-08. The network-admission completion regression now
 closes and reopens the namespace and queue after a definitely pre-dispatch
 `ErrNetworkBusy`, asserts that the exact `NotBefore` and attempt count survive,
