@@ -1,3 +1,11 @@
+P0-01, 2026-12-08. Added a dedicated Ubuntu 24.04 qBittorrent FUSE gate using
+the stock qBittorrent 4.6.3 / libtorrent 2.0.10 packages. The test configures
+and verifies POSIX disk I/O, downloads a private multi-file torrent from a
+loopback-only tracker/webseed into the real kernel ChunkFUSE mount, and checks
+exact bytes/SHA. No SberDisk credentials or API are used. Linux cross-compilation
+passed locally; Docker/FUSE is unavailable here, so hosted Linux runtime remains
+unverified. Cloud publication from qBittorrent remains a separate P0-01 gate.
+
 P1-05, 2026-12-08. Added an Ubuntu CI job that builds the internal Linux RC
 from an audited `git archive`, pins the Go 1.26.10 amd64 image digest, resolves
 all three module graphs before the isolated phase, and runs two builds with no

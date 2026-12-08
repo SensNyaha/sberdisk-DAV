@@ -1,0 +1,287 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/rand"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"example.com/go-sberdisk/pkg/chunkfs"
+)
+
+// TestQBittorrentPOSIXKernelFUSELoopback exercises the stock Ubuntu client
+// against the real ChunkFUSE mount. The only tracker and webseed are loopback;
+// no provider credentials or external peer are used.
+func TestQBittorrentPOSIXKernelFUSELoopback(t *testing.T) {
+	for _, bin := range []string{"qbittorrent-nox", "transmission-create", "fusermount3", "mountpoint"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s is not installed", bin)
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("no Linux FUSE device")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	base := t.TempDir()
+	for _, dir := range []string{"config", "state", "cloud", "mnt", "seed/Release/alpha", "seed/Release/beta"} {
+		if err := os.MkdirAll(filepath.Join(base, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	originals := map[string][]byte{"alpha/a.bin": make([]byte, 192*1024+17), "beta/b.bin": make([]byte, 131*1024+9)}
+	rng := rand.New(rand.NewSource(20261208))
+	for name, data := range originals {
+		if _, err := rng.Read(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(base, "seed/Release", filepath.FromSlash(name)), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seedGets atomic.Int64
+	web := http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
+			http.Error(w, "loopback only", http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/announce" {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, "d8:intervali2e5:peers0:e")
+			return
+		}
+		if !strings.HasPrefix(r.URL.Path, "/Release/") {
+			http.NotFound(w, r)
+			return
+		}
+		seedGets.Add(1)
+		http.FileServer(http.Dir(filepath.Join(base, "seed"))).ServeHTTP(w, r)
+	})}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	webURL := "http://" + listener.Addr().String()
+	go func() { _ = web.Serve(listener) }()
+	defer web.Close()
+
+	torrent := filepath.Join(base, "fixture.torrent")
+	if out, err := exec.CommandContext(ctx, "transmission-create", "-p", "-s", "64", "-t", webURL+"/announce", "-w", webURL+"/", "-o", torrent, filepath.Join(base, "seed/Release")).CombinedOutput(); err != nil {
+		t.Fatalf("create loopback torrent: %v: %s", err, out)
+	}
+	profile := filepath.Join(base, "profile")
+	conf := filepath.Join(profile, "qBittorrent/config/qBittorrent.conf")
+	if err := os.MkdirAll(filepath.Dir(conf), 0700); err != nil {
+		t.Fatal(err)
+	}
+	portListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := portListener.Addr().(*net.TCPAddr).Port
+	_ = portListener.Close()
+	config := fmt.Sprintf("[BitTorrent]\nSession\\DiskIOType=Posix\n[Preferences]\nWebUI\\Address=127.0.0.1\nWebUI\\Port=%d\nWebUI\\LocalHostAuth=false\nWebUI\\AuthSubnetWhitelistEnabled=true\nWebUI\\AuthSubnetWhitelist=127.0.0.1/32\nWebUI\\CSRFProtection=false\nWebUI\\HostHeaderValidation=false\n", port)
+	if err := os.WriteFile(conf, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, "qbittorrent-nox", "--profile="+profile, "--webui-port="+strconv.Itoa(port), "--confirm-legal-notice")
+	cmd.Env = append(os.Environ(), "HOME="+base, "XDG_CONFIG_HOME="+filepath.Join(base, "config"), "HTTP_PROXY=", "HTTPS_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "all_proxy=", "NO_PROXY=127.0.0.1,localhost")
+	logFile, err := os.OpenFile(filepath.Join(base, "qbittorrent.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	if err := cmd.Start(); err != nil {
+		_ = logFile.Close()
+		t.Fatal(err)
+	}
+	stopped := false
+	t.Cleanup(func() {
+		if !stopped && cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+		}
+		_ = logFile.Close()
+	})
+	api := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	baseAPI := fmt.Sprintf("http://127.0.0.1:%d/api/v2", port)
+	ready := false
+	readyDeadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(readyDeadline) {
+		resp, requestErr := api.Get(baseAPI + "/app/version")
+		if requestErr == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				ready = true
+				break
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("qBittorrent Web API did not become ready")
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if !ready {
+		t.Fatal("qBittorrent Web API did not become ready")
+	}
+	versionResp, err := api.Get(baseAPI + "/app/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, _ := io.ReadAll(versionResp.Body)
+	_ = versionResp.Body.Close()
+	if strings.TrimSpace(string(version)) != "v4.6.3" {
+		t.Fatalf("unexpected qBittorrent version %q", version)
+	}
+	prefsResp, err := api.Get(baseAPI + "/app/preferences")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefs map[string]any
+	if err := json.NewDecoder(prefsResp.Body).Decode(&prefs); err != nil {
+		_ = prefsResp.Body.Close()
+		t.Fatal(err)
+	}
+	_ = prefsResp.Body.Close()
+	if diskIO, ok := prefs["disk_io_type"].(float64); !ok || diskIO != 2 {
+		t.Fatalf("qBittorrent POSIX disk I/O is not active: disk_io_type=%v", prefs["disk_io_type"])
+	}
+
+	state, mnt := filepath.Join(base, "state"), filepath.Join(base, "mnt")
+	mountDone := make(chan error, 1)
+	go func() {
+		mountDone <- runMultiWithStore(mnt, state, chunkfs.OfflineStore{Root: filepath.Join(base, "cloud")}, 65536, 4<<20, 8<<20, 16<<20)
+	}()
+	t.Cleanup(func() {
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			_ = exec.Command("fusermount3", "-uz", mnt).Run()
+		}
+	})
+	for i := 0; i < 100; i++ {
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			break
+		}
+		select {
+		case err := <-mountDone:
+			t.Fatalf("FUSE mount failed: %v", err)
+		default:
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if exec.Command("mountpoint", "-q", mnt).Run() != nil {
+		t.Fatal("FUSE mount did not become ready")
+	}
+	f, err := os.Open(torrent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("torrents", filepath.Base(torrent))
+	if err == nil {
+		_, err = io.Copy(part, f)
+	}
+	_ = f.Close()
+	if err == nil {
+		err = mw.WriteField("savepath", mnt)
+	}
+	if err == nil {
+		err = mw.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	addReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseAPI+"/torrents/add", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addReq.Header.Set("Content-Type", mw.FormDataContentType())
+	addResp, err := api.Do(addReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addBody, _ := io.ReadAll(addResp.Body)
+	_ = addResp.Body.Close()
+	if addResp.StatusCode != http.StatusOK || strings.TrimSpace(string(addBody)) != "Ok." {
+		t.Fatalf("add torrent: status=%d body=%q", addResp.StatusCode, addBody)
+	}
+	complete := false
+	downloadDeadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(downloadDeadline) {
+		resp, err := api.Get(baseAPI + "/torrents/info")
+		if err == nil {
+			data, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				var torrents []map[string]any
+				if json.Unmarshal(data, &torrents) == nil {
+					for _, torrent := range torrents {
+						if progress, ok := torrent["progress"].(float64); ok && progress == 1 {
+							complete = true
+							break
+						}
+					}
+				}
+				if complete {
+					break
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("qBittorrent did not finish loopback torrent; last API response=%v", err)
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	if !complete {
+		t.Fatal("qBittorrent did not finish loopback torrent")
+	}
+	for name, expected := range originals {
+		got, err := os.ReadFile(filepath.Join(mnt, "Release", filepath.FromSlash(name)))
+		if err != nil || !bytes.Equal(got, expected) {
+			t.Fatalf("FUSE result mismatch for %s: %v", name, err)
+		}
+		gotDigest, wantDigest := sha256.Sum256(got), sha256.Sum256(expected)
+		if hex.EncodeToString(gotDigest[:]) != hex.EncodeToString(wantDigest[:]) {
+			t.Fatalf("SHA-256 mismatch for %s", name)
+		}
+	}
+	if seedGets.Load() == 0 {
+		t.Fatal("qBittorrent did not fetch the loopback webseed")
+	}
+	_ = cmd.Process.Signal(os.Interrupt)
+	_ = cmd.Wait()
+	stopped = true
+	_ = logFile.Close()
+	if err := exec.Command("fusermount3", "-u", mnt).Run(); err != nil {
+		t.Fatalf("unmount qBittorrent FUSE test: %v", err)
+	}
+	select {
+	case err := <-mountDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("FUSE process did not exit")
+	}
+	t.Logf("QBITTORRENT_POSIX_KERNEL_FUSE_LOOPBACK_PASS version=%s files=%d bytes=%d", strings.TrimSpace(string(version)), len(originals), len(originals["alpha/a.bin"])+len(originals["beta/b.bin"]))
+}

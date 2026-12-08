@@ -120,6 +120,39 @@ jobs:
           for outcome in applied absent; do
             printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$outcome "
           done
+  chunkfuse-qbittorrent-fuse:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
+      - name: Install qBittorrent 4.6.3, libtorrent 2.0.10 and kernel FUSE
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fuse3 qbittorrent-nox transmission-cli
+          qbittorrent-nox --version | grep -F 'v4.6.3'
+          libtorrent_version="$(dpkg-query -W -f='${Version}' libtorrent-rasterbar2.0t64)"
+          case "$libtorrent_version" in 2.0.10-*) ;; *) echo "unexpected libtorrent version: $libtorrent_version" >&2; exit 1 ;; esac
+          sudo modprobe fuse
+          test -c /dev/fuse
+          test -r /dev/fuse
+          test -w /dev/fuse
+          command -v fusermount3
+          command -v transmission-create
+      - name: Verify qBittorrent POSIX disk I/O over real kernel ChunkFUSE
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=1 -timeout=2m -run '^TestQBittorrentPOSIXKernelFUSELoopback$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -q '^--- PASS: TestQBittorrentPOSIXKernelFUSELoopback '
   chunkfuse-core:
     # Linux package tests deliberately skip kernel FUSE and live-provider
     # suites unless explicit opt-in and /dev/fuse are present. Those remain
