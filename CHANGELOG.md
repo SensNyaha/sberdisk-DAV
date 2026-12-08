@@ -1,3 +1,28 @@
+## 2026-12-09 — Prepared real Transmission/FUSE dual-crash gate
+
+- Added an opt-in real-provider test that stops stock Transmission at a stable
+  partially written boundary, sends SIGKILL to Transmission and its separately
+  owned FUSE process, then checks exact read-only recovery state, block IDs,
+  staged bytes and EROFS before resuming Transmission to a full 8 MiB SHA-256
+  check. The test seals its exact scope/source/budget plan before creating the
+  provider root; GC, delete and purge are disabled. Linux/amd64 test-binary
+  compilation passed. The existing offline stock crash/resume regression had
+  already passed on the VPS.
+- The first real attempt stopped at local credential validation: the approved
+  `/run/sberdisk-credentials/token.json` existed with mode 0600 but was empty.
+  No DNS/profile/quota call or provider mutation occurred, and no provider test
+  root was created. Its failed unit and empty local scope are retained. The
+  test now validates token presence before creating local scope state and
+  records the plan SHA in its terminal receipt. Real-provider acceptance
+  remains open until a valid non-empty private token is available.
+- VPS disk was 85% used with 6,507,864,064 bytes free at the last check; net
+  used-space change over this work was +53,248 bytes. Docker overlay was 6.8
+  GiB, Go build cache 681 MiB and retained test/evidence data about 1.2 GiB;
+  none was removed because it is active build state or retained evidence. Host
+  available RAM was 2,569,400,320 bytes, swap 0; production RO rclone PID
+  2123201 remained active with 0 restarts and about 31 MiB peak. No OOM was
+  reported. No temporary VPS artifacts were removed.
+
 ## 2026-12-09 — Preserve completion retry state on graceful cancellation
 
 - A worker cancelled during read-only source verification now exits without incrementing the completion attempt counter or scheduling backoff. Corrupt or uncertain state retains the existing review/quarantine behavior. The new regression passed on the target VPS with `PrivateNetwork`, 20% CPU, 768 MiB RAM and no swap; the job remained pending at attempt 0 with no seal or provider requests. Bounded normal unmount during an unknown final POST response is covered separately in `docs/TORRENT_COMPLETION_SHUTDOWN_ACCEPTANCE.md`.
