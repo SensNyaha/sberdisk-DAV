@@ -244,6 +244,18 @@ under `-race`. A missing or renamed test can no longer make an empty `-run`
 selection look green. This strengthens the offline CI gate; hosted execution
 and the remaining replacement acceptance are still open.
 
+P1-02/P1-03/P1-05, 2026-12-09. Added an opt-in real-provider cleanup follow-up
+for the candidate-receipt SIGKILL fixture. It binds a sealed plan and prior
+crash/result hashes, rechecks both full object hashes and exact sandbox contents,
+then permits only the two reviewed soft-deletes and two same-ID purges. A durable
+transport ledger carries forward the accepted 61 attempts/2,967,266 reserved
+bytes, caps cumulative use at 128/8 MiB, and stops on any unresolved POST. Linux
+CI repeats the exact-ID mutation gate five times under `-race`; live cleanup and
+hosted CI remain pending at this checkpoint. The separate shared-staging
+endurance actor completed two finals and cold full-SHA/EROFS checks but failed
+its final quota-delta assertion after 2h45m; preserve the actor and evidence,
+and diagnose the quota reconciliation before any new endurance run.
+
 P0-02, 2026-12-08. The FUSE-required Linux CI job now also runs
 `TestCompletionShutdownDuringUnknownHTTP` under `-race` and requires explicit
 PASS for both provider-applied and provider-absent outcomes. The test exercises

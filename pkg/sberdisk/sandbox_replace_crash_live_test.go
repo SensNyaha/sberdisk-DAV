@@ -37,17 +37,19 @@ type replacementCrashAttempt struct {
 }
 
 type replacementCrashGate struct {
-	mu          sync.Mutex
-	log         *os.File
-	counts      map[string]int
-	last        replacementCrashAttempt
-	readOnly    bool
-	stopped     bool
-	onlyRenames []ObservedMutation
-	denyRename  bool
-	cutOrdinal  int
-	cut         func(*http.Request, *http.Response) error
-	before      func(*http.Request) error
+	mu             sync.Mutex
+	log            *os.File
+	counts         map[string]int
+	last           replacementCrashAttempt
+	readOnly       bool
+	stopped        bool
+	onlyRenames    []ObservedMutation
+	denyRename     bool
+	cutOrdinal     int
+	cut            func(*http.Request, *http.Response) error
+	before         func(*http.Request) error
+	allowedDeletes []int64
+	allowedPurges  []int64
 }
 
 func (g *replacementCrashGate) wrap(next http.RoundTripper) http.RoundTripper {
@@ -130,6 +132,18 @@ func (g *replacementCrashGate) reserve(req *http.Request) (string, error) {
 			kind, max = "session", 2
 		case req.URL.Host == "upload.sberdisk.ru" && strings.HasPrefix(req.URL.Path, "/upload/file/"):
 			kind, max = "multipart", 2
+		case req.URL.Host == "apigw.sberdisk.ru" && req.URL.Path == "/files/delete":
+			next := g.counts["delete"]
+			if next >= len(g.allowedDeletes) || !replacementCrashMatchesID(req, "/files/delete", g.allowedDeletes[next]) {
+				return "", ErrWriteContractUnverified
+			}
+			kind, max = "delete", len(g.allowedDeletes)
+		case req.URL.Host == "apigw.sberdisk.ru" && req.URL.Path == "/trash/files/delete":
+			next := g.counts["purge"]
+			if next >= len(g.allowedPurges) || !replacementCrashMatchesID(req, "/trash/files/delete", g.allowedPurges[next]) {
+				return "", ErrWriteContractUnverified
+			}
+			kind, max = "purge", len(g.allowedPurges)
 		default:
 			return "", ErrWriteContractUnverified
 		}
@@ -151,6 +165,24 @@ func (g *replacementCrashGate) reserve(req *http.Request) (string, error) {
 	g.last = attempt
 	g.stopped = false
 	return kind, nil
+}
+
+func replacementCrashMatchesID(req *http.Request, route string, id int64) bool {
+	if req.URL.Host != "apigw.sberdisk.ru" || req.URL.Path != route || req.ContentLength <= 0 || req.GetBody == nil || id <= 0 {
+		return false
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return false
+	}
+	data, readErr := io.ReadAll(io.LimitReader(body, 64<<10))
+	if errors.Join(readErr, body.Close()) != nil {
+		return false
+	}
+	want, err := json.Marshal(struct {
+		FileIDs []string `json:"fileIds"`
+	}{[]string{strconv.FormatInt(id, 10)}})
+	return err == nil && bytes.Equal(data, want)
 }
 
 func replacementCrashMatchesRename(req *http.Request, want ObservedMutation) bool {

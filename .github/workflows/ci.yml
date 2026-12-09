@@ -53,6 +53,17 @@ jobs:
           printf '%s\n' "$output"
           passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementSIGKILLAfterCandidateReceipt ' || true)"
           test "$passes" -eq 5
+      - name: Repeat exact-ID replacement cleanup transport guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -run '^TestReplacementCrashGateOnlyAdmitsExactCleanupIDs$' -v ./pkg/sberdisk 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementCrashGateOnlyAdmitsExactCleanupIDs ' || true)"
+          test "$passes" -eq 5
       - name: Repeat owned purge unknown-outcome recovery without replay
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends$'
       - name: Repeat Linux replacement recovery phase and evidence regressions
