@@ -1,5 +1,16 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — current auth and SDK regression sweep
+
+At HEAD `bd9046e`, `go test ./internal/auth ./pkg/sberdisk -count=1` passed
+on Windows (`internal/auth` 2.745s, `pkg/sberdisk` 62.114s), followed by
+`go vet ./internal/auth ./pkg/sberdisk`. This rechecks the auth and SberDisk
+SDK suites after the recent CI-fixture changes; it is not Linux race or hosted
+CI evidence. No VPS test or provider API call ran. SSH authentication and the
+local GitHub/Docker credentials remain unavailable in this execution
+environment, so VPS measurements cannot be refreshed and hosted workflows
+cannot be triggered or inspected here. Production remains unaccepted.
+
 ## 2026-12-09 — rclone mock range handling
 
 The failed `rclone-plugin-fuse` CI script was traced to its local-only mock
