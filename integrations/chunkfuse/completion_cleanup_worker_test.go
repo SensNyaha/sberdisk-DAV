@@ -437,8 +437,8 @@ func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.
 	}
 	output.Reset()
 	logCleanupFailure(&cleanupStageError{"secret-policy-stage", fmt.Errorf("secret-error")})
-	if !strings.Contains(output.String(), "stage=other cause=other") || strings.Contains(output.String(), "secret") {
-		t.Fatal("untrusted labels escaped whitelist")
+	if !strings.Contains(output.String(), "stage=other cause=transport") || strings.Contains(output.String(), "secret") {
+		t.Fatal("unknown transport was not safely classified")
 	}
 	output.Reset()
 	err = &cleanupStageError{"review", &gcObjectReviewError{"source", "payload", fmt.Errorf("secret-signed-url: %w", io.ErrUnexpectedEOF)}}
@@ -458,6 +458,7 @@ func TestCompletionCleanupWorkerFailureLabelsPreservePrivacyAndCause(t *testing.
 	}{
 		{sdk.ErrInvalidPagination, "metadata_before", "pagination"},
 		{errors.Join(chunkfs.ErrSignedBlockReadTimeout, context.DeadlineExceeded), "payload", "timeout"},
+		{fmt.Errorf("private transport detail: %w", syscall.ECONNRESET), "metadata_before", "connection_reset"},
 	} {
 		output.Reset()
 		err = &cleanupStageError{"review", &gcObjectReviewError{"source", c.step, fmt.Errorf("secret-url: %w", c.cause)}}

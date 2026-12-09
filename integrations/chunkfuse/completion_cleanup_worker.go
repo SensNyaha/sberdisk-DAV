@@ -189,6 +189,11 @@ func logCleanupFailure(err error) {
 	if errors.As(err, &apiErr) && apiErr.StatusCode >= 100 && apiErr.StatusCode <= 599 {
 		cause = "provider_http"
 		httpStatus = apiErr.StatusCode
+	} else if cause == "other" {
+		// Expose only the SDK's fixed transport category. This lets operators
+		// distinguish a timeout/TLS/network failure from an unclassified error
+		// without logging provider text, URLs, paths, or credentials.
+		cause = safeProviderLabel(sdk.TransportFailureKind(err))
 	}
 	object, step := "other", "other"
 	var review *gcObjectReviewError
