@@ -1,5 +1,38 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — complete ChunkFUSE core CI selection on the VPS
+
+The sealed source for `8022b535dcbaa4892ed93657ae8fae2afaccb8ec` passed the
+private-content audit (952 files, 9,277,440 bytes, SHA-256
+`b7108338bf0cae35716e2d73941fc548f31733d911cc0a9992e7b9cc44f46d91`). The
+exact `chunkfuse-core` CI selection passed in pinned Go 1.26.11 Docker on the
+Ubuntu 24.04 VPS and emitted `CHUNKFUSE_CORE_CI_PASS`. Full
+`go test -race -count=1 -timeout=20m ./...` passed in
+`integrations/chunkfuse` (858.688s); this includes the two corrupt-completion
+cases corrected to match durable first-pass quarantine (`blocked`, one
+attempt, no later retry). The CI repeats for queue/history, admission and
+corruption, torrent hook, namespace binding and GC/purge unknown-outcome
+recovery all passed with their required explicit markers. Large-stock guards,
+`go vet`, formatting, owner binary build and `go mod verify` passed.
+
+The preceding `b44eaa5` full-suite attempts are retained as failures: one hit
+the old 10-minute Go test deadline, and the 20-minute attempt exposed the two
+stale assertions fixed in `8022b53`. Its diagnostic JSON remains on the VPS;
+the corrected suite did not suppress or skip either regression. This CI job
+uses local fixtures only and contacted no SberDisk endpoint. Hosted GitHub CI
+is still outstanding.
+
+The CI Docker container was capped at 0.75 CPU and 1.5 GiB RAM. Its sampled
+peak RSS was 743.4 MiB; OOM was false and restart count zero. VPS disk free
+space moved from about 5.64 GB at launch to a low sample of 5.58 GB and
+5.66 GB after teardown (87% used); host available RAM was 1.78 GB at the
+start and 2.59 GB at teardown, with swap unused. Production RO PID 2123201
+remained active with zero restarts. The container is gone. After the run, the
+two reproducible CI source snapshots and tar archives plus their temporary
+launchers were removed from `/tmp` (40,288,256 bytes freed); the unique
+`b44eaa5` diagnostic was retained. Reusable Go/module caches, the active GC
+binary and unrelated Docker state remain. `production_accepted=false`.
+
 ## 2026-12-09 — rclone module CI on the VPS
 
 The sealed source for commit `6e647b76c2adc393282cc0b898c3d4550ac66290`
