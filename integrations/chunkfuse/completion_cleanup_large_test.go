@@ -84,8 +84,8 @@ func TestLargeOwnedCleanupPassRemainsBounded(t *testing.T) {
 	}{
 		{"legacy-gc", (completionCleanupPolicy{}).attemptTimeout(), 10 * time.Minute},
 		{"legacy-purge", (completionOwnerPurgePolicy{}).attemptTimeout(), 10 * time.Minute},
-		{"large-gc", (completionCleanupPolicy{Version: 4, Mode: "owned-soft-delete-scoped-large", Owned: &completionCleanupOwnedPolicy{}}).attemptTimeout(), 2 * time.Hour},
-		{"large-purge", (completionOwnerPurgePolicy{Version: 2, Mode: "owned-scoped-purge-large"}).attemptTimeout(), 2 * time.Hour},
+		{"large-gc", (completionCleanupPolicy{Version: 4, Mode: "owned-soft-delete-scoped-large", Owned: &completionCleanupOwnedPolicy{}}).attemptTimeout(), 12 * time.Hour},
+		{"large-purge", (completionOwnerPurgePolicy{Version: 2, Mode: "owned-scoped-purge-large"}).attemptTimeout(), 12 * time.Hour},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.duration != tc.want {

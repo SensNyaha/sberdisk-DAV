@@ -30,7 +30,7 @@ type completionCleanupOwnedPolicy struct {
 const (
 	legacyOwnedCleanupSourceBytes int64 = 1_000_000_000
 	largeOwnedCleanupSourceBytes  int64 = 16 << 30
-	largeOwnedCleanupPassTimeout        = 2 * time.Hour
+	largeOwnedCleanupPassTimeout        = 12 * time.Hour
 	// Leave time for one dispatched effect, independent confirmation and
 	// the durable commits before admitting another source.
 	cleanupEffectHeadroom = 5 * time.Minute

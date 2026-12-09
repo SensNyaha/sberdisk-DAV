@@ -1,5 +1,60 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-10 — retain r5 prepared GC after source metadata deadline
+
+The authorized 4 GiB source cleanup for
+`/_go_sberdisk_rwtest_v151large_427b23417cd641d0` created its exact prepared
+transaction in the direct GC CLI after planning review, then stopped during
+execution verification on a source metadata GET deadline (`stage=execute`,
+`cause=deadline`, `object=source`, `read_phase=metadata`, HTTP 0). The durable
+transaction remains `prepared`
+with no per-source attempts; no source-delete or purge POST was dispatched.
+The exact GC plan SHA remains
+`c52f8d02382043173a0c65ee138942dc45b2f44722798cf9f18d40382f82d213` and its
+active fence is retained. The plan covers 1,491 sources / 6,253,707,264 bytes
+for a final of 4,294,967,259 bytes with SHA-256
+`8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b`.
+Its cumulative ledger remains at 84,002,995,928 / 112,000,000,000 bytes and
+23,191 operations; no reset or refund occurred. Preserve this failed attempt
+and continue only from the same prepared transaction after an exact state,
+fence, plan and ledger review.
+
+The r5 command was the direct `execute-completion-gc` CLI, not the mounted
+owner cleanup worker. Its transient systemd unit had a one-day runtime ceiling,
+so increasing the mounted worker's large-pass timeout does not explain or fix
+this direct CLI's metadata deadline. The exact underlying GET timeout cause
+remains unknown. Large mounted owner GC/purge passes now use 12 hours; legacy
+cleanup stays at 10 minutes. Per-effect deadlines, identity/hash proofs,
+operation bounds, unknown-outcome stops and purge authorization are unchanged.
+The existing bounded-policy regression and `go vet` both passed on the Ubuntu
+VPS in Go 1.26.11 (`TestLargeOwnedCleanupPassRemainsBounded`, 0.056s; combined
+unit runtime 3m36.7s, CPU 1m47.8s, peak memory 992 MiB, swap 0, no restart).
+This validates the mounted-worker timeout policy only: the direct retained GC,
+quota recovery and purge are still unproven.
+
+VPS root filesystem had 5,476,199,936 bytes free before the focused Linux
+validation and 5,317,242,880 bytes afterward (88% used). Growth came from the
+Go module/build cache and temporary compiler workspace; the compiler workspace
+was automatically removed. Available RAM afterward was 2,461,892,608 bytes,
+swap 0. No user data, test evidence, recovery state or Docker data was deleted.
+Production `/mnt/sberdisk` remains the original read-only rclone mount; no
+restart or OOM was observed. `production_accepted=false`.
+
+The exact ledger increase from 112 GB to 128 GB was applied locally by the
+matching Linux CLI after checking the ledger SHA; `ReservedBytes=84,002,995,928`
+and `AttemptedOps=23,191` stayed unchanged. The new ledger SHA is
+`d79e12da656042dc657041b2be93ebbf947a313aa67e165bdcfa5df0b599615f`. The
+matching owner binary SHA is
+`e81cf47da44b0ccc1a486a4eaeb05d1b13f411d8ba50aa490ccbc51dd85137e7`.
+
+Next: resume the same prepared GC with the current Linux owner, one-day service
+ceiling and exact plan/fence/attempt/receipt/final checks. It is a new bounded
+read/proof attempt; the durable transaction has zero source attempts, so no
+uncertain delete is being replayed. Then
+independently verify quota release, perform the separately authorized exact
+purge, and proceed to endurance, authorization bootstrap and production
+deployment gates. Hosted CI and v1 release acceptance remain open.
+
 ## 2026-12-09 — correct large-file cleanup and purge budget estimate
 
 Re-reviewing the actual execution path found that the prior 112 GB increase

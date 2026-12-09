@@ -1,3 +1,15 @@
+P0-04, 2026-12-10. The direct retained 4 GiB `execute-completion-gc` attempt for
+`v151large_427b23417cd641d0` stopped on a source metadata deadline with its
+durable transaction still `prepared`, zero source attempts and no delete or
+purge POST. The exact plan/fence, receipts, finals and cumulative ledger are
+preserved. The mounted owner worker's large GC/purge pass timeout is now 12
+hours (legacy stays 10 minutes); its existing focused Linux policy test and
+vet passed on the VPS. This policy is separate from the direct CLI timeout and
+does not explain/fix r5. The exact-hash local ledger increase to 128 GB is
+applied with spend/counters preserved. Resume the same prepared GC with the
+current Linux owner only after rechecking plan/fence/attempts and finals. See
+`docs/RELEASE_STATUS.md`.
+
 P0-04/P1-05, 2026-12-09. Commit `8437fc2` passed the focused immutable
 metadata timeout retry regression under `-race` on the Ubuntu VPS using the
 pinned Go 1.26.11 Docker image (4.542s, exit 0, sampled RSS 348 MiB, no OOM or
