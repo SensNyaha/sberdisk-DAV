@@ -51,6 +51,17 @@ jobs:
         run: |
           go test -race -count=5 ./internal/auth -run '^(TestCredentialDirectorySync|TestCredentialDirectorySyncFailureReportsVisibleUncertainReplacement|TestRemoteTokenSyncPreservesUncertainDurabilityClassification|TestRemoteTokenSyncStopsAfterCancellationFromNonCooperativeStage|TestVerifiedRenewalStatusWaitHonorsDeadline|TestPeriodicRejectsLateSuccess|TestV120Server401OverridesDistantExpiryOnce|TestV120OnlyUnauthorizedStartsBrowser|TestV120RejectedTokenFailureSharesCooldown|TestV120ReplacementVerificationDoesNotRefreshTwice|TestV120UsableFallbackDoesNotHideFailedPreemptiveRenewal)$'
           go test -race -count=5 ./pkg/chunkfs -run '^(TestV110GlobalRequestPermitsAcrossMixedOperations|TestV110FinalStreamHoldsPermitUntilClosed|TestV110AggregateRateAcrossConcurrentChunkUploads|TestV110CancelledRateWaitNeverCallsProvider|TestV110NetworkStoreFinalAndRangePacing|TestNetworkBudgetWaitQueueIsBoundedAndFIFO|TestNetworkBudgetCanceledWaiterReleasesQueueSlot|TestNetworkBudgetCancellationWaitingForAccounting|TestNetworkBudgetZeroBytePacePreservesCancellation|TestNetworkPacingSmallRequestWaitsBehindEarlierChunk)$'
+      - name: Repeat multipart cancellation over HTTP/1.1 and HTTP/2 without replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -v ./pkg/sberdisk -run '^TestSandboxMultipartCancelNoBlindRetry$' 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -Ec '^--- PASS: TestSandboxMultipartCancelNoBlindRetry/(http1|http2) ' || true)"
+          test "$passes" -eq 10
       - name: Repeat Linux subprocess replacement crash recovery
         shell: bash
         run: |

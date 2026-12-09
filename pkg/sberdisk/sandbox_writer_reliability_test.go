@@ -476,9 +476,24 @@ func TestSandboxSamePathConcurrentUploadRejectedBeforeNetwork(t *testing.T) {
 // Cancellation after the multipart POST starts must stop streaming and not
 // automatically create or transmit any second upload session.
 func TestSandboxMultipartCancelNoBlindRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		h2   bool
+	}{{name: "http1"}, {name: "http2", h2: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			testSandboxMultipartCancelNoBlindRetry(t, tc.h2)
+		})
+	}
+}
+
+func testSandboxMultipartCancelNoBlindRetry(t *testing.T, useHTTP2 bool) {
+	t.Helper()
 	started := make(chan struct{})
 	var sessionPosts, filePosts atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if useHTTP2 && r.ProtoMajor != 2 {
+			t.Errorf("expected HTTP/2 request, got %s", r.Proto)
+		}
 		switch r.URL.Path {
 		case "/files":
 			emptyRemoteList(w)
@@ -512,8 +527,20 @@ func TestSandboxMultipartCancelNoBlindRetry(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
+	server.EnableHTTP2 = useHTTP2
+	if useHTTP2 {
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
 	defer server.Close()
 	writer := offlineUploadWriter(t, server.URL)
+	if useHTTP2 {
+		client := server.Client()
+		writer.c.httpClient = client
+		writer.c.freshHTTPClient = client
+		writer.c.uploadHTTPClient = client
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	go func() {

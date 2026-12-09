@@ -1,3 +1,13 @@
+## 2026-12-09 — HTTP/2 multipart cancellation regression
+
+- Extended the no-blind-retry multipart cancellation case to verified loopback
+  TLS HTTP/2 alongside HTTP/1.1. The fixture confirms the negotiated protocol,
+  cancellation result, one session POST/one multipart POST, and persistent
+  in-memory pathname quarantine. Five focused local iterations passed. Linux
+  CI now repeats both cases five times under `-race` and requires all ten PASS
+  markers. This does not establish provider-side or mounted FUSE cancellation
+  behavior; those release gates remain open.
+
 ## 2026-12-09 — Real-provider Transmission/FUSE dual-crash recovery PASS
 
 - One-use scope `/_go_sberdisk_rwtest_v116dual_2ac1d36a63574c2f` passed
