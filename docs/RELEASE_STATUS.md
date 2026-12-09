@@ -1,5 +1,37 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — rclone plugin and read-only FUSE runtime
+
+The sealed source for code commit `93a001d078dc0ba0de7ca93a47dffc3573f5f3c9`
+passed the release source-content audit (952 files, 9,277,440 bytes, SHA-256
+`c6880098a583cffb2dee2d459d0dbcf6cda5bfd3ed0a693ca7d4d3702de09638`). The
+same archive hash was verified on the Ubuntu 24.04 VPS. In an ephemeral
+Docker container using the pinned Go 1.26.11 image, 0.5 CPU, 1,536 MiB RAM,
+no swap and `/dev/fuse`, `scripts/ci_rclone_plugin_fuse.sh` passed with
+`RCLONE_PLUGIN_LIST_COPY_FUSE_RO_PASS`: dynamic provider registration,
+recursive listing, exact recursive copy and cold read-only FUSE reads passed;
+the write probe returned `EROFS`. The fixture used its fixed dummy token and
+loopback-only mock API; it made no SberDisk request. The first container
+invocation exited 1 before the script started because login-shell startup
+removed the Go PATH; the corrected non-login invocation completed in 29s
+with exit 0. Both containers were destroyed. rclone emitted two `no overview
+data found for "sberdisk"` diagnostics because the plugin backend has no
+upstream overview YAML, but provider registration and every required script
+assertion succeeded; this is a documentation metadata warning, not a missing
+backend or failed data operation.
+
+VPS disk was 85% used before the run (6,246,359,040 bytes free after the
+source extraction) and 85% after it (6,246,023,168 bytes free, a 335,872-byte
+decrease during container execution). Available RAM changed from 2,594,779,136
+to 2,578,685,952 bytes; swap stayed 0. The Docker event reported exit 0;
+production RO PID 2123201 stayed active, with zero restarts and zero service
+OOM events. The test container was absent at teardown. Earlier in this
+checkpoint, 85,184,512 bytes of completed repro source snapshots and
+rebuildable binaries were removed after confirming no process used them;
+unique mock logs, provider outputs and copied fixture files were retained.
+Hosted GitHub CI, other v1 release gates and production acceptance remain
+open (`production_accepted=false`).
+
 ## 2026-12-09 — current auth and SDK regression sweep
 
 At HEAD `bd9046e`, `go test ./internal/auth ./pkg/sberdisk -count=1` passed
