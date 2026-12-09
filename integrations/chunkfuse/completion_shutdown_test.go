@@ -284,6 +284,9 @@ func completionShutdown(t *testing.T, live, applied, uploadHTTP2 bool) {
 							// until unmount cancels this HTTP/2 stream.
 							recorder := httptest.NewRecorder()
 							mock.ServeHTTP(recorder, r)
+							if recorder.Code < http.StatusOK || recorder.Code >= http.StatusMultipleChoices {
+								t.Errorf("applied HTTP/2 mock final returned status %d", recorder.Code)
+							}
 						} else {
 							if _, err := io.Copy(io.Discard, r.Body); err != nil {
 								t.Errorf("consume absent-outcome upload body: %v", err)
