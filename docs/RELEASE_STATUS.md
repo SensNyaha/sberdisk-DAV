@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — Windows regression sweep
+
+On current candidate `b8a2870`, `go test ./cmd/... ./internal/... ./pkg/...`
+passed the CLI, `internal/auth`, and `pkg/sberdisk` packages, but the complete
+sweep is not a Windows pass: `pkg/chunkmerge` cannot run in this restricted
+Windows environment because directory fsync returns `Access is denied` and
+symlink fixtures require a privilege the runner lacks. Those filesystem gates
+remain for Linux CI; no security assertion was weakened. `go vet
+./cmd/... ./internal/... ./pkg/...` passed. No source or provider state was
+changed. No VPS test ran, so current VPS SSD/RAM/OOM measurements are
+unavailable; production readiness remains false and hosted Linux CI is pending.
+
 ## 2026-12-09 — repeated P0-02 recovery CI checkpoint
 
 The source/workflow candidate `bba223b0952e472e6ae7e58c4441bbcea1e9b263`
