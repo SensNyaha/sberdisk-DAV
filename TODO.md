@@ -1,3 +1,11 @@
+P0-04/P1-05, 2026-12-09. Commit `8437fc2` passed the focused immutable
+metadata timeout retry regression under `-race` on the Ubuntu VPS using the
+pinned Go 1.26.11 Docker image (4.542s, exit 0, sampled RSS 348 MiB, no OOM or
+restart). The test was offline/loopback only. This validates the safe GET
+retry change but does not close retained 4 GiB cleanup, hosted CI or production
+acceptance. Exact resource and cleanup records are in
+`docs/RELEASE_STATUS.md`.
+
 P0-04, 2026-12-09. The retained 4 GiB cleanup attempt for
 `v151large_427b23417cd641d0` failed before a transaction on a source metadata
 GET timeout. No delete/purge POST occurred; the original receipts, objects and

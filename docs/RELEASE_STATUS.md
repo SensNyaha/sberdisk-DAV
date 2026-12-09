@@ -1,5 +1,26 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — VPS race check for immutable metadata timeout retries
+
+Commit `8437fc2` passed
+`TestImmutableMetadataLookupAllowsThreeBoundedTimeoutRetries` under `-race`
+on the Ubuntu 24.04 VPS in pinned Go 1.26.11 Docker (`4.542s`, exit 0). The
+loopback HTTP/2 fixture verified recovery after three consecutive stalled
+metadata GET connections and bounded refusal after four. The container used
+no network, read-only rootfs, 0.75 CPU and 1.5 GiB RAM. Sampled RSS was
+348 MiB; Docker events show `die 0`, with no OOM event or restart. This adds
+validation for the retry change only; it is not the full ChunkFUSE hosted CI
+job and does not establish live cleanup success.
+
+VPS SSD free space was 5,489,270,784 bytes before transfer, 5,478,232,064 at
+the sampled low point and 5,498,527,744 after cleanup (87% used). Host
+available RAM after the run was 2,572,746,752 bytes, swap 0. Removed the exact
+completed test source extraction and tar (17,802,756 bytes); their local tar
+was also removed. Test artifacts are absent. Production RO mount PID 2123201
+remained active with zero restarts. The retained 4 GiB cleanup gate remains
+open after metadata GET timeouts before transaction creation; see the prior
+entry for its unchanged ledger and evidence.
+
 ## 2026-12-09 — bounded retry for immutable metadata GETs; 4 GiB cleanup remains open
 
 The exact retained 4 GiB cleanup action for scope
