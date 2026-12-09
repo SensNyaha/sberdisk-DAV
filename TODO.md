@@ -249,7 +249,8 @@ for the candidate-receipt SIGKILL fixture. It binds a sealed plan and prior
 crash/result hashes, rechecks both full object hashes and exact sandbox contents,
 then permits only the two reviewed soft-deletes and two same-ID purges. A durable
 transport ledger carries forward the accepted 61 attempts/2,967,266 reserved
-bytes, caps cumulative use at 128/8 MiB, and stops on any unresolved POST. The
+bytes, caps crash recovery at 128 operations and exact cleanup at 144 total
+operations (both within 8 MiB), and stops on any unresolved POST. The
 first replacement cleanup worker performed the two exact planned soft-deletes
 and the provider IDs were later recorded absent from Trash, but its final root
 listing hit the 128-op ceiling. The result file was not written. This exposed
@@ -260,7 +261,12 @@ separately planned GET-only audit confirmed both exact IDs absent from active
 namespace and Trash and the provider root empty; cumulative use is 140
 attempts/3,491,606 bytes, with no reset. All three new transport guards passed
 five Linux repetitions; hosted CI and a fresh instrumented cleanup acceptance
-remain open.
+remain open. The follow-up candidate-receipt canary in a fresh scope also
+failed during GET recovery: two exact rename POSTs were admitted, then the
+provider reported an accepted rename not yet visible. The actor has two
+unresolved local intents and no terminal result; preserve it and do not replay
+or clean it until a separate GET-only identity review. Production mount stayed
+read-only and unchanged.
 
 The separate shared-staging endurance actor completed two finals and cold
 full-SHA/EROFS checks but failed its final quota assertion after 2h45m. Retained

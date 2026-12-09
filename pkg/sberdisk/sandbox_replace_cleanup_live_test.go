@@ -25,7 +25,10 @@ func TestReplacementCrashGateOnlyAdmitsExactCleanupIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer log.Close()
-	gate := &replacementCrashGate{log: log, counts: make(map[string]int), allowedDeletes: []int64{701}, allowedPurges: []int64{701}}
+	gate := &replacementCrashGate{
+		log: log, counts: make(map[string]int), allowedDeletes: []int64{701}, allowedPurges: []int64{701},
+		last: replacementCrashAttempt{AttemptedOps: 61, ReservedBytes: 2_967_266}, operationLimit: replacementCleanupOps,
+	}
 	for _, body := range []string{
 		`{"fileIds":["702"]}`, `{"fileIds":["701","702"]}`,
 		`{"fileIds":["701"],"extra":true}`, `{"fileIds":["702"],"fileIds":["701"]}`,
@@ -53,7 +56,7 @@ func TestReplacementCrashGateOnlyAdmitsExactCleanupIDs(t *testing.T) {
 			t.Fatalf("exact reviewed %s was refused: %q %v", tc.kind, kind, err)
 		}
 	}
-	if gate.counts["delete"] != 1 || gate.counts["purge"] != 1 || gate.last.AttemptedOps != 2 {
+	if gate.counts["delete"] != 1 || gate.counts["purge"] != 1 || gate.last.AttemptedOps != 63 {
 		t.Fatal("unexpected cleanup mutation accounting", gate.counts, gate.last)
 	}
 }
@@ -64,6 +67,8 @@ type replacementCleanupTarget struct {
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 }
+
+const replacementCleanupOps = 144
 
 type replacementCleanupPlan struct {
 	Version               int                        `json:"version"`
@@ -188,7 +193,7 @@ func TestRealReplacementCrashScopeCleanup(t *testing.T) {
 		!validPendingDigest(plan.Transaction) || !validPendingDigest(plan.CrashPlanSHA256) ||
 		!validPendingDigest(plan.CrashResultSHA256) || !validPendingDigest(plan.AdmittedSHA256) ||
 		plan.BaselineReservedBytes != 2_967_266 || plan.BaselineAttemptedOps != 61 ||
-		plan.MaxReservedBytes != replacementCrashBytes || plan.MaxAttemptedOps != replacementCrashOps || len(plan.Targets) != 2 {
+		plan.MaxReservedBytes != replacementCrashBytes || plan.MaxAttemptedOps != replacementCleanupOps || len(plan.Targets) != 2 {
 		t.Fatal("sealed replacement cleanup plan does not match the reviewed scope")
 	}
 	resultBytes, err := os.ReadFile(filepath.Join(base, "result.json"))
@@ -239,6 +244,7 @@ func TestRealReplacementCrashScopeCleanup(t *testing.T) {
 	c, gate := replacementCrashClient(t, base, "cleanup", replacementCrashAttempt{
 		AttemptedOps: plan.BaselineAttemptedOps, ReservedBytes: plan.BaselineReservedBytes,
 	})
+	gate.operationLimit = plan.MaxAttemptedOps
 	for _, target := range plan.Targets {
 		gate.allowedDeletes = append(gate.allowedDeletes, target.ID)
 		gate.allowedPurges = append(gate.allowedPurges, target.ID)
