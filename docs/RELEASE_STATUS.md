@@ -1,5 +1,17 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — repeated P0-02 recovery CI checkpoint
+
+The source/workflow candidate `bbe41abfc9c8be98973ed677711f237891ea7fe9`
+passed the sealed-source private-content audit: 951 files, 9,267,200 bytes,
+SHA-256 `2309ee2970f8311787d3bca09d1b366ab32c52e1804ae447dc211bc490b404d2`.
+The current Linux CI selection now requires repeated PASS markers for source-GET
+cancel/deadline handling, graceful worker shutdown, queue corruption/rebinding/
+overflow and unsafe/corrupt history refusal. These gates have not run on the
+hosted runner. The HTTP/2 mounted shutdown fixture remains compile/vet-only;
+its Linux kernel-FUSE runtime has not been exercised. This checkpoint makes no
+new SberDisk API request and performs no deployment. `production_accepted=false`.
+
 ## 2026-12-09 — local P0-02 and CI checkpoint
 
 The code/workflow candidate `d04663d1bbbe305f94bfc6e98b9fe15e40e46426` passed
