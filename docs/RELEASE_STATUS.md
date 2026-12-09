@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — HTTP/2 unknown-final kernel-FUSE runtime
+
+Current source `3cabf8c` passed the offline
+`TestCompletionShutdownDuringUnknownHTTP` kernel-FUSE runtime on the native
+Ubuntu 24.04 VPS. All four required outcomes passed: HTTP/1.1 and HTTP/2,
+each with the mock final applied or absent. The fixture retained uncertain
+completion state, issued no retry, cold-read the mounted data and enforced
+EROFS. It used only the loopback mock; no SberDisk API request or provider
+mutation occurred. The Linux/amd64 test binary was cross-compiled on Windows
+with Go 1.27.4 and `CGO_ENABLED=0` (SHA-256
+`c863814213152b31a27a498f12804defed41bbf5d484f992b5ff1b37f922b737`) and ran
+under a transient systemd limit of 50% CPU, 1 GiB RAM and 15 minutes; the four
+subtests completed in 6.68 seconds with exit 0. This is runtime evidence, not
+the pinned Go 1.26.11 `-race` hosted CI gate. The temporary test binary and
+all four FUSE temp directories were removed. VPS disk ended at 83% used with
+7,298,965,504 bytes free; RAM available was about 2.35 GB, swap 0. Production
+RO PID 2123201 remained active with zero restarts and zero service OOM events.
+`production_accepted=false`.
+
 ## 2026-12-09 — VPS storage and runtime checkpoint
 
 Read-only inspection reached the VPS with the existing user SSH key. Before
