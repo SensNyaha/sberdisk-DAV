@@ -206,6 +206,20 @@ jobs:
               printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$protocol/$outcome "
             done
           done
+      - name: Repeat completion source-GET cancellation without corrupting or advancing the job
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -timeout=5m -run '^(TestCompletionCanceledSourceGETIsNotCorrupt|TestCompletionWorkerShutdownDuringSourceGETPreservesAttempt)$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          canceled="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestCompletionCanceledSourceGETIsNotCorrupt ' || true)"
+          shutdown="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestCompletionWorkerShutdownDuringSourceGETPreservesAttempt ' || true)"
+          test "$canceled" -eq 5
+          test "$shutdown" -eq 5
       - name: Verify session and acknowledged multipart SIGKILL recovery without replay
         working-directory: integrations/chunkfuse
         shell: bash

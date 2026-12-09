@@ -1,3 +1,9 @@
+P0-02, 2026-12-09. Linux ChunkFUSE CI now repeats source GET cancel/deadline
+classification and graceful worker shutdown while the immutable GET is
+blocked, five times each under `-race`. The workflow requires five explicit
+PASS records per test; hosted execution is pending. No new provider traffic or
+state mutation is part of these cases. See `docs/TODO_TORRENT_PIPELINE.md`.
+
 P1-05, 2026-12-08 follow-up. The sealed source for commit
 `585ad95cb4044d488614a2120da6ef522fe23775` passed the private-content audit
 (949 files, source SHA-256

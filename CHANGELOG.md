@@ -1,3 +1,11 @@
+## 2026-12-09 — Repeat completion cancellation recovery in Linux CI
+
+- Added five `-race` repetitions of source GET cancellation/deadline
+  classification and graceful worker shutdown while the immutable GET is
+  blocked. CI requires five explicit PASS lines for each test. The tests
+  preserve attempt=0, pending state, no seal and no mutation request. The
+  workflow change is committed but hosted execution is still pending.
+
 ## 2026-12-09 — HTTP/2 mounted completion shutdown coverage
 
 - Extended the kernel-FUSE unknown-final shutdown fixture with verified TLS

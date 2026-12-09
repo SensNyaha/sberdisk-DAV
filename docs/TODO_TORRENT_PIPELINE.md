@@ -18,7 +18,10 @@ not provider-side or mounted FUSE cancellation acceptance.
 Graceful worker cancellation during a blocked read-only source GET also passed
 on the VPS under `PrivateNetwork`, CPU 20%, RAM 768 MiB and no swap. It exited
 0 in 47.27s, left the job pending at attempt 0 with no seal, and made no API
-request; the exact temporary binary was removed. Provider request-cut
+request; the exact temporary binary was removed. Linux CI now repeats both
+cancel/deadline classification and graceful worker-shutdown cases five times
+under `-race`, requiring five PASS lines for each test. This CI gate is added
+but has not run on the hosted runner yet. Provider request-cut
 acceptance is now covered; hosted CI and cancellation at other mutation
 phases, live simultaneous client/FUSE crash, metadata-corruption and power-loss
 boundaries remain open.
