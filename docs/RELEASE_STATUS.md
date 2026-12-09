@@ -1,5 +1,20 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — VPS storage and runtime checkpoint
+
+Read-only inspection reached the VPS with the existing user SSH key. Before
+cleanup the root filesystem was 83% used with 7,108,550,656 bytes free; after
+removing one unreferenced `/tmp/go-build1100990185` Go work directory
+(190,500,864 bytes on disk), it had 7,299,031,040 bytes free and remained 83%
+used. The directory held only compiler/test build outputs; no process or open
+reference used it. No logs, journals, recovery state, credentials, Docker
+images, caches or test results were removed. Docker reports 3.789 GB build
+cache, of which 2.711 GB is private; the largest old private layers belong to
+other application builds, so they were left intact. No SberDAV writer/test
+service was active. Production `sberdav-mount.service` remained active on PID
+2123201 with zero restarts and zero cgroup OOM events. Available RAM was
+2,341,732,352 bytes, swap 0. No new VPS test/build ran; `production_accepted=false`.
+
 ## 2026-12-09 — Windows regression sweep
 
 On current candidate `b8a2870`, `go test ./cmd/... ./internal/... ./pkg/...`
