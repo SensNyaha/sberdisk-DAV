@@ -9,7 +9,11 @@ single closed, open-ended, and suffix byte ranges, including `206` response
 bodies and `Content-Range`; malformed or unsatisfiable ranges still return
 416. Table-driven parser coverage passes with `go test
 ./testdata/mockapi`; `go vet ./testdata/mockapi` and `git diff --check` also
-pass. The exact FUSE CI script has not yet been rerun. The current session
+pass, including assertions for actual 206/416 response status, body and range
+headers. A broad Windows `go test ./...` attempt could not validate the Linux
+FUSE job: fetching rclone dependencies was interrupted by the host, and two
+other packages require POSIX private-file permissions unavailable in this
+Windows environment. The exact FUSE CI script has not yet been rerun. The current session
 cannot reach the VPS: Windows OpenSSH reports public-key authentication
 failure, the profile's `.ssh` directory is inaccessible, and no SSH agent is
 available; Docker Desktop's named pipe is also absent. The VPS resource
