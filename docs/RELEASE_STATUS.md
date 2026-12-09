@@ -1,5 +1,26 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — local P0-02 and CI checkpoint
+
+The code/workflow candidate `d04663d1bbbe305f94bfc6e98b9fe15e40e46426` passed
+the sealed-source private-content audit before this status-only update: 951
+files, 9,256,960 bytes, SHA-256
+`d40d68fee613fcfc56d24c6c0cedc2f1060cfb8fcddd14617b734850edf795e1`. The
+mounted completion shutdown fixture now covers verified TLS HTTP/2 as well as
+HTTP/1.1, with applied and absent outcomes; its Linux test binary compiled and
+`go vet ./...` passed at the code commit. Linux CI now also repeats graceful
+source-GET cancel/deadline classification and worker shutdown five times under
+`-race`. These latest workflow gates have **not** run on a hosted runner, and
+the new HTTP/2 FUSE runtime cases have not run locally. The previous Windows
+`internal/auth` and `pkg/sberdisk` suites and vet passed before these workflow-
+and test-only commits. The branch is nine commits ahead of `origin/main` after
+this status update.
+
+No VPS test or deployment ran for this checkpoint; current VPS disk/RAM/OOM
+metrics are unavailable. Production RO was not touched. Reproducible offline
+RC packaging from this exact HEAD is not verified, and
+`production_accepted=false` remains in force.
+
 ## 2026-12-09 — live provider request-cut follow-up
 
 The tested code candidate is `2dba1e1` (`Parameterize live request recovery
