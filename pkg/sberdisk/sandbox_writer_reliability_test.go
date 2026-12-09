@@ -473,8 +473,8 @@ func TestSandboxSamePathConcurrentUploadRejectedBeforeNetwork(t *testing.T) {
 	}
 }
 
-// Cancellation after the multipart POST starts must stop streaming and not
-// automatically create or transmit any second upload session.
+// Cancellation after the multipart POST starts must stop streaming, persist
+// quarantine, and never transmit another session after writer restart.
 func TestSandboxMultipartCancelNoBlindRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -489,13 +489,14 @@ func TestSandboxMultipartCancelNoBlindRetry(t *testing.T) {
 func testSandboxMultipartCancelNoBlindRetry(t *testing.T, useHTTP2 bool) {
 	t.Helper()
 	started := make(chan struct{})
-	var sessionPosts, filePosts atomic.Int32
+	var gets, sessionPosts, filePosts atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if useHTTP2 && r.ProtoMajor != 2 {
 			t.Errorf("expected HTTP/2 request, got %s", r.Proto)
 		}
 		switch r.URL.Path {
 		case "/files":
+			gets.Add(1)
 			emptyRemoteList(w)
 		case "/upload/multisessions":
 			sessionPosts.Add(1)
@@ -534,7 +535,8 @@ func testSandboxMultipartCancelNoBlindRetry(t *testing.T, useHTTP2 bool) {
 		server.Start()
 	}
 	defer server.Close()
-	writer := offlineUploadWriter(t, server.URL)
+	journalDir := t.TempDir()
+	writer := persistentMockWriter(t, server.URL, journalDir)
 	if useHTTP2 {
 		client := server.Client()
 		writer.c.httpClient = client
@@ -544,7 +546,7 @@ func testSandboxMultipartCancelNoBlindRetry(t *testing.T, useHTTP2 bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	go func() {
-		_, err := writer.Upload(ctx, safeConcurrentTestRoot+"/cancel.bin",
+		_, err := writer.UploadOwned(ctx, safeConcurrentTestRoot+"/cancel.bin",
 			"application/octet-stream", 1<<20, bytes.NewReader(bytes.Repeat([]byte("X"), 1<<20)))
 		result <- err
 	}()
@@ -570,13 +572,17 @@ func testSandboxMultipartCancelNoBlindRetry(t *testing.T, useHTTP2 bool) {
 		t.Fatalf("unsafe blind retry after cancellation sessions=%d filePosts=%d",
 			sessionPosts.Load(), filePosts.Load())
 	}
-	_, retryErr := writer.Upload(context.Background(), safeConcurrentTestRoot+"/cancel.bin",
+	// Reopen the durable journal as a new process would; an in-memory guard is
+	// insufficient evidence that a restart cannot repeat the uncertain POST.
+	fresh := persistentMockWriter(t, server.URL, journalDir)
+	_, retryErr := fresh.UploadOwned(context.Background(), safeConcurrentTestRoot+"/cancel.bin",
 		"application/octet-stream", 1<<20, forbiddenInputReader{})
 	if !errors.Is(retryErr, ErrSandboxUploadOutcomeUncertain) {
 		t.Fatalf("cancellation must quarantine ambiguous outcome: %v", retryErr)
 	}
-	if sessionPosts.Load() != 1 || filePosts.Load() != 1 {
-		t.Fatal("cancelled upload was automatically repeated")
+	if gets.Load() != 1 || sessionPosts.Load() != 1 || filePosts.Load() != 1 {
+		t.Fatalf("restart retry performed network traffic GET=%d sessions=%d files=%d",
+			gets.Load(), sessionPosts.Load(), filePosts.Load())
 	}
 }
 

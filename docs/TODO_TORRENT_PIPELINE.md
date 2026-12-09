@@ -10,11 +10,11 @@ with zero swap/OOM events. Test details and the wrapper's post-PASS `df`
 CRLF error are recorded in `TORRENT_COMPLETION_CRASH_ACCEPTANCE.md`.
 The SDK multipart-cancellation regression now runs over both HTTP/1.1 and
 verified loopback TLS HTTP/2. It requires the HTTP/2 protocol, returns the
-canceled caller without a second session or file POST, and keeps the pathname
-quarantined. Five focused local iterations passed; Linux CI repeats both modes
-five times under `-race` with ten explicit PASS lines required. This is a
-loopback SDK transport check, not provider-side or mounted FUSE cancellation
-acceptance.
+canceled caller without a second session or file POST, and keeps the path
+quarantined in the durable journal after reopening a fresh writer. Five focused
+local iterations passed; Linux CI repeats both modes five times under `-race`
+with ten explicit PASS lines required. This is a loopback SDK transport check,
+not provider-side or mounted FUSE cancellation acceptance.
 Graceful worker cancellation during a blocked read-only source GET also passed
 on the VPS under `PrivateNetwork`, CPU 20%, RAM 768 MiB and no swap. It exited
 0 in 47.27s, left the job pending at attempt 0 with no seal, and made no API
