@@ -244,6 +244,12 @@ under `-race`. A missing or renamed test can no longer make an empty `-run`
 selection look green. This strengthens the offline CI gate; hosted execution
 and the remaining replacement acceptance are still open.
 
+P1-02/P1-05, 2026-12-09 follow-up. Windows CI now requires ten explicit
+read-only transport/inspector PASS lines across five repeats; Linux requires the
+same under `-race`. The exact Windows workflow command produced all ten PASS
+lines locally. GitHub-hosted status remains unverified because `gh` is absent
+and the GitHub Actions endpoints were not accessible from this environment.
+
 P1-02/P1-03/P1-05, 2026-12-09. Added an opt-in real-provider cleanup follow-up
 for the candidate-receipt SIGKILL fixture. It binds a sealed plan and prior
 crash/result hashes, rechecks both full object hashes and exact sandbox contents,

@@ -123,6 +123,9 @@
   and attempt/admission evidence stayed byte-identical. No cloud mutation,
   cleanup or purge occurred. See
   [replacement recovery](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md).
+- Linux and Windows CI now repeat the read-only inspector and transport guards
+  five times and require all ten named PASS lines; the exact Windows step
+  simulation passed locally. Hosted workflow execution remains open.
 
 ## 2026-12-06 — bounded VPS purge pass v19
 

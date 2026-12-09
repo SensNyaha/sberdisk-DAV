@@ -19,6 +19,15 @@ jobs:
         run: go test ./pkg/sberdisk -run '^(TestUploadJournalInspectionSerializesCompleteMarkerStates|TestUploadJournalChecksumReplacementWithConcurrentReaders|TestUploadJournalPersistentWindowsHandleFailsClosed|TestSandboxJournalUploadLookupFailureRequiresDurableRelease|TestMultipartEarlyHTTPStatusRetainedAfterSourceRead|TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup|TestReplacementJournalRejectsDuplicateKeysAndSymlink|TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration|TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart|TestResumeReplacementBeforeBackupNeverRepeatsAnUncertainFirstRename|TestResumeReplacementNeverReplaysAnUncertainPublication|TestImmutableMetadataExtraRetryRequiresConsecutiveTimeouts|TestSandboxUploadPreflightRestartsListingAfterLaterPageTimeout|TestSandboxUploadPreflightRestartsListingAfterLaterPageHTTP503|TestSandboxUploadCancellationAfterPreflightIsDefinitelyNotDispatched|TestSandboxUploadPreDispatchReleaseFailureStaysQuarantined)$' -count=5
       - name: Repeat replacement recovery phase and evidence regressions
         run: go test ./pkg/sberdisk -run '^(TestResumeReplacementBeforeFirstRename|TestResumeReplacementBeforeBackupRefusesUnprovedCandidateOrLayout|TestResumeReplacementPublishesOnlyTheUnattemptedRename|TestResumeReplacementRefusesUnprovedBackupOrVacancy|TestRecoverPublishedReplacementSettlesOnlyAfterExactProof|TestRecoverPublishedReplacementRefusesMissingOrForeignEvidence)$' -count=5
+      - name: Repeat read-only replacement inspector guards
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = go test -count=5 -v ./pkg/sberdisk -run '^(TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork|TestReplacementInspectorRequiresReadOnlyClient)$' 2>&1
+          $output | ForEach-Object { "$_" }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $passes = @($output | Select-String -Pattern '^--- PASS: (TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork|TestReplacementInspectorRequiresReadOnlyClient) ')
+          if ($passes.Count -ne 10) { throw "Expected ten explicit read-only inspector PASS lines; got $($passes.Count)" }
       - name: Run complete SDK regression suite on Windows
         run: go test ./pkg/sberdisk -count=1
       - name: Verify Windows SSO host and confirmation-page boundaries
@@ -53,6 +62,17 @@ jobs:
           printf '%s\n' "$output"
           passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementSIGKILLAfterCandidateReceipt ' || true)"
           test "$passes" -eq 5
+      - name: Repeat read-only replacement inspector guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -v ./pkg/sberdisk -run '^(TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork|TestReplacementInspectorRequiresReadOnlyClient)$' 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -Ec '^--- PASS: (TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork|TestReplacementInspectorRequiresReadOnlyClient) ' || true)"
+          test "$passes" -eq 10
       - name: Repeat exact-ID replacement cleanup transport guard
         shell: bash
         run: |
