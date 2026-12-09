@@ -249,12 +249,25 @@ for the candidate-receipt SIGKILL fixture. It binds a sealed plan and prior
 crash/result hashes, rechecks both full object hashes and exact sandbox contents,
 then permits only the two reviewed soft-deletes and two same-ID purges. A durable
 transport ledger carries forward the accepted 61 attempts/2,967,266 reserved
-bytes, caps cumulative use at 128/8 MiB, and stops on any unresolved POST. Linux
-CI repeats the exact-ID mutation gate five times under `-race`; live cleanup and
-hosted CI remain pending at this checkpoint. The separate shared-staging
-endurance actor completed two finals and cold full-SHA/EROFS checks but failed
-its final quota-delta assertion after 2h45m; preserve the actor and evidence,
-and diagnose the quota reconciliation before any new endurance run.
+bytes, caps cumulative use at 128/8 MiB, and stops on any unresolved POST. The
+first replacement cleanup worker performed the two exact planned soft-deletes
+and the provider IDs were later recorded absent from Trash, but its final root
+listing hit the 128-op ceiling. The result file was not written. This exposed
+that purge uses a fresh HTTP client which the cleanup transport had not wrapped;
+the two purge requests therefore bypassed the harness observer. Never replay
+this consumed cleanup actor. The client now wraps all three transports. A
+separately planned GET-only audit confirmed both exact IDs absent from active
+namespace and Trash and the provider root empty; cumulative use is 140
+attempts/3,491,606 bytes, with no reset. All three new transport guards passed
+five Linux repetitions; hosted CI and a fresh instrumented cleanup acceptance
+remain open.
+
+The separate shared-staging endurance actor completed two finals and cold
+full-SHA/EROFS checks but failed its final quota assertion after 2h45m. Retained
+quota delta is 3,256,959,157 bytes; both exact final sizes plus 1,249 planned
+source sizes total 3,256,877,044 bytes, leaving an unexplained 82,113-byte
+excess. Preserve the actor and evidence; diagnose provider/accounting residue
+before any new endurance run.
 
 P0-02, 2026-12-08. The FUSE-required Linux CI job now also runs
 `TestCompletionShutdownDuringUnknownHTTP` under `-race` and requires explicit

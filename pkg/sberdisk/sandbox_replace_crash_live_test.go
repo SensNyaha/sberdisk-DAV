@@ -50,6 +50,7 @@ type replacementCrashGate struct {
 	before         func(*http.Request) error
 	allowedDeletes []int64
 	allowedPurges  []int64
+	operationLimit int
 }
 
 func (g *replacementCrashGate) wrap(next http.RoundTripper) http.RoundTripper {
@@ -150,7 +151,11 @@ func (g *replacementCrashGate) reserve(req *http.Request) (string, error) {
 	default:
 		return "", ErrWriteContractUnverified
 	}
-	if g.stopped || g.counts[kind] >= max || g.last.AttemptedOps >= replacementCrashOps || payload > replacementCrashBytes-g.last.ReservedBytes {
+	operationLimit := g.operationLimit
+	if operationLimit <= 0 {
+		operationLimit = replacementCrashOps
+	}
+	if g.stopped || g.counts[kind] >= max || g.last.AttemptedOps >= operationLimit || payload > replacementCrashBytes-g.last.ReservedBytes {
 		return "", errors.New("replacement crash fixture exhausted its original budget")
 	}
 	attempt := replacementCrashAttempt{kind, g.last.AttemptedOps + 1, g.last.ReservedBytes + payload}
@@ -232,9 +237,31 @@ func replacementCrashClient(t *testing.T, base, actor string, initial replacemen
 		t.Fatal("replacement crash client unavailable", err)
 	}
 	g := &replacementCrashGate{log: log, counts: make(map[string]int), last: initial, readOnly: actor == "observer"}
-	c.httpClient.Transport = g.wrap(c.httpClient.Transport)
-	c.uploadHTTPClient.Transport = g.wrap(c.uploadHTTPClient.Transport)
+	replacementCrashWrapClients(c, g)
 	return c, g
+}
+
+func replacementCrashWrapClients(c *Client, g *replacementCrashGate) {
+	c.httpClient.Transport = g.wrap(c.httpClient.Transport)
+	c.freshHTTPClient.Transport = g.wrap(c.freshHTTPClient.Transport)
+	c.uploadHTTPClient.Transport = g.wrap(c.uploadHTTPClient.Transport)
+}
+
+func TestReplacementCrashGateWrapsEveryHTTPClient(t *testing.T) {
+	pass := replacementCrashRoundTrip(func(*http.Request) (*http.Response, error) { return nil, nil })
+	c := &Client{
+		httpClient:       &http.Client{Transport: pass},
+		freshHTTPClient:  &http.Client{Transport: pass},
+		uploadHTTPClient: &http.Client{Transport: pass},
+	}
+	replacementCrashWrapClients(c, &replacementCrashGate{counts: make(map[string]int)})
+	for name, client := range map[string]*http.Client{
+		"api": c.httpClient, "fresh-api": c.freshHTTPClient, "upload": c.uploadHTTPClient,
+	} {
+		if _, ok := client.Transport.(replacementCrashRoundTrip); !ok {
+			t.Fatalf("%s HTTP client bypasses the cleanup transport gate", name)
+		}
+	}
 }
 
 type replacementCrashBoundary struct {

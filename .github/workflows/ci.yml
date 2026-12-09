@@ -64,6 +64,28 @@ jobs:
           printf '%s\n' "$output"
           passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementCrashGateOnlyAdmitsExactCleanupIDs ' || true)"
           test "$passes" -eq 5
+      - name: Repeat cumulative read-only replacement cleanup audit guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -run '^TestReplacementCleanupAuditGateIsReadOnlyAndCumulative$' -v ./pkg/sberdisk 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementCleanupAuditGateIsReadOnlyAndCumulative ' || true)"
+          test "$passes" -eq 5
+      - name: Repeat replacement gate wrapping for every HTTP client
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -run '^TestReplacementCrashGateWrapsEveryHTTPClient$' -v ./pkg/sberdisk 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestReplacementCrashGateWrapsEveryHTTPClient ' || true)"
+          test "$passes" -eq 5
       - name: Repeat owned purge unknown-outcome recovery without replay
         run: go test -race -count=5 ./pkg/sberdisk -run '^TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends$'
       - name: Repeat Linux replacement recovery phase and evidence regressions
