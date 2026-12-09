@@ -43,6 +43,12 @@ production fault option. Upload connections use HTTP/1.1 without reuse;
 metadata/download retain normal ALPN negotiation. This is a response-loss
 test, not a mid-body crash or proof about normal HTTP/2 stream cancellation.
 
+On 2026-12-09 the kernel fixture was extended with verified TLS HTTP/2 final
+upload cases for both applied and absent provider outcomes. The HTTP/2 handler
+withholds the final response until unmount cancels the request stream. The
+Linux test binary cross-compiles, but this extension has not yet run under
+Linux kernel FUSE or `-race`; it is not acceptance evidence yet.
+
 Unmount must cancel the owner within five seconds, release the withheld
 reader without explicit test teardown, persist a blocked/sealed job and
 retain the SDK marker byte-for-byte. A cold mount verifies all 16,507 source

@@ -22,6 +22,10 @@ request; the exact temporary binary was removed. Provider request-cut
 acceptance is now covered; hosted CI and cancellation at other mutation
 phases, live simultaneous client/FUSE crash, metadata-corruption and power-loss
 boundaries remain open.
+The mounted unknown-final shutdown fixture now also has applied/absent cases
+for a verified TLS HTTP/2 upload stream. Its Linux test binary cross-compiles;
+execution still requires Linux kernel FUSE and race CI, so this extension is
+not counted as a pass yet.
 
 P1-01, 2026-12-08 follow-up. The required stock Transmission / owner-write
 SIGKILL CI selection passed twice under `-race` on the target VPS (65.51s and

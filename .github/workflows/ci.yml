@@ -191,7 +191,7 @@ jobs:
           printf '%s\n' "$output"
           passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestStockTransmissionAndOwnerSIGKILLDuringWrite ' || true)"
           test "$passes" -eq 2
-      - name: Verify applied and absent unknown-final outcomes on kernel FUSE
+      - name: Verify applied and absent unknown-final outcomes on HTTP/1.1 and HTTP/2 kernel FUSE
         working-directory: integrations/chunkfuse
         shell: bash
         run: |
@@ -201,8 +201,10 @@ jobs:
             exit 1
           }
           printf '%s\n' "$output"
-          for outcome in applied absent; do
-            printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$outcome "
+          for protocol in http1 http2; do
+            for outcome in applied absent; do
+              printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$protocol/$outcome "
+            done
           done
       - name: Verify session and acknowledged multipart SIGKILL recovery without replay
         working-directory: integrations/chunkfuse

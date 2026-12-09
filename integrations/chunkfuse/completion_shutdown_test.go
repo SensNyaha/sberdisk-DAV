@@ -32,8 +32,8 @@ import (
 	sdk "github.com/SensNyaha/sberdisk-DAV/pkg/sberdisk"
 )
 
-// Test-only direct verified TLS connection. HTTP/1.1 + no keep-alive makes
-// upload attempts countable without parsing/persisting HTTP or credentials.
+// Test-only direct verified TLS connection. HTTP/1.1 or HTTP/2 makes upload
+// attempts countable without parsing/persisting HTTP or credentials.
 // A final response is withheld only AFTER the SDK fsyncs the source checksum.
 // No proxy, certificate bypass, production SDK option or fault flag is added.
 type completionHTTPGate struct {
@@ -45,6 +45,8 @@ type completionHTTPGate struct {
 	mu                 sync.Mutex
 	connections        []*completionHTTPGateConn
 	onlyFirst          bool
+	uploadHTTP2        bool
+	negotiatedUploadH2 atomic.Bool
 	selected           atomic.Pointer[completionHTTPGateConn]
 	resume             <-chan struct{}
 }
@@ -86,6 +88,11 @@ func (g *completionHTTPGate) closeAll() {
 		_ = c.Close()
 	}
 }
+func (g *completionHTTPGate) waitForStreamCancellation(ctx context.Context) {
+	g.heldOnce.Do(func() { close(g.held) })
+	<-ctx.Done()
+	g.exitOnce.Do(func() { close(g.exited) })
+}
 func (g *completionHTTPGate) transport(mock *httptest.Server) func() {
 	old := http.DefaultTransport
 	tr := old.(*http.Transport).Clone()
@@ -99,7 +106,7 @@ func (g *completionHTTPGate) transport(mock *httptest.Server) func() {
 			return nil, errors.New("fault test refuses unexpected HTTPS destination")
 		}
 		cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, NextProtos: []string{"http/1.1"}}
-		if host != "upload.sberdisk.ru" {
+		if host != "upload.sberdisk.ru" || g.uploadHTTP2 {
 			cfg.NextProtos = []string{"h2", "http/1.1"}
 		}
 		if mock != nil {
@@ -121,8 +128,21 @@ func (g *completionHTTPGate) transport(mock *httptest.Server) func() {
 		if host != "upload.sberdisk.ru" {
 			return tc, nil
 		}
+		if tc.ConnectionState().NegotiatedProtocol == "h2" {
+			g.negotiatedUploadH2.Store(true)
+		}
 		g.dials.Add(1)
 		g.verified.Store(true)
+		if g.uploadHTTP2 {
+			if tc.ConnectionState().NegotiatedProtocol != "h2" {
+				c.Close()
+				return nil, errors.New("HTTP/2 required for final upload cancellation fixture")
+			}
+			// HTTP/2 server settings arrive before the first request. Hold the
+			// final response in the handler, not a raw TLS read, so this test
+			// observes cancellation of the actual request stream.
+			return tc, nil
+		}
 		wrapped := &completionHTTPGateConn{Conn: tc, gate: g, closed: make(chan struct{})}
 		g.mu.Lock()
 		g.connections = append(g.connections, wrapped)
@@ -134,8 +154,16 @@ func (g *completionHTTPGate) transport(mock *httptest.Server) func() {
 }
 
 func TestCompletionShutdownDuringUnknownHTTP(t *testing.T) {
-	for _, applied := range []bool{true, false} {
-		t.Run(map[bool]string{true: "applied", false: "absent"}[applied], func(t *testing.T) { completionShutdown(t, false, applied) })
+	for _, protocol := range []struct {
+		name string
+		h2   bool
+	}{{name: "http1"}, {name: "http2", h2: true}} {
+		t.Run(protocol.name, func(t *testing.T) {
+			for _, applied := range []bool{true, false} {
+				name := map[bool]string{true: "applied", false: "absent"}[applied]
+				t.Run(name, func(t *testing.T) { completionShutdown(t, false, applied, protocol.h2) })
+			}
+		})
 	}
 }
 func TestCompletionRealProviderShutdownUnknownHTTP(t *testing.T) {
@@ -145,7 +173,7 @@ func TestCompletionRealProviderShutdownUnknownHTTP(t *testing.T) {
 	if os.Getenv("SBERDISK_APPROVE_LIVE_WRITES") != "1" {
 		t.Fatal("live write opt-in required")
 	}
-	completionShutdown(t, true, true)
+	completionShutdown(t, true, true, false)
 }
 
 // Read-only postmortem for a failed, retained source intent. It never opens
@@ -206,7 +234,7 @@ func TestCompletionRealProviderShutdownReadOnlyAudit(t *testing.T) {
 	}
 }
 
-func completionShutdown(t *testing.T, live, applied bool) {
+func completionShutdown(t *testing.T, live, applied, uploadHTTP2 bool) {
 	for _, bin := range []string{"mountpoint", "fusermount3"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skip("kernel test dependency unavailable")
@@ -237,15 +265,33 @@ func completionShutdown(t *testing.T, live, applied bool) {
 	var mock *v96Cloud
 	var server *httptest.Server
 	var finalPosts atomic.Int32
+	g := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{}), uploadHTTP2: uploadHTTP2}
 	if !live {
 		mock = newV96Cloud()
-		server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/upload/file/") {
+				if uploadHTTP2 && r.ProtoMajor != 2 {
+					t.Errorf("final upload did not use HTTP/2: %s", r.Proto)
+				}
 				mock.mu.Lock()
 				target := mock.sessions[strings.TrimPrefix(r.URL.Path, "/upload/file/")]
 				mock.mu.Unlock()
 				if strings.Contains(target, "/final/") {
 					finalPosts.Add(1)
+					if uploadHTTP2 {
+						if applied {
+							// Apply the mock provider mutation, but withhold its response
+							// until unmount cancels this HTTP/2 stream.
+							recorder := httptest.NewRecorder()
+							mock.ServeHTTP(recorder, r)
+						} else {
+							if _, err := io.Copy(io.Discard, r.Body); err != nil {
+								t.Errorf("consume absent-outcome upload body: %v", err)
+							}
+						}
+						g.waitForStreamCancellation(r.Context())
+						return
+					}
 					if !applied {
 						_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
 						r.Body.Close()
@@ -255,10 +301,12 @@ func completionShutdown(t *testing.T, live, applied bool) {
 				}
 			}
 			mock.ServeHTTP(w, r)
-		}))
-		defer server.Close()
+		})
+		server = httptest.NewUnstartedServer(handler)
+		server.EnableHTTP2 = uploadHTTP2
+		server.StartTLS()
+		t.Cleanup(server.Close)
 	}
-	g := &completionHTTPGate{held: make(chan struct{}), exited: make(chan struct{})}
 	restore := g.transport(server)
 	defer restore()
 	var source sdk.CredentialSource = v96Creds{}
@@ -420,6 +468,9 @@ func completionShutdown(t *testing.T, live, applied bool) {
 	if !g.verified.Load() {
 		t.Fatal("TLS verification not established")
 	}
+	if g.negotiatedUploadH2.Load() != uploadHTTP2 {
+		t.Fatalf("upload ALPN mismatch: expected_http2=%t negotiated_http2=%t", uploadHTTP2, g.negotiatedUploadH2.Load())
+	}
 	j, err := q.readJob(meta.InfoHash)
 	if err != nil || j.State != "verified" || len(j.Entries) != 1 {
 		t.Fatal("durable seal unavailable")
@@ -558,10 +609,10 @@ func completionShutdown(t *testing.T, live, applied bool) {
 	if applied {
 		stored += completionCrashBytes
 	}
-	if err = completionCrashWrite(filepath.Join(base, "result.json"), map[string]any{"provider_applied": applied, "shutdown_ms": shutdownMillis, "blocked_durable": true, "sdk_quarantine_retained": true, "response_reader_exited": true, "cold_fuse_bytes": true, "recovery_state": want, "upload_replays": 0, "quota_before": before, "quota_after": after, "expected_stored_bytes": stored, "ledger_reserved_bytes": store.Stats().ReservedBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}); err != nil {
+	if err = completionCrashWrite(filepath.Join(base, "result.json"), map[string]any{"provider_applied": applied, "upload_http2": uploadHTTP2, "blocked_durable": true, "sdk_quarantine_retained": true, "response_reader_exited": true, "cold_fuse_bytes": true, "recovery_state": want, "upload_replays": 0, "quota_before": before, "quota_after": after, "expected_stored_bytes": stored, "ledger_reserved_bytes": store.Stats().ReservedBytes, "memory_peak_bytes": strings.TrimSpace(string(peak))}); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("COMPLETION_UNKNOWN_HTTP_SHUTDOWN_QUARANTINE_COLD_FUSE_NO_REPOST_PASS applied=%t shutdown_ms=%d state=%s", applied, shutdownMillis, want)
+	t.Logf("COMPLETION_UNKNOWN_HTTP_SHUTDOWN_QUARANTINE_COLD_FUSE_NO_REPOST_PASS applied=%t upload_http2=%t shutdown_ms=%d state=%s", applied, uploadHTTP2, shutdownMillis, want)
 }
 
 // Only for a Store whose SDK adapter has NO writer. These bounded retries

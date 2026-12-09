@@ -1,3 +1,12 @@
+## 2026-12-09 — HTTP/2 mounted completion shutdown coverage
+
+- Extended the kernel-FUSE unknown-final shutdown fixture with verified TLS
+  HTTP/2 applied and absent outcomes. The HTTP/2 mock applies or rejects the
+  upload, withholds the final response, and observes cancellation of the
+  request stream on unmount. CI requires explicit PASS lines for all four
+  protocol/outcome combinations. The Linux test binary cross-compiles; runtime
+  execution remains pending, so no acceptance pass is claimed.
+
 ## 2026-12-09 — HTTP/2 multipart cancellation regression
 
 - Extended the no-blind-retry multipart cancellation case to verified loopback
