@@ -1,5 +1,44 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — bounded retry for immutable metadata GETs; 4 GiB cleanup remains open
+
+The exact retained 4 GiB cleanup action for scope
+`/_go_sberdisk_rwtest_v151large_427b23417cd641d0` failed safely twice before
+creating a GC transaction. The latest run (`r4`, diagnostic binary from
+`ad5b761`) stopped on a source metadata GET timeout after 29m15s. Its fixed
+diagnostic was `cause=timeout`, `object=source`, `step=payload`,
+`read_phase=metadata`, `http=0`. No soft-delete or purge request was sent. The
+local status still has no GC/purge transaction files; the 1,492 owned upload
+receipts and all source/final objects are retained. The durable ledger is
+64,331,710,242 / 96,000,000,000 bytes and 19,514 operations, with no reset or
+refund. The earlier r3 failure is preserved as a separate attempt.
+
+Immutable metadata GETs now allow at most three retries after consecutive
+pre-response timeouts (four requests total); ordinary GETs, EOF/reset retry
+limits and all mutation paths are unchanged. The caller deadline remains the
+outer bound. The deterministic HTTP/2 recovery/refusal test and the complete
+`pkg/sberdisk` package passed locally (63.557s, non-race). The focused race
+variant could not run on this Windows host because `gcc` is unavailable; the
+VPS CI/race result for this change is still pending. This change does not
+prove the retained GC or purge and does not authorize repeating an unknown
+POST.
+
+The r4 diagnostic unit exited 1 with no restart and a 24 MiB sampled memory
+peak; no OOM was recorded. Test mount was absent. Production read-only mount
+remained active at PID 2123201 with zero restarts. VPS SSD free space was
+5,465,403,392 bytes before exact temp cleanup and 5,498,576,896 bytes after
+(87% used); host RAM available was 2,586,050,560 bytes at the final sample,
+swap 0. Removed only the completed r4 build/source/archive under `/tmp`
+(30,858,709 bytes); its diagnostic journal and all recovery state remain.
+The matching local source archive (9,277,440 bytes) was also removed; reusable
+Go build cache remains in ignored `dist/`. `production_accepted=false`.
+
+Next: run the existing repository CI selection for the changed GET retry, then
+recalculate the remaining cleanup/purge payload against the unchanged 96 GB
+technical ceiling before preparing any further live plan. Full provider-side
+4 GiB retained cleanup, hosted CI, endurance and production deployment gates
+remain open.
+
 ## 2026-12-09 — complete ChunkFUSE core CI selection on the VPS
 
 The sealed source for `8022b535dcbaa4892ed93657ae8fae2afaccb8ec` passed the

@@ -1,3 +1,12 @@
+P0-04, 2026-12-09. The retained 4 GiB cleanup attempt for
+`v151large_427b23417cd641d0` failed before a transaction on a source metadata
+GET timeout. No delete/purge POST occurred; the original receipts, objects and
+ledger are retained at 64,331,710,242 / 96,000,000,000 bytes and 19,514 ops.
+Immutable metadata GETs now permit up to three consecutive-timeout retries;
+the complete local `pkg/sberdisk` suite passes, while the race and VPS CI
+results for this change are pending. Read the exact state and resource record
+in `docs/RELEASE_STATUS.md`; do not replay this action or infer cleanup success.
+
 P0-02, 2026-12-09. Linux ChunkFUSE CI now repeats durable queue corruption,
 rebinding/overflow, unsafe history directory and corrupt receipt refusals five
 times under `-race`, with explicit PASS counts. These fixtures are local-only;

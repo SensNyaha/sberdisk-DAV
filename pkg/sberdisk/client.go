@@ -164,7 +164,7 @@ func NewWithOptions(source CredentialSource, opts ClientOptions) (*Client, error
 
 func (c *Client) getJSON(ctx context.Context, resource string, query url.Values, output any) error {
 	// Ordinary metadata GETs get one bounded pre-response retry. Immutable
-	// block lookups can get one additional retry after two consecutive timeouts:
+	// block lookups can get up to three retries after consecutive timeouts:
 	// stage-pressure assembly must not turn a provider metadata stall into a
 	// torrent write EIO after hours of progress. Every request still has a
 	// 30-second response-header timeout; this remains GET-only and the caller's

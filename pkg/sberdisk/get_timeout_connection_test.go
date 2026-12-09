@@ -24,8 +24,8 @@ func TestMetadataTimeoutRetryDropsStalledHTTP2Connection(t *testing.T) {
 	}
 }
 
-func TestImmutableMetadataLookupAllowsTwoBoundedTimeoutRetries(t *testing.T) {
-	for _, blocked := range []int64{1, 2, 3} {
+func TestImmutableMetadataLookupAllowsThreeBoundedTimeoutRetries(t *testing.T) {
+	for _, blocked := range []int64{1, 2, 3, 4} {
 		t.Run(fmt.Sprintf("blocked_connections=%d", blocked), func(t *testing.T) {
 			type connectionKey struct{}
 			var connections, requests atomic.Int64
@@ -58,10 +58,10 @@ func TestImmutableMetadataLookupAllowsTwoBoundedTimeoutRetries(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			entry, err := c.FindFirst(ctx, "/docs/target.bin")
-			wantSuccess := blocked <= 2
+			wantSuccess := blocked <= 3
 			wantRequests := blocked + 1
 			if !wantSuccess {
-				wantRequests = 3
+				wantRequests = 4
 			}
 			if (err == nil) != wantSuccess || wantSuccess && entry.ID != 123 ||
 				!wantSuccess && TransportFailureKind(err) != "timeout" ||

@@ -82,7 +82,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 		if err != nil {
 			// General GETs share one retry for pre-response timeout and EOF.
 			// Upload preflight opts out and restarts the complete listing instead.
-			// Immutable reads permit one additional retry only when the first two
+			// Immutable reads permit bounded additional retries only when the
 			// failures were consecutive pre-response timeouts. Any HTTP response
 			// breaks that timeout streak. EOF/reset retries
 			// keep their original one-retry contract.
@@ -111,7 +111,9 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 			}
 			if ctx.Value(immutableLookupResetRetryKey{}) == true && retryTimeout &&
 				consecutiveImmutableTimeouts > 0 && !preflightLookup {
-				retryLimit = 2
+				// At most three retries (four GET attempts total). The caller's
+				// deadline bounds the wait; mutation requests never use this path.
+				retryLimit = 3
 			}
 			if !(retryTimeout || retryEOF || retryReset) || transportRetries >= retryLimit || attempt == 3 || ctx.Err() != nil {
 				// net/http wraps transport failures in *url.Error, whose
@@ -287,8 +289,8 @@ func IsPathMissing(err error) bool {
 // Absence still exhausts pagination, and malformed pages are never absence.
 // Immutable readers must independently verify their expected content SHA.
 // Metadata GETs allow one pre-response retry for timeout, EOF or reset. This
-// lookup permits one additional retry only after two consecutive timeouts;
-// EOF/reset retries retain the one-retry limit.
+// lookup permits up to three retries after consecutive timeouts; EOF/reset
+// retries retain the one-retry limit.
 func (c *Client) FindFirst(ctx context.Context, fullPath string) (Entry, error) {
 	if !strings.HasPrefix(fullPath, "/") || path.Clean(fullPath) == "/" {
 		return Entry{}, errors.New("expected absolute non-root path")
