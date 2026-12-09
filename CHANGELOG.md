@@ -109,6 +109,21 @@
 
 # Changelog
 
+## 2026-12-09 — Read-only replacement inspection and recovery
+
+- `sberdisk replacement inspect` and `recover` now require a read-only SDK
+  client that blocks every non-GET request on all transports. A dedicated
+  `SandboxReplacementInspector` exposes only inspection and GET-proven local
+  recovery; `resume` remains the explicitly mutating operation. Focused CLI
+  and SDK tests and `go vet` passed.
+- The retained candidate-receipt SIGKILL scope
+  `/_go_sberdisk_rwtest_v1replacecrash_6661403471634310` passed exact
+  mutation-blocked inspection and recovery. Full target/backup SHA and IDs
+  matched; local journal reached `complete`, pending markers reached zero,
+  and attempt/admission evidence stayed byte-identical. No cloud mutation,
+  cleanup or purge occurred. See
+  [replacement recovery](docs/RW_V123_CLIENT_MANAGED_REPLACEMENT.md).
+
 ## 2026-12-06 — bounded VPS purge pass v19
 
 - The next 64 exact owned IDs completed on VPS with 128 confirmed SDK receipt files. A separate local audit recomputed the next-target set from v18 state and matched receipt intent digest, provider ID and size for every target. Combined state is 1,097 confirmed, one retained, 138 untouched. Ledger is 33,911,144,179 / 36,000,000,000 bytes and 17,130 operations (pass delta 637,534,196 bytes / 236 operations). Production RO stayed on PID 2123201 without restart. The consumed run and evidence are retained under ignored `dist/`; do not replay it.

@@ -361,3 +361,31 @@ PID. The fresh scope is consumed with both files retained.
 Action SHA-256 `33fbfdf96520c529ec2b4175a8238782db1f47a93a8629f3ddef41a136aab12d`.
 Terminal SHA-256 `c9458066da858a74de2948e7e821e3d065f95aa0471fd3544ee4d9e230411441`.
 Independent audit SHA-256 `b9761318702438bced43df0593a93f740f68fe3354685bffb638163258269798`.
+
+### Read-only recovery after the candidate-receipt cut
+
+The fresh candidate-receipt scope
+`/_go_sberdisk_rwtest_v1replacecrash_6661403471634310` stopped after the
+second rename POST was accepted but not yet visible to the original observer.
+That actor was retained; neither rename was replayed. A separately built CLI
+used the sealed plan SHA-256
+`70a66f7516b1c1316546556a4d6e09a5a086bcbabe366902c6d29e24c8a0cd3f` and a
+mutation-blocked `NewReadOnly` client. Independent inspection found the new
+target ID `1537132087`, size `65712`, SHA-256
+`4dafaa5d08eb1a99142c0245449bd4a26e7c23d830a7af4176b0e106b463d3a7`, and the
+original backup ID `1537132033`, size `16401`, SHA-256
+`6d49335db326d5202de13e1b1e2c23a96a0634b72947f3235df126dcadc4cd31`. The
+candidate name and original target identity were absent. Exact namespace and
+both full payloads were rechecked during `replacement recover`; the local
+journal reached `complete` and all three pending markers were released. The
+read-only transport makes cloud mutation impossible during both commands.
+
+The sealed admission, boundary, writer-attempt and observer-attempt hashes
+remained unchanged. The recovery receipt SHA-256 is
+`130074657d76cfe092c73c78ebb1f3839e6598edaf7ded1d1b017bc6cab94afb`; captured
+inspection JSON SHA-256 is
+`b0a4f0f7c24d363c0b3d26ea9e8bf045f165c418e2c0a7240081019a0fec5622`. No cloud
+cleanup or quota change was attempted. The test mount was absent and production
+read-only remained on PID `2123201` with zero restarts. This accepts the
+candidate-receipt cut only; remaining crash boundaries, shared-client races
+and production acceptance remain open.

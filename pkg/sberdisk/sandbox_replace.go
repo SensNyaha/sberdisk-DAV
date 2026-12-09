@@ -469,6 +469,57 @@ type ReplacementInspection struct {
 	CandidateMatchesNew  bool
 }
 
+// SandboxReplacementInspector exposes replacement inspection without
+// granting callers a SandboxWriter. Its client is required to reject every
+// non-GET request on all SDK transports.
+type SandboxReplacementInspector struct {
+	writer *SandboxWriter
+}
+
+// NewSandboxReplacementInspectorWithJournal opens an existing replacement
+// journal for read-only inspection. It rejects ordinary clients so the
+// inspector cannot dispatch cloud mutations.
+func NewSandboxReplacementInspectorWithJournal(c *Client, root, journalDir string) (*SandboxReplacementInspector, error) {
+	if c == nil || c.httpClient == nil || c.freshHTTPClient == nil || c.uploadHTTPClient == nil ||
+		c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
+		return nil, ErrWriteContractUnverified
+	}
+	if _, ok := c.httpClient.Transport.(readOnlyTransport); !ok {
+		return nil, ErrReadOnlyClient
+	}
+	if _, ok := c.freshHTTPClient.Transport.(readOnlyTransport); !ok {
+		return nil, ErrReadOnlyClient
+	}
+	if _, ok := c.uploadHTTPClient.Transport.(readOnlyTransport); !ok {
+		return nil, ErrReadOnlyClient
+	}
+	if err := validateSandboxRoot(root); err != nil {
+		return nil, err
+	}
+	j, err := openSandboxUploadJournal(root, journalDir)
+	if err != nil {
+		return nil, err
+	}
+	return &SandboxReplacementInspector{writer: &SandboxWriter{c: c, root: root, journal: j}}, nil
+}
+
+func (i *SandboxReplacementInspector) InspectReplacement(ctx context.Context, full string) (ReplacementInspection, error) {
+	if i == nil || i.writer == nil {
+		return ReplacementInspection{}, ErrWriteContractUnverified
+	}
+	return i.writer.InspectReplacement(ctx, full)
+}
+
+// RecoverPublishedReplacement records a fully GET-verified published
+// transaction in the local journal. The inspector's read-only client prevents
+// cloud mutations throughout recovery.
+func (i *SandboxReplacementInspector) RecoverPublishedReplacement(ctx context.Context, full, transaction string) (ReplacementReceipt, error) {
+	if i == nil || i.writer == nil {
+		return ReplacementReceipt{}, ErrWriteContractUnverified
+	}
+	return i.writer.RecoverPublishedReplacement(ctx, full, transaction)
+}
+
 func (w *SandboxWriter) InspectReplacement(ctx context.Context, full string) (ReplacementInspection, error) {
 	var out ReplacementInspection
 	if w.journal == nil || !w.scope(full) || full == w.root {

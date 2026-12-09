@@ -65,6 +65,25 @@ func TestReadOnlyClientBlocksMutationAndUploadBeforeNetwork(t *testing.T) {
 	}
 }
 
+func TestReplacementInspectorRequiresReadOnlyClient(t *testing.T) {
+	const root = "/_go_sberdisk_rwtest_inspector"
+	source := fakeSource{Credentials{Authorization: "example-test-credential"}}
+	writable, err := New(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspector, err := NewSandboxReplacementInspectorWithJournal(writable, root, t.TempDir()); inspector != nil || !errors.Is(err, ErrReadOnlyClient) {
+		t.Fatal("replacement inspector accepted a writable client", err)
+	}
+	readOnly, err := NewReadOnly(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspector, err := NewSandboxReplacementInspectorWithJournal(readOnly, root, t.TempDir()); err != nil || inspector == nil {
+		t.Fatal("replacement inspector refused a read-only client", err)
+	}
+}
+
 func TestTLSVerificationDefaultAndOptIn(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/profile" {

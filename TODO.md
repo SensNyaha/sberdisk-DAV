@@ -268,6 +268,26 @@ unresolved local intents and no terminal result; preserve it and do not replay
 or clean it until a separate GET-only identity review. Production mount stayed
 read-only and unchanged.
 
+P1-02, 2026-12-09 follow-up. The retained scope
+`/_go_sberdisk_rwtest_v1replacecrash_6661403471634310` was inspected with the
+exact sealed plan and a mutation-blocked `NewReadOnly` client. The target matched
+candidate ID 1537132087 / 65,712 bytes / SHA-256
+`4dafaa5d08eb1a99142c0245449bd4a26e7c23d830a7af4176b0e106b463d3a7`; the
+backup matched previous ID 1537132033 / 16,401 bytes / SHA-256
+`6d49335db326d5202de13e1b1e2c23a96a0634b72947f3235df126dcadc4cd31`; the
+candidate path and old target identity were absent. `replacement recover` then
+reverified both complete files and the exact namespace via GET, and committed
+the existing local journal to `complete` with zero pending markers and zero
+cloud mutations. The admitted plan and writer/observer attempt files remained
+byte-identical. This closes only the candidate-receipt crash scope; no cleanup
+was run. Receipt SHA-256
+`130074657d76cfe092c73c78ebb1f3839e6598edaf7ded1d1b017bc6cab94afb`;
+inspection JSON SHA-256
+`b0a4f0f7c24d363c0b3d26ea9e8bf045f165c418e2c0a7240081019a0fec5622`.
+The production RO mount remained PID 2123201; actor and cleanup limits were
+not reset. Other replacement crash boundaries and production acceptance remain
+open.
+
 The separate shared-staging endurance actor completed two finals and cold
 full-SHA/EROFS checks but failed its final quota assertion after 2h45m. Retained
 quota delta is 3,256,959,157 bytes; both exact final sizes plus 1,249 planned

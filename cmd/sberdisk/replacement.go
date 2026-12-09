@@ -39,6 +39,35 @@ func runReplacement(args []string) error {
 	if transaction != nil && *transaction == "" {
 		return fmt.Errorf("%s requires --transaction from replacement inspect", args[0])
 	}
+	if args[0] == "inspect" || args[0] == "recover" {
+		// Inspection and published-state recovery use a client that rejects
+		// every cloud mutation. Recovery may only commit the verified local log.
+		client, err := sberdisk.NewReadOnly(auth.FileSource{Path: *token})
+		if err != nil {
+			return err
+		}
+		inspector, err := sberdisk.NewSandboxReplacementInspectorWithJournal(client, *root, *journal)
+		if err != nil {
+			return err
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		ctx, cancel := context.WithTimeout(ctx, *timeout)
+		defer cancel()
+		if args[0] == "inspect" {
+			result, err := inspector.InspectReplacement(ctx, *target)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(os.Stdout).Encode(result)
+		}
+		result, err := inspector.RecoverPublishedReplacement(ctx, *target, *transaction)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Printf("replacement complete transaction=%s current_id=%d backup_id=%d\n", result.Transaction, result.Current.ID, result.Backup.ID)
+		return err
+	}
 	client, err := sberdisk.New(auth.FileSource{Path: *token})
 	if err != nil {
 		return err
@@ -51,18 +80,7 @@ func runReplacement(args []string) error {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
-	if transaction == nil {
-		result, err := writer.InspectReplacement(ctx, *target)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(result)
-	}
-	finish := writer.RecoverPublishedReplacement
-	if args[0] == "resume" {
-		finish = writer.ResumeReplacement
-	}
-	result, err := finish(ctx, *target, *transaction)
+	result, err := writer.ResumeReplacement(ctx, *target, *transaction)
 	if err != nil {
 		return err
 	}
