@@ -1,5 +1,41 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — rclone module CI on the VPS
+
+The sealed source for commit `6e647b76c2adc393282cc0b898c3d4550ac66290`
+passed the private-content release audit (952 files, 9,277,440 bytes, SHA-256
+`42e1b29c775b8120a567cfd9068fa7a1f4d8d8ddd8b1b7e9acd9e092e5b863c3`). Its
+archive hash matched on the VPS. The `rclone-plugin` workflow selection passed
+on the pinned Go 1.26.11 image: gofmt, backend/backendrw/mockrw race tests,
+`cmd/...` race tests, the opt-in empty-directory regression, vet, sandbox and
+host command builds/smoke test, load generator build, all three dynamic plugin
+builds and isolation/registration checks, Windows read-only rclone cross-build,
+and `go mod verify`. The first run completed the race/vet/build/provider steps
+but exited 1 when the Windows cross-build needed uncached module metadata in a
+read-only module-cache bind. Only that cross-build and module verification were
+rerun with a writable Go module cache; they passed, downloading the missing
+Windows-only dependencies. Docker events record the first container exit 1
+after 336s and the second exit 0 after 209s. The separate
+`rclone-plugin-fuse` job also passed on this VPS at code commit `93a001d` above.
+Provider overview YAML diagnostics were emitted during registration, while all
+explicit provider/isolation checks passed. No SberDisk credentials or API were
+used. Hosted CI remains outstanding.
+
+The VPS disk had 6,245,965,824 bytes free (85%) before this job series, dipped
+to 5,736,046,592 bytes free (87%) at the sampled low point, and ended at
+5,779,369,984 bytes free (87%). The reusable Go build cache grew to 1.3 GB and
+the module cache to 805 MB; both are retained. Docker's 3.789 GB build cache
+includes 2.711 GB of other/private application layers and was left untouched.
+Host available RAM changed from 2,594,041,856 to 2,519,269,376 bytes; swap
+remained zero. Sampled container RSS peaked at 238.3 MiB (1.5 GiB limit); the
+Windows cross-build container had a 1 GiB cap. Both exited normally except for
+the recorded cache-mount failure, with no OOM/restarts. Production RO
+PID 2123201 remained active; production and Docker services had zero restarts,
+and production cgroup OOM counters stayed zero. The test containers were
+removed. Source snapshots and scripts are removed after recording this result;
+no provider data or unrelated Docker state was touched. `production_accepted`
+remains false.
+
 ## 2026-12-09 — rclone plugin and read-only FUSE runtime
 
 The sealed source for code commit `93a001d078dc0ba0de7ca93a47dffc3573f5f3c9`
