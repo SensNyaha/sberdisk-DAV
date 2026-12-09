@@ -119,22 +119,57 @@ func main() {
 }
 func send(w http.ResponseWriter, r *http.Request, body string) {
 	raw := []byte(body)
+	w.Header().Set("Accept-Ranges", "bytes")
 	if rng := r.Header.Get("Range"); rng != "" {
-		if !strings.HasPrefix(rng, "bytes=") || !strings.HasSuffix(rng, "-") {
+		start, end, ok := byteRange(rng, len(raw))
+		if !ok {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(raw)))
 			w.WriteHeader(416)
 			return
 		}
-		start, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rng, "bytes="), "-"))
-		if err != nil || start < 0 || start >= len(raw) {
-			w.WriteHeader(416)
-			return
-		}
-		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(raw)-1, len(raw)))
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(raw)))
 		w.Header().Set("Content-Type", "text/plain")
 		w.WriteHeader(206)
-		_, _ = w.Write(raw[start:])
+		_, _ = w.Write(raw[start : end+1])
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain")
 	_, _ = w.Write(raw)
+}
+
+func byteRange(header string, size int) (start, end int, ok bool) {
+	if size < 0 || !strings.HasPrefix(header, "bytes=") {
+		return 0, 0, false
+	}
+	spec := strings.TrimPrefix(header, "bytes=")
+	if strings.Contains(spec, ",") {
+		return 0, 0, false
+	}
+	first, last, found := strings.Cut(spec, "-")
+	if !found {
+		return 0, 0, false
+	}
+	if first == "" {
+		suffix, err := strconv.Atoi(last)
+		if err != nil || suffix <= 0 || size == 0 {
+			return 0, 0, false
+		}
+		start = max(0, size-suffix)
+		return start, size - 1, true
+	}
+	start, err := strconv.Atoi(first)
+	if err != nil || start < 0 || start >= size {
+		return 0, 0, false
+	}
+	end = size - 1
+	if last != "" {
+		end, err = strconv.Atoi(last)
+		if err != nil || end < start {
+			return 0, 0, false
+		}
+		if end >= size {
+			end = size - 1
+		}
+	}
+	return start, end, true
 }

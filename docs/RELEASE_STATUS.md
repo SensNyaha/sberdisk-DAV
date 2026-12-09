@@ -1,5 +1,22 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — rclone mock range handling
+
+The failed `rclone-plugin-fuse` CI script was traced to its local-only mock
+API: it rejected closed byte ranges (`bytes=start-end`) with HTTP 416, while
+the plugin's ordinary range reads use that form. The mock now implements
+single closed, open-ended, and suffix byte ranges, including `206` response
+bodies and `Content-Range`; malformed or unsatisfiable ranges still return
+416. Table-driven parser coverage passes with `go test
+./testdata/mockapi`; `go vet ./testdata/mockapi` and `git diff --check` also
+pass. The exact FUSE CI script has not yet been rerun. The current session
+cannot reach the VPS: Windows OpenSSH reports public-key authentication
+failure, the profile's `.ssh` directory is inaccessible, and no SSH agent is
+available; Docker Desktop's named pipe is also absent. The VPS resource
+baseline therefore could not be refreshed and no VPS test ran. This is a
+mock-fixture correction only; no SberDisk API traffic or production mount
+change. Hosted CI and v1 acceptance remain open (`production_accepted=false`).
+
 ## 2026-12-09 — HTTP/2 unknown-final kernel-FUSE runtime
 
 Current source `3cabf8c` passed the offline
