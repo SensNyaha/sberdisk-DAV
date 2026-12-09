@@ -52,7 +52,7 @@ type TransferBudgetStats struct {
 
 const (
 	MaxLiveTransferBudget      int64  = 64_000_000_000
-	MaxLargeLiveTransferBudget int64  = 96_000_000_000
+	MaxLargeLiveTransferBudget int64  = 112_000_000_000
 	MaxLiveTransferOps         uint64 = 50000
 	maxTransferBudgetJSONBytes int64  = 4096
 )

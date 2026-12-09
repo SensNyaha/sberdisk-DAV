@@ -125,7 +125,7 @@ func TestOrdinaryLiveFileTierRequiresPublicationAndExplicitSize(t *testing.T) {
 	if err := validateLiveConfig(cfg); err != nil {
 		t.Fatal("ordinary layout refused explicit 3 GiB tier", err)
 	}
-	cfg.MaxTransferBytes = 96_000_000_000
+	cfg.MaxTransferBytes = chunkfs.MaxLargeLiveTransferBudget
 	if err := validateLiveConfig(cfg); err != nil {
 		t.Fatal("ordinary layout refused the large-file budget", err)
 	}

@@ -6,6 +6,13 @@ retry change but does not close retained 4 GiB cleanup, hosted CI or production
 acceptance. Exact resource and cleanup records are in
 `docs/RELEASE_STATUS.md`.
 
+P0-04, 2026-12-09. The retained GC plus purge cannot fit the old 96 GB ledger
+ceiling with 31.668 GB remaining. The large-file ceiling is raised locally to
+112 GB, preserving the 64 GB regular tier and 500 MB default; the live ledger
+is still 96 GB and unchanged. Before any run, regenerate exact GC/purge plans,
+calculate bounded retries and ops against both phases, then use the exact-hash
+increase action without resetting spend. See `docs/RELEASE_STATUS.md`.
+
 P0-04, 2026-12-09. The retained 4 GiB cleanup attempt for
 `v151large_427b23417cd641d0` failed before a transaction on a source metadata
 GET timeout. No delete/purge POST occurred; the original receipts, objects and

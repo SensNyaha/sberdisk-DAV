@@ -21,6 +21,21 @@ remained active with zero restarts. The retained 4 GiB cleanup gate remains
 open after metadata GET timeouts before transaction creation; see the prior
 entry for its unchanged ledger and evidence.
 
+## 2026-12-09 — raise only the large-file cumulative test ceiling
+
+The retained 4 GiB GC plus purge cannot fit the old 96 GB ceiling after the
+two failed read-only GC reviews: 31.668 GB remains, while the conservative
+code-path estimate is about 25.392 GB for first GC execution, about 8.590 GB
+for purge's two final proofs, plus a separate fresh purge review. The user had
+already authorized payload as large as needed. The large-file technical
+ceiling is therefore raised to 112 GB; ordinary tiers remain at 64 GB, the
+500 MB default is unchanged, and the active ledger remains at 96 GB until an
+exact-hash transfer-limit increase is separately applied. This provides
+about 47.668 GB of headroom without resetting prior spend. No cloud action is
+authorized or performed by changing this local ceiling. Verify the estimate
+against the regenerated exact plans and retain bounded GET/operation limits
+before starting cleanup. `production_accepted=false`.
+
 ## 2026-12-09 — bounded retry for immutable metadata GETs; 4 GiB cleanup remains open
 
 The exact retained 4 GiB cleanup action for scope
