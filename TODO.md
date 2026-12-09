@@ -1,3 +1,8 @@
+P0-02, 2026-12-09. Linux ChunkFUSE CI now repeats durable queue corruption,
+rebinding/overflow, unsafe history directory and corrupt receipt refusals five
+times under `-race`, with explicit PASS counts. These fixtures are local-only;
+hosted execution remains pending. See `docs/TODO_TORRENT_PIPELINE.md`.
+
 P0-02, 2026-12-09. Linux ChunkFUSE CI now repeats source GET cancel/deadline
 classification and graceful worker shutdown while the immutable GET is
 blocked, five times each under `-race`. The workflow requires five explicit

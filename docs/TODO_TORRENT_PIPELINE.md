@@ -29,6 +29,10 @@ The mounted unknown-final shutdown fixture now also has applied/absent cases
 for a verified TLS HTTP/2 upload stream. Its Linux test binary cross-compiles;
 execution still requires Linux kernel FUSE and race CI, so this extension is
 not counted as a pass yet.
+Linux CI also repeats completion queue corruption/rebinding/overflow and
+unsafe/corrupt history refusal five times under `-race`, requiring explicit
+PASS markers. This checks only local state and does not issue provider calls;
+hosted execution is pending.
 
 P1-01, 2026-12-08 follow-up. The required stock Transmission / owner-write
 SIGKILL CI selection passed twice under `-race` on the target VPS (65.51s and

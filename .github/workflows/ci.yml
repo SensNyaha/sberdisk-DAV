@@ -299,6 +299,20 @@ jobs:
       - name: Run offline ChunkFUSE race tests
         working-directory: integrations/chunkfuse
         run: go test -race -count=1 ./...
+      - name: Repeat completion queue and history corruption refusals
+        working-directory: integrations/chunkfuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(go test -race -count=5 -timeout=5m -run '^(TestCompletionQueueRejectsCorruptionRebindingAndOverflow|TestCompletionHistoryRejectsUnsafeDirectoryAndCorruptReceipt)$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          queue="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestCompletionQueueRejectsCorruptionRebindingAndOverflow ' || true)"
+          history="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestCompletionHistoryRejectsUnsafeDirectoryAndCorruptReceipt ' || true)"
+          test "$queue" -eq 5
+          test "$history" -eq 5
       - name: Repeat network admission and completion backpressure regressions
         working-directory: integrations/chunkfuse
         run: go test -race -count=5 -run '^(TestV114ProviderDiagnosticsNeverLogRawValuesOrSoftenQuarantine|TestCompletionNetworkAdmissionBusyRetriesWithoutBlockingJob|TestCompletionPublicationSignedSourceTimeout|TestCompletionFalseEventCannotPublishOrResetBlockedState|TestCompletionFailureStateWriteFailureIsExplicitAndPreservesJob|TestCompletionSealWriteFailureDoesNotPublishOrLosePendingJob|TestCompletionVerificationDiagnosticsKeepPrivateValuesOut|TestCompletionWorkerQuarantinesRuntimeCorruptRecordOnce|TestCompletionUnknownFinalRecoveryNeverReposts|TestCompletionSingleAndCrossFilePiecesPublishAndSeal)$' .

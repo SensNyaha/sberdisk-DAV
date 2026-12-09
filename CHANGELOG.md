@@ -1,3 +1,10 @@
+## 2026-12-09 — Repeat completion corruption recovery refusals in Linux CI
+
+- Added five `-race` repetitions of queue corruption/rebinding/overflow and
+  unsafe or corrupt history refusal. CI requires five explicit PASS records
+  for each test. These are local-only fixtures with no provider requests;
+  hosted execution is pending.
+
 ## 2026-12-09 — Repeat completion cancellation recovery in Linux CI
 
 - Added five `-race` repetitions of source GET cancellation/deadline
