@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
@@ -73,29 +72,31 @@ func TestCompletionStagedPreflightRejectsFalsePieceBeforeCloudPut(t *testing.T) 
 	if err := q.enqueue(ctx, meta.InfoHash, "", false); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 3; i++ {
-		j, err := q.readJob(meta.InfoHash)
-		if err != nil {
-			t.Fatal(err)
-		}
-		j.NotBefore = j.NotBefore.Add(-24 * time.Hour)
-		if err = q.save(meta.InfoHash+".job", j, false); err != nil {
-			t.Fatal(err)
-		}
-		err = q.processTracked(ctx, n, meta.InfoHash, nil, true)
-		if !errors.Is(err, chunkfs.ErrCorrupt) {
-			t.Fatalf("pass %d admitted invalid torrent: %v", i, err)
-		}
-		if got := len(n.volume(f.ID).RemoteBlocks()); got != 0 {
-			t.Fatalf("pass %d uploaded %d blocks", i, got)
-		}
-		if got := n.volume(f.ID).StageBytes(); got != int64(len(bad)) {
-			t.Fatalf("pass %d pruned invalid data: %d", i, got)
-		}
+	if err := q.processTracked(ctx, n, meta.InfoHash, nil, true); !errors.Is(err, chunkfs.ErrCorrupt) {
+		t.Fatalf("invalid torrent was not rejected: %v", err)
 	}
 	j, err := q.readJob(meta.InfoHash)
-	if err != nil || j.State != "blocked" {
-		t.Fatalf("invalid job must block: %v %+v", err, j.State)
+	if err != nil || j.State != "blocked" || j.Attempts != 1 {
+		t.Fatalf("invalid job must block on first pass: state=%s attempts=%d err=%v", j.State, j.Attempts, err)
+	}
+	if got := len(n.volume(f.ID).RemoteBlocks()); got != 0 {
+		t.Fatalf("invalid torrent uploaded %d blocks", got)
+	}
+	if got := n.volume(f.ID).StageBytes(); got != int64(len(bad)) {
+		t.Fatalf("invalid torrent pruned staged data: %d", got)
+	}
+	if err := q.processTracked(ctx, n, meta.InfoHash, nil, true); err != nil {
+		t.Fatalf("blocked invalid job did not remain inert: %v", err)
+	}
+	j, err = q.readJob(meta.InfoHash)
+	if err != nil || j.State != "blocked" || j.Attempts != 1 {
+		t.Fatalf("blocked invalid job changed after poll: state=%s attempts=%d err=%v", j.State, j.Attempts, err)
+	}
+	if got := len(n.volume(f.ID).RemoteBlocks()); got != 0 {
+		t.Fatalf("blocked invalid job uploaded %d blocks", got)
+	}
+	if got := n.volume(f.ID).StageBytes(); got != int64(len(bad)) {
+		t.Fatalf("blocked invalid job pruned staged data: %d", got)
 	}
 }
 

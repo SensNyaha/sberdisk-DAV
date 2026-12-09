@@ -92,7 +92,14 @@ func TestCompletionStagedPreflightCrossFileRejectsBeforePUT(t *testing.T) {
 		}
 	}
 	job, err := q.readJob(meta.InfoHash)
-	if err != nil || job.State != "pending" || job.Attempts != 1 {
+	if err != nil || job.State != "blocked" || job.Attempts != 1 {
 		t.Fatalf("invalid staged cross-file job not retained: state=%s attempts=%d err=%v", job.State, job.Attempts, err)
+	}
+	if err := q.processTracked(ctx, n, meta.InfoHash, nil, true); err != nil {
+		t.Fatalf("blocked cross-file job was retried: %v", err)
+	}
+	job, err = q.readJob(meta.InfoHash)
+	if err != nil || job.State != "blocked" || job.Attempts != 1 {
+		t.Fatalf("blocked cross-file job changed after poll: state=%s attempts=%d err=%v", job.State, job.Attempts, err)
 	}
 }
