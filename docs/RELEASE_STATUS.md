@@ -1,5 +1,19 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-09 — correct large-file cleanup and purge budget estimate
+
+Re-reviewing the actual execution path found that the prior 112 GB increase
+estimate omitted the fresh complete source/final review performed by
+`execute-completion-gc` before transaction admission. The retained operation
+also requires two execution proofs and then a separate purge plan plus two
+final proofs. At the current ledger spend of about 70.7 GB, 112 GB may admit
+GC but leave too little budget for purge. The large-file technical ceiling is
+therefore raised to 128 GB; ordinary-file ceiling (64 GB), default (500 MB),
+op-count bound and retry limits are unchanged. No ledger or cloud request is
+changed by this source update. The active r5 owner retains its already-open
+112 GB limit; apply a later exact-SHA increase only after it releases the
+ledger lock. Do not retry its POSTs or alter its current plan. `production_accepted=false`.
+
 ## 2026-12-09 — VPS race check for immutable metadata timeout retries
 
 Commit `8437fc2` passed

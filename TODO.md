@@ -22,6 +22,15 @@ the complete local `pkg/sberdisk` suite passes, while the race and VPS CI
 results for this change are pending. Read the exact state and resource record
 in `docs/RELEASE_STATUS.md`; do not replay this action or infer cleanup success.
 
+P0-04, 2026-12-09. Corrected the cleanup budget forecast: first GC execution
+performs a fresh complete source/final review before transaction admission, in
+addition to execution proofs; purge has a separate fresh review and two final
+proofs. The 112 GB ceiling could leave insufficient room for purge, so the
+large-file cap is now 128 GB. The active r5 binary and ledger remain at their
+already-open 112 GB cap; after r5 releases its lock, increase the exact ledger
+limit by hash without resetting spend, then continue only from recorded phase.
+See `docs/RELEASE_STATUS.md`.
+
 P0-02, 2026-12-09. Linux ChunkFUSE CI now repeats durable queue corruption,
 rebinding/overflow, unsafe history directory and corrupt receipt refusals five
 times under `-race`, with explicit PASS counts. These fixtures are local-only;
