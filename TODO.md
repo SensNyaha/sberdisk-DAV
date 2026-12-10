@@ -1,3 +1,22 @@
+P0-04, 2026-12-10 current checkpoint. The retained r6 cleanup is now
+terminal: all 1,491 exact source objects (6,253,707,264 bytes) were confirmed
+soft-deleted under the existing plan; the 4,294,967,259-byte final and its
+SHA-256 remain protected. A fresh GET-only purge plan matched every source
+key/ID/size/SHA to the completed GC receipt, SHA-256
+`6e7230a32fe193d13092081349ece742e178b839d4b18d5bee818a8f5d65d760`.
+The first purge command stopped before API dispatch because the manual CLI
+allows at most 64 deletions per pass. Preserve that per-pass bound and use
+the exact same plan for 24 bounded passes; no purge POST has been sent yet.
+The large-tier transfer ceiling is raised in code from 128 to 256 GB while
+the 64 GB regular tier, defaults, 50,000-operation bound and all proof/retry
+rules remain unchanged. Existing Linux transfer-budget and adapter boundary
+tests PASS on the VPS. The current live ledger remains 103,141,604,969 /
+128,000,000,000 bytes and 29,237 operations; next apply an exact-hash increase
+to 240,000,000,000 without resetting spend, then resume only the reviewed
+1491-source purge. Current quota after GC was 114,058,586,251 used and
+1,017,665,296,245 available; verify the exact post-purge delta independently.
+See `docs/RELEASE_STATUS.md`.
+
 P0-04, 2026-12-10. The direct retained 4 GiB `execute-completion-gc` attempt for
 `v151large_427b23417cd641d0` stopped on a source metadata deadline with its
 durable transaction still `prepared`, zero source attempts and no delete or

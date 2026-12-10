@@ -1,5 +1,63 @@
 # Release candidate audit — 2026-10-30
 
+## 2026-12-10 — retained 4 GiB soft-delete complete; exact purge plan reviewed
+
+The separate r6 run for `/_go_sberdisk_rwtest_v151large_427b23417cd641d0`
+completed the original scoped source-GC transaction successfully. The exact
+transaction SHA is
+`c52f8d02382043173a0c65ee138942dc45b2f44722798cf9f18d40382f82d213`;
+its durable phase is `complete`, with all **1,491 / 1,491** exact source IDs
+confirmed soft-deleted (6,253,707,264 bytes). No uncertain POST was replayed.
+The final remains `files/large-ordinary.bin`, provider ID `1535182494`, size
+4,294,967,259, SHA-256
+`8dc6df63d95e4a7b2970402b7592f7e3de5f899748efb5de87e0b3e2548f973b`.
+
+Independent post-GC quota preflight passed through the production SDK. Its
+snapshot was 1,131,723,882,496 total, 114,058,586,251 used and
+1,017,665,296,245 available bytes. Compared with the older pre-test snapshot,
+used bytes were higher; that difference is not attributed to this run.
+The fresh GET-only purge planner completed in 20m56.131s and generated a
+review bound to the same scope/final and all 1,491 GC sources. Exact source
+keys, provider IDs, sizes and SHA-256 values matched the completed GC
+transaction; source bytes were 6,253,707,264. Plan SHA-256:
+`6e7230a32fe193d13092081349ece742e178b839d4b18d5bee818a8f5d65d760`.
+The reviewed plan is retained on the VPS at
+`/var/lib/sberdav-v1-4g-live-427b23417cd641d0/large-ordinary/purge-plan-v1-review.json`.
+
+The first purge invocation exited in 20 ms during CLI argument validation:
+the manual action permits at most 64 source deletions per pass. It sent no
+SberDisk request and created no purge transaction. Keep that per-pass ceiling;
+the same sealed plan requires at most 24 passes. A new 256,000,000,000-byte
+large-file ledger maximum is the code ceiling. The live ledger remains
+103,141,604,969 / 128,000,000,000 bytes and 29,237 operations. The exact
+increase target for this existing scope is 240,000,000,000 bytes; it must be
+applied against the current ledger SHA without reset/refund before resuming the
+same plan. The 64,000,000,000-byte ordinary tier, 500 MB default,
+50,000-operation ceiling, request limits, identity/hash proofs and unknown
+outcome stops remain unchanged.
+
+Existing Linux transfer-budget tests, `TestOrdinaryLargeTransferLedgerIncreasePreservesSpend`
+and the adapter fail-closed regression passed on the Ubuntu VPS; the test
+binary was cross-compiled from the one-line limit change. A Windows run of the
+whole package is unsupported here because the non-Linux file-lock
+implementation returns `ErrInvalid`; it is not counted as a source test
+failure. The first Linux test launch stopped before execution on shell
+quoting, and the next before execution on the temporary binary's mode; the
+corrected selections emitted `PASS`. The mounted production
+`/mnt/sberdisk` remains `ro,nosuid,nodev`, PID 2123201 unchanged. VPS SSD after
+the focused unit and removal of its temporary binary was 5,310,816,256 bytes
+free (88% used); host RAM available was 2,552,168,448 bytes, swap 0. Unit
+restarts and OOM events were zero. The 15,857,559-byte test binary was
+removed after each of two runs; no copy remains and systemd journals preserve
+the PASS output. `production_accepted=false`.
+
+Next: apply the exact-hash ledger increase, resume the same purge plan with
+maximum 64 deletes per pass, stop on any unknown POST and never replay it,
+then prove all 1,491 purged IDs absent, all final bytes intact and quota
+availability increased. Reconcile only confirmed-unneeded project temp files
+after the purge; then address live endurance, attended auth/overlay, hosted CI,
+deployment/recovery and final v1 acceptance.
+
 ## 2026-12-10 — retain r5 prepared GC after source metadata deadline
 
 The authorized 4 GiB source cleanup for
