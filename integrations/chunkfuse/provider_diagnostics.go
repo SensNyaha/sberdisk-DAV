@@ -23,7 +23,7 @@ func safeProviderLabel(s string) string {
 	switch s {
 	case "session", "multipart", "probe", "session_response", "multipart_header", "multipart_source", "source_checksum", "multipart_trailer", "multipart_response", "multipart_acknowledgment", "visibility", "ownership_receipt", "http", "http2", "network", "syscall", "tls",
 		"transport", "cancelled", "deadline", "pagination", "dns", "dial", "timeout", "tls_unknown_authority", "tls_hostname", "tls_certificate", "tls_verification", "unexpected_eof", "connection_reset", "connection_aborted", "connection_refused", "host_unreachable", "network_unreachable", "connection_closed",
-		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "write", "confirmation", "metadata", "identity", "local_io", "not_visible", "source_changed":
+		"json", "session_count", "client_id", "size", "file_path", "session_id", "file_id", "read", "write", "confirmation", "metadata", "identity", "local_io", "not_visible", "source_changed", "source_removal_unconfirmed":
 		return s
 	case "trash_purge", "trash_purge_response", "trash_purge_confirmation":
 		return s
@@ -56,6 +56,11 @@ func logSlowPublishedRead(timing chunkfs.PublishedReadTiming, elapsed time.Durat
 }
 
 func logProviderFailure(err error) {
+	// This is a known reconciliation result: removal was not independently
+	// confirmed. It is not a provider transport failure and no mutation is retried.
+	if errors.Is(err, chunkfs.ErrGCSourceRemovalUnconfirmed) {
+		return
+	}
 	var api *sdk.APIError
 	var transport *sdk.UploadTransportError
 	var protocol *sdk.UploadProtocolError
@@ -124,6 +129,14 @@ func logProviderFailure(err error) {
 	family := sdk.TransportFailureFamily(err)
 	if undispatched && (kind == "transport" || family != "other") {
 		suffix += " transport_family=" + safeProviderLabel(family)
+	} else if kind == "transport" && family != "other" {
+		suffix += " transport_family=" + safeProviderLabel(family)
+	}
+	switch {
+	case errors.Is(err, chunkfs.ErrGCFinalVerification):
+		suffix += " gc_recovery_phase=final_verify"
+	case errors.Is(err, chunkfs.ErrGCSourceReconciliation):
+		suffix += " gc_recovery_phase=source_reconcile"
 	}
 	var source *sdk.MultipartSourceProgress
 	if errors.As(err, &source) {

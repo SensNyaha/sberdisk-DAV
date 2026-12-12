@@ -16,6 +16,8 @@ const (
 	publishedRangeFreshWindow  = time.Minute
 )
 
+var errPublishedIdentityRead = errors.New("published object identity check failed")
+
 // NewSberDiskPublicationAdapter explicitly supplies local ownership evidence.
 // A nil writer supports GET-only cold reads/recovery; it is never constructed
 // implicitly. The legacy constructor cannot access ordinary publication paths.
@@ -317,7 +319,14 @@ type publishedReadCloser struct {
 }
 
 func (r *publishedReadCloser) Close() error {
-	r.once.Do(func() { r.err = errors.Join(r.ReadCloser.Close(), r.verify()) })
+	r.once.Do(func() {
+		bodyErr := r.ReadCloser.Close()
+		verifyErr := r.verify()
+		if verifyErr != nil {
+			verifyErr = errors.Join(errPublishedIdentityRead, verifyErr)
+		}
+		r.err = errors.Join(bodyErr, verifyErr)
+	})
 	return r.err
 }
 

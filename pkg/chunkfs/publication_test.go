@@ -232,6 +232,21 @@ type settlementAuditReader struct {
 
 func (r settlementAuditReader) Close() error { return r.closeErr }
 
+func TestPublishedReadCloseTagsOnlyIdentityLookupFailure(t *testing.T) {
+	lookupErr := errors.New("private lookup failure")
+	r := &publishedReadCloser{
+		ReadCloser: io.NopCloser(strings.NewReader("complete body")),
+		verify:     func() error { return lookupErr },
+	}
+	err := r.Close()
+	if !errors.Is(err, errPublishedIdentityRead) || !errors.Is(err, lookupErr) || !retryableFinalReadTransport(err) {
+		t.Fatal("identity lookup failure was not preserved and marked retryable", err)
+	}
+	if retryableFinalReadTransport(errors.New("unmarked close failure")) {
+		t.Fatal("unrelated close failure became retryable")
+	}
+}
+
 type settlementAuditStore struct {
 	*publicationLostResponse
 	data     []byte

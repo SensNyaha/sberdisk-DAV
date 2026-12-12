@@ -72,6 +72,16 @@ func (v *Volume) FinalState() (FinalRecord, bool) {
 
 var errFinalReadInterrupted = errors.New("final read interrupted")
 
+// ErrGCFinalVerification and ErrGCSourceReconciliation identify the two
+// read-only phases of recovering an uncertain source removal. They retain
+// their causes so callers can report a fixed, privacy-safe phase without
+// guessing from provider error text.
+var (
+	ErrGCFinalVerification        = errors.New("GC recovery final verification")
+	ErrGCSourceReconciliation     = errors.New("GC recovery source reconciliation")
+	ErrGCSourceRemovalUnconfirmed = errors.New("GC recovery source removal unconfirmed")
+)
+
 // ErrFinalSourceVerification marks an error while hashing the complete source before the final intent.
 var ErrFinalSourceVerification = errors.New("verify final source")
 
@@ -125,7 +135,8 @@ func verifyFinalStream(rec FinalRecord, reader io.ReadCloser) error {
 
 func (v *Volume) verifyFinalBeforePruning(ctx context.Context, rec FinalRecord) error {
 	err := v.verifyFinal(ctx, rec)
-	if !errors.Is(err, errFinalReadInterrupted) {
+	transportReadFailure := retryableFinalReadTransport(err)
+	if !errors.Is(err, errFinalReadInterrupted) && !transportReadFailure {
 		return err
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -137,6 +148,23 @@ func (v *Volume) verifyFinalBeforePruning(ctx context.Context, rec FinalRecord) 
 		return errors.Join(err, retryErr)
 	}
 	return nil
+}
+
+func retryableFinalReadTransport(err error) bool {
+	if err == nil || errors.Is(err, ErrCorrupt) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrBudget) {
+		return false
+	}
+	if !errors.Is(err, ErrPending) && !errors.Is(err, errPublishedIdentityRead) {
+		return false
+	}
+	var api *sdk.APIError
+	if errors.As(err, &api) {
+		return api.StatusCode == 429 || api.StatusCode >= 500 && api.StatusCode <= 599
+	}
+	// Close may include a fresh provider identity GET, tagged by
+	// errPublishedIdentityRead. Only that error or the existing ErrPending
+	// read path can use a GET-only reopen under the same budget.
+	return sdk.TransportFailureKind(err) == "transport"
 }
 func digestStream(ctx context.Context, r io.Reader) (int64, string, error) {
 	h := sha256.New()
@@ -647,16 +675,16 @@ func (v *Volume) recoverGCLocked(ctx context.Context, gc GCStore) error {
 	if gc == nil {
 		return ErrInvalid
 	}
-	if err := v.verifyFinal(ctx, *v.m.Final); err != nil {
-		return err
+	if err := v.verifyFinalBeforePruning(ctx, *v.m.Final); err != nil {
+		return fmt.Errorf("%w: %w", ErrGCFinalVerification, err)
 	}
 	key := v.m.Final.GCKey
 	exists, err := gc.ChunkExists(ctx, key)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrGCSourceReconciliation, err)
 	}
 	if exists {
-		return ErrPending
+		return fmt.Errorf("%w: %w", ErrGCSourceRemovalUnconfirmed, ErrPending)
 	}
 	return v.commitDeleted(key)
 }

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,10 +24,17 @@ import (
 
 type gcExecutionStore struct {
 	chunkfs.OfflineStore
-	deletes      []string
-	failAt       int
-	apply        bool
-	beforeDelete func(context.Context)
+	deletes         []string
+	proofFinalOpens int
+	failAt          int
+	apply           bool
+	removalErr      error
+	beforeDelete    func(context.Context)
+}
+
+func (s *gcExecutionStore) OpenFinal(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.proofFinalOpens++
+	return s.OfflineStore.OpenFinal(ctx, key)
 }
 
 func (s *gcExecutionStore) DeleteChunkExpected(ctx context.Context, key string, identity chunkfs.ObjectIdentity) error {
@@ -43,6 +51,12 @@ func (s *gcExecutionStore) DeleteChunkExpected(ctx context.Context, key string, 
 		return errors.New("lost synthetic delete response")
 	}
 	return s.OfflineStore.DeleteChunkExpected(ctx, key, identity)
+}
+func (s *gcExecutionStore) InspectChunkRemoval(ctx context.Context, key string, expected chunkfs.ObjectIdentity, journal string) (bool, error) {
+	if s.removalErr != nil {
+		return false, s.removalErr
+	}
+	return s.OfflineStore.InspectChunkRemoval(ctx, key, expected, journal)
 }
 func makeGCExecutionPlan(t *testing.T, multi bool) (*namespace, *completionQueue, completionGCPlan, string, *gcExecutionStore) {
 	t.Helper()
@@ -507,12 +521,13 @@ func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
 			if err = q.prepare(context.Background(), n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
 				t.Fatal(err)
 			}
+			store.proofFinalOpens = 0
 			err = executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, true)
 			if applied && err != nil || !applied && !errors.Is(err, chunkfs.ErrPending) {
 				t.Fatal("wrong GET-only recovery result", err)
 			}
-			if len(store.deletes) != 1 {
-				t.Fatal("recovery issued a delete")
+			if len(store.deletes) != 1 || store.proofFinalOpens != 0 {
+				t.Fatal("recovery replayed a delete or redundantly streamed the final before Volume verification", len(store.deletes), store.proofFinalOpens)
 			}
 			err = executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, true, false)
 			if applied {
@@ -599,6 +614,90 @@ func TestGCExecutionBoundedPassPersistsAcrossReopenAndUnknownRecovery(t *testing
 	}
 	if err := q.gcFence(ctx); err != nil {
 		t.Fatal("completed final pass retained an active fence", err)
+	}
+}
+
+func TestGCRecoveryDiagnosticsPreserveSourceReconciliationPhase(t *testing.T) {
+	ctx := t.Context()
+	n, q, plan, digest, store := makeGCExecutionPlan(t, false)
+	store.failAt, store.apply = 1, true
+	if err := executeCompletionGC(ctx, n, q, plan, digest, "", store, noGCQuarantine, false, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("fixture did not retain an uncertain source deletion", err)
+	}
+	tx, err := q.readGCTx(digest)
+	if err != nil || tx.Phase != "blocked" || len(tx.Attempts) != 1 {
+		t.Fatal("fixture did not persist its blocked recovery transaction", err, tx.Phase, len(tx.Attempts))
+	}
+	store.removalErr = errors.New("synthetic provider transport failure")
+	metered, err := chunkfs.NewTransferBudget(store, t.TempDir(), plan.Scope, 1_000_000, 4096, 1<<20)
+	if err != nil {
+		t.Fatal("create transfer-budget wrapper", err)
+	}
+	defer metered.Close()
+	networkBudget, err := chunkfs.NewNetworkBudget(1, chunkfs.DefaultNetworkBytesPerSecond)
+	if err != nil {
+		t.Fatal("create network budget", err)
+	}
+	proof, err := chunkfs.NewNetworkStore(metered, networkBudget, 4096)
+	if err != nil {
+		t.Fatal("create live-shaped store wrapper chain", err)
+	}
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	err = executeCompletionGC(ctx, n, q, plan, digest, "", proof, noGCQuarantine, false, true)
+	if err == nil || !strings.Contains(logs.String(), "CHUNKFS_GC_RECOVERY_STEP_FAILURE phase=source_reconcile") {
+		t.Fatalf("source reconciliation failure lost its phase: log=%q err=%v", logs.String(), err)
+	}
+	if strings.Contains(logs.String(), "CHUNKFS_GC_RECOVERY_STEP_FAILURE phase=volume_recovery") {
+		t.Fatalf("source reconciliation failure fell back to the generic phase: %q", logs.String())
+	}
+	if len(store.deletes) != 1 {
+		t.Fatal("GET-only recovery replayed the uncertain deletion", store.deletes)
+	}
+}
+
+func TestGCRecoveryDiagnosticsIdentifyUnconfirmedSourceRemoval(t *testing.T) {
+	ctx := t.Context()
+	n, q, plan, digest, store := makeGCExecutionPlan(t, false)
+	store.failAt, store.apply = 1, false
+	if err := executeCompletionGC(ctx, n, q, plan, digest, "", store, noGCQuarantine, false, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("fixture did not retain an unapplied uncertain deletion", err)
+	}
+	if exists, err := store.OfflineStore.ChunkExists(ctx, store.deletes[0]); err != nil || !exists {
+		t.Fatalf("fixture source is not still present: exists=%t err=%v", exists, err)
+	}
+
+	metered, err := chunkfs.NewTransferBudget(store, t.TempDir(), plan.Scope, 1_000_000, 4096, 1<<20)
+	if err != nil {
+		t.Fatal("create transfer-budget wrapper", err)
+	}
+	defer metered.Close()
+	networkBudget, err := chunkfs.NewNetworkBudget(1, chunkfs.DefaultNetworkBytesPerSecond)
+	if err != nil {
+		t.Fatal("create network budget", err)
+	}
+	proof, err := chunkfs.NewNetworkStore(metered, networkBudget, 4096)
+	if err != nil {
+		t.Fatal("create live-shaped store wrapper chain", err)
+	}
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	err = executeCompletionGC(ctx, n, q, plan, digest, "", proof, noGCQuarantine, false, true)
+	if !errors.Is(err, chunkfs.ErrGCSourceRemovalUnconfirmed) || !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatalf("GET-only recovery did not retain the known-present source: %v", err)
+	}
+	if !strings.Contains(logs.String(), "CHUNKFS_GC_RECOVERY_STEP_FAILURE phase=source_reconcile cause=source_removal_unconfirmed") {
+		t.Fatalf("known-present source did not receive its fixed reconciliation diagnosis: %q", logs.String())
+	}
+	if strings.Contains(logs.String(), "CHUNKFS_PROVIDER_FAILURE") {
+		t.Fatalf("known-present source was mislabeled as provider failure: %q", logs.String())
+	}
+	if len(store.deletes) != 1 {
+		t.Fatal("GET-only recovery replayed the uncertain deletion", store.deletes)
 	}
 }
 

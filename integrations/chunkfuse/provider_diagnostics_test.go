@@ -401,6 +401,86 @@ func TestProviderDiagnosticsReportUnknownPreflightFamilyWithoutCauseText(t *test
 	}
 }
 
+func TestProviderDiagnosticsReportSafeGETTransportFamily(t *testing.T) {
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	defer log.SetOutput(old)
+	err := errors.Join(chunkfs.ErrPending, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("private-host signed-url-secret")})
+	logProviderFailure(err)
+	got := output.String()
+	if !strings.Contains(got, "uncertain=true stage=provider cause=transport transport_family=network") ||
+		strings.Contains(got, "private-host") || strings.Contains(got, "signed-url-secret") {
+		t.Fatalf("unsafe or missing GET transport-family diagnostics: %s", got)
+	}
+}
+
+func TestProviderDiagnosticsReportGCRecoveryPhaseWithoutCauseText(t *testing.T) {
+	for _, tc := range []struct {
+		marker error
+		phase  string
+	}{
+		{chunkfs.ErrGCFinalVerification, "final_verify"},
+		{chunkfs.ErrGCSourceReconciliation, "source_reconcile"},
+	} {
+		var output bytes.Buffer
+		old := log.Writer()
+		log.SetOutput(&output)
+		wrapped := errors.Join(chunkfs.ErrPending, tc.marker,
+			fmt.Errorf("private-host signed-url-secret: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}))
+		logProviderFailure(wrapped)
+		log.SetOutput(old)
+		got := output.String()
+		if !strings.Contains(got, "gc_recovery_phase="+tc.phase) ||
+			!strings.Contains(got, "cause=connection_reset") ||
+			strings.Contains(got, "private-host") || strings.Contains(got, "signed-url-secret") {
+			t.Fatalf("missing phase or unsafe provider diagnostic: %s", got)
+		}
+	}
+}
+
+func TestGCRecoveryStepDiagnosticsUseFixedPhaseLabels(t *testing.T) {
+	for _, tc := range []struct {
+		input, phase, causeLabel, familyLabel string
+		cause                                 error
+	}{
+		{"plan_final_identity", "plan_final_identity", "", "", syscall.ECONNRESET},
+		{"volume_recovery", "final_verify", "", "", errors.Join(chunkfs.ErrGCFinalVerification, syscall.ECONNRESET)},
+		{"volume_recovery", "source_reconcile", "", "", errors.Join(chunkfs.ErrGCSourceReconciliation, syscall.ECONNRESET)},
+		{"volume_recovery", "final_verify", "", "network", errors.Join(chunkfs.ErrGCFinalVerification, &net.OpError{Op: "read", Net: "tcp", Err: syscall.ENOBUFS})},
+		{"volume_recovery", "source_reconcile", "source_removal_unconfirmed", "", chunkfs.ErrGCSourceRemovalUnconfirmed},
+		{"finish_recovered_final", "finish_recovered_final", "", "", errors.New("private signed URL secret")},
+	} {
+		var output bytes.Buffer
+		old := log.Writer()
+		log.SetOutput(&output)
+		logGCRecoveryStepFailure(tc.input, tc.cause)
+		log.SetOutput(old)
+		got := output.String()
+		if !strings.Contains(got, "CHUNKFS_GC_RECOVERY_STEP_FAILURE phase="+tc.phase) ||
+			(tc.causeLabel != "" && !strings.Contains(got, "cause="+tc.causeLabel)) ||
+			(tc.familyLabel != "" && !strings.Contains(got, "transport_family="+tc.familyLabel)) ||
+			strings.Contains(got, "private") || strings.Contains(got, "secret") {
+			t.Fatalf("unsafe or missing fixed GC recovery phase: %s", got)
+		}
+	}
+	var output bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&output)
+	logGCRecoveryStepFailure("private-stage-secret", errors.New("private cause"))
+	log.SetOutput(old)
+	if output.Len() != 0 {
+		t.Fatal("unapproved phase label reached logs")
+	}
+	output.Reset()
+	log.SetOutput(&output)
+	logProviderFailure(chunkfs.ErrGCSourceRemovalUnconfirmed)
+	log.SetOutput(old)
+	if output.Len() != 0 {
+		t.Fatal("known-present source was mislabeled as a provider transport failure")
+	}
+}
+
 func TestProviderDiagnosticsIdentifyFinalSourcePhase(t *testing.T) {
 	var output bytes.Buffer
 	old := log.Writer()

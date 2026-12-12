@@ -60,5 +60,26 @@ func TestV117ConfirmationDOMRequiresNoInteractiveFields(t *testing.T) {
 			}
 		})
 	}
+	for _, tc := range []struct {
+		name, html, host string
+		want             bool
+	}{
+		{"mfa_numeric", `<p>Введите код подтверждения</p><input inputmode="numeric">`, "id.sber.ru", true},
+		{"password", `<input type="password">`, "online.sberbank.ru", true},
+		{"phone", `<input type="tel">`, "id.sber.ru", true},
+		{"captcha", `<p>Подтвердите, что вы не робот</p><div>CAPTCHA</div>`, "id.sber.ru", true},
+		{"hidden_input", `<input type="hidden"><p>Это вы?</p><button>Продолжить</button>`, "id.sber.ru", false},
+		{"foreign_host", `<input type="password">`, "id.sber.ru.example.test", false},
+	} {
+		t.Run("interactive_"+tc.name, func(t *testing.T) {
+			html, _ := json.Marshal(tc.html)
+			host, _ := json.Marshal(tc.host)
+			script := fmt.Sprintf(`document.body.innerHTML=%s; (%s)(document,{protocol:"https:",hostname:%s})`, html, interactiveAuthRequiredFunction, host)
+			required, err := chromedp.Run(tab, chromedp.Evaluate[bool](script))
+			if err != nil || required != tc.want {
+				t.Fatalf("interactive auth classification=%t err=%v want=%t", required, err, tc.want)
+			}
+		})
+	}
 	t.Log("V117_REAL_CHROME_OFFLINE_DOM_MFA_REJECTION_PASS")
 }

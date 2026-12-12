@@ -67,6 +67,10 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
+- Attended Sber ID/MFA and verified-TLS `GET /profile` are confirmed. A protected
+  current-token handoff to VPS tmpfs also passed. Headless renewal still returns
+  `action_required`; reconnect, expiry/reboot recovery and unattended rotation
+  remain open. No production service restart was needed.
 - 05.12.2026: исправлены два дополнительных нарушения deadline периодической
   авторизации: ожидание статуса за блокировкой конкурирующего обновления
   и ложный updated после истечения контекста попытки. Отрицательный

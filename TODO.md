@@ -1,22 +1,21 @@
-P0-04, 2026-12-10 current checkpoint. The retained r6 cleanup is now
-terminal: all 1,491 exact source objects (6,253,707,264 bytes) were confirmed
-soft-deleted under the existing plan; the 4,294,967,259-byte final and its
-SHA-256 remain protected. A fresh GET-only purge plan matched every source
-key/ID/size/SHA to the completed GC receipt, SHA-256
-`6e7230a32fe193d13092081349ece742e178b839d4b18d5bee818a8f5d65d760`.
-The first purge command stopped before API dispatch because the manual CLI
-allows at most 64 deletions per pass. Preserve that per-pass bound and use
-the exact same plan for 24 bounded passes; no purge POST has been sent yet.
-The large-tier transfer ceiling is raised in code from 128 to 256 GB while
-the 64 GB regular tier, defaults, 50,000-operation bound and all proof/retry
-rules remain unchanged. Existing Linux transfer-budget and adapter boundary
-tests PASS on the VPS. The current live ledger remains 103,141,604,969 /
-128,000,000,000 bytes and 29,237 operations; next apply an exact-hash increase
-to 240,000,000,000 without resetting spend, then resume only the reviewed
-1491-source purge. Current quota after GC was 114,058,586,251 used and
-1,017,665,296,245 available; verify the exact post-purge delta independently.
-See `docs/RELEASE_STATUS.md`.
+P0-03/P0-04/P1-03/P1-04 current checkpoint, 2026-12-12. The 4 GiB
+source cleanup and independent cold final SHA/EROFS audit passed; quota
+reconciliation remains open with an 8,537,580-byte discrepancy. The retained
+alpha GC transaction remains blocked at 218 confirmed removals and one uncertain
+DELETE intent. A fresh GET-only recovery found the exact source active; it did
+not send a mutation or change the transaction. Never replay that DELETE.
 
+Attended Sber ID/MFA, verified-TLS profile checks and the protected token
+handoff were confirmed. Automated renewal/reconnect/expiry/reboot remain open.
+Targeted Linux recovery diagnostics and vet passed; full private evidence is in
+ignored `dist/`.
+
+Remaining v1 gates: alpha/beta GC and scoped purge, quota causal proof, mixed
+endurance/fault recovery, unattended authorization, hosted green CI, production
+rollout/rollback, and final acceptance. The current unpushed commit range needs
+a private-content audit before publishing. See `docs/RELEASE_STATUS.md`,
+`docs/TODO_TORRENT_PIPELINE.md` and `docs/TODO_RELEASE.md`.
+Historical checkpoints below are superseded by this current summary.
 P0-04, 2026-12-10. The direct retained 4 GiB `execute-completion-gc` attempt for
 `v151large_427b23417cd641d0` stopped on a source metadata deadline with its
 durable transaction still `prepared`, zero source attempts and no delete or
@@ -1014,10 +1013,10 @@ combined purge из `blocked` в `recovered`, сохранив 905 confirmed, о
 retained и 330 untouched. Ledger вырос на 637534196 байт/108 ops. Следующий
 точно проверенный pass завершился: 64/64 чанка (134217728 байт) получили
 purge confirmation и 128 exact SDK receipt-файлов; retained ID не тронут.
-Состояние теперь 969 confirmed, один retained, 266 untouched. Ledger
-32636075787/36000000000 байт и 16658 ops без сброса; этот pass потратил
+Состояние этого исторического cleanup scope: 969 удалений подтверждены, один неопределённый объект оставлен без повтора, 266 объектов не затронуты. Накопительный бюджет не сбрасывался; подробные receipts остаются локально в ignored `dist/`.
+Накопительный бюджет без сброса; этот pass использовал часть заранее зарезервированного объёма.
 637534196 байт/236 ops. VPS 1 CPU/1 GiB, пик около 33 MB, swap/OOM 0,
-test mount отсутствует, production RO PID 2123201 без рестартов. Полные
+test mount отсутствует, production RO mount без рестартов. Подробные runtime планы и receipts находятся локально в ignored `dist/`; consumed v17 нельзя повторять.
 приватные планы и receipt evidence находятся в ignored `dist/`; consumed
 v17 нельзя повторять. Следующий pass должен заново закрепить текущие SHA
 transaction/ledger и следующие 64 ID. Полная очистка, cold read, rclone и
@@ -3167,14 +3166,14 @@ live-тесты используют отдельные одноразовые s
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback PASS; fresh real qBittorrent namespace3 multi-file writer and ordinary-rclone full SHA readback PASS | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; scaling, broader fault recovery and endurance; P0-03/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS; read-only queue-bound kernel FUSE no-worker regression 5/5 race PASS on target VPS | single+multi; ordinary recovery with original receipt; two-client progress | hosted Linux CI; unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge and recovery gates; VPS two-job cleanup confirmed 1235 purges with one unknown retained; post-purge cold FUSE and normal-rclone full SHA plus quota return PASS | bounded live purge/readback on additional scopes | broader purge fault recovery and sustained mixed workload | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
-| P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB; retained 4 GiB publication, independent final/all-source GET review, full cold FUSE SHA/ranges/EROFS PASS | 4 GiB final and source GET review; read-only FUSE final review PASS | failed/timeout actors retained; interruption matrix, broader resource and endurance acceptance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
-| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | 608 МиБ с двумя клиентами на целевом VPS под 1 CPU / 2 ГиБ без OOM | повторная смешанная нагрузка с очисткой | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
+| P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge and recovery gates; prior two-job cleanup/quota acceptance retained | exact 4 GiB source plan has 1,491/1,491 permanent purges confirmed; full cold final SHA/EROFS passed; UsedBytes decreased 6,245,169,684 bytes | reconcile the 8,537,580-byte difference; mixed-workload endurance remains open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB; retained 4 GiB publication and independent post-purge full cold FUSE SHA/EROFS PASS | exact 1,491-source cleanup complete; all queue/namespace/final manifests unchanged; quota delta is short of source bytes by 8,537,580 | quota reconciliation, interrupted-transfer/resource and endurance acceptance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
+| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | fresh 608 MiB two-stock shared-staging run and cold SHA audit PASS under 1 CPU / 2 GiB; exact owned-source cleanup is paused on one unknown DELETE result | finish exact cleanup/quota and fault/restart acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body; real SberDisk stock Transmission + FUSE-owner simultaneous SIGKILL, cold RO recovery, resumed 8 MiB final SHA: PASS | wider restart/request-fault matrix and hosted CI | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
-| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | existing Windows SSO and VPS loopback mTLS service | fresh attended bootstrap/MFA, real outbound-only overlay, reboot and expiry soak | [детали](docs/TODO_RELEASE.md#p1-03) |
-| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | публикация и холодное чтение двух файлов на 608 МиБ | длительная нагрузка с очисткой, отказами и перезапуском | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
-| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | sealed reproducible Linux ZIP, source scanner and dedicated CI jobs implemented; all Go modules now use the configured GitHub origin path | internal read-only staging/rollback rehearsal | hosted CI, complete A/B and deployment acceptance; local commits are not pushed | [детали](docs/TODO_RELEASE.md#p1-05) |
+| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | attended bootstrap/MFA, fresh token handoff over SSH to VPS tmpfs and verified-TLS GET /profile PASS | automated refresh/reconnect, expiry recovery, boot restoration and production credential rotation | [детали](docs/TODO_RELEASE.md#p1-03) |
+| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | fresh 608 MiB two-stock real run, independent full SHA/cold FUSE/EROFS audit PASS; earlier failed actor retained | exact cleanup/quota proof, fault/restart recovery and longer endurance | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
+| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | sealed reproducible Linux ZIP, source scanner and dedicated CI jobs implemented; all Go modules now use the configured GitHub origin path | internal read-only staging/rollback rehearsal; last hosted run 6/8 jobs passed, underlying tests passed but two strict PASS-line matchers failed; logs reviewed and matcher fix local | push reviewed fix, green hosted CI, complete A/B and deployment acceptance | [details](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |
 
@@ -3524,3 +3523,5 @@ skip or a cut at the wrong point fails CI. Fresh-process checks retain the
 blocked owner evidence and prove no final upload replay or visible output.
 This is loopback-only coverage; hosted execution and live-provider crash
 acceptance remain open.
+VPS cleanup follow-up (2026-12-11): удалён только завершённый временный checkout, освобождено около 20 MB. Диск: 70% занято, свободно 12,502,949,888 байт; доступно RAM около 2.5 GiB, swap 0, OOM 0. Production RO mount сохранился без рестартов. Shared caches, durable state, logs и receipts не затрагивались.
+Validation follow-up (2026-12-11 23:12 UTC): after the final sentinel/label rename, local Go 1.27.4 Windows compiled the targeted `pkg/chunkfs` test but it failed in all subcases at the fixture's initial `Volume.Finalize` with `ErrInvalid`, before the recovery assertions. The Linux race logs saved above are from the immediately preceding symbol name (`StillPresentSource`); the final rename changed the error sentinel and diagnostic label consistently, but the current Linux version was not rerun. Treat current Windows test compatibility and post-rename Linux execution as open validation, not a PASS.

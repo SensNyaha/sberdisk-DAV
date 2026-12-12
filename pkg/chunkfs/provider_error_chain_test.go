@@ -17,12 +17,16 @@ import (
 
 type gcConfirmationFault struct {
 	OfflineStore
-	cause   error
-	deleted []string
+	cause     error
+	deleteErr error
+	deleted   []string
 }
 
 func (s *gcConfirmationFault) DeleteChunk(ctx context.Context, key string) error {
 	s.deleted = append(s.deleted, key)
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
 	return s.OfflineStore.DeleteChunk(ctx, key)
 }
 
@@ -64,6 +68,52 @@ func TestGCConfirmationFailurePreservesCauseWithoutRepeatingDelete(t *testing.T)
 	recovered, _ := v.FinalState()
 	if recovered.GCKey != "" {
 		t.Fatal("confirmation recovery left a pending source")
+	}
+}
+
+func TestRecoverGCLabelsReadOnlyFailurePhase(t *testing.T) {
+	for _, phase := range []string{"final", "source", "source_removal_unconfirmed"} {
+		t.Run(phase, func(t *testing.T) {
+			v, store, expected, _ := finalFixture(t)
+			defer v.Close()
+			key := fmt.Sprintf("final/%s/recover-phase.bin", v.VolumeID())
+			if err := v.Finalize(t.Context(), key, int64(len(expected)), digest(expected)); err != nil {
+				t.Fatal(err)
+			}
+			fault := &gcConfirmationFault{
+				OfflineStore: store,
+			}
+			if phase == "source_removal_unconfirmed" {
+				fault.deleteErr = errors.New("synthetic response lost before removal")
+			} else {
+				fault.cause = &sdk.APIError{Operation: "/files", StatusCode: http.StatusBadGateway}
+			}
+			v.store = fault
+			if err := v.GarbageCollect(t.Context()); !errors.Is(err, ErrPending) || len(fault.deleted) != 1 {
+				t.Fatalf("failed to create one retained uncertain intent: %v, deletes=%d", err, len(fault.deleted))
+			}
+			fault.cause = &sdk.APIError{Operation: "/files", StatusCode: http.StatusServiceUnavailable}
+			var want error
+			if phase == "final" {
+				v.finalStore = &failedFinalStore{FinalStore: store, readError: fault.cause}
+				want = ErrGCFinalVerification
+			} else if phase == "source" {
+				want = ErrGCSourceReconciliation
+			} else {
+				fault.cause = nil
+				if exists, err := store.ChunkExists(t.Context(), fault.deleted[0]); err != nil || !exists {
+					t.Fatalf("uncertain delete fixture did not leave its exact source present: exists=%t err=%v", exists, err)
+				}
+				want = ErrGCSourceRemovalUnconfirmed
+			}
+			err := v.RecoverGCWithStore(t.Context(), fault)
+			if !errors.Is(err, want) || phase != "source_removal_unconfirmed" && !sdk.IsStatus(err, http.StatusServiceUnavailable) || phase == "source_removal_unconfirmed" && !errors.Is(err, ErrPending) {
+				t.Fatalf("recovery error lost its safe phase or provider cause: %v", err)
+			}
+			if len(fault.deleted) != 1 {
+				t.Fatal("read-only recovery replayed source deletion")
+			}
+		})
 	}
 }
 

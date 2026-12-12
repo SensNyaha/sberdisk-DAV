@@ -23,6 +23,27 @@ import (
 
 const maxCleanupPassSources = 64
 
+func logGCRecoveryStepFailure(phase string, err error) {
+	if phase != "plan_final_identity" && phase != "volume_recovery" &&
+		phase != "post_recovery_references" && phase != "finish_recovered_final" {
+		return
+	}
+	cause := safeProviderLabel(sdk.TransportFailureKind(err))
+	family := safeProviderLabel(sdk.TransportFailureFamily(err))
+	if errors.Is(err, chunkfs.ErrGCSourceRemovalUnconfirmed) {
+		phase, cause = "source_reconcile", "source_removal_unconfirmed"
+	} else if errors.Is(err, chunkfs.ErrGCFinalVerification) {
+		phase = "final_verify"
+	} else if errors.Is(err, chunkfs.ErrGCSourceReconciliation) {
+		phase = "source_reconcile"
+	}
+	if cause == "transport" && family != "other" {
+		log.Printf("CHUNKFS_GC_RECOVERY_STEP_FAILURE phase=%s cause=%s transport_family=%s", phase, cause, family)
+		return
+	}
+	log.Printf("CHUNKFS_GC_RECOVERY_STEP_FAILURE phase=%s cause=%s", phase, cause)
+}
+
 func effectiveCleanupPassLimit(stored, requested int) (int, error) {
 	if stored > 0 {
 		if requested > stored {
@@ -611,6 +632,26 @@ func verifyGCExecutionObjects(ctx context.Context, n *namespace, tx *completionG
 	return nil
 }
 
+func verifyGCExecutionFinalIdentities(ctx context.Context, n *namespace, tx *completionGCTx, proof chunkfs.Store) error {
+	inspect, ok := proof.(chunkfs.ObjectInspector)
+	if !ok {
+		return chunkfs.ErrInvalid
+	}
+	if tx.Plan.Scope != n.scope || tx.Plan.Backend != n.backend || !namespaceMatchesPublicationPlan(n, tx.Plan) {
+		return errNSInvalid
+	}
+	for _, file := range tx.Plan.Files {
+		actual, err := inspect.InspectObject(ctx, file.Final.Key)
+		if err != nil {
+			return err
+		}
+		if actual != file.Final.Identity {
+			return chunkfs.ErrCorrupt
+		}
+	}
+	return nil
+}
+
 func proveUntouchedGCSources(ctx context.Context, tx *completionGCTx, file completionGCFile, inspect chunkfs.ObjectInspector, proof chunkfs.Store, workers int) error {
 	unattempted := make([]completionGCObject, 0, len(file.Sources))
 	for _, obj := range file.Sources {
@@ -761,7 +802,15 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		if err = proveUntouchedGCSources(ctx, &tx, file, inspect, proof, n.gcReviewWorkers()); err != nil {
 			return err
 		}
-	} else if err = verifyGCExecutionObjects(ctx, n, &tx, proof, !recoverOnly); err != nil {
+	} else if recoverOnly {
+		// GET-only Volume recovery verifies the complete final SHA and receipt
+		// before it commits an uncertain source removal. Check the plan-bound
+		// provider IDs here, without streaming each final a second time first.
+		if err = verifyGCExecutionFinalIdentities(ctx, n, &tx, proof); err != nil {
+			logGCRecoveryStepFailure("plan_final_identity", err)
+			return err
+		}
+	} else if err = verifyGCExecutionObjects(ctx, n, &tx, proof, true); err != nil {
 		return err
 	}
 	store, ok := proof.(chunkfs.ExactGCStore)
@@ -822,15 +871,20 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		if recoverOnly {
 			if r.Final.GCKey != "" {
 				if err = v.RecoverGCWithStore(ctx, gc); err != nil {
+					logGCRecoveryStepFailure("volume_recovery", err)
 					break
 				}
 			}
 			r, err = v.InspectReferences()
 			if err != nil {
+				logGCRecoveryStepFailure("post_recovery_references", err)
 				break
 			}
 			if len(r.References) == 0 && r.Final.Pruning && !r.Final.GCDone {
 				err = v.FinishRecoveredGC(ctx)
+				if err != nil {
+					logGCRecoveryStepFailure("finish_recovered_final", err)
+				}
 			}
 		} else if maxSources == 0 {
 			err = v.GarbageCollectReviewed(ctx, r.ManifestSHA256, gc)

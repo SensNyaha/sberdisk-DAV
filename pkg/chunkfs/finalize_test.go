@@ -113,12 +113,20 @@ func TestFinalStreamingVerificationAndCleanup(t *testing.T) {
 type interruptedGCFinalReader struct {
 	io.ReadCloser
 	closeErr error
+	readErr  error
+	complete bool
 }
 
 func (r *interruptedGCFinalReader) Read(p []byte) (int, error) {
 	n, err := r.ReadCloser.Read(p[:min(len(p), 128)])
 	if err != nil {
 		return n, err
+	}
+	if r.readErr != nil {
+		return n, r.readErr
+	}
+	if r.complete {
+		return n, nil
 	}
 	return n, io.ErrUnexpectedEOF
 }
@@ -131,30 +139,139 @@ type interruptedGCFinalStore struct {
 	OfflineStore
 	cuts, opened, deleted int
 	closeErr              error
+	readErr               error
+	closeFailures         int
+	completeRead          bool
+	deleteAfter           bool
 }
 
 func (s *interruptedGCFinalStore) OpenPublished(ctx context.Context, p Publication) (io.ReadCloser, error) {
 	r, err := s.OfflineStore.OpenPublished(ctx, p)
 	s.opened++
 	if err == nil && s.opened <= s.cuts {
-		return &interruptedGCFinalReader{r, s.closeErr}, nil
+		closeErr := s.closeErr
+		if s.closeFailures > 0 {
+			s.closeFailures--
+		} else {
+			closeErr = nil
+		}
+		return &interruptedGCFinalReader{ReadCloser: r, closeErr: closeErr, readErr: s.readErr, complete: s.completeRead}, nil
 	}
 	return r, err
 }
 
 func (s *interruptedGCFinalStore) DeleteChunk(ctx context.Context, key string) error {
 	s.deleted++
-	return s.OfflineStore.DeleteChunk(ctx, key)
+	err := s.OfflineStore.DeleteChunk(ctx, key)
+	if err == nil && s.deleteAfter {
+		s.deleteAfter = false
+		return errors.New("private uncertain delete response")
+	}
+	return err
+}
+
+func TestRecoverGCReopensOneOpaqueTransportFailure(t *testing.T) {
+	ctx := t.Context()
+	v, store, expected, path := finalFixture(t)
+	const key = "files/recover.bin"
+	sourceCount := len(v.RemoteBlocks())
+	if sourceCount == 0 {
+		t.Fatal("fixture has no source references")
+	}
+	if err := v.BindPublication(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Finalize(ctx, key, int64(len(expected)), digest(expected)); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	remote := &interruptedGCFinalStore{OfflineStore: store, deleteAfter: true}
+	v, err := Open(Options{Dir: path, Store: remote, BlockBytes: 4096, MaxStageBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = v.GarbageCollect(ctx); !errors.Is(err, ErrPending) {
+		t.Fatal("lost delete response did not retain an uncertain GC intent", err)
+	}
+	if remote.deleted != 1 {
+		t.Fatal("initial uncertain delete was not sent exactly once", remote.deleted)
+	}
+	if err = v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	remote.opened, remote.cuts = 0, 1
+	remote.readErr = errors.New("private transport detail")
+	remote.closeErr = nil
+	v, err = Open(Options{Dir: path, Store: remote, BlockBytes: 4096, MaxStageBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if err = v.RecoverGCWithStore(ctx, remote); err != nil {
+		t.Fatal("GET-only recovery did not retry one transport read", err)
+	}
+	state, ok := v.FinalState()
+	if !ok || !state.Pruning || state.GCDone || len(v.RemoteBlocks()) != sourceCount-1 || remote.opened != 2 || remote.deleted != 1 {
+		t.Fatal("GET retry weakened exact GC recovery or replayed deletion", state, remote.opened, remote.deleted)
+	}
+}
+
+func TestRecoverGCRetriesTransportFailureOnFinalClose(t *testing.T) {
+	ctx := t.Context()
+	v, store, expected, path := finalFixture(t)
+	const key = "files/recover-close.bin"
+	sourceCount := len(v.RemoteBlocks())
+	if err := v.BindPublication(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Finalize(ctx, key, int64(len(expected)), digest(expected)); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	remote := &interruptedGCFinalStore{OfflineStore: store, deleteAfter: true}
+	v, err := Open(Options{Dir: path, Store: remote, BlockBytes: 4096, MaxStageBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = v.GarbageCollect(ctx); !errors.Is(err, ErrPending) || remote.deleted != 1 {
+		t.Fatal("lost delete response did not retain one uncertain intent", err, remote.deleted)
+	}
+	if err = v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	remote.opened, remote.cuts = 0, 1
+	remote.completeRead = true
+	remote.closeErr = errors.Join(errPublishedIdentityRead, errors.New("private transport detail"))
+	remote.closeFailures = 1
+	v, err = Open(Options{Dir: path, Store: remote, BlockBytes: 4096, MaxStageBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if err = v.RecoverGCWithStore(ctx, remote); err != nil {
+		t.Fatal("GET-only recovery did not reopen after final-close transport error", err)
+	}
+	state, ok := v.FinalState()
+	if !ok || !state.Pruning || state.GCDone || len(v.RemoteBlocks()) != sourceCount-1 || remote.opened != 2 || remote.deleted != 1 {
+		t.Fatal("close retry changed GC evidence or replayed deletion", state, remote.opened, remote.deleted)
+	}
 }
 
 func TestGCReopensInterruptedFinalWithinCumulativeBudget(t *testing.T) {
 	for _, tc := range []struct {
-		name           string
-		cuts, reserved int
-		maxReads       int64
-		closeErr, want error
+		name                    string
+		cuts, reserved          int
+		maxReads                int64
+		completeRead            bool
+		closeErr, readErr, want error
 	}{
 		{name: "complete reread", cuts: 1, reserved: 2, maxReads: 2},
+		{name: "opaque transport reread", cuts: 1, reserved: 2, maxReads: 2, readErr: errors.New("private transport detail")},
+		{name: "transport error on complete read close", cuts: 1, reserved: 2, maxReads: 2, closeErr: errors.Join(errPublishedIdentityRead, errors.New("private transport detail")), completeRead: true},
 		{name: "both interrupted", cuts: 2, reserved: 2, maxReads: 3, want: io.ErrUnexpectedEOF},
 		{name: "retry denied by ledger", cuts: 1, reserved: 1, maxReads: 1, want: ErrBudget},
 		{name: "interrupted with changed identity", cuts: 1, reserved: 1, maxReads: 2, closeErr: ErrCorrupt, want: ErrCorrupt},
@@ -177,7 +294,7 @@ func TestGCReopensInterruptedFinalWithinCumulativeBudget(t *testing.T) {
 			if err = v.Close(); err != nil {
 				t.Fatal(err)
 			}
-			remote := &interruptedGCFinalStore{OfflineStore: store, cuts: tc.cuts, closeErr: tc.closeErr}
+			remote := &interruptedGCFinalStore{OfflineStore: store, cuts: tc.cuts, closeErr: tc.closeErr, readErr: tc.readErr, completeRead: tc.completeRead, closeFailures: 1}
 			ledger, err := NewTransferBudget(remote, t.TempDir(), "cleanup-final-eof", tc.maxReads*size, 4096, size)
 			if err != nil {
 				t.Fatal(err)

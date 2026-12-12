@@ -95,6 +95,64 @@ const confirmationSelectorFunction = `(document, location) => {
 
 const confirmationSelectorScript = `(` + confirmationSelectorFunction + `)(document, location)`
 
+// interactiveAuthRequiredFunction recognizes only signs that a user must
+// continue SSO manually. It inspects control types and generic challenge labels;
+// it never reads or returns field values, cookies, or page text.
+const interactiveAuthRequiredFunction = `(document, location) => {
+	if (location.protocol !== "https:" ||
+		!["id.sber.ru", "online.sberbank.ru"].includes(location.hostname))
+		return false;
+	const visible = el => {
+		const rect = el.getBoundingClientRect();
+		const style = window.getComputedStyle(el);
+		return rect.width > 0 && rect.height > 0 &&
+			style.display !== "none" && style.visibility !== "hidden";
+	};
+	const interactive = [...document.querySelectorAll("input, textarea, select, [contenteditable='true']")]
+		.some(el => {
+			const type = (el.getAttribute("type") || "").toLowerCase();
+			return visible(el) && !el.disabled &&
+				!["hidden", "button", "submit", "checkbox", "radio", "reset", "image"].includes(type);
+		});
+	if (interactive) return true;
+	const text = document.body?.innerText || "";
+	return /(?:mfa|otp|captcha|капч|одноразов|введите[\s\S]{0,80}(?:код|парол)|подтвердите[\s\S]{0,80}(?:личност|номер|телефон)|qr[\s-]*код|сканиру)/i.test(text);
+}`
+
+const interactiveAuthRequiredScript = `(` + interactiveAuthRequiredFunction + `)(document, location)`
+
+// ssoInteractionRequired checks only exact HTTPS Sber ID pages. Any visible
+// login input or recognized challenge means the unattended flow must stop and
+// let the user act; no input is submitted or inspected for its value.
+func ssoInteractionRequired(browserCtx context.Context) bool {
+	infos, err := chromedp.Targets(browserCtx)
+	if err != nil {
+		return false
+	}
+	var pages []*target.Info
+	for _, info := range infos {
+		if info != nil && info.Type == "page" && isAllowedSSOPage(info.URL) {
+			pages = append(pages, info)
+		}
+	}
+	if len(pages) > 1 {
+		return true
+	}
+	for _, info := range pages {
+		tab, detach := chromedp.NewContext(browserCtx,
+			chromedp.WithTargetID(info.TargetID), chromedp.WithDetachOnCancel())
+		ctx, cancel := context.WithTimeout(tab, 2*time.Second)
+		required, evalErr := chromedp.Run(ctx,
+			chromedp.Evaluate[bool](interactiveAuthRequiredScript))
+		cancel()
+		detach()
+		if evalErr == nil && required {
+			return true
+		}
+	}
+	return false
+}
+
 // clickRecognizedAccountConfirmation attaches to a single, known Sber ID tab
 // and detaches without closing it. A missing or unrecognised screen is NOT an
 // authorization to click generic Continue/Yes buttons.

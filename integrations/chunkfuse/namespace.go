@@ -369,7 +369,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 		if err == nil && (!validCompletionDisk(data) ||
 			(data.Backend == "" && backend != "offline") ||
 			(data.Backend != "" && (data.Backend != backend || data.Scope != scope))) {
-			err = errNSInvalid
+			err = fmt.Errorf("%w: completion metadata or backend identity is invalid", errNSInvalid)
 		}
 		if err == nil {
 			for _, it := range data.Items {
@@ -441,7 +441,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 		if n.sealed[id] && !n.completionSourceReady(v) {
 			_ = v.Close()
 			n.close()
-			return nil, errNSInvalid
+			return nil, fmt.Errorf("%w: sealed file source state is not ready", errNSInvalid)
 		}
 		if v.HasPending() {
 			if review {

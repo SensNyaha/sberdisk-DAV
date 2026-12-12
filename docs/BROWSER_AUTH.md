@@ -1,17 +1,9 @@
 # Браузерная авторизация SberDisk для rclone (экспериментальная)
 
 Проверка 16.11.2026: headless renewal через существующий выделенный
-Windows Chrome профиль реально выдал два последовательных новых JWT;
+Windows Chrome профиль выдал два последовательных новых JWT;
 `GET /profile` и read-only mTLS/401/Range проверка прошли с TLS validation.
-Подробности и ограничения: [v117](RW_V117_REAL_SSO_AND_AUTH_HANDOFF.md).
-Первичный интерактивный bootstrap и реальная NAT-топология ещё не приняты.
-В [v118](RW_V118_WINDOWS_AGENT_MOUNT_ROTATION.md) новый JWT получен от
-нативного Windows-agent по mTLS и восстановил чтение на уже подключённом
-Linux FUSE. Это Docker Desktop маршрут; renewal/pull запускались контроллером.
-В [v119](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md) фоновый agent самостоятельно
-обновил отдельную тестовую копию токена, а production `auth remote-watch`
-получил JWT и восстановил то же чтение без ручных команд renewal/pull.
-Настройка фоновых режимов: [REMOTE_AUTH.md](REMOTE_AUTH.md). Службы не установлены.
+Attended Sber ID/MFA bootstrap completed in a dedicated profile. The helper verified the current token with `GET /profile`; a protected VPS handoff and a second verified-TLS profile check also succeeded. Automated renewal still requires user action, so reconnect, expiry/reboot recovery, and unattended rotation remain open.
 
 Этот механизм **не заменяет rclone**. Он обновляет единственный JWT
 `Authorization` в защищённом файле, который динамический Go-плагин
@@ -20,7 +12,16 @@ rclone перечитывает при HTTP-запросах. Никакие SSO
 
 ## Подготовка (Windows, доверенный ПК)
 
-Требуется Chrome/Edge, `dist/sberdisk-auth-v117-windows-amd64.exe`,
+Требуется Go toolchain, Chrome/Edge и
+`dist/sberdisk-auth-v118-windows-amd64.exe`. Собрать helper из корня проекта:
+
+```powershell
+$env:GOOS = 'windows'
+$env:CGO_ENABLED = '0'
+go build -trimpath -o .\dist\sberdisk-auth-v118-windows-amd64.exe .\cmd\sberdisk
+```
+
+Также нужен
 отдельный каталог профиля и обычный интерактивный вход в Сбер ID.
 Скрипт настраивает ACL только для каталогов в
 `%LOCALAPPDATA%\go-sberdisk` и не изменяет системные корневые CA.
@@ -43,9 +44,9 @@ JWT, телефон и другие данные профиля не вывод�
 
 При успехе файл находится по пути
 `%LOCALAPPDATA%\go-sberdisk\secrets\token.json`.
-Первичный интерактивный bootstrap с новым профилем ещё не принят.
-Проверенное headless renewal использовало уже существующий профиль;
-срок его SSO-сессии и будущие изменения страниц неизвестны.
+Первичный интерактивный bootstrap из нового выделенного профиля с MFA
+подтверждён 10.12.2026; см. текущий статус ниже. Это не доказывает
+автоматическое продление или передачу JWT на VPS.
 
 ## Передача JWT в Docker с внешним rclone-плагином
 
@@ -100,11 +101,20 @@ JWT, телефон и другие данные профиля не вывод�
 
 ## Текущий статус
 
-Сборка Go 1.26 для Windows/Linux, unit tests и синтаксис скриптов
+Сборка Go для Windows/Linux, focused unit tests и синтаксис скриптов
 проверены. Режимы `-CheckOnly` на Windows прошли.
 
-Настоящий браузерный SSO-flow и unattended-renew пока не выполнялись
-из нового профиля: требуется интерактивная авторизация пользователя.
+Attended `browser-login` из отдельного Chrome-профиля и ручное MFA
+подтверждены. Verified-TLS `GET /profile` прошёл, защищённая передача
+актуального токена на VPS прошла с хранением в tmpfs. Значения токена,
+его fingerprint, локальные timestamps, точные runtime-пути и process IDs
+здесь не записываются.
+
+Headless `browser-renew` безопасно возвращает `action_required`, когда Сбер ID
+требует участия пользователя; обход MFA не выполняется. Автоматический refresh,
+reconnect, expiry/reboot recovery и production rotation остаются открытыми.
+Focused guard tests прошли, но live unattended refresh ещё не принят.
+
 
 ## Исправленная последовательность перевыпуска JWT
 
@@ -137,8 +147,9 @@ MFA и произвольные кнопки подтверждения не о�
 оставил предыдущий JWT после ошибки обновления, фоновая
 команда всё равно завершится с ошибкой, а не ложным успехом.
 
-Эта логика проверена компиляцией и unit-тестами, но фактический
-повторный вход Сбер ID в браузере ещё не завершён end-to-end.
+Эта логика проверена компиляцией и unit-тестами. Ручной вход в выделенном
+профиле с MFA прошёл 10.12.2026, но автоматический refresh из этого профиля
+завершился timeout и пока не принят end-to-end.
 
 ### Принудительная проверка автопродления
 
@@ -219,3 +230,15 @@ switch-параметры. Это приводило к запуску види�
 Исправление способа вызова PowerShell подтверждено тестом на
 текущем Windows-компьютере. Полный браузерный вход в реальный
 Сбер ID пока не протестирован.
+
+## 2026-12-11 authentication checkpoint
+
+Attended Sber ID/MFA login was completed in a dedicated browser profile.
+The helper verified the current token with verified-TLS `GET /profile`.
+A protected one-time handoff to VPS tmpfs and a follow-up profile check also
+succeeded; the production mount stayed read-only.
+
+Headless renewal still returns `action_required` when Sber ID requires user
+participation. Automated refresh, reconnect, expiry/reboot recovery and
+production credential rotation remain open. Exact runtime paths, token metadata,
+process identifiers and private evidence remain outside tracked documentation.

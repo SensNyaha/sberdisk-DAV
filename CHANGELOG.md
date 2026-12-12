@@ -1,3 +1,29 @@
+## 2026-12-12 — Use the guarded Windows browser-auth helper
+
+- Updated the trusted-PC browser wrapper to the helper containing the
+  fail-fast SSO interaction guard. Forced headless renewal returns
+  `action_required` when Sber ID needs user input; attended `browser-login`
+  still verifies the resulting JWT through `GET /profile`.
+- Live attended login passed in the dedicated Chrome profile. Headless refresh,
+  VPS credential rotation and production auth lifecycle acceptance remain open.
+- Added a focused Linux GC recovery regression: an uncertain source deletion
+  followed by a transport error in exact trash reconciliation logs the
+  `source_reconcile` phase and never replays DELETE. This offline result does
+  not explain the earlier live worker's generic `volume_recovery` failure.
+- Extended that regression through the live-shaped `NetworkStore` and
+  `TransferBudget` decorators. Separately, one GET-only `/quote` on VPS used
+  the original ledger (one operation, zero payload bytes), with no token or
+  mount changes. The current snapshot is not a causal post-purge comparison.
+
+## 2026-12-12 — Finish current-token handoff and audit alpha recovery
+
+- The current authorized token was handed off to VPS tmpfs with mode 0600;
+  verified-TLS `GET /profile` passed before and after atomic replacement, with
+  no mount restart. A GET-only alpha recovery using the byte-identical
+  `e51486a` binary still failed at generic `volume_recovery` / HTTP 0; state and
+  the unknown DELETE remain preserved. The completed 32 MB temporary build
+  tree was removed after saving its provenance log.
+
 ## 2026-12-09 — Repeat completion corruption recovery refusals in Linux CI
 
 - Added five `-race` repetitions of queue corruption/rebinding/overflow and

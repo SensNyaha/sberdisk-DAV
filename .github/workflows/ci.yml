@@ -60,7 +60,7 @@ jobs:
             exit 1
           }
           printf '%s\n' "$output"
-          passes="$(printf '%s\n' "$output" | grep -Ec '^--- PASS: TestSandboxMultipartCancelNoBlindRetry/(http1|http2) ' || true)"
+          passes="$(printf '%s\n' "$output" | grep -Ec '^[[:space:]]*--- PASS: TestSandboxMultipartCancelNoBlindRetry/(http1|http2) ' || true)"
           test "$passes" -eq 10
       - name: Repeat Linux subprocess replacement crash recovery
         shell: bash
@@ -203,7 +203,7 @@ jobs:
           printf '%s\n' "$output"
           for protocol in http1 http2; do
             for outcome in applied absent; do
-              printf '%s\n' "$output" | grep -q -- "^--- PASS: TestCompletionShutdownDuringUnknownHTTP/$protocol/$outcome "
+              printf '%s\n' "$output" | grep -q -- "^[[:space:]]*--- PASS: TestCompletionShutdownDuringUnknownHTTP/$protocol/$outcome "
             done
           done
       - name: Repeat completion source-GET cancellation without corrupting or advancing the job

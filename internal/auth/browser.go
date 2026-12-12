@@ -220,6 +220,9 @@ func (b BrowserRenewer) Renew(ctx context.Context) (sberdisk.Credentials, error)
 				fmt.Fprintln(os.Stderr, "SSO: recognized-account confirmation clicked")
 			}
 		}
+		if b.Headless && ssoInteractionRequired(tab) {
+			return sberdisk.Credentials{}, ErrActionRequired
+		}
 		select {
 		case <-ctx.Done():
 			return sberdisk.Credentials{}, ErrActionRequired
