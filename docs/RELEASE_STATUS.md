@@ -7,31 +7,40 @@
 The provider quota reduction was 8,537,580 bytes short of the sum of purged
 source sizes; the cause remains unproven, so the quota gate stays open.
 
-The retained alpha cleanup transaction remains partial: 346 of 613 source
-removals are confirmed, one exact source from the earlier uncertain DELETE is
-retained, and 266 sources are still unattempted. The new GET-only recovery
-proved that retained source was still active without replaying the DELETE.
-Two separately reviewed live passes then soft-deleted exactly 64 sources each.
+The retained alpha cleanup transaction is partial: 352 of 613 source removals
+are confirmed, one earlier uncertain source remains retained, and 260 sources
+are unattempted. Two bounded 64-source passes completed. A third pass was
+interrupted by SSH SIGPIPE after six additional confirmations; its owner receipt
+is durable, but one `Volume.GCKey` still needs GET-only reconciliation. The
+GET-only recovery stopped at local progress validation with `invalid object`;
+the transaction, manifest, fence, and cumulative ledger remained unchanged.
+The validator incorrectly rejected a retained reference alongside a different
+confirmed pending key. A focused Linux `-race` regression for that crash cut
+now passes after the fix; deployment and live GET-only recovery remain open.
 The final `files/alpha.bin` (335,544,337 bytes, SHA-256
-`188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11`) and
-the retained source reference are unchanged. The transaction is not complete;
-do not replay the uncertain DELETE or start purge from this partial state.
+`188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11`) remains
+unchanged. Never replay any uncertain DELETE or start purge from this partial
+state.
 
 Attended Sber ID/MFA, verified-TLS `GET /profile`, and one protected credential
 handoff to VPS tmpfs passed. Headless renewal still returns `action_required`;
 unattended refresh, reconnect, expiry, reboot recovery and credential rotation
 remain open. The production mount remains read-only.
 
-Targeted Linux recovery diagnostics and `go vet` passed. Both live cleanup
-passes exited 0 after exact target/receipt reconciliation. The cumulative
-ledger is 30,650,073,448 / 64,000,000,000 bytes and 12,136 operations, with no
-reset or refund. Exact plans, receipts, hashes and logs remain in ignored local
-`dist/` evidence and are not part of this document.
+Targeted Linux recovery diagnostics and the new crash-cut regression under
+`-race` passed. The two completed live passes exited 0 after exact target and
+receipt reconciliation. The interrupted third pass exited 141; no purge or
+upload occurred. The cumulative ledger is 31,879,004,554 / 64,000,000,000 bytes
+and 12,504 operations, with no reset or refund. Exact plans, receipts, hashes
+and logs remain in ignored local `dist/` evidence and are not part of this
+document.
 
-Latest resource sample after pass 2: SSD 70% used with about 12.47 GB free;
-about 2.57 GB RAM available; swap and OOM counters zero. The production
-read-only service had no restart. The test mount is absent. Reusable Docker
-and Go caches were retained.
+Latest sample after safe cleanup: SSD 70% used with about 12.46 GB free;
+about 2.49 GB RAM available; swap and OOM counters zero. The production
+read-only service had no restart. The test mount is absent. Removed the
+completed focused test's temporary source/cache tree and archive, freeing
+about 173 MB after preserving its output. Reusable Docker images and Go module
+caches remain; shared Docker build cache was left intact.
 
 ## Remaining release gates
 

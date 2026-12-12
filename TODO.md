@@ -1,13 +1,14 @@
 P0-03/P0-04/P1-03/P1-04 current checkpoint, 2026-12-12. The 4 GiB
 source cleanup and independent cold final SHA/EROFS audit passed; quota
 reconciliation remains open with an 8,537,580-byte discrepancy. The retained
-alpha GC transaction on the VPS is partial: 346 of 613 removals are confirmed,
-one exact source from an earlier uncertain DELETE remains retained and
-referenced, and 266 sources are unattempted. GET-only recovery proved the
-retained source active without replay. Two separately reviewed live passes each
-confirmed exactly 64 soft-deletes; the final and fence are unchanged. Never
-replay the uncertain DELETE. Continue only with a fresh bounded plan for the
-untouched sources; purge and alpha completion remain open.
+alpha GC transaction on the VPS is partial: 352 of 613 source removals are
+confirmed, one earlier uncertain source remains retained, and 260 sources are
+unattempted. Two bounded 64-source passes completed. A third pass was interrupted
+by SSH SIGPIPE after six additional confirmations; one confirmed source still
+needs GET-only Volume reconciliation. The GET-only recovery exposed a validator
+bug when a retained reference coexists with that pending GC key. A focused race
+regression now passes for the fix; live recovery with the new binary remains
+open. No request is replayed. Purge and alpha completion remain open.
 
 Attended Sber ID/MFA, verified-TLS profile checks and the protected token
 handoff were confirmed. Automated renewal/reconnect/expiry/reboot remain open.

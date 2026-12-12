@@ -630,9 +630,10 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 						return nil, errNSInvalid
 					}
 				case "retained":
-					if final.GCKey != "" && final.GCKey != source.Key {
-						return nil, errNSInvalid
-					}
+					// A retained active source can coexist with a different
+					// confirmed GCKey after a crash between the durable owner
+					// receipt and the Volume reference commit. Recovery verifies
+					// that pending key by GET before it commits the reference.
 				case "confirmed":
 					if final.GCKey != "" && final.GCKey != source.Key {
 						return nil, errNSInvalid

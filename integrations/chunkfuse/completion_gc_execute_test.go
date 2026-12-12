@@ -640,6 +640,114 @@ func TestGCExecutionRetainsKnownPresentUncertainSourceAndContinues(t *testing.T)
 	}
 }
 
+func TestGCRecoveryReconcilesConfirmedPendingKeyAlongsideRetainedSource(t *testing.T) {
+	ctx := t.Context()
+	n, q, plan, sha, store := makeGCExecutionPlan(t, false)
+	store.failAt, store.apply = 1, false
+	if err := executeCompletionGC(ctx, n, q, plan, sha, "", store, noGCQuarantine, false, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("fixture did not preserve the first uncertain source", err)
+	}
+	tx, err := q.readGCTx(sha)
+	if err != nil {
+		t.Fatal("read transaction before retaining the active source", err)
+	}
+	retainedKey := store.deletes[0]
+	gc := &completionGCStore{store: store, q: q, tx: &tx}
+	active, err := gc.ChunkExists(ctx, retainedKey)
+	if err != nil || !active || tx.Attempts[retainedKey] != "retained" {
+		t.Fatalf("could not establish retained source: active=%t state=%q err=%v", active, tx.Attempts[retainedKey], err)
+	}
+	if err = executeCompletionGC(ctx, n, q, plan, sha, "", store, noGCQuarantine, false, true); err != nil {
+		t.Fatal("GET-only recovery did not clear the known-present source intent", err)
+	}
+	if err = executeCompletionGCBounded(ctx, n, q, plan, sha, "", store, noGCQuarantine, true, false, 1); err != nil {
+		t.Fatal("bounded resume did not confirm a second source", err)
+	}
+	if len(store.deletes) != 2 {
+		t.Fatalf("fixture expected exactly two source DELETEs, got %d", len(store.deletes))
+	}
+	pendingKey := store.deletes[1]
+	tx, err = q.readGCTx(sha)
+	if err != nil || tx.Attempts[pendingKey] != "confirmed" || tx.Attempts[retainedKey] != "retained" {
+		t.Fatalf("fixture lacks confirmed and retained owner records: err=%v tx=%+v", err, tx)
+	}
+
+	// Recreate the durable crash cut after the owner receipt was saved but
+	// before Volume.commitDeleted cleared Final.GCKey and retired the ref.
+	state, scope := n.dir, n.scope
+	volumeID := plan.Files[0].ID
+	manifestPath := filepath.Join(state, "volumes", volumeID, "manifest.json")
+	n.close()
+	var manifest map[string]json.RawMessage
+	if raw, readErr := os.ReadFile(manifestPath); readErr != nil || json.Unmarshal(raw, &manifest) != nil {
+		t.Fatalf("read crash-cut manifest: %v", readErr)
+	}
+	var final map[string]json.RawMessage
+	if err = json.Unmarshal(manifest["Final"], &final); err != nil {
+		t.Fatal("decode crash-cut final", err)
+	}
+	gcKey, _ := json.Marshal(pendingKey)
+	final["GCKey"] = gcKey
+	manifest["Final"], err = json.Marshal(final)
+	if err != nil {
+		t.Fatal("encode crash-cut final", err)
+	}
+	var retired []json.RawMessage
+	if raw := manifest["Retired"]; len(raw) != 0 && string(raw) != "null" {
+		if err = json.Unmarshal(raw, &retired); err != nil {
+			t.Fatal("decode retired references", err)
+		}
+	}
+	var pendingSource completionGCObject
+	for _, source := range plan.Files[0].Sources {
+		if source.Key == pendingKey {
+			pendingSource = source
+			break
+		}
+	}
+	if pendingSource.Key == "" {
+		t.Fatal("pending crash-cut source is absent from the reviewed plan")
+	}
+	ref, err := json.Marshal(struct {
+		Key    string
+		SHA256 string
+	}{pendingSource.Key, pendingSource.SHA256})
+	if err != nil {
+		t.Fatal("encode pending source reference", err)
+	}
+	retired = append(retired, ref)
+	manifest["Retired"], err = json.Marshal(retired)
+	if err != nil {
+		t.Fatal("encode retired references", err)
+	}
+	encoded, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal("encode crash-cut manifest", err)
+	}
+	if err = os.WriteFile(manifestPath, append(encoded, '\n'), 0600); err != nil {
+		t.Fatal("persist crash-cut manifest", err)
+	}
+	n, err = openNamespaceForReview(state, chunkfs.OfflineStore{Root: scope}, 4096, 8192, 16384, 0, true)
+	if err != nil {
+		t.Fatal("reopen crash-cut namespace", err)
+	}
+	t.Cleanup(n.close)
+	if err = q.prepare(ctx, n, filepath.Join(filepath.Dir(state), "mnt")); err != nil {
+		t.Fatal("prepare crash-cut queue", err)
+	}
+	if err = executeCompletionGC(ctx, n, q, plan, sha, "", store, noGCQuarantine, false, true); err != nil {
+		t.Fatal("GET-only recovery rejected a confirmed key beside a retained source", err)
+	}
+	view, err := n.volume(volumeID).InspectReferences()
+	tx, txErr := q.readGCTx(sha)
+	if err != nil || txErr != nil || tx.Phase != "partial" || tx.Attempts[retainedKey] != "retained" ||
+		tx.Attempts[pendingKey] != "confirmed" || view.Final == nil || view.Final.GCKey != "" ||
+		view.Final.GCDone || len(view.References) != len(plan.Files[0].Sources)-1 || len(store.deletes) != 2 {
+		t.Fatalf("GET-only crash recovery did not reconcile only the confirmed source: view=%+v tx=%+v err=%v/%v deletes=%d",
+			view, tx, err, txErr, len(store.deletes))
+	}
+}
+
 func TestGCExecutionBoundedPassPersistsAcrossReopenAndUnknownRecovery(t *testing.T) {
 	ctx := t.Context()
 	n, q, p, sha, store := makeGCExecutionPlan(t, true)
