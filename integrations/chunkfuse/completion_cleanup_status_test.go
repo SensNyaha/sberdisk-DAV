@@ -94,3 +94,21 @@ func TestCompletionCleanupStatusReadsDurableReceiptsOnly(t *testing.T) {
 		t.Fatalf("status ignored an unmatched purge fence or disclosed the queue: %v %s", err, out)
 	}
 }
+
+func TestCompletionCleanupStatusClassifiesRetainedGCSource(t *testing.T) {
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	var status cleanupJournalStatus
+	if err := status.observe(sha, sha, "partial", 4, map[string]string{
+		"chunkfs/confirmed": "confirmed",
+		"chunkfs/retained":  "retained",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := cleanupJournalStatus{
+		FencePresent: true, NeedsReview: true, Phase: "partial",
+		Confirmed: 1, Retained: 1, Untouched: 2,
+	}
+	if status != want {
+		t.Fatalf("partial cleanup status differs: got=%+v want=%+v", status, want)
+	}
+}

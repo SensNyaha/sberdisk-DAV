@@ -30,6 +30,15 @@ type GCStore interface {
 	ChunkExists(context.Context, string) (bool, error)
 }
 
+// GCPresentSourceRetainer is implemented by reviewed owner stores that can
+// durably record an uncertain source as intentionally retained after an
+// independent check proves that it is still active. The owner record must be
+// saved before Volume clears its pending GCKey.
+type GCPresentSourceRetainer interface {
+	RetainPresentGCSource(context.Context, string) error
+	IsRetainedGCSource(string) bool
+}
+
 // GCPreflight admits source cleanup before any pruning state is persisted.
 // Network-backed stores can retain uncertainty outside the Volume journal.
 type GCPreflight interface{ CheckGCReady(context.Context) error }
@@ -432,23 +441,30 @@ func (v *Volume) commitVerifiedFinal(intent FinalRecord) error {
 	}
 	return syncDir(v.stage)
 }
-func (v *Volume) gcCandidates() []string {
+func (v *Volume) gcCandidates(gc GCStore) ([]string, bool) {
 	out := make([]string, 0, len(v.m.Blocks)+len(v.m.Retired))
 	seen := make(map[string]bool, len(v.m.Blocks)+len(v.m.Retired))
-	for _, r := range v.m.Blocks {
-		if !seen[r.Key] {
-			out = append(out, r.Key)
-			seen[r.Key] = true
+	retainer, _ := gc.(GCPresentSourceRetainer)
+	retained := false
+	add := func(r BlockRef) {
+		if seen[r.Key] {
+			return
 		}
+		seen[r.Key] = true
+		if retainer != nil && retainer.IsRetainedGCSource(r.Key) {
+			retained = true
+			return
+		}
+		out = append(out, r.Key)
+	}
+	for _, r := range v.m.Blocks {
+		add(r)
 	}
 	for _, r := range v.m.Retired {
-		if !seen[r.Key] {
-			out = append(out, r.Key)
-			seen[r.Key] = true
-		}
+		add(r)
 	}
 	sort.Strings(out)
-	return out
+	return out, retained
 }
 func (v *Volume) commitDeleted(key string) error {
 	m := v.m
@@ -567,7 +583,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 			return err
 		}
 	}
-	keys := v.gcCandidates()
+	keys, retained := v.gcCandidates(gc)
 	count := len(keys)
 	if maxSources > 0 {
 		count = min(count, maxSources)
@@ -606,7 +622,7 @@ func (v *Volume) garbageCollectLocked(ctx context.Context, gc GCStore, maxSource
 			return err
 		}
 	}
-	if count < len(keys) {
+	if count < len(keys) || retained {
 		return nil
 	}
 	current := *v.m.Final
@@ -684,9 +700,78 @@ func (v *Volume) recoverGCLocked(ctx context.Context, gc GCStore) error {
 		return fmt.Errorf("%w: %w", ErrGCSourceReconciliation, err)
 	}
 	if exists {
+		if retainer, ok := gc.(GCPresentSourceRetainer); ok {
+			if err := retainer.RetainPresentGCSource(ctx, key); err != nil {
+				return fmt.Errorf("%w: %w", ErrGCSourceReconciliation, err)
+			}
+			current := *v.m.Final
+			current.GCKey = ""
+			m := v.m
+			m.Final = &current
+			return v.save(m)
+		}
 		return fmt.Errorf("%w: %w", ErrGCSourceRemovalUnconfirmed, ErrPending)
 	}
 	return v.commitDeleted(key)
+}
+
+// ReconcileRetainedGCSource performs a GET-only check for a source previously
+// durably retained by a reviewed GC owner. The caller must first validate the
+// bound final identity and transaction. If the exact source is now absent, it
+// commits only the local reference removal; it never issues a DELETE.
+func (v *Volume) ReconcileRetainedGCSource(ctx context.Context, key, finalSHA256 string, gc GCStore) (bool, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed || v.poisoned || v.m.Pending != nil || len(v.m.Records) != 0 ||
+		v.m.Final == nil || !v.m.Final.Verified || !v.m.Final.Pruning ||
+		v.m.Final.GCKey != "" || v.m.Final.SHA256 != finalSHA256 || gc == nil {
+		return false, ErrPending
+	}
+	if !v.hasGCReference(key) {
+		return false, ErrInvalid
+	}
+	exists, err := gc.ChunkExists(ctx, key)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrGCSourceReconciliation, err)
+	}
+	if exists {
+		return false, nil
+	}
+	return true, v.commitRetainedDeleted(key)
+}
+
+func (v *Volume) hasGCReference(key string) bool {
+	for _, ref := range v.m.Blocks {
+		if ref.Key == key {
+			return true
+		}
+	}
+	for _, ref := range v.m.Retired {
+		if ref.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *Volume) commitRetainedDeleted(key string) error {
+	if v.m.Final == nil || v.m.Final.GCKey != "" || !v.hasGCReference(key) {
+		return ErrPending
+	}
+	m := v.m
+	m.Blocks = make(map[string]BlockRef, len(v.m.Blocks))
+	for k, ref := range v.m.Blocks {
+		if ref.Key != key {
+			m.Blocks[k] = ref
+		}
+	}
+	m.Retired = nil
+	for _, ref := range v.m.Retired {
+		if ref.Key != key {
+			m.Retired = append(m.Retired, ref)
+		}
+	}
+	return v.save(m)
 }
 
 // FinishRecoveredGC performs only final GET verification and a local commit.

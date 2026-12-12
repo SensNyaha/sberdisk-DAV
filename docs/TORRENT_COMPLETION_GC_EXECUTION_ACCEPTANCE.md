@@ -21,6 +21,35 @@ P0-03 now has an explicit, **unmounted** source-cleanup executor. This is
 or `PRODUCTION_ACCEPTED`. No automatic GC, selective purge or quota
 reclamation is claimed. The ordinary rclone backend remains read-only.
 
+## 2026-12-12 retained active source recovery
+
+The owner transaction now has an explicit `retained` source disposition for
+the case where GET-only reconciliation proves that an earlier uncertain
+DELETE left the exact source active. The owner receipt is durably saved before
+the Volume clears `GCKey`; normal resume skips that retained source and may
+delete only untouched, freshly reviewed sources. The final remains readable,
+the retained source reference remains present, `GCDone` stays false, and the
+transaction reports `partial` with a separate retained-object count. The
+active GC fence stays owned; the mounted worker does not adopt this state as
+an automatically recovered transaction.
+
+A later GET-only recovery may keep the transaction partial while that source
+is active. If an independent exact check establishes that it has disappeared,
+the owner records `confirmed` before removing the local reference. Recovery is
+idempotent across both queue/Volume crash windows. It never retries the
+uncertain DELETE. This code path is offline-tested only; the retained alpha
+transaction has not been resumed on the VPS and no remote state was changed.
+
+The focused Linux tests passed in the existing offline WSL runtime:
+`TestGCExecutionRetainsKnownPresentUncertainSourceAndContinues`,
+`TestGCExecutionLostResponseRecoveryAndResumeNeverReplay`,
+`TestGCRecoveryClassifiesKnownPresentSourceWithoutProviderFailure`,
+`TestGCRecoveryDiagnosticsPreserveSourceReconciliationPhase`,
+`TestGCExecutionBoundedPassPersistsAcrossReopenAndUnknownRecovery`, and
+`TestCompletionCleanupStatusClassifiesRetainedGCSource`. Linux cross-build
+and `go vet ./...` passed. No provider API, token, VPS disk, or production
+mount was used.
+
 ## 2026-12-01 — GET-only recovery transport
 
 The ChunkFUSE live backend selects the verified-TLS read-only SDK

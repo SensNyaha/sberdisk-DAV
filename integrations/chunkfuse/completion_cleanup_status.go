@@ -21,6 +21,7 @@ type cleanupJournalStatus struct {
 	NeedsReview     bool   `json:"needs_review"`
 	Phase           string `json:"phase,omitempty"`
 	Confirmed       int    `json:"confirmed_objects"`
+	Retained        int    `json:"retained_objects"`
 	RecordedIntents int    `json:"recorded_intents"`
 	Untouched       int    `json:"untouched_objects"`
 }
@@ -98,12 +99,15 @@ func (s *cleanupJournalStatus) observe(fence, digest, phase string, objects int,
 	s.Phase = phase
 	s.Untouched = objects - len(attempts)
 	for _, state := range attempts {
-		if state == "confirmed" {
+		switch state {
+		case "confirmed":
 			s.Confirmed++
-		} else {
+		case "retained":
+			s.Retained++
+		default:
 			s.RecordedIntents++
 		}
 	}
-	s.NeedsReview = !fenced || phase == "blocked" || phase == "complete"
+	s.NeedsReview = !fenced || phase == "blocked" || phase == "partial" || phase == "complete"
 	return nil
 }

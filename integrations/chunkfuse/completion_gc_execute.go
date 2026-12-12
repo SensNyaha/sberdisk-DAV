@@ -133,6 +133,18 @@ func (tx *completionGCTx) valid() bool {
 		if tx.MaxSourcesPerPass == 0 || len(tx.Attempts) == 0 {
 			return false
 		}
+	case "partial":
+		foundRetained := false
+		for _, state := range tx.Attempts {
+			if state == "retained" {
+				foundRetained = true
+			} else if state != "confirmed" {
+				return false
+			}
+		}
+		if !foundRetained {
+			return false
+		}
 	default:
 		return false
 	}
@@ -141,7 +153,7 @@ func (tx *completionGCTx) valid() bool {
 		return false
 	}
 	for key, state := range tx.Attempts {
-		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" {
+		if _, ok := sources[key]; !ok || state != "intent" && state != "confirmed" && state != "retained" {
 			return false
 		}
 		if (tx.Phase == "complete" || tx.Phase == "paused") && state != "confirmed" {
@@ -443,12 +455,39 @@ func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, 
 		s.confirmed = ""
 	} else {
 		removed, err := s.store.InspectChunkRemoval(ctx, key, object.Identity, s.journal)
-		if err != nil || !removed {
+		if err != nil {
 			return true, err
+		}
+		if !removed {
+			switch s.tx.Attempts[key] {
+			case "intent":
+				s.tx.Attempts[key] = "retained"
+				if err := s.q.saveGCTx(ctx, s.tx); err != nil {
+					return true, err
+				}
+			case "retained":
+			case "confirmed":
+				return true, chunkfs.ErrCorrupt
+			default:
+				return true, chunkfs.ErrPending
+			}
+			return true, nil
 		}
 	}
 	if s.tx.Attempts[key] != "confirmed" {
 		s.tx.Attempts[key] = "confirmed"
+		if s.tx.Phase == "partial" {
+			retained := false
+			for _, state := range s.tx.Attempts {
+				if state == "retained" {
+					retained = true
+					break
+				}
+			}
+			if !retained {
+				s.tx.Phase = "recovered"
+			}
+		}
 		if err := s.q.saveGCTx(ctx, s.tx); err != nil {
 			return true, err
 		}
@@ -461,6 +500,17 @@ func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, 
 		}
 	}
 	return false, nil
+}
+
+func (s *completionGCStore) RetainPresentGCSource(_ context.Context, key string) error {
+	if _, ok := s.tx.sources()[key]; !ok || s.tx.Attempts[key] != "retained" {
+		return chunkfs.ErrPending
+	}
+	return nil
+}
+
+func (s *completionGCStore) IsRetainedGCSource(key string) bool {
+	return s.tx.Attempts[key] == "retained"
 }
 
 func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, tx *completionGCTx) (map[string]chunkfs.ReferenceReview, error) {
@@ -572,8 +622,24 @@ func validateGCProgress(ctx context.Context, n *namespace, q *completionQueue, t
 			if present && sha != source.SHA256 || !present && state != "confirmed" {
 				return nil, errNSInvalid
 			}
-			if present && state != "" && final.GCKey != source.Key {
-				return nil, errNSInvalid
+			if present {
+				switch state {
+				case "":
+				case "intent":
+					if final.GCKey != source.Key {
+						return nil, errNSInvalid
+					}
+				case "retained":
+					if final.GCKey != "" && final.GCKey != source.Key {
+						return nil, errNSInvalid
+					}
+				case "confirmed":
+					if final.GCKey != "" && final.GCKey != source.Key {
+						return nil, errNSInvalid
+					}
+				default:
+					return nil, errNSInvalid
+				}
 			}
 			delete(remaining, source.Key)
 		}
@@ -869,11 +935,38 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 		v := n.volume(f.ID)
 		r := views[f.ID]
 		if recoverOnly {
+			pendingKey := r.Final.GCKey
 			if r.Final.GCKey != "" {
 				if err = v.RecoverGCWithStore(ctx, gc); err != nil {
 					logGCRecoveryStepFailure("volume_recovery", err)
 					break
 				}
+			}
+			for _, source := range f.Sources {
+				if source.Key == pendingKey {
+					continue
+				}
+				state := tx.Attempts[source.Key]
+				if state != "retained" && state != "confirmed" {
+					continue
+				}
+				present := false
+				for _, ref := range r.References {
+					if ref.Key == source.Key {
+						present = true
+						break
+					}
+				}
+				if !present {
+					continue
+				}
+				if _, err = v.ReconcileRetainedGCSource(ctx, source.Key, f.Final.SHA256, gc); err != nil {
+					logGCRecoveryStepFailure("volume_recovery", err)
+					break
+				}
+			}
+			if err != nil {
+				break
 			}
 			r, err = v.InspectReferences()
 			if err != nil {
@@ -929,6 +1022,12 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	tx.Phase = "paused"
 	if recoverOnly {
 		tx.Phase = "recovered"
+	}
+	for _, state := range tx.Attempts {
+		if state == "retained" {
+			tx.Phase = "partial"
+			break
+		}
 	}
 	return q.saveGCTx(ctx, &tx)
 }

@@ -523,7 +523,7 @@ func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
 			}
 			store.proofFinalOpens = 0
 			err = executeCompletionGC(context.Background(), n, q, p, sha, "", store, noGCQuarantine, false, true)
-			if applied && err != nil || !applied && !errors.Is(err, chunkfs.ErrPending) {
+			if err != nil {
 				t.Fatal("wrong GET-only recovery result", err)
 			}
 			if len(store.deletes) != 1 || store.proofFinalOpens != 0 {
@@ -534,8 +534,16 @@ func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
 				if err != nil || len(store.deletes) != p.SourceObjects {
 					t.Fatal("untouched remainder did not resume", err, len(store.deletes))
 				}
-			} else if !errors.Is(err, chunkfs.ErrPending) || len(store.deletes) != 1 {
-				t.Fatal("uncertain absent response replayed", err)
+			} else {
+				if err != nil || len(store.deletes) != p.SourceObjects {
+					t.Fatal("resume did not clean untouched sources around the retained source", err, len(store.deletes))
+				}
+				tx, txErr := q.readGCTx(sha)
+				view, viewErr := n.volume(p.Files[0].ID).InspectReferences()
+				if txErr != nil || tx.Phase != "partial" || tx.Attempts[store.deletes[0]] != "retained" ||
+					viewErr != nil || view.Final == nil || view.Final.GCDone || len(view.References) != 1 || view.References[0].Key != store.deletes[0] {
+					t.Fatalf("resume did not durably retain exactly the unresolved source: tx=%+v view=%+v txErr=%v viewErr=%v", tx, view, txErr, viewErr)
+				}
 			}
 			seen := map[string]bool{}
 			for _, key := range store.deletes {
@@ -545,6 +553,90 @@ func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
 				seen[key] = true
 			}
 		})
+	}
+}
+
+func TestGCExecutionRetainsKnownPresentUncertainSourceAndContinues(t *testing.T) {
+	ctx := t.Context()
+	n, q, plan, sha, store := makeGCExecutionPlan(t, false)
+	store.failAt, store.apply = 1, false
+	if err := executeCompletionGC(ctx, n, q, plan, sha, "", store, noGCQuarantine, false, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("fixture did not retain one uncertain delete", err)
+	}
+	if len(store.deletes) != 1 {
+		t.Fatal("fixture did not send exactly one delete", store.deletes)
+	}
+	uncertainKey := store.deletes[0]
+	crashTx, err := q.readGCTx(sha)
+	if err != nil {
+		t.Fatal("read blocked transaction before retained-source crash point", err)
+	}
+	crashStore := &completionGCStore{store: store, q: q, tx: &crashTx}
+	stillActive, err := crashStore.ChunkExists(ctx, uncertainKey)
+	if err != nil || !stillActive || crashTx.Attempts[uncertainKey] != "retained" {
+		t.Fatalf("could not establish durable retained-source crash point: active=%t state=%q err=%v", stillActive, crashTx.Attempts[uncertainKey], err)
+	}
+	if err := executeCompletionGC(ctx, n, q, plan, sha, "", store, noGCQuarantine, false, true); err != nil {
+		t.Fatal("GET-only recovery could not durably retain the known-present source", err)
+	}
+	tx, err := q.readGCTx(sha)
+	if err != nil || tx.Attempts[uncertainKey] != "retained" || tx.Phase != "partial" {
+		t.Fatalf("owner did not persist partial retained disposition: err=%v phase=%s status=%q", err, tx.Phase, tx.Attempts[uncertainKey])
+	}
+	file := plan.Files[0]
+	v := n.volume(file.ID)
+	review, err := v.InspectReferences()
+	if err != nil || review.Final == nil || review.Final.GCKey != "" || review.Final.GCDone || len(review.References) != len(file.Sources) {
+		t.Fatalf("recovery changed source references or final state: err=%v review=%+v", err, review)
+	}
+	if err = executeCompletionGCBounded(ctx, n, q, plan, sha, "", store, noGCQuarantine, true, false, maxCleanupPassSources); err != nil {
+		t.Fatal("resume did not clean untouched sources around the retained source", err)
+	}
+	if len(store.deletes) != len(file.Sources) || store.deletes[0] != uncertainKey {
+		t.Fatalf("resume retried the uncertain delete or missed untouched sources: %d deletes for %d sources", len(store.deletes), len(file.Sources))
+	}
+	tx, err = q.readGCTx(sha)
+	if err != nil || tx.Phase != "partial" || tx.Attempts[uncertainKey] != "retained" {
+		t.Fatalf("resume lost retained disposition: err=%v phase=%s status=%q", err, tx.Phase, tx.Attempts[uncertainKey])
+	}
+	review, err = v.InspectReferences()
+	if err != nil || review.Final == nil || review.Final.GCKey != "" || review.Final.GCDone || len(review.References) != 1 || review.References[0].Key != uncertainKey {
+		t.Fatalf("resume did not preserve exactly the uncertain source: err=%v refs=%+v", err, review.References)
+	}
+	finalBytes := make([]byte, file.Final.Identity.Size)
+	if read, readErr := v.ReadAt(ctx, finalBytes, 0); readErr != nil || read != len(finalBytes) {
+		t.Fatalf("read published final during partial cleanup: bytes=%d err=%v", read, readErr)
+	}
+	finalSHA := sha256.Sum256(finalBytes)
+	if hex.EncodeToString(finalSHA[:]) != file.Final.SHA256 {
+		t.Fatal("published final SHA changed during partial cleanup")
+	}
+	retained := tx.sources()[uncertainKey]
+	if err = store.OfflineStore.DeleteChunkExpected(ctx, uncertainKey, retained.Identity); err != nil {
+		t.Fatal("could not simulate independently completed provider removal", err)
+	}
+	crashTx, err = q.readGCTx(sha)
+	if err != nil {
+		t.Fatal("read partial transaction before confirmed-source crash point", err)
+	}
+	crashStore = &completionGCStore{store: store, q: q, tx: &crashTx}
+	stillActive, err = crashStore.ChunkExists(ctx, uncertainKey)
+	if err != nil || stillActive || crashTx.Attempts[uncertainKey] != "confirmed" {
+		t.Fatalf("could not establish durable confirmed-source crash point: active=%t state=%q err=%v", stillActive, crashTx.Attempts[uncertainKey], err)
+	}
+	if err = executeCompletionGC(ctx, n, q, plan, sha, "", store, noGCQuarantine, false, true); err != nil {
+		t.Fatal("GET-only recovery did not commit the now-absent retained source", err)
+	}
+	if len(store.deletes) != len(file.Sources) {
+		t.Fatal("GET-only reconciliation repeated a source DELETE", store.deletes)
+	}
+	tx, err = q.readGCTx(sha)
+	if err != nil || tx.Phase != "complete" || tx.Attempts[uncertainKey] != "confirmed" {
+		t.Fatalf("final owner receipt is not complete: err=%v phase=%s status=%q", err, tx.Phase, tx.Attempts[uncertainKey])
+	}
+	review, err = v.InspectReferences()
+	if err != nil || review.Final == nil || !review.Final.GCDone || len(review.References) != 0 {
+		t.Fatalf("GET-only final reconciliation left local sources: err=%v review=%+v", err, review)
 	}
 }
 
@@ -658,7 +750,7 @@ func TestGCRecoveryDiagnosticsPreserveSourceReconciliationPhase(t *testing.T) {
 	}
 }
 
-func TestGCRecoveryDiagnosticsIdentifyUnconfirmedSourceRemoval(t *testing.T) {
+func TestGCRecoveryClassifiesKnownPresentSourceWithoutProviderFailure(t *testing.T) {
 	ctx := t.Context()
 	n, q, plan, digest, store := makeGCExecutionPlan(t, false)
 	store.failAt, store.apply = 1, false
@@ -687,17 +779,23 @@ func TestGCRecoveryDiagnosticsIdentifyUnconfirmedSourceRemoval(t *testing.T) {
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(previous) })
 	err = executeCompletionGC(ctx, n, q, plan, digest, "", proof, noGCQuarantine, false, true)
-	if !errors.Is(err, chunkfs.ErrGCSourceRemovalUnconfirmed) || !errors.Is(err, chunkfs.ErrPending) {
-		t.Fatalf("GET-only recovery did not retain the known-present source: %v", err)
+	if err != nil {
+		t.Fatalf("GET-only recovery did not record and retain the known-present source: %v", err)
 	}
-	if !strings.Contains(logs.String(), "CHUNKFS_GC_RECOVERY_STEP_FAILURE phase=source_reconcile cause=source_removal_unconfirmed") {
-		t.Fatalf("known-present source did not receive its fixed reconciliation diagnosis: %q", logs.String())
+	if strings.Contains(logs.String(), "CHUNKFS_GC_RECOVERY_STEP_FAILURE") {
+		t.Fatalf("known-present source was incorrectly logged as a recovery failure: %q", logs.String())
 	}
 	if strings.Contains(logs.String(), "CHUNKFS_PROVIDER_FAILURE") {
 		t.Fatalf("known-present source was mislabeled as provider failure: %q", logs.String())
 	}
 	if len(store.deletes) != 1 {
 		t.Fatal("GET-only recovery replayed the uncertain deletion", store.deletes)
+	}
+	tx, err := q.readGCTx(digest)
+	view, viewErr := n.volume(plan.Files[0].ID).InspectReferences()
+	if err != nil || tx.Phase != "partial" || tx.Attempts[store.deletes[0]] != "retained" ||
+		viewErr != nil || view.Final == nil || view.Final.GCKey != "" || view.Final.GCDone || len(view.References) != len(plan.Files[0].Sources) {
+		t.Fatalf("GET-only recovery did not durably preserve the active source: tx=%+v view=%+v txErr=%v viewErr=%v", tx, view, err, viewErr)
 	}
 }
 
