@@ -129,6 +129,18 @@ func (tx *completionGCTx) valid() bool {
 	}
 	switch tx.Phase {
 	case "prepared", "executing", "blocked", "recovered", "complete":
+	case "retained":
+		foundRetained := false
+		for _, state := range tx.Attempts {
+			if state == "retained" {
+				foundRetained = true
+			} else if state != "confirmed" {
+				return false
+			}
+		}
+		if !foundRetained {
+			return false
+		}
 	case "paused":
 		if tx.MaxSourcesPerPass == 0 || len(tx.Attempts) == 0 {
 			return false
@@ -159,11 +171,18 @@ func (tx *completionGCTx) valid() bool {
 		if (tx.Phase == "complete" || tx.Phase == "paused") && state != "confirmed" {
 			return false
 		}
+		if tx.Phase == "retained" && state != "confirmed" && state != "retained" {
+			return false
+		}
 	}
-	if tx.Phase == "complete" && len(tx.Attempts) != len(sources) {
+	if (tx.Phase == "complete" || tx.Phase == "retained") && len(tx.Attempts) != len(sources) {
 		return false
 	}
 	return true
+}
+
+func (tx completionGCTx) settled() bool {
+	return tx.Phase == "complete" || tx.Phase == "retained"
 }
 func (q *completionQueue) readGCTx(sha string) (completionGCTx, error) {
 	var tx completionGCTx
@@ -232,6 +251,13 @@ func (q *completionQueue) checkSourceGCFenceLocked() error {
 		if fence.Version != 1 || !validGCSHA(fence.PlanSHA256) {
 			return errNSInvalid
 		}
+		// A crash can occur after a fully settled retained transaction is
+		// durably recorded and before its fence is removed. Releasing that
+		// stale marker is local-only; the retained manifest reference remains.
+		tx, txErr := q.readGCTx(fence.PlanSHA256)
+		if txErr == nil && tx.Phase == "retained" {
+			return q.clearGCFenceLocked(fence.PlanSHA256)
+		}
 		return chunkfs.ErrBusy
 	}
 	if !errors.Is(err, os.ErrNotExist) {
@@ -242,7 +268,7 @@ func (q *completionQueue) checkSourceGCFenceLocked() error {
 		return err
 	}
 	for _, tx := range txs {
-		if tx.Phase != "complete" {
+		if !tx.settled() {
 			return chunkfs.ErrBusy
 		}
 	}
@@ -268,7 +294,7 @@ func (q *completionQueue) ownGCFence(ctx context.Context, sha string) error {
 			return err
 		}
 		for _, tx := range txs {
-			if tx.Phase != "complete" && tx.PlanSHA256 != sha {
+			if !tx.settled() && tx.PlanSHA256 != sha {
 				return chunkfs.ErrBusy
 			}
 		}
@@ -358,24 +384,43 @@ func (q *completionQueue) finishGCTx(ctx context.Context, tx *completionGCTx) er
 	if err := q.saveGCTx(ctx, tx); err != nil {
 		return err
 	}
-	return q.locked(ctx, func() error {
-		var fence completionGCFence
-		err := completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil || fence.PlanSHA256 != tx.PlanSHA256 {
-			return errNSInvalid
-		}
-		if err = os.Remove(filepath.Join(q.dir, "gc-active.json")); err != nil {
-			return err
-		}
-		d, err := os.Open(q.dir)
-		if err != nil {
-			return err
-		}
-		return errors.Join(d.Sync(), d.Close())
-	})
+	return q.clearGCFence(ctx, tx.PlanSHA256)
+}
+
+// finishRetainedGCTx releases the queue fence after every source has a
+// terminal owner outcome, while keeping confirmed-present source references
+// in their manifests. It never issues a provider mutation.
+func (q *completionQueue) finishRetainedGCTx(ctx context.Context, tx *completionGCTx) error {
+	if tx.Phase != "retained" || !tx.valid() {
+		return errNSInvalid
+	}
+	if err := q.saveGCTx(ctx, tx); err != nil {
+		return err
+	}
+	return q.clearGCFence(ctx, tx.PlanSHA256)
+}
+
+func (q *completionQueue) clearGCFence(ctx context.Context, sha string) error {
+	return q.locked(ctx, func() error { return q.clearGCFenceLocked(sha) })
+}
+
+func (q *completionQueue) clearGCFenceLocked(sha string) error {
+	var fence completionGCFence
+	err := completionRead(filepath.Join(q.dir, "gc-active.json"), &fence)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || fence.PlanSHA256 != sha {
+		return errNSInvalid
+	}
+	if err = os.Remove(filepath.Join(q.dir, "gc-active.json")); err != nil {
+		return err
+	}
+	d, err := os.Open(q.dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 // No DELETE capability is used by recovery. A source remains referenced until
@@ -476,7 +521,7 @@ func (s *completionGCStore) ChunkExists(ctx context.Context, key string) (bool, 
 	}
 	if s.tx.Attempts[key] != "confirmed" {
 		s.tx.Attempts[key] = "confirmed"
-		if s.tx.Phase == "partial" {
+		if s.tx.Phase == "partial" || s.tx.Phase == "retained" {
 			retained := false
 			for _, state := range s.tx.Attempts {
 				if state == "retained" {
@@ -1019,6 +1064,22 @@ func executeCompletionGCMode(ctx context.Context, n *namespace, q *completionQue
 	}
 	if complete {
 		return q.finishGCTx(ctx, &tx)
+	}
+	allAttemptsSettled := len(tx.Attempts) == tx.Plan.SourceObjects
+	hasRetained := false
+	for _, state := range tx.Attempts {
+		if state == "retained" {
+			hasRetained = true
+		} else if state != "confirmed" {
+			allAttemptsSettled = false
+		}
+	}
+	if allAttemptsSettled && hasRetained {
+		tx.Phase = "retained"
+		if _, err := validateGCProgress(ctx, n, q, &tx); err != nil {
+			return err
+		}
+		return q.finishRetainedGCTx(ctx, &tx)
 	}
 	tx.Phase = "paused"
 	if recoverOnly {

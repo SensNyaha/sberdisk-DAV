@@ -182,7 +182,7 @@ func (q *completionQueue) checkGCProducerFenceLocked(m completionTorrent) error 
 	}
 	var active *completionGCTx
 	for _, tx := range txs {
-		if tx.Phase == "complete" {
+		if tx.settled() {
 			continue
 		}
 		if active != nil || tx.Scoped == nil {

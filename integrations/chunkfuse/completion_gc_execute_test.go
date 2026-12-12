@@ -540,9 +540,12 @@ func TestGCExecutionLostResponseRecoveryAndResumeNeverReplay(t *testing.T) {
 				}
 				tx, txErr := q.readGCTx(sha)
 				view, viewErr := n.volume(p.Files[0].ID).InspectReferences()
-				if txErr != nil || tx.Phase != "partial" || tx.Attempts[store.deletes[0]] != "retained" ||
+				if txErr != nil || tx.Phase != "retained" || tx.Attempts[store.deletes[0]] != "retained" ||
 					viewErr != nil || view.Final == nil || view.Final.GCDone || len(view.References) != 1 || view.References[0].Key != store.deletes[0] {
 					t.Fatalf("resume did not durably retain exactly the unresolved source: tx=%+v view=%+v txErr=%v viewErr=%v", tx, view, txErr, viewErr)
+				}
+				if err := q.gcFence(context.Background()); err != nil {
+					t.Fatalf("settled retained source still fences unrelated GC: %v", err)
 				}
 			}
 			seen := map[string]bool{}
@@ -596,8 +599,11 @@ func TestGCExecutionRetainsKnownPresentUncertainSourceAndContinues(t *testing.T)
 		t.Fatalf("resume retried the uncertain delete or missed untouched sources: %d deletes for %d sources", len(store.deletes), len(file.Sources))
 	}
 	tx, err = q.readGCTx(sha)
-	if err != nil || tx.Phase != "partial" || tx.Attempts[uncertainKey] != "retained" {
+	if err != nil || tx.Phase != "retained" || tx.Attempts[uncertainKey] != "retained" {
 		t.Fatalf("resume lost retained disposition: err=%v phase=%s status=%q", err, tx.Phase, tx.Attempts[uncertainKey])
+	}
+	if err = q.gcFence(ctx); err != nil {
+		t.Fatal("terminal retained source still fences other cleanup", err)
 	}
 	review, err = v.InspectReferences()
 	if err != nil || review.Final == nil || review.Final.GCKey != "" || review.Final.GCDone || len(review.References) != 1 || review.References[0].Key != uncertainKey {
@@ -904,6 +910,96 @@ func TestGCRecoveryClassifiesKnownPresentSourceWithoutProviderFailure(t *testing
 	if err != nil || tx.Phase != "partial" || tx.Attempts[store.deletes[0]] != "retained" ||
 		viewErr != nil || view.Final == nil || view.Final.GCKey != "" || view.Final.GCDone || len(view.References) != len(plan.Files[0].Sources) {
 		t.Fatalf("GET-only recovery did not durably preserve the active source: tx=%+v view=%+v txErr=%v viewErr=%v", tx, view, err, viewErr)
+	}
+}
+
+func TestGCSettledRetainedSourceAllowsIndependentCleanup(t *testing.T) {
+	ctx := t.Context()
+	n, q, first, firstSHA, store := makeGCExecutionPlan(t, false)
+	store.failAt, store.apply = 1, false
+	if err := executeCompletionGC(ctx, n, q, first, firstSHA, "", store, noGCQuarantine, false, false); !errors.Is(err, chunkfs.ErrPending) {
+		t.Fatal("fixture did not preserve an uncertain delete", err)
+	}
+	firstKey := store.deletes[0]
+	if err := executeCompletionGC(ctx, n, q, first, firstSHA, "", store, noGCQuarantine, false, true); err != nil {
+		t.Fatal("GET-only recovery failed", err)
+	}
+	if err := executeCompletionGC(ctx, n, q, first, firstSHA, "", store, noGCQuarantine, true, false); err != nil {
+		t.Fatal("resume failed around the retained source", err)
+	}
+	firstTx, err := q.readGCTx(firstSHA)
+	view, viewErr := n.volume(first.Files[0].ID).InspectReferences()
+	if err != nil || !firstTx.valid() || firstTx.Phase != "retained" || firstTx.Attempts[firstKey] != "retained" ||
+		viewErr != nil || view.Final == nil || view.Final.GCDone || len(view.References) != 1 || view.References[0].Key != firstKey {
+		t.Fatalf("retained transaction did not settle with its source reference intact: tx=%+v view=%+v err=%v", firstTx, view, err)
+	}
+	if err = q.gcFence(ctx); err != nil {
+		t.Fatal("settled source still blocks the shared GC queue", err)
+	}
+	if err = q.save("gc-active.json", completionGCFence{Version: 1, PlanSHA256: firstSHA}, true); err != nil {
+		t.Fatal("could not model a crash after the terminal receipt", err)
+	}
+	if err = q.gcFence(ctx); err != nil {
+		t.Fatal("startup could not clear the stale terminal-retained fence", err)
+	}
+	if _, err = os.Stat(filepath.Join(q.dir, "gc-active.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("stale retained fence was not durably removed", err)
+	}
+
+	// Prove a second independent job can plan and finish while the first
+	// transaction keeps its exact source reference and never retries its POST.
+	data := bytes.Repeat([]byte{91}, 24577)
+	item, err := n.create(nsRoot, "second.bin", "file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.WriteAt(ctx, item.ID, data, 0); err != nil {
+		t.Fatal(err)
+	}
+	meta := completionMetainfo([]string{"second.bin"}, [][]byte{data}, false)
+	second, err := parseCompletionTorrent(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = q.register(ctx, meta); err != nil {
+		t.Fatal("queue registration remains fenced", err)
+	}
+	if err = q.enqueue(ctx, second.InfoHash, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.process(ctx, n, second.InfoHash); err != nil {
+		t.Fatal(err)
+	}
+	proof := &gcExecutionStore{OfflineStore: chunkfs.OfflineStore{Root: n.scope}}
+	secondPlan, err := planCompletionGC(ctx, n, q, second.InfoHash, proof, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal("independent GC plan remained blocked", err)
+	}
+	for _, source := range secondPlan.Files[0].Sources {
+		if source.Key == firstKey {
+			t.Fatal("fresh plan imported the retained source from another job")
+		}
+	}
+	secondSHA, err := gcPlanSHA(secondPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = executeCompletionGC(ctx, n, q, secondPlan, secondSHA, "", proof, noGCQuarantine, false, false); err != nil {
+		t.Fatal("independent GC execution remained blocked", err)
+	}
+	secondTx, err := q.readGCTx(secondSHA)
+	if err != nil || secondTx.Phase != "complete" || q.gcFence(ctx) != nil {
+		t.Fatalf("independent GC did not complete: tx=%+v err=%v", secondTx, err)
+	}
+	if _, _, _, _, err = q.purgeInputs(ctx, ""); err != nil {
+		t.Fatal("terminal retained history blocks an independent purge review", err)
+	}
+	if len(store.deletes) != first.SourceObjects || store.deletes[0] != firstKey {
+		t.Fatal("the first job retried a DELETE after another GC", store.deletes)
+	}
+	view, viewErr = n.volume(first.Files[0].ID).InspectReferences()
+	if viewErr != nil || view.Final == nil || view.Final.GCDone || len(view.References) != 1 || view.References[0].Key != firstKey {
+		t.Fatalf("independent GC changed the retained job: view=%+v err=%v", view, viewErr)
 	}
 }
 

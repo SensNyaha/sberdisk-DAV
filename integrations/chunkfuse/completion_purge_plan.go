@@ -164,8 +164,9 @@ func writePurgePlan(file string, p completionPurgePlan) (string, error) {
 	return hex.EncodeToString(h[:]), nil
 }
 
-// Only completed GC receipts can supply candidates. Completed purge history
-// is retained and excludes those IDs from later plans; never scan all trash.
+// Settled GC receipts supply confirmed candidates. Retained sources remain
+// referenced and ineligible. Completed purge history excludes prior IDs;
+// never scan all Trash.
 func (q *completionQueue) purgeInputs(ctx context.Context, exclude string) ([]completionGCTx, string, string, map[string]completionGCObject, error) {
 	var gcs []completionGCTx
 	var gcSHA, historySHA string
@@ -181,10 +182,18 @@ func (q *completionQueue) purgeInputs(ctx context.Context, exclude string) ([]co
 		}
 		all := map[string]completionGCObject{}
 		for _, tx := range gcs {
-			if tx.Phase != "complete" {
+			if !tx.settled() {
 				return chunkfs.ErrPending
 			}
 			for k, s := range tx.sources() {
+				// A terminal retained source remains referenced by its Volume and
+				// is deliberately ineligible for permanent purge.
+				if tx.Attempts[k] == "retained" {
+					continue
+				}
+				if tx.Attempts[k] != "confirmed" {
+					return chunkfs.ErrPending
+				}
 				if old, ok := all[k]; ok && old != s {
 					return errNSInvalid
 				}

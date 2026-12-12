@@ -1,25 +1,65 @@
-P0-03/P0-04/P1-03/P1-04 current checkpoint, 2026-12-12. The 4 GiB
-source cleanup and independent cold final SHA/EROFS audit passed; quota
-reconciliation remains open with an 8,537,580-byte discrepancy. The retained
-alpha GC transaction on the VPS is partial: 352 of 613 source removals are
-confirmed, one earlier uncertain source remains retained, and 260 sources are
-unattempted. Two bounded 64-source passes completed. A third pass was interrupted
-by SSH SIGPIPE after six additional confirmations; one confirmed source still
-needs GET-only Volume reconciliation. The GET-only recovery exposed a validator
-bug when a retained reference coexists with that pending GC key. A focused race
-regression now passes for the fix; live recovery with the new binary remains
-open. No request is replayed. Purge and alpha completion remain open.
+R3 update supersedes the alpha status below: its 612-confirmed/one-retained
+GC transaction is settled as `retained`; GET-only recovery released the shared
+queue fence without replaying DELETE or changing the final, manifest, or live
+source reference. `GCDone=false`, retained object remains purge-ineligible.
+Targeted Linux recovery regression passed on VPS; independent cleanup is now
+unblocked. Ledger is 36,954,112,581 bytes / 14,328 ops; this action added two
+GET ops and zero payload/mutations. Latest VPS: SSD 71% used, 12,074,893,312
+bytes free; RAM available 2,557,911,040; swap/OOM 0; production RO PID 2123201,
+restarts 0. R3 binary/runner/plan copies removed, 13,979,648 bytes reclaimed;
+logs and recovery state retained. See `dist/gc-retained-terminal-20261213/`.
+
+P0-03/P0-04/P1-03/P1-04 current checkpoint, 2026-12-13. The 4 GiB
+source cleanup (1,491/1,491) and independent cold final SHA/EROFS audit passed.
+Quota reconciliation remains open: the exact source purge sum was 6,253,707,264
+bytes, while provider `UsedBytes` fell by 6,245,169,684, a difference of
+8,537,580 bytes. The 1,491 source proofs have no duplicate `(SHA-256,size)`
+entries; deduplication within that reviewed set does not explain the gap.
+A follow-up read-only quota GET 32m01s later returned the exact same total,
+used, and available values (one operation, zero payload bytes); short-term
+quota propagation does not explain the 8,537,580-byte difference. See the
+private sample in ignored `dist/quota-observer-4g/result-followup-20261212.json`.
+
+The separate retained alpha GC transaction is settled: 612/613 source
+removals are confirmed and one uncertain source remains retained. GET-only
+recovery marked the transaction `retained` and released the shared queue fence
+without changing the final, manifest, or live source reference; `GCDone` stays
+false and the retained object is purge-ineligible. The unknown DELETE was not
+replayed. The original 64 GB ledger is 36,954,112,581 bytes / 14,328 ops; no
+reset or refund. Full evidence remains in ignored `dist/gc-recovery-retry/`
+and `dist/gc-retained-terminal-20261213/`.
+
+Latest VPS check after R3 cleanup: SSD 71% used, 12,074,893,312 bytes free;
+available RAM 2,557,911,040 bytes, swap 0, OOM 0. Production read-only mount
+PID 2123201 remained active with zero restarts. Three R3 temporary files were
+removed, reclaiming 13,979,648 bytes by `df`; durable logs, receipts, and
+recovery state were retained.
 
 Attended Sber ID/MFA, verified-TLS profile checks and the protected token
 handoff were confirmed. Automated renewal/reconnect/expiry/reboot remain open.
 Targeted Linux recovery diagnostics and vet passed; full private evidence is in
 ignored `dist/`.
 
-Remaining v1 gates: alpha/beta GC and scoped purge, quota causal proof, mixed
+Remaining v1 gates: complete beta GC/scoped purge where safe, explain the
+4 GiB quota gap, mixed
 endurance/fault recovery, unattended authorization, hosted green CI, production
-rollout/rollback, and final acceptance. The current unpushed commit range needs
-a private-content audit before publishing. See `docs/RELEASE_STATUS.md`,
+rollout/rollback, and final acceptance. The current four-commit range passed
+the sealed source archive/private-content audit locally; hosted CI still needs
+the reviewed range published. See `docs/RELEASE_STATUS.md`,
 `docs/TODO_TORRENT_PIPELINE.md` and `docs/TODO_RELEASE.md`.
+R3 alpha retained-terminal update, 2026-12-13: the 612 confirmed source
+removals and one retained source are now a settled `retained` transaction.
+GET-only recovery released the shared queue fence while preserving the live
+source reference, final, manifest and `GCDone=false`; the uncertain DELETE was
+not replayed. A targeted Linux regression passed on the VPS and verified an
+independent cleanup can proceed while retained history stays purge-ineligible.
+Two metadata GETs advanced the original ledger from 36,954,112,581 / 14,326 to
+36,954,112,581 / 14,328; payload and provider mutations were zero. VPS ended
+71% used / 12,074,893,312 bytes free, RAM available 2,557,911,040 bytes,
+swap/OOM 0; production RO PID 2123201, restarts 0. Removed only R3 temporary
+binary/runner/plan copies (13,979,648 bytes by `df`); durable evidence remains.
+Evidence: ignored `dist/gc-retained-terminal-20261213/`.
+
 Historical checkpoints below are superseded by this current summary.
 P0-04, 2026-12-10. The direct retained 4 GiB `execute-completion-gc` attempt for
 `v151large_427b23417cd641d0` stopped on a source metadata deadline with its

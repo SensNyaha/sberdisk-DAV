@@ -569,7 +569,7 @@ func (w *completionCleanupWorker) resumeStartup(ctx context.Context, n *namespac
 			return err
 		}
 		for _, tx := range txs {
-			if tx.Phase == "complete" {
+			if tx.settled() {
 				continue
 			}
 			if pending != nil || !cleanupTxRecovered(tx) {
