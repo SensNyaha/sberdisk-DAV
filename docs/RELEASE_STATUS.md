@@ -9,6 +9,22 @@ The source plan sums to 6,253,707,264 bytes; provider `UsedBytes` fell by
 proofs have unique `(SHA-256,size)` pairs, so content duplication within that
 set does not account for the difference. Its cause remains unproven.
 
+The newer committed HEAD `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`, which
+includes the credential-staging restart fix, now also passes the local
+reproducible RC package gate. Its sealed source has 953 files / 9,175,040 bytes;
+two six-binary Linux/amd64 builds and two 59,395,095-byte ZIPs matched exactly
+(SHA-256
+`fce5da4d322399317dbbe74902b5c582c0addf41788ac4a4f67ec1e3e1f5b774`). Both
+builds recorded zero OOM events. This is an internal artifact only: hosted CI,
+publication, deployment and rollback are still open; the package manifest
+remains `production_accepted=false`.
+
+After local hash verification, the exact completed 771,239,404-byte remote
+build tree and its unused builder image were removed. VPS `df` free space
+increased by 790,732,800 bytes to 12,082,262,016 (71% used). The shared
+3.797-GB Docker build cache was retained; no broad prune ran. The production
+read-only mount remains on PID 2123201 with zero restarts.
+
 A follow-up read-only `GET /quote` at 2026-12-12 19:37:35 UTC, 32m01s after
 the previous sample, returned the same total, used, and available quota. It
 used one operation and zero payload bytes; the original 8,537,580-byte
@@ -21,6 +37,69 @@ increase after the purge snapshot exactly to the independently audited
 original 8,537,580-byte difference. SberDisk's [storage documentation](https://www.sberdisk.ru/sberdisk/web/topics/storage_mydisk.html)
 lists Trash as a storage category and says clearing it frees space, but does
 not specify per-object quota accounting; the precise cause remains unproven.
+
+A separate two-job purge transaction is terminal `complete`: 1,235 source
+purges are confirmed, one earlier uncertain target remains protected in Trash,
+and all 1,236 entries are accounted for. The observed `UsedBytes` decrease was
+2,589,978,624 bytes versus 2,589,982,720 bytes implied by confirmed source
+sizes, a 4,096-byte shortfall. All planned sources are 2 MiB, so per-object
+4 KiB rounding does not explain it. The controller wrapper reported a false
+failure because it did not accept the owner's correct terminal phase; the
+independent offline audit verified all 20 receipts for its final 10 targets.
+The transaction was not replayed. The 82,113-byte two-stock discrepancy was
+later reconciled to a concurrent owned replacement scope. A separate owned
+4-KiB SberDisk canary was created at 15:18:23 UTC on 2026-12-05, between this
+transaction's 11:19:43 `quota-before` and 22:33 `quota-after` samples. Its
+independent verified-TLS GET review confirmed provider ID `1529965128`,
+`/_go_sberdisk_rwtest_v133owner_6b2a1fb6e3d94c7a/files/owner-bound.bin`, size
+4,096, and SHA-256
+`c79513a4b6b8d0813796f557d2336f00938b501152aba9cc40e9a2f0c9fde121`.
+
+A fresh verified-TLS review on 2026-12-13 found the same active ID, size and
+SHA. Its owner receipt was unchanged, pending count was zero, and no cleanup
+had previously been attempted. The exact canary was then soft-deleted once
+and selectively purged once under a one-ID SDK guard. A final GET review
+confirmed absence from the active namespace and Trash, with owner, attempt
+and completion receipts preserved. Across 43 GETs and those two POSTs,
+`UsedBytes` fell from 109,736,504,939 to 109,736,500,843 (exactly 4,096 bytes);
+total quota and Trash bytes were unchanged. This measured release strongly
+reconciles the historical shortfall to the concurrent canary. The historical
+`quota-after` sample did not include an object inventory, so presence at that
+exact instant is not directly recorded; the discrepancy is reconciled by the
+matching in-window creation and exact later quota release. The separate 4-GiB
+cause remains unresolved. Full evidence is under ignored
+`dist/p0-02-current-review-20261213/` and in the VPS owner journal.
+
+After this action, two completed VPS-only operational test binaries were
+removed after their SHA-256 values matched retained local copies and no
+processes referenced them. `df` free space increased from 12,019,642,368 to
+12,050,255,872 bytes (30,613,504 bytes); logs, plans, SDK receipts, cumulative
+ledgers, and recovery evidence were retained. VPS is 71% used with
+12,050,255,872 bytes free; available RAM is 2,565,636,096 bytes, swap is off,
+`oom_kill=0`, and production read-only mount PID 2123201 has zero restarts.
+
+The 608-MiB two-stock actor produced both finals and passed the independent
+full-SHA cold FUSE/EROFS audit, but its final account-quota assertion failed:
+observed usage exceeded the two finals plus 1,249 planned source objects by
+82,113 bytes. A later strict GET-only inventory enumerated exactly 1,251 files
+and four folders in the endurance scope. Its 1,249 chunk objects and two
+finals matched the plans by path, ID and size; the 1,251 ownership receipts
+matched IDs, sizes and SHA-256, with no pending receipts. There were no extra
+or missing provider objects. The 17-page inventory and reconciliation are
+preserved under ignored `dist/vps-cleanup-20261213/`; the cumulative ledger's
+payload bytes stayed at 14,269,218,768 and its operation count advanced from
+6,380 to 6,448 for bounded GET reservations.
+
+The quota window was account-wide. An independent owned replacement-crash
+test created two files after the endurance `quota-before` sample: a 65,712-byte
+candidate and a 16,401-byte backup, totaling exactly 82,113 bytes. Their
+recorded purge attempts and provider-absence confirmations occurred at
+03:52 UTC, after the endurance `quota-after` sample at 00:57 UTC. Thus
+3,256,959,157 observed account bytes minus those concurrent 82,113 bytes equals
+the planned 3,256,877,044 bytes exactly. This reconciles the quota arithmetic;
+the original test's raw exit remains `FAIL` because its assertion did not
+exclude other account activity. Do not replay it. No quota snapshot was taken
+after the later replacement purge, so its quota release remains unverified.
 
 The original fresh 4-GiB preflight recorded account `UsedBytes` at
 100,133,979,527 while the exact test root was absent. Before purge, the
@@ -81,6 +160,17 @@ and the auth watcher is not installed. Headless renewal still returns
 `action_required`; unattended refresh, reconnect, expiry, reboot recovery and
 credential rotation remain open.
 
+A source review found a credential-rotation defect in the candidate units:
+`PathChanged=` activated the long-running mount service, but a start activation
+does not restart an already active unit, so systemd would keep its old
+`LoadCredential` snapshot. The path unit now activates a dedicated oneshot that
+restarts the mount, causing systemd to load the atomically replaced token. On
+2026-12-13 an isolated transient systemd 255 test in `/run` proved atomic
+replacement changed the dummy service PID exactly once; all test units and
+tmpfs files were removed. Production mount PID 2123201 remained active,
+read-only, and at zero restarts. The local unit contract check was updated;
+candidate deployment and actual renewed-token FUSE reads remain open.
+
 For this read-only probe, the temporary candidate rclone and plugin were
 SHA-verified (`486091bc…ae424`, `e4ad8b92…a5354`) and removed afterward; the
 one-shot token copy and temporary service unit were also removed. VPS SSD free
@@ -126,6 +216,20 @@ and five times on Windows, with ten explicit PASS lines on each platform.
 The fix is committed locally; hosted rerun is pending, and this commit is not
 yet pushed. The artifact manifest remains
 `production_accepted=false`.
+
+On 2026-12-13, current committed HEAD `53a8e47c08858a25cba87cb71a9221b1d5a78a4d`
+passed the existing local offline RC package workflow. The sealed source
+archive contains 952 files and has SHA-256
+`c37d33830b7442761aad126604d71e178a5b00acebc2f43591c2e1ba98ba3b95`.
+Two pinned Go 1.26.11/linux-amd64 builds produced identical SHA-256 values for
+all six binaries/plugins; their cgroup peaks were 698,273,792 and 566,304,768
+bytes, with every OOM counter zero. Two independently assembled and verified
+59,394,951-byte ZIPs matched byte-for-byte, SHA-256
+`115f9817538c10642056e8fec95d0c29b20f3039fcbf2eb12560bd2e7fcebb22`.
+The result is retained in ignored `dist/offline-rc.D4jEW6/`. This closes the
+local A/B packaging subgate only: the manifest still says
+`production_accepted=false`; hosted CI for the current HEAD, publication,
+deployment and rollback remain open.
 
 Before the local `LoadCredential` handoff change, commit `429702ab1ddc3b92c6de3f23600e6c8de000307f` was independently built twice from a sealed 952-file archive (SHA-256 `7a6a2a0d192a2e514ba8a37e86b866c549379642040fa5ea3fc1d64c7876d34e`). Both six-binary inventories and both 59,392,225-byte packages matched; package SHA-256 was `394cb3733c4fea4a136a4dc9a8ac250b04b2fbbe0dc8732a025d5f9ea65307a6`. An isolated RO stage smoke passed selector, manifest, provider list and plugin hash checks. The package was not installed into the production selector or mount, and its manifest remained `production_accepted=false`. Results are retained under ignored `dist/rc-current-429702a/`; the newer credential handoff change has not yet been included in a sealed build.
 
@@ -265,7 +369,7 @@ During the action, SSD was 72% used with 11.9 GB free, scoped RAM peak was
 at PID 2123201 with zero restarts. The live test and its evidence remain in
 place until quota and object review is complete.
 
-The latest read-only VPS audit found 12,125,765,632 bytes free (71% SSD used),
+An earlier read-only VPS audit found 12,125,765,632 bytes free (71% SSD used),
 2,572,304,384 bytes available RAM, no swap and `oom_kill=0`. The test mount and
 GC fence are absent. Production `/mnt/sberdisk` remains read-only at PID
 2123201 with zero restarts. Four completed diagnostic scripts (3,415 bytes
@@ -275,10 +379,35 @@ cleanup; the post-cleanup sample then had 49,152 fewer free bytes than that
 pre-cleanup sample. No net space reclamation is claimed. No durable test
 evidence or recovery state was removed.
 
+Latest snapshot after the 2026-12-13 canary cleanup is 12,050,255,872 bytes
+free (71% SSD used), with 2,565,636,096 bytes RAM available, swap off and
+`oom_kill=0`. Production `/mnt/sberdisk` remains read-only at PID 2123201 with
+zero restarts. Two completed operational test binaries were removed after
+exact local/remote SHA-256 and size checks, reclaiming 30,613,504 bytes by
+`df`; plans, reports, receipts, quota ledgers and recovery state remain.
+
+A read-only journal and receipt audit then confirmed the previously unrecorded
+live V116 dual-SIGKILL PASS; its complete non-secret receipts and service log
+were copied to ignored `dist/vps-v116-dualcrash-live-20261208/`. No live test
+was repeated. The unused 2026-12-13 preparation bundle for a duplicate run had
+no service, process, mount or provider scope; its exact 67,206,141-byte
+`/var/tmp` tree was removed. `df` free space increased by 69,603,328 bytes to
+12,093,546,496 bytes (71% used). Latest available RAM is 2,559,397,888 bytes,
+swap remains off, and production `/mnt/sberdisk` remains the same read-only
+PID 2123201 with zero restarts.
+
 ## Remaining release gates
 
-- Establish causal quota-release evidence and explain the 4 GiB discrepancy.
-- Complete mixed-workload endurance and crash/recovery acceptance.
+- Explain the remaining 8,537,580-byte 4-GiB quota difference. The separate
+  4,096-byte two-job purge difference is reconciled to a concurrent owned
+  4-KiB canary whose exact purge returned 4,096 quota bytes. The 82,113-byte
+  endurance delta is reconciled to two concurrent replacement objects; their
+  later quota release still lacks a post-purge snapshot.
+- Complete mixed-workload endurance and the remaining crash/recovery matrix.
+  The actual-provider Transmission/FUSE-owner dual-SIGKILL, fresh read-only
+  recovery, resume, final SHA and EROFS subcase passed; its scope and sealed
+  receipts are recorded in
+  [the crash report](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-08--live-transmission-and-fuse-owner-dual-sigkill).
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
 - Publish the local read-only inspector test-fixture fix and obtain green
   hosted CI; the failed run was for `df7776c`.

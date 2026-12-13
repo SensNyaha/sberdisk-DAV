@@ -1805,9 +1805,11 @@ read-only at PID 2123201 with zero restarts. The separate ledger guard stopped
 normally below its +1 GiB/+5000-operation envelope. The after-transaction SHA-256
 is `bb366e3ccbf9ead6567f8a44ac65c03a37cc6e9dd9af86fb1c52fb345e5dac36`; the
 terminal report SHA-256 is `545bed82d3017a8879ba264edd3abe716e49cba56a927a7e45ae9065a6c6fe64`.
-The 650 other reviewed IDs remain untouched and need a separate bounded
-resume/purge run. Cold final readback and overall production acceptance remain
-open.
+The 650 IDs untouched immediately after the v8 recovery were later handled
+by bounded resume passes. Final v23 plus its independent offline audit accounts
+for 1,235 confirmed sources and the single retained source; no unattempted IDs
+remain. See [the v23 terminal record](VPS_PURGE_RECOVERY_V21.md). Cold final
+readback and overall production acceptance remain open.
 
 CLI unit tests and `go vet ./cmd/sberdisk` passed on Windows; Docker
 `go test -race ./cmd/sberdisk` passed with networking disabled. The Linux VPS
@@ -1826,3 +1828,32 @@ and `go vet ./...` plus the current CLI build passed in network-disabled
 Docker. Earlier validation first timed out at the default 600s, then exposed
 one stale progress-log assertion; the assertion was corrected before the
 current full pass. The bounded VPS successor has applied this recovery as recorded above; its follow-on purge remains open.
+
+## 2026-12-13 — reconcile the 608 MiB account-quota assertion
+
+The original two-stock actor ran from 2026-12-08 22:11:38 through 2026-12-09
+00:57:24 and ended with a raw quota-assertion failure. Its two finals and all
+1,249 planned source objects passed independent cold full-SHA/EROFS checks.
+A strict GET-only listing of the exact actor scope later found 1,251 files and
+four folders totaling 3,256,877,044 bytes. Provider paths, IDs and sizes
+matched both plans exactly; all 1,251 ownership receipts matched IDs, sizes
+and SHA-256, with zero missing/extra objects and no pending receipt. The
+cumulative transfer ledger preserved its 14,269,218,768 reserved payload
+bytes and advanced only from 6,380 to 6,448 operations (17 metadata pages,
+four possible GET attempts reserved per page). Full inventory and
+reconciliation are in ignored `dist/vps-cleanup-20261213/`.
+
+The account-wide quota window also contained a separate owned replacement
+crash test. Its fresh scope retained a 65,712-byte candidate (ID 1536923188)
+and a 16,401-byte backup (ID 1536923084), exactly 82,113 bytes total. Both
+were created after the endurance before-snapshot; their exact purge attempts
+and provider-absence confirmations were recorded at 03:52 UTC, after the
+endurance after-snapshot at 00:57 UTC. Subtracting these independently owned
+bytes from the account delta reconciles exactly to the endurance plans:
+3,256,959,157 − 82,113 = 3,256,877,044 bytes. The raw original test remains
+recorded as failed because it did not exclude concurrent account activity;
+do not replay it. There was no quota sample after the replacement purge, so
+the release of those 82,113 bytes remains unverified. A later exact-ID purge
+of the separate owned 4-KiB canary returned exactly 4,096 quota bytes,
+strongly reconciling the two-job purge shortfall. The 4-GiB 8,537,580-byte
+discrepancy remains unexplained.

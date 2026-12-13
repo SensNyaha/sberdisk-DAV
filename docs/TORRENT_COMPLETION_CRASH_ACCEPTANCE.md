@@ -302,3 +302,30 @@ establish every cancellation phase or live simultaneous client/FUSE crash.
 The live request cuts do not prove the provider's internal transaction
 semantics or session expiry; power-loss, corrupt-journal, hosted CI, and the
 remaining P0/P1 release gates remain open.
+
+## 2026-12-08 — live Transmission and FUSE-owner dual SIGKILL
+
+`TestV116RealProviderTransmissionAndOwnerDualSIGKILL` passed on the actual
+SberDisk API in a fresh one-use scope. The sealed plan SHA-256 is
+`5bb71828270f2349802fe2f13235b97553d188830da8ba841178d11b4df17975`; the
+scope is `/_go_sberdisk_rwtest_v116dual_2ac1d36a63574c2f`. The independent
+8 MiB seed SHA-256 is
+`f05d7fc1a3a636e5acdaee76a78350a1fdb28d6e4aabd6c10a9ec0fc5cf6e366`.
+
+During active writes, the test SIGKILLed the exact stock Transmission process
+and FUSE owner. A fresh read-only owner recovered all eight committed blocks
+and 48 staged records, confirmed provider identities unchanged, and enforced
+EROFS. The client resumed, completed the file, and the final full SHA matched
+the seed. All owners were terminal and the test mount was absent. The test
+passed in 150.71 seconds; its durable ledger ended at 29,360,128 payload bytes
+and 112 operations. No GC, soft-delete, or purge ran. The provider's available
+quota changed from 1,021,033,792,106 to 1,021,025,403,498 bytes, a measured
+8,388,608-byte decrease matching the seed size.
+
+The systemd invocation exited 0 with a 44,716,032-byte memory peak and zero
+restarts. The production read-only mount remained on PID 2123201. Exact JSON
+receipts and the service journal are preserved in ignored
+`dist/vps-v116-dualcrash-live-20261208/`; the VPS scope and its evidence remain
+intact. This closes the live simultaneous stock/FUSE-owner SIGKILL subcase.
+It does not close power-loss, corrupt-journal, remaining request-boundary,
+mixed-endurance, hosted-CI, or production acceptance.

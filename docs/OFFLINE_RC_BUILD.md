@@ -5,6 +5,34 @@ The writable torrent path remains the guarded ChunkFUSE implementation.
 The production rclone SberDisk plugin is read-only; the experimental RW
 plugin is a separate, sandbox-constrained test component.
 
+## 2026-12-13 internal candidate from `4edb11c`
+
+The sealed archive for commit `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`
+passed the private-content audit: 953 files, 9,175,040 bytes, SHA-256
+`ab7059d5bdf5dba7f123dacdfe77e621a3de45d50b1d7e1bcd886af5325b447e`.
+Two Linux/amd64 builds used the pinned Go 1.26.11 Trixie image
+`sha256:e38b9d87c900de416a12351135e18daa9e477a79faa60fcb108f9b8279b85f8c`.
+Dependency download used the checksummed module graph; both compiler
+containers ran with networking disabled, one CPU, 2 GiB RAM and no swap.
+All six binary/plugin hashes matched across builds. Their cgroup memory peaks
+were 904,482,816 and 397,189,120 bytes; all OOM counters were zero. Two
+independent 59,395,095-byte ZIP assemblies matched byte-for-byte, SHA-256
+`fce5da4d322399317dbbe74902b5c582c0addf41788ac4a4f67ec1e3e1f5b774`.
+The local package verifier passed. Evidence is retained in ignored
+`dist/rc-current-4edb11c/`. The manifest correctly remains
+`production_accepted=false`; hosted CI, publication, deployment and rollback
+are still open.
+
+The VPS had 12,073,508,864 bytes free before the build and 11,410,440,192
+after the second assembly (71% to 73% used). Available RAM after the build was
+2,569,113,600 bytes, swap remained off, and production `/mnt/sberdisk` stayed
+read-only at PID 2123201 with zero restarts.
+After the ZIP and complete build evidence were copied and verified locally,
+the exact 771,239,404-byte `/var/tmp` build tree and its unused builder image
+were removed. `df` free space rose by 790,732,800 bytes to 12,082,262,016
+(71% used). The shared Docker build cache (3.797 GB, 2.72 GB reclaimable) was
+left intact; no broad Docker prune was run.
+
 ## 2026-12-13 internal candidate from `b0f1574`
 
 The sealed source archive for `b0f15743c966c8e96bd631875e72cdd9a93eac9f`

@@ -87,6 +87,15 @@
   has no Tailscale/WireGuard interface and sshd disables TCP forwarding. Fresh
   production mount, unattended refresh, reconnect, expiry/reboot recovery and
   credential rotation remain open.
+- 13.12.2026 auth follow-up: source review found `sberdav-mount.path` only
+  activated the already-running mount unit; that does not reload its
+  `LoadCredential` snapshot after atomic token rotation. Added a dedicated
+  restart unit and bound the path trigger to it. An isolated Ubuntu systemd 255
+  transient probe atomically replaced the watched file and observed the dummy
+  mount service PID change; its units/tmpfs state were removed. The production
+  read-only mount stayed at PID 2123201 with zero restarts. This validates the
+  trigger mechanics only: the candidate unit is still not installed, and actual
+  unattended renewal and live mount rotation remain open.
 - 05.12.2026: исправлены два дополнительных нарушения deadline периодической
   авторизации: ожидание статуса за блокировкой конкурирующего обновления
   и ложный updated после истечения контекста попытки. Отрицательный
@@ -196,6 +205,22 @@
   обе регрессии исправлены и подтверждены. Hosted GitHub run, deployment,
   A/B и production acceptance остаются открытыми.
   [Отчёт](RELEASE_STATUS.md#2026-12-09--complete-chunkfuse-core-ci-selection-on-the-vps).
+- 13.12.2026: текущий committed HEAD `53a8e47c08858a25cba87cb71a9221b1d5a78a4d`
+  прошёл локальный sealed source audit и existing offline RC package workflow
+  на pinned Go 1.26.11/linux-amd64 Docker builder. Две независимые сборки
+  совпали по всем шести SHA-256; два ZIP (59,394,951 bytes) совпали, SHA-256
+  `115f9817538c10642056e8fec95d0c29b20f3039fcbf2eb12560bd2e7fcebb22`.
+  OOM counters zero, build peaks 698,273,792/566,304,768 bytes. Artifact
+  manifest остаётся `production_accepted=false`; hosted CI для текущего HEAD,
+  публикация и deployment/rollback acceptance остаются открытыми.
+- 13.12.2026: следующий HEAD `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`
+  также прошёл sealed audit (953 файла, 9 175 040 байт) и две независимые
+  pinned Go 1.26.11/linux/amd64 сборки. Все шесть бинарников/plugin hashes и
+  две ZIP-сборки (59 395 095 байт, SHA-256
+  `fce5da4d322399317dbbe74902b5c582c0addf41788ac4a4f67ec1e3e1f5b774`)
+  совпали; OOM=0. Это закрывает локальный RC subgate для credential-staging
+  изменений. HEAD на четыре commit впереди `origin/main`; hosted CI для него,
+  публикация и deployment/rollback acceptance всё ещё требуют завершения.
 - 22.11.2026: три ранее неотформатированных `testdata/*.go` приведены
   к gofmt, CI formatting gate охватывает root `*.go` и `testdata/*.go`.
   Это закрывает известный gap форматирования ChunkFUSE, но не все остальные

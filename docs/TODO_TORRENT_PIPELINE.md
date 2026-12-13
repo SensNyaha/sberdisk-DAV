@@ -1116,8 +1116,13 @@ Transmission, затем отдельная совместимость qBittorre
   not prove remote cleanup. The existing active-write simultaneous
   Transmission/FUSE-owner SIGKILL test also passed on the native VPS kernel
   under `PrivateNetwork`: GET-only recovery retained staged data, stock
-  Transmission resumed, and the final 8 MiB SHA matched. Live-provider
-  simultaneous kill and the wider restart matrix remain open. See
+  Transmission resumed, and the final 8 MiB SHA matched. The same dual-kill
+  case then passed against the actual SberDisk API: fresh read-only recovery
+  verified eight committed blocks and 48 staged records, enforced EROFS, and
+  the resumed final matched the independent 8 MiB seed SHA. Its exact scope,
+  plan digest, quota delta and retained receipts are in the
+  [live dual-crash report](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-08--live-transmission-and-fuse-owner-dual-sigkill).
+  The wider restart matrix remains open. See
   [upload-cut VPS evidence](VPS_UPLOAD_SESSION_RESPONSE_CUT.md) and
   [dual-crash evidence](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-06--current-checkout-native-vps-dual-sigkill-rerun).
 - Результат: durable known/uncertain state переживает crash клиента/FUSE/
@@ -1154,9 +1159,10 @@ Transmission, затем отдельная совместимость qBittorre
   production CLI прочитал весь финал 512 МиБ после purge, вернул EROFS
   и завершился после размонтирования. Причина первого зависания неизвестна.
   [Сверка границ](TORRENT_COMPLETION_REAL_REVIEWED_GC.md#retained-first-cold-bootstrap-failure).
-- Действия: matrix multipart mid-body/session creation/finalization lost
-  responses, live active-write FUSE kill и simultaneous kill; stage publish→GC
-  crash; disk reboot emulation; missing/corrupt journal. Реализовать explicit
+- Действия: remaining matrix multipart mid-body/session creation/finalization
+  lost responses; stage publish→GC crash; disk reboot emulation;
+  missing/corrupt journal. Live active-write simultaneous Transmission/FUSE
+  owner SIGKILL уже пройден на реальном API. Реализовать explicit
   reconciliation только при independent proof, retained quarantine иначе.
 - DoD: на каждой границе новый процесс открывает тот же ledger/journal;
   ACK bytes восстановлены либо точный недоказанный state блокирует запись;

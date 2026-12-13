@@ -105,9 +105,35 @@ target-list SHA-256
 The owner log reports `phase=complete`, 1,235 confirmed source objects, one
 retained, all 1,236 accounted for, and an observed quota availability increase
 of 2,589,978,624 bytes. The durable transaction is `complete`, with 1,235
-confirmed and one retained. The final 10 targets' 20 receipts independently
+confirmed and one retained. The plan's 2,592,079,872 source bytes less the
+2,097,152-byte retained object imply 2,589,982,720 bytes of quota return, so
+the observed delta is short by 4,096 bytes. Every planned source is an exact
+2 MiB block; per-object 4 KiB rounding does not explain the shortfall. At this
+checkpoint, the retained evidence had not attributed the difference. The final
+10 targets' 20 receipts independently
 matched intent digest, provider ID, size, phase, and transaction state. The
 unknown earlier POST was not replayed.
+
+A separate provider mutation falls inside the account-wide quota window and
+matches the 4,096-byte difference exactly. The owned caller-context canary in
+`/_go_sberdisk_rwtest_v133owner_6b2a1fb6e3d94c7a` was confirmed at 15:18:26 UTC
+on 2026-12-05 as provider ID `1529965128`, 4,096 bytes, SHA-256
+`c79513a4b6b8d0813796f557d2336f00938b501152aba9cc40e9a2f0c9fde121`.
+Its separate GET-only owner review at 15:20:51 used verified TLS and made no
+mutations. Both times are between the transaction's 11:19:43 `quota-before`
+and final `quota-after` sample. The original evidence had no cleanup record.
+On 2026-12-13 a fresh verified-TLS GET confirmed the same ID, size, SHA and
+unchanged owner receipt with no pending work. A one-shot owner-bound cleanup
+then made exactly one soft-delete and one selective-purge POST for that ID;
+43 GETs confirmed absence from both active namespace and Trash. `UsedBytes`
+fell by exactly 4,096 bytes (109,736,504,939 to 109,736,500,843), while total
+quota and Trash bytes were unchanged. This strongly reconciles the historical
+shortfall to the concurrent canary, though no object inventory was captured
+with the historical final quota sample. The 4-GiB quota difference remains
+unexplained. The cleanup report and cumulative ledger are retained under
+ignored `dist/p0-02-current-review-20261213/`; no uncertain request was
+replayed and no ledger spend was refunded. Do not replay the old purge
+transaction.
 
 The wrapper marked this invocation failed because its postcondition accepted
 only `paused` or `blocked`, while the owner correctly committed the terminal

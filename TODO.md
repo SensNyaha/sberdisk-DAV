@@ -67,6 +67,19 @@ ignored `dist/`.
 Remaining v1 gates: explain the 4 GiB quota gap, complete mixed endurance/fault
 recovery, validate unattended authorization, get hosted CI green for current
 HEAD, complete production rollout/rollback, and perform final acceptance.
+The separate 4,096-byte two-job purge shortfall is strongly reconciled to a
+concurrent owned 4-KiB canary: a fresh verified-TLS review found the exact
+object, then its bounded selective purge reduced `UsedBytes` by exactly 4,096
+bytes and confirmed absence from active namespace and Trash. The historical
+final quota sample had no object inventory, so exact in-window presence is not
+directly recorded. See `docs/RELEASE_STATUS.md` for evidence. The 4-GiB
+8,537,580-byte quota discrepancy remains unexplained.
+
+VPS cleanup checkpoint 2026-12-13: removed two completed, SHA-verified
+operational binaries after confirming no live process used them. This reclaimed
+30,613,504 bytes by `df`; durable evidence and recovery state remain. VPS is
+71% used with 12,050,255,872 bytes free, available RAM 2,565,636,096 bytes,
+swap off, `oom_kill=0`, production RO PID 2123201 and zero restarts.
 Hosted run `49073157222` for `df7776c` exposed a fixture error in the repeated
 read-only replacement-inspector selection: its journal directory was not
 created with the required `0700` mode. Setting the mode explicitly fixed the
@@ -449,11 +462,18 @@ not reset. Other replacement crash boundaries and production acceptance remain
 open.
 
 The separate shared-staging endurance actor completed two finals and cold
-full-SHA/EROFS checks but failed its final quota assertion after 2h45m. Retained
-quota delta is 3,256,959,157 bytes; both exact final sizes plus 1,249 planned
-source sizes total 3,256,877,044 bytes, leaving an unexplained 82,113-byte
-excess. Preserve the actor and evidence; diagnose provider/accounting residue
-before any new endurance run.
+full-SHA/EROFS checks but its raw quota assertion failed after 2h45m. A strict
+GET-only inventory later found exactly 1,251 files / 3,256,877,044 bytes in its
+scope, matching both finals and all 1,249 chunk sources by path, ID and size;
+all 1,251 receipts matched by ID, size and SHA, with no pending receipts. The
+observed account-wide delta was 3,256,959,157 bytes. A separate owned
+replacement-crash test created a 65,712-byte candidate and 16,401-byte backup
+after the endurance before-snapshot, then purged them only after its
+after-snapshot. Their exact 82,113-byte sum reconciles the account delta to
+3,256,877,044 bytes. Preserve both actors and do not replay. The original raw
+test remains failed; no quota snapshot followed the later replacement purge.
+GET-only inventory, reconciliation and hashes are under ignored
+`dist/vps-cleanup-20261213/`.
 
 P0-02, 2026-12-08. The FUSE-required Linux CI job now also runs
 `TestCompletionShutdownDuringUnknownHTTP` under `-race` and requires explicit
@@ -3246,14 +3266,14 @@ live-тесты используют отдельные одноразовые s
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback PASS; fresh real qBittorrent namespace3 multi-file writer and ordinary-rclone full SHA readback PASS | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; scaling, broader fault recovery and endurance; P0-03/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS; read-only queue-bound kernel FUSE no-worker regression 5/5 race PASS on target VPS | single+multi; ordinary recovery with original receipt; two-client progress | hosted Linux CI; unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge and recovery gates; prior two-job cleanup/quota acceptance retained | exact 4 GiB source plan has 1,491/1,491 permanent purges confirmed; full cold final SHA/EROFS passed; separate beta 625-source purge returned exactly 1,310,720,000 quota bytes | reconcile the 8,537,580-byte 4-GiB difference; mixed-workload endurance remains open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge and recovery gates | exact 4 GiB source plan has 1,491/1,491 permanent purges confirmed; cold SHA/EROFS passed; beta 625-source purge returned exactly 1,310,720,000 quota bytes; the separate 4,096-byte two-job shortfall is strongly reconciled to an owned concurrent 4-KiB canary whose exact purge returned 4,096 quota bytes; 82,113-byte endurance excess reconciled to two concurrent replacement objects | resolve 8,537,580-byte 4-GiB gap; obtain post-purge quota evidence for concurrent replacement objects | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB; retained 4 GiB publication and independent post-purge full cold FUSE SHA/EROFS PASS | exact 1,491-source cleanup complete; all queue/namespace/final manifests unchanged; quota delta is short of source bytes by 8,537,580 | quota reconciliation, interrupted-transfer/resource and endurance acceptance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
-| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | fresh 608 MiB two-stock shared-staging run and cold SHA audit PASS under 1 CPU / 2 GiB; beta cleanup sub-job returned exact quota delta; alpha retains one uncertain DELETE result | preserve the unknown outcome; mixed-load fault/restart and resource acceptance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
+| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | 608 MiB two-stock workload produced both finals and passed cold SHA/EROFS under 1 CPU / 2 GiB; its raw 82,113-byte quota excess is exactly reconciled to two concurrent replacement objects, leaving the actor's adjusted delta exact; beta cleanup returned exact quota delta; the separate 4,096-byte discrepancy is strongly reconciled to the owned canary's exact 4,096-byte purge | reconcile the 4-GiB quota delta; verify replacement purge quota release; mixed-load fault/restart and resource acceptance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body; real SberDisk stock Transmission + FUSE-owner simultaneous SIGKILL, cold RO recovery, resumed 8 MiB final SHA: PASS | wider restart/request-fault matrix and hosted CI | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
-| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | attended bootstrap/MFA and verified-TLS GET /profile PASS | VPS mount user `sberdav` cannot read current `0600 root:root` token file; auth watcher/private overlay absent; headless renewal returns `action_required`; expiry/boot/rotation remain open | [детали](docs/TODO_RELEASE.md#p1-03) |
-| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | fresh 608 MiB two-stock real run and independent full SHA/cold FUSE/EROFS audit PASS; beta cleanup sub-job returned exact quota delta | alpha cleanup is terminal `retained` with one protected uncertain source; mixed-load GC/fault/restart recovery and longer endurance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
-| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | sealed reproducible Linux ZIP, source scanner and dedicated CI jobs implemented; all Go modules now use the configured GitHub origin path | hosted run `49073157222` for `df7776c` failed the read-only-inspector fixture (`0700` journal mode); local fix passed Linux race and Windows selections 5x | publish local fix, green hosted CI, complete A/B and deployment acceptance | [details](docs/TODO_RELEASE.md#p1-05) |
+| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | attended bootstrap/MFA, verified-TLS GET /profile, real read-only rclone listing and scoped FUSE/EROFS PASS | candidate systemd token staging and scoped FUSE pass; production unit not installed; auth watcher/private overlay absent; headless renewal returns action_required; expiry/boot/rotation remain open | [детали](docs/TODO_RELEASE.md#p1-03) |
+| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | 608 MiB two-stock workload produced both finals and passed independent full-SHA/cold FUSE/EROFS audit; GET-only inventory and concurrent replacement receipts reconcile the raw 82,113-byte account-quota excess exactly; two-job cleanup has 1,235 confirmed + 1 retained; the separate 4,096-byte quota difference is strongly reconciled to the owned canary and exact measured release | no post-purge quota snapshot for concurrent replacement objects; mixed-load GC/fault/restart recovery and longer endurance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
+| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | current HEAD `4edb11c` passed sealed 953-file audit and offline Linux/amd64 RC A/B packaging on pinned Go 1.26.11; six binary/plugin hashes and both 59,395,095-byte ZIPs match (`fce5da4d…e1f5b774`); OOM=0 | prior hosted run `49073157222` on `df7776c` failed read-only-inspector fixture; local fix is included in current unpushed range | hosted CI for current HEAD, publish reviewed range, deployment/rollback acceptance | [details](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |
 
