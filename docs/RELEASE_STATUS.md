@@ -59,16 +59,16 @@ unattended refresh, reconnect, expiry, reboot recovery and credential rotation
 remain open. The production mount remains read-only.
 
 The latest sealed source archive and reproducible internal package are for
-`b0f1574` (952 files, archive SHA-256
-`14aa4b34552a7a2bed8d4bfd92b4a2c5b97bf18547b1b70f3ff223cababa54da`). Current
-HEAD `464a6f4` adds the retained-GC purge-planner fix and its focused
-regression; that `-race` regression passed on VPS in 3.041s, and an offline
-CLI built from the changed source with SHA-256
-`1fb4811082507a6dcf0d60016792eda9e97b9f2cd481c2d3d4e998e01b9435e5`. A
-sealed archive and complete RC package have not yet been regenerated for
-`464a6f4`. The current branch is six commits ahead of `origin/main`; hosted CI
-has not run for this exact range. The earlier push authorization covered a
-different range, so the six commits remain unpublished pending an exact review.
+`1eb669e280d26d8bf77287f964d9e530308f8bb6` (952 files, archive SHA-256
+`82a9b5b78c640c7c53b220ca2801b287554de4dab05ab2c4b62a68a70631b8d9`). Two
+independent pinned Go 1.26.11 builds and two ZIP assemblies matched; the ZIP is
+59,390,312 bytes with SHA-256
+`07efa51f8f11c9c6a24047d015d1218b35138bc85391d42be41df6a035d3b83d`. The
+artifact manifest has `production_accepted=false`. The retained-GC purge-planner
+regression passed `-race` on VPS in 3.041s. The current branch is six commits
+ahead of `origin/main`; hosted CI has not run for this exact range. The earlier
+push authorization covered a different range, so the six commits remain
+unpublished pending an exact review.
 
 An earlier internal Linux/amd64 RC for HEAD `62cf1e5` was built twice from the
 same sealed source archive on the 1 CPU VPS using a pinned Go 1.26.11 image,

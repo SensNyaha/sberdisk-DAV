@@ -23,6 +23,34 @@ verifying outputs locally, the exact completed remote build tree was removed;
 `df` showed 544,047,104 bytes freed. Detailed logs and outputs are retained
 under ignored `dist/rc-current-b0f15743c966c8e96bd631875e72cdd9a93eac9f/`.
 
+## 2026-12-13 internal candidate from `1eb669e`
+
+The sealed source archive for `1eb669e280d26d8bf77287f964d9e530308f8bb6`
+passed the private-content audit: 952 files, 9,154,560 bytes, SHA-256
+`82a9b5b78c640c7c53b220ca2801b287554de4dab05ab2c4b62a68a70631b8d9`. Two
+independent builds used the already-installed Go image
+`sha256:ff4c919f3ee4aa8f1711320d9a3a0fcd3e4966811c74b7d7b041073bc173da05`,
+network disabled, 25% CPU and 1.5 GiB RAM with swap disabled. Both passed the
+binary/ABI/plugin-isolation audit and their six `SHA256SUMS` files matched.
+Cgroup peaks were 587,591,680 and 405,458,944 bytes; all OOM counters were
+zero. Two independently assembled packages matched byte-for-byte at
+59,390,312 bytes, SHA-256
+`07efa51f8f11c9c6a24047d015d1218b35138bc85391d42be41df6a035d3b83d`.
+The manifest records `production_accepted=false`; this is internal RC evidence,
+not hosted CI or production acceptance. The rclone host emitted its known
+missing overview-data diagnostics for the two custom providers; package and
+plugin-isolation audits passed.
+
+The build started with 11,882,827,776 bytes free (72% used) and ended at
+11,520,839,680 bytes free (73%). After copying and hash-verifying the package
+and non-secret audit evidence under ignored
+`dist/rc-current-1eb669e280d26d8bf77287f964d9e530308f8bb6/`, the two exact
+completed remote build directories were removed. `df` then measured
+11,891,851,264 bytes free (72%), a net reclaim of 371,011,584 bytes from the
+pre-cleanup sample. The reusable module/build caches and Docker image/cache
+were retained. Production `/mnt/sberdisk` stayed read-only at PID 2123201 with
+zero restarts.
+
 ## Reproduction (Linux Docker)
 
 Use the local test image, prepopulated module/build caches, and a fresh
