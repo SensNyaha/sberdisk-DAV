@@ -259,11 +259,26 @@ func TestCompletionGCScopedUnknownOutcomeKeepsUnrelatedProgressAndRecovery(t *te
 			f.reopen(t, false, true)
 			check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
 			e = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, false, true)
-			if applied && e != nil || !applied && e == nil {
+			if e != nil {
 				t.Fatal("wrong writer-free recovery outcome", e)
 			}
 			if calls.Load() != 1 {
 				t.Fatal("GET-only recovery repeated POST")
+			}
+			if !applied && !errors.Is(f.q.gcFence(context.Background()), chunkfs.ErrBusy) {
+				t.Fatal("unattempted sources lost their durable cleanup fence")
+			}
+			if !applied {
+				latest, readErr := f.q.readGCTx(tx.PlanSHA256)
+				unknownKey := ""
+				for key, state := range tx.Attempts {
+					if state == "intent" {
+						unknownKey = key
+					}
+				}
+				if readErr != nil || unknownKey == "" || latest.Phase != "partial" || latest.Attempts[unknownKey] != "retained" {
+					t.Fatal("GET-only recovery did not retain the exact present source", readErr, latest.Phase)
+				}
 			}
 			if applied {
 				f.reopen(t, true, true)

@@ -401,11 +401,23 @@ func cleanupWorkerCrashLifecycle(t *testing.T, applied, scoped, owned, purgeMode
 	} else {
 		err = executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, check, false, true)
 	}
-	if applied && err != nil || !applied && err == nil {
+	if purgeMode && (applied && err != nil || !applied && err == nil) || !purgeMode && err != nil {
 		t.Fatal("wrong separate GET recovery result", err)
 	}
 	if attempts.Load() != 1 {
 		t.Fatal("writer-free recovery sent POST")
+	}
+	if !purgeMode && !applied {
+		latest, readErr := f.q.readGCTx(tx.PlanSHA256)
+		unknownKey := ""
+		for key, state := range tx.Attempts {
+			if state == "intent" {
+				unknownKey = key
+			}
+		}
+		if readErr != nil || unknownKey == "" || latest.Phase != "partial" || latest.Attempts[unknownKey] != "retained" {
+			t.Fatal("GET-only recovery did not retain the exact present source", readErr, latest.Phase)
+		}
 	}
 	f.verifyFinals(t)
 	if !applied {

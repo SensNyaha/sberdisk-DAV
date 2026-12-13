@@ -62,7 +62,7 @@ func (s *sequentialPublicationFixture) ReadPublishedAt(ctx context.Context, p Pu
 	return len(out), nil
 }
 
-func sequentialPublicationCache(t *testing.T, limit int64) (*ReadCache, *TransferBudget, *sequentialPublicationFixture, Publication) {
+func sequentialPublicationCache(t *testing.T, limit int64, concurrent ...int) (*ReadCache, *TransferBudget, *sequentialPublicationFixture, Publication) {
 	t.Helper()
 	p := Publication{strings.Repeat("a", 32), "files/large.bin", (33 << 20) + 37, digest([]byte("fixture"))}
 	owner, err := p.OwnerSHA256()
@@ -79,7 +79,11 @@ func sequentialPublicationCache(t *testing.T, limit int64) (*ReadCache, *Transfe
 			t.Error(err)
 		}
 	})
-	gate, err := NewNetworkBudget(2, 64<<20)
+	requests := 2
+	if len(concurrent) > 0 {
+		requests = concurrent[0]
+	}
+	gate, err := NewNetworkBudget(requests, 64<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +264,10 @@ func TestPublishedSequentialBudgetFallbackAndHintInvalidation(t *testing.T) {
 }
 
 func TestPublishedSequentialCacheConcurrentMixedWindows(t *testing.T) {
-	c, _, _, p := sequentialPublicationCache(t, 20<<20)
+	// This test launches 32 simultaneous readers. Give this cache fixture enough
+	// request slots for that load; the production queue remains deliberately
+	// bounded and is covered by the dedicated NetworkBudget tests.
+	c, _, _, p := sequentialPublicationCache(t, 20<<20, 8)
 	readSequentialFixture(t, c, p, 0, 128<<10)
 	readSequentialFixture(t, c, p, 128<<10, 128<<10)
 	var wg sync.WaitGroup

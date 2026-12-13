@@ -155,11 +155,19 @@ func TestGCExecutionSDKHTTPSExactReceiptsAndWriterFreeRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			err = executeCompletionGC(ctx, n, q, plan, sha, journal, roProof, check, false, true)
-			if applied && err != nil || !applied && !errors.Is(err, chunkfs.ErrPending) {
+			if err != nil {
 				t.Fatal("wrong writer-free recovery", err)
 			}
 			if posts.Load() != 1 {
 				t.Fatal("writer-free recovery replayed POST")
+			}
+			latest, readErr := q.readGCTx(sha)
+			wantRecoveryPhase, wantAttempt := "recovered", "confirmed"
+			if !applied {
+				wantRecoveryPhase, wantAttempt = "partial", "retained"
+			}
+			if readErr != nil || latest.Phase != wantRecoveryPhase || latest.Attempts[plan.Files[0].Sources[0].Key] != wantAttempt || !errors.Is(q.gcFence(ctx), chunkfs.ErrBusy) {
+				t.Fatal("writer-free recovery did not preserve the exact durable source/fence", readErr, latest.Phase)
 			}
 			data := make([]byte, len(original))
 			if _, err = n.volume(item.ID).ReadAt(ctx, data, 0); err != nil || !bytes.Equal(data, original) {
@@ -203,8 +211,8 @@ func TestGCExecutionSDKHTTPSExactReceiptsAndWriterFreeRecovery(t *testing.T) {
 				if proofParents.Load() != wantProofs || proofTrash.Load() != wantProofs {
 					t.Fatal("resumed exact removal repeated parent proof or skipped Trash", proofParents.Load(), proofTrash.Load())
 				}
-			} else if !errors.Is(err, chunkfs.ErrPending) || posts.Load() != 1 {
-				t.Fatal("SDK uncertain POST replayed", err)
+			} else if err != nil || posts.Load() != int64(plan.SourceObjects) {
+				t.Fatal("SDK untouched-source continuation failed or retried the uncertain POST", err, posts.Load())
 			}
 			for _, file := range plan.Files {
 				for _, obj := range file.Sources {

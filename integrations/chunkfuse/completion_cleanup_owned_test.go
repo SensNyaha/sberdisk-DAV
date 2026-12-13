@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/SensNyaha/sberdisk-DAV/pkg/chunkfs"
 )
 
 func ownedConsumerConfig(t *testing.T, f *purgeFixture) completionCleanupConfig {
@@ -227,8 +230,23 @@ func TestCompletionCleanupOwnedUnknownDeleteRecoveryNoReplay(t *testing.T) {
 			}
 			f.reopen(t, false, true)
 			e := executeCompletionGC(context.Background(), f.n, f.q, tx.Plan, tx.PlanSHA256, f.journal, f.proof, func(c context.Context) error { return checkGCReviewJournal(c, f.root, f.journal) }, false, true)
-			if applied && e != nil || !applied && e == nil || calls.Load() != 1 {
+			if e != nil || calls.Load() != 1 {
 				t.Fatal("GET-only recovery outcome/replay", e)
+			}
+			if !applied && !errors.Is(f.q.gcFence(context.Background()), chunkfs.ErrBusy) {
+				t.Fatal("unattempted sources lost their durable cleanup fence")
+			}
+			if !applied {
+				latest, readErr := f.q.readGCTx(tx.PlanSHA256)
+				unknownKey := ""
+				for key, state := range tx.Attempts {
+					if state == "intent" {
+						unknownKey = key
+					}
+				}
+				if readErr != nil || unknownKey == "" || latest.Phase != "partial" || latest.Attempts[unknownKey] != "retained" {
+					t.Fatal("GET-only recovery did not retain the exact present source", readErr, latest.Phase)
+				}
 			}
 			if applied {
 				f.reopen(t, true, true)

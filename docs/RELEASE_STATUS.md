@@ -1,6 +1,6 @@
 # Release candidate audit — 2026-10-30
 
-## Current checkpoint — 2026-12-13
+## Current checkpoint — 2026-12-14
 
 **v1 is not ready for production.** The 4 GiB stock publication, cleanup of all
 1,491 source chunks, independent cold full-SHA read, and EROFS check passed.
@@ -8,6 +8,26 @@ The source plan sums to 6,253,707,264 bytes; provider `UsedBytes` fell by
 6,245,169,684 bytes, a shortfall of 8,537,580. All 1,491 reviewed source
 proofs have unique `(SHA-256,size)` pairs, so content duplication within that
 set does not account for the difference. Its cause remains unproven.
+
+The December 13 local CI run exposed stale recovery assertions after the
+GET-only cleanup change began safely settling an uncertain source deletion as
+`retained` instead of returning `ErrPending`. The corresponding tests now
+assert the exact retained source, partial transaction phase, durable cleanup
+fence, unchanged final bytes and single original POST; purge-mode expectations
+remain unchanged. The cache concurrency fixture now admits its existing
+32-reader test load without changing the production request bound. These are
+test corrections only. Seven targeted recovery tests passed under `-race` in
+42.050 seconds; the complete ChunkFUSE suite passed under `-race` in 821.135
+seconds and `go vet ./...` passed. Hosted CI has not yet run on these changes.
+
+The separate shared-endurance beta GET-only GC planner is running on the VPS
+from its sealed plan. At the 2026-12-14 20:20 UTC observation it was active
+without restarts, with a 21,012,480-byte cgroup memory peak and no payload
+ledger reset. The cumulative ledger was 21,237,891,080 / 32,000,000,000 bytes
+and 12,591 operations. SSD was 72% used with 11,968,401,408 bytes free; RAM
+available was 2,537,508,864 bytes, swap was disabled. The plan is GET-only;
+its completion, exact target comparison and subsequent cleanup are still
+pending.
 
 The newer committed HEAD `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`, which
 includes the credential-staging restart fix, now also passes the local
