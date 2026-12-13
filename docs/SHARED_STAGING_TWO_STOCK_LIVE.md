@@ -28,6 +28,16 @@ sources. The run is scoped to creation and observation.
 The network-disabled ext4 fixture exercises the same shared staging
 and full cold reads. The live endurance check is a separate VPS gate.
 
+The opt-in `SBERDISK_LIVE_TWO_STOCK_ENDURANCE_GC_PURGE=1` continuation keeps
+this same 608 MiB workload, then reviews and cleans only its two exact jobs.
+It requires the existing write opt-in plus explicit cleanup, chunk-delete and
+trash-purge approvals. Account-wide quota snapshots are retained as evidence;
+the pass criterion is the cleanup transaction's exact before/after release
+for the reviewed source IDs, along with final-only plans and a second cold
+full-SHA/EROFS read. This avoids attributing another concurrent account test's
+bytes to the endurance actor. The continuation compiles locally but has not
+yet run against SberDisk.
+
 The 88 MiB race fixture passed in 210.43s in the one-CPU, 2 GiB
 container. Both clients advanced together, both final SHA-256 values
 matched through a cold kernel mount, and both write opens returned

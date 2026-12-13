@@ -473,14 +473,18 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		if err != nil {
 			t.Fatal("read-only final shared staging quota", err)
 		}
-		if err = recordRetainedFinalQuota(filepath.Join(base, "quota-after.json"), initialQuota, quota, want); err != nil {
+		if live.cleanupAfterPublish {
+			if err = recordQuotaObservation(filepath.Join(base, "quota-after.json"), initialQuota, quota); err != nil {
+				t.Fatal("valid account quota observation before cleanup", err)
+			}
+		} else if err = recordRetainedFinalQuota(filepath.Join(base, "quota-after.json"), initialQuota, quota, want); err != nil {
 			t.Fatal(err)
 		}
 		t.Logf("SHARED_STAGING_REAL_QUOTA_USED_DELTA bytes=%d", quota.UsedBytes-initialQuota.UsedBytes)
 		if live.cleanupAfterPublish {
 			purgedQuota := runSharedStagingOwnedCleanup(t, ctx, live, base, state, queue, mnt, journal, block, int64(stage), int64(stage), max(128<<20, tier.sizes[0], tier.sizes[1]), initialQuota, plans)
-			if err = recordRetainedFinalQuota(filepath.Join(base, "quota-purged.json"), initialQuota, purgedQuota, tier.sizes[0]+tier.sizes[1]); err != nil {
-				t.Fatal("post-purge quota must equal the two retained finals", err)
+			if err = recordQuotaObservation(filepath.Join(base, "quota-purged.json"), initialQuota, purgedQuota); err != nil {
+				t.Fatal("valid account quota observation after cleanup", err)
 			}
 			verifyColdFinals("cold-after-purge.log")
 		}
@@ -501,6 +505,16 @@ func recordRetainedFinalQuota(path string, initial, final chunkfs.QuotaSnapshot,
 	}
 	if initial.TotalBytes != final.TotalBytes || final.UsedBytes-initial.UsedBytes != retainedBytes {
 		return errors.New("quota difference does not match retained finals and sources")
+	}
+	return nil
+}
+
+func recordQuotaObservation(path string, initial, observed chunkfs.QuotaSnapshot) error {
+	if !initial.Valid() || !observed.Valid() || initial.TotalBytes != observed.TotalBytes {
+		return errors.New("invalid quota observation or account capacity changed")
+	}
+	if err := completionCrashWrite(path, observed); err != nil {
+		return fmt.Errorf("persist quota observation: %w", err)
 	}
 	return nil
 }
