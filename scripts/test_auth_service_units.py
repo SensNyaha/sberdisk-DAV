@@ -89,9 +89,16 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertEqual(one(mount_unit, "Service", "User"), "sberdav")
         self.assertEqual(one(mount_unit, "Service", "Group"), "sberdav")
         self.assertEqual(one(mount_unit, "Service", "LoadCredential"), f"token.json:{TOKEN}")
-        self.assertEqual(one(mount_unit, "Service", "ExecStartPre"), "/usr/bin/test -r %d/token.json")
+        self.assertEqual(mount_unit["Service"]["ExecStartPre"], [
+            "/usr/bin/test -r %d/token.json",
+            "+/usr/bin/install -o sberdav -g sberdav -m 0600 %d/token.json /run/sberdav-mount/token.json",
+        ])
+        self.assertEqual(one(mount_unit, "Service", "RuntimeDirectory"), "sberdav-mount")
+        self.assertEqual(one(mount_unit, "Service", "RuntimeDirectoryMode"), "0700")
+        self.assertEqual(one(mount_unit, "Service", "RuntimeDirectoryPreserve"), "no")
+        self.assertEqual(one(mount_unit, "Service", "SuccessExitStatus"), "143 SIGTERM")
         command = one(mount_unit, "Service", "ExecStart").split()
-        self.assertEqual(command[-1], "%d/token.json")
+        self.assertEqual(command[-1], "/run/sberdav-mount/token.json")
         launcher = (UNITS / "sberdav-mount-ro.sh").read_text(encoding="utf-8")
         self.assertIn('if [ "$#" -ne 4 ]; then', launcher)
         self.assertIn('export RCLONE_CONFIG_SBER_TOKEN_FILE="$4"', launcher)

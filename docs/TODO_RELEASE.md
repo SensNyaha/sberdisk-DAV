@@ -74,12 +74,19 @@
 - 13.12.2026 read-only VPS audit: `sberdav-mount.service` runs as `sberdav` and
   its redacted rclone config references `/run/sberdav-credentials/token.json`.
   The file is `0600 root:root` inside a `0700 sberdav:sberdav` tmpfs directory;
-  `sberdav` cannot read it. The mount is still present and read-only, but fresh
-  API access is unproven. `sberdav-auth-watch.service` is not installed/loaded;
-  VPS has no Tailscale/WireGuard interface and sshd disables TCP forwarding.
-  No production credential, service, network or mount was changed. Resolve the
-  token ownership/access and private-agent transport before claiming live
-  unattended-auth acceptance.
+  `sberdav` cannot read that source path directly. A one-shot `LoadCredential`
+  API probe found systemd's service ACL mode is rejected by the backend's strict
+  token-file guard. A private copy on `/run`, owned by `sberdav` with mode 0600,
+  then passed a real read-only rclone listing of three entries in an owned test
+  scope. The local unit now stages that copy in a dedicated `RuntimeDirectory`
+  and removes it when the service stops; focused unit checks pass. The candidate
+  a temporary unit mounted only that owned scope, opened the first byte of all
+  three files and confirmed kernel `EROFS`; it was stopped and removed. The
+  production unit is not installed, and no production credential, service,
+  network or mount was changed. `sberdav-auth-watch.service` is not installed/loaded; VPS
+  has no Tailscale/WireGuard interface and sshd disables TCP forwarding. Fresh
+  production mount, unattended refresh, reconnect, expiry/reboot recovery and
+  credential rotation remain open.
 - 05.12.2026: исправлены два дополнительных нарушения deadline периодической
   авторизации: ожидание статуса за блокировкой конкурирующего обновления
   и ложный updated после истечения контекста попытки. Отрицательный

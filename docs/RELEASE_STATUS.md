@@ -62,12 +62,33 @@ cannot read the source path. The current mount process continues running from
 its earlier credential state. A transient, non-network systemd probe passed:
 systemd loaded a private credential copy from the root-owned file, and
 `sberdav` could read that copy; the original stayed `0600 root:root`. The local
-mount template now uses `LoadCredential` and a remote-specific rclone token
-override. This template has not been installed or exercised as a mount. The
-current VPS unit is still the older direct-rclone form, and the auth watcher is
-not installed. Headless renewal still returns `action_required`; unattended
-refresh, reconnect, expiry, reboot recovery and credential rotation remain
-open.
+mount template uses `LoadCredential` and stages it into a dedicated mode-0700
+runtime directory as a mode-0600 `sberdav`-owned file; this preserves the
+backend's strict token permission check while keeping the source token
+root-owned. A real read-only rclone listing through a transient systemd service
+returned three entries from the owned test scope. The previous failure was a
+local ACL/mode mismatch, not rejected authorization. Focused auth-unit tests
+passed (2 pass, 1 POSIX-only skip). A temporary systemd unit then mounted only
+the owned test root `/_go_sberdisk_rwtest_shareden_d3a410c402874785`: the FUSE
+view exposed three files totaling 639,631,348 bytes, opening the first byte of
+each succeeded, and a create attempt returned `EROFS` (errno 30). The mount
+reported `ro`; no provider mutation occurred. The temporary service was stopped
+and FUSE unmounted. Its SIGTERM exit 143 was initially classified as a unit
+failure; the candidate production unit now declares 143/SIGTERM successful, and
+a transient systemd signal check passed. The production unit is still not
+installed; the VPS production mount remains on its older direct-rclone form,
+and the auth watcher is not installed. Headless renewal still returns
+`action_required`; unattended refresh, reconnect, expiry, reboot recovery and
+credential rotation remain open.
+
+For this read-only probe, the temporary candidate rclone and plugin were
+SHA-verified (`486091bc…ae424`, `e4ad8b92…a5354`) and removed afterward; the
+one-shot token copy and temporary service unit were also removed. VPS SSD free
+space was 11,834,109,952 bytes before cleanup and 11,890,204,672 afterward
+(72% used); removing the two candidate binaries reclaimed 56,049,664 bytes by
+`df`. RAM available after the probe was 2,347,155,456 bytes, swap was zero,
+`oom_kill=0`, and production mount PID 2123201 had zero restarts. No test actor
+or transient unit remains.
 
 A read-only VPS runtime audit on 2026-12-13 found that the enabled unit still
 runs the old direct command `/opt/sberdav/releases/d4a45c9/bin/rclone`; the

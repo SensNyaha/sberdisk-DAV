@@ -11,9 +11,16 @@ User=sberdav
 Group=sberdav
 LoadCredential=token.json:/run/sberdav-credentials/token.json
 ExecStartPre=/usr/bin/test -r %d/token.json
-ExecStart=/usr/local/libexec/sberdav-mount-ro /opt/sberdav/current /etc/sberdav/rclone.conf /mnt/sberdisk %d/token.json
+# systemd exposes credentials through a service ACL; stage a private 0600 copy
+# because the backend rejects group/world-readable token modes.
+RuntimeDirectory=sberdav-mount
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+ExecStartPre=+/usr/bin/install -o sberdav -g sberdav -m 0600 %d/token.json /run/sberdav-mount/token.json
+ExecStart=/usr/local/libexec/sberdav-mount-ro /opt/sberdav/current /etc/sberdav/rclone.conf /mnt/sberdisk /run/sberdav-mount/token.json
 Restart=on-failure
 RestartSec=30
+SuccessExitStatus=143 SIGTERM
 TimeoutStartSec=90
 TimeoutStopSec=30
 UMask=0077
