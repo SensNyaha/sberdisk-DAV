@@ -66,7 +66,7 @@ ignored `dist/`.
 
 Remaining v1 gates: explain the 4 GiB quota gap, complete mixed endurance/fault
 recovery, validate unattended authorization, run hosted CI for the current
-six-commit range, complete production rollout/rollback, and perform final
+eight-commit range, complete production rollout/rollback, and perform final
 acceptance. The current range is outside the earlier push authorization and
 remains local.
 See `docs/RELEASE_STATUS.md`,
@@ -3240,7 +3240,7 @@ live-тесты используют отдельные одноразовые s
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | fresh 608 MiB two-stock shared-staging run and cold SHA audit PASS under 1 CPU / 2 GiB; beta cleanup sub-job returned exact quota delta; alpha retains one uncertain DELETE result | preserve the unknown outcome; mixed-load fault/restart and resource acceptance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body; real SberDisk stock Transmission + FUSE-owner simultaneous SIGKILL, cold RO recovery, resumed 8 MiB final SHA: PASS | wider restart/request-fault matrix and hosted CI | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
-| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | attended bootstrap/MFA, fresh token handoff over SSH to VPS tmpfs and verified-TLS GET /profile PASS | automated refresh/reconnect, expiry recovery, boot restoration and production credential rotation | [детали](docs/TODO_RELEASE.md#p1-03) |
+| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | attended bootstrap/MFA and verified-TLS GET /profile PASS | VPS mount user `sberdav` cannot read current `0600 root:root` token file; auth watcher/private overlay absent; headless renewal returns `action_required`; expiry/boot/rotation remain open | [детали](docs/TODO_RELEASE.md#p1-03) |
 | P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | fresh 608 MiB two-stock real run and independent full SHA/cold FUSE/EROFS audit PASS; beta cleanup sub-job returned exact quota delta | alpha transaction retains one uncertain source; mixed-load GC/fault/restart recovery and longer endurance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
 | P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | sealed reproducible Linux ZIP, source scanner and dedicated CI jobs implemented; all Go modules now use the configured GitHub origin path | internal read-only staging/rollback rehearsal; last hosted run 6/8 jobs passed, underlying tests passed but two strict PASS-line matchers failed; logs reviewed and matcher fix local | push reviewed fix, green hosted CI, complete A/B and deployment acceptance | [details](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |

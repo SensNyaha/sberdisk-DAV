@@ -71,6 +71,15 @@
   current-token handoff to VPS tmpfs also passed. Headless renewal still returns
   `action_required`; reconnect, expiry/reboot recovery and unattended rotation
   remain open. No production service restart was needed.
+- 13.12.2026 read-only VPS audit: `sberdav-mount.service` runs as `sberdav` and
+  its redacted rclone config references `/run/sberdav-credentials/token.json`.
+  The file is `0600 root:root` inside a `0700 sberdav:sberdav` tmpfs directory;
+  `sberdav` cannot read it. The mount is still present and read-only, but fresh
+  API access is unproven. `sberdav-auth-watch.service` is not installed/loaded;
+  VPS has no Tailscale/WireGuard interface and sshd disables TCP forwarding.
+  No production credential, service, network or mount was changed. Resolve the
+  token ownership/access and private-agent transport before claiming live
+  unattended-auth acceptance.
 - 05.12.2026: исправлены два дополнительных нарушения deadline периодической
   авторизации: ожидание статуса за блокировкой конкурирующего обновления
   и ложный updated после истечения контекста попытки. Отрицательный

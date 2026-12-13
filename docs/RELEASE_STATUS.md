@@ -58,6 +58,18 @@ handoff to VPS tmpfs passed. Headless renewal still returns `action_required`;
 unattended refresh, reconnect, expiry, reboot recovery and credential rotation
 remain open. The production mount remains read-only.
 
+A read-only VPS runtime audit on 2026-12-13 found that the enabled
+`sberdav-mount.service` runs as `sberdav`, and its redacted rclone config points
+to `/run/sberdav-credentials/token.json`. The tmpfs directory is `0700`
+`sberdav:sberdav`, but the token is `0600` `root:root`; an effective-user read
+check as `sberdav` returned denied. The mount process is still present and the
+mount remains read-only, but mount presence alone does not prove that new API
+requests can read the current token. The `sberdav-auth-watch.service` is not
+installed/loaded. No Tailscale or WireGuard interface is configured on the
+VPS, and effective sshd policy is `AllowTcpForwarding no`; no network or
+credential changes were made during this audit. Preserve the running mount
+until a reviewed credential-access and private-transport plan is approved.
+
 The latest sealed source archive and reproducible internal package are for
 `1eb669e280d26d8bf77287f964d9e530308f8bb6` (952 files, archive SHA-256
 `82a9b5b78c640c7c53b220ca2801b287554de4dab05ab2c4b62a68a70631b8d9`). Two
@@ -65,9 +77,9 @@ independent pinned Go 1.26.11 builds and two ZIP assemblies matched; the ZIP is
 59,390,312 bytes with SHA-256
 `07efa51f8f11c9c6a24047d015d1218b35138bc85391d42be41df6a035d3b83d`. The
 artifact manifest has `production_accepted=false`. The retained-GC purge-planner
-regression passed `-race` on VPS in 3.041s. The current branch is six commits
+regression passed `-race` on VPS in 3.041s. The current branch is eight commits
 ahead of `origin/main`; hosted CI has not run for this exact range. The earlier
-push authorization covered a different range, so the six commits remain
+push authorization covered a different range, so the eight commits remain
 unpublished pending an exact review.
 
 An earlier internal Linux/amd64 RC for HEAD `62cf1e5` was built twice from the
@@ -211,6 +223,6 @@ evidence or recovery state was removed.
 - Establish causal quota-release evidence and explain the 4 GiB discrepancy.
 - Complete mixed-workload endurance and crash/recovery acceptance.
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
-- Review and publish the current six-commit range, which is outside the
+- Review and publish the current eight-commit range, which is outside the
   previously authorized exact range, then obtain green hosted CI for it.
 - Complete production rollout, rollback and final v1 acceptance.
