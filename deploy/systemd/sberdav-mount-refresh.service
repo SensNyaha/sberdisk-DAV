@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart the read-only SberDisk mount to load a rotated credential
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart sberdav-mount.service
+TimeoutStartSec=120

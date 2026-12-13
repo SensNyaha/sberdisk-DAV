@@ -1,8 +1,9 @@
 [Unit]
-Description=Start the native SberDisk mount when its tmpfs credential appears
+Description=Start or refresh the native SberDisk mount after credential publication
 
 [Path]
 PathChanged=/run/sberdav-credentials/token.json
+Unit=sberdav-mount-refresh.service
 
 [Install]
 WantedBy=multi-user.target

@@ -83,8 +83,16 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
 
     def test_mount_is_gated_by_the_watched_credential_path(self):
         path_unit = read_unit("sberdav-mount.path")
+        refresh_unit = read_unit("sberdav-mount-refresh.service")
         mount_unit = read_unit("sberdav-mount.service")
         self.assertEqual(one(path_unit, "Path", "PathChanged"), TOKEN)
+        self.assertEqual(one(path_unit, "Path", "Unit"), "sberdav-mount-refresh.service")
+        self.assertEqual(one(refresh_unit, "Service", "Type"), "oneshot")
+        self.assertEqual(
+            one(refresh_unit, "Service", "ExecStart"),
+            "/usr/bin/systemctl restart sberdav-mount.service",
+        )
+        self.assertEqual(one(refresh_unit, "Service", "TimeoutStartSec"), "120")
         self.assertEqual(one(mount_unit, "Unit", "ConditionPathExists"), TOKEN)
         self.assertEqual(one(mount_unit, "Service", "User"), "sberdav")
         self.assertEqual(one(mount_unit, "Service", "Group"), "sberdav")
