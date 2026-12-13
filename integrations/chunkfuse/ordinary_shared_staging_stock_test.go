@@ -101,9 +101,18 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 		t.Fatal("native live endurance requires explicit state and credential paths")
 	}
 	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, 24_000_000_000)
-	// This profile retains all uploaded generations and both finals.
-	// The transfer ledger charges every uploaded byte before dispatch,
-	// so its ceiling also bounds the new payload retained by this run.
+	live.cleanupAfterPublish = os.Getenv(profile+"_GC_PURGE") == "1"
+	if live.cleanupAfterPublish {
+		for _, approval := range []string{"SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_CHUNK_DELETE", "SBERDISK_APPROVE_TRASH_PURGE"} {
+			if os.Getenv(approval) != "1" {
+				t.Fatal("mixed endurance GC/purge requires explicit cleanup, chunk-delete and trash-purge approval flags")
+			}
+		}
+	}
+	// Unless the explicit GC_PURGE selector is set, this profile retains all
+	// uploaded generations and both finals for quota observation. The transfer
+	// ledger charges every uploaded byte before dispatch, so its ceiling also
+	// bounds the new payload retained by this run.
 	live.quotaMinimumBytes = live.transferBytes
 	live.admittedAvailableBytes = admittedQuotaFromEnv(t, profile+"_EXPECT_AVAILABLE_BYTES")
 	var fs syscall.Statfs_t
@@ -121,6 +130,7 @@ type sharedStagingLive struct {
 	transferBytes          int64
 	quotaMinimumBytes      int64
 	admittedAvailableBytes int64
+	cleanupAfterPublish    bool
 }
 
 func sharedStagingLiveConfig(t *testing.T, profile, scopePattern string, transferBytes int64) sharedStagingLive {
@@ -394,6 +404,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	stop()
 	sources := 0
 	var sourceBytes int64
+	plans := make([]completionGCPlan, 0, len(jobs))
 	for _, job := range jobs {
 		planPath := filepath.Join(base, job.name+".plan.json")
 		planArgs := append(append([]string{}, args...), "-action=plan-completion-gc", "-completion-infohash="+job.meta.InfoHash, "-gc-plan-output="+planPath)
@@ -414,42 +425,47 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 				}
 			}
 		}
+		plans = append(plans, plan)
 		t.Logf("SHARED_STAGING_FINAL_VERIFIED bytes=%d sha256=%s sources=%d", plan.FinalBytes, job.sha, plan.SourceObjects)
 		sources += plan.SourceObjects
 		sourceBytes += plan.SourceBytes
 	}
-	_, stopCold := startLargeStockOwner(t, ctx, cli, mnt, base+"/cold.log", append(append([]string{}, args...), "-read-only"))
-	defer stopCold()
-	for _, job := range jobs {
-		path := filepath.Join(mnt, job.name)
-		fd, err := os.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, at := range []int64{0, job.seed.size / 2, job.seed.size - 32768} {
-			var got, want [32768]byte
-			_, seedErr := job.seed.ReadAt(want[:], at)
-			if n, err := fd.ReadAt(got[:], at); err != nil || seedErr != nil || n != len(want) || got != want {
-				fd.Close()
-				t.Fatal("cold shared staging bytes differ", job.name, at, err)
+	verifyColdFinals := func(logName string) {
+		t.Helper()
+		_, stopCold := startLargeStockOwner(t, ctx, cli, mnt, base+"/"+logName, append(append([]string{}, args...), "-read-only"))
+		defer stopCold()
+		for _, job := range jobs {
+			path := filepath.Join(mnt, job.name)
+			fd, err := os.Open(path)
+			if err != nil {
+				t.Fatal(err)
 			}
+			for _, at := range []int64{0, job.seed.size / 2, job.seed.size - 32768} {
+				var got, want [32768]byte
+				_, seedErr := job.seed.ReadAt(want[:], at)
+				if n, err := fd.ReadAt(got[:], at); err != nil || seedErr != nil || n != len(want) || got != want {
+					fd.Close()
+					t.Fatal("cold shared staging bytes differ", job.name, at, err)
+				}
+			}
+			digest := sha256.New()
+			full, err := io.CopyBuffer(digest, io.LimitReader(fd, job.seed.size+1), make([]byte, 1<<20))
+			closed := fd.Close()
+			if err != nil || closed != nil || full != job.seed.size || fmt.Sprintf("%x", digest.Sum(nil)) != job.sha {
+				t.Fatal("cold shared staging full SHA differs", job.name, full, err, closed)
+			}
+			w, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if w != nil {
+				w.Close()
+			}
+			if !errors.Is(err, syscall.EROFS) {
+				t.Fatal("cold shared staging write guard", job.name, err)
+			}
+			t.Logf("SHARED_STAGING_COLD_FULL bytes=%d sha256=%s erofs=true", full, job.sha)
 		}
-		digest := sha256.New()
-		full, err := io.CopyBuffer(digest, io.LimitReader(fd, job.seed.size+1), make([]byte, 1<<20))
-		closed := fd.Close()
-		if err != nil || closed != nil || full != job.seed.size || fmt.Sprintf("%x", digest.Sum(nil)) != job.sha {
-			t.Fatal("cold shared staging full SHA differs", job.name, full, err, closed)
-		}
-		w, err := os.OpenFile(path, os.O_WRONLY, 0)
-		if w != nil {
-			w.Close()
-		}
-		if !errors.Is(err, syscall.EROFS) {
-			t.Fatal("cold shared staging write guard", job.name, err)
-		}
-		t.Logf("SHARED_STAGING_COLD_FULL bytes=%d sha256=%s erofs=true", full, job.sha)
+		stopCold()
 	}
-	stopCold()
+	verifyColdFinals("cold.log")
 	sample()
 	if live != nil {
 		quota, err := observer.ReadQuota(ctx)
@@ -461,6 +477,13 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal(err)
 		}
 		t.Logf("SHARED_STAGING_REAL_QUOTA_USED_DELTA bytes=%d", quota.UsedBytes-initialQuota.UsedBytes)
+		if live.cleanupAfterPublish {
+			purgedQuota := runSharedStagingOwnedCleanup(t, ctx, live, base, state, queue, mnt, journal, block, int64(stage), int64(stage), max(128<<20, tier.sizes[0], tier.sizes[1]), initialQuota, plans)
+			if err = recordRetainedFinalQuota(filepath.Join(base, "quota-purged.json"), initialQuota, purgedQuota, tier.sizes[0]+tier.sizes[1]); err != nil {
+				t.Fatal("post-purge quota must equal the two retained finals", err)
+			}
+			verifyColdFinals("cold-after-purge.log")
+		}
 	}
 	label := "SHARED_STAGING_NATIVE_FINALS_PASS"
 	if root != "" {
@@ -480,6 +503,189 @@ func recordRetainedFinalQuota(path string, initial, final chunkfs.QuotaSnapshot,
 		return errors.New("quota difference does not match retained finals and sources")
 	}
 	return nil
+}
+
+func runSharedStagingOwnedCleanup(t *testing.T, ctx context.Context, live *sharedStagingLive, base, state, queue, mount, journal string, block, stage, totalStage, maxFile int64, initialQuota chunkfs.QuotaSnapshot, originalPlans []completionGCPlan) chunkfs.QuotaSnapshot {
+	t.Helper()
+	if live == nil || !live.cleanupAfterPublish || len(originalPlans) != 2 || !initialQuota.Valid() {
+		t.Fatal("exact two-job live cleanup scope is required")
+	}
+	cleanupDir := filepath.Join(base, "gc-purge")
+	if err := os.Mkdir(cleanupDir, 0700); err != nil {
+		t.Fatal("cleanup evidence exists; inspect and never repeat", err)
+	}
+	credentials := privateJSONCredentials{path: live.token}
+	reader, err := sdk.NewReadOnly(credentials)
+	if err != nil {
+		t.Fatal("read-only cleanup reviewer", err)
+	}
+	client, err := sdk.New(credentials)
+	if err != nil {
+		t.Fatal("owned cleanup writer", err)
+	}
+	writer, err := sdk.NewSandboxWriterWithJournal(client, live.scope, journal)
+	if err != nil {
+		t.Fatal("owned cleanup journal", err)
+	}
+	adapter, err := chunkfs.NewSberDiskPublicationAdapter(reader, writer, live.scope, journal, block, maxFile)
+	if err != nil {
+		t.Fatal("owned cleanup adapter", err)
+	}
+	budget, err := chunkfs.NewTransferBudget(adapter, state, live.scope, live.transferBytes, block, maxFile)
+	if err != nil {
+		t.Fatal("reopen original cumulative transfer ledger", err)
+	}
+	defer func() {
+		if err := budget.Close(); err != nil {
+			t.Errorf("close original cumulative transfer ledger: %v", err)
+		}
+	}()
+	network := defaultNetworkPolicy()
+	allSources := make(map[string]completionGCObject)
+	var sourceBytes, finalBytes int64
+	for i, original := range originalPlans {
+		if original.Scope != live.scope || original.State != state || original.Queue != queue || len(original.Files) != 1 || original.SourceObjects <= 0 {
+			t.Fatal("original two-stock source plan binding differs", i)
+		}
+		for _, source := range original.Files[0].Sources {
+			if _, exists := allSources[source.Key]; exists {
+				t.Fatal("overlapping source key across two torrent jobs")
+			}
+			allSources[source.Key] = source
+			receipt, err := sdk.ReadSandboxOwnedUpload(live.scope, journal, live.scope+"/"+source.Key, source.Identity.ID)
+			if err != nil || receipt.FileBytes != source.Identity.Size || receipt.SourceSHA256 != source.SHA256 {
+				t.Fatal("source no longer matches its original ownership receipt", err)
+			}
+			sourceBytes += source.Identity.Size
+		}
+		sourceBytesFromPlan := original.SourceBytes
+		if sourceBytesFromPlan != int64(len(original.Files[0].Sources))*block || original.SourceBytes != int64(original.SourceObjects)*block {
+			t.Fatal("bounded source plan size differs")
+		}
+		finalBytes += original.FinalBytes
+	}
+	if len(allSources) == 0 || sourceBytes <= 0 || finalBytes <= 0 || int64(len(allSources))*block != sourceBytes {
+		t.Fatal("source/final cleanup bounds differ")
+	}
+	for i, original := range originalPlans {
+		path := filepath.Join(cleanupDir, fmt.Sprintf("gc-plan-%d.json", i))
+		if err := runGCPlanAction(ctx, state, queue, mount, original.InfoHash, journal, path, budget, block, stage, totalStage, maxFile, network, false); err != nil {
+			t.Fatal("fresh read-only complete source/final plan failed; no cleanup POST sent", err)
+		}
+		var reviewed completionGCPlan
+		if err := completionRead(path, &reviewed); err != nil || !cleanupSameTargets(original, reviewed) || reviewed.MutationAuthorized {
+			t.Fatal("fresh GC plan differs from the original reviewed source IDs/finals", err)
+		}
+		sha, err := gcPlanSHA(reviewed)
+		if err != nil {
+			t.Fatal("canonical GC plan digest", err)
+		}
+		if _, err = readApprovedGCPlan(path, sha); err != nil {
+			t.Fatal("fresh GC plan failed exact SHA verification", err)
+		}
+		q, err := openCompletionQueue(queue)
+		if err != nil {
+			t.Fatal("open original completion queue", err)
+		}
+		action := "execute-completion-gc"
+		for pass := 0; pass <= reviewed.SourceObjects/64+1; pass++ {
+			if err = runGCExecutionAction(ctx, action, state, queue, mount, journal, path, sha, budget, block, stage, totalStage, maxFile, network, 64); err != nil {
+				t.Fatal("bounded GC stopped; preserve transaction and never replay uncertain POST", err)
+			}
+			tx, readErr := q.readGCTx(sha)
+			if readErr != nil {
+				t.Fatal("read durable GC transaction", readErr)
+			}
+			if tx.Phase == "complete" {
+				break
+			}
+			if tx.Phase != "paused" || pass == reviewed.SourceObjects/64+1 {
+				t.Fatal("GC did not reach a resumable bounded checkpoint", tx.Phase)
+			}
+			action = "resume-completion-gc"
+		}
+		tx, err := q.readGCTx(sha)
+		if err != nil || tx.Phase != "complete" || len(tx.Attempts) != reviewed.SourceObjects {
+			t.Fatal("GC receipts do not confirm every reviewed source", err, tx.Phase)
+		}
+		t.Logf("SHARED_STAGING_GC_COMPLETE job=%d source_objects=%d source_bytes=%d", i, reviewed.SourceObjects, reviewed.SourceBytes)
+	}
+	purgePath := filepath.Join(cleanupDir, "purge-plan.json")
+	if err := runPurgeAction(ctx, "plan-completion-purge", state, queue, mount, journal, purgePath, "", "", budget, block, stage, totalStage, maxFile, network, 0); err != nil {
+		t.Fatal("fresh read-only purge plan failed; no purge POST sent", err)
+	}
+	purgePlan, err := readPurgePlanForSharedStaging(purgePath)
+	if err != nil || purgePlan.Scope != live.scope || purgePlan.State != state || purgePlan.Queue != queue || purgePlan.SourceObjects != len(allSources) || purgePlan.SourceBytes != sourceBytes || purgePlan.FinalBytes != finalBytes {
+		t.Fatal("whole-scope purge plan exceeds exact two-job source/final bounds", err)
+	}
+	for _, source := range purgePlan.Sources {
+		if want, ok := allSources[source.Key]; !ok || want != source {
+			t.Fatal("purge plan contains a source outside the two original GC plans")
+		}
+		delete(allSources, source.Key)
+	}
+	if len(allSources) != 0 || len(purgePlan.Contexts) != len(originalPlans) {
+		t.Fatal("purge plan omitted a source or final-only job context")
+	}
+	for _, ctxPlan := range purgePlan.Contexts {
+		var original *completionGCPlan
+		for i := range originalPlans {
+			if originalPlans[i].InfoHash == ctxPlan.InfoHash {
+				original = &originalPlans[i]
+				break
+			}
+		}
+		if original == nil || ctxPlan.SourceObjects != 0 || ctxPlan.SourceBytes != 0 || len(ctxPlan.Files) != 1 ||
+			ctxPlan.Files[0].Final.Identity != original.Files[0].Final.Identity || ctxPlan.Files[0].Final.SHA256 != original.Files[0].Final.SHA256 ||
+			ctxPlan.Files[0].Final.Key != original.Files[0].Final.Key {
+			t.Fatal("purge context does not preserve the exact original final")
+		}
+	}
+	purgeSHA, err := purgePlanSHA(purgePlan)
+	if err != nil {
+		t.Fatal("canonical purge plan digest", err)
+	}
+	if _, err = readApprovedPurgePlan(purgePath, purgeSHA); err != nil {
+		t.Fatal("purge plan failed exact SHA verification", err)
+	}
+	q, err := openCompletionQueue(queue)
+	if err != nil {
+		t.Fatal("open original completion queue for purge", err)
+	}
+	action := "execute-completion-purge"
+	for pass := 0; pass <= purgePlan.SourceObjects/64+1; pass++ {
+		if err = runPurgeAction(ctx, action, state, queue, mount, journal, "", purgePath, purgeSHA, budget, block, stage, totalStage, maxFile, network, 64); err != nil {
+			t.Fatal("bounded purge stopped; preserve transaction and never replay uncertain POST", err)
+		}
+		tx, readErr := q.readPurgeTx(purgeSHA)
+		if readErr != nil {
+			t.Fatal("read durable purge transaction", readErr)
+		}
+		if tx.Phase == "complete" {
+			if !tx.QuotaObserved || tx.QuotaBefore.TotalBytes != tx.QuotaAfter.TotalBytes || tx.QuotaBefore.UsedBytes-tx.QuotaAfter.UsedBytes != sourceBytes || tx.QuotaAfter.AvailableBytes-tx.QuotaBefore.AvailableBytes != sourceBytes {
+				t.Fatal("provider quota release differs from the exact source purge", tx.QuotaBefore, tx.QuotaAfter, sourceBytes)
+			}
+			t.Logf("SHARED_STAGING_PURGE_COMPLETE source_objects=%d source_bytes=%d quota_released=%d", purgePlan.SourceObjects, sourceBytes, sourceBytes)
+			return tx.QuotaAfter
+		}
+		if tx.Phase != "paused" || pass == purgePlan.SourceObjects/64+1 {
+			t.Fatal("purge did not reach a resumable bounded checkpoint", tx.Phase)
+		}
+		action = "resume-completion-purge"
+	}
+	t.Fatal("purge loop ended without a terminal transaction")
+	return chunkfs.QuotaSnapshot{}
+}
+
+func readPurgePlanForSharedStaging(path string) (completionPurgePlan, error) {
+	var p completionPurgePlan
+	if err := completionRead(path, &p); err != nil {
+		return p, err
+	}
+	if !p.valid() {
+		return p, errNSInvalid
+	}
+	return p, nil
 }
 
 func TestSharedStagingFinalQuotaWindow(t *testing.T) {

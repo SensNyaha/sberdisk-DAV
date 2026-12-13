@@ -408,6 +408,11 @@ PID 2123201 with zero restarts.
   recovery, resume, final SHA and EROFS subcase passed; its scope and sealed
   receipts are recorded in
   [the crash report](TORRENT_COMPLETION_CRASH_ACCEPTANCE.md#2026-12-08--live-transmission-and-fuse-owner-dual-sigkill).
+  The existing two-client endurance profile now has a separately gated
+  continuation that reviews the exact two published jobs, runs bounded GC and
+  selective purge, measures quota release, and repeats cold full-SHA/EROFS
+  checks. Its Linux/amd64 test binary compiles; this new branch has not run
+  against SberDisk, so it does not yet close the gate.
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
 - Publish the local read-only inspector test-fixture fix and obtain green
   hosted CI; the failed run was for `df7776c`.
