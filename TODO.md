@@ -9,6 +9,30 @@ bytes free; RAM available 2,557,911,040; swap/OOM 0; production RO PID 2123201,
 restarts 0. R3 binary/runner/plan copies removed, 13,979,648 bytes reclaimed;
 logs and recovery state retained. See `dist/gc-retained-terminal-20261213/`.
 
+Current beta cleanup update, 2026-12-13: all 625/625 exact sources
+(1,310,720,000 bytes) reached terminal GC; the original final remains intact,
+with zero source refs and `GCDone=true`. The earlier GET-only planner error was
+misclassified as provider transport; local inspection found it was a planner
+scope bug caused by unrelated terminal-retained alpha history. The planner
+now excludes retained transactions from purge candidates while preserving
+their remaining live reference. A focused `-race` regression passed on VPS.
+Fresh purge plan SHA-256 `6317e45079f512562626088f679b98885fbdaf0fad122956bbf040e95bf9583a`
+matched all 625 exact source IDs/paths/sizes/SHA and protected the final.
+Permanent purge completed in ten bounded passes: 625/625 exact targets are
+confirmed, with no unknown or retained purge outcomes. Provider UsedBytes fell
+and AvailableBytes rose by exactly 1,310,720,000 bytes, matching the reviewed
+source sum. Final ID/SHA and the zero-reference `GCDone=true` manifest were
+preserved. The cumulative ledger is 55,973,183,315 / 64,000,000,000 bytes and
+23,387 operations, with no reset/refund. Purge transaction SHA-256
+`601d9a31ad8f409c453edddb3300784d7abef819544e43cc37466145bc9b7402`.
+VPS after the run: SSD 72% used / 11,892,150,272 bytes free; RAM available
+2,566,692,864 bytes; test cgroup peak 22,106,112 bytes; `oom_kill=0`.
+Production RO PID 2123201 remained active with zero restarts; test mount and
+purge cgroup are absent. No VPS temporary artifacts were removed in this run;
+the 625 owned SberDisk trash objects returned 1,310,720,000 bytes of provider
+quota. Evidence remains under ignored `dist/beta-gc-r3/` and the VPS scope.
+See `docs/RELEASE_STATUS.md`.
+
 P0-03/P0-04/P1-03/P1-04 current checkpoint, 2026-12-13. The 4 GiB
 source cleanup (1,491/1,491) and independent cold final SHA/EROFS audit passed.
 Quota reconciliation remains open: the exact source purge sum was 6,253,707,264
@@ -40,12 +64,12 @@ handoff were confirmed. Automated renewal/reconnect/expiry/reboot remain open.
 Targeted Linux recovery diagnostics and vet passed; full private evidence is in
 ignored `dist/`.
 
-Remaining v1 gates: complete beta GC/scoped purge where safe, explain the
-4 GiB quota gap, mixed
-endurance/fault recovery, unattended authorization, hosted green CI, production
-rollout/rollback, and final acceptance. The current four-commit range passed
-the sealed source archive/private-content audit locally; hosted CI still needs
-the reviewed range published. See `docs/RELEASE_STATUS.md`,
+Remaining v1 gates: explain the 4 GiB quota gap, complete mixed endurance/fault
+recovery, validate unattended authorization, run hosted CI for the current
+six-commit range, complete production rollout/rollback, and perform final
+acceptance. The current range is outside the earlier push authorization and
+remains local.
+See `docs/RELEASE_STATUS.md`,
 `docs/TODO_TORRENT_PIPELINE.md` and `docs/TODO_RELEASE.md`.
 R3 alpha retained-terminal update, 2026-12-13: the 612 confirmed source
 removals and one retained source are now a settled `retained` transaction.
@@ -3211,13 +3235,13 @@ live-тесты используют отдельные одноразовые s
 |---|---|---|---|---|---|---|---|
 | P0-01 | Полный Torrent Storage lifecycle | P0 | IN_PROGRESS | ordinary stock/kernel/FUSE lifecycle PASS; qBittorrent POSIX/kernel-FUSE loopback PASS; fresh real qBittorrent namespace3 multi-file writer and ordinary-rclone full SHA readback PASS | ordinary stock/final/GC/purge/cold; large readback | hosted qBittorrent CI; scaling, broader fault recovery and endurance; P0-03/05 | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-01) |
 | P0-02 | Автоматическая проверка и финализация | P0 | IN_PROGRESS | binding/history/SIGKILL/shutdown/progress/sealed fsync PASS; full SDK/ChunkFS VPS suites PASS; read-only queue-bound kernel FUSE no-worker regression 5/5 race PASS on target VPS | single+multi; ordinary recovery with original receipt; two-client progress | hosted Linux CI; unresolved provider outcomes and wider fault/resource acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-02) |
-| P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge and recovery gates; prior two-job cleanup/quota acceptance retained | exact 4 GiB source plan has 1,491/1,491 permanent purges confirmed; full cold final SHA/EROFS passed; UsedBytes decreased 6,245,169,684 bytes | reconcile the 8,537,580-byte difference; mixed-workload endurance remains open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
+| P0-03 | GC, owned purge and quota | P0 | IN_PROGRESS | scoped GC/purge and recovery gates; prior two-job cleanup/quota acceptance retained | exact 4 GiB source plan has 1,491/1,491 permanent purges confirmed; full cold final SHA/EROFS passed; separate beta 625-source purge returned exactly 1,310,720,000 quota bytes | reconcile the 8,537,580-byte 4-GiB difference; mixed-workload endurance remains open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-03) |
 | P0-04 | Files substantially larger than 100 MB | P0 | IN_PROGRESS | stock/CLI/FUSE 1 GiB, multifile 608 MiB, real 3 GiB; retained 4 GiB publication and independent post-purge full cold FUSE SHA/EROFS PASS | exact 1,491-source cleanup complete; all queue/namespace/final manifests unchanged; quota delta is short of source bytes by 8,537,580 | quota reconciliation, interrupted-transfer/resource and endurance acceptance remain open | [details](docs/TODO_TORRENT_PIPELINE.md#p0-04) |
-| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | fresh 608 MiB two-stock shared-staging run and cold SHA audit PASS under 1 CPU / 2 GiB; exact owned-source cleanup is paused on one unknown DELETE result | finish exact cleanup/quota and fault/restart acceptance | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
+| P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | fresh 608 MiB two-stock shared-staging run and cold SHA audit PASS under 1 CPU / 2 GiB; beta cleanup sub-job returned exact quota delta; alpha retains one uncertain DELETE result | preserve the unknown outcome; mixed-load fault/restart and resource acceptance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body; real SberDisk stock Transmission + FUSE-owner simultaneous SIGKILL, cold RO recovery, resumed 8 MiB final SHA: PASS | wider restart/request-fault matrix and hosted CI | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
 | P1-03 | Авторизация и службы | P1 | IN_PROGRESS | implemented/offline tested | attended bootstrap/MFA, fresh token handoff over SSH to VPS tmpfs and verified-TLS GET /profile PASS | automated refresh/reconnect, expiry recovery, boot restoration and production credential rotation | [детали](docs/TODO_RELEASE.md#p1-03) |
-| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | fresh 608 MiB two-stock real run, independent full SHA/cold FUSE/EROFS audit PASS; earlier failed actor retained | exact cleanup/quota proof, fault/restart recovery and longer endurance | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
+| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | fresh 608 MiB two-stock real run and independent full SHA/cold FUSE/EROFS audit PASS; beta cleanup sub-job returned exact quota delta | alpha transaction retains one uncertain source; mixed-load GC/fault/restart recovery and longer endurance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
 | P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | sealed reproducible Linux ZIP, source scanner and dedicated CI jobs implemented; all Go modules now use the configured GitHub origin path | internal read-only staging/rollback rehearsal; last hosted run 6/8 jobs passed, underlying tests passed but two strict PASS-line matchers failed; logs reviewed and matcher fix local | push reviewed fix, green hosted CI, complete A/B and deployment acceptance | [details](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |

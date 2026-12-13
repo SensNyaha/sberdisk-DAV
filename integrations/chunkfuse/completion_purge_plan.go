@@ -413,6 +413,14 @@ func reviewCompletionPurge(ctx context.Context, n *namespace, q *completionQueue
 	selected := map[string]completionGCTx{}
 	sources := map[string]completionGCObject{}
 	for _, tx := range gcs {
+		// A terminal retained transaction is settled enough to allow unrelated
+		// cleanup, but its source set is deliberately outside purge authority.
+		// In particular, its final remains GCDone=false while one source is
+		// retained, so attempting to build a purge context for that transaction
+		// would block every independent completed job in the same queue.
+		if tx.Phase == "retained" {
+			continue
+		}
 		needed := false
 		for key, s := range tx.sources() {
 			if _, done := purged[key]; !done {

@@ -5,6 +5,24 @@ The writable torrent path remains the guarded ChunkFUSE implementation.
 The production rclone SberDisk plugin is read-only; the experimental RW
 plugin is a separate, sandbox-constrained test component.
 
+## 2026-12-13 internal candidate from `b0f1574`
+
+The sealed source archive for `b0f15743c966c8e96bd631875e72cdd9a93eac9f`
+passed the private-content audit: 952 files, 9,144,320 bytes, SHA-256
+`14aa4b34552a7a2bed8d4bfd92b4a2c5b97bf18547b1b70f3ff223cababa54da`.
+Six Linux/amd64 binaries were built with pinned Go image
+`sha256:ff4c919f3ee4aa8f1711320d9a3a0fcd3e4966811c74b7d7b041073bc173da05`,
+network disabled, CPU limited to 25% and memory limited to 1.5 GiB. The audit
+passed checksums, ELF/ABI and plugin isolation; peak memory was 882,028,544
+bytes and OOM events were zero. Two independent package assemblies matched at
+59,386,301 bytes, SHA-256
+`90a869f4c8b6f8b8ff9493619ae6d265d7adf01759bc66a61ee6dd1c73cba899`.
+This verifies the internal offline artifact only: hosted CI, real-provider
+purge/quota checks and production acceptance remain open. After copying and
+verifying outputs locally, the exact completed remote build tree was removed;
+`df` showed 544,047,104 bytes freed. Detailed logs and outputs are retained
+under ignored `dist/rc-current-b0f15743c966c8e96bd631875e72cdd9a93eac9f/`.
+
 ## Reproduction (Linux Docker)
 
 Use the local test image, prepopulated module/build caches, and a fresh

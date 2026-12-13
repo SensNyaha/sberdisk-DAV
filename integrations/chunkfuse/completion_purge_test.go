@@ -608,6 +608,70 @@ func TestCompletionPurgeBoundedPassPersistsThroughRecovery(t *testing.T) {
 	}
 }
 
+func TestCompletionPurgePlanSkipsSettledRetainedGCJob(t *testing.T) {
+	var failDelete atomic.Bool
+	failDelete.Store(true)
+	f := newEmptyPurgeFixture(t, purgeFixtureOptions{publication: true, interceptDelete: func(w http.ResponseWriter, _ *http.Request, _ *v96Cloud) bool {
+		if failDelete.CompareAndSwap(true, false) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	}}, 5_000_000)
+	ctx := t.Context()
+	check := func(ctx context.Context) error { return checkGCReviewJournal(ctx, f.root, f.journal) }
+
+	// Retain the single source of an old final after an uncertain delete.
+	// Its manifest intentionally remains GCDone=false, but that terminal
+	// history must not fence purge planning for a separate complete job.
+	retainedData := bytes.Repeat([]byte{27}, 4096)
+	retainedMeta, err := parseCompletionTorrent(completionMetainfo([]string{"retained.bin"}, [][]byte{retainedData}, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.addJobWithGC(t, "retained.bin", retainedData, false)
+	retainedPlan, err := planCompletionGC(ctx, f.n, f.q, retainedMeta.InfoHash, f.proof, check)
+	if err != nil || retainedPlan.SourceObjects != 1 {
+		t.Fatal("retained GC fixture plan", err)
+	}
+	retainedSHA, err := gcPlanSHA(retainedPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = executeCompletionGC(ctx, f.n, f.q, retainedPlan, retainedSHA, f.journal, f.proof, check, false, false); !errors.Is(err, sdk.ErrSandboxUploadOutcomeUncertain) {
+		t.Fatal("uncertain source deletion did not block", err)
+	}
+	if err = executeCompletionGC(ctx, f.n, f.q, retainedPlan, retainedSHA, f.journal, f.proof, check, false, true); err != nil {
+		t.Fatal("GET-only recovery could not retain active source", err)
+	}
+	if err = executeCompletionGC(ctx, f.n, f.q, retainedPlan, retainedSHA, f.journal, f.proof, check, true, false); err != nil {
+		t.Fatal("retained GC could not settle", err)
+	}
+	retainedTx, err := f.q.readGCTx(retainedSHA)
+	if err != nil || retainedTx.Phase != "retained" || retainedTx.Attempts[retainedPlan.Files[0].Sources[0].Key] != "retained" {
+		t.Fatal("old GC transaction is not terminal-retained", err)
+	}
+	retainedView, err := f.n.volume(retainedPlan.Files[0].ID).InspectReferences()
+	if err != nil || retainedView.Final == nil || retainedView.Final.GCDone || len(retainedView.References) != 1 {
+		t.Fatal("retained final/reference changed", err)
+	}
+
+	// A separate completed job is eligible. The resulting plan must contain
+	// only this job's sources and final, leaving retained history out of scope.
+	completeData := bytes.Repeat([]byte{73}, 4096)
+	f.addJobWithGC(t, "beta.bin", completeData, true)
+	plan, _ := f.plan(t)
+	if len(plan.Contexts) != 1 || len(plan.Contexts[0].Files) != 1 || plan.Contexts[0].Files[0].File != "beta.bin" ||
+		plan.SourceObjects != 1 || plan.SourceBytes != int64(len(completeData)) || len(plan.Sources) != 1 ||
+		plan.Sources[0].Key == retainedPlan.Files[0].Sources[0].Key || f.posts.Load() != 0 {
+		t.Fatalf("purge plan included retained history or changed provider state: contexts=%d sources=%d posts=%d", len(plan.Contexts), plan.SourceObjects, f.posts.Load())
+	}
+	retainedView, err = f.n.volume(retainedPlan.Files[0].ID).InspectReferences()
+	if err != nil || retainedView.Final == nil || retainedView.Final.GCDone || len(retainedView.References) != 1 {
+		t.Fatal("independent purge planning changed retained source protection", err)
+	}
+}
+
 type individualPurgeHistoryStore struct{ *chunkfs.NetworkStore }
 
 func (individualPurgeHistoryStore) SupportsConfirmedPurgeBatch() bool { return false }

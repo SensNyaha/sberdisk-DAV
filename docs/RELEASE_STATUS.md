@@ -58,21 +58,26 @@ handoff to VPS tmpfs passed. Headless renewal still returns `action_required`;
 unattended refresh, reconnect, expiry, reboot recovery and credential rotation
 remain open. The production mount remains read-only.
 
-The focused Linux `-race` regression for the confirmed-key crash cut passed.
-The sealed Git source archive audit for HEAD `62cf1e5` passed with 952 files;
-`git diff --check` is clean. Two local CI matcher fixes are in the unpushed
-four-commit range. Hosted CI has not rerun for that range. No hosted run is
-claimed.
+The latest sealed source archive and reproducible internal package are for
+`b0f1574` (952 files, archive SHA-256
+`14aa4b34552a7a2bed8d4bfd92b4a2c5b97bf18547b1b70f3ff223cababa54da`). Current
+HEAD `464a6f4` adds the retained-GC purge-planner fix and its focused
+regression; that `-race` regression passed on VPS in 3.041s, and an offline
+CLI built from the changed source with SHA-256
+`1fb4811082507a6dcf0d60016792eda9e97b9f2cd481c2d3d4e998e01b9435e5`. A
+sealed archive and complete RC package have not yet been regenerated for
+`464a6f4`. The current branch is six commits ahead of `origin/main`; hosted CI
+has not run for this exact range. The earlier push authorization covered a
+different range, so the six commits remain unpublished pending an exact review.
 
-An internal Linux/amd64 RC was built twice from the same sealed source archive
-on the 1 CPU VPS using a pinned Go 1.26.11 image, no network, and a 1.5 GiB
-container memory limit. Both builds passed artifact, ABI, plugin-isolation,
-dependency, and OOM-counter audits. The six binary SHA-256 values matched
-exactly between builds; measured cgroup peaks were 882,171,904 and 410,173,440
-bytes, with all OOM counters zero. Both independently packaged and verified
-RC ZIPs matched byte-for-byte (`070cc6ce92822260888f87b8e80982612001ec062f5cfe90b74928c6d800503c`).
-The package is explicitly internal and `production_accepted=false`; it does not
-replace real-provider or target-host acceptance.
+An earlier internal Linux/amd64 RC for HEAD `62cf1e5` was built twice from the
+same sealed source archive on the 1 CPU VPS using a pinned Go 1.26.11 image,
+no network and a 1.5 GiB container memory limit. Both builds passed artifact,
+ABI, plugin-isolation, dependency and OOM-counter audits. The six binary
+SHA-256 values matched exactly; measured cgroup peaks were 882,171,904 and
+410,173,440 bytes, with all OOM counters zero. Both independently packaged
+ZIPs matched byte-for-byte (`070cc6ce92822260888f87b8e80982612001ec062f5cfe90b74928c6d800503c`).
+That package was internal and `production_accepted=false`.
 
 During these builds VPS SSD use rose from 70% (12.48 GB free) to 72% (11.83 GB
 free). After copying and verifying all outputs locally under ignored
@@ -112,13 +117,100 @@ bytes free; available RAM 2,557,911,040 bytes; swap/OOM 0. Production
 only the three completed R3 runner/binary/plan copies, reclaiming 13,979,648
 bytes by `df`; durable logs and recovery evidence remain.
 
+## 2026-12-13 — Beta source GC completed; initial purge review attempts
+
+For the owned test scope `/_go_sberdisk_rwtest_shareden_d3a410c402874785`,
+the reviewed GC plan (SHA-256
+`fea50720344eac0e747f9891c29c290779a29175a150db4d25cb6d5f8d74fc53`)
+completed: all 625/625 exact source IDs, totaling 1,310,720,000 bytes, have
+confirmed soft-delete receipts. Independent local validation matched every
+transaction target to the reviewed plan. The final `files/beta.bin` remains ID
+`1540756599`, 301,989,859 bytes, SHA-256
+`3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f`; its
+manifest has zero source references and `GCDone=true`. GC transaction
+SHA-256 is `625a38a5c19c07181698641995fcc4fed506a2d2bb9540f6a43941fbcdf69fda`;
+manifest SHA-256 is
+`168f2ab82f1999a8dc0b3362a775c8e2e3049cd03e5316193b40f6240bbd99ba`.
+
+For current HEAD `b0f15743c966c8e96bd631875e72cdd9a93eac9f`, the sealed source
+archive audit passed (952 files, 9,144,320 bytes; SHA-256
+`14aa4b34552a7a2bed8d4bfd92b4a2c5b97bf18547b1b70f3ff223cababa54da`). A
+Linux/amd64 RC build with pinned Go image
+`sha256:ff4c919f3ee4aa8f1711320d9a3a0fcd3e4966811c74b7d7b041073bc173da05`
+passed artifact/checksum, ELF/ABI and plugin-isolation audits in a no-network,
+25%-CPU, 1.5-GiB container. Peak memory was 882,028,544 bytes; OOM events were
+zero. Two independent package assemblies matched at SHA-256
+`90a869f4c8b6f8b8ff9493619ae6d265d7adf01759bc66a61ee6dd1c73cba899`
+(59,386,301 bytes). This is an internal RC only; hosted CI and production
+acceptance are still open. After all outputs and logs were copied and checked
+locally, the exact completed remote build tree was removed, freeing
+544,047,104 bytes by `df`.
+
+Two fresh `plan-completion-purge` attempts initially reported HTTP 0 /
+transport before producing a plan. Subsequent read-only inspection proved
+these were local `ErrPending` refusals: the whole-list planner selected the
+terminal retained alpha transaction, whose final correctly remains
+`GCDone=false`, and rejected the unrelated beta plan. No provider request was
+sent by either attempt. The original ledger at that checkpoint was
+52,349,305,007 / 64,000,000,000 bytes and 21,525 operations. Evidence remains
+under ignored `dist/beta-gc-r3/`.
+
+## 2026-12-13 — Retained history no longer blocks independent purge review
+
+The planner now excludes terminal `retained` GC transactions from purge
+candidate selection. Their exact remaining source references remain protected
+and ineligible for purge. A focused regression constructs an uncertain alpha
+source-delete outcome, settles it as retained, verifies its live reference,
+then plans a separate completed beta job with zero provider POSTs. It passed
+under `-race` on the Ubuntu VPS in 3.041s; the separate CLI built offline from
+the pinned Go image (SHA-256
+`1fb4811082507a6dcf0d60016792eda9e97b9f2cd481c2d3d4e998e01b9435e5`).
+
+A fresh GET-only plan passed for exactly 625 beta sources / 1,310,720,000
+bytes, preserving final ID `1540756599`, 301,989,859 bytes and SHA-256
+`3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f`. Plan
+SHA-256 is
+`6317e45079f512562626088f679b98885fbdaf0fad122956bbf040e95bf9583a`; local
+comparison matched every source ID/path/size/SHA to the completed GC plan.
+The bounded selective purge completed in ten passes, at most 64 single-ID
+operations per pass. All 625/625 attempts are `confirmed`; there are no
+unknown or retained outcomes. The transaction is `complete`, and the final
+quota snapshot observed UsedBytes decrease and AvailableBytes increase by
+exactly 1,310,720,000 bytes, matching the reviewed source sum. Local
+cross-checks matched the transaction keys to all 625 reviewed plan keys and
+preserved the beta final manifest (301,989,859 bytes, SHA-256
+`3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f`, zero
+source references, `GCDone=true`). The cumulative ledger remains intact at
+55,973,183,315 / 64,000,000,000 bytes and 23,387 operations. This closes quota
+accounting for this isolated beta cleanup; it does not explain the separate
+8,537,580-byte discrepancy in the 4-GiB run.
+
+Purge transaction SHA-256 is
+`601d9a31ad8f409c453edddb3300784d7abef819544e43cc37466145bc9b7402`; final
+manifest SHA-256 is
+`168f2ab82f1999a8dc0b3362a775c8e2e3049cd03e5316193b40f6240bbd99ba`.
+No payload or ledger reset/refund was used.
+
+During the action, SSD was 72% used with 11.9 GB free, scoped RAM peak was
+21.3 MB, and OOM count was zero. Production `/mnt/sberdisk` remains read-only
+at PID 2123201 with zero restarts. The live test and its evidence remain in
+place until quota and object review is complete.
+
+The latest read-only VPS audit found 12,125,765,632 bytes free (71% SSD used),
+2,572,304,384 bytes available RAM, no swap and `oom_kill=0`. The test mount and
+GC fence are absent. Production `/mnt/sberdisk` remains read-only at PID
+2123201 with zero restarts. Four completed diagnostic scripts (3,415 bytes
+total) were removed after exact hash comparison with local copies. The
+pre-planner sample had 81,920 more free bytes than the sample before script
+cleanup; the post-cleanup sample then had 49,152 fewer free bytes than that
+pre-cleanup sample. No net space reclamation is claimed. No durable test
+evidence or recovery state was removed.
+
 ## Remaining release gates
 
-- Preserve the retained alpha DELETE evidence; do not replay. Complete beta GC
-  and scoped purge where exact references and owner receipts allow it.
 - Establish causal quota-release evidence and explain the 4 GiB discrepancy.
 - Complete mixed-workload endurance and crash/recovery acceptance.
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
-- Publish the reviewed four-commit range only after authorization, then obtain
-  green hosted CI for that exact range.
+- Review and publish the current six-commit range, which is outside the
+  previously authorized exact range, then obtain green hosted CI for it.
 - Complete production rollout, rollback and final v1 acceptance.

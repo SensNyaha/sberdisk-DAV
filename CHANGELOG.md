@@ -1,3 +1,24 @@
+## 2026-12-13 — Complete beta source GC and rebuild the internal RC
+
+- The ordinary-layout beta fixture reached terminal GC for all 625 reviewed
+  source IDs. The exact final remains intact, has no source references, and
+  passes the independent local manifest/receipt audit.
+- The apparent GET-only transport failure was a planner scope bug: terminal
+  `retained` GC history for alpha blocked an unrelated completed beta job.
+  The purge planner now skips terminal retained transactions entirely, leaving
+  their live reference protected and outside purge authority. A focused race
+  regression passed on VPS (3.041s).
+- A new read-only beta purge plan matched all 625 exact source identities,
+  paths, sizes and SHA values and preserved the final. The first bounded batch
+  is running with at most 64 single-ID purge requests; quota release is not yet
+  proven.
+- Built and audited a reproducible internal Linux/amd64 RC from `b0f1574`.
+  The ZIP repeated byte-for-byte; OOM count was zero. This does not claim
+  hosted CI or production acceptance.
+- Removed the exact completed temporary RC build tree after local checksum
+  verification, freeing 544,047,104 bytes on VPS. No durable test or recovery
+  evidence was removed.
+
 ## 2026-12-12 — Use the guarded Windows browser-auth helper
 
 - Updated the trusted-PC browser wrapper to the helper containing the
