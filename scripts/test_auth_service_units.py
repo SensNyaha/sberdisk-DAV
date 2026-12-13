@@ -1,5 +1,8 @@
 """Static guard for the native mTLS credential watcher and mount units."""
 from pathlib import Path
+import os
+import subprocess
+import tempfile
 import unittest
 
 
@@ -85,7 +88,56 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertEqual(one(mount_unit, "Unit", "ConditionPathExists"), TOKEN)
         self.assertEqual(one(mount_unit, "Service", "User"), "sberdav")
         self.assertEqual(one(mount_unit, "Service", "Group"), "sberdav")
-        self.assertEqual(one(mount_unit, "Service", "ExecStartPre"), f"/usr/bin/test -r {TOKEN}")
+        self.assertEqual(one(mount_unit, "Service", "LoadCredential"), f"token.json:{TOKEN}")
+        self.assertEqual(one(mount_unit, "Service", "ExecStartPre"), "/usr/bin/test -r %d/token.json")
+        command = one(mount_unit, "Service", "ExecStart").split()
+        self.assertEqual(command[-1], "%d/token.json")
+        launcher = (UNITS / "sberdav-mount-ro.sh").read_text(encoding="utf-8")
+        self.assertIn('if [ "$#" -ne 4 ]; then', launcher)
+        self.assertIn('export RCLONE_CONFIG_SBER_TOKEN_FILE="$4"', launcher)
+
+    @unittest.skipUnless(os.name == "posix", "the production launcher is a POSIX shell script")
+    def test_mount_launcher_uses_the_loaded_credential_without_reading_or_printing_it(self):
+        launcher = UNITS / "sberdav-mount-ro.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            release = root / "release"
+            binary_dir = release / "bin"
+            plugin_dir = release / "plugins-ro"
+            binary_dir.mkdir(parents=True)
+            plugin_dir.mkdir()
+            fake = binary_dir / "rclone"
+            capture = root / "capture.txt"
+            fake.write_text(
+                "#!/bin/sh\n"
+                "printf 'TOKEN_FILE=%s\\n' \"$RCLONE_CONFIG_SBER_TOKEN_FILE\" > \"$CAPTURE\"\n"
+                "printf 'PLUGIN_PATH=%s\\n' \"$RCLONE_PLUGIN_PATH\" >> \"$CAPTURE\"\n"
+                "printf 'ARG=%s\\n' \"$@\" >> \"$CAPTURE\"\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            plugin = plugin_dir / "librcloneplugin_backend_sberdisk.so"
+            plugin.write_bytes(b"fixture plugin marker")
+            config = root / "rclone.conf"
+            config.write_text("[sber]\ntype = sberdisk\n", encoding="utf-8")
+            mount = root / "mount"
+            mount.mkdir()
+            token = root / "loaded-token.json"
+            token.write_text('{"Authorization":"do-not-read-or-print"}', encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(launcher), str(release), str(config), str(mount), str(token)],
+                env={**os.environ, "CAPTURE": str(capture)},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            recorded = capture.read_text(encoding="utf-8")
+            self.assertIn(f"TOKEN_FILE={token}", recorded)
+            self.assertIn(f"PLUGIN_PATH={plugin_dir}", recorded)
+            self.assertIn("ARG=--read-only", recorded)
+            self.assertIn("ARG=--vfs-cache-mode=off", recorded)
+            self.assertNotIn("do-not-read-or-print", recorded + result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

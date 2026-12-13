@@ -54,23 +54,41 @@ operations, without reset or refund. The terminal-retained action added two
 metadata GETs, zero payload bytes and zero provider mutations.
 
 Attended Sber ID/MFA, verified-TLS `GET /profile`, and one protected credential
-handoff to VPS tmpfs passed. Headless renewal still returns `action_required`;
-unattended refresh, reconnect, expiry, reboot recovery and credential rotation
-remain open. The production mount remains read-only.
+handoff to VPS tmpfs passed. A second read-only `GET /profile` on 2026-12-13
+using the current VPS token returned HTTP 200; the probe used a SHA-verified
+CLI from `/var/tmp` because `/run` is mounted `noexec`, and its temporary file
+was removed. The token remains `0600 root:root`, so the `sberdav` mount user
+cannot read the source path. The current mount process continues running from
+its earlier credential state. A transient, non-network systemd probe passed:
+systemd loaded a private credential copy from the root-owned file, and
+`sberdav` could read that copy; the original stayed `0600 root:root`. The local
+mount template now uses `LoadCredential` and a remote-specific rclone token
+override. This template has not been installed or exercised as a mount. The
+current VPS unit is still the older direct-rclone form, and the auth watcher is
+not installed. Headless renewal still returns `action_required`; unattended
+refresh, reconnect, expiry, reboot recovery and credential rotation remain
+open.
 
-A read-only VPS runtime audit on 2026-12-13 found that the enabled
-`sberdav-mount.service` runs as `sberdav`, and its redacted rclone config points
-to `/run/sberdav-credentials/token.json`. The tmpfs directory is `0700`
-`sberdav:sberdav`, but the token is `0600` `root:root`; an effective-user read
-check as `sberdav` returned denied. The mount process is still present and the
-mount remains read-only, but mount presence alone does not prove that new API
-requests can read the current token. The `sberdav-auth-watch.service` is not
-installed/loaded. No Tailscale or WireGuard interface is configured on the
-VPS, and effective sshd policy is `AllowTcpForwarding no`; no network or
-credential changes were made during this audit. Preserve the running mount
-until a reviewed credential-access and private-transport plan is approved.
+A read-only VPS runtime audit on 2026-12-13 found that the enabled unit still
+runs the old direct command `/opt/sberdav/releases/d4a45c9/bin/rclone`; the
+repository launcher/helper has not been installed. The current production
+mount stays read-only at PID 2123201 with zero restarts. No service, token
+ownership, network, or mount changes were made. No Tailscale or WireGuard
+interface is configured, and effective sshd policy is `AllowTcpForwarding
+no`. A `systemd-analyze verify` of the candidate parsed its credential
+directives but could not resolve the not-yet-installed launcher path, so
+deployment-level unit verification remains open.
 
-The latest sealed source archive and reproducible internal package are for
+After removal of the exact completed RO-stage files, VPS free space rose from
+11,715,727,360 to 11,890,724,864 bytes (72% used). Later auth and launcher
+checks used only short-lived `/run` and `/var/tmp` files; the latest sample is
+11,890,593,792 bytes free, 2,450,997,248 bytes RAM available, swap 0. The
+production read-only mount remains PID 2123201 with zero restarts. No test
+actor or transient systemd probe remains. The 9,372-byte unit-test bundle and
+the two 13,556,493-byte CLI copies were removed; logs and recovery evidence
+remain local under ignored `dist/`.
+
+The previous sealed source archive and reproducible internal package are for
 `1eb669e280d26d8bf77287f964d9e530308f8bb6` (952 files, archive SHA-256
 `82a9b5b78c640c7c53b220ca2801b287554de4dab05ab2c4b62a68a70631b8d9`). Two
 independent pinned Go 1.26.11 builds and two ZIP assemblies matched; the ZIP is
@@ -87,6 +105,8 @@ and five times on Windows, with ten explicit PASS lines on each platform.
 The fix is committed locally; hosted rerun is pending, and this commit is not
 yet pushed. The artifact manifest remains
 `production_accepted=false`.
+
+Before the local `LoadCredential` handoff change, commit `429702ab1ddc3b92c6de3f23600e6c8de000307f` was independently built twice from a sealed 952-file archive (SHA-256 `7a6a2a0d192a2e514ba8a37e86b866c549379642040fa5ea3fc1d64c7876d34e`). Both six-binary inventories and both 59,392,225-byte packages matched; package SHA-256 was `394cb3733c4fea4a136a4dc9a8ac250b04b2fbbe0dc8732a025d5f9ea65307a6`. An isolated RO stage smoke passed selector, manifest, provider list and plugin hash checks. The package was not installed into the production selector or mount, and its manifest remained `production_accepted=false`. Results are retained under ignored `dist/rc-current-429702a/`; the newer credential handoff change has not yet been included in a sealed build.
 
 An earlier internal Linux/amd64 RC for HEAD `62cf1e5` was built twice from the
 same sealed source archive on the 1 CPU VPS using a pinned Go 1.26.11 image,

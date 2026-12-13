@@ -1777,8 +1777,15 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now sberdav-mount.path sberdav-mount.service
 ```
 
-The config points to `/run/sberdav-credentials/token.json`. The path
-unit starts the service after the credential appears. With `Type=notify`,
+The unit loads `/run/sberdav-credentials/token.json` into its private
+systemd credential directory. The rclone launcher overrides only the
+`sber` remote's token file with that protected copy; it does not change the
+owner or mode of the tmpfs source file. This lets systemd copy an initial
+root-owned `0600` token for the unprivileged mount process without widening
+the source file's permissions. Rclone maps remote options to
+`RCLONE_CONFIG_<REMOTE>_<OPTION>` environment variables; see the
+[rclone environment-variable documentation](https://rclone.org/docs/#environment-variables).
+The path unit starts the service after the credential appears. With `Type=notify`,
 the service reports readiness after rclone mounts the remote. The unit
 uses the host mount namespace so the directory is visible to consumers.
 See [rclone mount under systemd](https://rclone.org/commands/rclone_mount/#systemd)
