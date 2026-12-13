@@ -1,5 +1,30 @@
 # Open-source and rclone community readiness review (2026-11-01)
 
+## SberDisk terms snapshot — 2026-12-13
+
+The current [official Terms of Use](https://www.sberdisk.ru/sberdisk/web/topics/legal_terms-of-use.html)
+are dated 2026-05-15. They define “API” as an application programming
+interface, but do not document or explicitly approve this project's observed,
+unofficial web API. The terms also reserve the provider's right to change
+technical limits without notice and state that Beta stability is not
+guaranteed. This reinforces the existing compatibility and availability risk;
+it is not evidence that the private endpoints are a supported integration.
+
+Sections 6.7–6.9 prohibit abuse of file-sharing features, including organizing
+mass file exchange, and prohibit transfer of the user's rights or obligations.
+This client does not implement SberDisk public-share links and the release
+archive does not contain SberDisk's proprietary “Disk” application. However,
+this review cannot determine whether using a storage backend alongside a
+BitTorrent client falls within the mass-file-exchange restriction. Obtain
+provider or qualified legal clarification before public/commercial positioning
+or claiming that this use is approved. Keep tests scoped to the user's own
+account and do not enable public sharing.
+
+The repository's MIT license covers this independent client only; it does not
+grant rights to SberDisk service assets, APIs, names, or its separate Disk
+application. Dependency-license inventory and formal legal/TOS clearance remain
+open release gates. Recheck the provider terms before each public release.
+
 ## Relevant upstream documentation
 
 - https://github.com/rclone/rclone/blob/master/CONTRIBUTING.md
