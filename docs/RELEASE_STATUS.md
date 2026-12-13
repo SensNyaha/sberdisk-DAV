@@ -20,6 +20,14 @@ test corrections only. Seven targeted recovery tests passed under `-race` in
 42.050 seconds; the complete ChunkFUSE suite passed under `-race` in 821.135
 seconds and `go vet ./...` passed. Hosted CI has not yet run on these changes.
 
+Hosted run `49161244664` on the prior `origin/main` (`06f4b63`) passed seven
+of eight jobs. The `chunkfuse-stock-crash` job's session and acknowledged-body
+SIGKILL recovery tests passed; its final log assertion failed because Go
+indents nested subtest `PASS` lines. The exact preserved hosted log was checked
+against the corrected POSIX grep locally. This commit updates that matcher to
+accept leading whitespace. The fix has not been pushed, and hosted CI has
+not rerun against it, so the CI release gate remains open.
+
 The separate shared-endurance beta GET-only GC planner is running on the VPS
 from its sealed plan. At the 2026-12-14 20:20 UTC observation it was active
 without restarts, with a 21,012,480-byte cgroup memory peak and no payload
@@ -434,6 +442,8 @@ PID 2123201 with zero restarts.
   checks. Its Linux/amd64 test binary compiles; this new branch has not run
   against SberDisk, so it does not yet close the gate.
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
-- Publish the local read-only inspector test-fixture fix and obtain green
-  hosted CI; the failed run was for `df7776c`.
+- Publish the local hosted-log matcher fix and obtain green hosted
+  CI. Run `49161244664` failed only its final grep assertion on the prior
+  `06f4b63`; the relevant recovery tests passed, but the fixed workflow has not
+  run on GitHub.
 - Complete production rollout, rollback and final v1 acceptance.

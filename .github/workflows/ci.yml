@@ -231,7 +231,7 @@ jobs:
           }
           printf '%s\n' "$output"
           for stage in session body; do
-            printf '%s\n' "$output" | grep -q -- "^--- PASS: TestOrdinaryCompletionInterruptedRequestKernel/$stage "
+            printf '%s\n' "$output" | grep -q -- "^[[:space:]]*--- PASS: TestOrdinaryCompletionInterruptedRequestKernel/$stage "
             printf '%s\n' "$output" | grep -q -- "COMPLETION_EARLY_REQUEST_BOUNDARY_PASS stage=$stage "
           done
       - name: Repeat read-only queue-bound mount without worker or queue writes
