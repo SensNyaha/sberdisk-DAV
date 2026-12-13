@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,14 +73,18 @@ func TestReplacementInspectorRequiresReadOnlyClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if inspector, err := NewSandboxReplacementInspectorWithJournal(writable, root, t.TempDir()); inspector != nil || !errors.Is(err, ErrReadOnlyClient) {
+	journalDir := t.TempDir()
+	if err := os.Chmod(journalDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if inspector, err := NewSandboxReplacementInspectorWithJournal(writable, root, journalDir); inspector != nil || !errors.Is(err, ErrReadOnlyClient) {
 		t.Fatal("replacement inspector accepted a writable client", err)
 	}
 	readOnly, err := NewReadOnly(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if inspector, err := NewSandboxReplacementInspectorWithJournal(readOnly, root, t.TempDir()); err != nil || inspector == nil {
+	if inspector, err := NewSandboxReplacementInspectorWithJournal(readOnly, root, journalDir); err != nil || inspector == nil {
 		t.Fatal("replacement inspector refused a read-only client", err)
 	}
 }

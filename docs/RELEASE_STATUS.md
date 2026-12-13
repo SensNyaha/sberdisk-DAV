@@ -77,10 +77,16 @@ independent pinned Go 1.26.11 builds and two ZIP assemblies matched; the ZIP is
 59,390,312 bytes with SHA-256
 `07efa51f8f11c9c6a24047d015d1218b35138bc85391d42be41df6a035d3b83d`. The
 artifact manifest has `production_accepted=false`. The retained-GC purge-planner
-regression passed `-race` on VPS in 3.041s. The current branch is eight commits
-ahead of `origin/main`; hosted CI has not run for this exact range. The earlier
-push authorization covered a different range, so the eight commits remain
-unpublished pending an exact review.
+regression passed `-race` on VPS in 3.041s. At the time of hosted run
+`49073157222`, local `main` and `origin/main` were both at `df7776c`; that run
+failed the repeated
+read-only replacement-inspector selection. The fixture supplied a `t.TempDir()`
+whose mode did not satisfy the journal's `0700` requirement. A local fix now
+sets that mode explicitly; the selection passed five times with Linux `-race`
+and five times on Windows, with ten explicit PASS lines on each platform.
+The fix is committed locally; hosted rerun is pending, and this commit is not
+yet pushed. The artifact manifest remains
+`production_accepted=false`.
 
 An earlier internal Linux/amd64 RC for HEAD `62cf1e5` was built twice from the
 same sealed source archive on the 1 CPU VPS using a pinned Go 1.26.11 image,
@@ -128,6 +134,16 @@ bytes free; available RAM 2,557,911,040 bytes; swap/OOM 0. Production
 `/mnt/sberdisk` remains read-only at PID 2123201 with zero restarts. Removed
 only the three completed R3 runner/binary/plan copies, reclaiming 13,979,648
 bytes by `df`; durable logs and recovery evidence remain.
+
+After the 2026-12-13 bounded CI fixture reproduction and cleanup, the VPS had
+11,891,044,352 bytes free (72% used) and 2,563,588,096 bytes available RAM;
+swap remained disabled. The race container exited 0 with `OOM=false`; the
+production read-only mount stayed active at PID 2123201 with zero restarts.
+Only the exact completed diagnostic containers and `/var/tmp` source bundles
+were removed, freeing 109,449,216 bytes by `df`; logs were copied to ignored
+`dist/ci-diagnose-df7776/`. Its local Windows Go build cache (115,768,045
+bytes) was also removed after the five-repeat check; the test logs and sealed
+source archive remain.
 
 ## 2026-12-13 — Beta source GC completed; initial purge review attempts
 
@@ -223,6 +239,6 @@ evidence or recovery state was removed.
 - Establish causal quota-release evidence and explain the 4 GiB discrepancy.
 - Complete mixed-workload endurance and crash/recovery acceptance.
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
-- Review and publish the current eight-commit range, which is outside the
-  previously authorized exact range, then obtain green hosted CI for it.
+- Publish the local read-only inspector test-fixture fix and obtain green
+  hosted CI; the failed run was for `df7776c`.
 - Complete production rollout, rollback and final v1 acceptance.
