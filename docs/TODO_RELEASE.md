@@ -241,6 +241,12 @@
   файла готовности, переключение пары и откат, полное чтение с SHA-256
   и EROFS. Рабочий сервис сохранил свой PID.
   [Шаблон и проверка](OFFLINE_RC_BUILD.md#native-service-template-rehearsal).
+- 13.12.2026: reviewed the current official SberDisk terms. They do not
+  explicitly approve the observed unofficial web API; restrictions on mass
+  file exchange and provider-controlled limits/stability are now documented.
+  The fit of this torrent-storage use case and formal dependency/license
+  clearance remain unresolved; see
+  [the terms snapshot](OSS_RCLONE_READINESS_REVIEW.md).
 - DoD: fresh checkout воспроизводит artifacts; missing plugin/ABI mismatch
   fail closed; go test/race/vet/gofmt во всех modules, RO регрессия; CI run
   и source archive audited; A и B приняты, recovery instructions выполнены.
