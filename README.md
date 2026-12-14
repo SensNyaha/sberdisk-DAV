@@ -362,6 +362,10 @@ Go-плагин и FUSE прошли листинг, чтение первых 4
 Для Linux VPS доступна [установка read-only пары из проверенного ZIP](docs/OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
 Команда `stage-ro` размещает rclone и плагин в каталоге версии,
 который выбирается при установке [сервиса systemd](docs/OFFLINE_RC_BUILD.md#install-the-native-read-only-service).
+В native-сервисе JWT лежит в закрытом tmpfs-файле и перечитывается backend
+при каждом запросе: атомарное обновление токена сохраняет работающий FUSE
+mount и его PID. Обновление самого бинарника выполняется в отдельное окно
+обслуживания с перезапуском сервиса.
 
 Требуются Go 1.26.x, GCC, Linux amd64 и исходники проекта.
 

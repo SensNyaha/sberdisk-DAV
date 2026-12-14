@@ -88,30 +88,22 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
 
     def test_mount_is_gated_by_the_watched_credential_path(self):
         path_unit = read_unit("sberdav-mount.path")
-        refresh_unit = read_unit("sberdav-mount-refresh.service")
         mount_unit = read_unit("sberdav-mount.service")
         self.assertEqual(one(path_unit, "Path", "PathChanged"), TOKEN)
-        self.assertEqual(one(path_unit, "Path", "Unit"), "sberdav-mount-refresh.service")
-        self.assertEqual(one(refresh_unit, "Service", "Type"), "oneshot")
-        self.assertEqual(
-            one(refresh_unit, "Service", "ExecStart"),
-            "/usr/bin/systemctl restart sberdav-mount.service",
-        )
-        self.assertEqual(one(refresh_unit, "Service", "TimeoutStartSec"), "120")
+        self.assertEqual(one(path_unit, "Path", "Unit"), "sberdav-mount.service")
+        self.assertFalse((UNITS / "sberdav-mount-refresh.service").exists())
         self.assertEqual(one(mount_unit, "Unit", "ConditionPathExists"), TOKEN)
         self.assertEqual(one(mount_unit, "Service", "User"), "sberdav")
         self.assertEqual(one(mount_unit, "Service", "Group"), "sberdav")
-        self.assertEqual(one(mount_unit, "Service", "LoadCredential"), f"token.json:{TOKEN}")
+        self.assertNotIn("LoadCredential", mount_unit["Service"])
         self.assertEqual(mount_unit["Service"]["ExecStartPre"], [
-            "/usr/bin/test -r %d/token.json",
-            "+/usr/bin/install -o sberdav -g sberdav -m 0600 %d/token.json /run/sberdav-mount/token.json",
+            "+/usr/local/libexec/sberdav-auth-token-owner " + TOKEN,
+            "/usr/bin/test -r " + TOKEN,
         ])
-        self.assertEqual(one(mount_unit, "Service", "RuntimeDirectory"), "sberdav-mount")
-        self.assertEqual(one(mount_unit, "Service", "RuntimeDirectoryMode"), "0700")
-        self.assertEqual(one(mount_unit, "Service", "RuntimeDirectoryPreserve"), "no")
+        self.assertNotIn("RuntimeDirectory", mount_unit["Service"])
         self.assertEqual(one(mount_unit, "Service", "SuccessExitStatus"), "143 SIGTERM")
         command = one(mount_unit, "Service", "ExecStart").split()
-        self.assertEqual(command[-1], "/run/sberdav-mount/token.json")
+        self.assertEqual(command[-1], TOKEN)
         launcher = (UNITS / "sberdav-mount-ro.sh").read_text(encoding="utf-8")
         self.assertIn('if [ "$#" -ne 4 ]; then', launcher)
         self.assertIn('export RCLONE_CONFIG_SBER_TOKEN_FILE="$4"', launcher)

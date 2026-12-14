@@ -1,3 +1,16 @@
+## 2026-12-14 — Keep the native mount across JWT rotation
+
+- The candidate read-only systemd unit now reads the protected tmpfs token
+  through the backend's per-request reload source. A restricted pre-start
+  helper admits the root-owned bootstrap token; the path unit starts an
+  absent mount but does not restart an active FUSE process after rotation.
+- The previous `LoadCredential` snapshot and restart unit contradicted the
+  v1 same-mount JWT acceptance contract. Actual provider-backed rotation,
+  reconnect and reboot acceptance remain open. The active VPS production
+  mount and running endurance actor were not changed by this source update.
+- The native synthetic path/rotation probe, exact unit `systemd-analyze verify`,
+  focused rclone token-file replacement test and Windows unit checks passed.
+
 ## 2026-12-14 — Make native auth watcher read the protected bootstrap token
 
 - The VPS bootstrap token is `root:root 0600` in tmpfs, while the candidate

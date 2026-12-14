@@ -2,6 +2,32 @@
 
 ## Current checkpoint — 2026-12-14
 
+The v1 acceptance contract requires JWT replacement without unmounting. A
+source review found the staged native mount unit used a `LoadCredential`
+snapshot and restarted FUSE after each token replacement. The candidate unit
+now reads the protected tmpfs file directly through the backend's existing
+per-request credential reload. Its privileged pre-start helper accepts only a
+regular root/`sberdav` `0600` bootstrap token; the path unit starts an absent
+mount and does not restart an active one. The obsolete refresh unit was removed
+from the candidate source. Windows static unit checks passed. A native Ubuntu
+synthetic-only systemd probe showed path-triggered first start, a root-owned
+token handoff and a second atomic token replacement read under the same PID
+with `NRestarts=0`. The first probe failed before service start because `/run`
+is `noexec`; the corrected `/bin/sh` fixture passed. All temporary units and
+fixtures were removed; the real token remained `root:root 0600`, production
+RO PID 2123201 and the live endurance actor stayed unchanged. Evidence is in
+ignored `dist/auth-same-mount-vps-20261214/`. Actual renewed JWT, FUSE reads,
+private overlay and reboot acceptance remain open. The older restart-unit
+checkpoint below is historical and is superseded by this source candidate.
+The focused rclone `TokenFile` test passed on Windows using the same source
+instance across atomic replacement. Native `systemd-analyze verify` returned
+exit 0 for the exact candidate mount and path files (SHA-256
+`ed1f43ebfaee14c02e9138d63f4161c582a766359df53b9d360784610d3e0be5`
+and `d31da8867112ec671dd810db12b47b3a18f8e75636c661ef78f4236a5f44c105`).
+Those temporary copies were removed, reclaiming 12,288 SSD bytes by `df`.
+The first local Go attempt was blocked by sandbox write denial to the user
+module cache; the same focused test passed with approved access to that cache.
+
 Current SDK follow-up: a loopback reproducer confirmed metadata retry can
 reuse a stalled HTTP/2 connection if another response body keeps it busy.
 Both ordinary and read-only old-client cases failed with two requests on

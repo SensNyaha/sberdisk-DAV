@@ -67,6 +67,14 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
+- 14.12.2026: в candidate source исправлено противоречие контракту v1:
+  `LoadCredential` snapshot плюс refresh unit перемонтировали FUSE при ротации
+  JWT. Теперь mount читает защищённый файл в tmpfs на каждом запросе, а path
+  unit запускает только отсутствующий mount. Изолированный native systemd
+  probe прошёл первый старт по появлению synthetic token и увидел новую версию
+  после atomic rename при том же PID/нуле рестартов. Реальный JWT, production
+  mount, overlay и reboot не проверены этой пробой; текущий actor не менялся.
+  Evidence: `dist/auth-same-mount-vps-20261214/` (ignored).
 - Attended Sber ID/MFA and verified-TLS `GET /profile` are confirmed. A protected
   current-token handoff to VPS tmpfs also passed. Headless renewal still returns
   `action_required`; reconnect, expiry/reboot recovery and unattended rotation

@@ -1839,24 +1839,25 @@ id -u sberdav >/dev/null 2>&1 || sudo useradd --system --gid sberdav \
 sudo install -d -m 0755 /etc/sberdav /usr/local/libexec
 sudo install -d -m 0750 -o sberdav -g sberdav /mnt/sberdisk
 sudo install -m 0755 deploy/systemd/sberdav-mount-ro.sh /usr/local/libexec/sberdav-mount-ro
+sudo install -m 0755 deploy/systemd/sberdav-auth-token-owner.sh /usr/local/libexec/sberdav-auth-token-owner
 sudo install -m 0640 -o root -g sberdav deploy/systemd/sberdav-rclone.conf /etc/sberdav/rclone.conf
-sudo install -m 0644 deploy/systemd/sberdav-mount.service deploy/systemd/sberdav-mount.path deploy/systemd/sberdav-mount-refresh.service /etc/systemd/system/
+sudo install -m 0644 deploy/systemd/sberdav-mount.service deploy/systemd/sberdav-mount.path /etc/systemd/system/
 sudo ln -sT -- "$release" /opt/sberdav/current
 sudo systemctl daemon-reload
 sudo systemctl enable --now sberdav-mount.path sberdav-mount.service
 ```
 
-The unit loads `/run/sberdav-credentials/token.json` into its private
-systemd credential directory. The rclone launcher overrides only the
-`sber` remote's token file with that protected copy; it does not change the
-owner or mode of the tmpfs source file. This lets systemd copy an initial
-root-owned `0600` token for the unprivileged mount process without widening
-the source file's permissions. Rclone maps remote options to
+The service reads the `0600` token in the `0700` tmpfs credential directory.
+A restricted privileged pre-start helper accepts only a regular root- or
+`sberdav`-owned token, refuses symlinks, and hands an attended root-owned
+bootstrap token to `sberdav`. The rclone launcher points the `sber` remote
+at this same protected file. The backend reloads it on each request, so an
+atomic JWT replacement does not restart or unmount the active FUSE process.
+Rclone maps remote options to
 `RCLONE_CONFIG_<REMOTE>_<OPTION>` environment variables; see the
 [rclone environment-variable documentation](https://rclone.org/docs/#environment-variables).
-The path unit activates a small restart unit after credential publication.
-The restart reloads systemd's credential copy and stages the new token for
-rclone; starting an already active mount would leave its existing copy in use.
+The path unit starts the mount when a credential appears and leaves an
+already active mount running after later replacements.
 With `Type=notify`,
 the service reports readiness after rclone mounts the remote. The unit
 uses the host mount namespace so the directory is visible to consumers.
@@ -1942,9 +1943,9 @@ The service condition and the rclone configuration use the same path
 for the credential.
 
 At boot, systemd can start the service if the token already exists.
-When the token is restored or atomically replaced later, the path unit
-activates `sberdav-mount-refresh.service`, which restarts the mount. This
-reloads the `LoadCredential` snapshot and stages the rotated token for rclone.
+When the token is restored later, the path unit starts the mount. A later
+atomic replacement leaves the FUSE PID and mount intact; the backend reads
+the new file on its next request.
 
 For a manual recovery, create the private credential directory if
 needed and pipe one JWT from a trusted source into the CLI on stdin.
@@ -1961,7 +1962,7 @@ systemctl is-active sberdav-mount.path sberdav-mount.service
 The importer refuses empty, multiline or oversized input before
 changing the credential store. The file is lost on reboot because it
 lives on tmpfs. The path unit starts the mount once a manual import or
-auth watcher restores the file and restarts it after token rotation. For
+auth watcher restores the file. Token rotation leaves the mount running. For
 maintenance, stop the path unit before stopping the mount service so token
 publication cannot start it.
 

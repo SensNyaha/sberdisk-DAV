@@ -9,15 +9,13 @@ Type=notify
 NotifyAccess=main
 User=sberdav
 Group=sberdav
-LoadCredential=token.json:/run/sberdav-credentials/token.json
-ExecStartPre=/usr/bin/test -r %d/token.json
-# systemd exposes credentials through a service ACL; stage a private 0600 copy
-# because the backend rejects group/world-readable token modes.
-RuntimeDirectory=sberdav-mount
-RuntimeDirectoryMode=0700
-RuntimeDirectoryPreserve=no
-ExecStartPre=+/usr/bin/install -o sberdav -g sberdav -m 0600 %d/token.json /run/sberdav-mount/token.json
-ExecStart=/usr/local/libexec/sberdav-mount-ro /opt/sberdav/current /etc/sberdav/rclone.conf /mnt/sberdisk /run/sberdav-mount/token.json
+# The trusted watcher atomically replaces this private tmpfs file. The
+# backend reloads it on each request, so credential rotation keeps the FUSE
+# process and open mount intact. The helper also admits a root-owned 0600
+# token from attended/manual bootstrap before the watcher starts.
+ExecStartPre=+/usr/local/libexec/sberdav-auth-token-owner /run/sberdav-credentials/token.json
+ExecStartPre=/usr/bin/test -r /run/sberdav-credentials/token.json
+ExecStart=/usr/local/libexec/sberdav-mount-ro /opt/sberdav/current /etc/sberdav/rclone.conf /mnt/sberdisk /run/sberdav-credentials/token.json
 Restart=on-failure
 RestartSec=30
 SuccessExitStatus=143 SIGTERM

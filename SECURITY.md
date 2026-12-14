@@ -5,9 +5,11 @@
 
 - Никогда не коммитить cookies, JWT, HAR, токен-файлы, OIDC code/state, браузерный профиль или личные файлы.
 - `chmod 600` для token.json, `0700` для каталога профиля; запускать от
-  отдельного непривилегированного пользователя. Для native read-only systemd
-  mount передавать root-provisioned token через `LoadCredential`, не расширять
-  права исходного файла.
+  отдельного непривилегированного пользователя. Native read-only systemd
+  mount читает токен из закрытого tmpfs-каталога. Узкий privileged pre-start
+  helper допускает только обычный файл `0600` владельца root/`sberdav`,
+  отказывает symlink и передаёт root-provisioned token пользователю `sberdav`.
+  Это позволяет backend перечитывать атомарно заменённый JWT без перемонтирования.
 - Использовать HTTPS с проверкой цепочки; не отключать TLS validation. SSH/VNC только через localhost/SSH tunnel, ни одного открытого VNC порта.
 - Remote auth-agent: обязательная взаимная аутентификация, TLS, private overlay/ACL, rate limiting; выдавать только JWT СберДиска и не передавать Sber ID cookies.
 - Никаких автоматических обходов CAPTCHA, SMS, MFA, антифрода, авторизационных проверок. При повторной проверке личности возвращать `action_required`.

@@ -147,6 +147,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Check native auth and same-mount credential units
+        run: python3 scripts/test_auth_service_units.py
       - name: Build and reproduce the sealed internal Linux release candidate
         run: bash scripts/ci_offline_rc_package.sh
   chunkfuse-stock-crash:
