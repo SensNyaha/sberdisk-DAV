@@ -42,6 +42,8 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         service = unit["Service"]
         self.assertEqual(one(unit, "Service", "User"), "sberdav")
         self.assertEqual(one(unit, "Service", "Group"), "sberdav")
+        self.assertEqual(one(unit, "Service", "ExecStartPre"),
+                         "+/usr/local/libexec/sberdav-auth-token-owner " + TOKEN)
         self.assertEqual(one(unit, "Service", "EnvironmentFile"), "/etc/sberdav/auth-watch.env")
         self.assertNotIn("Environment", service)
         self.assertEqual(set(service["LoadCredential"]), {
@@ -50,7 +52,7 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
             "client-key.pem:/etc/sberdav/pki/client-key.pem",
         })
         command = one(unit, "Service", "ExecStart").split()
-        self.assertEqual(command[:3], ["/usr/local/bin/sberdisk-auth", "auth", "remote-watch"])
+        self.assertEqual(command[:3], ["/opt/sberdav/current/bin/sberdisk-auth", "auth", "remote-watch"])
         for pair in (
             ("--ca", "%d/agent-ca.pem"),
             ("--cert", "%d/client.pem"),
@@ -62,6 +64,9 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertEqual(one(unit, "Service", "RuntimeDirectory"), "sberdav-credentials")
         self.assertEqual(one(unit, "Service", "RuntimeDirectoryMode"), "0700")
         self.assertEqual(one(unit, "Service", "UMask"), "0077")
+        owner_helper = (UNITS / "sberdav-auth-token-owner.sh").read_text(encoding="utf-8")
+        self.assertIn('if [ -L "$token" ]; then', owner_helper)
+        self.assertIn('chown --no-dereference sberdav:sberdav -- "$token"', owner_helper)
         for key, expected in (
             ("NoNewPrivileges", "yes"),
             ("PrivateTmp", "yes"),

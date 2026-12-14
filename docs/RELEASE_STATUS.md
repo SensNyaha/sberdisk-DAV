@@ -19,12 +19,42 @@ constructor regression) passed in 64.681s. ChunkFS race passed in 76.979s;
 format, SDK/ChunkFS/FUSE vet and Linux owner build passed, with no OOM.
 Negative control, isolated sources, raw logs/state and candidate binary are
 retained in ignored `dist/metadata-busy-h2-20261214/`. This SDK candidate
-still requires hosted CI, a paired RC build and bounded real-provider proof.
-The independent 608 MiB full-lifecycle actor/SSD guard remain live on pinned
-`6eec3bb` (scope `cfcb458624daf41c`), not this new SDK. Its current limits are
-64 GB / 50,000 ops, 12h scenario / 13h Go / 14h service, 90% CPU and 2 GiB.
-Hosted run `49321043306` passed for `6eec3bb`; that result does not cover
-this later SDK change. No active binary was replaced or failed actor replayed.
+subsequently passed hosted run `49324523862` for exact commit `052ec61`.
+Its paired six-artifact RC passed local verification (59,429,192-byte ZIP,
+SHA-256 `e408fa02cf19354bc9385afc4a44de932d28bfa98b79b64daae28bc0eaa17fb6`)
+and the RO pair is staged inactive in `/opt/sberdav/releases/052ec614da6f80b5c1c7860a6dacfbc532ad43d2`.
+No production selector/unit was changed. A bounded GET-only canary using the
+packaged owner passed six independent seed ranges and EROFS in 18.204s;
+all 4,903 protected files remained unchanged. Ledger advanced by 196,608 bytes
+and six operations to 48,664,640,924 / 96,000,000,000 bytes and 25,132 ops,
+without reset/refund. This is healthy-provider range proof, not another full
+file SHA or a forced live HTTP/2 stall. The first canary correctly refused
+a different mountpoint before ledger spend; its failure is retained, and the
+distinct v2 used the queue's original immutable mountpoint. Raw evidence:
+ignored `dist/metadata-busy-h2-20261214/live-v2-evidence/`.
+
+The independent 608 MiB actor remained pinned to `6eec3bb` (scope
+`cfcb458624daf41c`), with 64 GB / 50,000-op and 12h/13h/14h bounds. It
+**FAILED after 1,937.58s**, not on the increased budget: the source SDK
+reported `stage=visibility cause=not_visible uncertain=true`; FUSE rejected
+writes with EIO. Do not equate this with the separately confirmed HTTP/2
+defect. No actor was restarted, no unknown POST replayed, and no active
+binary was replaced. Original ledger is retained at 1,816,133,632 bytes and
+866 operations. Independent teardown found actor/guard cgroups and test
+mount absent, with production RO PID 2123201 and zero restarts.
+
+The frozen state has 350 current/retired references, 351 SDK owned receipts,
+381 staged records and two Volume pending blocks; no final exists. One
+pending block has a receipt, while the other corresponds to the sole SDK
+pending v4 record. That record preserves its pre-dispatch 2,097,152-byte
+SHA-256 and `multipartAcknowledged=true`; this is not yet a confirmed owned
+receipt. All original evidence is retained. The 33,752,137-byte frozen
+snapshot has SHA-256
+`ba43ec7e6ecfa85f2c22862b7d8a4975f5dc056a859a517806a5c553538de22b`,
+saved locally under ignored `dist/endurance-budget64-v2-20261214/` and on VPS.
+Next is an exact GET-only pending-upload inspection with the existing SDK
+verifier; neither metadata alone nor this snapshot authorizes quarantine
+clearing or retrying the POST. Full mixed endurance remains open.
 
 **v1 is not ready for production.** The 4 GiB stock publication, cleanup of all
 1,491 source chunks, independent cold full-SHA read, and EROFS check passed.
@@ -527,6 +557,120 @@ PID 2123201 with zero restarts.
 
 ## Remaining release gates
 
+On 2026-12-14 a single GET-only inspection of the failed fresh endurance
+scope's acknowledged beta upload returned `content_sha256_verified` for the
+exact 2,097,152-byte pending marker (source and download SHA-256 both
+`225dfc69d37a4edb35c5ac1561df9315820c4af0aba237c14d2b13aef3e75221`).
+The marker remained byte-identical (SHA-256 `f8efd2df3aea78c4959f2161f2beb106ce0c4032921235e4b6396df15f2f88d3`).
+The read-only SDK client issued no mutation; the original cumulative ledger
+conservatively reserved 2,097,153 bytes and three operations, now
+1,818,230,785/64,000,000,000 bytes and 869 operations. The original actor
+remains failed and its journal quarantined. This observation does not yet
+recover an owned receipt or prove the full endurance run. Exact provider ID,
+exclusive owner proof and the existing acknowledged-recovery contract must
+be reviewed before any local receipt recovery. Private service/result logs
+are retained under `dist/endurance-budget64-v2-20261214/pending-inspection/`.
+
+That exact continuation subsequently completed. A separate metadata GET
+identified provider ID `1548259013` at 2,097,152 bytes. The SDK's existing
+`RecoverAcknowledgedSandboxUpload`, with a mutation-blocked client, repeated
+the full SHA and ID proof, wrote exactly one owner receipt, and released only
+that pending marker. `Volume.Recover` then read the same object and committed
+block 35 at the original key/SHA. The other volume's manifest SHA stayed
+`92362bdc29b407c85162cb0c7f18f289f95ed35348a22dc00c5439723fee568a`.
+The before-image tar remains sealed at SHA-256
+`ba43ec7e6ecfa85f2c22862b7d8a4975f5dc056a859a517806a5c553538de22b`;
+the failed actor and its remaining alpha pending evidence are preserved.
+Three GET-only continuation services finished successfully with no restart or
+cloud mutation. Ledger spend advanced conservatively to
+1,822,425,093/64,000,000,000 bytes and 878 operations; no reset/refund.
+Three completed temporary helper binaries were deleted after exact SHA
+checks, reclaiming 30,343,168 bytes by `df`. Production read-only PID 2123201
+and zero restarts were unchanged. This recovers one pending source only; the
+fresh full endurance acceptance remains open.
+
+The other original pending source already had its own SDK receipt (provider
+ID `1548263746`). A separate bounded GET-only `Volume.Recover` committed
+block 109 at the original key/SHA
+`459e6f9144f789352744a5932bc2a4e00e50154e70aaeda3e83ca5012d2a4eb3`.
+Independent copied manifests now show `Pending=null` in both volumes and
+the exact committed block refs; the receipt and failed actor's sealed
+before-image remain. The preserved ledger is now
+1,824,522,246/64,000,000,000 bytes and 881 operations. The four temporary
+continuation binaries were removed after matching SHA and inactive units;
+SSD free is 11,641,278,464 bytes (72% used), 1,490,944 more than before
+these continuations despite their temporary uploads. RAM available is
+2,265,460,736 bytes, swap off, no observed OOM or restart; production RO
+PID 2123201 is unchanged. The failed original actor must never be replayed;
+its recovered manifests and cumulative ledger remain sealed for independent
+review. A fresh full-scope acceptance is required for the release gate.
+
+A fresh full-scope acceptance was then launched separately on commit
+`052ec614da6f80b5c1c7860a6dacfbc532ad43d2` in
+`/_go_sberdisk_rwtest_shareden_fcd202cf99def205`, with action SHA-256
+`ec61740db0495f211f25876cacdeb20b6795fd24aaf83613471e42ccb710daef`.
+The original failed scope and its ledger remain untouched. The bounded actor
+unit `sberdav-shared-endurance64-fcd202cf99def205.service` has invocation
+`e3b23ad67e5248ef93a06c5d9088605a`; its SSD/RAM guard has invocation
+`7ddb2bb72f5c416fae323c36aa35fbd9`. Both were active with zero restarts
+at the initial checkpoint. The 12-hour scenario retains the 64-GB cumulative
+payload ceiling, 50,000-op cap, 90% CPU, 2-GiB RAM, zero swap and dedicated
+SSD stop guard. This run has no acceptance result yet. The initial local
+build command targeted the root Go module and failed before execution; the
+correct nested-module offline build passed using pinned Go 1.26.11.
+An independent trusted-PC `browser-renew --force` returned `action_required`
+after finding/clicking the login button; fresh interactive Sber ID/MFA remains
+necessary. No token was transmitted during that attempt. An inactive rollout
+plan with exact old/new hashes is preserved in ignored
+`dist/endurance-052ec61-next/production-rollout-review.json`; production
+activation has not occurred.
+
+While that actor ran, the candidate read-only mount helper was installed
+inactive at `/usr/local/libexec/sberdav-mount-ro` with exact SHA-256
+`d39a47b6ffe9654cf7d0f2825a58caeef0c067ab4fccf4a2b1d706032af260da`.
+`systemd-analyze verify` passed for the candidate mount service, credential
+path and refresh service. Their temporary VPS copies were removed after
+hash verification; the candidate units were not installed or activated.
+The inactive `/opt/sberdav/current` selector was then created and its target
+and exact rclone/plugin SHA verified against the staged `052ec61` pair. The
+old unit still refers directly to `d4a45c9` and continued at PID 2123201
+with zero restarts. The original production unit SHA remained
+`92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197`
+and the RO mount retained PID 2123201/zero restarts. The live endurance
+actor and SSD guard were still active, no restart, no OOM (cgroup peak
+110,858,240 bytes). Latest SSD free was 11,571,093,504 bytes (73% used),
+RAM available 2,212,392,960 bytes. This is only static rollout preparation.
+The matching `052ec61` auth binary (SHA-256
+`2ae5dac218acd18762350bd995b39a0e77f95f31168d1e698465118c342813e1`)
+was staged inactive in that release; its verified temporary upload was
+removed. This did not renew or transmit credentials.
+The remaining packaged runtime files (`sberdisk-chunkfuse`, `chunkmerge` and
+the experimental RW plugin) were subsequently staged under the same inactive
+release after matching package SHA-256; their temporary upload copies were
+removed. The production plugin path still points to the original d4 RO pair.
+
+A source/VPS ACL review then found the candidate mTLS watcher would start as
+`sberdav` against the real `root:root 0600` tmpfs token, so its first local
+comparison would fail. The candidate unit now calls a restricted privileged
+pre-start helper to hand an existing regular 0600 token to `sberdav`, refusing
+symlinks and foreign ownership; the watcher itself stays unprivileged and
+uses the staged `052ec61` auth binary. Linux static unit/shell checks passed,
+and a separate synthetic root-owned token on VPS became readable to
+`sberdav`; symlink refusal passed. The first synthetic probe failed before
+execution because its temporary script lacked the executable bit; it was
+removed and the corrected probe passed. The real token remains root-owned
+0600, the watcher and private overlay are still inactive, and production RO
+PID 2123201 was unchanged. This corrects the startup contract only; actual
+remote renewal, credential rotation and reboot recovery are still open.
+An isolated native systemd oneshot then used `User=sberdav`,
+`NoNewPrivileges=yes`, `ProtectSystem=strict`, `PrivateNetwork=yes` and the
+same privileged `ExecStartPre=+` directive. It converted only a synthetic
+root-owned 0600 token, and the unprivileged `ExecStart` read check passed;
+unit result was success, exit 0, zero restarts. The real token stayed
+root:root 0600. The synthetic runtime directory/unit were removed and
+systemd reloaded; original production PID and active endurance actor did not
+change. Evidence is retained in ignored `dist/auth-owner-vps-20261214/`.
+
 - Explain the remaining 8,537,580-byte 4-GiB quota difference. The separate
   4,096-byte two-job purge difference is reconciled to a concurrent owned
   4-KiB canary whose exact purge returned 4,096 quota bytes. The 82,113-byte
@@ -547,7 +691,7 @@ PID 2123201 with zero restarts.
   checks passed. The original source-review deadline failure is preserved;
   uninterrupted endurance acceptance remains open. See [the scope record](SHARED_STAGING_TWO_STOCK_LIVE.md#2026-12-14--exact-cleanup-and-quota-for-the-december-13-scope).
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
-- Hosted CI is accepted for source commit `723f380`: run `49212665711`
-  passed all eight jobs. Any later source/workflow change needs its own
-  corresponding hosted result.
+- Hosted CI accepted source commit `052ec61`: run `49324523862` passed all
+  eight jobs. The auth watcher unit/helper change above needs its own hosted
+  result after publication.
 - Complete production rollout, rollback and final v1 acceptance.

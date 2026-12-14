@@ -1,3 +1,22 @@
+## 2026-12-14 — Make native auth watcher read the protected bootstrap token
+
+- The VPS bootstrap token is `root:root 0600` in tmpfs, while the candidate
+  mTLS watcher runs as `sberdav`. Its first token comparison would fail before
+  a remote refresh. The unit now invokes a narrowly scoped privileged helper
+  that accepts only an existing regular `0600` token owned by root or
+  `sberdav`, refuses symlinks, and hands ownership to `sberdav`; an absent
+  token remains available for first remote import. The watcher itself stays
+  unprivileged and uses the staged release auth binary.
+- The Linux unit contract and shell syntax passed offline. A synthetic VPS
+  root-owned token was handed to `sberdav` and a symlink was refused; the real
+  root-owned token, production mount, and active endurance actor were unchanged.
+  The helper is installed inactive. Actual mTLS renewal and rotation remain
+  open until attended SSO and private overlay are available.
+- An isolated native systemd oneshot repeated the handoff under the watcher's
+  unprivileged user, strict filesystem sandbox, disabled network and
+  `ExecStartPre=+`; its synthetic token became readable and the unit exited 0.
+  The fixture was removed while the real token remained root-owned 0600.
+
 ## 2026-12-14 — Recover metadata GETs on a busy HTTP/2 connection
 
 - An unrelated active response can keep an HTTP/2 connection busy after a
