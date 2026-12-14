@@ -100,8 +100,17 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 	if os.Getenv(profile+"_PARENT") == "" || os.Getenv(profile+"_TOKEN") == "" {
 		t.Fatal("native live endurance requires explicit state and credential paths")
 	}
-	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, 24_000_000_000)
-	live.cleanupAfterPublish = os.Getenv(profile+"_GC_PURGE") == "1"
+	cleanupAfterPublish := os.Getenv(profile+"_GC_PURGE") == "1"
+	transferBytes := int64(24_000_000_000)
+	if cleanupAfterPublish {
+		// The retained 608 MiB scope required 48 GB across independent review,
+		// bounded GC/purge passes and cold reads. Each pass reproves finals.
+		// Admit the complete existing acceptance path without rotating/resetting
+		// its ledger mid-run. This remains within the ordinary-file SDK ceiling.
+		transferBytes = 64_000_000_000
+	}
+	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, transferBytes)
+	live.cleanupAfterPublish = cleanupAfterPublish
 	if live.cleanupAfterPublish {
 		for _, approval := range []string{"SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_CHUNK_DELETE", "SBERDISK_APPROVE_TRASH_PURGE"} {
 			if os.Getenv(approval) != "1" {
@@ -122,6 +131,11 @@ func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
 	tier := sharedStagingEndurance
 	tier.imageBytes = 0
 	tier.timeout = 8 * time.Hour
+	if cleanupAfterPublish {
+		// Include the measured multi-hour proof and cleanup passes in the
+		// one uninterrupted run; individual GET deadlines remain unchanged.
+		tier.timeout = 12 * time.Hour
+	}
 	testOrdinaryStockSharedStaging(t, tier, &live)
 }
 

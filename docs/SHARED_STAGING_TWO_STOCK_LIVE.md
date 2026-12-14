@@ -1,6 +1,93 @@
 # Two simultaneous stock Transmission clients, shared staging — real SberDisk acceptance
 
+## 2026-12-14 — exact cleanup and quota for the December 13 scope
+
+The separate scope `/_go_sberdisk_rwtest_shareden_c2f4920fbe5c4a31`
+published alpha (335,544,337 bytes) and beta (301,989,859 bytes). Its original
+`sberdav-shared-endurance-gcpurge-b82508e-r3.service` remains **FAILED**:
+at 8,554.82 seconds the independent alpha source review reached its metadata
+GET deadline. Neither the successful later cleanup nor a separate reader
+changes that original outcome. No writer actor was replayed.
+
+The separately sealed combined purge plan SHA-256 is
+`8aedb475e47bcf51a9ea59c789b5642694a30bb3cfea83f7b2694f74ebb16cc9`.
+Its 20 bounded passes completed with exactly 1,221 confirmed sources,
+zero retained targets, and 2,560,622,592 source bytes. The loop unit is
+inactive/success with zero restarts; its memory peak was 35,831,808 bytes
+and memory events were zero. An independent offline verifier matched the
+exact plan, every confirmed target, and all 2,442 SDK attempted/absent
+receipts; no pending SDK intent remained. Both protected final manifests
+matched their original review digests and had no source references, staging,
+or pending operations. Namespace review digest also matched. Review digests
+use Go's JSON encoder including its trailing newline; raw file hashes are
+preserved separately for the before/after cold audit.
+
+Saved quota observations reconcile exactly:
+
+| Observation | Used bytes | Available bytes |
+| --- | ---: | ---: |
+| Original scope baseline | 109,736,500,843 | 1,021,987,381,653 |
+| Before combined purge | 112,934,657,631 | 1,018,789,224,865 |
+| After combined purge | 110,374,035,039 | 1,021,349,847,457 |
+
+Creation increased used quota by 3,198,156,788 bytes, exactly sources plus
+finals. Purge released 2,560,622,592 bytes. Remaining used quota above the
+baseline is exactly 637,534,196 final bytes. This scope reconciles; it does
+not explain the other 4 GiB fixture's 8,537,580-byte discrepancy.
+
+Before post-purge cold reads, the original ledger was
+47,389,375,908 / 96,000,000,000 bytes and 23,254 operations. It was never
+reset or refunded. A first read-only startup refused the 96 GB ledger in
+the small-file admission tier before any API traffic, with all evidence and
+counters unchanged. That failed invocation is retained. The distinct v2
+reader uses the supported large-file admission tier with the same ledger;
+its actual reads remain limited to the exact two finals. Invocation
+`b13a1a553b6d45edb8c7cf502a0c9aac` is running with a 40-minute reader
+deadline, a 45-minute systemd limit, 75% of one CPU, 384 MiB RAM, no swap,
+and private test mounts. It requires both full SHA-256 values, EROFS and
+unchanged state/queue/journal inventory, excluding only the monotonic ledger.
+The separate post-purge cold audit **passed** at 14:56:03 UTC after about
+1,145 seconds. Alpha and beta matched both original full SHA-256 values;
+each write-open returned EROFS. The independent before/after inventory
+matched all 4,903 protected files byte-for-byte, including namespace,
+manifests, queue and SDK journal. Ledger advanced by exactly 637,534,196
+bytes / 1,824 operations to 48,026,910,104 / 96,000,000,000 bytes and
+25,078 operations, without reset/refund. No provider mutation was allowed.
+The unit is inactive/success with zero restarts; the test mount and cgroup
+are absent. Observed peak was 54,210,560 bytes; terminal journal reports
+51.6 MiB, zero swap, and all observed memory events were zero.
+Original r3 remains FAILED; this independent recovery/cleanup/read proof
+does not convert it into an uninterrupted endurance PASS.
+
+At 14:42:44 UTC SSD was 72% used with 11,851,714,560 bytes free; this was
+only 2.63 MB below the 14:31 preflight. Production remained `sber: fuse.rclone`
+read-only. Final independent teardown retained production PID 2123201 and
+zero restarts. At 14:56:32 UTC SSD remained 72% used with 11,794,616,320
+bytes free and 2,294,697,984 available RAM. The intervening inactive release
+staging accounts for most net disk growth. Five exact completed audit helper
+duplicates were then removed from `/var/tmp`, reclaiming 24,576 bytes;
+final free space was 11,794,632,704 bytes. Logs, recovery state, original
+owner binary, receipt evidence and credential were retained. Evidence and
+one-use audit scripts are retained in ignored
+`dist/postpurge-shared-c2f4920f-20261214/` and the original VPS scope.
+
 ## Native ext4 endurance profile from 2026-12-01
+
+2026-12-14 fixture correction: the explicit `GC_PURGE=1` variant now admits
+64 GB and a 12-hour overall context; retention-only remains 24 GB / 8 hours.
+The completed prior scope required about 48 GB for the existing independent
+proofs, repeated bounded cleanup passes and cold reads, so its original
+24 GB admission could not cover the full path without manual rotation.
+This changes only the opt-in test's overall resource envelope. Final/source
+sizes and identities, SHA/EROFS/quota assertions, individual GET deadlines,
+64-target pass bounds, 50,000-operation ceiling and no-unknown-POST-replay
+rules are unchanged. It does not explain or fix the prior metadata timeout.
+Existing live guard/file-tier/quota unit selections passed under race in
+1.020s with pinned Go 1.26.11; vet and Linux test-binary compile passed.
+The first local validation attempt could not execute the test from noexec
+tmpfs; a distinct container with executable private tmpfs passed. No OOM
+occurred. Logs/state are retained under ignored `dist/endurance-budget64*`.
+Fresh full real-provider acceptance is still required; no new PASS is claimed.
 
 `TestOrdinaryStockEnduranceSharedStagingRealProvider` adds a 608 MiB
 profile for the target VPS. Two independent Transmission clients share

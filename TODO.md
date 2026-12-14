@@ -1,3 +1,15 @@
+2026-12-14 shared-scope post-purge acceptance: the distinct `c2f4920fbe5c4a31`
+scope completed all 1,221 permanent purges and released exactly 2,560,622,592
+quota bytes. Independent cold FUSE full SHA-256 and EROFS passed for both
+finals (637,534,196 bytes); all 4,903 protected files are unchanged. Ledger
+is 48,026,910,104 / 96,000,000,000 bytes and 25,078 ops, without reset.
+Audit unit is inactive/success, test mount/cgroup absent, memory events zero,
+observed peak 54,210,560 bytes and no restarts. Production RO PID 2123201 is
+unchanged. SSD 72%, free 11,794,632,704 bytes; five helper duplicates reclaimed
+24,576 bytes. The original r3 writer remains failed at source review;
+uninterrupted mixed endurance is still open. Full record:
+`docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
+
 R3 update supersedes the alpha status below: its 612-confirmed/one-retained
 GC transaction is settled as `retained`; GET-only recovery released the shared
 queue fence without replaying DELETE or changing the final, manifest, or live
@@ -64,9 +76,14 @@ handoff were confirmed. Automated renewal/reconnect/expiry/reboot remain open.
 Targeted Linux recovery diagnostics and vet passed; full private evidence is in
 ignored `dist/`.
 
+Hosted CI update, 2026-12-14: run `49212665711` passed all eight jobs on
+source commit `723f380c454100f9e71413312ebe5e54ac075a16`, including kernel
+FUSE/crash recovery and reproducible RC packaging. Historical pending-hosted
+notes below are superseded for that commit; source changes require fresh CI.
+
 Remaining v1 gates: explain the 4 GiB quota gap, complete mixed endurance/fault
-recovery, validate unattended authorization, get hosted CI green for current
-HEAD, complete production rollout/rollback, and perform final acceptance.
+recovery, validate unattended authorization, complete production
+rollout/rollback, and perform final acceptance.
 The separate 4,096-byte two-job purge shortfall is strongly reconciled to a
 concurrent owned 4-KiB canary: a fresh verified-TLS review found the exact
 object, then its bounded selective purge reduced `UsedBytes` by exactly 4,096

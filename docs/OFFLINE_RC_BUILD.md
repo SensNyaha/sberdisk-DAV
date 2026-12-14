@@ -5,6 +5,47 @@ The writable torrent path remains the guarded ChunkFUSE implementation.
 The production rclone SberDisk plugin is read-only; the experimental RW
 plugin is a separate, sandbox-constrained test component.
 
+## 2026-12-14 deployment artifact from hosted-green `723f380`
+
+Hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
+passed all eight jobs for `723f380c454100f9e71413312ebe5e54ac075a16`,
+including the independent A/B reproducible-package job. One additional local
+build produced a retained deployment artifact for that exact commit, without
+repeating the full regression or A/B test. Its sealed source has 953 files;
+the existing pinned Go 1.26.11 builder ran with networking disabled, two CPU
+and 2 GiB limits, and a fresh task-owned cache. The first attempt failed on
+the old cache's filesystem ACL; that failed log/state is preserved. The fresh
+build passed the independent six-binary, provider-isolation, dependency,
+memory-event and archive checks, with zero OOM events.
+
+The ZIP is 59,408,589 bytes, SHA-256
+`e905e78aaa9ea27b7ff0324a9ee088dd1211a8f9cba192814dd64397bf05a24e`.
+All six binary/plugin hashes are identical to the earlier `4edb11c` build;
+the intervening changes affect tests, documentation and CI, not production
+Go source or module dependencies. The new archive binds the artifact to the
+exact hosted-green source. This does not claim local repetition of the A/B
+build or independent equality with an unavailable hosted ZIP.
+
+The standard `stage-ro` tool installed the RO pair into the inactive VPS
+directory `/opt/sberdav/releases/723f380c454100f9e71413312ebe5e54ac075a16`.
+Independent remote SHA checks match the retained manifest:
+
+| File | SHA-256 |
+| --- | --- |
+| rclone | `486091bc7ad1f57c3fbed5fc3f7e7b87ded1ac509876103d7e6aa855a58ae424` |
+| RO plugin | `e4ad8b92f6f2ef85e4c763da7f4a7a880c1eb09471c6d916cdff2df8a1da5354` |
+
+Production `/mnt/sberdisk` remains the original RO mount, PID 2123201 and
+zero restarts. No service, credential or release selector was changed.
+The uploaded ZIP and three exact temporary staging-script copies were
+removed after local evidence retention; `df` free space increased by
+59,461,632 bytes to 11,795,542,016 bytes (72% used). Persistent release
+files account for about 59 MB of net SSD growth. Evidence, failure logs,
+container states, source archive, ZIP and remote `release.json` are in ignored
+`dist/rc-deploy-723f380-v2-20261214/` (first attempt lacks the `v2` suffix).
+The manifest remains `production_accepted=false`; actual rollout, rollback,
+authorization and remaining real-provider acceptance are open.
+
 ## 2026-12-13 internal candidate from `4edb11c`
 
 The sealed archive for commit `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`

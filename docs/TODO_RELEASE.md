@@ -152,6 +152,25 @@
 
 **Полноценный воспроизводимый релиз. Приоритет P1; статус IN_PROGRESS.**
 
+- 14.12.2026: hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
+  succeeded for exact source commit `723f380c454100f9e71413312ebe5e54ac075a16`.
+  All eight jobs passed, including actual Ubuntu kernel FUSE, stock crash,
+  qBittorrent, Windows journal and reproducible RC packaging. The public jobs
+  response is preserved in ignored `dist/postpurge-shared-c2f4920f-20261214/`.
+  Historical pending-hosted notes below are superseded for that source commit.
+  Deployment/rollback and production acceptance remain open.
+
+- 14.12.2026: the actual original production pair `d4a45c9` passed an
+  unprivileged scoped fresh-start proof with systemd credential staging,
+  loaded-plugin mapping, exact two final names/sizes, first-byte reads,
+  EROFS and teardown. No production service was switched. All 4,903
+  protected files and production hashes/PID were unchanged; memory events
+  were zero. Original ledger retained conservative external-reader
+  prepayments (637,534,212 bytes / 48 ops), with no refund/reset; these are
+  not observed wire traffic. Evidence: ignored `dist/rollback-d4-20261214/`.
+  This closes the old-pair fresh-start prerequisite; actual production
+  rollout/rollback, reboot and unattended authorization remain open.
+
 - Результат: проверенные linux/amd64 CLI и парные host/plugin, текущие
   source/CI/docs/units, installation/update/recovery и чистый release ZIP.
 - Код: [go.mod](../go.mod), [rclone module](../integrations/rclone/go.mod),

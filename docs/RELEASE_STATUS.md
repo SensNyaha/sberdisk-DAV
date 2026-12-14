@@ -18,34 +18,111 @@ remain unchanged. The cache concurrency fixture now admits its existing
 32-reader test load without changing the production request bound. These are
 test corrections only. Seven targeted recovery tests passed under `-race` in
 42.050 seconds; the complete ChunkFUSE suite passed under `-race` in 821.135
-seconds and `go vet ./...` passed. Hosted CI has not yet run on these changes.
+seconds and `go vet ./...` passed. Hosted execution subsequently passed as
+recorded below.
 
 Hosted run `49161244664` on the prior `origin/main` (`06f4b63`) passed seven
 of eight jobs. The `chunkfuse-stock-crash` job's session and acknowledged-body
 SIGKILL recovery tests passed; its final log assertion failed because Go
 indents nested subtest `PASS` lines. The exact preserved hosted log was checked
 against the corrected POSIX grep locally. This commit updates that matcher to
-accept leading whitespace. The fix has not been pushed, and hosted CI has
-not rerun against it, so the CI release gate remains open.
+accept leading whitespace. Hosted run
+[49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
+subsequently completed successfully on the exact commit
+`723f380c454100f9e71413312ebe5e54ac075a16`. All eight jobs succeeded:
+SDK, Windows journal, ChunkFUSE core, stock crash recovery, qBittorrent FUSE,
+rclone plugin, rclone plugin FUSE, and reproducible offline RC package.
+The public jobs API was independently checked on 2026-12-14; its response
+is retained under ignored `dist/postpurge-shared-c2f4920f-20261214/`.
+This closes hosted execution for that source commit; production acceptance
+and real-provider gates remain separate.
 
-The separate shared-endurance beta GET-only GC planner is running on the VPS
-from its sealed plan. At the 2026-12-14 20:20 UTC observation it was active
-without restarts, with a 21,012,480-byte cgroup memory peak and no payload
-ledger reset. The cumulative ledger was 21,237,891,080 / 32,000,000,000 bytes
-and 12,591 operations. SSD was 72% used with 11,968,401,408 bytes free; RAM
-available was 2,537,508,864 bytes, swap was disabled. The plan is GET-only;
-its completion, exact target comparison and subsequent cleanup are still
-pending.
+A local deployment ZIP for that same commit passed the existing independent
+artifact checks: 59,408,589 bytes, SHA-256
+`e905e78aaa9ea27b7ff0324a9ee088dd1211a8f9cba192814dd64397bf05a24e`.
+Its six binary/plugin hashes equal the previously audited `4edb11c` build.
+The exact-source RO pair is staged inactive on the VPS; production service
+and mount were not switched. Removed upload duplicates reclaimed 59,461,632
+bytes; SSD remained 72% used with 11,795,542,016 bytes available. See
+[the deployment artifact record](OFFLINE_RC_BUILD.md#2026-12-14-deployment-artifact-from-hosted-green-723f380).
 
-The newer committed HEAD `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`, which
+Read-only rollback preflight found the actual production pair at
+`/opt/sberdav/releases/d4a45c9`, not behind `/opt/sberdav/current` (which
+is not a symlink). Original rclone SHA-256 is
+`575e9b8f47592f6ab821d2ccd75efc2ce20820cee5ba57bee8690c108e348793`;
+original RO plugin SHA-256 is
+`2437c174ca439376569cada6ab655ecbdffa80de5ee3f9cf5e104b160dab9ff0`.
+Unit/config hashes and credential mode, without credential content, are
+retained in ignored `dist/postpurge-shared-c2f4920f-20261214/rollback-baseline.json`.
+Changing only a release symlink would not update the existing production
+unit. Its actual old pair and secure credential-loading path subsequently
+passed a scoped fresh-start proof as recorded below. Production remains
+unchanged; staged/fresh-start evidence alone does not establish actual
+production activation/rollback acceptance.
+
+At 15:11 UTC the original `d4a45c9` rclone/plugin pair ran as `sberdav` in
+an isolated read-only systemd mount of the disposable scope's `files/` tree.
+Both old artifact hashes were pinned, and `/proc` mapping confirmed the
+actual old plugin loaded. Systemd loaded the existing root-owned token;
+`ExecStartPre` staged a `0600 sberdav` copy in its private runtime. The two
+expected names/sizes, one-byte reads of alpha/beta, EROFS, unmount and runtime
+cleanup passed. This is a startup/rollback-prerequisite proof, **not** a new
+full-SHA proof, actual production switch, or unattended-auth acceptance.
+
+Controller invocation `4712decff9d44cb5b530bfca31614dd7` and worker both
+ended inactive/success with no restarts. Worker peak was 15,687,680 bytes,
+memory events were zero; controller journal reported a 53.2 MiB peak and no
+swap. Independent local verification matched all 4,903 protected files and
+the unchanged production PID/unit/config/old-binary hashes. Original ledger
+reservations advanced, without reset/refund, by 637,534,212 bytes and 48
+operations to 48,664,444,316 / 96,000,000,000 bytes and 25,126 operations.
+Those are conservative external-reader prepayments, **not measured HTTP
+traffic**: the verifier requested two bytes, with 64 KiB VFS chunks and no
+disk cache. Sixteen exact local reservations and unused spend are retained.
+The provider received no mutation request. The old custom host emitted its
+known nonfatal missing-overview diagnostic; the FUSE/read/EROFS/exit checks
+all passed independently of that message.
+
+Four completed helper duplicates were removed after evidence retention,
+reclaiming 28,672 bytes. SSD remained 72% used with 11,792,855,040 bytes free;
+RAM available was 2,278,621,184 bytes, swap off. Both test cgroups, the
+temporary unit file and credential runtime are absent. Production is still
+RO at PID 2123201 and zero restarts. Exact action, raw journals, reservations,
+before/after inventories and terminal results remain in ignored
+`dist/rollback-d4-20261214/evidence/` and the original VPS scope.
+
+Separate post-purge acceptance of the December 13 shared scope completed:
+both finals (637,534,196 bytes total) passed full cold FUSE SHA-256 and EROFS.
+All 1,221 sources have confirmed permanent purge receipts; measured quota
+release is exactly 2,560,622,592 bytes. The entire scope reconciles to the
+original account-quota baseline, leaving exactly the finals' size after purge.
+Independent before/after comparison matched all 4,903 protected files.
+The cumulative ledger is 48,026,910,104 / 96,000,000,000 bytes and 25,078
+operations, without reset. Audit invocation
+`b13a1a553b6d45edb8c7cf502a0c9aac` ended inactive/success, test mount/cgroup
+absent, no restarts and observed peak 54,210,560 bytes with memory events zero.
+Production remained RO at PID 2123201. Five completed helper duplicates
+reclaimed 24,576 bytes; latest SSD free space was 11,794,632,704 bytes (72%).
+The original stock actor remains failed at its source-review deadline;
+uninterrupted mixed endurance and wider fault acceptance remain open. See
+[the exact scope record](SHARED_STAGING_TWO_STOCK_LIVE.md#2026-12-14--exact-cleanup-and-quota-for-the-december-13-scope).
+
+The separate retained shared-endurance beta cleanup has completed all
+625/625 source GC and purge operations. Its 1,310,720,000-byte source sum
+matches the measured quota release; the protected final remains intact.
+The detailed terminal evidence is recorded below. This supersedes the older
+beta-planner-running checkpoint, whose recorded time was inconsistent with
+the terminal timeline; it is not evidence of a currently active planner.
+
+The historical candidate `4edb11c1a6f0c86b14b61bb983f0708c2c298bb2`, which
 includes the credential-staging restart fix, now also passes the local
 reproducible RC package gate. Its sealed source has 953 files / 9,175,040 bytes;
 two six-binary Linux/amd64 builds and two 59,395,095-byte ZIPs matched exactly
 (SHA-256
 `fce5da4d322399317dbbe74902b5c582c0addf41788ac4a4f67ec1e3e1f5b774`). Both
-builds recorded zero OOM events. This is an internal artifact only: hosted CI,
-publication, deployment and rollback are still open; the package manifest
-remains `production_accepted=false`.
+builds recorded zero OOM events. Its successor `723f380` has the hosted CI
+and inactive staging evidence above. Production rollout and rollback remain
+open; the package manifest remains `production_accepted=false`.
 
 After local hash verification, the exact completed 771,239,404-byte remote
 build tree and its unused builder image were removed. VPS `df` free space
@@ -439,11 +516,14 @@ PID 2123201 with zero restarts.
   The existing two-client endurance profile now has a separately gated
   continuation that reviews the exact two published jobs, runs bounded GC and
   selective purge, measures quota release, and repeats cold full-SHA/EROFS
-  checks. Its Linux/amd64 test binary compiles; this new branch has not run
-  against SberDisk, so it does not yet close the gate.
+  checks. The December 13 scope published both finals but its actor failed
+  during source review. Separate cleanup confirmed all 1,221 source purges
+  and exactly 2,560,622,592 quota bytes released; its whole-scope quota also
+  reconciles. Separate post-purge full-SHA/EROFS and all 4,903 immutable-file
+  checks passed. The original source-review deadline failure is preserved;
+  uninterrupted endurance acceptance remains open. See [the scope record](SHARED_STAGING_TWO_STOCK_LIVE.md#2026-12-14--exact-cleanup-and-quota-for-the-december-13-scope).
 - Validate unattended auth renewal, reconnect, expiry, reboot and rotation.
-- Publish the local hosted-log matcher fix and obtain green hosted
-  CI. Run `49161244664` failed only its final grep assertion on the prior
-  `06f4b63`; the relevant recovery tests passed, but the fixed workflow has not
-  run on GitHub.
+- Hosted CI is accepted for source commit `723f380`: run `49212665711`
+  passed all eight jobs. Any later source/workflow change needs its own
+  corresponding hosted result.
 - Complete production rollout, rollback and final v1 acceptance.
