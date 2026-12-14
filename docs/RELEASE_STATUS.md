@@ -2,6 +2,30 @@
 
 ## Current checkpoint — 2026-12-14
 
+Current SDK follow-up: a loopback reproducer confirmed metadata retry can
+reuse a stalled HTTP/2 connection if another response body keeps it busy.
+Both ordinary and read-only old-client cases failed with two requests on
+one connection. The admitted timeout/reset retry now clones the standard
+transport into a separate pool, preserving TLS/proxy/redirect/timeouts and
+the read-only wrapper, with keep-alive disabled for the retry. Existing
+attempt counts, caller deadlines, payload reservations and mutation paths
+are unchanged. Custom transports retain their previous behavior. The fixed
+case used two connections, returned metadata, and finished the held response
+without losing bytes. This is a confirmed SDK defect; the older VPS source
+deadline log does not prove that particular incident had this cause.
+
+Focused race passed in 9.562s; full SDK race (including the real read-only
+constructor regression) passed in 64.681s. ChunkFS race passed in 76.979s;
+format, SDK/ChunkFS/FUSE vet and Linux owner build passed, with no OOM.
+Negative control, isolated sources, raw logs/state and candidate binary are
+retained in ignored `dist/metadata-busy-h2-20261214/`. This SDK candidate
+still requires hosted CI, a paired RC build and bounded real-provider proof.
+The independent 608 MiB full-lifecycle actor/SSD guard remain live on pinned
+`6eec3bb` (scope `cfcb458624daf41c`), not this new SDK. Its current limits are
+64 GB / 50,000 ops, 12h scenario / 13h Go / 14h service, 90% CPU and 2 GiB.
+Hosted run `49321043306` passed for `6eec3bb`; that result does not cover
+this later SDK change. No active binary was replaced or failed actor replayed.
+
 **v1 is not ready for production.** The 4 GiB stock publication, cleanup of all
 1,491 source chunks, independent cold full-SHA read, and EROFS check passed.
 The source plan sums to 6,253,707,264 bytes; provider `UsedBytes` fell by

@@ -9,10 +9,94 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestMetadataTimeoutRetryWithActiveHTTP2Body(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		t.Run(fmt.Sprintf("read_only=%t", readOnly), func(t *testing.T) {
+			type connKey struct{}
+			var connections, requests atomic.Int64
+			var heldConnection atomic.Int64
+			var h2 atomic.Bool
+			release := make(chan struct{})
+			var once sync.Once
+			unblock := func() { once.Do(func() { close(release) }) }
+			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				id := r.Context().Value(connKey{}).(int64)
+				h2.Store(r.ProtoMajor == 2)
+				if r.URL.Path == "/hold" {
+					heldConnection.Store(id)
+					fmt.Fprint(w, "a")
+					w.(http.Flusher).Flush()
+					select {
+					case <-release:
+						fmt.Fprint(w, "z")
+					case <-r.Context().Done():
+					}
+					return
+				}
+				requests.Add(1)
+				if id == heldConnection.Load() {
+					<-r.Context().Done()
+					return
+				}
+				fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
+			}))
+			srv.EnableHTTP2 = true
+			srv.Config.ConnContext = func(ctx context.Context, _ net.Conn) context.Context {
+				return context.WithValue(ctx, connKey{}, connections.Add(1))
+			}
+			srv.StartTLS()
+			defer srv.Close()
+			defer unblock()
+			var c *Client
+			var err error
+			source := fakeSource{Credentials{Authorization: "only-local-fixture"}}
+			if readOnly {
+				c, err = NewReadOnly(source)
+			} else {
+				c, err = New(source)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			tr := srv.Client().Transport.(*http.Transport).Clone()
+			tr.ForceAttemptHTTP2 = true
+			tr.ResponseHeaderTimeout = 150 * time.Millisecond
+			c.httpClient.Transport = tr
+			if readOnly {
+				c.httpClient.Transport = readOnlyTransport{base: tr}
+			}
+			defer c.httpClient.CloseIdleConnections()
+			c.endpoint = srv.URL
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/hold", nil)
+			held, err := c.httpClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Body.Close()
+			var first [1]byte
+			if _, err = io.ReadFull(held.Body, first[:]); err != nil || first[0] != 'a' {
+				t.Fatal("held response did not start", err)
+			}
+			_, err = c.List(ctx, "/fixture", 1, 100)
+			if err != nil || requests.Load() != 2 || connections.Load() != 2 || !h2.Load() {
+				t.Fatalf("retry reused the busy HTTP/2 connection: requests=%d connections=%d h2=%t err=%v", requests.Load(), connections.Load(), h2.Load(), err)
+			}
+			unblock()
+			rest, err := io.ReadAll(held.Body)
+			if err != nil || string(rest) != "z" {
+				t.Fatalf("retry interrupted the other active body: bytes=%q err=%v", rest, err)
+			}
+		})
+	}
+}
 
 // A server can leave one HTTP/2 connection alive while requests on it stop
 // producing headers. A bounded GET retry should recover on a fresh connection.

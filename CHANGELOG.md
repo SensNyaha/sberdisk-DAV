@@ -1,3 +1,20 @@
+## 2026-12-14 — Recover metadata GETs on a busy HTTP/2 connection
+
+- An unrelated active response can keep an HTTP/2 connection busy after a
+  metadata header timeout. Closing idle connections did not retire that
+  connection, so the permitted retry could hit the same stall again.
+- After an admitted timeout/reset retry, standard transports now use a
+  separate connection pool with keep-alive disabled for that retry. TLS,
+  proxy, dial, header timeout, redirects and read-only wrappers are retained;
+  active bodies and upload transports remain intact. Retry counts, deadlines
+  and mutation rules are unchanged; custom transports retain prior behavior.
+- The busy-stream loopback negative control failed on the old SDK in normal
+  and read-only modes (two GETs, one connection). The fix recovered on the
+  second connection and preserved the original response bytes. Full SDK race
+  passed in 64.681s; ChunkFS race in 76.979s, vet and owner build passed.
+- The real endurance actor remains sealed to `6eec3bb`; this change is not
+  deployed into it and does not establish a new live-provider PASS.
+
 ## 2026-12-13 — Complete beta source GC and rebuild the internal RC
 
 - The ordinary-layout beta fixture reached terminal GC for all 625 reviewed

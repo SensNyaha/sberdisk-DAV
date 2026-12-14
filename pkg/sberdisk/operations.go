@@ -54,6 +54,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 	unauthorizedRefreshUsed := false
 	transportRetries := 0
 	consecutiveImmutableTimeouts := 0
+	retryClientIsolated := false
 	for attempt := 0; attempt < 4; attempt++ {
 		creds, err := c.source.Credentials(ctx)
 		if err != nil {
@@ -96,7 +97,7 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 			preflightLookup := ctx.Value(uploadPreflightLookupKey{}) == true
 			if (retryTimeout || retryReset) && ctx.Err() == nil {
 				// HTTP/2 can retain a live connection whose streams no
-				// longer receive headers. A second GET on that same idle
+				// longer receive headers. A second GET on that same
 				// connection merely repeats the timeout. Retire idle GET
 				// connections before retry/return; active response bodies
 				// and the separate non-replayable upload pool stay intact.
@@ -130,6 +131,17 @@ func (c *Client) request(ctx context.Context, method, resource string, q url.Val
 					err = urlErr.Err
 				}
 				return nil, fmt.Errorf("sberdisk %s GET transport: %w", resource, err)
+			}
+			if (retryTimeout || retryReset) && !retryClientIsolated {
+				// Another streaming response can keep a stalled HTTP/2
+				// connection busy, so CloseIdleConnections cannot retire it.
+				// Isolate only this already-admitted GET retry; leave active
+				// bodies and the separate upload transport intact.
+				if fresh, ok := freshGETRetryClient(client); ok {
+					client = fresh
+					retryClientIsolated = true
+					defer fresh.CloseIdleConnections()
+				}
 			}
 			transportRetries++
 			if ctx.Value(immutableLookupResetRetryKey{}) == true && retryTimeout {
