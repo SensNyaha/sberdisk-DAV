@@ -9,6 +9,10 @@ if [ "$#" -ne 0 ] || [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
 fi
 
 umask 077
+# The attended bootstrap/import may leave the current token root-owned. The
+# fixed importer runs as sberdav and must be able to read it before it can
+# preserve or atomically replace it after provider verification.
+/usr/local/libexec/sberdav-auth-token-owner /run/sberdav-credentials/token.json
 exec /usr/sbin/runuser -u sberdav -- \
     /opt/sberdav/current/bin/sberdisk-auth token import \
     --verify --file /run/sberdav-credentials/token.json

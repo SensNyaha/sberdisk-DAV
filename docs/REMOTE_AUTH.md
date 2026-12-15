@@ -120,7 +120,10 @@ the existing SSH service:
 
 - `deploy/ssh/sberdav-token-push.sh` is intended as the forced command for a
   dedicated SSH key. It accepts no command or arguments, runs as `sberdav`,
-  and imports to the fixed tmpfs token path. `token import --verify` checks the
+  and imports to the fixed tmpfs token path. It first normalizes an existing
+  root-owned 0600 token through the root-owned token-owner helper, so the
+  unprivileged importer can verify/compare it before atomic replacement.
+  `token import --verify` checks the
   candidate with verified-TLS `GET /profile` before the atomic save. A failed
   check leaves the previous token in place; importing an identical valid token
   does not rewrite the file or disturb the mount.

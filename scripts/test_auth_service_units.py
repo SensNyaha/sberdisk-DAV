@@ -41,6 +41,8 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         helper = (ROOT / "deploy" / "ssh" / "sberdav-token-push.sh").read_text(encoding="utf-8")
         self.assertIn('[ "$#" -ne 0 ]', helper)
         self.assertIn('"${SSH_ORIGINAL_COMMAND:-}"', helper)
+        self.assertIn("/usr/local/libexec/sberdav-auth-token-owner " + TOKEN, helper)
+        self.assertLess(helper.index("sberdav-auth-token-owner"), helper.index("runuser -u sberdav"))
         self.assertIn("/usr/sbin/runuser -u sberdav --", helper)
         self.assertIn("sberdisk-auth token import", helper)
         self.assertIn("--verify --file " + TOKEN, helper)

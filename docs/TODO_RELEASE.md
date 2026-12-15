@@ -75,9 +75,16 @@
   token path is `0600 root:root` and unreadable by the `sberdav` service user;
   an API listing using the exact mount binary/plugin/config therefore failed
   before provider access with `cannot read token`. Do not start reconnect,
-  restart, expiry or unattended-delivery acceptance until credential staging
-  and forced-command paths are repaired and the whole service-user preflight
-  passes. No JWT was sent and no provider object was changed in this preflight.
+  restart, expiry or unattended-delivery acceptance until the installed unit
+  points at an owner-accessible staged credential and the forced-command path
+  is installed. No provider object was changed in this preflight.
+  A second isolated preflight used a temporary `0600 sberdav:sberdav` copy in
+  tmpfs and passed one read-only listing with the exact production
+  binary/plugin/config as `sberdav`; names were discarded and the temporary
+  file removed. The existing configured path remains wrong. The local forced
+  importer now runs the installed token-owner helper before the verified import
+  so it can safely handle a root-owned current token; offline regression is
+  required before any SSH/key installation or live delivery test.
 
 - 15.12.2026: supersedes the older `action_required` checkpoint below:
   attended Sber ID/MFA and one forced headless renewal from the dedicated

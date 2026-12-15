@@ -19,10 +19,22 @@ binary and plugin. Its config points `token_file` to
 user cannot read it. A read-only root listing from `sberdav`, using the exact
 mount binary, plugin path and config, failed locally with `cannot read token`
 before reaching SberDisk. The active mount process itself was not probed or
-restarted. This is a credential staging/access preflight failure, so no live
-reconnect/restart or API-health claim is made from this check. Repair must first
-make the service's verified credential staging and forced-command delivery
-paths agree, then repeat the complete preflight before an isolated test.
+restarted. This is a credential staging/access failure in the current unit;
+repair the installed credential path and forced-command delivery before a
+reconnect/restart test.
+
+A follow-up isolated the network/API question without changing the configured
+token or mount: a temporary tmpfs copy was owned by `sberdav` with mode `0600`,
+then the exact production rclone binary/plugin/config performed one read-only
+root listing as `sberdav`; it passed and output names were discarded. The
+temporary copy was removed on exit. This confirms API reachability with
+correctly staged credentials, while the current configured path remains
+unreadable. The candidate SSH importer now calls the already-installed
+root-owned token-owner helper before importing, fixing the same root-owned-file
+case; static regression validation passes. The deployed mount unit still uses
+the older direct rclone command rather than the checked-in credential-staging
+launcher; the production rollback baseline and exact old binary/plugin pair are
+preserved. No production service or unit was changed.
 
 The corrected local Docker A/B RC build passed for exact commit `5d72ad2`
 (957 source files): two builds matched byte-for-byte, all six binary/plugin
