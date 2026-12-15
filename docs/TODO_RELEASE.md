@@ -76,17 +76,19 @@
 - The candidate is staged under a versioned path. The current selector points
   to it solely for the forced auth importer; the active production mount is
   still the original direct `d4a45c9` unit. One manual headless task call and
-  one Scheduler run both delivered a provider-verified token; the hourly loop
-  is running. Token field matched locally and on VPS in memory; VPS tmpfs ACL
-  is now `0600 sberdav:sberdav`. No SSO/MFA challenge was required.
+  one Scheduler run both delivered a provider-verified token. The first full
+  60-minute cycle passed at 21:41:15 UTC with `renewal=ok-or-not-due`; this
+  proves periodic delivery but not renewal at JWT expiry. Token field matched
+  locally and on VPS in memory; VPS tmpfs ACL is `0600 sberdav:sberdav`. No
+  SSO/MFA challenge was required.
 - Candidate read-only API listing, isolated FUSE listing/EROFS, explicit
   shadow-service restart, and token-arrival `PathChanged` boot simulation all
   passed. The real production service was not restarted. Whole-VPS reboot is
   untested and not authorized as part of this acceptance.
-- Still open: observe one full hourly interval; wait for the user to handle any
-  future `action_required`; perform real reboot acceptance only in a separately
-  approved window; production switch/rollback and final acceptance remain
-  blocked by the user's unresolved 8,537,580-byte quota decision.
+- Still open: validate JWT refresh/expiry and any future `action_required`;
+  perform real reboot acceptance only in a separately approved window;
+  production switch/rollback and final acceptance remain blocked by the user's
+  unresolved 8,537,580-byte quota decision.
 - Exact unit/config rollback copies were created root-only under
   `/var/lib/sberdav-maintenance/` and SHA-match the prior active baseline. The
   production switch/rollback order, including a 180-second timer-based rollback

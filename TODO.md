@@ -1,4 +1,12 @@
-2026-12-16 final-acceptance update: hosted run `49648562269` passed all 8/8
+2026-12-16 final-acceptance update: hosted run `49651325994` passed all 8/8
+jobs on documentation checkpoint `bb2eb81e7458ab2b1cd1d1e45b4a4b14d384f7b3`;
+its RC artifact SHA-256 is
+`d521cd8e6f3a9063bbb6d8cba9fc1f415e8ca0a31f2fdafd69aa464c24c39961`.
+Task Scheduler completed the first full hourly interval at 21:41:15 UTC with
+`renewal=ok-or-not-due delivery=provider-verified`. This confirms periodic
+delivery of the still-valid JWT, not refresh after expiry. No SSO/MFA prompt.
+
+2026-12-16 prior final-acceptance update: hosted run `49648562269` passed all 8/8
 jobs on `b10ab9854576b51114410f3bc92c6ee50f60adca`, including the qBittorrent/
 kernel-FUSE gate after adding bounded apt transport retries while retaining
 exact dependency pins. RC artifact SHA-256 is
