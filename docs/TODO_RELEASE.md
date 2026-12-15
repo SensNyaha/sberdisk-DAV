@@ -262,6 +262,13 @@
   memory peaks 586,915,840 / 569,618,432 bytes, zero OOM events. Hosted CI for
   this exact commit has not run.
 
+- 15.12.2026 current source checkpoint `ca5d48a092141f03dcc9d30af1e48fe0f2233c22`
+  passed another full local Docker A/B package and independent verify. ZIP
+  SHA-256 `ad70673e7b3c3948f8f5b1d36f32ce009a11aa0b8cf31497bf6dd816a8471b08`;
+  peaks 584,323,072 / 568,066,048 bytes, all OOM counters zero. Six
+  binary/plugin hashes match the green hosted `13bf25a` run. Hosted CI for this
+  current range is not yet run; `production_accepted=false`.
+
 - 15.12.2026 final candidate: exact source `45a890154b0929f086b21d252d9b261a9c0561d2`
   passed the corrected Docker A/B package workflow. Both Linux/amd64 builds
   matched byte-for-byte, all six binary/plugin hashes matched the prior hosted

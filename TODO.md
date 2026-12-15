@@ -1,3 +1,9 @@
+2026-12-15 current exact-HEAD `ca5d48a`: full Docker A/B package and verifier
+passed. RC SHA-256
+`ad70673e7b3c3948f8f5b1d36f32ce009a11aa0b8cf31497bf6dd816a8471b08`;
+memory peaks 584323072/568066048 bytes, OOM counters zero. Hosted CI for the
+range is still pending.
+
 2026-12-15 preflight: current `/opt/sberdav/current` points to old release
 `052ec614`; its auth CLI rejects `token import --verify`. The forced delivery
 helper/key must wait until the compatible verified RC CLI is staged in an
