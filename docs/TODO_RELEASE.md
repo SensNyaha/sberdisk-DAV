@@ -193,6 +193,16 @@
 
 **Полноценный воспроизводимый релиз. Приоритет P1; статус IN_PROGRESS.**
 
+- 15.12.2026 18:04 UTC: hosted run `49609690744` for exact source
+  `13bf25a30894ce867c69d826d052c334700704b1` was 7/8 green; only
+  `chunkfuse-core` was still running. The `offline-rc-package` job succeeded
+  and GitHub listed artifact `16912283013`,
+  `sberdav-internal-rc-13bf25a30894ce867c69d826d052c334700704b1`, 59,445,293
+  bytes, not expired. The unauthenticated artifact-download API returned 401,
+  so the ZIP payload and embedded checksums have not yet been independently
+  reviewed. Full hosted CI, authenticated download/checksum review and
+  deployment/rollback acceptance remain open.
+
 - 14.12.2026: hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
   succeeded for exact source commit `723f380c454100f9e71413312ebe5e54ac075a16`.
   All eight jobs passed, including actual Ubuntu kernel FUSE, stock crash,
