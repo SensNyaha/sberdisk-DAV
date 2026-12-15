@@ -52,7 +52,7 @@ function Assert-Ready {
     foreach ($path in @($authCli, $tokenFile, $profileDir, $sshKey, $knownHosts, $browser, $ssh, $sshKeygen)) {
         if (-not (Test-Path -LiteralPath $path)) { throw "Required SberDAV auth input is missing: $path" }
     }
-    & $sshKeygen -F '[5.183.189.127]:29079' -f $knownHosts 2>$null | Out-Null
+    & $sshKeygen -F '5.183.189.127' -f $knownHosts 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Pinned VPS host key is missing from the current user known_hosts file' }
 }
 
@@ -81,7 +81,8 @@ function Invoke-RenewAndPush {
             '-T', '-i', $sshKey, '-p', '29079',
             '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
             '-o', 'PasswordAuthentication=no', '-o', 'PreferredAuthentications=publickey',
-            '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$knownHosts",
+            '-o', 'StrictHostKeyChecking=yes', '-o', 'HostKeyAlias=5.183.189.127',
+            '-o', "UserKnownHostsFile=$knownHosts",
             '-o', 'GlobalKnownHostsFile=NUL', '-o', 'ConnectTimeout=10',
             'root@5.183.189.127'
         )

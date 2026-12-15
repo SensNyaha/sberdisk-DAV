@@ -53,6 +53,7 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertNotIn("--force", runner)
         self.assertIn("RedirectStandardInput = $true", runner)
         self.assertIn("StrictHostKeyChecking=yes", runner)
+        self.assertIn("HostKeyAlias=5.183.189.127", runner)
         self.assertIn("UserKnownHostsFile=$knownHosts", runner)
         self.assertIn("-Seconds 3600", runner)
         self.assertNotIn("StandardInput = $authorization", runner)
