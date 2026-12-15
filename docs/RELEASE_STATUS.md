@@ -86,6 +86,18 @@ data mutation. The test now logs normal-unmount errors and attempts lazy detach
 if the mount remains. This change awaits fresh hosted CI; no provider/VPS test
 was started from this failure.
 
+Current source commit `bcafe382aaec994fbee7c21eb092ebb5b14df156` passes the
+corrected local Docker A/B RC workflow and independent package verification.
+The ZIP SHA-256 is
+`d08fda6703922a19d60567c6b5772e42d2a098b304d1d008dfb76e50ea0c6d87`;
+source archive SHA-256 is
+`fcedcd685dfdc4b9746d51c713e83080b59a964bf8de4d84cfbda892121fecb2`.
+Both builds matched, the six binary/plugin hashes match the green hosted
+`13bf25a` run, and memory peaks were 587,182,080 / 558,096,384 bytes with all
+OOM counters zero. A `linux/amd64` compile-only build of the ChunkFUSE package
+also passed. The kernel test itself awaits a fresh hosted run; the package
+manifest still says `production_accepted=false`.
+
 The newer documentation checkpoint `ca5d48a092141f03dcc9d30af1e48fe0f2233c22`
 also passed the full Docker A/B workflow and package verification. Its RC ZIP
 SHA-256 is

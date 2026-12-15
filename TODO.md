@@ -1,3 +1,11 @@
+2026-12-15 current candidate `bcafe38`: full Docker A/B package and verifier
+passed, ZIP SHA-256
+`d08fda6703922a19d60567c6b5772e42d2a098b304d1d008dfb76e50ea0c6d87`;
+source archive SHA-256
+`fcedcd685dfdc4b9746d51c713e83080b59a964bf8de4d84cfbda892121fecb2`.
+Memory peaks 587182080/558096384 bytes, OOM counters zero. Linux/amd64
+compile-only package build passed. Hosted rerun must confirm the new teardown.
+
 2026-12-15 current exact-HEAD `ca5d48a`: full Docker A/B package and verifier
 passed. RC SHA-256
 `ad70673e7b3c3948f8f5b1d36f32ce009a11aa0b8cf31497bf6dd816a8471b08`;
