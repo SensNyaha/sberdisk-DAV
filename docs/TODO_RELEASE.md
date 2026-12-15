@@ -197,9 +197,17 @@
   `13bf25a30894ce867c69d826d052c334700704b1` completed successfully 8/8.
   The `offline-rc-package` job succeeded and GitHub listed artifact `16912283013`,
   `sberdav-internal-rc-13bf25a30894ce867c69d826d052c334700704b1`, 59,445,293
-  bytes, not expired. Authenticated local download is in progress; ZIP contents
-  and embedded checksums remain unverified. Deployment/rollback acceptance and
-  final release acceptance remain open.
+  bytes, not expired. The downloaded outer artifact is 59,445,293 bytes,
+  SHA-256 `032c73eee71687efcfc1dffdea1e1d84fe4d193467183681552969684199d5f2`;
+  its three-entry inventory and both checksum rows match. The contained RC ZIP
+  is 59,443,428 bytes, SHA-256
+  `ac2e335c229deda573140697d9b5853c9cc0d6ef4c9630d957cf5f02200edc63`.
+  `scripts/package_offline_rc.py verify` passed for the exact 957-file source,
+  all six binary/plugin hashes, ELF64 linux/amd64 types, Go 1.26.11 build info,
+  plugin isolation and source privacy scan. The hosted job itself completes two
+  builds and byte-compares them before upload. Manifest explicitly retains
+  `production_accepted=false`; deployment/rollback and final acceptance remain
+  open. Local files are ignored under `dist/ci-offline-rc-github-49609690744/`.
 
 - 14.12.2026: hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
   succeeded for exact source commit `723f380c454100f9e71413312ebe5e54ac075a16`.

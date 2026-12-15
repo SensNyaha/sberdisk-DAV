@@ -63,10 +63,18 @@ The current source candidate `13bf25a30894ce867c69d826d052c334700704b1` is
 on `origin/main`. Hosted Actions run `49609690744` completed successfully with
 all 8 jobs, including `offline-rc-package`. GitHub lists artifact
 `16912283013` (`sberdav-internal-rc-13bf25a30894ce867c69d826d052c334700704b1`)
-at 59,445,293 bytes with 14-day retention. Its authenticated download is in
-progress locally; the ZIP inventory and embedded checksums have not yet been
-verified. The earlier run on `01eee7d` still had no retained artifact, which
-is superseded by this run.
+at 59,445,293 bytes with 14-day retention. The downloaded outer artifact is
+retained under ignored `dist/ci-offline-rc-github-49609690744.zip`, SHA-256
+`032c73eee71687efcfc1dffdea1e1d84fe4d193467183681552969684199d5f2`. Its
+three-entry inventory and both `SHA256SUMS` records passed. The packaged RC
+ZIP is 59,443,428 bytes, SHA-256
+`ac2e335c229deda573140697d9b5853c9cc0d6ef4c9630d957cf5f02200edc63`; the
+independent `scripts/package_offline_rc.py verify` passed for exact source
+commit `13bf25a`, 957 files, linux/amd64, six binary/plugin hashes, source
+privacy scan and `production_accepted=false`. The CI packaging job passed on
+that exact commit; its script performs two builds and byte-compares them.
+This verifies reproducible packaging, not production acceptance. The earlier
+run on `01eee7d` had no retained artifact and is superseded by this run.
 
 Unattended auth/reconnect/reboot acceptance and production rollback remain
 open. The user decided to keep the 8,537,580-byte quota discrepancy as a
