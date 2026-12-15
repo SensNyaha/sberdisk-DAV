@@ -2,9 +2,10 @@
 jobs on documentation checkpoint `bb2eb81e7458ab2b1cd1d1e45b4a4b14d384f7b3`;
 its RC artifact SHA-256 is
 `d521cd8e6f3a9063bbb6d8cba9fc1f415e8ca0a31f2fdafd69aa464c24c39961`.
-Task Scheduler completed the first full hourly interval at 21:41:15 UTC with
-`renewal=ok-or-not-due delivery=provider-verified`. This confirms periodic
-delivery of the still-valid JWT, not refresh after expiry. No SSO/MFA prompt.
+Task Scheduler completed three consecutive hourly intervals at 21:41:15,
+22:41:16 and 23:41:18 UTC, each with `renewal=ok-or-not-due
+delivery=provider-verified`. This confirms periodic delivery of the still-valid
+JWT, not refresh after expiry. No SSO/MFA prompt.
 
 2026-12-16 prior final-acceptance update: hosted run `49648562269` passed all 8/8
 jobs on `b10ab9854576b51114410f3bc92c6ee50f60adca`, including the qBittorrent/
@@ -27,8 +28,7 @@ FUSE/EROFS, explicit service restart, and no-token `PathChanged` recovery
 simulation passed. All test mounts/units/temp token copies were removed.
 Production `/mnt/sberdisk` remains PID 2123201, RO, restarts 0; production
 service was not switched. VPS ended at 69% SSD / 12,957,794,304 bytes free,
-2,562,027,520 bytes RAM available, swap 0. Still open: a full hourly interval,
-real whole-VPS reboot acceptance, provider response for the unresolved
+2,562,027,520 bytes RAM available, swap 0. Still open: real whole-VPS reboot acceptance, provider response for the unresolved
 8,537,580-byte quota difference, production rollout/rollback and final v1
 acceptance. Keep the quota issue blocking release as previously directed.
 

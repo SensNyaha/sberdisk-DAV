@@ -76,9 +76,10 @@
 - The candidate is staged under a versioned path. The current selector points
   to it solely for the forced auth importer; the active production mount is
   still the original direct `d4a45c9` unit. One manual headless task call and
-  one Scheduler run both delivered a provider-verified token. The first full
-  60-minute cycle passed at 21:41:15 UTC with `renewal=ok-or-not-due`; this
-  proves periodic delivery but not renewal at JWT expiry. Token field matched
+  one Scheduler run both delivered a provider-verified token. Three
+  consecutive 60-minute cycles passed at 21:41:15, 22:41:16 and 23:41:18 UTC
+  with `renewal=ok-or-not-due`; this proves periodic delivery but not renewal
+  at JWT expiry. Token field matched
   locally and on VPS in memory; VPS tmpfs ACL is `0600 sberdav:sberdav`. No
   SSO/MFA challenge was required.
 - Candidate read-only API listing, isolated FUSE listing/EROFS, explicit
