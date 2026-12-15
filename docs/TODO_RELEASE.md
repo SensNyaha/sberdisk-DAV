@@ -248,6 +248,14 @@
 
 **Полноценный воспроизводимый релиз. Приоритет P1; статус IN_PROGRESS.**
 
+- 16.12.2026 follow-up: hosted run `49647066601` on `d7c4790` failed before
+  the qBittorrent/FUSE test, in the apt dependency-install step (exit 100);
+  the exact same pinned package set installed successfully in a clean local
+  Ubuntu 24.04 Docker container. GitHub exposes the exit result but requires
+  repository-admin access to download full job logs. Added three bounded APT
+  transport retries without changing package versions. The next hosted run
+  must verify this workflow fix; other completed jobs were green.
+
 - 15.12.2026 18:12 UTC: hosted run `49609690744` for exact source
   `13bf25a30894ce867c69d826d052c334700704b1` completed successfully 8/8.
   The `offline-rc-package` job succeeded and GitHub listed artifact `16912283013`,
