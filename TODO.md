@@ -1,3 +1,10 @@
+2026-12-16 final-acceptance update: hosted run `49648562269` passed all 8/8
+jobs on `b10ab9854576b51114410f3bc92c6ee50f60adca`, including the qBittorrent/
+kernel-FUSE gate after adding bounded apt transport retries while retaining
+exact dependency pins. RC artifact SHA-256 is
+`55cb79428051cf476eef1d239b7891a3c4cd93f3f3e955e8630d72d43f5bbebc`.
+The earlier `d7c4790` run's apt installation failure is preserved in history.
+
 2026-12-16 hosted/auth acceptance checkpoint. GitHub run `49633823278` is
 green 8/8 for `6a3eff1`; hosted RC artifact digest
 `f7b7530dab0d6ae2897aa949a57199f58eef5fc5c81a405f672c2b0999f153b6`.

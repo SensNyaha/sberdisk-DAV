@@ -253,8 +253,10 @@
   the exact same pinned package set installed successfully in a clean local
   Ubuntu 24.04 Docker container. GitHub exposes the exit result but requires
   repository-admin access to download full job logs. Added three bounded APT
-  transport retries without changing package versions. The next hosted run
-  must verify this workflow fix; other completed jobs were green.
+  transport retries without changing package versions. Hosted run
+  `49648562269` on `b10ab98` then passed all eight jobs, including that gate
+  and the long ChunkFUSE core suite. Artifact SHA-256 is
+  `55cb79428051cf476eef1d239b7891a3c4cd93f3f3e955e8630d72d43f5bbebc`.
 
 - 15.12.2026 18:12 UTC: hosted run `49609690744` for exact source
   `13bf25a30894ce867c69d826d052c334700704b1` completed successfully 8/8.
