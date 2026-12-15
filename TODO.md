@@ -1,3 +1,17 @@
+2026-12-15 final-acceptance preflight / RC reproducibility update. Corrected
+local Docker A/B packaging passed on `5d72ad2`, exact package verification
+passed (ZIP SHA-256
+`902c3c6af87a4670779e5444d9991d23b14c21aba42bdcd5eedc67aaf83d4843`), both
+builds byte-matched, six binary/plugin hashes matched the prior hosted RC, and
+OOM counters were zero. Hosted CI for this fix is still pending. Before live
+recovery tests, comprehensive read-only preflight found the dedicated SSH key
+is not authorized and no forced importer is installed. More critically, the
+active mount's token file is root-only and unreadable by its `sberdav` service
+user; an exact-environment read-only API listing stopped at local credential
+read. Production mount PID 2123201 was left untouched. No reconnect/restart
+test should begin until credential staging, forced delivery and service-user
+API preflight pass. See `docs/RELEASE_STATUS.md` and `docs/TODO_RELEASE.md`.
+
 2026-12-14 shared-scope post-purge acceptance: the distinct `c2f4920fbe5c4a31`
 scope completed all 1,221 permanent purges and released exactly 2,560,622,592
 quota bytes. Independent cold FUSE full SHA-256 and EROFS passed for both

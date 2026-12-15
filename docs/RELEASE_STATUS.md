@@ -2,6 +2,38 @@
 
 ## Current checkpoint — 2026-12-15
 
+Final-acceptance preflight (15.12.2026) completed before any reconnect/restart
+test. The local auth CLI, current token file, dedicated Chrome profile, SSH
+delivery key, pinned host key and OpenSSH executables are present; the token
+content was not printed. The active VPS mount is still the original read-only
+`sberdav-mount.service`, PID 2123201, with no restart or configuration change.
+The dedicated SSH key fingerprint (`SHA256:qV8dqV9OHz2br0uLdF5vGmdFwf2si7KhpQ2EKaZg9bI`)
+is absent from root's `authorized_keys`; the only listed key is unrestricted,
+`sshd -T` reports `forcecommand=none`, and `/usr/local/libexec/sberdav-token-push`
+is missing. Thus the hourly delivery path still cannot authenticate and there
+is no active forced-command importer to receive a token.
+
+The production mount unit runs as `sberdav` with the expected read-only rclone
+binary and plugin. Its config points `token_file` to
+`/run/sberdav-credentials/token.json`, which is `0600 root:root`; the service
+user cannot read it. A read-only root listing from `sberdav`, using the exact
+mount binary, plugin path and config, failed locally with `cannot read token`
+before reaching SberDisk. The active mount process itself was not probed or
+restarted. This is a credential staging/access preflight failure, so no live
+reconnect/restart or API-health claim is made from this check. Repair must first
+make the service's verified credential staging and forced-command delivery
+paths agree, then repeat the complete preflight before an isolated test.
+
+The corrected local Docker A/B RC build passed for exact commit `5d72ad2`
+(957 source files): two builds matched byte-for-byte, all six binary/plugin
+hashes matched the hosted `13bf25a` artifact, package verification passed, and
+the RC ZIP SHA-256 is
+`902c3c6af87a4670779e5444d9991d23b14c21aba42bdcd5eedc67aaf83d4843`.
+Peak measured memory was 770,248,704 and 588,271,616 bytes, with zero OOM
+events. This confirms the `core.autocrlf=false` archive fix locally. Hosted CI
+has not yet run on `5d72ad2`; the verified artifact still says
+`production_accepted=false`.
+
 The user's attended Sber ID/MFA login and one forced headless renewal have
 already succeeded on the dedicated Chrome profile; the resulting JWT passed
 verified-TLS `GET /profile`. The staged `bbc853e` read-only candidate also
@@ -83,10 +115,12 @@ File metadata matched; the content differences were line-ending conversions.
 A read-only `git archive` probe with `core.autocrlf=false` reproduced the
 hosted `source.tar` SHA-256 exactly
 (`1693931037a6b489e7fb805e7941f853b4c1e49d30912d6130e853d11eb57286`). The
-packaging script now pins that Git setting. The corrected local A/B build and
-a new hosted run for the fix are still required; do not distribute the
-diagnostic Windows ZIP. The hosted Linux artifact above remains independently
-verified for its exact source commit.
+packaging script now pins that Git setting. The corrected local Docker A/B
+build on `5d72ad2` passed and package verification succeeded; its ZIP SHA-256
+is `902c3c6af87a4670779e5444d9991d23b14c21aba42bdcd5eedc67aaf83d4843`.
+Do not distribute the diagnostic Windows ZIP. Fresh hosted CI for the fix is
+still required; the hosted Linux artifact above remains independently verified
+for its exact source commit.
 
 Unattended auth/reconnect/reboot acceptance and production rollback remain
 open. The user decided to keep the 8,537,580-byte quota discrepancy as a

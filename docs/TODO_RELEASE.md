@@ -67,6 +67,18 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
+- 15.12.2026 final-acceptance preflight, before any recovery test: the local
+  auth/token/profile/key/host-pin/executable paths exist, but read-only VPS
+  inspection found the dedicated delivery key absent from `authorized_keys`,
+  no forced command in effective sshd config, and the pinned importer missing.
+  The existing production mount remains untouched at PID 2123201. Its config
+  token path is `0600 root:root` and unreadable by the `sberdav` service user;
+  an API listing using the exact mount binary/plugin/config therefore failed
+  before provider access with `cannot read token`. Do not start reconnect,
+  restart, expiry or unattended-delivery acceptance until credential staging
+  and forced-command paths are repaired and the whole service-user preflight
+  passes. No JWT was sent and no provider object was changed in this preflight.
+
 - 15.12.2026: supersedes the older `action_required` checkpoint below:
   attended Sber ID/MFA and one forced headless renewal from the dedicated
   Chrome profile succeeded with verified-TLS `/profile`; the renewed token
@@ -216,8 +228,17 @@
   using `git -c core.autocrlf=false archive` matched the hosted source SHA
   exactly (`1693931037a6b489e7fb805e7941f853b4c1e49d30912d6130e853d11eb57286`).
   `scripts/ci_offline_rc_package.sh` now pins `core.autocrlf=false` for archive
-  creation. The corrected A/B build and hosted CI for that script fix remain
-  pending; the diagnostic Windows ZIP is retained only under ignored `dist/`.
+  creation. The diagnostic Windows ZIP is retained only under ignored `dist/`;
+  the corrected local A/B build is complete below.
+
+- 15.12.2026 follow-up: corrected Docker A/B build passed for exact commit
+  `5d72ad2` (957 source files). Both packages match byte-for-byte; the verified
+  RC ZIP SHA-256 is
+  `902c3c6af87a4670779e5444d9991d23b14c21aba42bdcd5eedc67aaf83d4843`.
+  Package verification passed; six binary/plugin hashes match the hosted
+  `13bf25a` artifact. Peak memory was 770,248,704 and 588,271,616 bytes, with
+  zero OOM events. Fresh hosted CI for the fix commit remains pending, and this
+  package still has `production_accepted=false`.
 
 - 14.12.2026: hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
   succeeded for exact source commit `723f380c454100f9e71413312ebe5e54ac075a16`.
