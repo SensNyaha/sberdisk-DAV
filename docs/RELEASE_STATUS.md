@@ -32,6 +32,16 @@ delivery/FUSE smoke remains valid evidence, while scheduled delivery remains
 unproven. Local Go tests, `go vet`, Windows/Linux CLI builds, PowerShell parsing
 and service-script guards passed.
 
+15.12 follow-up after the user's fresh Sber ID login: the stored dedicated
+Windows profile, JWT, SSH key and renewal script were present. Installing the
+project's logon/hourly Task Scheduler entry succeeded. Its first run reported
+`renewal=ok-or-not-due` but `delivery=failed`; a read-only SSH probe confirmed
+that `sshd` rejected the dedicated delivery key (`Permission denied`). The
+loop was stopped and the scheduled task removed, so no blind hourly retries
+remain active. No token was printed. The earlier one-shot delivery and shadow
+FUSE read/`EROFS` evidence remain valid; unattended scheduled delivery is still
+open and requires the restricted key to be provisioned on the VPS.
+
 Production was not switched: its read-only mount remains PID 2123201 with zero
 restarts. The existing mTLS watcher/overlay remains unavailable on this VPS;
 reconnect, expiry, unattended task operation and reboot recovery are still

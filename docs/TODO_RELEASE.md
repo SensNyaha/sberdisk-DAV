@@ -90,6 +90,16 @@
   open, as do reconnect, expiry and reboot. The existing VPS mTLS overlay
   remains unavailable; production is unchanged at PID 2123201/restart 0.
 
+- 15.12.2026 follow-up after the user's fresh login: the project logon/hourly
+  Task Scheduler entry installed successfully and its first run found no
+  renewal due, but protected delivery failed. A read-only SSH probe showed
+  `sshd` rejected the dedicated `vps-token-push` public key. The loop was
+  stopped and task removed; no automatic retries remain active. No token was
+  logged, and production mount/token state was not intentionally changed by
+  this diagnostic. The earlier one-shot forced-command handoff and shadow
+  read/EROFS remain valid; unattended scheduled delivery still needs the
+  restricted key provisioned on the VPS.
+
 - 14.12.2026: в candidate source исправлено противоречие контракту v1:
   `LoadCredential` snapshot плюс refresh unit перемонтировали FUSE при ротации
   JWT. Теперь mount читает защищённый файл в tmpfs на каждом запросе, а path
