@@ -1,3 +1,12 @@
+2026-12-15 final candidate `45a8901`: corrected Docker A/B packaging and
+exact RC verification passed. Package SHA-256
+`562d37b21c23b00219dee2cc5daa7117eb6c4dd374a935aefb5021b5b49a2c94`, source
+archive SHA-256
+`d42249820cb9013ef74cf22326776a8c424ae356d7060324dbbfbf9a66092616`; memory
+peaks 576278528/564707328 bytes and OOM counters zero. Static service guard
+passed (5 tests/1 platform skip); sealed-image `sh -n` passed. Hosted CI is
+still pending for this commit.
+
 2026-12-15 final-acceptance preflight / RC reproducibility update. Corrected
 local Docker A/B packaging passed on `5d72ad2`, exact package verification
 passed (ZIP SHA-256

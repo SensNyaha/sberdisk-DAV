@@ -46,6 +46,18 @@ events. This confirms the `core.autocrlf=false` archive fix locally. Hosted CI
 has not yet run on `5d72ad2`; the verified artifact still says
 `production_accepted=false`.
 
+After fixing the SSH importer ownership handoff, the exact source at
+`45a890154b0929f086b21d252d9b261a9c0561d2` passed another Docker A/B package
+run. Both Linux/amd64 builds matched byte-for-byte; the exact package verified
+and has SHA-256
+`562d37b21c23b00219dee2cc5daa7117eb6c4dd374a935aefb5021b5b49a2c94`.
+Source archive SHA-256 is
+`d42249820cb9013ef74cf22326776a8c424ae356d7060324dbbfbf9a66092616`;
+all six binary/plugin hashes match the hosted `13bf25a` artifact. Peak memory
+was 576,278,528 / 564,707,328 bytes, with all memory events zero. The sealed
+artifact manifest still says `production_accepted=false`; hosted CI for this
+commit has not run.
+
 The user's attended Sber ID/MFA login and one forced headless renewal have
 already succeeded on the dedicated Chrome profile; the resulting JWT passed
 verified-TLS `GET /profile`. The staged `bbc853e` read-only candidate also

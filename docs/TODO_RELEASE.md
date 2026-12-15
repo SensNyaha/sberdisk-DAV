@@ -83,8 +83,12 @@
   binary/plugin/config as `sberdav`; names were discarded and the temporary
   file removed. The existing configured path remains wrong. The local forced
   importer now runs the installed token-owner helper before the verified import
-  so it can safely handle a root-owned current token; offline regression is
-  required before any SSH/key installation or live delivery test.
+  so it can safely handle a root-owned current token; its offline static guard
+  and sealed-image shell syntax check both passed before SSH/key installation.
+  The static auth service guard passed (5 tests, 1 platform skip), and the
+  modified forced-command shell script passed `sh -n` in the sealed Docker
+  builder. Source fix is commit `45a8901`; deployment/key authorization and a
+  periodic delivery run have not yet been performed.
 
 - 15.12.2026: supersedes the older `action_required` checkpoint below:
   attended Sber ID/MFA and one forced headless renewal from the dedicated
@@ -246,6 +250,16 @@
   `13bf25a` artifact. Peak memory was 770,248,704 and 588,271,616 bytes, with
   zero OOM events. Fresh hosted CI for the fix commit remains pending, and this
   package still has `production_accepted=false`.
+
+- 15.12.2026 final candidate: exact source `45a890154b0929f086b21d252d9b261a9c0561d2`
+  passed the corrected Docker A/B package workflow. Both Linux/amd64 builds
+  matched byte-for-byte, all six binary/plugin hashes matched the prior hosted
+  artifact, and verification passed. Package SHA-256
+  `562d37b21c23b00219dee2cc5daa7117eb6c4dd374a935aefb5021b5b49a2c94`;
+  source archive SHA-256
+  `d42249820cb9013ef74cf22326776a8c424ae356d7060324dbbfbf9a66092616`.
+  Memory peaks were 576,278,528 / 564,707,328 bytes, with zero OOM events.
+  Hosted CI is pending for this commit; `production_accepted=false` remains.
 
 - 14.12.2026: hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
   succeeded for exact source commit `723f380c454100f9e71413312ebe5e54ac075a16`.
