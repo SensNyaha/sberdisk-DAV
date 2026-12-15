@@ -1,3 +1,17 @@
+2026-12-15 preflight: current `/opt/sberdav/current` points to old release
+`052ec614`; its auth CLI rejects `token import --verify`. The forced delivery
+helper/key must wait until the compatible verified RC CLI is staged in an
+isolated release directory. No import was attempted. With a temporary
+`0600 sberdav` tmpfs token, the exact production rclone binary/plugin/config
+passed a read-only API listing as `sberdav`; current configured token remains
+root-only. Production mount PID 2123201 was not changed.
+
+2026-12-15 exact-HEAD local package `a037b71`: Docker A/B and package
+verification passed, ZIP SHA-256
+`426f9b748bd81c95c1a53d40ab0e74eef3c5c800ebfce8f22352039cb4f6d4d4`, source
+commit `a037b7163b116a1c98aaa9efeffbe7be07c4c86a`, OOM counters zero. Hosted CI
+for this exact commit remains pending.
+
 2026-12-15 final candidate `45a8901`: corrected Docker A/B packaging and
 exact RC verification passed. Package SHA-256
 `562d37b21c23b00219dee2cc5daa7117eb6c4dd374a935aefb5021b5b49a2c94`, source

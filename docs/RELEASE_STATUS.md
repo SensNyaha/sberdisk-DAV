@@ -36,6 +36,16 @@ the older direct rclone command rather than the checked-in credential-staging
 launcher; the production rollback baseline and exact old binary/plugin pair are
 preserved. No production service or unit was changed.
 
+Final executable preflight found that `/opt/sberdav/current` selects release
+`052ec614da6f80b5c1c7860a6dacfbc532ad43d2`; its `sberdisk-auth` SHA-256 is
+`2ae5dac218acd18762350bd995b39a0e77f95f31168d1e698465118c342813e1`. Its
+`token` command rejects `--verify`, so it is incompatible with the verified
+forced importer even though the provider API succeeds with the correctly
+staged token. No import was attempted. The importer/key change must wait until
+the compatible, verified RC CLI is staged in an isolated version directory;
+the existing `/opt/sberdav/current` selector and production mount were not
+changed.
+
 The corrected local Docker A/B RC build passed for exact commit `5d72ad2`
 (957 source files): two builds matched byte-for-byte, all six binary/plugin
 hashes matched the hosted `13bf25a` artifact, package verification passed, and
@@ -57,6 +67,13 @@ all six binary/plugin hashes match the hosted `13bf25a` artifact. Peak memory
 was 576,278,528 / 564,707,328 bytes, with all memory events zero. The sealed
 artifact manifest still says `production_accepted=false`; hosted CI for this
 commit has not run.
+
+The exact documentation checkpoint `a037b7163b116a1c98aaa9efeffbe7be07c4c86a`
+also passed the full local Docker A/B workflow and independent package verify.
+Its package SHA-256 is
+`426f9b748bd81c95c1a53d40ab0e74eef3c5c800ebfce8f22352039cb4f6d4d4`.
+Both builds matched; peak memory was 586,915,840 / 569,618,432 bytes and OOM
+counters were zero. Hosted CI for this exact source and its package is pending.
 
 The user's attended Sber ID/MFA login and one forced headless renewal have
 already succeeded on the dedicated Chrome profile; the resulting JWT passed

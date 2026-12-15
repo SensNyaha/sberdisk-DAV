@@ -89,6 +89,10 @@
   modified forced-command shell script passed `sh -n` in the sealed Docker
   builder. Source fix is commit `45a8901`; deployment/key authorization and a
   periodic delivery run have not yet been performed.
+  The current `/opt/sberdav/current` CLI is an older `052ec614` release and
+  rejects `token import --verify`; therefore the forced importer/key must wait
+  until the compatible verified CLI from a hosted RC is staged in a separate
+  release directory. No import attempt was made.
 
 - 15.12.2026: supersedes the older `action_required` checkpoint below:
   attended Sber ID/MFA and one forced headless renewal from the dedicated
@@ -250,6 +254,13 @@
   `13bf25a` artifact. Peak memory was 770,248,704 and 588,271,616 bytes, with
   zero OOM events. Fresh hosted CI for the fix commit remains pending, and this
   package still has `production_accepted=false`.
+
+- 15.12.2026 documentation-only exact-HEAD follow-up: commit
+  `a037b7163b116a1c98aaa9efeffbe7be07c4c86a` passed the full local Docker A/B
+  workflow and independent package verification. Package SHA-256
+  `426f9b748bd81c95c1a53d40ab0e74eef3c5c800ebfce8f22352039cb4f6d4d4`;
+  memory peaks 586,915,840 / 569,618,432 bytes, zero OOM events. Hosted CI for
+  this exact commit has not run.
 
 - 15.12.2026 final candidate: exact source `45a890154b0929f086b21d252d9b261a9c0561d2`
   passed the corrected Docker A/B package workflow. Both Linux/amd64 builds
