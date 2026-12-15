@@ -75,8 +75,16 @@
   atomic no-op for identical valid credentials, and source templates for a
   restricted existing-SSH push plus Windows logon/hourly task. Go tests/vet,
   Windows/Linux CLI builds, PowerShell parse and static guards passed. The
-  SSH route, task, reconnect and reboot are not live-accepted or installed.
-  The existing VPS mTLS overlay is still unavailable; no production change.
+  one-shot SSH forced-command delivery subsequently passed using a temporary
+  `restrict` key and an isolated token path. Remote verified-TLS `/profile`
+  returned 200; token mode/owner was `0600 sberdav:sberdav`. The candidate
+  FUSE service passed read and `EROFS`, then restarted and repeated both checks
+  successfully with zero restarts. The key, token, helper and candidate binary
+  were removed; `authorized_keys` returned to its original SHA-256. A Windows
+  one-shot run recorded `renewal=ok-or-not-due` and `delivery=provider-verified`.
+  The scheduled task is absent, so periodic unattended delivery, reconnect,
+  expiry and reboot remain unaccepted. The existing VPS mTLS overlay remains
+  unavailable; production is unchanged at PID 2123201/restart 0.
 
 - 14.12.2026: в candidate source исправлено противоречие контракту v1:
   `LoadCredential` snapshot плюс refresh unit перемонтировали FUSE при ротации

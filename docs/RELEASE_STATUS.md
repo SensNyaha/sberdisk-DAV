@@ -10,13 +10,25 @@ That credential handoff and shadow smoke did not change production: the
 original read-only mount remains PID 2123201 with zero restarts.
 
 The auth CLI now supports `token import --verify`: it checks the supplied JWT
-with the provider before saving and skips an identical credential file.
-A restricted SSH forced-command importer and Windows logon/hourly renewal plus
-stdin-delivery task are prepared. Local Go tests, `go vet`, Windows/Linux CLI
-builds, PowerShell parsing and service-script guards passed. The end-to-end
-SSH key/import route and scheduled task are **not installed or live-accepted**;
-the existing mTLS watcher/overlay remains unavailable on this VPS. Production
-was not switched.
+with the provider before saving and skips an identical credential file. A
+one-shot SSH delivery through a temporary `restrict` forced-command key passed:
+the fixed shadow importer verified `/profile` over normal TLS and stored the
+token on tmpfs as `sberdav:sberdav 0600`. The existing-SSH host key was pinned;
+no token was put in an argument, output, or persistent VPS storage. A separate
+Windows run-loop invocation recorded `renewal=ok-or-not-due` and
+`delivery=provider-verified`. The candidate FUSE shadow service read the target
+final, returned `EROFS` on a write probe, restarted once successfully, then
+passed the same read and `EROFS` checks again with zero restarts. Its known
+nonfatal rclone missing-overview diagnostic remains. The temporary authorized
+key, token, helper, candidate binary and service state were removed; the
+original `authorized_keys` SHA-256 was restored exactly. The Windows scheduled
+task is absent and was not installed. Local Go tests, `go vet`, Windows/Linux
+CLI builds, PowerShell parsing and service-script guards passed.
+
+Production was not switched: its read-only mount remains PID 2123201 with zero
+restarts. The existing mTLS watcher/overlay remains unavailable on this VPS;
+reconnect, expiry, unattended task operation and reboot recovery are still
+unaccepted.
 
 A single read-only quota recheck on the original 4-GiB ledger returned
 `used=111,749,848,852` and `available=1,019,974,033,644` bytes. The sample is
@@ -33,8 +45,12 @@ were not relaxed.
 The user's additional v1 review reported a separate 11-hour mixed-endurance
 PASS and eight-job hosted CI PASS for `bbc853e`. These results remain attached
 to that exact source and do not cover the auth changes in this working tree.
-Fresh CI, unattended auth/reconnect/reboot acceptance, production rollback and
-the user's quota decision remain open.
+Fresh CI, unattended auth/reconnect/reboot acceptance and production rollback
+remain open. The user decided to keep the 8,537,580-byte quota discrepancy as a
+release blocker pending SberDisk's answer; the support draft remains unsent.
+After the shadow auth test, VPS production remained unchanged: about 12.1 GiB
+disk free, 2.37 GiB RAM available and no swap; temporary test files and mounts
+were removed.
 
 ## Current checkpoint — 2026-12-14
 

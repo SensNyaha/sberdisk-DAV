@@ -136,8 +136,10 @@ the existing SSH service:
   automates MFA or relaxes TLS verification.
 
 This fallback uses the already exposed SSH endpoint and adds no listener or
-forwarding. It changes direction from the mTLS pull design, so it must be
-tested with an isolated token path and shadow mount before it is selected for
-production. It does not by itself prove reboot or offline recovery. The SSH
-forced command/task templates are available; production has not been switched
-to them.
+forwarding. A one-shot delivery and provider verification passed with a
+temporary `restrict` key against an isolated tmpfs token and candidate shadow
+mount; the mount passed read/`EROFS` both before and after a successful restart.
+The temporary key and shadow artifacts were removed afterward. This does not
+prove periodic Task Scheduler operation, reconnect, reboot or offline recovery.
+The Windows scheduled task is not installed, and production has not been
+switched to this path.
