@@ -1,3 +1,12 @@
+## 2026-12-16 — Validate hosted RC and protected auth recovery
+
+- Hosted GitHub run [49633823278](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49633823278) passed all eight jobs for `6a3eff18f13a338e391a7a476a0276022af0d856`. The hosted RC artifact digest is `sha256:f7b7530dab0d6ae2897aa949a57199f58eef5fc5c81a405f672c2b0999f153b6`.
+- The exact reproducible local A/B package for product source `bcafe382aaec994fbee7c21eb092ebb5b14df156` remains verified at ZIP SHA-256 `d08fda6703922a19d60567c6b5772e42d2a098b304d1d008dfb76e50ea0c6d87`. The only changes from that source to the hosted-green `6a3eff1` are three documentation/backlog files; no Go or test source changed.
+- The candidate RO host/plugin and auth CLI were staged in a versioned release and SHA-verified. A single `restrict` SSH key now reaches the fixed forced importer. One headless task call and one scheduled worker call both reported `renewal=ok-or-not-due` and `delivery=provider-verified`; MFA was not triggered. The VPS token remains in tmpfs at `0600 sberdav:sberdav` and its Authorization value matched the trusted PC in memory.
+- The isolated candidate FUSE mount listed 146 entries, rejected creation with `EROFS`, and passed the same checks after an explicit service restart. A separate no-token path-activation simulation started the RO shadow mount after a temporary token appeared and passed listing/EROFS. Temporary mounts, tokens, units and transfer files were removed. The production mount remains on PID 2123201 with zero restarts; no production service switch or VPS reboot was performed.
+- The hourly task is active, but a second full hourly interval is still required to prove periodic cadence. Actual whole-VPS reboot recovery remains untested. The historical 8,537,580-byte quota discrepancy remains a release blocker pending SberDisk response; `production_accepted=false`.
+- Exact production unit/config rollback copies are now stored root-only under `/var/lib/sberdav-maintenance/`. The versioned switch review, including a 180-second one-shot automatic rollback watchdog and required read/SHA/EROFS checks, is prepared at `dist/production-rollout-review-6a3eff1.json` (SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`). It is not armed or executed while the quota gate is blocked.
+
 ## 2026-12-15 — Prepare unattended verified token delivery
 
 - `token import --verify` checks the candidate JWT through verified-TLS

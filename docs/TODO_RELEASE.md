@@ -67,6 +67,34 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
+- 16.12.2026 current checkpoint: hosted CI run `49633823278` passed 8/8 on
+  `6a3eff1`; hosted artifact digest is
+  `f7b7530dab0d6ae2897aa949a57199f58eef5fc5c81a405f672c2b0999f153b6`.
+  The A/B-reproducible product package is from `bcafe38`; the only source
+  changes through `6a3eff1` are docs/backlog updates. Exact binary checksums,
+  stage receipt and VPS baseline are recorded in [release status](RELEASE_STATUS.md).
+- The candidate is staged under a versioned path. The current selector points
+  to it solely for the forced auth importer; the active production mount is
+  still the original direct `d4a45c9` unit. One manual headless task call and
+  one Scheduler run both delivered a provider-verified token; the hourly loop
+  is running. Token field matched locally and on VPS in memory; VPS tmpfs ACL
+  is now `0600 sberdav:sberdav`. No SSO/MFA challenge was required.
+- Candidate read-only API listing, isolated FUSE listing/EROFS, explicit
+  shadow-service restart, and token-arrival `PathChanged` boot simulation all
+  passed. The real production service was not restarted. Whole-VPS reboot is
+  untested and not authorized as part of this acceptance.
+- Still open: observe one full hourly interval; wait for the user to handle any
+  future `action_required`; perform real reboot acceptance only in a separately
+  approved window; production switch/rollback and final acceptance remain
+  blocked by the user's unresolved 8,537,580-byte quota decision.
+- Exact unit/config rollback copies were created root-only under
+  `/var/lib/sberdav-maintenance/` and SHA-match the prior active baseline. The
+  production switch/rollback order, including a 180-second timer-based rollback
+  and read/full-SHA/EROFS checks, is prepared in ignored
+  `dist/production-rollout-review-6a3eff1.json` (SHA-256
+  `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`). It is
+  intentionally not armed or executed while quota reconciliation is blocked.
+
 - 15.12.2026 final-acceptance preflight, before any recovery test: the local
   auth/token/profile/key/host-pin/executable paths exist, but read-only VPS
   inspection found the dedicated delivery key absent from `authorized_keys`,

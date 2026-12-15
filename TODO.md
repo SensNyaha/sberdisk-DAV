@@ -1,3 +1,22 @@
+2026-12-16 hosted/auth acceptance checkpoint. GitHub run `49633823278` is
+green 8/8 for `6a3eff1`; hosted RC artifact digest
+`f7b7530dab0d6ae2897aa949a57199f58eef5fc5c81a405f672c2b0999f153b6`.
+Local Docker A/B reproducible binaries are verified from `bcafe38`; the only
+changes through the hosted-green commit are documentation/backlog files.
+The dedicated restricted SSH delivery key/helper and scheduled hourly worker
+are now installed. Both a headless one-shot and an actual Scheduler invocation
+delivered a provider-verified token without SSO/MFA; the token is `0600`
+`sberdav:sberdav` in tmpfs and matched the trusted PC's Authorization field
+without revealing its value. Candidate service-user API listing, shadow RO
+FUSE/EROFS, explicit service restart, and no-token `PathChanged` recovery
+simulation passed. All test mounts/units/temp token copies were removed.
+Production `/mnt/sberdisk` remains PID 2123201, RO, restarts 0; production
+service was not switched. VPS ended at 69% SSD / 12,957,794,304 bytes free,
+2,562,027,520 bytes RAM available, swap 0. Still open: a full hourly interval,
+real whole-VPS reboot acceptance, provider response for the unresolved
+8,537,580-byte quota difference, production rollout/rollback and final v1
+acceptance. Keep the quota issue blocking release as previously directed.
+
 2026-12-15 current candidate `bcafe38`: full Docker A/B package and verifier
 passed, ZIP SHA-256
 `d08fda6703922a19d60567c6b5772e42d2a098b304d1d008dfb76e50ea0c6d87`;
