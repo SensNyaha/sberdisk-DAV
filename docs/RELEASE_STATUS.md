@@ -76,6 +76,18 @@ that exact commit; its script performs two builds and byte-compares them.
 This verifies reproducible packaging, not production acceptance. The earlier
 run on `01eee7d` had no retained artifact and is superseded by this run.
 
+A separate local Docker A/B build of the exact `13bf25a` source produced the
+same six binary/plugin hashes, but its package ZIP differed because Windows
+Git's global `core.autocrlf=true` changed 109 files in the embedded `source.tar`.
+File metadata matched; the content differences were line-ending conversions.
+A read-only `git archive` probe with `core.autocrlf=false` reproduced the
+hosted `source.tar` SHA-256 exactly
+(`1693931037a6b489e7fb805e7941f853b4c1e49d30912d6130e853d11eb57286`). The
+packaging script now pins that Git setting. The corrected local A/B build and
+a new hosted run for the fix are still required; do not distribute the
+diagnostic Windows ZIP. The hosted Linux artifact above remains independently
+verified for its exact source commit.
+
 Unattended auth/reconnect/reboot acceptance and production rollback remain
 open. The user decided to keep the 8,537,580-byte quota discrepancy as a
 release blocker pending SberDisk's answer; the support draft remains unsent.

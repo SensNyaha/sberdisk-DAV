@@ -209,6 +209,16 @@
   `production_accepted=false`; deployment/rollback and final acceptance remain
   open. Local files are ignored under `dist/ci-offline-rc-github-49609690744/`.
 
+- 15.12.2026: a local Docker A/B build of exact `13bf25a` passed for both
+  builds and matched all six hosted binary/plugin SHA-256 values, but the final
+  local ZIP differed because Windows Git `core.autocrlf=true` converted 109
+  embedded source files. Tar metadata was unchanged. A source-archive probe
+  using `git -c core.autocrlf=false archive` matched the hosted source SHA
+  exactly (`1693931037a6b489e7fb805e7941f853b4c1e49d30912d6130e853d11eb57286`).
+  `scripts/ci_offline_rc_package.sh` now pins `core.autocrlf=false` for archive
+  creation. The corrected A/B build and hosted CI for that script fix remain
+  pending; the diagnostic Windows ZIP is retained only under ignored `dist/`.
+
 - 14.12.2026: hosted run [49212665711](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49212665711)
   succeeded for exact source commit `723f380c454100f9e71413312ebe5e54ac075a16`.
   All eight jobs passed, including actual Ubuntu kernel FUSE, stock crash,

@@ -7,7 +7,9 @@ work="$(mktemp -d "${RUNNER_TEMP:?}/offline-rc.XXXXXX")"
 mkdir -p "$work/context" "$work/build-1" "$work/build-2" "$work/gocache/go-build"
 
 commit="$(git rev-parse HEAD)"
-git archive --format=tar --output "$work/source.tar" "$commit"
+# Ignore host-wide core.autocrlf: Windows Git otherwise exports CRLF for files
+# without an explicit eol attribute, changing the sealed source archive.
+git -c core.autocrlf=false archive --format=tar --output "$work/source.tar" "$commit"
 tar -xf "$work/source.tar" -C "$work/context"
 python3 - "$work/source.tar" <<'PY'
 import sys
