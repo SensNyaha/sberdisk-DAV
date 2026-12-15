@@ -37,6 +37,26 @@ def one(unit, section, key):
 
 
 class NativeAuthServiceUnitTests(unittest.TestCase):
+    def test_ssh_token_push_is_a_fixed_verified_import(self):
+        helper = (ROOT / "deploy" / "ssh" / "sberdav-token-push.sh").read_text(encoding="utf-8")
+        self.assertIn('[ "$#" -ne 0 ]', helper)
+        self.assertIn('"${SSH_ORIGINAL_COMMAND:-}"', helper)
+        self.assertIn("/usr/sbin/runuser -u sberdav --", helper)
+        self.assertIn("sberdisk-auth token import", helper)
+        self.assertIn("--verify --file " + TOKEN, helper)
+        self.assertNotIn("eval ", helper)
+        self.assertNotIn("$SSH_ORIGINAL_COMMAND", helper.splitlines()[-1])
+
+    def test_windows_renewal_delivery_is_pinned_and_stdin_only(self):
+        runner = (ROOT / "deploy" / "ssh" / "renew-and-push-vps.ps1").read_text(encoding="utf-8")
+        self.assertIn("auth browser-renew", runner)
+        self.assertNotIn("--force", runner)
+        self.assertIn("RedirectStandardInput = $true", runner)
+        self.assertIn("StrictHostKeyChecking=yes", runner)
+        self.assertIn("UserKnownHostsFile=$knownHosts", runner)
+        self.assertIn("-Seconds 3600", runner)
+        self.assertNotIn("StandardInput = $authorization", runner)
+
     def test_watcher_uses_private_load_credentials_and_tmpfs_token(self):
         unit = read_unit("sberdav-auth-watch.service")
         service = unit["Service"]

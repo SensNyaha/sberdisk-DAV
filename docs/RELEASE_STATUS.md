@@ -1,5 +1,41 @@
 # Release candidate audit — 2026-10-30
 
+## Current checkpoint — 2026-12-15
+
+The user's attended Sber ID/MFA login and one forced headless renewal have
+already succeeded on the dedicated Chrome profile; the resulting JWT passed
+verified-TLS `GET /profile`. The staged `bbc853e` read-only candidate also
+passed a one-byte read and kernel `EROFS` on the existing isolated test final.
+That credential handoff and shadow smoke did not change production: the
+original read-only mount remains PID 2123201 with zero restarts.
+
+The auth CLI now supports `token import --verify`: it checks the supplied JWT
+with the provider before saving and skips an identical credential file.
+A restricted SSH forced-command importer and Windows logon/hourly renewal plus
+stdin-delivery task are prepared. Local Go tests, `go vet`, Windows/Linux CLI
+builds, PowerShell parsing and service-script guards passed. The end-to-end
+SSH key/import route and scheduled task are **not installed or live-accepted**;
+the existing mTLS watcher/overlay remains unavailable on this VPS. Production
+was not switched.
+
+A single read-only quota recheck on the original 4-GiB ledger returned
+`used=111,749,848,852` and `available=1,019,974,033,644` bytes. The sample is
+82,113 bytes above the separate 11-hour endurance post-purge snapshot, matching
+the previously identified concurrent replacement-object delta. It does not
+resolve the historical 8,537,580-byte difference between the exact 1,491-source
+purge sum and account-wide quota reduction. The original ledger advanced by
+one operation and zero payload bytes; no cloud mutation occurred. The final
+technical conclusion and anonymized support draft are in ignored
+`dist/quota-observer-4g/`. The user decided to keep release blocked pending a
+SberDisk support answer; the draft has not been sent and acceptance criteria
+were not relaxed.
+
+The user's additional v1 review reported a separate 11-hour mixed-endurance
+PASS and eight-job hosted CI PASS for `bbc853e`. These results remain attached
+to that exact source and do not cover the auth changes in this working tree.
+Fresh CI, unattended auth/reconnect/reboot acceptance, production rollback and
+the user's quota decision remain open.
+
 ## Current checkpoint — 2026-12-14
 
 The v1 acceptance contract requires JWT replacement without unmounting. A

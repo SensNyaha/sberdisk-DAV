@@ -189,6 +189,33 @@ func Save(file string, c sberdisk.Credentials) error {
 	return saveFile(ctx, file, c)
 }
 
+// SaveIfChanged atomically publishes credentials under the token-file guard,
+// but leaves an identical valid file untouched. It is intended for verified
+// remote imports where repeatedly restoring a tmpfs token must not trigger
+// needless file-change notifications for a live mount.
+func SaveIfChanged(file string, c sberdisk.Credentials) (bool, error) {
+	if strings.TrimSpace(c.Authorization) == "" {
+		return false, errors.New("authorization cannot be empty")
+	}
+	ctx := context.Background()
+	lock, err := acquireTokenGuard(ctx, file)
+	if err != nil {
+		return false, err
+	}
+	defer lock.Close()
+	current, err := (FileSource{Path: file}).snapshot()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if err == nil && current.err == nil && current.credentials == c {
+		return false, nil
+	}
+	if err := saveFile(ctx, file, c); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func acquireTokenGuard(ctx context.Context, file string) (*filelock.Lock, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

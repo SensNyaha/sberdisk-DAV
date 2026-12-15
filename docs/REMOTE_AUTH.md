@@ -110,3 +110,34 @@ icacls C:\sberdisk-secrets /grant:r "$env:USERNAME:(OI)(CI)F"
 Run auth-agent as a regular user via Windows Task Scheduler at logon,
 without any JWT embedded in the task command. Do not expose port 9443 through
 a router or public firewall.
+
+## Existing-SSH fallback when no private overlay is available
+
+The current VPS has no Tailscale/WireGuard peer and its sshd disables TCP
+forwarding. Do not enable forwarding or add a public auth listener for this
+setup. The repository also provides a one-way PC-to-VPS delivery path over
+the existing SSH service:
+
+- `deploy/ssh/sberdav-token-push.sh` is intended as the forced command for a
+  dedicated SSH key. It accepts no command or arguments, runs as `sberdav`,
+  and imports to the fixed tmpfs token path. `token import --verify` checks the
+  candidate with verified-TLS `GET /profile` before the atomic save. A failed
+  check leaves the previous token in place; importing an identical valid token
+  does not rewrite the file or disturb the mount.
+- `deploy/ssh/renew-and-push-vps.ps1` runs headless `browser-renew` at logon and
+  every hour while the trusted Windows user session is active, then sends only
+  the JWT on SSH stdin. SSH host verification is strict and uses the existing
+  pinned `known_hosts`; the task contains paths only, no JWT, SSO cookies or
+  SSH private-key contents. The remote authorized key must force the importer
+  and use OpenSSH `restrict`; do not grant it shell or forwarding access.
+- If renewal needs MFA or the SSO session has expired, the current token is
+  retained and delivery is attempted only if the VPS verifies it. The task
+  reports a redacted `action-required-or-transient-error` status. It never
+  automates MFA or relaxes TLS verification.
+
+This fallback uses the already exposed SSH endpoint and adds no listener or
+forwarding. It changes direction from the mTLS pull design, so it must be
+tested with an isolated token path and shadow mount before it is selected for
+production. It does not by itself prove reboot or offline recovery. The SSH
+forced command/task templates are available; production has not been switched
+to them.

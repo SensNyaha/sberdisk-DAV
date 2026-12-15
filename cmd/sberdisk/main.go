@@ -25,7 +25,7 @@ func main() {
 func help() {
 	fmt.Println(`go-sberdisk pre-v1 read-only candidate
 Commands:
-  sberdisk token import --file PATH    # JWT from stdin; never argv
+  sberdisk token import --file PATH [--verify] # JWT from stdin; never argv
   sberdisk token inspect --file PATH   # unverified JWT expiry
   sberdisk doctor --token-file PATH    # GET /profile
   sberdisk list --token-file PATH [--parent /] [--page 1] [--count 50]
@@ -83,6 +83,7 @@ func run(args []string) error {
 		}
 		fs := flag.NewFlagSet("token", flag.ContinueOnError)
 		file := fs.String("file", os.Getenv("SBERDISK_TOKEN_FILE"), "path to protected token JSON")
+		verify := fs.Bool("verify", false, "verify the token with SberDisk GET /profile before saving")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
@@ -94,12 +95,21 @@ func run(args []string) error {
 			if fs.NArg() != 0 {
 				return errors.New("read JWT on stdin; positional arguments are not supported")
 			}
-			if err := importToken(os.Stdin, *file); err != nil {
+			var err error
+			if *verify {
+				err = importTokenVerified(ctx, os.Stdin, *file, verifySberDiskToken)
+			} else {
+				err = importToken(os.Stdin, *file)
+			}
+			if err != nil {
 				return err
 			}
 			fmt.Println("Credential saved securely; no token printed")
 			return nil
 		case "inspect":
+			if *verify {
+				return errors.New("--verify is available only for token import")
+			}
 			c, err := (auth.FileSource{Path: *file}).Credentials(ctx)
 			if err != nil {
 				return err
@@ -159,6 +169,10 @@ func run(args []string) error {
 }
 
 func importToken(input io.Reader, file string) error {
+	return importTokenVerified(context.Background(), input, file, nil)
+}
+
+func importTokenVerified(ctx context.Context, input io.Reader, file string, verify func(context.Context, string) error) error {
 	const maxInput = 16 << 10
 	data, err := io.ReadAll(io.LimitReader(input, maxInput+1))
 	if err != nil {
@@ -174,5 +188,28 @@ func importToken(input io.Reader, file string) error {
 	if _, err := auth.Times(token); err != nil {
 		return errors.New("expected a JWT with a readable expiration on stdin")
 	}
+	if verify != nil {
+		if err := verify(ctx, token); err != nil {
+			return fmt.Errorf("SberDisk token verification failed; existing credential was retained: %w", err)
+		}
+	}
+	if verify != nil {
+		_, err := auth.SaveIfChanged(file, sberdisk.Credentials{Authorization: token})
+		return err
+	}
 	return auth.Save(file, sberdisk.Credentials{Authorization: token})
+}
+
+type fixedTokenSource struct{ token string }
+
+func (s fixedTokenSource) Credentials(context.Context) (sberdisk.Credentials, error) {
+	return sberdisk.Credentials{Authorization: s.token}, nil
+}
+
+func verifySberDiskToken(ctx context.Context, token string) error {
+	client, err := sberdisk.New(fixedTokenSource{token: token})
+	if err != nil {
+		return err
+	}
+	return client.ProfileReachable(ctx)
 }

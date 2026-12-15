@@ -67,6 +67,17 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
+- 15.12.2026: supersedes the older `action_required` checkpoint below:
+  attended Sber ID/MFA and one forced headless renewal from the dedicated
+  Chrome profile succeeded with verified-TLS `/profile`; the renewed token
+  passed a one-byte read and `EROFS` on the isolated candidate shadow mount.
+  Production remained PID 2123201/restart 0. Added verified token import,
+  atomic no-op for identical valid credentials, and source templates for a
+  restricted existing-SSH push plus Windows logon/hourly task. Go tests/vet,
+  Windows/Linux CLI builds, PowerShell parse and static guards passed. The
+  SSH route, task, reconnect and reboot are not live-accepted or installed.
+  The existing VPS mTLS overlay is still unavailable; no production change.
+
 - 14.12.2026: в candidate source исправлено противоречие контракту v1:
   `LoadCredential` snapshot плюс refresh unit перемонтировали FUSE при ротации
   JWT. Теперь mount читает защищённый файл в tmpfs на каждом запросе, а path
@@ -167,6 +178,10 @@
   response is preserved in ignored `dist/postpurge-shared-c2f4920f-20261214/`.
   Historical pending-hosted notes below are superseded for that source commit.
   Deployment/rollback and production acceptance remain open.
+
+- 15.12.2026: hosted run `49354391866` passed 8/8 on `bbc853e`. It predates
+  the current verified-import/SSH task source changes; fresh hosted CI is
+  required before the new candidate can be considered reproducible.
 
 - 14.12.2026: the actual original production pair `d4a45c9` passed an
   unprivileged scoped fresh-start proof with systemd credential staging,

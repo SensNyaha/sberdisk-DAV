@@ -1,0 +1,154 @@
+param(
+    [switch]$InstallScheduledTask,
+    [switch]$RemoveScheduledTask,
+    [switch]$RunLoop
+)
+
+$ErrorActionPreference = 'Stop'
+$taskName = 'SberDAV JWT renewal and VPS delivery'
+$privateRoot = Join-Path $env:LOCALAPPDATA 'go-sberdisk'
+$authCli = Join-Path $privateRoot 'bin\sberdisk-auth.exe'
+$tokenFile = Join-Path $privateRoot 'secrets\token.json'
+$profileDir = Join-Path $privateRoot 'dedicated-chrome-profile'
+$sshKey = Join-Path $privateRoot 'ssh\vps-token-push'
+$knownHosts = Join-Path $env:USERPROFILE '.ssh\known_hosts'
+$statusFile = Join-Path $privateRoot 'state\auth-renewal-status.log'
+$browser = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+if (-not (Test-Path -LiteralPath $browser)) {
+    $browser = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+}
+$ssh = Join-Path $env:WINDIR 'System32\OpenSSH\ssh.exe'
+$sshKeygen = Join-Path $env:WINDIR 'System32\OpenSSH\ssh-keygen.exe'
+
+function Set-PrivateAcl([string]$Path) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $sid = '*' + $identity.User.Value
+    & icacls.exe $Path /inheritance:r /grant:r "${sid}:(OI)(CI)F" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set private ACL on SberDAV auth state' }
+}
+
+function Quote-WindowsArgument([string]$Value) {
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $builder = New-Object System.Text.StringBuilder
+    [void]$builder.Append('"')
+    $slashes = 0
+    foreach ($character in $Value.ToCharArray()) {
+        if ($character -eq [char]92) { $slashes++; continue }
+        if ($character -eq [char]34) {
+            [void]$builder.Append(('\' * (2 * $slashes + 1)))
+            [void]$builder.Append('"')
+            $slashes = 0
+            continue
+        }
+        if ($slashes -gt 0) { [void]$builder.Append(('\' * $slashes)); $slashes = 0 }
+        [void]$builder.Append($character)
+    }
+    if ($slashes -gt 0) { [void]$builder.Append(('\' * (2 * $slashes))) }
+    [void]$builder.Append('"')
+    return $builder.ToString()
+}
+
+function Assert-Ready {
+    foreach ($path in @($authCli, $tokenFile, $profileDir, $sshKey, $knownHosts, $browser, $ssh, $sshKeygen)) {
+        if (-not (Test-Path -LiteralPath $path)) { throw "Required SberDAV auth input is missing: $path" }
+    }
+    & $sshKeygen -F '[5.183.189.127]:29079' -f $knownHosts 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned VPS host key is missing from the current user known_hosts file' }
+}
+
+function Write-AuthStatus([string]$Status) {
+    $stateDir = Split-Path -Parent $statusFile
+    New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+    Set-PrivateAcl $stateDir
+    $line = '{0} {1}{2}' -f [DateTime]::UtcNow.ToString('o'), $Status, [Environment]::NewLine
+    [IO.File]::AppendAllText($statusFile, $line, (New-Object Text.UTF8Encoding($false)))
+}
+
+function Invoke-RenewAndPush {
+    $renewExit = 0
+    $renewOutput = & $authCli auth browser-renew --browser-path $browser --profile-dir $profileDir --token-file $tokenFile 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { $renewExit = $LASTEXITCODE }
+    $renewStatus = if ($renewExit -eq 0) { 'ok-or-not-due' } elseif ($renewOutput -match 'action_required') { 'manual-login-required' } else { 'renewal-failed' }
+
+    try {
+        $credential = Get-Content -LiteralPath $tokenFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $authorization = [string]$credential.Authorization
+        if ([string]::IsNullOrWhiteSpace($authorization) -or $authorization -match '[\x00\r\n\t ]') {
+            throw 'SberDisk token file is not a single Authorization JWT'
+        }
+
+        $arguments = @(
+            '-T', '-i', $sshKey, '-p', '29079',
+            '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+            '-o', 'PasswordAuthentication=no', '-o', 'PreferredAuthentications=publickey',
+            '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$knownHosts",
+            '-o', 'GlobalKnownHostsFile=NUL', '-o', 'ConnectTimeout=10',
+            'root@5.183.189.127'
+        )
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $ssh
+        $psi.Arguments = (($arguments | ForEach-Object { Quote-WindowsArgument ([string]$_) }) -join ' ')
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $psi
+        if (-not $process.Start()) { throw 'Could not start protected SSH token delivery' }
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $payload = [Text.Encoding]::UTF8.GetBytes($authorization)
+        $process.StandardInput.BaseStream.Write($payload, 0, $payload.Length)
+        $process.StandardInput.Close()
+        if (-not $process.WaitForExit(60000)) {
+            $process.Kill()
+            throw 'Protected SSH token delivery exceeded 60 seconds'
+        }
+        $null = $stdoutTask.Result
+        $null = $stderrTask.Result
+        if ($process.ExitCode -ne 0) { throw 'VPS rejected the token or SSH delivery failed; previous VPS token remains in place' }
+    }
+    catch {
+        Write-AuthStatus "renewal=$renewStatus delivery=failed"
+        return $false
+    }
+
+    Write-AuthStatus "renewal=$renewStatus delivery=provider-verified"
+    return ($renewExit -eq 0)
+}
+
+if ($RemoveScheduledTask) {
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    Write-Output 'AUTH_TASK_REMOVED'
+    exit 0
+}
+
+if ($InstallScheduledTask) {
+    Assert-Ready
+    $tools = Join-Path $privateRoot 'tools'
+    New-Item -ItemType Directory -Force -Path $tools | Out-Null
+    Set-PrivateAcl $privateRoot
+    Set-PrivateAcl $tools
+    $installedScript = Join-Path $tools 'renew-and-push-vps.ps1'
+    Copy-Item -LiteralPath $PSCommandPath -Destination $installedScript -Force
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $taskAction = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$installedScript`" -RunLoop"
+    $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $identity
+    $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $taskTrigger -Principal $principal -Settings $settings -Force | Out-Null
+    Write-Output 'AUTH_TASK_INSTALLED: at interactive logon, retries renewal and protected token delivery hourly'
+    exit 0
+}
+
+Assert-Ready
+if ($RunLoop) {
+    while ($true) {
+        $null = Invoke-RenewAndPush
+        Start-Sleep -Seconds 3600
+    }
+}
+$ok = Invoke-RenewAndPush
+if (-not $ok) { exit 1 }

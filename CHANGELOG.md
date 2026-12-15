@@ -1,3 +1,17 @@
+## 2026-12-15 — Prepare unattended verified token delivery
+
+- `token import --verify` checks the candidate JWT through verified-TLS
+  `GET /profile` before atomic save and retains the existing credential on
+  verification failure. Verified imports skip an unchanged valid token so
+  periodic delivery does not rewrite the mount's credential file.
+- Added a restricted SSH forced-command importer and Windows logon/hourly
+  headless-renewal/stdin-delivery task using the existing SSH endpoint. The
+  task uses the pinned host key and records only redacted status. It adds no
+  listener or port forwarding.
+- Focused Go tests, `go vet`, Windows/Linux CLI builds, PowerShell parse and
+  static service guards passed. The SSH route and task remain templates only;
+  they are not installed or live-accepted. Production mount unchanged.
+
 ## 2026-12-14 — Keep the native mount across JWT rotation
 
 - The candidate read-only systemd unit now reads the protected tmpfs token

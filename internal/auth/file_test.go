@@ -38,6 +38,35 @@ func TestSaveAndRead(t *testing.T) {
 	}
 }
 
+func TestSaveIfChangedDoesNotRewriteIdenticalCredential(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token.json")
+	credential := sberdisk.Credentials{Authorization: "unchanged-token"}
+	if err := Save(file, credential); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Unix(1_700_000_000, 0)
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := SaveIfChanged(file, credential)
+	if err != nil || changed {
+		t.Fatalf("identical credential should be a no-op: changed=%v err=%v", changed, err)
+	}
+	info, err := os.Stat(file)
+	if err != nil || !info.ModTime().Equal(old) {
+		t.Fatalf("identical credential was rewritten: info=%v err=%v", info, err)
+	}
+	next := sberdisk.Credentials{Authorization: "new-token"}
+	changed, err = SaveIfChanged(file, next)
+	if err != nil || !changed {
+		t.Fatalf("different credential should be published: changed=%v err=%v", changed, err)
+	}
+	got, err := (FileSource{Path: file}).Credentials(context.Background())
+	if err != nil || got != next {
+		t.Fatalf("wrong replacement credential: got=%+v err=%v", got, err)
+	}
+}
+
 func TestCredentialDirectorySync(t *testing.T) {
 	if err := syncTokenDirectory(t.TempDir()); err != nil {
 		t.Fatal("sync credential directory", err)
