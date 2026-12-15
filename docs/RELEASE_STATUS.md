@@ -49,11 +49,16 @@ technical conclusion and anonymized support draft are in ignored
 SberDisk support answer; the draft has not been sent and acceptance criteria
 were not relaxed.
 
-The user's additional v1 review reported a separate 11-hour mixed-endurance
-PASS and eight-job hosted CI PASS for `bbc853e`. These results remain attached
-to that exact source and do not cover the auth changes in this working tree.
-Fresh CI, unattended auth/reconnect/reboot acceptance and production rollback
-remain open. The user decided to keep the 8,537,580-byte quota discrepancy as a
+The source-bearing candidate `01eee7d3c2a8eed8d699f158bd32edcaf85193a7` is now
+on `origin/main`. Hosted Actions run `49602139446` passed all 8 jobs for that
+exact SHA, including `offline-rc-package`. The run's Artifacts API returned
+zero artifacts, so the reproducible ZIP was not retained for download. Local
+commit `2b84ab0` adds a 14-day ZIP/report/checksum upload to that job, but it
+has not been pushed or run in CI; the local Docker daemon is unavailable.
+Therefore a downloadable package for the published candidate is still absent.
+
+Unattended auth/reconnect/reboot acceptance and production rollback remain
+open. The user decided to keep the 8,537,580-byte quota discrepancy as a
 release blocker pending SberDisk's answer; the support draft remains unsent.
 After the shadow auth test, VPS production remained unchanged: about 12.1 GiB
 disk free, 2.37 GiB RAM available and no swap; temporary test files and mounts

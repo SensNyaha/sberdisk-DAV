@@ -166,6 +166,11 @@ temporary HOME/config directory or arbitrary evidence into a release.
 Public licensing/third-party notices and actual VPS compatibility remain
 separate gates.
 
+For commits containing the hosted artifact-upload step, a successful
+`offline-rc-package` job uploads the byte-reproducible ZIP, package report and
+`SHA256SUMS` as `sberdav-internal-rc-<commit>` for 14 days. This is an internal
+candidate only; its manifest keeps `production_accepted=false`.
+
 ## 2026-12-05 Linux candidate from d7b7b78
 
 This candidate adds the read-only queue lock for proof-only cleanup
