@@ -56,3 +56,17 @@ done
 cmp "$work/candidate-1.zip" "$work/candidate-2.zip"
 sha256sum "$work/candidate-1.zip"
 printf 'OFFLINE_RC_PACKAGE_REPRODUCIBLE_PASS commit=%s\n' "$commit"
+
+artifact_dir="${GITHUB_WORKSPACE:?}/dist/ci-offline-rc"
+if [[ -e "$artifact_dir" ]]; then
+  printf 'OFFLINE_RC_ARTIFACT_DESTINATION_EXISTS\n' >&2
+  exit 1
+fi
+mkdir -p "$artifact_dir"
+cp "$work/candidate-1.zip" "$artifact_dir/go-sberdisk-internal-rc-linux-amd64.zip"
+cp "$work/package-1.json" "$artifact_dir/package-report.json"
+(
+  cd "$artifact_dir"
+  sha256sum go-sberdisk-internal-rc-linux-amd64.zip package-report.json > SHA256SUMS
+)
+printf 'OFFLINE_RC_ARTIFACT_READY path=dist/ci-offline-rc\n'

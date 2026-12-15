@@ -151,6 +151,14 @@ jobs:
         run: python3 scripts/test_auth_service_units.py
       - name: Build and reproduce the sealed internal Linux release candidate
         run: bash scripts/ci_offline_rc_package.sh
+      - name: Upload the verified internal release candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: sberdav-internal-rc-${{ github.sha }}
+          path: dist/ci-offline-rc/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
   chunkfuse-stock-crash:
     runs-on: ubuntu-24.04
     steps:
