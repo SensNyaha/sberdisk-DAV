@@ -59,13 +59,14 @@ technical conclusion and anonymized support draft are in ignored
 SberDisk support answer; the draft has not been sent and acceptance criteria
 were not relaxed.
 
-The source-bearing candidate `01eee7d3c2a8eed8d699f158bd32edcaf85193a7` is now
-on `origin/main`. Hosted Actions run `49602139446` passed all 8 jobs for that
-exact SHA, including `offline-rc-package`. The run's Artifacts API returned
-zero artifacts, so the reproducible ZIP was not retained for download. Local
-commit `2b84ab0` adds a 14-day ZIP/report/checksum upload to that job, but it
-has not been pushed or run in CI; the local Docker daemon is unavailable.
-Therefore a downloadable package for the published candidate is still absent.
+The current source candidate `13bf25a30894ce867c69d826d052c334700704b1` is
+on `origin/main`. Hosted Actions run `49609690744` completed successfully with
+all 8 jobs, including `offline-rc-package`. GitHub lists artifact
+`16912283013` (`sberdav-internal-rc-13bf25a30894ce867c69d826d052c334700704b1`)
+at 59,445,293 bytes with 14-day retention. Its authenticated download is in
+progress locally; the ZIP inventory and embedded checksums have not yet been
+verified. The earlier run on `01eee7d` still had no retained artifact, which
+is superseded by this run.
 
 Unattended auth/reconnect/reboot acceptance and production rollback remain
 open. The user decided to keep the 8,537,580-byte quota discrepancy as a
