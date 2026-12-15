@@ -81,10 +81,14 @@
   FUSE service passed read and `EROFS`, then restarted and repeated both checks
   successfully with zero restarts. The key, token, helper and candidate binary
   were removed; `authorized_keys` returned to its original SHA-256. A Windows
-  one-shot run recorded `renewal=ok-or-not-due` and `delivery=provider-verified`.
-  The scheduled task is absent, so periodic unattended delivery, reconnect,
-  expiry and reboot remain unaccepted. The existing VPS mTLS overlay remains
-  unavailable; production is unchanged at PID 2123201/restart 0.
+  Task Scheduler run was then exercised in isolation. It failed first because
+  the forced helper was missing at its pinned path, then because the `sberdav`
+  user could not traverse the root-only test-binary directory. After fixing
+  that path permission, a direct provider-verified import timed out at 45s;
+  the Scheduler run was not repeated. The task/process were removed and the
+  original authorization state restored. The scheduled delivery gate remains
+  open, as do reconnect, expiry and reboot. The existing VPS mTLS overlay
+  remains unavailable; production is unchanged at PID 2123201/restart 0.
 
 - 14.12.2026: в candidate source исправлено противоречие контракту v1:
   `LoadCredential` snapshot плюс refresh unit перемонтировали FUSE при ротации

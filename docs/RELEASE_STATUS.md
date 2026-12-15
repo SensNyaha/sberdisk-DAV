@@ -21,9 +21,16 @@ final, returned `EROFS` on a write probe, restarted once successfully, then
 passed the same read and `EROFS` checks again with zero restarts. Its known
 nonfatal rclone missing-overview diagnostic remains. The temporary authorized
 key, token, helper, candidate binary and service state were removed; the
-original `authorized_keys` SHA-256 was restored exactly. The Windows scheduled
-task is absent and was not installed. Local Go tests, `go vet`, Windows/Linux
-CLI builds, PowerShell parsing and service-script guards passed.
+original `authorized_keys` SHA-256 was restored exactly. The Windows Task
+Scheduler path was exercised separately and is not installed now. A controlled
+task run reached the forced command but failed because the test helper was
+missing at its pinned path. The next run reached the helper but `sberdav`
+could not traverse the root-only test-binary directory. After correcting that
+directory, direct provider verification timed out at 45 seconds; the task was
+not rerun. The task and loop process were stopped. Therefore the prior one-shot
+delivery/FUSE smoke remains valid evidence, while scheduled delivery remains
+unproven. Local Go tests, `go vet`, Windows/Linux CLI builds, PowerShell parsing
+and service-script guards passed.
 
 Production was not switched: its read-only mount remains PID 2123201 with zero
 restarts. The existing mTLS watcher/overlay remains unavailable on this VPS;
@@ -51,6 +58,15 @@ release blocker pending SberDisk's answer; the support draft remains unsent.
 After the shadow auth test, VPS production remained unchanged: about 12.1 GiB
 disk free, 2.37 GiB RAM available and no swap; temporary test files and mounts
 were removed.
+
+The current source `01eee7d3c2a8eed8d699f158bd32edcaf85193a7` was sealed and
+passed the source-content audit (957 files; archive SHA-256
+`1caf6c982768f1ce7a8749aef85aa1a1b1f26bf8b44fe340aff0ffe1e915ee01`). This
+is retained under ignored `dist/rc-current-01eee7d3c2a8eed8d699f158bd32edcaf85193a7/`.
+It does not build the six release binaries or ZIP. The documented offline build
+could not start because Docker Desktop's daemon/service is stopped and the
+current Windows execution context cannot open that service. No candidate
+package was produced for this HEAD.
 
 ## Current checkpoint — 2026-12-14
 
