@@ -259,8 +259,13 @@
   `a037b7163b116a1c98aaa9efeffbe7be07c4c86a` passed the full local Docker A/B
   workflow and independent package verification. Package SHA-256
   `426f9b748bd81c95c1a53d40ab0e74eef3c5c800ebfce8f22352039cb4f6d4d4`;
-  memory peaks 586,915,840 / 569,618,432 bytes, zero OOM events. Hosted CI for
-  this exact commit has not run.
+  memory peaks 586,915,840 / 569,618,432 bytes, zero OOM events. Hosted run
+  `49626951231` then passed 7/8 jobs; only `chunkfuse-core` failed during
+  `TestV118KernelReadOnlyMountBlocksMutations` teardown. Its read/EROFS checks
+  completed; ordinary unmount left the test server active past 10 seconds, and
+  `TempDir` cleanup found the still-mounted read-only fixture. The test now logs
+  unmount errors and attempts `fusermount3 -uz` if the mount remains. Fresh
+  hosted CI is required to verify the teardown fix.
 
 - 15.12.2026 current source checkpoint `ca5d48a092141f03dcc9d30af1e48fe0f2233c22`
   passed another full local Docker A/B package and independent verify. ZIP

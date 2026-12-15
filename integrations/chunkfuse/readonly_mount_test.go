@@ -62,7 +62,14 @@ func TestV118KernelReadOnlyMountBlocksMutations(t *testing.T) {
 	mounted := false
 	t.Cleanup(func() {
 		if mounted {
-			_ = exec.Command("fusermount3", "-u", mnt).Run()
+			if output, unmountErr := exec.Command("fusermount3", "-u", mnt).CombinedOutput(); unmountErr != nil {
+				t.Logf("normal read-only test unmount failed: %v: %s", unmountErr, output)
+			}
+			if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+				if output, unmountErr := exec.Command("fusermount3", "-uz", mnt).CombinedOutput(); unmountErr != nil {
+					t.Errorf("lazy read-only test unmount failed: %v: %s", unmountErr, output)
+				}
+			}
 			select {
 			case <-done:
 			case <-time.After(10 * time.Second):

@@ -15,8 +15,10 @@ root-only. Production mount PID 2123201 was not changed.
 2026-12-15 exact-HEAD local package `a037b71`: Docker A/B and package
 verification passed, ZIP SHA-256
 `426f9b748bd81c95c1a53d40ab0e74eef3c5c800ebfce8f22352039cb4f6d4d4`, source
-commit `a037b7163b116a1c98aaa9efeffbe7be07c4c86a`, OOM counters zero. Hosted CI
-for this exact commit remains pending.
+commit `a037b7163b116a1c98aaa9efeffbe7be07c4c86a`, OOM counters zero. Hosted
+run `49626951231` passed 7/8; the one failure was kernel read-only test teardown
+after the read/EROFS assertions had passed. Added a lazy-unmount fallback and
+diagnostic logging; fresh hosted CI remains required.
 
 2026-12-15 final candidate `45a8901`: corrected Docker A/B packaging and
 exact RC verification passed. Package SHA-256

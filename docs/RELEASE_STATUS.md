@@ -75,6 +75,17 @@ Its package SHA-256 is
 Both builds matched; peak memory was 586,915,840 / 569,618,432 bytes and OOM
 counters were zero. Hosted CI for this exact source and its package is pending.
 
+Hosted run `49626951231` subsequently tested commit `a037b71`: seven of eight
+jobs passed, including Windows journal, all SDK/FUSE jobs except the core
+selection, qBittorrent, both rclone jobs and RC packaging. The sole failure was
+`chunkfuse-core`, `TestV118KernelReadOnlyMountBlocksMutations`: read/EROFS and
+manifest assertions completed, but teardown's ordinary unmount did not stop
+the server within 10 seconds; `TempDir` then reported the mount was still
+read-only. The failure is in kernel-test teardown, not an observed product
+data mutation. The test now logs normal-unmount errors and attempts lazy detach
+if the mount remains. This change awaits fresh hosted CI; no provider/VPS test
+was started from this failure.
+
 The newer documentation checkpoint `ca5d48a092141f03dcc9d30af1e48fe0f2233c22`
 also passed the full Docker A/B workflow and package verification. Its RC ZIP
 SHA-256 is
