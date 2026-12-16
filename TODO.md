@@ -1,9 +1,9 @@
-2026-12-16 final-acceptance update: hosted run `49651325994` passed all 8/8
-jobs on documentation checkpoint `bb2eb81e7458ab2b1cd1d1e45b4a4b14d384f7b3`;
-its RC artifact SHA-256 is
-`d521cd8e6f3a9063bbb6d8cba9fc1f415e8ca0a31f2fdafd69aa464c24c39961`.
-Task Scheduler completed three consecutive hourly intervals at 21:41:15,
-22:41:16 and 23:41:18 UTC, each with `renewal=ok-or-not-due
+2026-12-16 final-acceptance update: hosted run `49676620294` passed all 8/8
+jobs on documentation checkpoint `dfecd69a21c5b910b939ec4bf66ef45e3bea64b9`;
+its 59,460,245-byte RC artifact SHA-256 is
+`f193d5ce5f1219397d010c08789413824dc45cabbe90bd474504e83b9a059c05`.
+Task Scheduler completed four consecutive hourly intervals at 21:41:15,
+22:41:16, 23:41:18 and 00:41:21 UTC, each with `renewal=ok-or-not-due
 delivery=provider-verified`. This confirms periodic delivery of the still-valid
 JWT, not refresh after expiry. No SSO/MFA prompt.
 

@@ -67,18 +67,18 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
-- 16.12.2026 current checkpoint: hosted CI run `49633823278` passed 8/8 on
-  `6a3eff1`; hosted artifact digest is
-  `f7b7530dab0d6ae2897aa949a57199f58eef5fc5c81a405f672c2b0999f153b6`.
+- 16.12.2026 current checkpoint: hosted CI run `49676620294` passed 8/8 on
+  `dfecd69`; hosted artifact digest is
+  `f193d5ce5f1219397d010c08789413824dc45cabbe90bd474504e83b9a059c05`.
   The A/B-reproducible product package is from `bcafe38`; the only source
   changes through `6a3eff1` are docs/backlog updates. Exact binary checksums,
   stage receipt and VPS baseline are recorded in [release status](RELEASE_STATUS.md).
 - The candidate is staged under a versioned path. The current selector points
   to it solely for the forced auth importer; the active production mount is
   still the original direct `d4a45c9` unit. One manual headless task call and
-  one Scheduler run both delivered a provider-verified token. Three
-  consecutive 60-minute cycles passed at 21:41:15, 22:41:16 and 23:41:18 UTC
-  with `renewal=ok-or-not-due`; this proves periodic delivery but not renewal
+  one Scheduler run both delivered a provider-verified token. Four
+  consecutive 60-minute cycles passed at 21:41:15, 22:41:16, 23:41:18 and
+  2026-12-16 00:41:21 UTC with `renewal=ok-or-not-due`; this proves periodic delivery but not renewal
   at JWT expiry. Token field matched
   locally and on VPS in memory; VPS tmpfs ACL is `0600 sberdav:sberdav`. No
   SSO/MFA challenge was required.
