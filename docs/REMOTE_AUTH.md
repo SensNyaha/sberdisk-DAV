@@ -85,11 +85,10 @@ reports `action_required`; normal interactive sign-in is needed when SSO
 requires MFA/CAPTCHA/confirmation. Never operate the same dedicated profile
 from multiple browser-renewal processes.
 
-Real Windows headless SSO and automatic missing-test-candidate renewal plus
-Linux watcher recovery passed in [v119](RW_V119_AUTOMATIC_AGENT_AND_WATCHER.md).
-Fresh bootstrap, real SSO expiry cycles, permanent scheduling and Internet
-NAT/overlay acceptance remain open. No service/task was installed by those
-tests. The agent never supplies SSO cookies to VPS.
+The older mTLS-agent/watch design above is a supported implementation path,
+but it is **not** the path currently installed on the production VPS. Current
+deployment status is recorded below. The agent never supplies SSO cookies to
+VPS.
 
 Rclone reads the token file on each API call, so its mount does not have to
 restart after successful replacement. A still-unexpired JWT rejected by
@@ -142,7 +141,13 @@ This fallback uses the already exposed SSH endpoint and adds no listener or
 forwarding. A one-shot delivery and provider verification passed with a
 temporary `restrict` key against an isolated tmpfs token and candidate shadow
 mount; the mount passed read/`EROFS` both before and after a successful restart.
-The temporary key and shadow artifacts were removed afterward. This does not
-prove periodic Task Scheduler operation, reconnect, reboot or offline recovery.
-The Windows scheduled task is not installed, and production has not been
-switched to this path.
+The temporary key and shadow artifacts were removed afterward. On 2026-12-16,
+the dedicated restricted key, fixed forced command, verified-TLS token import,
+and hourly interactive-session Task Scheduler worker were installed and
+provider-verified. Several scheduled deliveries passed. The runner has a
+bounded retry policy for unexpected exits and stops safely when manual SSO/MFA
+is required. JWT-expiry refresh, recovery after external termination of this
+interactive task, host reboot recovery, and production mount switch remain
+unproven. The active production mount is still the previous read-only service.
+The current quota discrepancy blocks production acceptance; see
+[RELEASE_STATUS.md](RELEASE_STATUS.md).

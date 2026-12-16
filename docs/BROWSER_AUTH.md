@@ -1,9 +1,8 @@
 # Браузерная авторизация SberDisk для rclone (экспериментальная)
 
-Проверка 16.11.2026: headless renewal через существующий выделенный
-Windows Chrome профиль выдал два последовательных новых JWT;
-`GET /profile` и read-only mTLS/401/Range проверка прошли с TLS validation.
-Attended Sber ID/MFA bootstrap completed in a dedicated profile. The helper verified the current token with `GET /profile`; a protected VPS handoff and a second verified-TLS profile check also succeeded. Automated renewal still requires user action, so reconnect, expiry/reboot recovery, and unattended rotation remain open.
+Историческая проверка 16.11.2026 доказала headless renewal в выделенном
+Windows Chrome профиле. Текущий статус ниже: периодическая доставка валидного
+токена на VPS проходит, но renewal после expiry и recovery всё ещё не закрыты.
 
 Этот механизм **не заменяет rclone**. Он обновляет единственный JWT
 `Authorization` в защищённом файле, который динамический Go-плагин
@@ -75,11 +74,10 @@ JWT, телефон и другие данные профиля не вывод�
 потребует личного действия, вернётся `action_required`:
 никаких обходов MFA и автоматического ввода кодов нет.
 
-**Планировщик Windows:** после подтверждения работы входа создайте
-задание от текущего пользователя, например ежедневно, с командой
-`powershell.exe -NoProfile -File "<путь>\renew-and-sync.ps1"`.
-Не указывайте JWT, пароль или SSO-cookie в аргументах. Автоматическое
-задание здесь **не регистрировалось**.
+**Планировщик Windows:** текущая задача доставки уже установлена и запускается
+при входе пользователя и периодически, пока его интерактивная сессия активна.
+Не создавайте вторую задачу для того же Chrome-профиля/токен-файла. Точные
+результаты и ограничения описаны в [RELEASE_STATUS.md](RELEASE_STATUS.md).
 
 ## Безопасность
 
@@ -111,9 +109,12 @@ Attended `browser-login` из отдельного Chrome-профиля и ру
 здесь не записываются.
 
 Headless `browser-renew` безопасно возвращает `action_required`, когда Сбер ID
-требует участия пользователя; обход MFA не выполняется. Автоматический refresh,
-reconnect, expiry/reboot recovery и production rotation остаются открытыми.
-Focused guard tests прошли, но live unattended refresh ещё не принят.
+требует участия пользователя; обход MFA не выполняется. На 16.12.2026
+установленный Scheduler worker несколько раз передал текущий валидный токен
+через ограниченный SSH forced-command; VPS проверил его через TLS `GET /profile`.
+Это подтверждает периодическую доставку, но не refresh после expiry. Восстановление
+после внешней остановки интерактивной задачи, reboot, reconnect и production
+rotation остаются открытыми. См. [RELEASE_STATUS.md](RELEASE_STATUS.md).
 
 
 ## Исправленная последовательность перевыпуска JWT

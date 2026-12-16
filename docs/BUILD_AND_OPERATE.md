@@ -1,84 +1,60 @@
-# Сборка, установка и эксплуатация (pre-v1, read-only)
+# Сборка, установка и эксплуатация SberDAV (pre-v1)
 
-## Сборка через Docker Desktop
+**Релиз не принят для production.** Основной rclone backend работает только
+на чтение. Запись через SDK/ChunkFUSE остаётся экспериментальной и должна
+использовать отдельный тестовый каталог, лимиты и локальные журналы.
+[Текущий статус и blockers](RELEASE_STATUS.md).
 
-Для SDK и авторизации используйте Go 1.26.x; для динамического
-Go-плагина rclone также необходим GCC и согласованные версии зависимостей.
+## Сборка и артефакт
 
-Текущий проект уже собран на Ubuntu 24.04.5 в контейнере
-`go-sberdisk-ubuntu`:
+Не собирайте host/plugin отдельно: dynamic plugin должен точно совпадать с
+rclone host и toolchain. Используйте запечатанный source commit, pinned offline
+builder, A/B package verification и SHA-256 по процедуре в
+[OFFLINE_RC_BUILD.md](OFFLINE_RC_BUILD.md#reproduction-linux-docker). Hosted CI и
+манифест артефакта должны относиться к тому же commit. Текущий локальный
+кандидат не следует считать production release, пока `production_accepted`
+остаётся `false`.
 
-```powershell
-docker exec go-sberdisk-ubuntu sh -c "cd /project && go test -race ./... && go vet ./..."
-docker exec go-sberdisk-ubuntu sh -c "cd /project/integrations/rclone && go test -race ./backend && go vet ./backend"
-```
+## Установка read-only mount
 
-Сборка парного rclone-хоста и настоящего Go-плагина:
+На Ubuntu 24.04 amd64 используйте только проверенный Linux/amd64 ZIP из
+текущего release record. До распаковки сверьте архив с доверенным `SHA256SUMS`,
+затем выполните встроенный package verifier. Устанавливайте rclone и
+read-only plugin как неизменяемую пару в versioned directory; не перезаписывайте
+загруженный `.so` на месте. Полная команда staging, unit files и первый импорт
+защищённого JWT описаны в [RUNBOOK.md](RUNBOOK.md) и разделе
+[Native read-only service](OFFLINE_RC_BUILD.md#install-the-native-read-only-service).
 
-```bash
-cd integrations/rclone
-CGO_ENABLED=1 go build -o /opt/sberdisk-release/rclone ./cmd/rclone-host
-CGO_ENABLED=1 go build -buildmode=plugin \
-    -o /opt/sberdisk-release/librcloneplugin_backend_sberdisk.so ./plugin
-```
+Production mount должен оставаться `fuse.rclone` с `ro`. Для первой авторизации
+получите JWT штатным входом Сбер ID на доверенном ПК; импортируйте его через
+stdin в файл `/run/sberdav-credentials/token.json` с правами `0600`. Не
+отключайте TLS-проверку, не кладите JWT в argv, конфигурацию, Git или журналы.
+Пошаговая авторизация: [BROWSER_AUTH.md](BROWSER_AUTH.md) и
+[REMOTE_AUTH.md](REMOTE_AUTH.md).
 
-Внутри хоста SberDisk backend НЕ импортируется напрямую. Он
-регистрируется только после динамической загрузки `.so` из
-`RCLONE_PLUGIN_PATH`. Нужны идентичные компилятор Go и версии модулей.
+## Развёртывание и авторизация
 
-## Развёртывание Linux VPS: rclone как основной процесс
+Не устанавливайте сервис по старым примерам ниже или по шаблону systemd
+в обход проверенной процедуры. Для текущей VPS используйте пошаговый
+[RUNBOOK.md](RUNBOOK.md) и точный release record из
+[RELEASE_STATUS.md](RELEASE_STATUS.md). Текущий production mount — прежний
+read-only `sberdav-mount.service`; кандидатный mount не включён, переключение
+и rollback ещё не приняты. Не меняйте production unit вручную.
 
-1. Создайте отдельного непривилегированного пользователя `sberdisk`.
-2. Установите FUSE3, создайте каталог `/mnt/sberdisk`, настройте права.
-3. Установите совпадающие хост и плагин в отдельный каталог, например
-   `/opt/sberdisk-plugin-v5/`.
-4. Создайте симлинк `/opt/sberdisk-plugin-current` на активную версию.
-5. Разместите `~sberdisk/.config/rclone/rclone.conf` без JWT внутри,
-   с `token_file=/home/sberdisk/.config/go-sberdisk/token.json`.
-6. Получайте новый JWT на доверенном ПК через обычный Сбер ID;
-   передавайте только JWT с помощью `mTLS auth-agent` по приватной сети.
-7. Используйте `deploy/systemd/sberdisk-mount.service` как шаблон,
-   не отключая ограничения только для повторения Docker тестов.
-
-systemd запускает **рclone с внешним Go-плагином** и сохраняет процесс
-на переднем плане (`Type=simple`, без `--daemon`). Для FUSE3 под
-непривилегированным пользователем может понадобиться setuid
-`fusermount3`; `NoNewPrivileges=yes` может мешать запуску.
-Не переносите `--privileged` из Docker тестов в систему.
-
-Для запуска установленного сервиса:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now sberdisk-mount.service
-sudo systemctl status sberdisk-mount.service
-findmnt /mnt/sberdisk
-```
-
-Ещё не проверено на реальном VPS с systemd: это шаблон сервиса,
-не обещание успешного запуска в произвольном окружении.
-
-## Доверенный Windows ПК — браузерный AuthManager
-
-```powershell
-.\deploy\docker\ubuntu-rclone-test\browser-auth-windows.ps1 -CheckOnly
-.\deploy\docker\ubuntu-rclone-test\browser-auth-windows.ps1 -InsecureSkipVerify
-.\deploy\docker\ubuntu-rclone-test\sync-browser-token.ps1
-.\deploy\docker\ubuntu-rclone-test\mount-live.ps1
-```
-
-После одного входа в отдельный профиль Chrome можно настроить
-периодический `renew-and-sync.ps1 -InsecureSkipVerify`. Задача
-в планировщике пока НЕ зарегистрирована; реальный SSO flow также
-остаётся непроверенным. В случае MFA требуется действие пользователя.
-
-Подробнее: `docs/BROWSER_AUTH.md` и `docs/REMOTE_AUTH.md`.
+Периодическая доставка JWT настроена через Windows Task Scheduler и
+ограниченный SSH forced-command на VPS. Она использует проверку TLS и
+сохраняет токен в tmpfs. Работа планировщика и несколько доставок проверены,
+но обновление после истечения JWT, восстановление после внешней остановки
+задачи и reboot ещё не доказаны. Не используйте устаревшие mTLS-команды,
+`-InsecureSkipVerify` или примеры прямой установки ниже как рабочую процедуру.
+Текущие ограничения и точные этапы: [BROWSER_AUTH.md](BROWSER_AUTH.md),
+[REMOTE_AUTH.md](REMOTE_AUTH.md), [RELEASE_STATUS.md](RELEASE_STATUS.md).
 
 ## Мониторинг и восстановление
 
 - `rclone lsf sber:` с выводом в `/dev/null` проверяет API.
 - `findmnt /mnt/sberdisk` подтверждает FUSE, но не его доступность.
-- Проверяйте журнал `journalctl -u sberdisk-mount.service`.
+- Проверяйте журнал `journalctl -u sberdav-mount.service`.
 - Если JWT был отклонён с HTTP 401, повторно войдите на доверенном ПК.
 - Если ссылка скачивания вернула 401/403, backend один раз
   обновляет `downloadUrl` через `GET /files`; это не обход
@@ -99,7 +75,7 @@ JWT не помещать в аргументы процесса, журнал �
 Параметр `insecure_skip_verify` относится лишь к SberDisk backend
 и небезопасен: без проверки подлинности сервера возможен перехват JWT.
 
-## Периодический контроль (только VPS с systemd)
+## Периодический контроль (шаблон, не текущая production-конфигурация)
 
 Файлы `deploy/systemd/sberdisk-healthcheck.sh`,
 `sberdisk-healthcheck.service`, `sberdisk-healthcheck.timer`
@@ -120,14 +96,13 @@ sudo journalctl -u sberdisk-healthcheck.service -n 30
 **Автоматически останавливать/перемонтировать диск по одной ошибке
 не будет**, чтобы кратковременный сетевой сбой не приводил к флаппингу.
 В Docker без systemd проверяйте скрипт напрямую с правильным
-`RCLONE_CONFIG`. Само расписание на VPS не создавалось.
+`RCLONE_CONFIG`. Этот примерный timer не установлен на текущей VPS.
 
 ### Проверка шаблонов systemd
 
 `systemd-analyze verify` в Ubuntu 24.04 разобрал шаблоны без ошибок
-синтаксиса. В тестовом Docker-окружении получены ожидаемые
-предупреждения о том, что абсолютные пути будущих VPS-бинарников
-не существуют. Сервисы на реальной машине ещё не запускались.
+синтаксиса. Проверка шаблона не подтверждает пригодность для текущего VPS;
+для production используйте только точные unit-файлы из release record.
 
 При копировании файлов на VPS задайте права `0644` для
 `*.service` и `*.timer`, `0755` для исполняемого
