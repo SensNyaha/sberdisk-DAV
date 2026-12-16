@@ -9,7 +9,8 @@ JWT, not refresh after expiry. No SSO/MFA prompt.
 
 Follow-up: the running Task Scheduler worker recorded one delivery failure at
 01:43:25 UTC, then recovered on its next hourly invocation at 02:43:27 UTC
-with `delivery=provider-verified`. This is evidence that the scheduled retry
+and delivered successfully again at 03:43:29 UTC. Both cycles recorded
+`delivery=provider-verified`. This is evidence that the scheduled retry
 recovers on a later interval; the cause of the failed delivery is unknown.
 Read-only comparison confirmed the installed private runner is older than the
 repository runner and lacks both the manual-login stop guard and enum-only SSH
