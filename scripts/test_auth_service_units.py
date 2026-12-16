@@ -51,7 +51,11 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
 
     def test_windows_renewal_delivery_is_pinned_and_stdin_only(self):
         runner = (ROOT / "deploy" / "ssh" / "renew-and-push-vps.ps1").read_text(encoding="utf-8")
-        self.assertIn("auth browser-renew", runner)
+        self.assertIn("'auth', 'browser-renew'", runner)
+        self.assertIn("RedirectStandardOutput = $true", runner)
+        self.assertIn("RedirectStandardError = $true", runner)
+        self.assertIn("$renewProcess.StandardError.ReadToEndAsync()", runner)
+        self.assertIn("WaitForExit(60000)", runner)
         self.assertNotIn("--force", runner)
         self.assertIn("RedirectStandardInput = $true", runner)
         self.assertIn("StrictHostKeyChecking=yes", runner)

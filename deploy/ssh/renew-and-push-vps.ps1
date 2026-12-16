@@ -65,9 +65,40 @@ function Write-AuthStatus([string]$Status) {
 }
 
 function Invoke-RenewAndPush {
-    $renewExit = 0
-    $renewOutput = & $authCli auth browser-renew --browser-path $browser --profile-dir $profileDir --token-file $tokenFile 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { $renewExit = $LASTEXITCODE }
+    $renewExit = 1
+    $renewOutput = ''
+    $renewProcess = $null
+    try {
+        $renewArguments = @(
+            'auth', 'browser-renew',
+            '--browser-path', $browser,
+            '--profile-dir', $profileDir,
+            '--token-file', $tokenFile
+        )
+        $renewInfo = New-Object System.Diagnostics.ProcessStartInfo
+        $renewInfo.FileName = $authCli
+        $renewInfo.Arguments = (($renewArguments | ForEach-Object { Quote-WindowsArgument ([string]$_) }) -join ' ')
+        $renewInfo.UseShellExecute = $false
+        $renewInfo.CreateNoWindow = $true
+        $renewInfo.RedirectStandardOutput = $true
+        $renewInfo.RedirectStandardError = $true
+        $renewProcess = New-Object System.Diagnostics.Process
+        $renewProcess.StartInfo = $renewInfo
+        if (-not $renewProcess.Start()) { throw 'Could not start protected SberDisk token renewal' }
+        $renewStdout = $renewProcess.StandardOutput.ReadToEndAsync()
+        $renewStderr = $renewProcess.StandardError.ReadToEndAsync()
+        if (-not $renewProcess.WaitForExit(60000)) {
+            $renewProcess.Kill()
+            throw 'SberDisk token renewal exceeded 60 seconds'
+        }
+        $renewOutput = $renewStdout.Result + $renewStderr.Result
+        $renewExit = $renewProcess.ExitCode
+    }
+    catch {
+        if ($renewProcess -and -not $renewProcess.HasExited) { $renewProcess.Kill() }
+        $renewOutput = [string]$_.Exception.Message
+        $renewExit = 1
+    }
     $renewStatus = if ($renewExit -eq 0) { 'ok-or-not-due' } elseif ($renewOutput -match 'action_required') { 'manual-login-required' } else { 'renewal-failed' }
     $script:lastRenewStatus = $renewStatus
     if ($renewStatus -eq 'manual-login-required') {

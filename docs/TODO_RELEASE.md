@@ -91,6 +91,15 @@
   shadow-service restart, and token-arrival `PathChanged` boot simulation all
   passed. The real production service was not restarted. Whole-VPS reboot is
   untested and not authorized as part of this acceptance.
+- 16.12.2026: a PowerShell 5.1 runtime smoke exposed that native CLI stderr
+  becomes a terminating `NativeCommandError` with `$ErrorActionPreference=Stop`,
+  before `action_required` was classified or logged. The renewal runner now
+  captures stdout/stderr with `System.Diagnostics.Process`, enforces a 60s
+  deadline, and preserves fail-closed delivery behavior. A synthetic isolated
+  run passed: both manual-login status records written, exit code 1, token hash
+  unchanged, SSH stub not invoked, and no credential content in output. The
+  five static auth checks and PowerShell parser also pass. This does not prove
+  live JWT rotation or replace the already installed scheduled-task copy.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   perform real reboot acceptance only in a separately approved window;
   production switch/rollback and final acceptance remain blocked by the user's
