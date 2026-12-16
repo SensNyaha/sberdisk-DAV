@@ -333,6 +333,8 @@
 
 **Полноценный воспроизводимый релиз. Приоритет P1; статус IN_PROGRESS.**
 
+- 16.12.2026 current source package: exact source `b198ec19623c48c17fac34d73eae3573c7c1d132`, 957 files, A/B ZIPs byte-identical, both independent package verifies passed. ZIP SHA-256 `b8a90c8bcd91eeeb56d0b71615b4a9bf861bac0122944d038b4fe6bcb36376c`; source archive SHA-256 `3e7354249960abd246b9a099bccfa8c4671b909a3337f24145397894c45c2f8e`. The six Linux binaries were reused from the independently A/B-verified `604cdf9` package because the diff since binary build `9798357` contains no Go, module or offline build script changes. Docker Desktop's engine pipe is absent and the current permission profile cannot start `com.docker.service`, so this did not recompile the binaries. The manifest remains `production_accepted=false`. Exact-source hosted CI remains pending push authorization.
+
 - 16.12.2026 follow-up: hosted run `49647066601` on `d7c4790` failed before
   the qBittorrent/FUSE test, in the apt dependency-install step (exit 100);
   the exact same pinned package set installed successfully in a clean local

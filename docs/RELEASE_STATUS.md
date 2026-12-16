@@ -134,6 +134,19 @@ with up to one-hour recovery latency. Natural threshold-driven JWT refresh,
 connection-loss recovery and automatic candidate path-unit mount activation
 after boot remain open.
 
+Exact-source local RC package, 2026-12-16: commit
+`b198ec19623c48c17fac34d73eae3573c7c1d132`, 957-file sealed source archive
+SHA-256 `3e7354249960abd246b9a099bccfa8c4671b909a3337f24145397894c45c2f8e`.
+Candidate A/B ZIPs are byte-identical and both pass the package verifier;
+ZIP SHA-256 `b8a90c8bcd91eeeb56d0b71615b4a9bf861bac0122944d038b4fe6bcb36376c`.
+The six Linux binaries were reused from the independently A/B-verified
+`604cdf9` package because no Go, module, or offline build-script input changed
+since binary build `9798357`. This was a source-bound package reassembly, not a
+fresh binary compile: the Docker Engine pipe was absent and the restricted
+execution profile could not start `com.docker.service`. The package manifest
+remains `production_accepted=false`. Exact-source hosted CI remains pending
+push authorization.
+
 ## Superseded checkpoint — 2026-12-15
 
 Final-acceptance preflight (15.12.2026) completed before any reconnect/restart
