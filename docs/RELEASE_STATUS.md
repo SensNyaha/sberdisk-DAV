@@ -105,10 +105,9 @@ also exposes a boot-order gap: the currently installed legacy unit has no
 active token path watcher, so it does not start automatically when delivery
 finishes after the boot-time condition check. The candidate path unit has only
 been exercised in an isolated systemd simulation; automatic post-boot mount
-recovery remains open for rollout acceptance. The prepared token delivery
-status log is protected by the user's Windows ACL and was not readable from
-the restricted workspace, so delivery was independently confirmed by the
-remote token mode/owner and successful API listing rather than by that log.
+recovery remains open for rollout acceptance. The protected local task log
+also records `renewal=ok-or-not-due delivery=provider-verified` at 17:21:43
+UTC. No token or token hash was printed.
 
 ## Superseded checkpoint — 2026-12-15
 
