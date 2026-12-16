@@ -18,6 +18,14 @@ failure diagnostics. The active task was left running and was not replaced or
 restarted. This does not prove JWT expiry refresh, mount reconnect/restart, or
 whole-host reboot recovery.
 
+At 04:03:52 UTC, after the user was available, the exact repository runner
+from commit `9798357` was installed and SHA-256 verified. The prior private
+runner was retained as a hash-verified backup. Only the Windows delivery task
+was stopped/restarted; its first run recorded
+`renewal=ok-or-not-due delivery=provider-verified`, with no MFA prompt. This
+confirms the updated runner's live delivery path, but still does not exercise
+JWT expiry refresh or restart/reconnect of the VPS mount.
+
 2026-12-16 prior final-acceptance update: hosted run `49648562269` passed all 8/8
 jobs on `b10ab9854576b51114410f3bc92c6ee50f60adca`, including the qBittorrent/
 kernel-FUSE gate after adding bounded apt transport retries while retaining
