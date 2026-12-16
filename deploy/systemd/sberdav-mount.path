@@ -2,6 +2,9 @@
 Description=Start the native SberDisk mount when its credential appears
 
 [Path]
+# Start immediately when the token survived a service restart or reboot.
+PathExists=/run/sberdav-credentials/token.json
+# Also start when the token is delivered after this watcher is active.
 PathChanged=/run/sberdav-credentials/token.json
 Unit=sberdav-mount.service
 
