@@ -39,6 +39,17 @@ Post-rollout verification: `sberdav-mount.service` active, PID `22454`,
 available RAM is about 3.2 GiB, swap is disabled, and no OOM was observed.
 The three existing containers remain running, two healthy.
 
+Read-only Windows auth-worker observation at 2026-12-16 20:51 UTC: the
+Task Scheduler entry `SberDAV JWT renewal and VPS delivery` is `Running`.
+Its enum-only status log's latest entry is 20:05:36 UTC,
+`renewal=ok-or-not-due delivery=provider-verified`. Two earlier scheduled
+attempts at 05:04 and 06:04 UTC reported `delivery=failed reason=transport`;
+provider-verified deliveries resumed at 15:56 and continued hourly through
+20:05. This confirms recurring delivery while the existing SSO/JWT remains
+valid, not token expiry rotation. The read did not access the JWT or make a
+provider request. A future real `action_required` recovery remains pending
+attended user availability.
+
 The prior acceptance evidence enumerated in the user's release objective was
 reused without repeating expensive cloud workloads: 11-hour endurance PASS,
 real Transmission and qBittorrent, the 4-GiB lifecycle and 1,491 exact purges,
