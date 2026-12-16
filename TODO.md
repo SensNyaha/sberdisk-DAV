@@ -1,3 +1,10 @@
+2026-12-16 latest: commit `d3b8598` fixes boot activation when the runtime
+token arrives after systemd's initial mount start. A live one-reboot shadow
+test passed automatic token-arrival activation, 146-entry read and `EROFS`;
+the original production RO mount was restored. Exact-HEAD hosted CI and
+reviewed production switch/rollback remain before v1.0; see
+`docs/RELEASE_STATUS.md`.
+
 2026-12-16 final-acceptance update: hosted run `49676620294` passed all 8/8
 jobs on documentation checkpoint `dfecd69a21c5b910b939ec4bf66ef45e3bea64b9`;
 its 59,460,245-byte RC artifact SHA-256 is

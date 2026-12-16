@@ -1,5 +1,12 @@
 ## 2026-12-16 — Validate hosted RC and protected auth recovery
 
+- The read-only mount path unit now starts when its 0600 token already exists
+  and also watches for later token delivery. A live one-reboot shadow test
+  confirmed automatic mount startup after scheduled token delivery, 146-entry
+  read access, and `EROFS`; the original production mount was restored and
+  checked afterward. The shadow service logged a non-fatal "no overview data
+  found" message during startup; see `docs/RELEASE_STATUS.md`.
+
 - The hourly JWT delivery worker was later found stopped with Task Scheduler
   result `0xC000013A` (cause unknown). A fresh path, ACL, pinned-host,
   forced-command and verified-TLS API preflight passed. The existing task was

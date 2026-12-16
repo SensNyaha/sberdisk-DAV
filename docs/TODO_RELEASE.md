@@ -67,6 +67,24 @@
 
 **Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
 
+- Latest 2026-12-16 boot-path result: `d3b8598` adds an immediate
+  `PathExists` trigger while retaining `PathChanged`. A targeted guard passed;
+  an isolated live shadow mount passed 146-entry listing and `EROFS` both with
+  a present token and after an actual VPS reboot. After the hourly worker
+  delivered the tmpfs token, the enabled path watcher started the candidate
+  shadow mount automatically. The incumbent production mount was restored and
+  verified; temporary units were removed. Exact logs/resources and the one
+  non-fatal backend startup error are recorded in [release status](RELEASE_STATUS.md#current-checkpoint--2026-12-16).
+- The natural renewal threshold path, forced refresh, forced-worker recovery
+  on the next hourly trigger, and synthetic manual-login/SSH-failure handling
+  are already verified. A previous real delivery failure was followed by a
+  provider-verified delivery on the next hourly cycle; its transport cause is
+  unknown. No expired SSO session was deliberately created.
+  Remaining release work is exact-HEAD hosted CI, the reviewed production
+  switch/automatic rollback, and final acceptance. The historical quota
+  variance is accepted as a documented limitation under the user's updated
+  criterion.
+
 - 16.12.2026 current checkpoint: hosted CI run `49676620294` passed 8/8 on
   `dfecd69`; hosted artifact digest is
   `f193d5ce5f1219397d010c08789413824dc45cabbe90bd474504e83b9a059c05`.

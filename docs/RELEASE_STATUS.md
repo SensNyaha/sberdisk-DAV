@@ -2,6 +2,37 @@
 
 ## Current checkpoint — 2026-12-16
 
+Latest boot-path acceptance, 19:09 UTC: commit `d3b8598` adds
+`PathExists=/run/sberdav-credentials/token.json` alongside `PathChanged` and a
+static guard. The targeted unit test passed (4 tests, 1 platform skip). An
+isolated live shadow mount with an already-present 0600 token immediately
+listed 146 entries and rejected writes with `EROFS`.
+
+A second VPS reboot then tested the missing-token boot order. Boot ID changed
+to `e1bfe1f4-c4fb-4323-9dc2-0f4e9d0f2586`; the enabled temporary path watcher
+started before the tmpfs token existed and waited. At 19:05 UTC the existing
+hourly Task Scheduler worker recorded
+`renewal=ok-or-not-due delivery=provider-verified`; the token arrived as
+`0600 sberdav:sberdav`. The watcher automatically started the isolated shadow
+FUSE service (candidate binaries from `/opt/sberdav/releases/bcafe…`), without
+manual service activation. The `sberdav` user listed all 146 entries and a
+write attempt returned `EROFS`. The service log also emitted the already
+documented rclone plugin-registration diagnostic
+`ERROR internal error: no overview data found for "sberdisk"`; it is not a
+provider request or copy error. The mount became readable and passed the RO
+check. Keep the diagnostic visible; see
+[the prior analysis](ORDINARY_PUBLICATION_PLAN.md#ordinary-publication-implementation-contract-for-the-next-p0-block).
+
+The incumbent `/mnt/sberdisk` service was then started and independently
+listed 146 entries with `EROFS`. All temporary probe unit files and the shadow
+mount were removed. Production remains on the original `d4a45c9` rclone unit,
+PID 9739, `NRestarts=0`, `fuse.rclone ro`; no selector, config, cloud data or
+Docker resource changed. Post-test VPS: 69% disk used (13,280,866,304 bytes
+free), 3,449,548,800 bytes RAM available, no swap, `oom_kill=0`; the three
+existing containers are up and healthy. The final candidate still needs exact
+hosted CI and the reviewed production switch/rollback. Its package manifest
+remains `production_accepted=false`.
+
 Latest auth-worker recovery, 15:56 UTC: a read-only check found the existing
 interactive Task Scheduler worker had stopped after result `0xC000013A`; its
 cause is not established. Before restarting it, all nine required local paths
