@@ -14,9 +14,10 @@ and delivered successfully again at 03:43:29 UTC. Both cycles recorded
 recovers on a later interval; the cause of the failed delivery is unknown.
 Read-only comparison confirmed the installed private runner is older than the
 repository runner and lacks both the manual-login stop guard and enum-only SSH
-failure diagnostics. The active task was left running and was not replaced or
-restarted. This does not prove JWT expiry refresh, mount reconnect/restart, or
-whole-host reboot recovery.
+failure diagnostics. At that checkpoint, the active task was left running and
+was not replaced or restarted; it was updated later in the controlled 04:03
+acceptance below. This does not prove JWT expiry refresh, mount
+reconnect/restart, or whole-host reboot recovery.
 
 At 04:03:52 UTC, after the user was available, the exact repository runner
 from commit `9798357` was installed and SHA-256 verified. The prior private
