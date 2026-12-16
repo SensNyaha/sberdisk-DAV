@@ -1,3 +1,41 @@
+## 2026-12-17 — production read-only rollout and exact-head CI
+
+- Hosted GitHub Actions run 49886530235 passed all 8 jobs for source commit
+  70401a99baaab48bb10abdc9c8ef63c1f11d1d14, including Windows journal,
+  ChunkFUSE race, qBittorrent/kernel-FUSE, stock crash recovery and offline RC
+  package jobs. GitHub artifact 17039918090 is 59,474,988 bytes with outer
+  artifact digest
+  ee82196fedef093bd82a984fea80a9c12a30c05ba22388e4b3b63dac8d80bbe0.
+- The sealed 960-file source archive passed A/B identity checks
+  (SHA-256 689b0ea6dcf11d9544c328adff70df204699888e250bc68a92c5ad58b6476962).
+  No Go, module, or offline builder input changed after the independently
+  audited binary build at 9798357. Two audited binary roots matched the six
+  expected hashes. Two current-source Linux/amd64 package assemblies were
+  byte-identical and passed the package verifier (SHA-256
+  29af07f19d7ba9a64681a4d9f0da71cc47ff8d81a51400a020fc1868c49f7b1f).
+  Docker Engine was unavailable in this Windows session; the exact-source
+  hosted packaging job did build and verify the RC. The package manifest
+  intentionally remains production_accepted=false.
+- After a hash-bound review, the staged read-only candidate was switched onto
+  /mnt/sberdisk under the 180-second rollback watchdog. Candidate API listing,
+  both retained sentinel sizes/full SHA-256 values, and EROFS passed. A
+  controlled service restart changed PID 22341 to 22454; API, both sentinels
+  and EROFS passed again. The watchdog was disarmed only after all checks.
+  No cloud mutation, VPS reboot, or third-party Docker change occurred.
+- Post-rollout VPS state: fuse.rclone ro, service active with zero restarts,
+  path watcher active, 69% disk use with about 13.28 GB free, about 3.2 GiB
+  RAM available, no swap, and all three existing containers running.
+- The 11-hour endurance, real Transmission/qBittorrent, 4-GiB lifecycle,
+  1,491-source purge and crash-recovery results supplied as prior acceptance
+  evidence were reused; those expensive scenarios were not repeated because
+  no Go/module inputs changed. The historical quota variance remains accepted
+  by the user after exact later write accounting.
+- v1.0 is not published by this entry. Gate B still lacks a live private
+  overlay/outbound-only acceptance for a VPS behind NAT; the current tested
+  token path is restricted PC-to-public-VPS SSH push. Future action-required
+  recovery also remains a user-attended case. See docs/RELEASE_STATUS.md and
+  docs/REMOTE_AUTH.md.
+
 ## 2026-12-16 — Validate hosted RC and protected auth recovery
 
 - The read-only mount path unit now starts when its 0600 token already exists

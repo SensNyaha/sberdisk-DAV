@@ -1,6 +1,62 @@
 # Release candidate audit — 2026-10-30
 
-## Current checkpoint — 2026-12-16
+## Current checkpoint — 2026-12-17
+
+Exact hosted CI and a controlled production read-only rollout now pass for
+the final reviewed candidate. GitHub run
+[49886530235](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49886530235)
+passed all 8 jobs on source commit
+`70401a99baaab48bb10abdc9c8ef63c1f11d1d14`. The hosted internal RC artifact
+is 59,474,988 bytes with GitHub outer digest
+`sha256:ee82196fedef093bd82a984fea80a9c12a30c05ba22388e4b3b63dac8d80bbe0`.
+Its download endpoint requires GitHub authentication; the offline package job
+itself completed its exact-source build, A/B assembly and verifier.
+
+The 960-file sealed source archive was reproduced A/B with SHA-256
+`689b0ea6dcf11d9544c328adff70df204699888e250bc68a92c5ad58b6476962`.
+There are no Go, module, or offline builder changes since the independently
+audited build at `9798357`; two retained binary roots passed the binary audit
+and matched the candidate's six expected hashes. Repackaging those audited
+binaries with the exact current source and builder produced byte-identical
+local A/B ZIPs, both verified, SHA-256
+`29af07f19d7ba9a64681a4d9f0da71cc47ff8d81a51400a020fc1868c49f7b1f`.
+This was not a fresh local binary compile: Docker Desktop's engine pipe was
+unavailable. The exact-source hosted offline RC build passed. Its manifest
+remains `production_accepted=false`, as required for an internal candidate.
+
+On 2026-12-16 20:09 UTC, the reviewed candidate was switched onto
+`/mnt/sberdisk` with a 180-second one-shot rollback watchdog. API listing as
+`sberdav`, full size/SHA-256 of both retained alpha/beta sentinels, and EROFS
+passed. The candidate service was restarted once (PID `22341` to `22454`);
+API listing, both sentinel checks and EROFS passed again. The watchdog was
+disarmed only after the checks; it did not invoke rollback. No provider writes,
+whole-host reboot, or changes to the three other Docker containers occurred.
+
+Post-rollout verification: `sberdav-mount.service` active, PID `22454`,
+`NRestarts=0`; `sberdav-mount.path` enabled and active; production is
+`fuse.rclone ro`; rollback marker absent and timer inactive. The token remains
+`0600 sberdav:sberdav`. Root disk is 69% used with 13,280,448,512 bytes free;
+available RAM is about 3.2 GiB, swap is disabled, and no OOM was observed.
+The three existing containers remain running, two healthy.
+
+The prior acceptance evidence enumerated in the user's release objective was
+reused without repeating expensive cloud workloads: 11-hour endurance PASS,
+real Transmission and qBittorrent, the 4-GiB lifecycle and 1,491 exact purges,
+crash recovery, and reproducible package checks. No Go/module inputs changed
+after those runs. The historical 8,537,580-byte quota variance is accepted
+under the user's explicit later criterion; no support answer is required.
+
+**v1.0 is not published yet.** The current public-VPS SSH push path is
+restricted and verified, but a live Tailscale/WireGuard private-overlay test
+for an outbound-only VPS behind NAT has not been run. The separate
+future-`action_required` attended recovery case is also open. Neither case is
+being represented as passed. The internal RC manifest remains false. This
+documentation-only follow-up records the acceptance; exact-head hosted CI for
+the current documentation state must pass before publication. The refreshed
+bounded review and rollout receipt are in
+ignored `dist/rc-current-70401a9-20261216/`.
+
+## Superseded checkpoint — 2026-12-16
 
 Latest boot-path acceptance, 19:09 UTC: commit `d3b8598` adds
 `PathExists=/run/sberdav-credentials/token.json` alongside `PathChanged` and a

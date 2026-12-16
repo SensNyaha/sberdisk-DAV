@@ -80,15 +80,29 @@
   are already verified. A previous real delivery failure was followed by a
   provider-verified delivery on the next hourly cycle; its transport cause is
   unknown. No expired SSO session was deliberately created.
-  Remaining release work is exact-HEAD hosted CI, the reviewed production
-  switch/automatic rollback, and final acceptance. The historical quota
-  variance is accepted as a documented limitation under the user's updated
-  criterion.
+  This 16.12 status was superseded by the 17.12 exact-head rollout below.
+  The historical quota variance is accepted as a documented limitation
+  under the user's updated criterion.
+- 17.12.2026: exact-head CI run `49886530235` passed 8/8 on `70401a9`, and
+  the reviewed read-only candidate was installed in production under the
+  180-second rollback watchdog. Candidate API listing, both exact sentinel
+  SHA/size checks, EROFS, and the same checks after a service restart passed.
+  Production is now `fuse.rclone ro`, PID 22454, restarts 0; path watcher is
+  active and watchdog is disarmed. The old production unit/config backups
+  remain hash-verified. See [the current checkpoint](RELEASE_STATUS.md#current-checkpoint--2026-12-17).
+- The current authentication route is restricted PC-to-public-VPS SSH push.
+  The private Tailscale/WireGuard outbound-only route for a VPS behind NAT is
+  not installed or live-tested. Do not mark the NAT/overlay gate complete.
+  A future live `action_required` recovery also remains untested. The hourly
+  provider-verified delivery and real candidate mount recovery after reboot
+  have passed; no new attended login was attempted.
 - The 180-second rollback watchdog is now an executable root-only helper and
   systemd timer. A mocked target-Linux run passed restore, no-marker and
   backup-integrity cases; temporary equivalent unit definitions passed
-  `systemd-analyze verify`, and static guards cover the exact units. It remains
-  uninstalled/unarmed until the exact hosted candidate is green.
+  `systemd-analyze verify`, and static guards cover the exact units. The exact
+  units were installed for the reviewed rollout; the one-shot timer passed its
+  guarded window and is now inactive with the marker absent after all checks
+  succeeded. It did not invoke rollback.
 
 - 16.12.2026 current checkpoint: hosted CI run `49676620294` passed 8/8 on
   `dfecd69`; hosted artifact digest is
@@ -355,6 +369,27 @@
 ## P1-05
 
 **Полноценный воспроизводимый релиз. Приоритет P1; статус IN_PROGRESS.**
+
+- 17.12.2026 current checkpoint: exact source `70401a99baaab48bb10abdc9c8ef63c1f11d1d14`
+  passed hosted CI run `49886530235` (8/8), including the offline RC package
+  verifier. The 960-file sealed source archive is A/B-identical (SHA-256
+  `689b0ea6dcf11d9544c328adff70df204699888e250bc68a92c5ad58b6476962`);
+  current-source package reassembly is A/B-identical and verifier-clean
+  (SHA-256 `29af07f19d7ba9a64681a4d9f0da71cc47ff8d81a51400a020fc1868c49f7b1f`).
+  The current Windows session could not access Docker Engine, so local fresh
+  compilation was unavailable; the exact-source hosted offline package job
+  built and verified the package. Six Linux binary hashes were independently
+  audited against the previous A/B build because no Go/module/offline-builder
+  inputs changed since `9798357`. The reviewed candidate was switched to the
+  production read-only mount under the 180-second rollback watchdog. API list,
+  both bound sentinels before and after restart, EROFS, service recovery,
+  and resource checks passed. Candidate PID `22454`, restart count `0`; the
+  watchdog is disarmed after success. The package manifest remains
+  `production_accepted=false`, and v1.0 is not published. Open release items:
+  live private-overlay/NAT validation and a future live `action_required`
+  attended-recovery case. This documentation-only follow-up still needs
+  exact-head hosted CI. Exact records are in
+  [RELEASE_STATUS.md](RELEASE_STATUS.md#current-checkpoint--2026-12-17).
 
 - 16.12.2026 current source package: exact source `b198ec19623c48c17fac34d73eae3573c7c1d132`, 957 files, A/B ZIPs byte-identical, both independent package verifies passed. ZIP SHA-256 `b8a90c8bcd91eeeb56d0b71615b4a9bf861bac0122944d038b4fe6bcb36376c`; source archive SHA-256 `3e7354249960abd246b9a099bccfa8c4671b909a3337f24145397894c45c2f8e`. The six Linux binaries were reused from the independently A/B-verified `604cdf9` package because the diff since binary build `9798357` contains no Go, module or offline build script changes. Docker Desktop's engine pipe is absent and the current permission profile cannot start `com.docker.service`, so this did not recompile the binaries. The manifest remains `production_accepted=false`. Exact-source hosted CI remains pending push authorization.
 

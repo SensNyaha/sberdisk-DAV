@@ -1,8 +1,11 @@
 # Сборка, установка и эксплуатация SberDAV (pre-v1)
 
-**Релиз не принят для production.** Основной rclone backend работает только
-на чтение. Запись через SDK/ChunkFUSE остаётся экспериментальной и должна
-использовать отдельный тестовый каталог, лимиты и локальные журналы.
+**v1.0 ещё не опубликована.** Production SberDisk mount переведён на
+проверенный кандидат `70401a9` и работает read-only. Запись через SDK/ChunkFUSE
+остаётся ограниченным torrent-storage путём; используйте только отдельный
+тестовый scope, его лимиты и локальные журналы. Gate B для outbound-only
+VPS behind NAT ещё не принят: текущая подтверждённая auth-схема использует
+restricted SSH push на публичную VPS.
 [Текущий статус и blockers](RELEASE_STATUS.md).
 
 ## Сборка и артефакт
@@ -25,9 +28,13 @@ read-only plugin как неизменяемую пару в versioned directory
 защищённого JWT описаны в [RUNBOOK.md](RUNBOOK.md) и разделе
 [Native read-only service](OFFLINE_RC_BUILD.md#install-the-native-read-only-service).
 
-Production mount должен оставаться `fuse.rclone` с `ro`. Для первой авторизации
-получите JWT штатным входом Сбер ID на доверенном ПК; импортируйте его через
-stdin в файл `/run/sberdav-credentials/token.json` с правами `0600`. Не
+Production mount работает как `fuse.rclone` с `ro`. Переключение кандидата,
+проверка API, двух sentinel SHA, EROFS и restart recovery пройдены под
+180-секундным rollback watchdog. Сервис сейчас активен, а rollback timer
+разоружён. Периодическая доставка JWT и восстановление mount после reboot уже
+проверялись; если renewal запросит `action_required`, завершите штатный вход
+Сбер ID на доверенном ПК и дождитесь доставки обновлённого JWT в
+`/run/sberdav-credentials/token.json` (права `0600`). Не
 отключайте TLS-проверку, не кладите JWT в argv, конфигурацию, Git или журналы.
 Пошаговая авторизация: [BROWSER_AUTH.md](BROWSER_AUTH.md) и
 [REMOTE_AUTH.md](REMOTE_AUTH.md).
@@ -37,11 +44,11 @@ stdin в файл `/run/sberdav-credentials/token.json` с правами `0600`
 Не устанавливайте сервис по старым примерам ниже или по шаблону systemd
 в обход проверенной процедуры. Для текущей VPS используйте пошаговый
 [RUNBOOK.md](RUNBOOK.md) и точный release record из
-[RELEASE_STATUS.md](RELEASE_STATUS.md). Текущий production mount — прежний
-read-only `sberdav-mount.service`; кандидатный mount не включён и production
-не переключён. Автоматический rollback helper готов, но не установлен и не
-armed до точного hosted CI и reviewed switch sequence. Не меняйте production
-unit вручную.
+[RELEASE_STATUS.md](RELEASE_STATUS.md). Candidate path watcher и read-only
+mount unit установлены и активны. Rollback helper/timer установлены; marker
+отсутствует, timer остановлен. Production unit вручную не меняйте. v1.0
+пока не опубликована, а приватный overlay для VPS behind NAT остаётся
+непроверенным.
 
 Периодическая доставка JWT настроена через Windows Task Scheduler и
 ограниченный SSH forced-command на VPS. Она использует проверку TLS и
@@ -56,13 +63,12 @@ trigger. Его поведение проверено на изолирован�
 Текущие ограничения и точные этапы: [BROWSER_AUTH.md](BROWSER_AUTH.md),
 [REMOTE_AUTH.md](REMOTE_AUTH.md), [RELEASE_STATUS.md](RELEASE_STATUS.md).
 
-## Подготовленный rollback для v1 rollout
+## Проверенный rollback для v1 rollout
 
-Это процедура только для финального review-плана; сейчас units не установлены,
-timer не запущен, production не переключён. Сначала установите helper и два
-unit-файла из проверенного кандидата, затем проверьте точные backup hashes из
-release record. Непосредственно перед остановкой incumbent mount создайте
-root-only marker и запустите one-shot timer:
+Один rollout уже прошёл, watchdog не срабатывал и marker был снят только после
+read/SHA/EROFS/restart checks. Для повторного управляемого rollout сначала
+сверьте точные backup hashes с текущим release record; timer стартует только
+после создания root-only marker:
 
 ```bash
 sudo install -o root -g root -m 0755 deploy/systemd/sberdav-v1-rollback.sh /usr/local/libexec/sberdav-v1-rollback

@@ -149,8 +149,18 @@ and stops safely when manual SSO/MFA is required. A second hourly time trigger
 is installed as recovery after a terminated worker; its restart behavior passed
 an isolated forced-termination probe, and the actual auth task was reinstalled
 with this trigger and delivered a provider-verified token. The actual auth
-worker itself was not force-killed after the change. JWT-expiry refresh, host
-reboot recovery, and production mount switch remain unproven. The active
-production mount is still the previous read-only service. The historical quota
-variance is accepted as a documented limitation under the user's updated
-criterion; see [RELEASE_STATUS.md](RELEASE_STATUS.md).
+worker was subsequently force-killed and recovered by the next hourly trigger.
+The real natural-threshold renewal path passed with a synthetic two-day expiry
+hint and the dedicated SSO profile, without modifying the live token. A fresh
+VPS reboot then delivered the tmpfs token and an enabled shadow path unit
+started the RO mount automatically. On 2026-12-16 the exact reviewed candidate
+was switched into `/mnt/sberdisk`; API, two full sentinel SHA checks, EROFS and
+the same checks after a service restart passed. Production remains read-only.
+
+The current deployment is the **public-VPS SSH fallback**, not the preferred
+private-overlay pull. This VPS has no Tailscale/WireGuard peer; no live
+outbound-only/NAT test has been done. Do not claim that topology as accepted or
+enable a new listener/forwarding rule without explicit design approval. A
+future live `action_required` attended recovery case is also open. The
+historical quota variance is accepted under the user's updated criterion; see
+[RELEASE_STATUS.md](RELEASE_STATUS.md).
