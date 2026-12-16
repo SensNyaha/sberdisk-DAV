@@ -25,11 +25,16 @@
 - Post-rollout VPS state: fuse.rclone ro, service active with zero restarts,
   path watcher active, 69% disk use with about 13.28 GB free, about 3.2 GiB
   RAM available, no swap, and all three existing containers running.
-- The 11-hour endurance, real Transmission/qBittorrent, 4-GiB lifecycle,
-  1,491-source purge and crash-recovery results supplied as prior acceptance
-  evidence were reused; those expensive scenarios were not repeated because
-  no Go/module inputs changed. The historical quota variance remains accepted
-  by the user after exact later write accounting.
+- Re-audited the retained 11h11m10s two-Transmission endurance result:
+  637,534,196 final bytes, 1,178 exact owned source purges, exact
+  2,470,445,056-byte provider quota release, post-purge cold SHA/EROFS for
+  both files, 155,971,584-byte peak memory and OOM=0. The installed ChunkFUSE
+  binary hash matches this candidate. Its terminal transfer-ledger snapshot
+  is unavailable, and the run did not exercise restart-under-load. Other
+  expensive real Transmission/qBittorrent, 4-GiB lifecycle, 1,491-source
+  purge and crash-recovery results were reused because no Go/module inputs
+  changed. The historical quota variance remains accepted by the user after
+  exact later write accounting.
 - v1.0 is not published by this entry. Gate B still lacks a live private
   overlay/outbound-only acceptance for a VPS behind NAT; the current tested
   token path is restricted PC-to-public-VPS SSH push. Future action-required
