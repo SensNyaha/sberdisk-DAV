@@ -85,9 +85,30 @@ The dedicated SSH key `SHA256:qV8dqV9OHz2br0uLdF5vGmdFwf2si7KhpQ2EKaZg9bI` is au
 
 The candidate was tested as an isolated service user: a read-only API listing returned 146 entries; a FUSE shadow mount listed 146 entries and returned `EROFS` on creation. A controlled restart changed the shadow PID `3197627 → 3198165`, after which listing and EROFS passed again. An additional no-token path-watcher simulation started a temporary read-only shadow mount when a 0600 token appeared, then passed listing/EROFS; this is a boot-path simulation, not an actual VPS reboot. All shadow mounts, `/run` units, temporary credential copies and transfer files were removed.
 
-The production mount remains `/mnt/sberdisk`, `fuse.rclone ro`, PID `2123201`, `NRestarts=0`; its unit hash remains `92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197` and config hash `283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532`. Exact root-only copies of both files now exist under `/var/lib/sberdav-maintenance/` and match those hashes. The old production executable/plugin hashes are recorded in the rollout review. No production service restart/switch or whole-VPS reboot occurred. Post-test resource sample: SSD 69% used, 12,957,794,304 bytes free; RAM available 2,562,027,520 bytes; swap 0. No temporary mount remains. The artifact manifest remains `production_accepted=false` pending the remaining acceptance gates.
+The production mount remains `/mnt/sberdisk`, `fuse.rclone ro`; after the 2026-12-16 reboot and one manual start it is PID `3228`, `NRestarts=0`. Its unit hash remains `92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197` and config hash `283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532`. Exact root-only copies of both files now exist under `/var/lib/sberdav-maintenance/` and match those hashes. The old production executable/plugin hashes are recorded in the rollout review. The reboot and incumbent service restart did not switch production to the candidate. Post-reboot resource sample: SSD 68% used with 13,286,535,168 bytes free; RAM available 3,435,403,312 bytes; swap 0; OOM kills 0. No temporary mount remains. The artifact manifest remains `production_accepted=false` pending the remaining acceptance gates.
 
-The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. The watchdog is not installed or armed. Remaining gates: validate automatic JWT refresh at expiry; exercise direct termination/recovery of the actual auth worker; validate connection-loss recovery; perform actual VPS reboot/boot acceptance (now authorized by the user); complete mixed-workload endurance/fault recovery; then execute the reviewed rollout and obtain final acceptance. The shadow service restart and provider-verified auth task restart have passed. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
+The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. The watchdog is not installed or armed. Remaining gates: validate automatic JWT refresh at expiry; exercise direct termination/recovery of the actual auth worker; validate connection-loss recovery; prove automatic mount start after token delivery on reboot using the candidate path unit; complete mixed-workload endurance/fault recovery; then execute the reviewed rollout and obtain final acceptance. The shadow service restart and provider-verified auth task restart have passed. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
+
+Actual VPS reboot acceptance attempt, 2026-12-16 17:18 UTC: the host rebooted
+successfully (boot ID `8683880d-57f5-471a-b87c-ba855429bd41`; boot time
+17:18:52 UTC). The single post-boot credential delivery completed: the runtime
+token was present as `0600 sberdav:sberdav`. As expected for tmpfs, the
+production unit's first boot start was skipped at 17:19 because the token had
+not arrived yet (`ConditionPathExists` unmet). Afterward the incumbent
+read-only mount was started once manually and returned active as PID 3228,
+`NRestarts=0`; `findmnt` showed `fuse.rclone` with `ro`, and a fresh direct
+`rclone lsf` under `sberdav` exited 0. OOM kills remained zero, 68% of root
+storage was used, and all three existing Docker containers were running. No
+cloud writes or changes to those containers occurred. This proves host reboot,
+credential redelivery and manual restoration of the incumbent RO mount, but
+also exposes a boot-order gap: the currently installed legacy unit has no
+active token path watcher, so it does not start automatically when delivery
+finishes after the boot-time condition check. The candidate path unit has only
+been exercised in an isolated systemd simulation; automatic post-boot mount
+recovery remains open for rollout acceptance. The prepared token delivery
+status log is protected by the user's Windows ACL and was not readable from
+the restricted workspace, so delivery was independently confirmed by the
+remote token mode/owner and successful API listing rather than by that log.
 
 ## Superseded checkpoint — 2026-12-15
 

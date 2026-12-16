@@ -149,9 +149,12 @@
   The auth worker itself has not yet been force-killed after this change.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   exercise direct termination/recovery of the actual auth worker; validate
-  connection-loss recovery; perform actual VPS reboot/boot acceptance (the user
-  has now approved it); complete mixed endurance/fault recovery; then run
-  production switch/rollback and final acceptance.
+  connection-loss recovery; prove automatic mount start after token delivery
+  on reboot using the candidate path unit; complete mixed endurance/fault
+  recovery; then run production switch/rollback and final acceptance. The
+  2026-12-16 VPS reboot itself succeeded, but the incumbent legacy mount was
+  skipped before token delivery and required one manual start afterward. Its
+  read-only API check passed; see [the exact boot result](RELEASE_STATUS.md#current-checkpoint--2026-12-16).
   The historical 8,537,580-byte 4-GiB quota variance is documented but no longer
   blocks release under the user's updated criterion: a later isolated write
   scope's `UsedBytes` increase exactly matched all uploaded sources and finals
