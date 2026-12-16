@@ -2,6 +2,28 @@
 
 ## Current checkpoint — 2026-12-16
 
+Latest auth-worker recovery, 15:56 UTC: a read-only check found the existing
+interactive Task Scheduler worker had stopped after result `0xC000013A`; its
+cause is not established. Before restarting it, all nine required local paths
+were present, token/key ACLs had no broad read grants, the installed runner
+SHA-256 matched the repository copy, the pinned VPS host key was present, and
+the current credential passed verified-TLS `GET /profile` (HTTP 200). The
+restricted SSH forced command also rejected a no-payload `true` probe with
+`SBERDAV_TOKEN_PUSH_REJECTED`; no token was sent by that probe. The existing
+task was restarted at 15:56 UTC and immediately recorded
+`renewal=ok-or-not-due delivery=provider-verified`; Task Scheduler reports it
+running. This restores periodic delivery while the existing JWT remains
+accepted. It does not prove JWT expiry rotation, reconnect/restart/reboot
+recovery, or explain the prior task termination.
+
+GitHub CI run `49718996624` passed 8/8 on exact package source commit
+`306d18366bf6d742a48928b99ce914f31ab97a90`; local A/B RC archives are
+byte-identical and the source archive, binary hashes and hosted artifact
+digest are recorded in `dist/rc-final-306d183-20261216/build-attestation.json`.
+No provider reply about the 8,537,580-byte quota difference was found in the
+connected mailbox as of this checkpoint. The quota decision therefore remains
+release-blocking.
+
 Latest hosted documentation checkpoint `dfecd69a21c5b910b939ec4bf66ef45e3bea64b9` passed all 8 jobs in run `49676620294`; its 59,460,245-byte RC artifact has SHA-256 `f193d5ce5f1219397d010c08789413824dc45cabbe90bd474504e83b9a059c05`.
 
 Local follow-up hardens `deploy/ssh/renew-and-push-vps.ps1`: if renewal reports `manual-login-required`, the worker records `delivery=not-attempted`, preserves the existing VPS token, and exits nonzero before another hourly attempt. PowerShell parsing passed; the pinned, networkless Docker static-guard passed 5/5. At the time of this initial checkpoint the repository change had not yet been installed over the private Task Scheduler copy; the later controlled installation/restart is recorded below.

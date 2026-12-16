@@ -85,8 +85,9 @@
 - Local follow-up: the repository renewal runner now exits on
   `manual-login-required`, records `delivery=not-attempted`, and leaves the
   existing VPS token in place. PowerShell syntax passed; the pinned,
-  networkless Docker static guard passed 5/5. The private installed task copy
-  has not been replaced, and its running loop remains untouched.
+  networkless Docker static guard passed 5/5. The installed task copy was
+  replaced with the hash-matched repository runner and its live delivery path
+  passed at 04:03 UTC.
 - 16.12.2026 final local candidate `7ed619ef5b17a52c65590d19d0e1a4d5bbe2b43e`:
   the Windows Python CI suite passed 382 tests with 4 expected platform skips;
   `go test -race ./internal/auth ./cmd/sberdisk` passed offline. PowerShell 5.1
@@ -117,8 +118,9 @@
   prove live JWT rotation or replace the already installed scheduled-task copy.
 - 16.12.2026 live follow-up: one verified-TLS read-only `GET /profile` using
   the current protected token returned HTTP 200; no profile fields or JWT
-  data were retained. The Scheduler task remains running. Its status log shows
-  four consecutive verified deliveries, then `delivery=failed` at 01:43 UTC;
+  data were retained. At that checkpoint, the Scheduler task remained running.
+  Its status log shows four consecutive verified deliveries, then
+  `delivery=failed` at 01:43 UTC;
   the installed runner did not capture the reason. A no-payload SSH probe with
   the pinned host and delivery key confirmed that the forced-command guard
   rejects a supplied `true` before token import. The repository runner now
@@ -127,6 +129,15 @@
   active Scheduler copy was not replaced or restarted at this checkpoint; it
   was subsequently installed and restarted as recorded in
   [release status](RELEASE_STATUS.md#current-checkpoint--2026-12-16).
+- 16.12.2026 latest recovery: a read-only check later found the interactive
+  worker stopped with Task Scheduler result `0xC000013A`; the cause is unknown.
+  The nine required local paths, private token/key ACLs, exact installed-runner
+  hash, pinned host key and verified-TLS `/profile` all passed preflight. A
+  no-payload SSH probe returned the expected fixed forced-command rejection.
+  The existing task was restarted and immediately delivered a
+  provider-verified token at 15:56 UTC; it is running now. This restores
+  periodic delivery but does not prove expiry rotation or VPS service/reboot
+  recovery. See [release status](RELEASE_STATUS.md#current-checkpoint--2026-12-16).
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   perform real reboot acceptance only in a separately approved window;
   production switch/rollback and final acceptance remain blocked by the user's
