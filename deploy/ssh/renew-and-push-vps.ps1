@@ -202,7 +202,7 @@ if ($InstallScheduledTask) {
     $taskAction = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$installedScript`" -RunLoop"
     $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $identity
     $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $taskTrigger -Principal $principal -Settings $settings -Force | Out-Null
     Write-Output 'AUTH_TASK_INSTALLED: at interactive logon, retries renewal and protected token delivery hourly'
     exit 0
@@ -214,10 +214,18 @@ if ($RunLoop) {
         $null = Invoke-RenewAndPush
         if ($script:lastRenewStatus -eq 'manual-login-required') {
             Write-AuthStatus 'worker=stopped reason=manual-login-required'
-            exit 1
+            # This is an expected attended-action state, not a crash for the
+            # Task Scheduler recovery policy to retry.
+            exit 0
         }
         Start-Sleep -Seconds 3600
     }
 }
 $ok = Invoke-RenewAndPush
-if (-not $ok) { exit 1 }
+if (-not $ok) {
+    if ($script:lastRenewStatus -eq 'manual-login-required') {
+        Write-AuthStatus 'worker=stopped reason=manual-login-required'
+        exit 0
+    }
+    exit 1
+}

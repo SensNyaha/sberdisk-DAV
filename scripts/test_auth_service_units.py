@@ -1,6 +1,7 @@
 """Static guard for the native mTLS credential watcher and mount units."""
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -78,9 +79,17 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertLess(manual_renewal_exit, token_read)
         stop_on_manual = runner.index("if ($script:lastRenewStatus -eq 'manual-login-required')")
         stop_log = runner.index("worker=stopped reason=manual-login-required", stop_on_manual)
-        stop_exit = runner.index("exit 1", stop_log)
+        stop_exit = runner.index("exit 0", stop_log)
         next_cycle = runner.index("Start-Sleep -Seconds 3600", stop_exit)
         self.assertLess(stop_exit, next_cycle)
+        self.assertIn("-RestartCount 3", runner)
+        self.assertIn("-RestartInterval (New-TimeSpan -Minutes 2)", runner)
+        stop_logs = [m.start() for m in re.finditer(
+            "worker=stopped reason=manual-login-required", runner)]
+        self.assertEqual(len(stop_logs), 2)
+        for marker in stop_logs:
+            self.assertLess(runner.index("exit 0", marker),
+                            runner.index("exit 1", marker) if "exit 1" in runner[marker:] else len(runner))
 
     def test_watcher_uses_private_load_credentials_and_tmpfs_token(self):
         unit = read_unit("sberdav-auth-watch.service")

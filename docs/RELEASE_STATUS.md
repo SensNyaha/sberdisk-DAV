@@ -16,6 +16,23 @@ running. This restores periodic delivery while the existing JWT remains
 accepted. It does not prove JWT expiry rotation, reconnect/restart/reboot
 recovery, or explain the prior task termination.
 
+Follow-up resilience fix: the installed Task Scheduler definition now has a
+bounded three-restart policy at two-minute intervals for unexpected nonzero
+worker exits. The runner records and exits successfully on the expected
+`manual-login-required` state, so it does not consume those retries or launch
+another unattended login attempt. The updated runner hash matches the
+repository source; Task Scheduler reports `RestartCount=3`, `RestartInterval=PT2M`,
+and `Running`. Its first post-update cycle again recorded
+`renewal=ok-or-not-due delivery=provider-verified`. The static auth guard and
+PowerShell parse passed. A controlled stop and a forced termination of the
+manually started auth worker did not auto-restart it; both runs were restored
+manually, and the latter again delivered a provider-verified token. The forced
+termination's Task Scheduler result was `0xFFFFFFFF`. A separate temporary
+time-triggered task exiting with code 17 did run again after its one-minute
+retry interval; that task was removed. Thus Scheduler's retry policy works for
+a failed time-triggered action, while automatic recovery of this interactive
+auth task after an external termination remains unproven.
+
 GitHub CI run `49718996624` passed 8/8 on exact package source commit
 `306d18366bf6d742a48928b99ce914f31ab97a90`; local A/B RC archives are
 byte-identical and the source archive, binary hashes and hosted artifact

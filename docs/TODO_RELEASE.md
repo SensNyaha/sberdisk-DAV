@@ -138,6 +138,15 @@
   provider-verified token at 15:56 UTC; it is running now. This restores
   periodic delivery but does not prove expiry rotation or VPS service/reboot
   recovery. See [release status](RELEASE_STATUS.md#current-checkpoint--2026-12-16).
+- Follow-up resilience fix: the installed task now retries unexpected
+  nonzero exits up to three times, two minutes apart. The expected
+  `manual-login-required` path records its status and exits successfully to
+  avoid retrying unattended login. Installed runner hash and task settings
+  match the repository; the worker delivered again and remains running. A
+  temporary scheduled probe with a nonzero exit confirmed a one-minute retry.
+  Stopping or forcibly terminating the manually started auth worker did not
+  auto-restart that instance; it was restored manually. Recovery after an
+  externally terminated auth action remains open.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   perform real reboot acceptance only in a separately approved window;
   production switch/rollback and final acceptance remain blocked by the user's
