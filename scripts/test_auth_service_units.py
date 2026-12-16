@@ -59,6 +59,11 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertIn("function Stop-ProcessQuietly([Diagnostics.Process]$Child)", runner)
         self.assertEqual(runner.count("Stop-ProcessQuietly $process"), 2)
         self.assertEqual(runner.count("Stop-ProcessQuietly $renewProcess"), 2)
+        self.assertIn("function Get-DeliveryFailureReason([string]$Output, [int]$ExitCode)", runner)
+        for reason in ("remote-policy", "ssh-auth", "host-key", "transport", "remote-import", "ssh-timeout", "token-invalid"):
+            self.assertIn(reason, runner)
+        self.assertIn('delivery=failed reason=$deliveryFailureReason', runner)
+        self.assertNotIn('Write-AuthStatus $sshErrorOutput', runner)
         self.assertNotIn("--force", runner)
         self.assertIn("RedirectStandardInput = $true", runner)
         self.assertIn("StrictHostKeyChecking=yes", runner)

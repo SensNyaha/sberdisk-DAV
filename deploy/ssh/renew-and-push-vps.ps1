@@ -75,6 +75,15 @@ function Stop-ProcessQuietly([Diagnostics.Process]$Child) {
     catch { }
 }
 
+function Get-DeliveryFailureReason([string]$Output, [int]$ExitCode) {
+    if ($Output -match 'SBERDAV_TOKEN_PUSH_REJECTED') { return 'remote-policy' }
+    if ($Output -match '(?i)permission denied \(publickey') { return 'ssh-auth' }
+    if ($Output -match '(?i)host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED') { return 'host-key' }
+    if ($Output -match '(?i)timed out|connection reset|broken pipe|could not resolve|connection refused') { return 'transport' }
+    if ($ExitCode -ne 0) { return 'remote-import' }
+    return 'unknown'
+}
+
 function Invoke-RenewAndPush {
     $renewExit = 1
     $renewOutput = ''
@@ -117,10 +126,12 @@ function Invoke-RenewAndPush {
         return $false
     }
 
+    $deliveryFailureReason = 'token-read'
     try {
         $credential = Get-Content -LiteralPath $tokenFile -Raw -Encoding UTF8 | ConvertFrom-Json
         $authorization = [string]$credential.Authorization
         if ([string]::IsNullOrWhiteSpace($authorization) -or $authorization -match '[\x00\r\n\t ]') {
+            $deliveryFailureReason = 'token-invalid'
             throw 'SberDisk token file is not a single Authorization JWT'
         }
 
@@ -133,6 +144,7 @@ function Invoke-RenewAndPush {
             '-o', 'GlobalKnownHostsFile=NUL', '-o', 'ConnectTimeout=10',
             'root@5.183.189.127'
         )
+        $deliveryFailureReason = 'ssh-start'
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $ssh
         $psi.Arguments = (($arguments | ForEach-Object { Quote-WindowsArgument ([string]$_) }) -join ' ')
@@ -150,16 +162,20 @@ function Invoke-RenewAndPush {
         $process.StandardInput.BaseStream.Write($payload, 0, $payload.Length)
         $process.StandardInput.Close()
         if (-not $process.WaitForExit(60000)) {
+            $deliveryFailureReason = 'ssh-timeout'
             Stop-ProcessQuietly $process
             throw 'Protected SSH token delivery exceeded 60 seconds'
         }
         $null = $stdoutTask.Result
-        $null = $stderrTask.Result
-        if ($process.ExitCode -ne 0) { throw 'VPS rejected the token or SSH delivery failed; previous VPS token remains in place' }
+        $sshErrorOutput = $stderrTask.Result
+        if ($process.ExitCode -ne 0) {
+            $deliveryFailureReason = Get-DeliveryFailureReason $sshErrorOutput $process.ExitCode
+            throw 'VPS rejected the token or SSH delivery failed; previous VPS token remains in place'
+        }
     }
     catch {
         Stop-ProcessQuietly $process
-        Write-AuthStatus "renewal=$renewStatus delivery=failed"
+        Write-AuthStatus "renewal=$renewStatus delivery=failed reason=$deliveryFailureReason"
         return $false
     }
 

@@ -96,8 +96,8 @@
   zero. ZIP SHA-256 is
   `40375221e9e6d22434a04608ad4572e9846fd7788c4f562c23f4a4a42e57c5fa`.
   Full evidence is retained under ignored
-  `dist/rc-current-7ed619e-20261216-055327/`. This branch is four commits
-  ahead of `origin/main`, so hosted CI for this candidate is still pending.
+  `dist/rc-current-7ed619e-20261216-055327/`. This source has not been pushed;
+  hosted CI for the local candidate is still pending.
   A fresh read-only SSH preflight to the VPS was denied before any command ran;
   no VPS state changed.
 - Candidate read-only API listing, isolated FUSE listing/EROFS, explicit
@@ -115,6 +115,16 @@
   SSH stdin, recorded `provider-verified`, and exited 0. No token appeared in
   output. The five static auth checks and PowerShell parser pass. These do not
   prove live JWT rotation or replace the already installed scheduled-task copy.
+- 16.12.2026 live follow-up: one verified-TLS read-only `GET /profile` using
+  the current protected token returned HTTP 200; no profile fields or JWT
+  data were retained. The Scheduler task remains running. Its status log shows
+  four consecutive verified deliveries, then `delivery=failed` at 01:43 UTC;
+  the installed runner did not capture the reason. A no-payload SSH probe with
+  the pinned host and delivery key confirmed that the forced-command guard
+  rejects a supplied `true` before token import. The repository runner now
+  maps fixed SSH error classes to enum-only status reasons without logging raw
+  stderr. Synthetic timeout and forced-command rejection smokes passed; the
+  active Scheduler copy was not replaced or restarted.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   perform real reboot acceptance only in a separately approved window;
   production switch/rollback and final acceptance remain blocked by the user's
