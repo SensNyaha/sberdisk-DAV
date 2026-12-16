@@ -144,10 +144,13 @@ mount; the mount passed read/`EROFS` both before and after a successful restart.
 The temporary key and shadow artifacts were removed afterward. On 2026-12-16,
 the dedicated restricted key, fixed forced command, verified-TLS token import,
 and hourly interactive-session Task Scheduler worker were installed and
-provider-verified. Several scheduled deliveries passed. The runner has a
-bounded retry policy for unexpected exits and stops safely when manual SSO/MFA
-is required. JWT-expiry refresh, recovery after external termination of this
-interactive task, host reboot recovery, and production mount switch remain
-unproven. The active production mount is still the previous read-only service.
-The current quota discrepancy blocks production acceptance; see
-[RELEASE_STATUS.md](RELEASE_STATUS.md).
+provider-verified. The runner has a bounded retry policy for unexpected exits
+and stops safely when manual SSO/MFA is required. A second hourly time trigger
+is installed as recovery after a terminated worker; its restart behavior passed
+an isolated forced-termination probe, and the actual auth task was reinstalled
+with this trigger and delivered a provider-verified token. The actual auth
+worker itself was not force-killed after the change. JWT-expiry refresh, host
+reboot recovery, and production mount switch remain unproven. The active
+production mount is still the previous read-only service. The historical quota
+variance is accepted as a documented limitation under the user's updated
+criterion; see [RELEASE_STATUS.md](RELEASE_STATUS.md).

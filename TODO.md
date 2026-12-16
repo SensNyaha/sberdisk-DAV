@@ -53,10 +53,13 @@ passed 8/8 on exact candidate source `dd99645`. The user accepted the historical
 8,537,580-byte quota variance as a documented limitation because a later
 isolated upload scope showed `UsedBytes` increase exactly equal to uploaded
 sources plus finals (3,198,156,788 bytes); no provider response is required.
-Still open: expiry-triggered JWT refresh, recovery after external auth-worker
-termination, actual VPS reboot acceptance, mixed-workload endurance/fault
-recovery, production rollout/rollback and final v1 acceptance. The production
-manifest remains `production_accepted=false` until those gates close.
+Still open: expiry-triggered JWT refresh, direct termination/recovery test of
+the actual auth worker, connection-loss recovery, actual VPS reboot acceptance
+(now authorized), mixed-workload endurance/fault recovery, production
+rollout/rollback and final v1 acceptance. An hourly recovery trigger is
+installed; an isolated scheduled action recovered after forced termination,
+and the actual task delivered after reinstallation. The production manifest
+remains `production_accepted=false` until the remaining gates close.
 
 2026-12-15 current candidate `bcafe38`: full Docker A/B package and verifier
 passed, ZIP SHA-256

@@ -84,6 +84,10 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertLess(stop_exit, next_cycle)
         self.assertIn("-RestartCount 3", runner)
         self.assertIn("-RestartInterval (New-TimeSpan -Minutes 2)", runner)
+        self.assertIn("$recoveryTrigger = New-ScheduledTaskTrigger -Once", runner)
+        self.assertIn("-RepetitionInterval (New-TimeSpan -Hours 1)", runner)
+        self.assertIn("-RepetitionDuration (New-TimeSpan -Days 3650)", runner)
+        self.assertIn("-Trigger @($taskTrigger, $recoveryTrigger)", runner)
         stop_logs = [m.start() for m in re.finditer(
             "worker=stopped reason=manual-login-required", runner)]
         self.assertEqual(len(stop_logs), 2)

@@ -33,14 +33,28 @@ retry interval; that task was removed. Thus Scheduler's retry policy works for
 a failed time-triggered action, while automatic recovery of this interactive
 auth task after an external termination remains unproven.
 
+At 17:06 UTC, the renewal task gained a second, hourly time trigger in addition
+to the interactive logon trigger. `MultipleInstances=IgnoreNew` leaves the
+healthy one-hour loop as the only worker; if the worker is externally
+terminated, the next hourly trigger starts it again. A temporary task using the
+same repetition behavior was forcibly terminated after its first launch and
+started a second instance on the next one-minute test trigger; the test task
+and files were removed. The actual auth task was then re-registered from the
+repository runner with two triggers, the runner SHA-256 matched
+`62db20299b4f29490bb5dfb901f7cd6ec0575923de64d93094f6b35872a7776c`, and a
+fresh run delivered a provider-verified token. Original task XML and runner
+copies were retained with private ACLs. This validates the scheduler recovery
+mechanism and installed definition; JWT-expiry refresh, VPS service recovery,
+and whole-VPS reboot still need their separate acceptance tests.
+
 GitHub CI run [49848789042](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49848789042)
 passed all 8 jobs on exact package source commit
 `dd99645d28877c1a979f170133ba2b1d482f8b76`. Its hosted artifact is 59,465,307
 bytes with digest `sha256:21ca4a7d890dcd3d4c5160aab3bff370dc5e79483b06a73f803cb724b30a0581`.
 The local A/B RC ZIPs for that source are byte-identical; SHA-256
 `99bf48334d5d391db7b7463fa38bf2952f1049d10330e325b770044d6d477cce`.
-Subsequent local commits change documentation only and have not yet received
-hosted CI.
+The local candidate now includes a tested hourly scheduler recovery trigger
+and documentation updates; its exact hosted CI run remains pending.
 
 Quota acceptance update, 2026-12-16: the user withdrew the requirement to obtain
 provider accounting details, provided a later isolated write scope showed exact
@@ -73,7 +87,7 @@ The candidate was tested as an isolated service user: a read-only API listing re
 
 The production mount remains `/mnt/sberdisk`, `fuse.rclone ro`, PID `2123201`, `NRestarts=0`; its unit hash remains `92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197` and config hash `283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532`. Exact root-only copies of both files now exist under `/var/lib/sberdav-maintenance/` and match those hashes. The old production executable/plugin hashes are recorded in the rollout review. No production service restart/switch or whole-VPS reboot occurred. Post-test resource sample: SSD 69% used, 12,957,794,304 bytes free; RAM available 2,562,027,520 bytes; swap 0. No temporary mount remains. The artifact manifest remains `production_accepted=false` pending the remaining acceptance gates.
 
-The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. The watchdog is not installed or armed. Remaining gates: validate automatic JWT refresh at expiry and attended fallback if required; verify external task termination recovery; complete actual VPS reboot/boot acceptance only in a separately approved window; complete mixed-workload endurance/fault recovery; then execute the reviewed rollout and obtain final acceptance. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
+The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. The watchdog is not installed or armed. Remaining gates: validate automatic JWT refresh at expiry; exercise direct termination/recovery of the actual auth worker; validate connection-loss recovery; perform actual VPS reboot/boot acceptance (now authorized by the user); complete mixed-workload endurance/fault recovery; then execute the reviewed rollout and obtain final acceptance. The shadow service restart and provider-verified auth task restart have passed. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
 
 ## Superseded checkpoint — 2026-12-15
 

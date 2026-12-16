@@ -141,16 +141,17 @@
 - Follow-up resilience fix: the installed task now retries unexpected
   nonzero exits up to three times, two minutes apart. The expected
   `manual-login-required` path records its status and exits successfully to
-  avoid retrying unattended login. Installed runner hash and task settings
-  match the repository; the worker delivered again and remains running. A
-  temporary scheduled probe with a nonzero exit confirmed a one-minute retry.
-  Stopping or forcibly terminating the manually started auth worker did not
-  auto-restart that instance; it was restored manually. Recovery after an
-  externally terminated auth action remains open.
+  avoid retrying unattended login. A second hourly time trigger now recovers
+  externally terminated workers while the interactive session is active.
+  An isolated scheduled action was forcibly terminated and restarted on its
+  next one-minute trigger. The actual auth task was re-registered with both
+  triggers, its runner hash was checked, and provider-verified delivery passed.
+  The auth worker itself has not yet been force-killed after this change.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
-  verify recovery after external auth-worker termination; perform real reboot
-  acceptance only in a separately approved window; complete mixed endurance/
-  fault recovery; then run production switch/rollback and final acceptance.
+  exercise direct termination/recovery of the actual auth worker; validate
+  connection-loss recovery; perform actual VPS reboot/boot acceptance (the user
+  has now approved it); complete mixed endurance/fault recovery; then run
+  production switch/rollback and final acceptance.
   The historical 8,537,580-byte 4-GiB quota variance is documented but no longer
   blocks release under the user's updated criterion: a later isolated write
   scope's `UsedBytes` increase exactly matched all uploaded sources and finals

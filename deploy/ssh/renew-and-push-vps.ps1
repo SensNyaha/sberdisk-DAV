@@ -201,10 +201,14 @@ if ($InstallScheduledTask) {
     $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $taskAction = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$installedScript`" -RunLoop"
     $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $identity
+    # RestartOnFailure does not recover an action that Task Scheduler records
+    # as externally terminated. A second hourly trigger is ignored while the
+    # loop is healthy, and recovers a dead worker on the next hourly boundary.
+    $recoveryTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours(1) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
     $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $taskTrigger -Principal $principal -Settings $settings -Force | Out-Null
-    Write-Output 'AUTH_TASK_INSTALLED: at interactive logon, retries renewal and protected token delivery hourly'
+    Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger @($taskTrigger, $recoveryTrigger) -Principal $principal -Settings $settings -Force | Out-Null
+    Write-Output 'AUTH_TASK_INSTALLED: at interactive logon, hourly renewal/delivery, and hourly recovery trigger'
     exit 0
 }
 
@@ -215,7 +219,8 @@ if ($RunLoop) {
         if ($script:lastRenewStatus -eq 'manual-login-required') {
             Write-AuthStatus 'worker=stopped reason=manual-login-required'
             # This is an expected attended-action state, not a crash for the
-            # Task Scheduler recovery policy to retry.
+            # short RestartOnFailure policy. The next hourly trigger lets a
+            # later attended SSO refresh resume delivery without a task edit.
             exit 0
         }
         Start-Sleep -Seconds 3600
