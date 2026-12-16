@@ -33,13 +33,25 @@ retry interval; that task was removed. Thus Scheduler's retry policy works for
 a failed time-triggered action, while automatic recovery of this interactive
 auth task after an external termination remains unproven.
 
-GitHub CI run `49718996624` passed 8/8 on exact package source commit
-`306d18366bf6d742a48928b99ce914f31ab97a90`; local A/B RC archives are
-byte-identical and the source archive, binary hashes and hosted artifact
-digest are recorded in `dist/rc-final-306d183-20261216/build-attestation.json`.
-No provider reply about the 8,537,580-byte quota difference was found in the
-connected mailbox as of this checkpoint. The quota decision therefore remains
-release-blocking.
+GitHub CI run [49848789042](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49848789042)
+passed all 8 jobs on exact package source commit
+`dd99645d28877c1a979f170133ba2b1d482f8b76`. Its hosted artifact is 59,465,307
+bytes with digest `sha256:21ca4a7d890dcd3d4c5160aab3bff370dc5e79483b06a73f803cb724b30a0581`.
+The local A/B RC ZIPs for that source are byte-identical; SHA-256
+`99bf48334d5d391db7b7463fa38bf2952f1049d10330e325b770044d6d477cce`.
+Subsequent local commits change documentation only and have not yet received
+hosted CI.
+
+Quota acceptance update, 2026-12-16: the user withdrew the requirement to obtain
+provider accounting details, provided a later isolated write scope showed exact
+quota accounting. In the December 13 two-file scope, `UsedBytes` increased by
+exactly 3,198,156,788 bytes, equal to 2,560,622,592 source bytes plus
+637,534,196 final bytes; the subsequent selective purge returned exactly the
+source total. See [the retained before/purge/after quota observations](SHARED_STAGING_TWO_STOCK_LIVE.md#2026-12-14--exact-cleanup-and-quota-for-the-december-13-scope).
+This does not reconstruct the historical 8,537,580-byte variance in the separate
+4-GiB account-wide window. Per the user's acceptance criterion, that historical
+variance is now documented but is no longer a release blocker. The prepared
+support question remains unsent and is not required for acceptance.
 
 Latest hosted documentation checkpoint `dfecd69a21c5b910b939ec4bf66ef45e3bea64b9` passed all 8 jobs in run `49676620294`; its 59,460,245-byte RC artifact has SHA-256 `f193d5ce5f1219397d010c08789413824dc45cabbe90bd474504e83b9a059c05`.
 
@@ -59,9 +71,9 @@ The dedicated SSH key `SHA256:qV8dqV9OHz2br0uLdF5vGmdFwf2si7KhpQ2EKaZg9bI` is au
 
 The candidate was tested as an isolated service user: a read-only API listing returned 146 entries; a FUSE shadow mount listed 146 entries and returned `EROFS` on creation. A controlled restart changed the shadow PID `3197627 → 3198165`, after which listing and EROFS passed again. An additional no-token path-watcher simulation started a temporary read-only shadow mount when a 0600 token appeared, then passed listing/EROFS; this is a boot-path simulation, not an actual VPS reboot. All shadow mounts, `/run` units, temporary credential copies and transfer files were removed.
 
-The production mount remains `/mnt/sberdisk`, `fuse.rclone ro`, PID `2123201`, `NRestarts=0`; its unit hash remains `92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197` and config hash `283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532`. Exact root-only copies of both files now exist under `/var/lib/sberdav-maintenance/` and match those hashes. The old production executable/plugin hashes are recorded in the rollout review. No production service restart/switch or whole-VPS reboot occurred. Post-test resource sample: SSD 69% used, 12,957,794,304 bytes free; RAM available 2,562,027,520 bytes; swap 0. No temporary mount remains. Production rollout remains blocked by the unexplained 8,537,580-byte quota discrepancy, as previously directed; no quota API call or provider mutation was added. The artifact manifest remains `production_accepted=false`.
+The production mount remains `/mnt/sberdisk`, `fuse.rclone ro`, PID `2123201`, `NRestarts=0`; its unit hash remains `92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197` and config hash `283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532`. Exact root-only copies of both files now exist under `/var/lib/sberdav-maintenance/` and match those hashes. The old production executable/plugin hashes are recorded in the rollout review. No production service restart/switch or whole-VPS reboot occurred. Post-test resource sample: SSD 69% used, 12,957,794,304 bytes free; RAM available 2,562,027,520 bytes; swap 0. No temporary mount remains. The artifact manifest remains `production_accepted=false` pending the remaining acceptance gates.
 
-The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. The watchdog is not installed or armed. Remaining gates: validate automatic JWT refresh at expiry and attended fallback if required; complete actual reboot/boot acceptance only in a separately approved window; complete mixed-workload endurance/fault recovery; obtain provider accounting information for the quota difference; then execute the reviewed rollout only after the quota blocker clears and obtain final acceptance. The old production mount is still the tested rollback target. Do not mark v1 production-ready while the quota gate is blocked.
+The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. The watchdog is not installed or armed. Remaining gates: validate automatic JWT refresh at expiry and attended fallback if required; verify external task termination recovery; complete actual VPS reboot/boot acceptance only in a separately approved window; complete mixed-workload endurance/fault recovery; then execute the reviewed rollout and obtain final acceptance. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
 
 ## Superseded checkpoint — 2026-12-15
 
@@ -260,8 +272,10 @@ still required; the hosted Linux artifact above remains independently verified
 for its exact source commit.
 
 Unattended auth/reconnect/reboot acceptance and production rollback remain
-open. The user decided to keep the 8,537,580-byte quota discrepancy as a
-release blocker pending SberDisk's answer; the support draft remains unsent.
+open. At this checkpoint, the user had chosen to keep the 8,537,580-byte quota
+discrepancy as a release blocker pending a provider answer; that decision was
+superseded on 2026-12-16 by the documented exact-write-accounting criterion at
+the top of this file. The support draft remains unsent and is no longer needed.
 After the shadow auth test, VPS production remained unchanged: about 12.1 GiB
 disk free, 2.37 GiB RAM available and no swap; temporary test files and mounts
 were removed.
@@ -362,7 +376,9 @@ clearing or retrying the POST. Full mixed endurance remains open.
 The source plan sums to 6,253,707,264 bytes; provider `UsedBytes` fell by
 6,245,169,684 bytes, a shortfall of 8,537,580. All 1,491 reviewed source
 proofs have unique `(SHA-256,size)` pairs, so content duplication within that
-set does not account for the difference. Its cause remains unproven.
+set does not account for the difference. Its historical cause remains
+unproven; under the user's later acceptance criterion, a separate isolated
+scope's exact write/quota match means this is no longer a release blocker.
 
 The December 13 local CI run exposed stale recovery assertions after the
 GET-only cleanup change began safely settling an uncertain source deletion as
@@ -972,7 +988,9 @@ root:root 0600. The synthetic runtime directory/unit were removed and
 systemd reloaded; original production PID and active endurance actor did not
 change. Evidence is retained in ignored `dist/auth-owner-vps-20261214/`.
 
-- Explain the remaining 8,537,580-byte 4-GiB quota difference. The separate
+- Historical note: the 8,537,580-byte 4-GiB quota difference remains
+  unexplained, but is no longer an open release gate under the user's updated
+  acceptance criterion. The separate
   4,096-byte two-job purge difference is reconciled to a concurrent owned
   4-KiB canary whose exact purge returned 4,096 quota bytes. The 82,113-byte
   endurance delta is reconciled to two concurrent replacement objects; their

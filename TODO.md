@@ -48,9 +48,15 @@ FUSE/EROFS, explicit service restart, and no-token `PathChanged` recovery
 simulation passed. All test mounts/units/temp token copies were removed.
 Production `/mnt/sberdisk` remains PID 2123201, RO, restarts 0; production
 service was not switched. VPS ended at 69% SSD / 12,957,794,304 bytes free,
-2,562,027,520 bytes RAM available, swap 0. Still open: real whole-VPS reboot acceptance, provider response for the unresolved
-8,537,580-byte quota difference, production rollout/rollback and final v1
-acceptance. Keep the quota issue blocking release as previously directed.
+2,562,027,520 bytes RAM available, swap 0. Hosted run `49848789042` then
+passed 8/8 on exact candidate source `dd99645`. The user accepted the historical
+8,537,580-byte quota variance as a documented limitation because a later
+isolated upload scope showed `UsedBytes` increase exactly equal to uploaded
+sources plus finals (3,198,156,788 bytes); no provider response is required.
+Still open: expiry-triggered JWT refresh, recovery after external auth-worker
+termination, actual VPS reboot acceptance, mixed-workload endurance/fault
+recovery, production rollout/rollback and final v1 acceptance. The production
+manifest remains `production_accepted=false` until those gates close.
 
 2026-12-15 current candidate `bcafe38`: full Docker A/B package and verifier
 passed, ZIP SHA-256

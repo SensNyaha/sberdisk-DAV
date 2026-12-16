@@ -148,16 +148,22 @@
   auto-restart that instance; it was restored manually. Recovery after an
   externally terminated auth action remains open.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
-  perform real reboot acceptance only in a separately approved window;
-  production switch/rollback and final acceptance remain blocked by the user's
-  unresolved 8,537,580-byte quota decision.
+  verify recovery after external auth-worker termination; perform real reboot
+  acceptance only in a separately approved window; complete mixed endurance/
+  fault recovery; then run production switch/rollback and final acceptance.
+  The historical 8,537,580-byte 4-GiB quota variance is documented but no longer
+  blocks release under the user's updated criterion: a later isolated write
+  scope's `UsedBytes` increase exactly matched all uploaded sources and finals
+  (3,198,156,788 bytes). See `docs/RELEASE_STATUS.md` and
+  `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
 - Exact unit/config rollback copies were created root-only under
   `/var/lib/sberdav-maintenance/` and SHA-match the prior active baseline. The
   production switch/rollback order, including a 180-second timer-based rollback
   and read/full-SHA/EROFS checks, is prepared in ignored
   `dist/production-rollout-review-6a3eff1.json` (SHA-256
   `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`). It is
-  intentionally not armed or executed while quota reconciliation is blocked.
+  intentionally not armed or executed before the remaining acceptance gates
+  and approved rollout window.
 
 - 15.12.2026 final-acceptance preflight, before any recovery test: the local
   auth/token/profile/key/host-pin/executable paths exist, but read-only VPS
