@@ -87,6 +87,19 @@
   existing VPS token in place. PowerShell syntax passed; the pinned,
   networkless Docker static guard passed 5/5. The private installed task copy
   has not been replaced, and its running loop remains untouched.
+- 16.12.2026 final local candidate `7ed619ef5b17a52c65590d19d0e1a4d5bbe2b43e`:
+  the Windows Python CI suite passed 382 tests with 4 expected platform skips;
+  `go test -race ./internal/auth ./cmd/sberdisk` passed offline. PowerShell 5.1
+  synthetic runtime checks passed both manual-login stop and successful
+  stdin-only delivery branches. Two network-disabled Docker builds matched all
+  six binary hashes and two verified RC ZIPs byte-for-byte; OOM events were
+  zero. ZIP SHA-256 is
+  `40375221e9e6d22434a04608ad4572e9846fd7788c4f562c23f4a4a42e57c5fa`.
+  Full evidence is retained under ignored
+  `dist/rc-current-7ed619e-20261216-055327/`. This branch is four commits
+  ahead of `origin/main`, so hosted CI for this candidate is still pending.
+  A fresh read-only SSH preflight to the VPS was denied before any command ran;
+  no VPS state changed.
 - Candidate read-only API listing, isolated FUSE listing/EROFS, explicit
   shadow-service restart, and token-arrival `PathChanged` boot simulation all
   passed. The real production service was not restarted. Whole-VPS reboot is
