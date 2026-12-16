@@ -33,6 +33,26 @@ existing containers are up and healthy. The final candidate still needs exact
 hosted CI and the reviewed production switch/rollback. Its package manifest
 remains `production_accepted=false`.
 
+Rollout preparation follow-up: the previously documented watchdog now has an
+executable helper, one-shot 180-second timer and systemd service in
+`deploy/systemd/sberdav-v1-rollback.*`. It refuses an unarmed run, symlinked
+marker/targets, or backup files whose owner, mode or SHA-256 differs; on
+rollback it disables candidate path activation, restores the exact unit and
+config backups, waits for the old RO mount, and verifies a service-user API
+listing before clearing the marker. Its mocked target-Linux exercise passed
+restore, no-marker no-op and backup-mismatch fail-closed cases; `bash -n`, the
+targeted Python guards and `systemd-analyze verify` passed. The helper/timer
+have not been installed or armed, and production has not been switched.
+
+Two retained disposable sentinels were rebound to live data through the
+incumbent RO mount: `/_go_sberdisk_rwtest_v146stagefair_0430c95c78cd4b14/files/Release/alpha/same.bin`
+(ID `1531031915`, 49,003 bytes, SHA-256
+`4fe0cf823008eddbb02bc591c29aa9e97202691f7d77eb55aafa2cede1127444`) and the
+corresponding `beta/same.bin` (ID `1531031909`, 65,017 bytes, SHA-256
+`9647f155d5c8a03bc1e30cb2f415671a3677dfb691fcd61adbfc0b23570f96dd`). Both
+current mounted reads matched the recorded size and full SHA. They are
+candidate post-switch checks; the watchdog retains a 180-second deadline.
+
 Latest auth-worker recovery, 15:56 UTC: a read-only check found the existing
 interactive Task Scheduler worker had stopped after result `0xC000013A`; its
 cause is not established. Before restarting it, all nine required local paths

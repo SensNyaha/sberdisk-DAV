@@ -84,6 +84,11 @@
   switch/automatic rollback, and final acceptance. The historical quota
   variance is accepted as a documented limitation under the user's updated
   criterion.
+- The 180-second rollback watchdog is now an executable root-only helper and
+  systemd timer. A mocked target-Linux run passed restore, no-marker and
+  backup-integrity cases; temporary equivalent unit definitions passed
+  `systemd-analyze verify`, and static guards cover the exact units. It remains
+  uninstalled/unarmed until the exact hosted candidate is green.
 
 - 16.12.2026 current checkpoint: hosted CI run `49676620294` passed 8/8 on
   `dfecd69`; hosted artifact digest is

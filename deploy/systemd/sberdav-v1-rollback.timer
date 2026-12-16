@@ -1,0 +1,7 @@
+[Unit]
+Description=One-shot automatic rollback deadline for SberDAV v1 rollout
+
+[Timer]
+OnActiveSec=180s
+AccuracySec=1s
+Unit=sberdav-v1-rollback.service

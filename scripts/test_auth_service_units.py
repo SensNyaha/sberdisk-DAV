@@ -167,6 +167,39 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertIn('if [ "$#" -ne 4 ]; then', launcher)
         self.assertIn('export RCLONE_CONFIG_SBER_TOKEN_FILE="$4"', launcher)
 
+    def test_rollout_watchdog_is_one_shot_and_restores_exact_baseline(self):
+        service = read_unit("sberdav-v1-rollback.service")
+        timer = read_unit("sberdav-v1-rollback.timer")
+        self.assertEqual(one(service, "Unit", "ConditionPathExists"),
+                         "/run/sberdav-v1-rollout.armed")
+        self.assertEqual(one(service, "Service", "ExecStart"),
+                         "/usr/local/libexec/sberdav-v1-rollback")
+        self.assertEqual(one(service, "Service", "TimeoutStartSec"), "150")
+        self.assertEqual(one(timer, "Timer", "OnActiveSec"), "180s")
+        self.assertEqual(one(timer, "Timer", "Unit"), "sberdav-v1-rollback.service")
+
+        rollback = (UNITS / "sberdav-v1-rollback.sh").read_text(encoding="utf-8")
+        for expected in (
+            "unit_backup=/var/lib/sberdav-maintenance/sberdav-mount.service-pre-v1-20261216",
+            "config_backup=/var/lib/sberdav-maintenance/rclone.conf-pre-v1-20261216",
+            "unit_sha=92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197",
+            "config_sha=283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532",
+            "[ ! -L \"$armed\" ] || fail marker-invalid",
+            "[ ! -L \"$unit_target\" ] || fail unit-target-symlink",
+            "systemctl disable sberdav-mount.path",
+            "systemctl daemon-reload",
+            "findmnt -rn -T /mnt/sberdisk",
+            "timeout --signal=TERM 45s runuser -u sberdav",
+            "rm -f -- \"$armed\"",
+        ):
+            self.assertIn(expected, rollback)
+        self.assertLess(rollback.index('hash_is "$unit_backup"'),
+                        rollback.index('systemctl stop sberdav-mount.service'))
+        self.assertLess(rollback.index('systemctl stop sberdav-mount.service'),
+                        rollback.index('install -o root -g root -m 0644'))
+        self.assertLess(rollback.index('restored-api-list-failed'),
+                        rollback.index('rm -f -- "$armed"'))
+
     @unittest.skipUnless(os.name == "posix", "the production launcher is a POSIX shell script")
     def test_mount_launcher_uses_the_loaded_credential_without_reading_or_printing_it(self):
         launcher = UNITS / "sberdav-mount-ro.sh"

@@ -6,6 +6,11 @@
   read access, and `EROFS`; the original production mount was restored and
   checked afterward. The shadow service logged a non-fatal "no overview data
   found" message during startup; see `docs/RELEASE_STATUS.md`.
+- Added a root-run one-shot rollback helper and 180-second systemd timer.
+  The helper verifies the retained unit/config backup identities before
+  restoring the incumbent read-only service. Its mocked restore and
+  fail-closed checks passed; it remains unarmed until final hosted CI and the
+  reviewed production rollout.
 
 - The hourly JWT delivery worker was later found stopped with Task Scheduler
   result `0xC000013A` (cause unknown). A fresh path, ACL, pinned-host,

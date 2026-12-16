@@ -1,0 +1,11 @@
+[Unit]
+Description=Restore the known-good SberDAV read-only mount after failed v1 rollout
+ConditionPathExists=/run/sberdav-v1-rollout.armed
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/local/libexec/sberdav-v1-rollback
+TimeoutStartSec=150

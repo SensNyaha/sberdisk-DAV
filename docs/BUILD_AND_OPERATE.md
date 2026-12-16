@@ -38,19 +38,55 @@ stdin в файл `/run/sberdav-credentials/token.json` с правами `0600`
 в обход проверенной процедуры. Для текущей VPS используйте пошаговый
 [RUNBOOK.md](RUNBOOK.md) и точный release record из
 [RELEASE_STATUS.md](RELEASE_STATUS.md). Текущий production mount — прежний
-read-only `sberdav-mount.service`; кандидатный mount не включён, переключение
-и rollback ещё не приняты. Не меняйте production unit вручную.
+read-only `sberdav-mount.service`; кандидатный mount не включён и production
+не переключён. Автоматический rollback helper готов, но не установлен и не
+armed до точного hosted CI и reviewed switch sequence. Не меняйте production
+unit вручную.
 
 Периодическая доставка JWT настроена через Windows Task Scheduler и
 ограниченный SSH forced-command на VPS. Она использует проверку TLS и
 сохраняет токен в tmpfs. Работа планировщика и несколько доставок проверены,
 а для восстановления после внешней остановки добавлен резервный часовой
 trigger. Его поведение проверено на изолированной задаче, и обновлённая
-конфигурация auth-задачи снова выполнила проверенную доставку. Refresh после
-истечения JWT и перезагрузка VPS ещё не проверены. Не используйте устаревшие mTLS-команды,
+конфигурация auth-задачи снова выполнила проверенную доставку. Forced refresh,
+пороговый путь обновления и автоматический mount после token delivery при
+перезагрузке подтверждены. Фактическое ожидание истечения текущего JWT не
+проводилось. Не используйте устаревшие mTLS-команды,
 `-InsecureSkipVerify` или примеры прямой установки ниже как рабочую процедуру.
 Текущие ограничения и точные этапы: [BROWSER_AUTH.md](BROWSER_AUTH.md),
 [REMOTE_AUTH.md](REMOTE_AUTH.md), [RELEASE_STATUS.md](RELEASE_STATUS.md).
+
+## Подготовленный rollback для v1 rollout
+
+Это процедура только для финального review-плана; сейчас units не установлены,
+timer не запущен, production не переключён. Сначала установите helper и два
+unit-файла из проверенного кандидата, затем проверьте точные backup hashes из
+release record. Непосредственно перед остановкой incumbent mount создайте
+root-only marker и запустите one-shot timer:
+
+```bash
+sudo install -o root -g root -m 0755 deploy/systemd/sberdav-v1-rollback.sh /usr/local/libexec/sberdav-v1-rollback
+sudo install -o root -g root -m 0644 deploy/systemd/sberdav-v1-rollback.service deploy/systemd/sberdav-v1-rollback.timer /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/sberdav-v1-rollback.service /etc/systemd/system/sberdav-v1-rollback.timer
+sudo systemctl daemon-reload
+sudo install -o root -g root -m 0600 /dev/null /run/sberdav-v1-rollout.armed
+sudo systemctl start sberdav-v1-rollback.timer
+```
+
+Окно проверки — 180 секунд. На здоровом кандидате удалите marker и остановите
+timer только после API listing, sentinel size/full-SHA, `fuse.rclone ro` и
+`EROFS`:
+
+```bash
+sudo rm -f /run/sberdav-v1-rollout.armed
+sudo systemctl stop sberdav-v1-rollback.timer
+```
+
+Если проверка не завершена вовремя, watchdog отключит candidate path,
+восстановит hash-verified incumbent unit/config, перемонтирует старый
+`d4a45c9` rclone и проверит read-only API listing. Смотрите фиксированный
+результат в `journalctl -u sberdav-v1-rollback.service`. Не удаляйте marker
+после ошибки; оставьте его для диагностики и ручного восстановления.
 
 ## Мониторинг и восстановление
 
