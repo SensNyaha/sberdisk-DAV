@@ -69,6 +69,11 @@ function Invoke-RenewAndPush {
     $renewOutput = & $authCli auth browser-renew --browser-path $browser --profile-dir $profileDir --token-file $tokenFile 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { $renewExit = $LASTEXITCODE }
     $renewStatus = if ($renewExit -eq 0) { 'ok-or-not-due' } elseif ($renewOutput -match 'action_required') { 'manual-login-required' } else { 'renewal-failed' }
+    $script:lastRenewStatus = $renewStatus
+    if ($renewStatus -eq 'manual-login-required') {
+        Write-AuthStatus 'renewal=manual-login-required delivery=not-attempted'
+        return $false
+    }
 
     try {
         $credential = Get-Content -LiteralPath $tokenFile -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -148,6 +153,10 @@ Assert-Ready
 if ($RunLoop) {
     while ($true) {
         $null = Invoke-RenewAndPush
+        if ($script:lastRenewStatus -eq 'manual-login-required') {
+            Write-AuthStatus 'worker=stopped reason=manual-login-required'
+            exit 1
+        }
         Start-Sleep -Seconds 3600
     }
 }

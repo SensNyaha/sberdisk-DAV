@@ -59,6 +59,16 @@ class NativeAuthServiceUnitTests(unittest.TestCase):
         self.assertIn("UserKnownHostsFile=$knownHosts", runner)
         self.assertIn("-Seconds 3600", runner)
         self.assertNotIn("StandardInput = $authorization", runner)
+        self.assertIn("$script:lastRenewStatus = $renewStatus", runner)
+        self.assertIn("renewal=manual-login-required delivery=not-attempted", runner)
+        manual_renewal_exit = runner.index("return $false", runner.index("if ($renewStatus -eq 'manual-login-required')"))
+        token_read = runner.index("$credential = Get-Content -LiteralPath $tokenFile")
+        self.assertLess(manual_renewal_exit, token_read)
+        stop_on_manual = runner.index("if ($script:lastRenewStatus -eq 'manual-login-required')")
+        stop_log = runner.index("worker=stopped reason=manual-login-required", stop_on_manual)
+        stop_exit = runner.index("exit 1", stop_log)
+        next_cycle = runner.index("Start-Sleep -Seconds 3600", stop_exit)
+        self.assertLess(stop_exit, next_cycle)
 
     def test_watcher_uses_private_load_credentials_and_tmpfs_token(self):
         unit = read_unit("sberdav-auth-watch.service")

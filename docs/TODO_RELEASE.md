@@ -82,6 +82,11 @@
   at JWT expiry. Token field matched
   locally and on VPS in memory; VPS tmpfs ACL is `0600 sberdav:sberdav`. No
   SSO/MFA challenge was required.
+- Local follow-up: the repository renewal runner now exits on
+  `manual-login-required`, records `delivery=not-attempted`, and leaves the
+  existing VPS token in place. PowerShell syntax passed; the pinned,
+  networkless Docker static guard passed 5/5. The private installed task copy
+  has not been replaced, and its running loop remains untouched.
 - Candidate read-only API listing, isolated FUSE listing/EROFS, explicit
   shadow-service restart, and token-arrival `PathChanged` boot simulation all
   passed. The real production service was not restarted. Whole-VPS reboot is
