@@ -159,8 +159,8 @@
   kept its RO mount active and the service-user API listing passed with the
   refreshed token. This proves actual worker recovery, with up to one-hour
   latency.
-- Still open: validate natural JWT refresh/expiry and any future
-  `action_required`; validate connection-loss recovery; prove automatic mount start after token delivery
+- Still open: exercise any future `action_required` state; validate
+  connection-loss recovery; prove automatic mount start after token delivery
   on reboot using the candidate path unit; complete mixed endurance/fault
   recovery; then run production switch/rollback and final acceptance. The
   2026-12-16 VPS reboot itself succeeded, but the incumbent legacy mount was

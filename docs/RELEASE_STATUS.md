@@ -87,7 +87,7 @@ The candidate was tested as an isolated service user: a read-only API listing re
 
 The production mount remains `/mnt/sberdisk`, `fuse.rclone ro`; after the 2026-12-16 reboot and one manual start it is PID `3228`, `NRestarts=0`. Its unit hash remains `92d547933ca663fdd652170f58ce2f6bc8d7bc95fc170a2a0aad6c64bf8e6197` and config hash `283bcccc89d8df9f9c94a3f48a1ad675f6bc65afd52c4829b0430b026b138532`. Exact root-only copies of both files now exist under `/var/lib/sberdav-maintenance/` and match those hashes. The old production executable/plugin hashes are recorded in the rollout review. The reboot and incumbent service restart did not switch production to the candidate. Post-reboot resource sample: SSD 68% used with 13,286,535,168 bytes free; RAM available 3,435,403,312 bytes; swap 0; OOM kills 0. No temporary mount remains. The artifact manifest remains `production_accepted=false` pending the remaining acceptance gates.
 
-The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. This is a historical plan for an older candidate and still contains the superseded quota-response gate; do not execute it. A new review must bind the current candidate and sentinel. Remaining gates: validate natural threshold-driven JWT refresh (the forced refresh below passed); validate connection-loss recovery; prove automatic mount start after token delivery on reboot using the candidate path unit; complete mixed-workload endurance/fault recovery; then prepare and execute the exact reviewed rollout and obtain final acceptance. The shadow service restart, forced worker termination/hourly recovery and provider-verified auth-task delivery have passed. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
+The exact switch/recovery order is prepared in ignored `dist/production-rollout-review-6a3eff1.json`, SHA-256 `9b1b3b0675503778a47ea94e7309b8b59f87058bd5e2f5484601f3a728be6c04`. It includes a one-shot 180-second rollback watchdog, hash-verified old unit/config restoration, candidate service-user listing, a pre-bound existing-file full-SHA check and EROFS verification. This is a historical plan for an older candidate and still contains the superseded quota-response gate; do not execute it. A new review must bind the current candidate and sentinel. Remaining gates: validate recovery from a future `action_required`; validate connection-loss recovery; prove automatic mount start after token delivery on reboot using the candidate path unit; complete mixed-workload endurance/fault recovery; then prepare and execute the exact reviewed rollout and obtain final acceptance. The shadow service restart, forced worker termination/hourly recovery and provider-verified auth-task delivery have passed. The old production mount is still the tested rollback target. The historical quota variance is accepted as a documented limitation under the user's updated criterion; it no longer blocks rollout.
 
 Actual VPS reboot acceptance attempt, 2026-12-16 17:18 UTC: the host rebooted
 successfully (boot ID `8683880d-57f5-471a-b87c-ba855429bd41`; boot time
@@ -121,6 +121,17 @@ is retained as a failed harness attempt. This proves the forced renewal path,
 not the manager's natural five-day expiry threshold: the old token was still
 approximately 29 days from its unverified expiry hint.
 
+Natural threshold live-path check, 2026-12-16 18:22 UTC: a protected temporary
+credential file contained only a synthetic JWT with an unverified expiry hint
+two days ahead; the real local token was neither copied nor modified. Running
+`browser-renew` without `--force` entered the configured five-day refresh path,
+obtained a fresh token through the dedicated SSO profile, passed `/profile`,
+and changed only that temporary file. The enum status was
+`renewal=natural-threshold-refreshed temp-token-changed=yes real-token-unchanged=yes`.
+The temporary file, helper and task were removed. This validates the natural
+threshold logic with the real renewal/API flow; no actual user token needed to
+approach expiry.
+
 Actual auth-worker termination/recovery, 2026-12-16: the Task Scheduler engine
 for the exact renewal task was forcibly terminated once. Task Scheduler
 recorded `0xFFFFFFFF`; the two-minute `RestartOnFailure` did not relaunch the
@@ -130,9 +141,9 @@ worker. The installed hourly recovery trigger started it at 18:05 UTC
 `0600 sberdav:sberdav`; production `/mnt/sberdisk` stayed on the same PID 3228,
 `NRestarts=0`, `fuse.rclone ro`; a fresh direct API listing as `sberdav` exited
 0. This proves actual-worker recovery and redelivery via the hourly trigger,
-with up to one-hour recovery latency. Natural threshold-driven JWT refresh,
-connection-loss recovery and automatic candidate path-unit mount activation
-after boot remain open.
+with up to one-hour recovery latency. Recovery from a future
+`action_required`, connection-loss recovery and automatic candidate path-unit
+mount activation after boot remain open.
 
 Exact-source local RC package, 2026-12-16: commit
 `b198ec19623c48c17fac34d73eae3573c7c1d132`, 957-file sealed source archive
