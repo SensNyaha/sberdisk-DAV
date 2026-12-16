@@ -229,7 +229,9 @@ object, then its bounded selective purge reduced `UsedBytes` by exactly 4,096
 bytes and confirmed absence from active namespace and Trash. The historical
 final quota sample had no object inventory, so exact in-window presence is not
 directly recorded. See `docs/RELEASE_STATUS.md` for evidence. The 4-GiB
-8,537,580-byte quota discrepancy remains unexplained.
+8,537,580-byte quota variance was not reconstructed for that historical
+account-wide window. The user accepted it under the updated criterion on
+2026-12-16, so it is a documented limitation, not a release gate.
 
 VPS cleanup checkpoint 2026-12-13: removed two completed, SHA-verified
 operational binaries after confirming no live process used them. This reclaimed
