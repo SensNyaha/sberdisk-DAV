@@ -146,10 +146,21 @@
   An isolated scheduled action was forcibly terminated and restarted on its
   next one-minute trigger. The actual auth task was re-registered with both
   triggers, its runner hash was checked, and provider-verified delivery passed.
-  The auth worker itself has not yet been force-killed after this change.
-- Still open: validate JWT refresh/expiry and any future `action_required`;
-  exercise direct termination/recovery of the actual auth worker; validate
-  connection-loss recovery; prove automatic mount start after token delivery
+  The auth worker itself was later force-killed once; recovery via the hourly
+  trigger is recorded below.
+- 16.12.2026 forced renewal check: `sberdisk-auth auth browser-renew --force`
+  ran once under the real interactive account and dedicated profile, passed
+  provider `/profile` verification, and changed the protected local token
+  file. No JWT or hash was recorded. This exercises forced refresh, while the
+  natural five-day threshold remains untested because the old token had about
+  29 days remaining. The actual worker was then forcibly terminated; the
+  two-minute `RestartOnFailure` did not recover it, but the hourly trigger
+  restarted it at 18:05 UTC and logged `delivery=provider-verified`. The VPS
+  kept its RO mount active and the service-user API listing passed with the
+  refreshed token. This proves actual worker recovery, with up to one-hour
+  latency.
+- Still open: validate natural JWT refresh/expiry and any future
+  `action_required`; validate connection-loss recovery; prove automatic mount start after token delivery
   on reboot using the candidate path unit; complete mixed endurance/fault
   recovery; then run production switch/rollback and final acceptance. The
   2026-12-16 VPS reboot itself succeeded, but the incumbent legacy mount was
