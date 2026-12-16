@@ -124,7 +124,9 @@
   rejects a supplied `true` before token import. The repository runner now
   maps fixed SSH error classes to enum-only status reasons without logging raw
   stderr. Synthetic timeout and forced-command rejection smokes passed; the
-  active Scheduler copy was not replaced or restarted.
+  active Scheduler copy was not replaced or restarted at this checkpoint; it
+  was subsequently installed and restarted as recorded in
+  [release status](RELEASE_STATUS.md#current-checkpoint--2026-12-16).
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   perform real reboot acceptance only in a separately approved window;
   production switch/rollback and final acceptance remain blocked by the user's
