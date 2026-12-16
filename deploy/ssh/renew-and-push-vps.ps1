@@ -64,6 +64,17 @@ function Write-AuthStatus([string]$Status) {
     [IO.File]::AppendAllText($statusFile, $line, (New-Object Text.UTF8Encoding($false)))
 }
 
+function Stop-ProcessQuietly([Diagnostics.Process]$Child) {
+    if ($null -eq $Child) { return }
+    try {
+        if (-not $Child.HasExited) {
+            $Child.Kill()
+            $null = $Child.WaitForExit(5000)
+        }
+    }
+    catch { }
+}
+
 function Invoke-RenewAndPush {
     $renewExit = 1
     $renewOutput = ''
@@ -88,14 +99,14 @@ function Invoke-RenewAndPush {
         $renewStdout = $renewProcess.StandardOutput.ReadToEndAsync()
         $renewStderr = $renewProcess.StandardError.ReadToEndAsync()
         if (-not $renewProcess.WaitForExit(60000)) {
-            $renewProcess.Kill()
+            Stop-ProcessQuietly $renewProcess
             throw 'SberDisk token renewal exceeded 60 seconds'
         }
         $renewOutput = $renewStdout.Result + $renewStderr.Result
         $renewExit = $renewProcess.ExitCode
     }
     catch {
-        if ($renewProcess -and -not $renewProcess.HasExited) { $renewProcess.Kill() }
+        Stop-ProcessQuietly $renewProcess
         $renewOutput = [string]$_.Exception.Message
         $renewExit = 1
     }
@@ -139,7 +150,7 @@ function Invoke-RenewAndPush {
         $process.StandardInput.BaseStream.Write($payload, 0, $payload.Length)
         $process.StandardInput.Close()
         if (-not $process.WaitForExit(60000)) {
-            $process.Kill()
+            Stop-ProcessQuietly $process
             throw 'Protected SSH token delivery exceeded 60 seconds'
         }
         $null = $stdoutTask.Result
@@ -147,6 +158,7 @@ function Invoke-RenewAndPush {
         if ($process.ExitCode -ne 0) { throw 'VPS rejected the token or SSH delivery failed; previous VPS token remains in place' }
     }
     catch {
+        Stop-ProcessQuietly $process
         Write-AuthStatus "renewal=$renewStatus delivery=failed"
         return $false
     }

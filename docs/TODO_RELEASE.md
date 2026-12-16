@@ -95,11 +95,13 @@
   becomes a terminating `NativeCommandError` with `$ErrorActionPreference=Stop`,
   before `action_required` was classified or logged. The renewal runner now
   captures stdout/stderr with `System.Diagnostics.Process`, enforces a 60s
-  deadline, and preserves fail-closed delivery behavior. A synthetic isolated
-  run passed: both manual-login status records written, exit code 1, token hash
-  unchanged, SSH stub not invoked, and no credential content in output. The
-  five static auth checks and PowerShell parser also pass. This does not prove
-  live JWT rotation or replace the already installed scheduled-task copy.
+  deadline, and safely stops child processes after exceptions. Isolated
+  synthetic runs passed both branches: manual login wrote both stop statuses,
+  exited 1, preserved the previous token and never called SSH; successful
+  renewal replaced the test token and delivered its exact value only through
+  SSH stdin, recorded `provider-verified`, and exited 0. No token appeared in
+  output. The five static auth checks and PowerShell parser pass. These do not
+  prove live JWT rotation or replace the already installed scheduled-task copy.
 - Still open: validate JWT refresh/expiry and any future `action_required`;
   perform real reboot acceptance only in a separately approved window;
   production switch/rollback and final acceptance remain blocked by the user's
