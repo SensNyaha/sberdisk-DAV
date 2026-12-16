@@ -7,6 +7,16 @@ Task Scheduler completed four consecutive hourly intervals at 21:41:15,
 delivery=provider-verified`. This confirms periodic delivery of the still-valid
 JWT, not refresh after expiry. No SSO/MFA prompt.
 
+Follow-up: the running Task Scheduler worker recorded one delivery failure at
+01:43:25 UTC, then recovered on its next hourly invocation at 02:43:27 UTC
+with `delivery=provider-verified`. This is evidence that the scheduled retry
+recovers on a later interval; the cause of the failed delivery is unknown.
+Read-only comparison confirmed the installed private runner is older than the
+repository runner and lacks both the manual-login stop guard and enum-only SSH
+failure diagnostics. The active task was left running and was not replaced or
+restarted. This does not prove JWT expiry refresh, mount reconnect/restart, or
+whole-host reboot recovery.
+
 2026-12-16 prior final-acceptance update: hosted run `49648562269` passed all 8/8
 jobs on `b10ab9854576b51114410f3bc92c6ee50f60adca`, including the qBittorrent/
 kernel-FUSE gate after adding bounded apt transport retries while retaining
