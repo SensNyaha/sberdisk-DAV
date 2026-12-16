@@ -35,6 +35,11 @@
   purge and crash-recovery results were reused because no Go/module inputs
   changed. The historical quota variance remains accepted by the user after
   exact later write accounting.
+- An isolated read-only FUSE shadow unit recovered after its own cgroup's
+  network access was blocked and restored. Both sentinel files retained their
+  full expected SHA-256 values on the same mount PID; the production RO mount
+  was unchanged. This verifies recovery from controlled egress loss, not an
+  external carrier outage or a private-overlay/NAT topology.
 - v1.0 is not published by this entry. Gate B still lacks a live private
   overlay/outbound-only acceptance for a VPS behind NAT; the current tested
   token path is restricted PC-to-public-VPS SSH push. Future action-required

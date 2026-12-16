@@ -96,6 +96,15 @@
   A future live `action_required` recovery also remains untested. The hourly
   provider-verified delivery and real candidate mount recovery after reboot
   have passed; no new attended login was attempted.
+- 16.12.2026 21:18 UTC isolated network recovery: a shadow read-only FUSE unit
+  in its own mount namespace passed a full alpha SHA, then `IPAddressDeny=any`
+  blocked only that unit's DNS/network egress. The cold beta read failed with
+  the expected transport/I/O error. Restoring egress let the same FUSE PID
+  read beta with the original full SHA. Production PID `22454` and its RO
+  mount stayed unchanged; the unit, mount namespace and cgroup were removed.
+  This verifies recovery after controlled egress loss, not an external carrier
+  outage and not outbound-only/NAT overlay. Full private evidence is in
+  `dist/auth-connection-recovery-20261216/`.
 - The 180-second rollback watchdog is now an executable root-only helper and
   systemd timer. A mocked target-Linux run passed restore, no-marker and
   backup-integrity cases; temporary equivalent unit definitions passed
@@ -196,8 +205,8 @@
   kept its RO mount active and the service-user API listing passed with the
   refreshed token. This proves actual worker recovery, with up to one-hour
   latency.
-- Still open: exercise any future `action_required` state; validate
-  connection-loss recovery; prove automatic mount start after token delivery
+- Still open: exercise a future real `action_required` state; validate
+  external-carrier/NAT overlay behavior; prove automatic mount start after token delivery
   on reboot using the candidate path unit; complete mixed endurance/fault
   recovery; then run production switch/rollback and final acceptance. The
   2026-12-16 VPS reboot itself succeeded, but the incumbent legacy mount was

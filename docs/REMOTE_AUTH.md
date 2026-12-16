@@ -164,3 +164,10 @@ enable a new listener/forwarding rule without explicit design approval. A
 future live `action_required` attended recovery case is also open. The
 historical quota variance is accepted under the user's updated criterion; see
 [RELEASE_STATUS.md](RELEASE_STATUS.md).
+
+On 2026-12-16 a separate read-only FUSE shadow unit recovered after its own
+cgroup lost and regained network access. The same mount PID read both sentinel
+files with their recorded full SHA-256 values; the production mount stayed at
+PID `22454` and remained read-only. This is isolated egress-loss coverage for
+the SSH-delivered-token consumer, not a NAT/private-overlay acceptance. See
+the timestamped evidence in [RELEASE_STATUS.md](RELEASE_STATUS.md).

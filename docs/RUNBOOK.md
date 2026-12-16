@@ -7,12 +7,18 @@
 ## Установка и первое чтение
 
 На новой Ubuntu 24.04 amd64 установите `fuse3`, `unzip` и `python3`.
-Сверьте ZIP с SHA-256 из отчёта о сборке. Пример использует проверенный
-архив `d7b7b78`. [Отчёт и SHA-256](OFFLINE_RC_BUILD.md#2026-12-05-linux-candidate-from-d7b7b78).
+Сверьте ZIP с точным commit и SHA-256 из релизного объявления. Старые
+примеры и хеши из истории `OFFLINE_RC_BUILD.md` не подходят для нового
+кандидата. На 2026-12-17 последний локально проверенный архив — внутренний
+RC commit `5d873fd`, SHA-256
+`7146ba844d85b6a6c803a626f6b35e83df231f86b3b348100deeac5ff29d08b3`.
+У него ещё нет exact-head hosted CI, поэтому его можно использовать только
+для изолированной репетиции на shadow mount; не устанавливайте его в
+production и не называйте опубликованным v1.0.
 
 ```bash
-archive="$PWD/go-sberdisk-dav-rc-d7b7b78-linux-amd64.zip"
-expected=53d48c9c713ed432cba5c4db7eaca9c83b0a1a1b04317ac06f4e078ee6f3da2a
+archive="$PWD/sberdav-internal-rc-5d873fd-linux-amd64.zip"
+expected=7146ba844d85b6a6c803a626f6b35e83df231f86b3b348100deeac5ff29d08b3
 printf '%s  %s\n' "$expected" "$archive" | sha256sum --strict -c - || exit 1
 umask 077
 work=$(mktemp -d)
@@ -21,7 +27,7 @@ mkdir "$work/source"
 tar -xf "$work/source.tar" -C "$work/source" || exit 1
 cd "$work/source"
 python3 scripts/package_offline_rc.py verify "$archive" || exit 1
-release=/opt/sberdav/releases/d7b7b78dd458d219e679f27c5a39cfaad945af15
+release=/opt/sberdav/releases/5d873fdc4f63d0a61b6aa2fe144beaf9346f6b2e
 ```
 
 Подготовьте пару rclone и плагина с `stage-ro`, затем установите
@@ -32,9 +38,10 @@ release=/opt/sberdav/releases/d7b7b78dd458d219e679f27c5a39cfaad945af15
 [Установка и откат](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
 
 Установите CLI авторизации из проверенного архива. Для первого импорта
-выберите защищённый файл с одним свежим JWT, полученным на доверенном
-компьютере через штатный вход в Сбер ID. Путь к файлу задаёт
-`protected_input`. Импорт читает stdin под пользователем сервиса.
+получите JWT на доверенном компьютере через штатный вход в Сбер ID и
+передайте его только через защищённый stdin/file descriptor; не помещайте
+его в командную строку, конфигурацию или журнал. Путь к закрытому исходному
+файлу задаёт `protected_input`. Импорт выполняется под пользователем сервиса.
 
 ```bash
 sudo install -m 0755 "$work/bin/sberdisk-auth" /usr/local/bin/sberdisk-auth
@@ -47,10 +54,13 @@ findmnt --mountpoint /mnt/sberdisk -o TARGET,FSTYPE,OPTIONS
 ```
 
 Ожидайте `HTTP 200 (authorized)` и монтирование `fuse.rclone` с `ro`.
-Прочитайте известный файл от имени `sberdav`. Для обновления JWT через
-доверенный ПК используйте [mTLS watcher через частную сеть](OFFLINE_RC_BUILD.md#restore-the-credential-from-the-trusted-agent).
-Длительное обновление после истечения SSO и фактическая приёмка маршрута
-через частную сеть указаны в [условиях выпуска](RELEASE_STATUS.md).
+Прочитайте известный файл от имени `sberdav`. Для текущей публичной VPS
+используется проверенный restricted SSH push с периодическим renewal;
+настройка и восстановление описаны в [REMOTE_AUTH.md](REMOTE_AUTH.md).
+`mTLS watcher` через частный overlay — отдельная схема для VPS за NAT, а не
+текущий production-маршрут. Не добавляйте listener или SSH forwarding.
+Статус естественного истечения SSO, `action_required` и ограничения RC
+смотрите в [условиях выпуска](RELEASE_STATUS.md).
 
 ## Отдельная проверка Transmission
 

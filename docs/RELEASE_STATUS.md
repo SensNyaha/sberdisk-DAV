@@ -39,13 +39,13 @@ Post-rollout verification: `sberdav-mount.service` active, PID `22454`,
 available RAM is about 3.2 GiB, swap is disabled, and no OOM was observed.
 The three existing containers remain running, two healthy.
 
-Read-only Windows auth-worker observation at 2026-12-16 20:51 UTC: the
+Read-only Windows auth-worker observation at 2026-12-16 21:20 UTC: the
 Task Scheduler entry `SberDAV JWT renewal and VPS delivery` is `Running`.
-Its enum-only status log's latest entry is 20:05:36 UTC,
+Its enum-only status log's latest entry is 21:05:38 UTC,
 `renewal=ok-or-not-due delivery=provider-verified`. Two earlier scheduled
 attempts at 05:04 and 06:04 UTC reported `delivery=failed reason=transport`;
 provider-verified deliveries resumed at 15:56 and continued hourly through
-20:05. This confirms recurring delivery while the existing SSO/JWT remains
+21:05. This confirms recurring delivery while the existing SSO/JWT remains
 valid, not token expiry rotation. The read did not access the JWT or make a
 provider request. A future real `action_required` recovery remains pending
 attended user availability.
@@ -87,6 +87,29 @@ The final transfer-ledger snapshot was unavailable, so its terminal value
 cannot be independently stated. Prior failed actors remain preserved. This
 closes the uninterrupted mixed-endurance run only; it does not prove a restart
 or injected provider fault during that run.
+
+### Isolated read recovery after network loss — 2026-12-16 21:18 UTC
+
+Before testing, the actual `sberdav` service-user API listing returned 146
+entries; the staged token was `0600 sberdav:sberdav`; production host/plugin
+hashes matched the internal RC. A single shadow `rclone` FUSE mount ran in a
+private mount namespace and read-only mode. PID `37016` read alpha at 49,003
+bytes with SHA-256
+`4fe0cf823008eddbb02bc591c29aa9e97202691f7d77eb55aafa2cede1127444`.
+`IPAddressDeny=any` then blocked only that test unit's egress. A cold beta read
+timed out at 30 seconds; the unit journal records the DNS request to
+`apigw.sberdisk.ru` failing with `operation not permitted`, followed by the
+FUSE I/O error. After setting `IPAddressAllow=any` on the same cgroup, the same
+mount PID read beta (65,017 bytes) with SHA-256
+`9647f155d5c8a03bc1e30cb2f415671a3677dfb691fcd61adbfc0b23570f96dd`.
+Production `/mnt/sberdisk` remained PID `22454`, `fuse.rclone ro`, restarts 0.
+The test mount, unit and cgroup are absent; all six transient test units were
+reset to inactive. OOM counters remain zero. No provider mutation occurred.
+
+This proves read recovery after a controlled egress interruption in an
+isolated shadow unit; it does not claim an external carrier outage or a NAT
+overlay test. Private evidence and retained unit journal are in ignored
+`dist/auth-connection-recovery-20261216/`.
 
 **v1.0 is not published yet.** The current public-VPS SSH push path is
 restricted and verified, but a live Tailscale/WireGuard private-overlay test
