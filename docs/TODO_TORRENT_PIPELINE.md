@@ -1178,6 +1178,18 @@ Transmission, затем отдельная совместимость qBittorre
 
 **Endurance/несколько торрентов. Приоритет P1. Статус IN_PROGRESS.**
 
+- 17.12.2026: re-audited the retained real two-Transmission shared-staging
+  endurance actor. It passed for 40,269.87 seconds (11h11m10s), produced two
+  finals totaling 637,534,196 bytes, automatically GCed and purged all 1,178
+  exact owned sources, and returned exactly 2,470,445,056 provider quota
+  bytes. Post-purge cold SHA and EROFS passed for both finals. Peak memory
+  155,971,584 bytes, OOM=0, actor exit 0/restarts 0. Its ChunkFUSE binary
+  SHA matches the current RC and the relevant runtime/test sources are
+  unchanged. The final cumulative ledger snapshot is unavailable. This closes
+  uninterrupted endurance, while restart-under-load and injected mixed-workload
+  fault recovery remain open. See [the release audit](RELEASE_STATUS.md#endurance-evidence-recheck--2026-12-17)
+  and ignored `dist/endurance-052ec61-next/live-snapshot-20261214/`.
+
 - Результат: одновременно несколько stock clients, files, final jobs и GC
   с bounded ресурсами, перезапуском и медленным/недоступным provider.
 - Код: [2-client test](../integrations/chunkfuse/backend_two_torrents_sdk_integration_test.go),

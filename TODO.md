@@ -5,11 +5,19 @@ assemblies passed. The candidate then passed the controlled production
 read-only switch, API listing, both sentinel SHA/size checks, EROFS and the
 same checks after service restart; the 180-second rollback watchdog was
 disarmed after success. Production is `fuse.rclone ro`, PID 22454, restarts 0.
-No cloud mutation or VPS reboot occurred. The user-supplied 11-hour endurance
-and named live acceptance results were reused; expensive runs were not
-repeated. v1.0 is not published: the private outbound-only overlay for a VPS
-behind NAT has not been live-tested, and the current documentation head still
-needs exact hosted CI. See `docs/RELEASE_STATUS.md`.
+No cloud mutation or VPS reboot occurred. A primary-evidence review also
+confirmed the fresh two-Transmission 11h11m10s live endurance PASS: 637,534,196
+final bytes, 1,178/1,178 owned source purges, exact 2,470,445,056-byte provider
+quota release, cold full SHA/EROFS for both finals, 155,971,584-byte measured
+peak and OOM=0. The installed ChunkFUSE binary SHA matches this candidate;
+the relevant runtime and test sources are unchanged from the actor's source
+commit. The terminal transfer-ledger snapshot is unavailable and remains a
+recorded evidence limit. This closes the uninterrupted endurance result, not
+restart-under-load or the broader fault matrix. The historical 8,537,580-byte
+quota variance remains accepted by the user. v1.0 is not published: private
+outbound-only overlay/NAT and future `action_required` recovery remain open,
+and the latest documentation head still needs exact hosted CI. See
+`docs/RELEASE_STATUS.md` and `docs/SHARED_STAGING_TWO_STOCK_LIVE.md`.
 
 2026-12-16 final-acceptance update: hosted run `49676620294` passed all 8/8
 jobs on documentation checkpoint `dfecd69a21c5b910b939ec4bf66ef45e3bea64b9`;
@@ -211,9 +219,10 @@ source commit `723f380c454100f9e71413312ebe5e54ac075a16`, including kernel
 FUSE/crash recovery and reproducible RC packaging. Historical pending-hosted
 notes below are superseded for that commit; source changes require fresh CI.
 
-Remaining v1 gates: explain the 4 GiB quota gap, complete mixed endurance/fault
-recovery, validate unattended authorization, complete production
-rollout/rollback, and perform final acceptance.
+Historical 2026-12-14 gate list (superseded): the user accepted the 4 GiB
+quota variance on 2026-12-16; production rollout passed on 2026-12-17.
+Current open gates are listed at the top of this file and in
+docs/RELEASE_STATUS.md.
 The separate 4,096-byte two-job purge shortfall is strongly reconciled to a
 concurrent owned 4-KiB canary: a fresh verified-TLS review found the exact
 object, then its bounded selective purge reduced `UsedBytes` by exactly 4,096
@@ -3419,7 +3428,7 @@ live-тесты используют отдельные одноразовые s
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body; real SberDisk stock Transmission + FUSE-owner simultaneous SIGKILL, cold RO recovery, resumed 8 MiB final SHA: PASS | wider restart/request-fault matrix and hosted CI | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
 | P1-03 | Авторизация и службы | P1 | IN_PROGRESS | attended Sber ID/MFA; forced and natural-threshold renewal; provider-verified hourly delivery; restricted forced command; path/restart recovery | actual VPS reboot/token arrival started the candidate path mount; production read/API/SHA/EROFS and service restart passed under rollback watchdog | future live `action_required`; private overlay/outbound-only VPS behind NAT is not provisioned or tested | [детали](docs/TODO_RELEASE.md#p1-03) |
-| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | 608 MiB two-stock workload and the user-provided 11-hour endurance PASS; exact account quota for the documented write/purge scope reconciles; historical 4-GiB quota variance accepted by user | retain the original failure history; classify remaining mixed-load fault/restart gates in final release review | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
+| P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging | 11h11m10s real two-Transmission PASS; 637,534,196 final bytes, 1,178 exact source purges and quota release, both cold SHA/EROFS, peak 155,971,584 B, OOM=0 | restart-under-load and fault-injected mixed-workload recovery; retain prior failures | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
 | P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | exact source `70401a9` hosted CI 8/8; sealed source A/B; current-source package reassembly A/B and verifier PASS; six candidate hashes match | production RO rollout and rollback watchdog acceptance PASS; Docker Engine unavailable locally, while hosted exact-source offline package build passed | private-overlay/NAT gate; exact hosted CI for the current documentation head; public v1.0 package/release publication | [details](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |

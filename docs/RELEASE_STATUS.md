@@ -46,6 +46,37 @@ crash recovery, and reproducible package checks. No Go/module inputs changed
 after those runs. The historical 8,537,580-byte quota variance is accepted
 under the user's explicit later criterion; no support answer is required.
 
+### Endurance evidence recheck — 2026-12-17
+
+The retained primary evidence for `TestOrdinaryStockEnduranceSharedStagingRealProvider`
+was re-read from `dist/endurance-052ec61-next/live-snapshot-20261214/`.
+Invocation `e3b23ad67e5248ef93a06c5d9088605a` ran for 40,269.87 seconds
+(11h11m10s), exited 0 with no service restart, and processed two real
+Transmission finals totaling 637,534,196 bytes. The exact 1,178-object GC and
+purge plans completed; all 1,178 owned chunks were confirmed purged, and the
+provider quota moved by exactly 2,470,445,056 bytes. Cold post-purge reads
+matched alpha (335,544,337 bytes,
+`188163e8d0d3404c80e981819531734826e86f288eda695c5bca099bdeee7b11`) and beta
+(301,989,859 bytes,
+`3c99b488dae0dd2a255bd9bd007281f4c1df1dfd58221faa364f5f864ad4881f`); both
+returned `EROFS` on writes. Measured peak memory was 155,971,584 bytes, OOM
+counter 0, and the production RO mount had no restart. The actor's installed
+ChunkFUSE binary SHA-256 `82b2c6e8457d5d6e0af59e08704bb28b50db99b727bbd4e4f9c0be507d3e9c47`
+matches the current RC package; the relevant runtime package and test source
+files are unchanged between actor source `052ec614` and the hosted-green
+`70401a9` candidate. The separate current-candidate package is docs-only from
+that hosted-green source.
+
+Evidence integrity: terminal checkpoint SHA-256
+`3ef58cbd55213011c83ca54beffe189bde0b0cd884b21614bd406d923d7dd5be`, audit
+SHA-256 `0cd02bb2333f542e68e9f58b85c455fee53b72727225d5cde957ee16911d498b`,
+and terminal journal SHA-256
+`2228d821c4b4d326db3adb9179d488fec81f22ad2f8ccc9b865b40a376c22c5f`.
+The final transfer-ledger snapshot was unavailable, so its terminal value
+cannot be independently stated. Prior failed actors remain preserved. This
+closes the uninterrupted mixed-endurance run only; it does not prove a restart
+or injected provider fault during that run.
+
 **v1.0 is not published yet.** The current public-VPS SSH push path is
 restricted and verified, but a live Tailscale/WireGuard private-overlay test
 for an outbound-only VPS behind NAT has not been run. The separate
