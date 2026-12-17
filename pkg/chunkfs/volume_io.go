@@ -501,8 +501,8 @@ func (v *Volume) flushStaged(ctx context.Context, keepBytes int64) error {
 }
 
 // Recover is read-only with respect to the remote Store. It never repeats
-// an unknown upload; it only verifies a prior committed object and advances
-// the metadata journal when the bytes match.
+// an unknown upload. It verifies prior bytes, or releases a proven-absent
+// intent only for the local filesystem emulator.
 func (v *Volume) Recover(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -515,7 +515,18 @@ func (v *Volume) Recover(ctx context.Context) error {
 	if v.m.Pending == nil {
 		return nil
 	}
-	return v.verifyAndCommit(ctx, blockReadWithSignedTimeout)
+	err := v.verifyAndCommit(ctx, blockReadWithSignedTimeout)
+	if v.m.Pending == nil || !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	local, ok := localOfflineStore(v.store)
+	if !ok {
+		return err
+	}
+	if recoveryErr := v.releaseAbsentOfflineIntent(ctx, local); recoveryErr != nil {
+		return errors.Join(err, recoveryErr)
+	}
+	return nil
 }
 func (v *Volume) HasPending() bool {
 	v.mu.Lock()

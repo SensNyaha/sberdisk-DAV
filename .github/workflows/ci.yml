@@ -201,6 +201,21 @@ jobs:
           printf '%s\n' "$output"
           passes="$(printf '%s\n' "$output" | grep -c -- '^--- PASS: TestStockTransmissionAndOwnerSIGKILLDuringWrite ' || true)"
           test "$passes" -eq 2
+      - name: Require two stock clients to recover a shared staging owner restart
+        working-directory: integrations/chunkfuse
+        shell: bash
+        env:
+          SBERDISK_OFFLINE_TWO_STOCK_OWNER_RESTART: '1'
+        run: |
+          set -euo pipefail
+          export TMPDIR="$(mktemp -d "$RUNNER_TEMP/sberdav-two-stock.XXXXXX")"
+          export SBERDISK_LARGE_STOCK_ARTIFACT_PARENT="$TMPDIR"
+          output="$(go test -race -count=1 -timeout=18m -run '^TestOrdinaryStockSharedStagingOwnerRestartOnNativeExt4$' -v . 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          grep -q '^--- PASS: TestOrdinaryStockSharedStagingOwnerRestartOnNativeExt4 ' <<< "$output"
       - name: Verify applied and absent unknown-final outcomes on HTTP/1.1 and HTTP/2 kernel FUSE
         working-directory: integrations/chunkfuse
         shell: bash

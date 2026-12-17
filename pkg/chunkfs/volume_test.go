@@ -356,6 +356,87 @@ func TestPendingMissingObjectFailsClosed(t *testing.T) {
 		t.Fatal("staged bytes lost")
 	}
 }
+func TestOfflineRecoveryReleasesAbsentIntentWithoutReplaying(t *testing.T) {
+	for _, situation := range []string{"absent", "missing-root", "dangling-link", "different-bytes"} {
+		t.Run(situation, func(t *testing.T) {
+			const block = 4096
+			ctx := t.Context()
+			root := t.TempDir()
+			local := OfflineStore{Root: filepath.Join(root, "cloud")}
+			dir := filepath.Join(root, "volume")
+			want := bytes.Repeat([]byte{0x41}, block)
+			v := createVolume(t, dir, missingWrite{Store: local}, block, block)
+			defer func() { _ = v.Close() }()
+			if _, err := v.WriteAt(ctx, want, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Sync(ctx); !errors.Is(err, ErrPending) {
+				t.Fatal("expected retained intent", err)
+			}
+			intent := *v.m.Pending
+			target, err := local.target(intent.Key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if situation != "missing-root" {
+				if err = os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch situation {
+			case "dangling-link":
+				if err = os.Symlink(filepath.Join(root, "absent"), target); err != nil {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+			case "different-bytes":
+				if err = local.PutOnce(ctx, intent.Key, bytes.Repeat([]byte{0x42}, block)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err = v.Close(); err != nil {
+				t.Fatal(err)
+			}
+			budget, err := NewNetworkBudget(2, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			metered, err := NewNetworkStore(local, budget, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cache, err := NewReadCache(metered, block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v = createVolume(t, dir, cache, block, block)
+			err = v.Recover(ctx)
+			if situation != "absent" {
+				if !errors.Is(err, ErrPending) || !v.HasPending() {
+					t.Fatal("ambiguous state was unblocked", err)
+				}
+				return
+			}
+			if err != nil || v.HasPending() || v.StageBytes() != block {
+				t.Fatal("absence recovery did not retain staged bytes", err)
+			}
+			if _, err = os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("recovery published the old key", err)
+			}
+			if err = v.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			ref, err := v.CommittedBlock(0)
+			if err != nil || ref.Key == intent.Key || ref.SHA256 != intent.SHA256 ||
+				!bytes.Equal(readAll(t, v, block), want) {
+				t.Fatal("fresh generation differs from recovered staging", err)
+			}
+			if _, err = os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("flush replayed the old key", err)
+			}
+		})
+	}
+}
+
 func TestExclusiveWriterAndJournalTamper(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

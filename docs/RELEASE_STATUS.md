@@ -2,6 +2,34 @@
 
 ## Current checkpoint — 2026-12-17
 
+### Local two-client crash follow-up (after 9229b9f)
+
+The new scenario was executed on kernel FUSE, real ext4 and stock Transmission
+4.0.5 in a local Linux container with external networking disabled. The
+original owner was killed with acknowledged blocks from both clients. The
+baseline failed to remount when its immutable PUT intent survived but the
+local emulator had not linked the object yet. A second run showed that a fresh
+Transmission profile can call its completion hook during forced verification
+of a sparse file; the independent piece verifier correctly refused to publish.
+
+Recovery now distinguishes only the concrete local filesystem emulator from
+remote stores: exact local absence and reconstruction of the staged block
+must both be proven. It does not write anything during recovery and advances
+the generation for a future normal flush. Missing roots, dangling links,
+wrong content and unknown remote outcomes remain fail-closed. Restarted stock
+clients keep their original on-disk profiles and force verification.
+
+The two-client kernel test is now explicit in CI and requires a named PASS,
+not a skip. Local focused race coverage passed five repeats. Both corrected
+kernel runs passed (126.82 s and 132.63 s). In each run the two restored files
+(67,108,852 bytes total) passed independent source/final review, cold SHA-256
+and EROFS. The existing single-client crash test also passed (62.91 s),
+including writer-free recovery with zero repeated provider-emulator POSTs.
+The local logs are in ignored dist/owner-restart-offline-fix-20261217/.
+No live SberDisk, live restart-under-load, hosted CI on this change, VPS
+rollout, NAT overlay or attended action_required acceptance is claimed.
+
+
 ### Exact local candidate continuation — `ef6154914dd2d59076cf4a53927432d0e5d49a83`
 
 Added a bounded stock-Transmission/FUSE owner restart-under-load acceptance

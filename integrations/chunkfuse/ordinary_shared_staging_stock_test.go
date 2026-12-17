@@ -34,11 +34,18 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 }
 
 func TestOrdinaryStockSharedStagingOwnerRestartOnNativeExt4(t *testing.T) {
-	tier := sharedStagingOwnerRestart
-	var fs syscall.Statfs_t
-	if syscall.Statfs(os.TempDir(), &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
-		t.Fatal("owner restart test requires the private native ext4 temp directory")
+	if os.Getenv("SBERDISK_OFFLINE_TWO_STOCK_OWNER_RESTART") != "1" {
+		t.Skip("explicit native ext4 and kernel FUSE profile")
 	}
+	parent := os.Getenv("SBERDISK_LARGE_STOCK_ARTIFACT_PARENT")
+	if parent == "" {
+		parent = os.TempDir()
+	}
+	var fs syscall.Statfs_t
+	if syscall.Statfs(parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
+		t.Fatal("owner restart test requires a private native ext4 state parent")
+	}
+	tier := sharedStagingOwnerRestart
 	tier.imageBytes = 0
 	testOrdinaryStockSharedStaging(t, tier, nil)
 }
@@ -469,13 +476,12 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			if err := os.Mkdir(resumeDir, 0700); err != nil {
 				t.Fatal("fresh post-restart Transmission state directory", job.name, err)
 			}
-			torrentBytes, err := os.ReadFile(filepath.Join(base, job.name, "source.torrent"))
-			if err != nil {
-				t.Fatal("retained private source torrent", job.name, err)
-			}
-			torrentPath := filepath.Join(resumeDir, "source.torrent")
-			ordinaryExclusiveBytes(t, torrentPath, torrentBytes)
-			job.fairnessClient, job.entered, job.release, _ = startRegisteredStock(t, ctx, resumeDir, torrentPath, mnt, q, cli, i, 2, true)
+			// A new Transmission profile can infer completion from the sparse
+			// file length and fire its hook while forced verification is still
+			// running. Keep the actual client state and recheck its disk claims.
+			original := filepath.Join(base, job.name)
+			job.fairnessClient, job.entered, job.release = launchRegisteredStock(t, ctx, resumeDir,
+				filepath.Join(original, "source.torrent"), filepath.Join(original, "client"), mnt, q, cli, i, true)
 			job.callback, job.sealed = false, false
 		}
 		t.Log("SHARED_STAGING_OWNER_SIGKILL_DURING_TWO_STOCK_WRITES_RECOVERED")
