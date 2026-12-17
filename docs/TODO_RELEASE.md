@@ -65,7 +65,12 @@
 
 ## P1-03
 
-**Auth/JWT/services/NAT. Priority P1; status IN_PROGRESS.**
+**Auth/JWT/services. Priority P1, status IN_PROGRESS.**
+
+Current v1 scope supersedes historical topology requirements below.
+Private-network delivery to an outbound-only VPS behind NAT is untested
+and excluded from v1 by operator decision. Keep Windows delivery manual
+and one-shot. Real attended recovery after `action_required` remains open.
 
 - Latest 2026-12-16 boot-path result: `d3b8598` adds an immediate
   `PathExists` trigger while retaining `PathChanged`. A targeted guard passed;
@@ -339,8 +344,8 @@
   запрос после его дедлайна. Прошли 32 повтора с `-race`, 230 тестов
   Auth/CLI/SDK на Linux, `vet`, сборка CLI и 35 тестов Auth/CLI на Windows.
 - Результат: штатный bootstrap, bounded renewal, action_required при MFA/
-  expired SSO; same-mount credential swap; restartable services и настоящий
-  outbound-only VPS → private-overlay → trusted-PC mTLS.
+  expired SSO, same-mount credential swap, восстановление служб и разовая
+  доставка по ограниченному SSH.
 - Код: [auth](../internal/auth), [browser CLI](../cmd/sberdisk/browser.go),
   [watch](../cmd/sberdisk/watch.go), [units](../deploy/systemd).
 - Уже: `IMPLEMENTED/OFFLINE_TESTED` основные механизмы;
@@ -350,11 +355,10 @@
   Docker gateway и реальным 401 synthetic token. `PRODUCTION_ACCEPTED` нет.
 - Действия: чистый профиль с attended bootstrap; настоящие MFA/account
   confirmation и expired SSO fallback; non-Windows browser; installation/
-  restart/cooldown/notify tests; overlay topology с disconnect/reconnect
-  и ACL/revocation. Не выдавать localhost gateway за dual-NAT test.
+  restart/cooldown/notify tests. NAT вне v1.
 - DoD: fresh login и documented user action, reauth не петляет; сеть/403/
   429/5xx не запускают лишний browser; mount читает после rotation; service
-  reboot и реальная outbound-only связь доказаны без SSO на VPS.
+  reboot и доставка по SSH доказаны без SSO на VPS.
 - 27.11.2026: на VPS проверен запуск временного read-only сервиса после
   появления синтетического файла готовности в tmpfs, замена файла без
   перезапуска и повторный запуск после удаления файла. Три чтения с

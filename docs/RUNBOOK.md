@@ -45,7 +45,7 @@ release="/opt/sberdav/releases/$commit"
 sudo install -m 0755 "$work/bin/sberdisk-auth" /usr/local/bin/sberdisk-auth
 sudo install -d -m 0700 -o sberdav -g sberdav /run/sberdav-credentials
 sudo -u sberdav sberdisk-auth token import \
-  --file /run/sberdav-credentials/token.json < "$protected_input"
+  --verify --file /run/sberdav-credentials/token.json < "$protected_input" || exit 1
 sudo -u sberdav sberdisk-auth doctor --token-file /run/sberdav-credentials/token.json
 systemctl is-active sberdav-mount.service
 findmnt --mountpoint /mnt/sberdisk -o TARGET,FSTYPE,OPTIONS
@@ -53,13 +53,44 @@ findmnt --mountpoint /mnt/sberdisk -o TARGET,FSTYPE,OPTIONS
 
 Ожидайте `HTTP 200 (authorized)` и монтирование `fuse.rclone` с `ro`.
 Прочитайте известный файл от имени `sberdav`. Для текущей публичной VPS
-используется restricted SSH push по ручному разовому запуску задачи Windows.
-Не включайте автозапуск. Подробная
-настройка и восстановление описаны в [REMOTE_AUTH.md](REMOTE_AUTH.md).
-`mTLS watcher` через частный overlay — отдельная схема для VPS за NAT, а не
-текущий production-маршрут. Не добавляйте listener или SSH forwarding.
-Статус естественного истечения SSO, `action_required` и ограничения RC
-смотрите в [условиях выпуска](RELEASE_STATUS.md).
+используется разовая доставка через ограниченный SSH forced command.
+**Auth за NAT через частную сеть не проверен и исключён из v1.**
+Не добавляйте listener или SSH forwarding.
+
+## Разовая доставка с доверенного ПК Windows
+
+На настроенном ПК запустите в PowerShell уже установленную задачу без
+триггеров. Выполняйте это после потери tmpfs при перезагрузке VPS или
+для обновления доступа. Не используйте `-InstallScheduledTask` и `-RunLoop`.
+
+```powershell
+$name = 'SberDAV JWT renewal and VPS delivery'
+$task = Get-ScheduledTask -TaskName $name -ErrorAction Stop
+if ($task.Triggers -or $task.Actions.Arguments -match 'RunLoop' -or $task.State -ne 'Ready') {
+    throw 'Проверьте режим задачи и дождитесь завершения активного запуска'
+}
+Start-ScheduledTask -TaskName $name
+Get-ScheduledTaskInfo -TaskName $name | Select-Object LastRunTime, LastTaskResult
+```
+
+Дождитесь возврата в Ready. Проверьте свежую отметку в закрытом файле
+`%LOCALAPPDATA%\go-sberdisk\state\auth-renewal-status.log`. Код выхода 0
+возможен и при запросе ручного входа. Успешный импорт отмечен
+`delivery=provider-verified`. При `manual-login-required` или `action_required`
+выполните штатный вход в том же выделенном профиле, пройдите MFA сами и
+после успешного завершения повторите разовую доставку.
+
+```powershell
+$root = Join-Path $env:LOCALAPPDATA 'go-sberdisk'
+& "$root\bin\sberdisk-auth.exe" auth browser-login --browser-path "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --profile-dir "$root\dedicated-chrome-profile" --token-file "$root\secrets\token.json"
+if ($LASTEXITCODE -ne 0) { throw 'Вход не подтверждён' }
+```
+
+После доставки повторите проверку `doctor` на VPS. Под пользователем
+`sberdav` прочитайте через mount ранее не кэшированный контрольный файл
+и сравните размер и SHA-256 с эталоном. Если mount уже работал, сравните
+`systemctl show sberdav-mount -p MainPID` до и после. Для приёмки
+восстановления нужны реальный запрос входа, доставка и чтение потребителем.
 
 ## Отдельная проверка Transmission
 
@@ -254,7 +285,7 @@ sudo -u sberdav "$owner" -action=mount "${mount_args[@]}" -read-only
   каталог конфигурации Transmission. Эти файлы необходимы для
   продолжения с тем же торрентом и накопленным расходом.
 - После перезагрузки восстановите JWT в `/run/sberdav-credentials` через
-  штатный watcher или импорт. Служба чтения стартует через `.path`.
+  разовый запуск на Windows. Служба чтения стартует через `.path`.
   Для тестовой записи поднимите тот же том с исходными аргументами и
   политиками, проверьте `findmnt`, затем запустите тот же Transmission
   с исходным торрентом и `--verify` для проверки сохранённых кусков.

@@ -1,5 +1,10 @@
 # Release candidate audit — 2026-10-30
 
+The operator excluded outbound-only private-network JWT delivery behind NAT
+from v1. This feature remains untested. Earlier references to it as a release
+gate are historical. The current Windows delivery task runs once on demand
+without triggers. Recovery after a real `action_required` remains open.
+
 ## WebUI 43e020f
 
 [GitHub Actions 50092741485](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/50092741485)

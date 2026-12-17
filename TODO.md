@@ -1,4 +1,9 @@
-2026-12-17 latest: exact hosted CI run `49886530235` passed 8/8 for source
+Current v1 scope excludes private-network authentication behind NAT by
+operator decision. This mode is untested. Keep the Windows JWT task manual
+and one-shot. Historical overlay and hourly delivery notes below are
+superseded. See [current evidence](docs/RELEASE_STATUS.md).
+
+2026-12-17 earlier checkpoint: exact hosted CI run `49886530235` passed 8/8 for source
 commit `70401a99baaab48bb10abdc9c8ef63c1f11d1d14`. A sealed-source A/B check,
 two audited binary roots and two current-source verified RC package
 assemblies passed. The candidate then passed the controlled production
@@ -3432,9 +3437,9 @@ live-тесты используют отдельные одноразовые s
 | P0-05 | Ресурсы 2 CPU / 2 ГиБ / 40 ГБ | P0 | IN_PROGRESS | staging limits, kernel ENOSPC и два клиента на ext4; kernel FUSE compaction of 6144 fragmented 16 KiB records under -race PASS on target VPS with zero provider traffic | 608 MiB two-stock workload produced both finals and passed cold SHA/EROFS under 1 CPU / 2 GiB; account-scoped write/purge totals reconcile; 4,096-byte discrepancy reconciled to the owned canary | mixed-load fault/restart and resource acceptance remain open | [детали](docs/TODO_TORRENT_PIPELINE.md#p0-05) |
 | P1-01 | Crash and uncertain-outcome recovery | P1 | IN_PROGRESS | durable quarantine and selected SIGKILL cuts; hosted CI 8/8 on 70401a9 | HTTP/1 + HTTP/2 session response cuts, lost multipart response, partial multipart request body; real SberDisk stock Transmission + FUSE-owner simultaneous SIGKILL, cold RO recovery, resumed 8 MiB final SHA: PASS | wider restart/request-fault matrix | [details](docs/TODO_TORRENT_PIPELINE.md#p1-01) |
 | P1-02 | Безопасная замена с backup | P1 | IN_PROGRESS | local guard, GET-only settlement and first publication after proven backup | CLI, healthy FUSE and two native rename SIGKILL cuts | earlier phases and remaining crash boundaries | [детали](docs/TODO_RELEASE.md#p1-02) |
-| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | attended Sber ID/MFA; forced and natural-threshold renewal; provider-verified hourly delivery; restricted forced command; path/restart recovery | actual reboot/token-arrival mount recovery; production RO rollout/restart; isolated same-PID read recovery after test-cgroup network loss | future attended `action_required`; required private overlay/outbound-only NAT mode is not provisioned or tested | [детали](docs/TODO_RELEASE.md#p1-03) |
+| P1-03 | Авторизация и службы | P1 | IN_PROGRESS | attended Sber ID/MFA; forced and natural-threshold renewal; provider-verified hourly delivery; restricted forced command; path/restart recovery | actual reboot/token-arrival mount recovery; production RO rollout/restart; isolated same-PID read recovery after test-cgroup network loss | real attended recovery after `action_required` with manual one-shot delivery. NAT excluded from v1 | [детали](docs/TODO_RELEASE.md#p1-03) |
 | P1-04 | Endurance и несколько торрентов | P1 | IN_PROGRESS | два клиента через общий ext4 staging; bounded owner-restart-under-load test implemented in `ef61549` and Linux cross-compiled/vetted | 11h11m10s real two-Transmission PASS; 637,534,196 final bytes, 1,178 exact source purges and quota release, both cold SHA/EROFS, peak 155,971,584 B, OOM=0 | execute the new native restart-under-load case; broader fault-injected mixed-workload recovery; retain prior failures | [детали](docs/TODO_TORRENT_PIPELINE.md#p1-04) |
-| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | exact source `70401a9` hosted CI 8/8; exact `ef61549` source package A/B reassembly and verification PASS; six candidate hashes match audited builds | production RO rollout and rollback watchdog acceptance PASS; exact `ef61549` Linux test-package cross-compile/vet PASS | native owner-restart runtime test; Docker Engine unavailable, SSH agent absent in current session; private-overlay/NAT and attended-recovery gates; exact hosted CI for `ef61549`; public v1.0 package/release publication | [details](docs/TODO_RELEASE.md#p1-05) |
+| P1-05 | Воспроизводимый релиз | P1 | IN_PROGRESS | `43e020f` hosted 8/8 and internal RC verified | earlier production RO rollout and rollback watchdog rehearsal | final commit CI, reproducible archive and installation check, real attended recovery | [details](docs/TODO_RELEASE.md#p1-05) |
 | P2-01 | Наблюдаемость | P2 | TODO | partial | limited counters | pipeline/GC statuses | [детали](docs/TODO_RELEASE.md#p2-01) |
 | P2-02 | Руководство Ubuntu/Transmission | P2 | TODO | templates | no user install | accepted pipeline | [детали](docs/TODO_RELEASE.md#p2-02) |
 
@@ -3462,7 +3467,7 @@ cold remount без временных объектов в пользовате�
 
 **B — общая production readiness:** воспроизводимые host/plugin/CLI,
 CI/test/race/vet/gofmt и RO регрессия; штатные bootstrap/renew/recovery,
-реальный outbound-only overlay, защищённые операции, актуальная эксплуатация,
+разовая доставка JWT по ограниченному SSH, защищённые операции, актуальная эксплуатация,
 длительная параллельная приёмка и release archive без secrets.
 Сейчас **не принят**: P1-02..05, P2-01/02.
 

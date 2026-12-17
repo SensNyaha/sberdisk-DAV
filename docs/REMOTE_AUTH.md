@@ -1,4 +1,10 @@
-# Remote JWT pull over private mesh + mTLS
+# Remote authentication
+
+For v1 use [manual one-shot SSH delivery](RUNBOOK.md#разовая-доставка-с-доверенного-пк-windows).
+The Windows task has no triggers. Run it explicitly after loss of the tmpfs
+credential. Historical hourly trials below describe an earlier configuration.
+
+## Private mesh and mTLS (untested behind NAT, outside v1)
 
 **Preferred over local SSO on a VPS**. An auth-agent runs on a trusted
 Windows/Linux computer and reads a protected SberDisk JWT file.
@@ -126,15 +132,15 @@ the existing SSH service:
   candidate with verified-TLS `GET /profile` before the atomic save. A failed
   check leaves the previous token in place; importing an identical valid token
   does not rewrite the file or disturb the mount.
-- `deploy/ssh/renew-and-push-vps.ps1` runs headless `browser-renew` at logon and
-  every hour while the trusted Windows user session is active, then sends only
+- `deploy/ssh/renew-and-push-vps.ps1` runs headless `browser-renew` once
+  when invoked without switches on the configured trusted PC, then sends only
   the JWT on SSH stdin. SSH host verification is strict and uses the existing
   pinned `known_hosts`; the task contains paths only, no JWT, SSO cookies or
   SSH private-key contents. The remote authorized key must force the importer
   and use OpenSSH `restrict`; do not grant it shell or forwarding access.
 - If renewal needs MFA or the SSO session has expired, the current token is
-  retained and delivery is attempted only if the VPS verifies it. The task
-  reports a redacted `action-required-or-transient-error` status. It never
+  retained. The task skips delivery and reports
+  `renewal=manual-login-required delivery=not-attempted`. It never
   automates MFA or relaxes TLS verification.
 
 This fallback uses the already exposed SSH endpoint and adds no listener or
@@ -146,7 +152,7 @@ the dedicated restricted key, fixed forced command, verified-TLS token import,
 and hourly interactive-session Task Scheduler worker were installed and
 provider-verified. The runner has a bounded retry policy for unexpected exits
 and stops safely when manual SSO/MFA is required. A second hourly time trigger
-is installed as recovery after a terminated worker; its restart behavior passed
+was installed as recovery after a terminated worker. Its restart behavior passed
 an isolated forced-termination probe, and the actual auth task was reinstalled
 with this trigger and delivered a provider-verified token. The actual auth
 worker was subsequently force-killed and recovered by the next hourly trigger.
