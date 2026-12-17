@@ -24,6 +24,21 @@ This was not a fresh local binary compile: Docker Desktop's engine pipe was
 unavailable. The exact-source hosted offline RC build passed. Its manifest
 remains `production_accepted=false`, as required for an internal candidate.
 
+Fresh exact-head offline compile on the VPS, 2026-12-17: commit
+`bcd873e03ca5d51ddbbcd3032cad74c742b7a446`, source archive SHA-256
+`8c56cfa20b2f63b4887d83e47cc4baa2a90a5e32c5690e37fc8b366ef2ebc2ee`.
+Two independent Docker builds used separate empty `GOCACHE` directories,
+`--network=none`, 1 CPU and a 2-GiB memory/swap ceiling. Both completed
+`OFFLINE_RC_BUILD_PASS`, dynamic plugin isolation checks and `sha256sum -c`.
+All six binary/plugin hashes match the verified RC manifest. Peak memory was
+957,018,112 bytes (A) and 833,003,520 bytes (B); both OOM counters were zero.
+The first launch attempt is retained as a setup failure: its caller passed a
+nonexistent `GOCACHE` directory, so the script exited before compilation. The
+two corrected builds produced the evidence in ignored
+`dist/rc-current-bcd873e-20261217/fresh-vps/`. Production remained on the
+same read-only mount PID `22454`, with no service restart or API operation.
+After both builds the VPS had 72% disk use and 11,966,922,752 bytes free.
+
 On 2026-12-16 20:09 UTC, the reviewed candidate was switched onto
 `/mnt/sberdisk` with a 180-second one-shot rollback watchdog. API listing as
 `sberdav`, full size/SHA-256 of both retained alpha/beta sentinels, and EROFS

@@ -385,19 +385,22 @@
   `689b0ea6dcf11d9544c328adff70df204699888e250bc68a92c5ad58b6476962`);
   current-source package reassembly is A/B-identical and verifier-clean
   (SHA-256 `29af07f19d7ba9a64681a4d9f0da71cc47ff8d81a51400a020fc1868c49f7b1f`).
-  The current Windows session could not access Docker Engine, so local fresh
-  compilation was unavailable; the exact-source hosted offline package job
-  built and verified the package. Six Linux binary hashes were independently
-  audited against the previous A/B build because no Go/module/offline-builder
-  inputs changed since `9798357`. The reviewed candidate was switched to the
+  A fresh offline compile of documentation head `bcd873e03ca5d51ddbbcd3032cad74c742b7a446`
+  then passed twice on the VPS using separate empty caches, no network,
+  1 CPU and 2 GiB memory/swap. Both six-file SHA256SUMS sets are identical
+  and match the verified RC manifest; OOM counters are zero, with peaks
+  957,018,112 and 833,003,520 bytes. The two build evidence bundles are in
+  ignored `dist/rc-current-bcd873e-20261217/fresh-vps/`. The prior local
+  Docker Engine remains unavailable, while the exact-source hosted offline
+  package job passed on `70401a9`. The reviewed candidate was switched to the
   production read-only mount under the 180-second rollback watchdog. API list,
   both bound sentinels before and after restart, EROFS, service recovery,
   and resource checks passed. Candidate PID `22454`, restart count `0`; the
   watchdog is disarmed after success. The package manifest remains
   `production_accepted=false`, and v1.0 is not published. Open release items:
-  live private-overlay/NAT validation and a future live `action_required`
-  attended-recovery case. This documentation-only follow-up still needs
-  exact-head hosted CI. Exact records are in
+  exact-head hosted CI for the latest docs commit, live private-overlay/NAT
+  validation and a future live `action_required` attended-recovery case.
+  Exact records are in
   [RELEASE_STATUS.md](RELEASE_STATUS.md#current-checkpoint--2026-12-17).
 
 - 16.12.2026 current source package: exact source `b198ec19623c48c17fac34d73eae3573c7c1d132`, 957 files, A/B ZIPs byte-identical, both independent package verifies passed. ZIP SHA-256 `b8a90c8bcd91eeeb56d0b71615b4a9bf861bac0122944d038b4fe6bcb36376c`; source archive SHA-256 `3e7354249960abd246b9a099bccfa8c4671b909a3337f24145397894c45c2f8e`. The six Linux binaries were reused from the independently A/B-verified `604cdf9` package because the diff since binary build `9798357` contains no Go, module or offline build script changes. Docker Desktop's engine pipe is absent and the current permission profile cannot start `com.docker.service`, so this did not recompile the binaries. The manifest remains `production_accepted=false`. Exact-source hosted CI remains pending push authorization.
