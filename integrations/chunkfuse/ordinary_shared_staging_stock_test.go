@@ -33,6 +33,16 @@ func TestOrdinaryStockSharedStagingOnExt4(t *testing.T) {
 	}, nil)
 }
 
+func TestOrdinaryStockSharedStagingOwnerRestartOnNativeExt4(t *testing.T) {
+	tier := sharedStagingOwnerRestart
+	var fs syscall.Statfs_t
+	if syscall.Statfs(os.TempDir(), &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
+		t.Fatal("owner restart test requires the private native ext4 temp directory")
+	}
+	tier.imageBytes = 0
+	testOrdinaryStockSharedStaging(t, tier, nil)
+}
+
 func TestOrdinaryStockLargeSharedStagingOnExt4(t *testing.T) {
 	testOrdinaryStockSharedStaging(t, sharedStagingStockTier{
 		sizes:      [2]int64{(144 << 20) + 17, (136 << 20) - 29},
@@ -75,6 +85,13 @@ var sharedStagingTwoStock = sharedStagingStockTier{
 	blockBytes: 2 << 20, minOverlapBlocks: 8, timeout: 40 * time.Minute,
 }
 
+var sharedStagingOwnerRestart = sharedStagingStockTier{
+	sizes:      [2]int64{(32 << 20) + 17, (32 << 20) - 29},
+	stageBytes: 8 << 20, maxSampled: 12 << 20,
+	blockBytes: 1 << 20, minOverlapBlocks: 2, timeout: 15 * time.Minute,
+	restartAfterOverlap: true,
+}
+
 func TestOrdinaryStockSharedStagingNativeOffline(t *testing.T) {
 	if os.Getenv("SBERDISK_OFFLINE_TWO_STOCK_STAGING") != "1" {
 		t.Skip("explicit native-disk shared staging profile")
@@ -89,6 +106,31 @@ func TestOrdinaryStockSharedStagingRealProvider(t *testing.T) {
 	tier := sharedStagingTwoStock
 	tier.timeout = 4 * time.Hour
 	live := sharedStagingLiveConfig(t, "SBERDISK_LIVE_TWO_STOCK_STAGING", `^/_go_sberdisk_rwtest_v149shared_[a-f0-9]{16}$`, 6_000_000_000)
+	testOrdinaryStockSharedStaging(t, tier, &live)
+}
+
+func TestOrdinaryStockSharedStagingOwnerRestartRealProvider(t *testing.T) {
+	const profile = "SBERDISK_LIVE_TWO_STOCK_OWNER_RESTART"
+	if os.Getenv(profile) != "1" {
+		t.Skip("explicit fresh real-provider owner-restart profile")
+	}
+	transferBytes := int64(1_000_000_000)
+	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, transferBytes)
+	live.cleanupAfterPublish = true
+	live.quotaMinimumBytes = 500_000_000
+	live.admittedAvailableBytes = admittedQuotaFromEnv(t, profile+"_EXPECT_AVAILABLE_BYTES")
+	for _, approval := range []string{"SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_CHUNK_DELETE", "SBERDISK_APPROVE_TRASH_PURGE"} {
+		if os.Getenv(approval) != "1" {
+			t.Fatal("owner-restart live lifecycle requires explicit cleanup, chunk-delete and trash-purge approval flags")
+		}
+	}
+	var fs syscall.Statfs_t
+	if syscall.Statfs(live.parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
+		t.Fatal("native live owner-restart acceptance requires a private ext4 state parent")
+	}
+	tier := sharedStagingOwnerRestart
+	tier.imageBytes = 0
+	tier.timeout = 90 * time.Minute
 	testOrdinaryStockSharedStaging(t, tier, &live)
 }
 
@@ -158,13 +200,14 @@ func sharedStagingLiveConfig(t *testing.T, profile, scopePattern string, transfe
 }
 
 type sharedStagingStockTier struct {
-	sizes            [2]int64
-	imageBytes       uint64
-	stageBytes       uint64
-	maxSampled       uint64
-	blockBytes       int64
-	minOverlapBlocks int
-	timeout          time.Duration
+	sizes               [2]int64
+	imageBytes          uint64
+	stageBytes          uint64
+	maxSampled          uint64
+	blockBytes          int64
+	minOverlapBlocks    int
+	timeout             time.Duration
+	restartAfterOverlap bool
 }
 
 func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, live *sharedStagingLive) {
@@ -317,8 +360,12 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	if live != nil {
 		ownerArgs = append(ownerArgs, "-approve-live-writes")
 	}
-	ownerDone, stop := startLargeStockOwner(t, ctx, cli, mnt, base+"/owner.log", ownerArgs)
-	defer stop()
+	ownerProcess, ownerDone, stopOwner := startLargeStockOwnerProcess(t, ctx, cli, mnt, base+"/owner.log", ownerArgs)
+	defer func() {
+		if stopOwner != nil {
+			stopOwner()
+		}
+	}()
 	for i, job := range jobs {
 		work := filepath.Join(base, job.name)
 		if err := os.Mkdir(work, 0700); err != nil {
@@ -329,7 +376,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		path := filepath.Join(work, "source.torrent")
 		ordinaryExclusiveBytes(t, path, raw)
 		job.fairnessClient, job.entered, job.release, job.meta = startRegisteredStock(t, ctx, work, path, mnt, q, cli, i, 2)
-		defer job.stop(t)
+		defer func() { job.stop(t) }()
 	}
 	var lastStockCheck time.Time
 	checkAlive := func() {
@@ -388,12 +435,51 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 				overlappingBlocks = blocks
 			}
 		}
+		if tier.restartAfterOverlap && overlappingBlocks != [2]int{} {
+			break
+		}
 		checkAlive()
 	}
 	if overlappingBlocks == [2]int{} || arrivals.Load() != 2 || peak < stage/2 {
 		t.Fatal("both stock clients must confirm source blocks during the same bounded staging interval", overlappingBlocks, peak)
 	}
 	t.Logf("SHARED_STAGING_BOTH_STOCKS_ADVANCED blocks=%v peak_physical_bytes=%d", overlappingBlocks, peak)
+	if tier.restartAfterOverlap {
+		if err := ownerProcess.Process.Kill(); err != nil {
+			t.Fatal("SIGKILL shared owner during concurrent stock writes", err)
+		}
+		select {
+		case <-ownerDone:
+		case <-time.After(10 * time.Second):
+			t.Fatal("SIGKILL shared owner exit was not confirmed")
+		}
+		if out, err := exec.Command("fusermount3", "-uz", mnt).CombinedOutput(); err != nil {
+			t.Fatal("detach dead owner's kernel mount", err, string(out))
+		}
+		if exec.Command("mountpoint", "-q", mnt).Run() == nil {
+			t.Fatal("dead owner's mount remains attached")
+		}
+		for _, job := range jobs {
+			job.stop(t)
+		}
+		stopOwner = nil
+		ownerProcess, ownerDone, stopOwner = startLargeStockOwnerProcess(t, ctx, cli, mnt, base+"/owner-recovered.log", ownerArgs)
+		for i, job := range jobs {
+			resumeDir := filepath.Join(base, job.name+"-resume")
+			if err := os.Mkdir(resumeDir, 0700); err != nil {
+				t.Fatal("fresh post-restart Transmission state directory", job.name, err)
+			}
+			torrentBytes, err := os.ReadFile(filepath.Join(base, job.name, "source.torrent"))
+			if err != nil {
+				t.Fatal("retained private source torrent", job.name, err)
+			}
+			torrentPath := filepath.Join(resumeDir, "source.torrent")
+			ordinaryExclusiveBytes(t, torrentPath, torrentBytes)
+			job.fairnessClient, job.entered, job.release, _ = startRegisteredStock(t, ctx, resumeDir, torrentPath, mnt, q, cli, i, 2, true)
+			job.callback, job.sealed = false, false
+		}
+		t.Log("SHARED_STAGING_OWNER_SIGKILL_DURING_TWO_STOCK_WRITES_RECOVERED")
+	}
 	for _, job := range jobs {
 		ordinaryExclusiveBytes(t, job.release, []byte("release"))
 	}
@@ -415,7 +501,8 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	for _, job := range jobs {
 		job.stop(t)
 	}
-	stop()
+	stopOwner()
+	stopOwner = nil
 	sources := 0
 	var sourceBytes int64
 	plans := make([]completionGCPlan, 0, len(jobs))

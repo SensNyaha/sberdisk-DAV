@@ -992,6 +992,11 @@ func largeStockAllocatedState(t *testing.T, root string) int64 {
 }
 
 func startLargeStockOwner(t *testing.T, ctx context.Context, cli, mnt, logPath string, args []string) (<-chan struct{}, func()) {
+	_, done, stop := startLargeStockOwnerProcess(t, ctx, cli, mnt, logPath, args)
+	return done, stop
+}
+
+func startLargeStockOwnerProcess(t *testing.T, ctx context.Context, cli, mnt, logPath string, args []string) (*exec.Cmd, <-chan struct{}, func()) {
 	t.Helper()
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -1018,7 +1023,7 @@ func startLargeStockOwner(t *testing.T, ctx context.Context, cli, mnt, logPath s
 		}
 	}
 	stopped := false
-	return done, func() {
+	return cmd, done, func() {
 		t.Helper()
 		if stopped {
 			return

@@ -910,7 +910,7 @@ func ordinaryStartStock(t *testing.T, ctx context.Context, base, seed, source, m
 	return startRegisteredStock(t, ctx, work, torrent, mnt, q, cli, index, 0)
 }
 
-func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt string, q *completionQueue, cli string, index, cacheMiB int) (*fairnessClient, string, string, completionTorrent) {
+func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt string, q *completionQueue, cli string, index, cacheMiB int, verify ...bool) (*fairnessClient, string, string, completionTorrent) {
 	t.Helper()
 	if err := os.Chmod(torrent, 0600); err != nil {
 		t.Fatal(err)
@@ -932,7 +932,7 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 	}
 	settings := fmt.Sprintf(`{"dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":%d}`, cacheMiB)
 	ordinaryExclusiveBytes(t, filepath.Join(clientDir, "settings.json"), []byte(settings))
-	stock, entered, release := launchRegisteredStock(t, ctx, work, torrent, clientDir, mnt, q, cli, index)
+	stock, entered, release := launchRegisteredStock(t, ctx, work, torrent, clientDir, mnt, q, cli, index, verify...)
 	return stock, entered, release, meta
 }
 
