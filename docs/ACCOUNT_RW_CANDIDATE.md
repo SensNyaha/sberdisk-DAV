@@ -1,6 +1,6 @@
-# SberDisk account RW candidate
+# SberDisk account RW mount
 
-The new Linux rclone plugin is registered as `sberdisk_rw`. It reads and
+The Linux rclone plugin included starting with 1.1.0 is registered as `sberdisk_rw`. It reads and
 mutates the same account namespace. It is not a switch for the stable
 read-only `sberdisk` plugin, and it does not widen `sberdisk_rw_test`.
 
@@ -18,6 +18,8 @@ journal_dir = /var/lib/sberdav-account-rw/journal
 vfs_cache_dir = /var/lib/sberdav-account-rw/cache
 replace_with_backup = false
 ```
+
+Load only the archive's plugins-rw-account directory using RCLONE_PLUGIN_PATH. The stage-rw subcommand of scripts/package_offline_rc.py verifies the archive SHA-256 and installs just the matched host, account plugin and inspector into a new revision directory, without activating it. Keep the prior host/plugin pair for rollback.
 
 With a matching plugin host and those directories provisioned on durable
 storage with mode 0700, a staging mount uses:

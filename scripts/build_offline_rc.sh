@@ -21,7 +21,7 @@ test -d integrations/rclone
 test -d /artifacts
 out=/artifacts/rc-build
 mkdir "$out"
-mkdir "$out/bin" "$out/plugins-ro" "$out/plugins-rw-test" "$out/evidence"
+mkdir "$out/bin" "$out/plugins-ro" "$out/plugins-rw-test" "$out/plugins-rw-account" "$out/evidence"
 # Private, empty HOME; no implicit config or plugin path.
 mkdir "$out/home"
 export HOME="$out/home"
@@ -48,6 +48,8 @@ build -o "$out/bin/sberdisk-chunkmerge" ./cmd/sberdisk-chunkmerge
     build -o "$out/bin/rclone" ./cmd/rclone-host
     build -buildmode=plugin -o "$out/plugins-ro/librcloneplugin_backend_sberdisk.so" ./plugin
     build -buildmode=plugin -o "$out/plugins-rw-test/librcloneplugin_backend_sberdisk_rw_test.so" ./plugin-rwtest
+    build -buildmode=plugin -o "$out/plugins-rw-account/librcloneplugin_backend_sberdisk_rw.so" ./plugin-rwaccount
+    build -o "$out/bin/sberdisk-rwinspect" ./cmd/sberdisk-rwinspect
 )
 # Verify actual dynamic loading; the production RO host and experimental
 # RW plugin are kept in separate directories to prevent accidental mixing.
@@ -55,7 +57,8 @@ mkdir "$out/empty-plugin-dir"
 RCLONE_PLUGIN_PATH="$out/empty-plugin-dir" "$out/bin/rclone" config providers > "$out/evidence/providers-empty.json"
 RCLONE_PLUGIN_PATH="$out/plugins-ro" "$out/bin/rclone" config providers > "$out/evidence/providers-ro.json"
 RCLONE_PLUGIN_PATH="$out/plugins-rw-test" "$out/bin/rclone" config providers > "$out/evidence/providers-rw-test.json"
-for forbidden in sberdisk sberdisk_rw_test; do
+RCLONE_PLUGIN_PATH="$out/plugins-rw-account" "$out/bin/rclone" config providers > "$out/evidence/providers-rw-account.json"
+for forbidden in sberdisk sberdisk_rw_test sberdisk_rw; do
     if grep -q '"Name": "'"$forbidden"'"' "$out/evidence/providers-empty.json"; then
         echo "Unexpected embedded backend: $forbidden" >&2
         exit 1
@@ -71,7 +74,14 @@ if grep -q '"Name": "sberdisk_rw_test"' "$out/evidence/providers-ro.json"; then
     echo 'Unexpected RW registration in RO-only plugin' >&2
     exit 1
 fi
+grep -q '"Name": "sberdisk_rw"' "$out/evidence/providers-rw-account.json"
 for group in empty ro rw-test; do
+    if grep -q '"Name": "sberdisk_rw"' "$out/evidence/providers-$group.json"; then
+        echo "Unexpected account RW registration in $group" >&2
+        exit 1
+    fi
+done
+for group in empty ro rw-test rw-account; do
     if grep -q '"Name": "sberdisk_mockrw"' "$out/evidence/providers-$group.json"; then
         echo 'Unexpected mock backend registration' >&2
         exit 1
@@ -81,7 +91,7 @@ done
 grep -q '^rclone v1.75.2' "$out/evidence/rclone-version.txt"
 (
     cd "$out"
-    for file in bin/* plugins-ro/* plugins-rw-test/*; do
+    for file in bin/* plugins-ro/* plugins-rw-test/* plugins-rw-account/*; do
         go version -m "$file" > "evidence/$(basename "$file").buildinfo.txt"
         ldd "$file" > "evidence/$(basename "$file").ldd.txt"
         if grep -q 'not found' "evidence/$(basename "$file").ldd.txt"; then
@@ -89,7 +99,7 @@ grep -q '^rclone v1.75.2' "$out/evidence/rclone-version.txt"
             exit 1
         fi
     done
-    sha256sum bin/* plugins-ro/* plugins-rw-test/* > SHA256SUMS
+    sha256sum bin/* plugins-ro/* plugins-rw-test/* plugins-rw-account/* > SHA256SUMS
     sha256sum -c SHA256SUMS
 )
 cat /sys/fs/cgroup/memory.peak > "$out/evidence/memory-peak.txt"

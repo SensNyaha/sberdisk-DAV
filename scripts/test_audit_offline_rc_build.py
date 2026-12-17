@@ -14,7 +14,7 @@ class OfflineRCBuildAuditTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for directory in ("bin", "plugins-ro", "plugins-rw-test", "evidence"):
+        for directory in ("bin", "plugins-ro", "plugins-rw-test", "plugins-rw-account", "evidence"):
             (self.root / directory).mkdir()
         rows = []
         for name in sorted(EXPECTED):
@@ -41,6 +41,7 @@ class OfflineRCBuildAuditTests(unittest.TestCase):
         self.providers("empty", ["local"])
         self.providers("ro", ["local", "sberdisk"])
         self.providers("rw-test", ["local", "sberdisk", "sberdisk_rw_test"])
+        self.providers("rw-account", ["local", "sberdisk", "sberdisk_rw_test", "sberdisk_rw"])
 
     def put(self, path, text):
         (self.root / path).write_text(text, encoding="utf-8")
@@ -79,6 +80,17 @@ class OfflineRCBuildAuditTests(unittest.TestCase):
 
     def test_rw_in_ro(self):
         self.providers("ro", ["local", "sberdisk", "sberdisk_rw_test"])
+        with self.assertRaisesRegex(ValueError, "backend isolation"):
+            audit(self.root)
+
+    def test_account_rw_is_only_in_its_own_plugin_dir(self):
+        for group, other in (("empty", []), ("ro", ["sberdisk"]), ("rw-test", ["sberdisk", "sberdisk_rw_test"])):
+            with self.subTest(group=group):
+                self.providers(group, [*other, "sberdisk_rw"])
+                with self.assertRaisesRegex(ValueError, "backend isolation"):
+                    audit(self.root)
+                self.providers(group, other)
+        self.providers("rw-account", ["sberdisk", "sberdisk_rw_test"])
         with self.assertRaisesRegex(ValueError, "backend isolation"):
             audit(self.root)
 

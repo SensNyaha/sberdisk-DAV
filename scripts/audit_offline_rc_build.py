@@ -8,12 +8,18 @@ import stat
 import struct
 import sys
 
-EXPECTED = {
+LEGACY_EXPECTED = {
     "bin/sberdisk-auth", "bin/sberdisk-chunkmerge",
     "bin/sberdisk-chunkfuse", "bin/rclone",
     "plugins-ro/librcloneplugin_backend_sberdisk.so",
     "plugins-rw-test/librcloneplugin_backend_sberdisk_rw_test.so",
 }
+
+ACCOUNT_ADDITIONS = {
+    "bin/sberdisk-rwinspect",
+    "plugins-rw-account/librcloneplugin_backend_sberdisk_rw.so",
+}
+EXPECTED = LEGACY_EXPECTED | ACCOUNT_ADDITIONS
 
 
 def require(condition, message):
@@ -61,7 +67,7 @@ def audit(root):
         require(name in EXPECTED and name not in records, "unexpected or duplicate artifact")
         records[name] = sha
     require(set(records) == EXPECTED, "incomplete binary allowlist")
-    for directory in ("bin", "plugins-ro", "plugins-rw-test"):
+    for directory in ("bin", "plugins-ro", "plugins-rw-test", "plugins-rw-account"):
         folder = root / directory
         require(folder.is_dir() and not folder.is_symlink(), "invalid binary directory")
         require({directory + "/" + f.name for f in folder.iterdir()}
@@ -90,10 +96,10 @@ def audit(root):
                     "wrong rclone dependency: " + name)
         ldd = regular(root, "evidence/" + path.name + ".ldd.txt").read_text()
         require(ldd.strip() and "not found" not in ldd, "missing dependency evidence: " + name)
-    ro, rw = "sberdisk", "sberdisk_rw_test"
-    known = {ro, rw, "sberdisk_mockrw"}
+    ro, rw, account = "sberdisk", "sberdisk_rw_test", "sberdisk_rw"
+    known = {ro, rw, account, "sberdisk_mockrw"}
     # The RW plugin imports the RO implementation to delegate reads.
-    for group, expected in (("empty", set()), ("ro", {ro}), ("rw-test", {ro, rw})):
+    for group, expected in (("empty", set()), ("ro", {ro}), ("rw-test", {ro, rw}), ("rw-account", {ro, rw, account})):
         require(provider_names(root, group) & known == expected,
                 "incorrect backend isolation: " + group)
     version = regular(root, "evidence/rclone-version.txt").read_text()

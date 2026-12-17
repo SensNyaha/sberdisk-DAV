@@ -409,6 +409,23 @@ jobs:
         run: |
           mkdir -p /tmp/sberdisk-rw-sandbox-ci
           go build -buildmode=plugin -o /tmp/sberdisk-rw-sandbox-ci/librcloneplugin_backend_sberdisk_rw_test.so ./plugin-rwtest
+      - name: Build and verify the account RW plugin and explicit opt-in
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$(mktemp -d)"
+          bash scripts/build_account_rw_candidate.sh "$out"
+          cat > "$out/test.conf" <<'EOF'
+          [denied]
+          type = sberdisk_rw
+          account_rw = false
+          EOF
+          if LC_ALL=C RCLONE_PLUGIN_PATH="$out/plugins" "$out/rclone" --config "$out/test.conf" lsf denied: > "$out/denied.log" 2>&1; then
+            echo "Account RW unexpectedly accepted an implicit opt-in"
+            exit 1
+          fi
+          grep -q "requires explicit account_rw" "$out/denied.log"
+          go test -race -count=3 ./pkg/sberdisk -run '^TestAccountWriter'
       - name: Build dynamically loadable Go plugin and rclone host
         working-directory: integrations/rclone
         env:

@@ -1,5 +1,7 @@
 """Exercise the RC archive boundary without building or loading binaries."""
+import hashlib
 import io
+import json
 from pathlib import Path
 import stat
 import sys
@@ -62,6 +64,38 @@ class OfflineRCPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "new ZIP"):
             self.build()
         self.assertEqual(p.digest(self.output), first["archive_sha256"])
+
+    def test_legacy_readonly_package_still_verifies(self):
+        self.build()
+        old_zip = self.root / "v1.0-format.zip"
+        with zipfile.ZipFile(self.output) as source, zipfile.ZipFile(old_zip, "w") as legacy:
+            manifest = json.loads(source.read(p.MANIFEST))
+            manifest["version"] = 1
+            for name in p.ACCOUNT_ADDITIONS:
+                del manifest["files"][name]
+            manifest["files"][p.README] = hashlib.sha256(p.LEGACY_READ_ME).hexdigest()
+            for name in p.LEGACY_PAYLOAD:
+                legacy.writestr(p.zip_entry(name), p.LEGACY_READ_ME if name == p.README else source.read(name))
+            legacy.writestr(p.zip_entry(p.MANIFEST), json.dumps(manifest))
+        self.assertEqual(p.verify(old_zip)["manifest"]["version"], 1)
+        if sys.platform == "linux":
+            target = self.root / "legacy-stage"
+            target.mkdir()
+            with self.assertRaisesRegex(ValueError, "does not contain selected mount mode"):
+                p.stage_rw(old_zip, p.digest(old_zip), target)
+            self.assertEqual(list(target.iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == "linux", "native Linux release staging")
+    def test_stage_rw_keeps_exact_release_pair_and_inspector(self):
+        report = self.build()
+        releases = self.root / "rw-releases"
+        releases.mkdir(mode=0o700)
+        staged = p.stage_rw(self.output, report["archive_sha256"], releases)
+        self.assertEqual(set(staged["files"]), p.RW_PAYLOAD)
+        self.assertEqual(set(staged["files"].values()), {self.artifacts[name] for name in p.RW_PAYLOAD})
+        self.assertFalse((releases / "current").exists())
+        self.assertEqual({x.relative_to(releases / COMMIT).as_posix()
+                          for x in (releases / COMMIT).rglob("*") if x.is_file()}, p.RW_PAYLOAD | {"release.json"})
 
     def test_unsealed_or_private_source_is_refused_before_output(self):
         with self.assertRaisesRegex(ValueError, "archive SHA-256 differs"):

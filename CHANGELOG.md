@@ -1,3 +1,16 @@
+## 1.1.0 - Account read/write mount
+
+- Adds the opt-in `sberdisk_rw` rclone backend for a single Linux/amd64 mount
+  providing reads and writes across one account. The separate read-only and
+  sandbox backends remain available.
+- Supports separately verified file creation, move, soft-delete, durable
+  writeback recovery and opt-in non-atomic replacement with preserved backups.
+- Packages the matched host, account plugin and read-only journal inspector.
+  Linux staging verifies the archive SHA-256 before extracting any binaries
+  and never activates the mount automatically.
+- Authentication delivery behind NAT is not part of this release.
+
+
 ## 2026-12-17 — two-client live recovery
 
 - Verified recovery of two interrupted Transmission downloads on a separate

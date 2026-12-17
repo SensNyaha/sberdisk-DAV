@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from audit_offline_rc_build import EXPECTED, audit, digest, regular, require
+from audit_offline_rc_build import ACCOUNT_ADDITIONS, EXPECTED, LEGACY_EXPECTED, audit, digest, regular, require
 
 
 SOURCE = "source.tar"
@@ -21,7 +21,9 @@ README = "README.txt"
 MANIFEST = "manifest.json"
 PAYLOAD = EXPECTED | {SOURCE, BUILDER, README}
 RO_PAYLOAD = {"bin/rclone", "plugins-ro/librcloneplugin_backend_sberdisk.so"}
-READ_ME = b"""go-sberdisk-DAV internal Linux/amd64 release candidate
+LEGACY_PAYLOAD = LEGACY_EXPECTED | {SOURCE, BUILDER, README}
+RW_PAYLOAD = ACCOUNT_ADDITIONS | {"bin/rclone"}
+LEGACY_READ_ME = b"""go-sberdisk-DAV internal Linux/amd64 release candidate
 
 The source archive is a sealed Git snapshot. The separate build script
 reproduces the audited Linux build with Go 1.26.11, CGO and warmed module
@@ -34,6 +36,18 @@ binary provides the guarded torrent storage path.
 
 Real provider and target-host acceptance are separate from the offline
 binary build. This archive is for internal release testing.
+"""
+READ_ME = b"""go-sberdisk-DAV Linux/amd64 build
+
+Use the paired bin/rclone and exactly one plugin directory:
+  plugins-ro         read-only backend sberdisk (safe default)
+  plugins-rw-account account read/write backend sberdisk_rw, account_rw=true
+  plugins-rw-test    isolated legacy test backend for a dedicated cloud folder
+
+See docs/ACCOUNT_RW_CANDIDATE.md in the sealed source for opt-in, persistent
+cache and journal, and rollback. Replacements retain backups, are not atomic,
+and do not have POSIX filesystem semantics. Do not mix plugin directories.
+Offline reproducibility does not substitute for target-host acceptance.
 """
 PRIVATE_CONTENT = re.compile(
     rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|"
@@ -107,7 +121,8 @@ def hash_stream(stream):
 
 def verify_members(archive):
     entries = archive.infolist()
-    require(len(entries) == len(PAYLOAD) + 1 and {e.filename for e in entries} == PAYLOAD | {MANIFEST},
+    names = {e.filename for e in entries}
+    require(len(entries) == len(names) and names in (LEGACY_PAYLOAD | {MANIFEST}, PAYLOAD | {MANIFEST}),
             "unexpected, duplicate or missing ZIP member")
     uncompressed = 0
     for info in entries:
@@ -120,8 +135,11 @@ def verify_members(archive):
                 "ZIP exceeds uncompressed size limit")
     require(archive.getinfo(MANIFEST).file_size <= 16384, "oversized ZIP manifest")
     manifest = json.loads(archive.read(MANIFEST))
-    require(manifest["version"] == 1 and manifest["target"] == "linux/amd64" and
-            manifest["production_accepted"] is False and set(manifest["files"]) == PAYLOAD,
+    version = manifest["version"]
+    expected, instructions = ((LEGACY_PAYLOAD, LEGACY_READ_ME) if version == 1 else (PAYLOAD, READ_ME))
+    require(type(version) is int and version in (1, 2) and names == expected | {MANIFEST}
+            and manifest["target"] == "linux/amd64" and manifest["production_accepted"] is False
+            and set(manifest["files"]) == expected,
             "unexpected ZIP manifest contract")
     for name, sha in manifest["files"].items():
         require(is_hex(sha, 64), "malformed ZIP checksum")
@@ -131,7 +149,7 @@ def verify_members(archive):
         commit, source_files = inspect_source(stream)
     require(commit == manifest["source_commit"] and source_files == manifest["source_files"],
             "ZIP source identity differs from manifest")
-    require(archive.read(README) == READ_ME, "unexpected package instructions")
+    require(archive.read(README) == instructions, "unexpected package instructions")
     return manifest
 
 
@@ -159,7 +177,15 @@ def sync_directory(path):
 
 
 def stage_ro(package, archive_sha, releases):
-    require(sys.platform == "linux", "stage-ro requires Linux")
+    return stage_release(package, archive_sha, releases, RO_PAYLOAD)
+
+
+def stage_rw(package, archive_sha, releases):
+    return stage_release(package, archive_sha, releases, RW_PAYLOAD)
+
+
+def stage_release(package, archive_sha, releases, payload):
+    require(sys.platform == "linux", "release staging requires Linux")
     import fcntl
 
     require(is_hex(archive_sha, 64), "malformed expected ZIP checksum")
@@ -178,13 +204,14 @@ def stage_ro(package, archive_sha, releases):
                 commit = manifest["source_commit"]
                 target = releases / commit
                 require(not os.path.lexists(target), "release already staged")
-                files = {name: manifest["files"][name] for name in sorted(RO_PAYLOAD)}
+                require(payload <= set(manifest["files"]), "archive does not contain selected mount mode")
+                files = {name: manifest["files"][name] for name in sorted(payload)}
                 proof = {"source_commit": commit, "archive_sha256": archive_sha, "files": files}
-                with tempfile.TemporaryDirectory(prefix=".stage-ro-", dir=releases) as work:
+                with tempfile.TemporaryDirectory(prefix=".stage-mount-", dir=releases) as work:
                     staged = Path(work)
                     for name, expected in files.items():
                         path = staged / name
-                        path.parent.mkdir(mode=0o755)
+                        path.parent.mkdir(mode=0o755, exist_ok=True)
                         path.parent.chmod(0o755)
                         with archive.open(name) as src, path.open("xb") as dst:
                             shutil.copyfileobj(src, dst, length=1 << 20)
@@ -218,7 +245,7 @@ def build(root, source, source_sha, builder, builder_sha, commit, output):
     records = audit(root)["artifacts"]
     payload = {name: regular(root, name) for name in records}
     payload.update({SOURCE: source, BUILDER: builder})
-    manifest = {"version": 1, "target": "linux/amd64", "source_commit": commit, "source_files": count,
+    manifest = {"version": 2, "target": "linux/amd64", "source_commit": commit, "source_files": count,
                 "production_accepted": False,
                 "files": dict(records, **{SOURCE: source_sha, BUILDER: builder_sha,
                                           README: hashlib.sha256(READ_ME).hexdigest()})}
@@ -250,10 +277,11 @@ def main():
     for option in ("source-sha256", "builder-sha256", "commit"):
         create.add_argument("--" + option, required=True)
     commands.add_parser("verify").add_argument("archive", type=Path)
-    stage = commands.add_parser("stage-ro", help="stage the verified rclone host and RO plugin in a new Linux release directory")
-    stage.add_argument("archive", type=Path)
-    stage.add_argument("--archive-sha256", required=True)
-    stage.add_argument("--releases-dir", required=True, type=Path)
+    for mount_mode in ("stage-ro", "stage-rw"):
+        stage = commands.add_parser(mount_mode, help="stage the verified host and selected plugin; do not activate it")
+        stage.add_argument("archive", type=Path)
+        stage.add_argument("--archive-sha256", required=True)
+        stage.add_argument("--releases-dir", required=True, type=Path)
     args = parser.parse_args()
     try:
         if args.command == "build":
@@ -262,7 +290,8 @@ def main():
         elif args.command == "verify":
             report = verify(args.archive)
         else:
-            report = stage_ro(args.archive, args.archive_sha256, args.releases_dir)
+            stage_fn = stage_rw if args.command == "stage-rw" else stage_ro
+            report = stage_fn(args.archive, args.archive_sha256, args.releases_dir)
     except (OSError, ValueError, KeyError, TypeError, IndexError, tarfile.TarError, zipfile.BadZipFile) as exc:
         print("OFFLINE_RC_PACKAGE_FAILED " + str(exc), file=sys.stderr)
         return 1
