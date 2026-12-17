@@ -1,9 +1,66 @@
-# Release candidate audit — 2026-10-30
+# Release candidate audit — 2026-12-17
 
 The operator excluded outbound-only private-network JWT delivery behind NAT
 from v1. This feature remains untested. Earlier references to it as a release
 gate are historical. The current Windows delivery task runs once on demand
 without triggers. Recovery after a real `action_required` remains open.
+
+## Live two-client recovery on the VPS
+
+The test added in `2a567c3` ran once on the real API with the audited
+`43e020f` ChunkFUSE binary identified below. The isolated rehearsal passed
+in 32.07 s. The real run passed in 241.57 s. Two stock Transmission clients
+used separate profiles and a controlled loopback seed. A new empty sandbox,
+mount, state, completion queue and SDK journal were isolated from production.
+The sealed plan SHA-256 was
+`268de0678777b8aa5a3e19d52b66379d04ffa925af84c207f50ce112e29431c6`.
+Limits included 1,000,000,000 payload bytes, 50,000 operations, 256 MiB local
+disk stop, 2 GiB free disk floor, 1,536 MiB RAM, 85% of one CPU and 45 min
+inside a 48 min service deadline. The unit reported 86.8M peak and zero swap.
+
+At the 4 MiB seed barrier the clients had 2 and 4 committed 512 KiB blocks.
+The test paused the clients, drained writes, checked for pending operations
+and killed only the test mount owner with SIGKILL. It reused the original
+state, queue, journal and profiles, verified pieces and resumed both clients.
+This tests interruption of two incomplete downloads at a clean write boundary.
+It does not inject a lost response during an in-flight provider mutation.
+
+| 8,388,608 bytes each | Download including restart | Publication | Separate RO copy | SHA-256 |
+|---|---:|---:|---:|---|
+| alpha.bin | 141.891 s | 39.442 s | 1.866 s | `9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262` |
+| beta.bin | 135.733 s | 27.351 s | 1.917 s | `ba65600e887d946e4ac67fd21fa2f47805225a17178c600b2667bc551b3547c0` |
+
+Download uses a common start through the client's completion hook. Publication
+runs from hook release to observation of the verified complete queue entry.
+The two jobs overlap. The independent copy times include starting rclone. None of
+these figures measure peak throughput.
+
+Dry-run review verified 23 and 20 source objects. Both cold full reads
+matched and writes failed with EROFS. There were 45 unique upload receipts
+including two finals, zero pending entries and no uncertain POST to replay.
+The read-only service account's recursive `lsf` matched exactly those two
+finals before and after independent `copyto` downloads to new paths. Both
+sizes and digests matched. Prepaid reads advanced the same cumulative ledger
+from 147,324,928 bytes / 285 operations to 164,102,146 / 291. All other test
+files were hash-identical across independent readback. The unit exited
+successfully, no test mount remained and production stayed read-only at PID
+22454 with zero restarts. All objects are retained. Never rerun this actor.
+
+### Remaining acceptance
+
+The December 13 forced renewal returned `action_required` and the attended
+attempt timed out without a candidate. Later successful logins, delivery and
+reads are separate observations. For a new natural challenge follow the
+[Windows and Linux runbook](RUNBOOK.md#разовая-доставка-с-доверенного-пк-windows)
+and record the same attempt through attended login, verified delivery and
+uncached read with matching size and SHA. Preserve a healthy SSO session.
+
+Verify hosted checks, package and installation against the chosen commit.
+Keep the running release selected. For any separately authorized switch,
+pin the incumbent release, config, units and sentinel digests again, then
+rehearse a rollback bound to that incumbent. Earlier watchdog targets are
+historical. See [installation and rollback](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
+Tagging requires a separate operator decision.
 
 ## WebUI 43e020f
 

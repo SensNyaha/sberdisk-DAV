@@ -1176,6 +1176,11 @@ Transmission, затем отдельная совместимость qBittorre
 
 ## P1-04
 
+17.12.2026 — [живой перезапуск двух загрузок](RELEASE_STATUS.md#live-two-client-recovery-on-the-vps)
+прошёл на границе между подтверждёнными записями. Оба файла проверены
+независимо через rclone, 45 уникальных подтверждений, pending 0. Потеря
+ответа на отправленный POST в этом сценарии не моделировалась.
+
 **Endurance/несколько торрентов. Приоритет P1. Статус IN_PROGRESS.**
 
 - 17.12.2026: re-audited the retained real two-Transmission shared-staging

@@ -1,3 +1,12 @@
+## 2026-12-17 — two-client live recovery
+
+- Verified recovery of two interrupted Transmission downloads on a separate
+  VPS mount, both full cold reads and independent read-only rclone copies.
+  The [release audit](docs/RELEASE_STATUS.md#live-two-client-recovery-on-the-vps)
+  records timing and limits. Both finals and all source objects were retained.
+- Documented manual Windows JWT delivery. Authentication behind NAT remains
+  untested and outside v1.
+
 ## 2026-12-17 — production read-only rollout and exact-head CI
 
 - Hosted GitHub Actions run 49886530235 passed all 8 jobs for source commit
