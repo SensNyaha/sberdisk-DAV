@@ -43,6 +43,10 @@ func (w *SandboxWriter) InspectUncertainUploadVerified(ctx context.Context, full
 	if w == nil || w.journal == nil {
 		return UploadVerification{}, ErrWriteContractUnverified
 	}
+	if w.root == "/" {
+		_, result, err := w.c.InspectAccountPendingUploadVerified(ctx, w.journal.dir, full, math.MaxInt64)
+		return result, err
+	}
 	_, result, err := w.c.InspectSandboxPendingUploadVerified(ctx, w.root, w.journal.dir, full, math.MaxInt64)
 	return result, err
 }
@@ -61,6 +65,30 @@ func (c *Client) InspectSandboxPendingUploadVerified(ctx context.Context, root, 
 	}
 	if err := checkPendingUnchanged(root, journalDir, full, record); err != nil {
 		return PendingUploadInfo{}, UploadVerification{}, err
+	}
+	return record, result, nil
+}
+
+// InspectAccountPendingUploadVerified performs the same bounded GET-only
+// check as the sandbox inspector; it cannot clear or replay the upload.
+func (c *Client) InspectAccountPendingUploadVerified(ctx context.Context, journalDir, full string, maxDownload int64) (PendingUploadInfo, UploadVerification, error) {
+	record, err := ReadAccountPendingUpload(journalDir, full)
+	if err != nil {
+		return PendingUploadInfo{}, UploadVerification{}, err
+	}
+	if maxDownload < 0 || record.ExpectedSize > maxDownload {
+		return PendingUploadInfo{}, UploadVerification{}, errors.New("pending upload exceeds configured read-only download limit")
+	}
+	result, err := c.inspectUncertainWithDigest(ctx, full, record, record.SourceSHA256)
+	if err != nil {
+		return PendingUploadInfo{}, UploadVerification{}, err
+	}
+	latest, err := ReadAccountPendingUpload(journalDir, full)
+	if err != nil {
+		return PendingUploadInfo{}, UploadVerification{}, err
+	}
+	if latest != record {
+		return PendingUploadInfo{}, UploadVerification{}, errors.New("pending journal changed during read-only reconciliation")
 	}
 	return record, result, nil
 }

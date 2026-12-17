@@ -61,12 +61,31 @@ func init() {
 	})
 }
 func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.Fs, error) {
+	return newFs(ctx, name, root, config, false)
+}
+
+func NewAccountFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.Fs, error) {
+	raw, _ := config.Get("account_rw")
+	if raw != "true" {
+		return nil, errors.New("sberdisk_rw requires explicit account_rw = true")
+	}
+	if scope, _ := config.Get("sandbox_root"); scope != "" {
+		return nil, errors.New("account RW must not reuse a sandbox configuration")
+	}
+	return newFs(ctx, name, root, config, true)
+}
+
+func newFs(ctx context.Context, name, root string, config configmap.Mapper, account bool) (fs.Fs, error) {
 	if !safeRemote(root) {
 		return nil, errors.New("unsafe test RW remote root")
 	}
-	scope, ok := config.Get("sandbox_root")
-	if !ok {
-		return nil, errors.New("sandbox_root is required")
+	scope := "/"
+	if !account {
+		var ok bool
+		scope, ok = config.Get("sandbox_root")
+		if !ok {
+			return nil, errors.New("sandbox_root is required")
+		}
 	}
 	token, ok := config.Get("token_file")
 	if !ok || token == "" {
@@ -90,7 +109,7 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	if !ok || cache == "" {
 		return nil, errors.New("vfs_cache_dir is required for experimental RW; must equal rclone --cache-dir")
 	}
-	if _, err := InspectRWStorage(scope, journal, cache); err != nil {
+	if _, err := inspectRWStorage(scope, journal, cache, account); err != nil {
 		return nil, fmt.Errorf("experimental RW storage preflight: %w", err)
 	}
 	// Validate the ACTUAL configured rclone --cache-dir rather than trusting
@@ -107,12 +126,20 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 		}
 		insecure = value
 	}
+	if account && insecure {
+		return nil, errors.New("account RW requires TLS verification")
+	}
 	c, err := sdk.NewWithOptions(backend.TokenFile{Path: token},
 		sdk.ClientOptions{InsecureSkipVerify: insecure})
 	if err != nil {
 		return nil, err
 	}
-	writer, err := sdk.NewSandboxWriterWithJournal(c, scope, journal)
+	var writer *sdk.SandboxWriter
+	if account {
+		writer, err = sdk.NewAccountWriterWithJournal(c, true, journal)
+	} else {
+		writer, err = sdk.NewSandboxWriterWithJournal(c, scope, journal)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -120,13 +147,17 @@ func NewFs(ctx context.Context, name, root string, config configmap.Mapper) (fs.
 	// or file-specific rclone remote. All writes still remain confined
 	// to the dedicated absolute sandbox prefix.
 	baseRoot := path.Join(strings.TrimPrefix(scope, "/"), root)
+	if baseRoot == "." {
+		baseRoot = ""
+	}
 	base, err := backend.NewFs(ctx, name, baseRoot, config)
 	if err != nil && !errors.Is(err, fs.ErrorIsFile) {
 		return nil, err
 	}
 	// backend.NewFs can adjust its root to the parent of a file and
 	// return fs.ErrorIsFile; forward that signal unchanged to rclone.
-	f := &Fs{name: name, sandboxRoot: scope, base: base, root: "/" + strings.TrimPrefix(base.Root(), "/"), writer: writer, replacer: writer, replaceWithBackup: replaceWithBackup}
+	basePath := path.Join("/", base.Root())
+	f := &Fs{name: name, sandboxRoot: scope, base: base, root: basePath, writer: writer, replacer: writer, replaceWithBackup: replaceWithBackup}
 	f.features = (&fs.Features{ReadMimeType: true, CanHaveEmptyDirectories: true}).Fill(ctx, f)
 	if errors.Is(err, fs.ErrorIsFile) {
 		return f, fs.ErrorIsFile
@@ -144,9 +175,14 @@ func requireMatchingCacheDir(declared, actual string) error {
 	}
 	return nil
 }
-func (f *Fs) Name() string             { return f.name }
-func (f *Fs) Root() string             { return f.root }
-func (f *Fs) String() string           { return "SberDisk sandbox RW test only" }
+func (f *Fs) Name() string { return f.name }
+func (f *Fs) Root() string { return f.root }
+func (f *Fs) String() string {
+	if f.sandboxRoot == "/" {
+		return "SberDisk account RW candidate"
+	}
+	return "SberDisk sandbox RW test only"
+}
 func (f *Fs) Precision() time.Duration { return fs.ModTimeNotSupported }
 func (f *Fs) Hashes() hash.Set         { return hash.Set(hash.None) }
 func (f *Fs) Features() *fs.Features   { return f.features }

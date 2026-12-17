@@ -22,6 +22,10 @@ type RWStoragePreflight struct {
 // ephemeral filesystems. Storage durability beyond the OS-visible mount
 // still depends on the operator's actual host volume configuration.
 func InspectRWStorage(root, journalDir, vfsCacheDir string) (RWStoragePreflight, error) {
+	return inspectRWStorage(root, journalDir, vfsCacheDir, false)
+}
+
+func inspectRWStorage(root, journalDir, vfsCacheDir string, account bool) (RWStoragePreflight, error) {
 	if journalDir == "" || vfsCacheDir == "" {
 		return RWStoragePreflight{}, errors.New("both journal directory and VFS cache directory are required")
 	}
@@ -59,7 +63,12 @@ func InspectRWStorage(root, journalDir, vfsCacheDir string) (RWStoragePreflight,
 	if err := ValidateJournalStorage(vfsCacheDir); err != nil {
 		return RWStoragePreflight{}, fmt.Errorf("VFS cache storage: %w", err)
 	}
-	entries, err := sdk.ListSandboxPendingUploads(root, journalDir)
+	var entries []sdk.PendingUploadInfo
+	if account {
+		entries, err = sdk.ListAccountPendingUploads(journalDir)
+	} else {
+		entries, err = sdk.ListSandboxPendingUploads(root, journalDir)
+	}
 	if err != nil {
 		return RWStoragePreflight{}, err
 	}

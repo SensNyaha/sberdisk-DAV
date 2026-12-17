@@ -55,14 +55,18 @@ var ErrSandboxUploadOutcomeUncertain = errors.New("sandbox upload outcome uncert
 var ErrSandboxUploadNotDispatched = errors.New("sandbox upload was not dispatched")
 
 func NewSandboxWriter(c *Client, root string) (*SandboxWriter, error) {
+	if err := validateSandboxRoot(root); err != nil {
+		return nil, err
+	}
+	return newMutationWriter(c, root)
+}
+
+func newMutationWriter(c *Client, root string) (*SandboxWriter, error) {
 	if c == nil || c.httpClient == nil || c.endpoint != APIEndpoint || c.uploadEndpoint != UploadAPIEndpoint {
 		return nil, ErrWriteContractUnverified
 	}
 	if _, readOnly := c.httpClient.Transport.(readOnlyTransport); readOnly {
 		return nil, ErrReadOnlyClient
-	}
-	if err := validateSandboxRoot(root); err != nil {
-		return nil, err
 	}
 	return &SandboxWriter{c: c, root: root}, nil
 }
@@ -94,6 +98,9 @@ func validateSandboxRoot(root string) error {
 	return nil
 }
 func (w *SandboxWriter) scope(p string) bool {
+	if w.root == "/" {
+		return validCloudPath(p, true)
+	}
 	return validCloudPath(p, false) && (p == w.root || strings.HasPrefix(p, w.root+"/"))
 }
 func (w *SandboxWriter) ensureEndpoint(host string) error {
@@ -275,6 +282,9 @@ func waitMutationVisibility(ctx context.Context, visible func() (bool, error), p
 // CreateSandboxRoot is the ONLY permitted create operation outside the
 // sandbox: it creates exactly the explicitly selected unique root folder.
 func (w *SandboxWriter) CreateSandboxRoot(ctx context.Context) (MutationReceipt, error) {
+	if w.root == "/" {
+		return MutationReceipt{}, ErrWriteContractUnverified
+	}
 	existing, err := w.c.Find(ctx, w.root)
 	if err == nil {
 		if existing.IsFolder {
@@ -313,6 +323,10 @@ var ErrSandboxDirectoryCreateNotDispatched = errors.New("SberDisk directory crea
 func (w *SandboxWriter) EnsureDirectory(ctx context.Context, full string) error {
 	if !w.scope(full) {
 		return ErrWriteContractUnverified
+	}
+	if full == "/" {
+		_, err := w.c.ListAll(ctx, "/")
+		return err
 	}
 	existing, err := w.c.Find(ctx, full)
 	if err == nil {
@@ -1027,12 +1041,18 @@ func (w *SandboxWriter) TransferFile(ctx context.Context, kind MutationKind, sou
 	if err != nil {
 		return Entry{}, err
 	}
-	dirEntry, err := w.c.Find(ctx, targetDir)
-	if err != nil {
-		return Entry{}, err
-	}
-	if !dirEntry.IsFolder {
-		return Entry{}, errors.New("destination must be an existing directory")
+	if targetDir == "/" {
+		if _, err := w.c.ListAll(ctx, "/"); err != nil {
+			return Entry{}, err
+		}
+	} else {
+		dirEntry, err := w.c.Find(ctx, targetDir)
+		if err != nil {
+			return Entry{}, err
+		}
+		if !dirEntry.IsFolder {
+			return Entry{}, errors.New("destination must be an existing directory")
+		}
 	}
 	mutation, err := BuildTransferMutation(kind, []MutationFile{{FromPath: source, ToPath: targetDir}}, false)
 	if err != nil {

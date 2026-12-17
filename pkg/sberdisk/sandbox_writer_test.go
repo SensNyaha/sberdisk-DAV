@@ -22,9 +22,29 @@ import (
 )
 
 func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
-	const root = "/_go_sberdisk_rwtest_mock20261031"
+	testWriterWriteReadbackAndCleanup(t, "/_go_sberdisk_rwtest_mock20261031")
+}
+
+func TestAccountWriterRootWriteReadbackAndCleanup(t *testing.T) {
+	testWriterWriteReadbackAndCleanup(t, "/")
+}
+
+func testWriterWriteReadbackAndCleanup(t *testing.T, root string) {
+	t.Helper()
+	sub := path.Join(root, "sub")
+	uploadFolder := sub
+	if root == "/" {
+		uploadFolder = root
+	}
+	targetFile := path.Join(uploadFolder, "test.bin")
+	inScope := func(p string) bool {
+		return validCloudPath(p, false) && (root == "/" || p == root || strings.HasPrefix(p, root+"/"))
+	}
 	var mu sync.Mutex
 	objects := map[string]Entry{}
+	if root == "/" {
+		objects["/existing"] = Entry{ID: 1, Name: "existing", FilePath: "/", IsFolder: true}
+	}
 	payloads := map[string][]byte{}
 	nextID := int64(200)
 	posts := 0
@@ -70,7 +90,7 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 				t.Error(e)
 			}
 			destination := path.Join(b.FilePath, b.FileName)
-			if b.AutoRename || (destination != root && !strings.HasPrefix(destination, root+"/")) {
+			if b.AutoRename || !inScope(destination) {
 				t.Error("unexpected create outside sandbox")
 			}
 			if _, exists := objects[destination]; exists {
@@ -88,7 +108,7 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 				return
 			}
 			item := b.Files[0]
-			if !strings.HasPrefix(item.FilePath, root+"/") || item.ID != 2 || item.AutoRename || !item.CreatesFolders {
+			if item.FilePath != targetFile || item.ID != 2 || item.AutoRename || !item.CreatesFolders {
 				t.Error("invalid upload sandbox or flags")
 			}
 			fmt.Fprintf(w, `{"sessions":[{"id":2,"sessionId":"session-fixture","size":%d,"filePath":%q,"fileId":"501"}]}`, item.Size, item.FilePath)
@@ -124,7 +144,7 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 				t.Error(e)
 			}
 			folder := string(folderBytes)
-			if folder != root+"/sub" {
+			if folder != uploadFolder {
 				t.Error("wrong upload parent")
 			}
 			filename := "test.bin"
@@ -169,22 +189,38 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 	writer := &SandboxWriter{c: client, root: root, offlineTest: true}
 	writer.uploadSerial.Store(1) // browser HAR showed client id=2; this must not be hardcoded to 1
 	ctx := context.Background()
-	if _, err := writer.Mkdir(ctx, "/unrelated/sub"); err == nil {
-		t.Fatal("allowed mkdir outside sandbox")
+	if root != "/" {
+		if _, err := writer.Mkdir(ctx, "/unrelated/sub"); err == nil {
+			t.Fatal("allowed mkdir outside sandbox")
+		}
+		if _, err := writer.Upload(ctx, "/unrelated/file", "application/octet-stream", int64(len(content)), bytes.NewReader(content)); err == nil {
+			t.Fatal("allowed upload outside sandbox")
+		}
+		if err := writer.Remove(ctx, "/unrelated/file"); err == nil {
+			t.Fatal("allowed deletion outside sandbox")
+		}
+		if _, err := writer.CreateSandboxRoot(ctx); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := writer.EnsureDirectory(ctx, "/"); err != nil {
+			t.Fatal(err)
+		}
+		list, err := client.ListAll(ctx, "/")
+		if err != nil || len(list) != 1 || list[0].Name != "existing" {
+			t.Fatalf("normal account root not visible: %v, %v", list, err)
+		}
+		if _, err := writer.CreateSandboxRoot(ctx); !errors.Is(err, ErrWriteContractUnverified) {
+			t.Fatal("account root creation was not rejected")
+		}
+		if _, err := writer.Mkdir(ctx, "/.."); !errors.Is(err, ErrWriteContractUnverified) {
+			t.Fatal("account traversal was not rejected")
+		}
 	}
-	if _, err := writer.Upload(ctx, "/unrelated/file", "application/octet-stream", int64(len(content)), bytes.NewReader(content)); err == nil {
-		t.Fatal("allowed upload outside sandbox")
-	}
-	if err := writer.Remove(ctx, "/unrelated/file"); err == nil {
-		t.Fatal("allowed deletion outside sandbox")
-	}
-	if _, err := writer.CreateSandboxRoot(ctx); err != nil {
+	if _, err := writer.Mkdir(ctx, sub); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writer.Mkdir(ctx, root+"/sub"); err != nil {
-		t.Fatal(err)
-	}
-	entry, err := writer.Upload(ctx, root+"/sub/test.bin", "application/octet-stream", int64(len(content)), bytes.NewReader(content))
+	entry, err := writer.Upload(ctx, targetFile, "application/octet-stream", int64(len(content)), bytes.NewReader(content))
 	if err != nil || entry.Bytes != int64(len(content)) {
 		t.Fatalf("upload: %+v %v", entry, err)
 	}
@@ -197,16 +233,18 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 	if err != nil || !bytes.Equal(got, content) {
 		t.Fatal("binary data mismatch after download")
 	}
-	if _, err := writer.Upload(ctx, root+"/sub/test.bin", "application/octet-stream", int64(len(content)), bytes.NewReader(content)); err == nil {
+	if _, err := writer.Upload(ctx, targetFile, "application/octet-stream", int64(len(content)), bytes.NewReader(content)); err == nil {
 		t.Fatal("overwrote existing object despite create-only policy")
 	}
-	if err := writer.Remove(ctx, root+"/sub"); err == nil {
-		t.Fatal("removed nonempty folder")
+	if root != "/" {
+		if err := writer.Remove(ctx, sub); err == nil {
+			t.Fatal("removed nonempty folder")
+		}
 	}
-	if err := writer.Remove(ctx, root+"/sub/test.bin"); err != nil {
+	if err := writer.Remove(ctx, targetFile); err != nil {
 		t.Fatal(err)
 	}
-	if err := writer.Remove(ctx, root+"/sub"); err != nil {
+	if err := writer.Remove(ctx, sub); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Remove(ctx, root); err == nil {
@@ -214,8 +252,12 @@ func TestSandboxWriterScopedWriteReadbackAndCleanup(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if posts != 6 {
-		t.Fatalf("expected 6 isolated write POSTs, got %d", posts)
+	wantPosts := 6
+	if root == "/" {
+		wantPosts--
+	}
+	if posts != wantPosts {
+		t.Fatalf("expected %d write POSTs, got %d", wantPosts, posts)
 	}
 	if len(objects) != 1 {
 		t.Fatalf("unexpected final object count %d", len(objects))

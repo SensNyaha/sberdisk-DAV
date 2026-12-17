@@ -388,6 +388,34 @@ func NewSandboxWriterWithJournal(c *Client, root, journalDir string) (*SandboxWr
 	return w, nil
 }
 
+// NewAccountWriterWithJournal explicitly enables account-root mutations.
+// Do not use a sandbox journal here: account and sandbox receipts have
+// different scope bindings. Root creation/removal stays forbidden.
+func NewAccountWriterWithJournal(c *Client, accountWrites bool, journalDir string) (*SandboxWriter, error) {
+	if !accountWrites {
+		return nil, ErrWriteContractUnverified
+	}
+	w, err := newMutationWriter(c, "/")
+	if err != nil {
+		return nil, err
+	}
+	j, err := openSandboxUploadJournal("/", journalDir)
+	if err != nil {
+		return nil, err
+	}
+	w.journal = j
+	return w, nil
+}
+
+// ListAccountPendingUploads scans local account-root journal markers only.
+func ListAccountPendingUploads(journalDir string) ([]PendingUploadInfo, error) {
+	j, err := openSandboxUploadJournal("/", journalDir)
+	if err != nil {
+		return nil, err
+	}
+	return j.list()
+}
+
 // ListSandboxPendingUploads only scans private local journal markers.
 // No credentials or cloud network access are needed.
 func ListSandboxPendingUploads(root, journalDir string) ([]PendingUploadInfo, error) {
@@ -399,6 +427,18 @@ func ListSandboxPendingUploads(root, journalDir string) ([]PendingUploadInfo, er
 		return nil, err
 	}
 	return j.list()
+}
+
+// ReadAccountPendingUpload inspects a single private account journal marker.
+func ReadAccountPendingUpload(journalDir, full string) (PendingUploadInfo, error) {
+	if !validCloudPath(full, false) {
+		return PendingUploadInfo{}, ErrWriteContractUnverified
+	}
+	j, err := openSandboxUploadJournal("/", journalDir)
+	if err != nil {
+		return PendingUploadInfo{}, err
+	}
+	return j.info(full)
 }
 
 // ReadSandboxPendingUpload resolves one operator-provided full path to its
