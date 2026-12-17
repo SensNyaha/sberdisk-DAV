@@ -2,6 +2,37 @@
 
 ## Current checkpoint — 2026-12-17
 
+### Exact local candidate continuation — `ef6154914dd2d59076cf4a53927432d0e5d49a83`
+
+Added a bounded stock-Transmission/FUSE owner restart-under-load acceptance
+case. It waits until both clients have committed at least two 1-MiB source
+blocks while sharing an 8-MiB staging budget, SIGKILLs the owner, detaches the
+dead mount, restarts the owner over the same queue/state/journal, and starts
+fresh stock clients with `--verify` before final publication, GC/purge, cold
+SHA and `EROFS` checks. The real-provider variant is opt-in and bound to a new
+owned scope with explicit cleanup flags. The test has **not** run natively;
+its runtime acceptance remains open.
+
+The exact `ef61549` Linux/amd64 internal RC source package was independently
+assembled twice and verified. Both ZIPs are byte-identical, 59,481,658 bytes,
+SHA-256 `69a9114af2d011db246b0108eaa02c6e37a9f18d3af59cce3ed7572a91ae07f8`;
+the 9,369,600-byte source tar SHA-256 is
+`981e2d357d99251ea11735f64254fdfd99be8b797fee694da1d6fc2969e5633f`.
+Because this commit changes only `_test.go` files, the six package binaries
+were reused from the separately audited, identical A/B builds; the
+production Go sources and builder are unchanged. The manifest says
+`production_accepted=false`. Linux test-package cross-compilation and `go vet`
+passed with Go 1.27.4, but no Linux test executable was run here.
+
+This continuation could not observe the VPS: the current Windows session has
+no SSH agent/key. Docker Desktop's service is stopped and both engine pipes
+are absent. Therefore the latest VPS state below is the last verified
+2026-12-17 checkpoint, not a fresh observation. Exact-head hosted CI is also
+still pending for `ef61549`. Remaining acceptance includes native
+restart-under-load execution, private outbound-only overlay/NAT and future
+live `action_required` recovery; no v1.0 publication is authorized by the
+internal package manifest.
+
 Exact hosted CI and a controlled production read-only rollout now pass for
 the final reviewed candidate. GitHub run
 [49886530235](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/49886530235)

@@ -403,6 +403,22 @@
   Exact records are in
   [RELEASE_STATUS.md](RELEASE_STATUS.md#current-checkpoint--2026-12-17).
 
+- 17.12.2026 continuation, exact local commit `ef6154914dd2d59076cf4a53927432d0e5d49a83`:
+  added a bounded two-Transmission shared-staging owner SIGKILL/restart and
+  `--verify` recovery case. Linux/amd64 test-package cross-compilation and
+  `go vet` passed; the case was not executed natively. The exact source RC was
+  assembled twice from the unchanged, independently audited production
+  binaries: A/B ZIPs are byte-identical (59,481,658 bytes,
+  SHA-256 `69a9114af2d011db246b0108eaa02c6e37a9f18d3af59cce3ed7572a91ae07f8`);
+  source tar SHA-256 `981e2d357d99251ea11735f64254fdfd99be8b797fee694da1d6fc2969e5633f`.
+  Both package verifiers passed. Evidence is under
+  `dist/rc-current-ef61549-20261217/`; manifest remains
+  `production_accepted=false`. Current session has neither Docker Engine nor
+  SSH-agent access; therefore native restart acceptance and exact-head hosted
+  CI remain open, along with private-overlay/NAT and future `action_required`
+  recovery. Do not treat package reassembly or cross-compilation as runtime
+  acceptance.
+
 - 16.12.2026 current source package: exact source `b198ec19623c48c17fac34d73eae3573c7c1d132`, 957 files, A/B ZIPs byte-identical, both independent package verifies passed. ZIP SHA-256 `b8a90c8bcd91eeeb56d0b71615b4a9bf861bac0122944d038b4fe6bcb36376c`; source archive SHA-256 `3e7354249960abd246b9a099bccfa8c4671b909a3337f24145397894c45c2f8e`. The six Linux binaries were reused from the independently A/B-verified `604cdf9` package because the diff since binary build `9798357` contains no Go, module or offline build script changes. Docker Desktop's engine pipe is absent and the current permission profile cannot start `com.docker.service`, so this did not recompile the binaries. The manifest remains `production_accepted=false`. Exact-source hosted CI remains pending push authorization.
 
 - 16.12.2026 follow-up: hosted run `49647066601` on `d7c4790` failed before
