@@ -124,7 +124,7 @@ func (w *SandboxWriter) loadReplacement(full string) (replacementRecord, error) 
 	if err != nil || len(data) == 0 || len(data) > 8192 {
 		return r, ErrReplacementPending
 	}
-	if decodeReplacementRecord(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Target != full || !validPendingDigest(r.Transaction) || r.Candidate != path.Join(path.Dir(full), ".go-sberdisk-new-"+r.Transaction+".bin") || r.Backup != path.Join(path.Dir(full), ".go-sberdisk-previous-"+r.Transaction+".bin") || r.PreviousID <= 0 || r.PreviousSize < 0 || r.Size < 0 || !validPendingDigest(r.PreviousSHA256) {
+	if decodeReplacementRecord(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Target != full || !validPendingDigest(r.Transaction) || !validReplacementPaths(r) || r.PreviousID <= 0 || r.PreviousSize < 0 || r.Size < 0 || !validPendingDigest(r.PreviousSHA256) {
 		return replacementRecord{}, ErrReplacementPending
 	}
 	switch r.Phase {
@@ -324,8 +324,12 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 		return receipt, err
 	}
 	tx := hex.EncodeToString(nonce[:])
-	parent := path.Dir(full)
-	r := replacementRecord{Version: 2, Transaction: tx, Target: full, Candidate: path.Join(parent, ".go-sberdisk-new-"+tx+".bin"), Backup: path.Join(parent, ".go-sberdisk-previous-"+tx+".bin"), PreviousID: original.ID, PreviousSize: original.Bytes, PreviousSHA256: oldSHA, Size: size, Phase: "preparing"}
+	candidatePath, backupPath := replacementPaths(full, tx)
+	if !validCloudPath(candidatePath, false) || !validCloudPath(backupPath, false) ||
+		!validFileName(path.Base(candidatePath)) || !validFileName(path.Base(backupPath)) {
+		return receipt, ErrWriteContractUnverified
+	}
+	r := replacementRecord{Version: 2, Transaction: tx, Target: full, Candidate: candidatePath, Backup: backupPath, PreviousID: original.ID, PreviousSize: original.Bytes, PreviousSHA256: oldSHA, Size: size, Phase: "preparing"}
 	if loadErr == nil {
 		if err = w.archiveCompletedReplacement(previous); err != nil {
 			return receipt, err
@@ -367,6 +371,28 @@ func (w *SandboxWriter) ReplaceWithBackup(ctx context.Context, full string, expe
 
 // The caller holds the target guard and has the complete proof of both
 // objects. Only phases before the first intent have a backup dispatch slot.
+func replacementPaths(target, tx string) (candidate, backup string) {
+	suffix := path.Ext(target)
+	prefix := ".go-sberdisk-"
+	if suffix == "" {
+		prefix = "go-sberdisk-"
+	}
+	dir := path.Dir(target)
+	return path.Join(dir, prefix+"new-"+tx+suffix), path.Join(dir, prefix+"previous-"+tx+suffix)
+}
+
+func validReplacementPaths(r replacementRecord) bool {
+	candidate, backup := replacementPaths(r.Target, r.Transaction)
+	if r.Candidate == candidate && r.Backup == backup {
+		return true
+	}
+	// Previously written journals always used .bin. Preserve their exact
+	// paths for read-only inspection; never reinterpret an in-flight intent.
+	dir := path.Dir(r.Target)
+	return r.Candidate == path.Join(dir, ".go-sberdisk-new-"+r.Transaction+".bin") &&
+		r.Backup == path.Join(dir, ".go-sberdisk-previous-"+r.Transaction+".bin")
+}
+
 func (w *SandboxWriter) backupReplacement(ctx context.Context, r replacementRecord, owned []string, proof ReplacementReceipt) (ReplacementReceipt, error) {
 	var receipt ReplacementReceipt
 	if err := w.confirmReplacementLayout(ctx, r, r.Candidate, r.Target, r.Backup, proof); err != nil {

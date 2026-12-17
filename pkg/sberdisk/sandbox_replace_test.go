@@ -45,13 +45,13 @@ type replaceFixture struct {
 
 func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
 	t.Helper()
-	return newReplaceFixtureAt(t, "/_go_sberdisk_rwtest_replace123fixture", failRename, corrupt)
+	return newReplaceFixtureAt(t, "/_go_sberdisk_rwtest_replace123fixture", "file.bin", failRename, corrupt)
 }
 
-func newReplaceFixtureAt(t *testing.T, root string, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
+func newReplaceFixtureAt(t *testing.T, root, filename string, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
 	t.Helper()
 	dir := testtemp.Dir(t)
-	entries := map[string]Entry{path.Join(root, "file.bin"): {ID: 10, Name: "file.bin", FilePath: root, Bytes: 11}}
+	entries := map[string]Entry{path.Join(root, filename): {ID: 10, Name: filename, FilePath: root, Bytes: 11}}
 	if root != "/" {
 		entries[root] = Entry{ID: 1, Name: path.Base(root), FilePath: "/", IsFolder: true}
 	}
@@ -175,6 +175,10 @@ func newReplaceFixtureAt(t *testing.T, root string, failRename int, corrupt bool
 			}
 			for old, e := range f.entries {
 				if e.ID == id {
+					// Observed live: rename retains the provider-side extension.
+					if ext := path.Ext(input.FileName); ext != path.Ext(old) {
+						input.FileName = strings.TrimSuffix(input.FileName, ext) + path.Ext(old)
+					}
 					dest := path.Join(path.Dir(old), input.FileName)
 					if _, exists := f.entries[dest]; exists {
 						w.WriteHeader(409)
@@ -554,9 +558,9 @@ func TestV123CorruptActiveRecordNeverStartsReplacement(t *testing.T) {
 }
 
 func TestAccountWriterReplacementKeepsPreviousVersion(t *testing.T) {
-	w, f := newReplaceFixtureAt(t, "/", 0, false)
+	w, f := newReplaceFixtureAt(t, "/", "file.txt", 0, false)
 	input := []byte("new account-root bytes")
-	receipt, err := w.ReplaceWithBackup(t.Context(), "/file.bin", 10, "application/octet-stream", int64(len(input)), bytes.NewReader(input))
+	receipt, err := w.ReplaceWithBackup(t.Context(), "/file.txt", 10, "application/octet-stream", int64(len(input)), bytes.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
 	}

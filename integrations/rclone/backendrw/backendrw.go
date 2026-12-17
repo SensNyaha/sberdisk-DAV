@@ -339,6 +339,11 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 		return nil, err
 	}
 	if path.Dir(source) == path.Dir(destination) {
+		// The provider keeps the source extension even if a different
+		// extension is requested. Use rclone's fallback, not this rename.
+		if path.Ext(source) != path.Ext(destination) {
+			return nil, fs.ErrorCantMove
+		}
 		if _, err := f.writer.RenameFile(ctx, source, path.Base(destination)); err != nil {
 			return nil, err
 		}
