@@ -9,16 +9,13 @@
 На новой Ubuntu 24.04 amd64 установите `fuse3`, `unzip` и `python3`.
 Сверьте ZIP с точным commit и SHA-256 из релизного объявления. Старые
 примеры и хеши из истории `OFFLINE_RC_BUILD.md` не подходят для нового
-кандидата. На 2026-12-17 последний локально проверенный архив — внутренний
-RC commit `5d873fd`, SHA-256
-`7146ba844d85b6a6c803a626f6b35e83df231f86b3b348100deeac5ff29d08b3`.
-У него ещё нет exact-head hosted CI, поэтому его можно использовать только
-для изолированной репетиции на shadow mount; не устанавливайте его в
-production и не называйте опубликованным v1.0.
+кандидата. Для изолированной репетиции укажите абсолютный путь к внутреннему
+архиву в `archive`, его SHA-256 в `expected` и полный Git SHA в `commit`.
+Сверяйте хеш самого ZIP внутри артефакта Actions. Внешний архив имеет
+собственную контрольную сумму.
 
 ```bash
-archive="$PWD/sberdav-internal-rc-5d873fd-linux-amd64.zip"
-expected=7146ba844d85b6a6c803a626f6b35e83df231f86b3b348100deeac5ff29d08b3
+[[ "$archive" = /* && "$expected" =~ ^[0-9a-f]{64}$ && "$commit" =~ ^[0-9a-f]{40}$ ]] || exit 1
 printf '%s  %s\n' "$expected" "$archive" | sha256sum --strict -c - || exit 1
 umask 077
 work=$(mktemp -d)
@@ -26,8 +23,9 @@ unzip -q "$archive" -d "$work" || exit 1
 mkdir "$work/source"
 tar -xf "$work/source.tar" -C "$work/source" || exit 1
 cd "$work/source"
-python3 scripts/package_offline_rc.py verify "$archive" || exit 1
-release=/opt/sberdav/releases/5d873fdc4f63d0a61b6aa2fe144beaf9346f6b2e
+set -o pipefail
+python3 scripts/package_offline_rc.py verify "$archive" | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["manifest"]["source_commit"] != sys.argv[1])' "$commit" || exit 1
+release="/opt/sberdav/releases/$commit"
 ```
 
 Подготовьте пару rclone и плагина с `stage-ro`, затем установите
@@ -55,7 +53,8 @@ findmnt --mountpoint /mnt/sberdisk -o TARGET,FSTYPE,OPTIONS
 
 Ожидайте `HTTP 200 (authorized)` и монтирование `fuse.rclone` с `ro`.
 Прочитайте известный файл от имени `sberdav`. Для текущей публичной VPS
-используется проверенный restricted SSH push с периодическим renewal;
+используется restricted SSH push по ручному разовому запуску задачи Windows.
+Не включайте автозапуск. Подробная
 настройка и восстановление описаны в [REMOTE_AUTH.md](REMOTE_AUTH.md).
 `mTLS watcher` через частный overlay — отдельная схема для VPS за NAT, а не
 текущий production-маршрут. Не добавляйте listener или SSH forwarding.
@@ -100,7 +99,7 @@ mount_args=( "${backend[@]}" -multi "-completion-queue=$base/queue" "-mountpoint
 profile="$work/chunkfuse-session.sh"
 declare -p scope base mnt owner hook token_file backend mount_args release > "$profile"
 printf '%s\n' "$profile"
-sudo -u sberdav "$owner" -action=preflight "${backend[@]}" || exit 1
+sudo -u sberdav "$owner" -action=preflight -multi "${backend[@]}" || exit 1
 sudo -u sberdav "$owner" -action=mount "${mount_args[@]}" -approve-live-writes
 ```
 
@@ -180,20 +179,24 @@ completion command из блока выше, затем проверьте `comp
 независимое чтение финала. Не запускайте Transmission и qBittorrent одновременно
 на одном торренте или одном скачиваемом каталоге.
 
-Наличие hook и unit-тесты не доказывают совместимость реального qBittorrent
-через FUSE. До отдельной приёмки проверьте single/multifile, завершение,
-перезапуск клиента и холодное read-only чтение с полным SHA-256.
+[Живой прогон через WebUI](RELEASE_STATUS.md#webui-43e020f) подтвердил один
+однофайловый торрент. Он не проверял перезапуск, несколько файлов или
+предельную скорость. Доступ к WebUI оставляйте закрытым.
 
 Задайте `final_name` как исходный относительный путь файла внутри `files/`,
 а `seed_file` как путь к эталону. Эти команды читают пульт `sber:` через
-установленный read-only плагин.
+установленный read-only плагин. Используйте `lsf` и `copyto` из штатной
+сборки. Скачивайте в новый путь, чтобы исключить пропуск имеющейся копии.
 
 ```bash
 final_remote="sber:${scope#/}/files"
+sudo -u sberdav test ! -e "$base/verified-final" || exit 1
 sudo -u sberdav env RCLONE_PLUGIN_PATH="$release/plugins-ro" "$release/bin/rclone" \
   --config /etc/sberdav/rclone.conf lsf --recursive "$final_remote"
 sudo -u sberdav env RCLONE_PLUGIN_PATH="$release/plugins-ro" "$release/bin/rclone" \
-  --config /etc/sberdav/rclone.conf copyto "$final_remote/$final_name" "$base/verified-final"
+  --config /etc/sberdav/rclone.conf copyto "$final_remote/$final_name" "$base/verified-final" || exit 1
+stat -c %s "$seed_file"
+sudo -u sberdav stat -c %s "$base/verified-final"
 sha256sum "$seed_file"
 sudo -u sberdav sha256sum "$base/verified-final"
 ```
@@ -241,7 +244,7 @@ Soft-delete переносит данные в корзину. Возврат к
 монтирования и проверьте дерево через обычный rclone.
 
 ```bash
-sudo -u sberdav "$owner" -action=preflight "${backend[@]}"
+sudo -u sberdav "$owner" -action=preflight -multi "${backend[@]}"
 sudo -u sberdav "$owner" -action=mount "${mount_args[@]}" -read-only
 ```
 

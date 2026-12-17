@@ -1,5 +1,24 @@
 # Release candidate audit — 2026-10-30
 
+## WebUI 43e020f
+
+[GitHub Actions 50092741485](https://github.com/SensNyaha/sberdisk-DAV/actions/runs/50092741485)
+passed all eight jobs for `43e020fd070f43f6e2a3604179d8392ace0ebaa4`.
+The isolated VPS canary ZIP matched local RC SHA-256
+`833ee339958a078f3365ba696914a310021fd05156106965108271e3c3de2bb7`.
+Its ChunkFUSE binary matched
+`198e20ed9e991e3b93fe46c4835cd2308eb356ef186d50436e05a9195ff99573`.
+
+The operator added a single-file torrent through qBittorrent-nox 4.6.3
+WebUI on a separate writable ChunkFUSE mount. The reported independent
+read-only rclone download matched 6,289,434 bytes and SHA-256
+`9d4137151ab7610f2ce2f061e39ee576dc077103f996eb1bc66b208f69e1996c`.
+The retained queue history shows one complete job. Both the job and volume
+manifest contain that digest, the SDK journal has zero pending uploads and
+a fresh read-only `lsf` returned the same size. Production remained read-only.
+About 67 seconds included preparation and verification. This run gives no
+peak speed, separate transfer timings, multifile or crash recovery result.
+
 ## Current checkpoint — 2026-12-17
 
 ### Local two-client crash follow-up (after 9229b9f)
