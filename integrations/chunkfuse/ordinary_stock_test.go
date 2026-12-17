@@ -930,7 +930,7 @@ func startRegisteredStock(t *testing.T, ctx context.Context, work, torrent, mnt 
 	if err := os.Mkdir(clientDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	settings := fmt.Sprintf(`{"dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":%d}`, cacheMiB)
+	settings := fmt.Sprintf(`{"bind-address-ipv4":"127.0.0.1","bind-address-ipv6":"::1","dht-enabled":false,"pex-enabled":false,"lpd-enabled":false,"port-forwarding-enabled":false,"cache-size-mb":%d}`, cacheMiB)
 	ordinaryExclusiveBytes(t, filepath.Join(clientDir, "settings.json"), []byte(settings))
 	stock, entered, release := launchRegisteredStock(t, ctx, work, torrent, clientDir, mnt, q, cli, index, verify...)
 	return stock, entered, release, meta

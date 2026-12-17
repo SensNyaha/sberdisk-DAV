@@ -122,23 +122,34 @@ func TestOrdinaryStockSharedStagingOwnerRestartRealProvider(t *testing.T) {
 		t.Skip("explicit fresh real-provider owner-restart profile")
 	}
 	transferBytes := int64(1_000_000_000)
-	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_shareden_[a-f0-9]{16}$`, transferBytes)
-	live.cleanupAfterPublish = true
+	live := sharedStagingLiveConfig(t, profile, `^/_go_sberdisk_rwtest_restart_[a-f0-9]{16}$`, transferBytes)
 	live.quotaMinimumBytes = 500_000_000
 	live.admittedAvailableBytes = admittedQuotaFromEnv(t, profile+"_EXPECT_AVAILABLE_BYTES")
 	for _, approval := range []string{"SBERDISK_APPROVE_LIVE_CLEANUP", "SBERDISK_APPROVE_CHUNK_DELETE", "SBERDISK_APPROVE_TRASH_PURGE"} {
-		if os.Getenv(approval) != "1" {
-			t.Fatal("owner-restart live lifecycle requires explicit cleanup, chunk-delete and trash-purge approval flags")
+		if os.Getenv(approval) != "" {
+			t.Fatal("owner restart must retain all sources and finals")
 		}
 	}
 	var fs syscall.Statfs_t
 	if syscall.Statfs(live.parent, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC {
 		t.Fatal("native live owner-restart acceptance requires a private ext4 state parent")
 	}
-	tier := sharedStagingOwnerRestart
-	tier.imageBytes = 0
-	tier.timeout = 90 * time.Minute
-	testOrdinaryStockSharedStaging(t, tier, &live)
+	testOrdinaryStockSharedStaging(t, retainedRestartTier(), &live)
+}
+
+func retainedRestartTier() sharedStagingStockTier {
+	return sharedStagingStockTier{
+		sizes: [2]int64{v116Bytes, v116Bytes}, stageBytes: 2 << 20, maxSampled: 6 << 20,
+		blockBytes: 512 << 10, minOverlapBlocks: 2, timeout: 45 * time.Minute,
+		restartAfterOverlap: true, halfSeed: true,
+	}
+}
+
+func TestOrdinaryStockRetainedRestartOffline(t *testing.T) {
+	if os.Getenv("SBERDISK_OFFLINE_RETAINED_RESTART") != "1" {
+		t.Skip("explicit retained restart rehearsal")
+	}
+	testOrdinaryStockSharedStaging(t, retainedRestartTier(), nil)
 }
 
 func TestOrdinaryStockEnduranceSharedStagingRealProvider(t *testing.T) {
@@ -215,6 +226,7 @@ type sharedStagingStockTier struct {
 	minOverlapBlocks    int
 	timeout             time.Duration
 	restartAfterOverlap bool
+	halfSeed            bool
 }
 
 func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, live *sharedStagingLive) {
@@ -249,6 +261,9 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		return fs.Bavail * uint64(fs.Bsize)
 	}
 	block, stage := tier.blockBytes, tier.stageBytes
+	if tier.halfSeed && (!tier.restartAfterOverlap || tier.sizes != [2]int64{v116Bytes, v116Bytes} || live != nil && live.cleanupAfterPublish) {
+		t.Fatal("invalid retained restart profile")
+	}
 	var initialFree uint64
 	if root != "" {
 		initialFree = freeBytes()
@@ -282,6 +297,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		fmt.Sprintf("-stage-max-bytes=%d", stage), fmt.Sprintf("-total-stage-max-bytes=%d", stage),
 		"-network-max-requests=4", "-network-rate-mibps=8"}
 	var observer *chunkfs.SberDiskAdapter
+	var reader *sdk.Client
 	var initialQuota chunkfs.QuotaSnapshot
 	if live != nil {
 		maxFile := max(128<<20, tier.sizes[0], tier.sizes[1])
@@ -289,7 +305,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal("verify shared staging provider DNS", err)
 		}
 		credentials := privateJSONCredentials{path: live.token}
-		reader, err := sdk.NewReadOnly(credentials)
+		reader, err = sdk.NewReadOnly(credentials)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -320,6 +336,18 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		if _, err := writer.CreateSandboxRoot(ctx); err != nil {
 			t.Fatal("one-use shared staging scope setup", err)
 		}
+		if tier.halfSeed {
+			children, err := reader.ListAll(ctx, live.scope)
+			if err != nil || len(children) != 0 {
+				t.Fatal("fresh sandbox not verified empty")
+			}
+			preflight := []string{"-action=preflight", "-multi", "-backend=sberdisk", "-state=" + state,
+				"-sdk-journal-dir=" + journal, "-sandbox-root=" + live.scope, "-token-file=" + live.token,
+				fmt.Sprintf("-block-bytes=%d", block), fmt.Sprintf("-max-live-file-bytes=%d", v116Bytes)}
+			if err := exec.CommandContext(ctx, cli, preflight...).Run(); err != nil {
+				t.Fatal("live CLI preflight", err)
+			}
+		}
 		args = append(args, "-backend=sberdisk", "-sdk-journal-dir="+journal, "-sandbox-root="+live.scope, "-token-file="+live.token,
 			fmt.Sprintf("-max-live-file-bytes=%d", maxFile), fmt.Sprintf("-max-live-transfer-bytes=%d", live.transferBytes))
 	} else {
@@ -334,12 +362,17 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		*fairnessClient
 		entered, release string
 		callback, sealed bool
+		gate             v116SeedGate
+		downloaded       time.Time
 	}
 	jobs := []*torrent{
 		{name: "alpha.bin", seed: largeStockSeed{size: tier.sizes[0]}},
 		{name: "beta.bin", seed: largeStockSeed{size: tier.sizes[1], salt: 7919}},
 	}
 	barrier := make(chan struct{})
+	for _, job := range jobs {
+		job.gate.open = make(chan struct{})
+	}
 	var arrivals atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/announce" {
@@ -355,6 +388,9 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			}
 			select {
 			case <-barrier:
+				if tier.halfSeed {
+					w = v116SeedWriter{ResponseWriter: w, gate: &job.gate, ctx: r.Context()}
+				}
 				http.ServeContent(w, r, job.name, time.Time{}, io.NewSectionReader(job.seed, 0, job.seed.size))
 			case <-ctx.Done():
 			}
@@ -362,7 +398,13 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		}
 		http.NotFound(w, r)
 	}))
-	defer func() { cancel(); server.Close() }()
+	defer func() {
+		cancel()
+		for _, job := range jobs {
+			job.gate.release()
+		}
+		server.Close()
+	}()
 	ownerArgs := append([]string{}, args...)
 	if live != nil {
 		ownerArgs = append(ownerArgs, "-approve-live-writes")
@@ -373,6 +415,7 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			stopOwner()
 		}
 	}()
+	started := time.Now()
 	for i, job := range jobs {
 		work := filepath.Join(base, job.name)
 		if err := os.Mkdir(work, 0700); err != nil {
@@ -380,6 +423,9 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		}
 		raw, sha := largeStockMetainfo(t, server.URL, job.name, job.seed)
 		job.sha = sha
+		if tier.halfSeed && sha != [2]string{"9ce7f961670795c537680e189101c6141acb936315777d838356dd256bbc8262", "ba65600e887d946e4ac67fd21fa2f47805225a17178c600b2667bc551b3547c0"}[i] {
+			t.Fatal("seed differs from reviewed digest")
+		}
 		path := filepath.Join(work, "source.torrent")
 		ordinaryExclusiveBytes(t, path, raw)
 		job.fairnessClient, job.entered, job.release, job.meta = startRegisteredStock(t, ctx, work, path, mnt, q, cli, i, 2)
@@ -438,7 +484,8 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 					}
 				}
 			}
-			if min(blocks[0], blocks[1]) >= tier.minOverlapBlocks {
+			if min(blocks[0], blocks[1]) >= tier.minOverlapBlocks && (!tier.halfSeed ||
+				jobs[0].gate.count() == v116Bytes/2 && jobs[1].gate.count() == v116Bytes/2) {
 				overlappingBlocks = blocks
 			}
 		}
@@ -452,11 +499,24 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	}
 	t.Logf("SHARED_STAGING_BOTH_STOCKS_ADVANCED blocks=%v peak_physical_bytes=%d", overlappingBlocks, peak)
 	if tier.restartAfterOverlap {
+		if tier.halfSeed {
+			checkAlive()
+			for _, job := range jobs {
+				if err := job.proc.Process.Signal(syscall.SIGSTOP); err != nil {
+					t.Fatal(err)
+				}
+				defer job.proc.Process.Signal(syscall.SIGCONT)
+			}
+			waitRetainedCut(t, ctx, state, live, journal, false)
+		}
 		if err := ownerProcess.Process.Kill(); err != nil {
 			t.Fatal("SIGKILL shared owner during concurrent stock writes", err)
 		}
 		select {
 		case <-ownerDone:
+			if ownerProcess.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+				t.Fatal("wrong owner exit")
+			}
 		case <-time.After(10 * time.Second):
 			t.Fatal("SIGKILL shared owner exit was not confirmed")
 		}
@@ -467,10 +527,19 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 			t.Fatal("dead owner's mount remains attached")
 		}
 		for _, job := range jobs {
+			if tier.halfSeed {
+				_ = job.proc.Process.Signal(syscall.SIGCONT)
+			}
 			job.stop(t)
 		}
 		stopOwner = nil
-		ownerProcess, ownerDone, stopOwner = startLargeStockOwnerProcess(t, ctx, cli, mnt, base+"/owner-recovered.log", ownerArgs)
+		if tier.halfSeed {
+			waitRetainedCut(t, ctx, state, live, journal, true)
+			for _, job := range jobs {
+				job.gate.release()
+			}
+		}
+		_, ownerDone, stopOwner = startLargeStockOwnerProcess(t, ctx, cli, mnt, base+"/owner-recovered.log", ownerArgs)
 		for i, job := range jobs {
 			resumeDir := filepath.Join(base, job.name+"-resume")
 			if err := os.Mkdir(resumeDir, 0700); err != nil {
@@ -487,17 +556,35 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		t.Log("SHARED_STAGING_OWNER_SIGKILL_DURING_TWO_STOCK_WRITES_RECOVERED")
 	}
 	for _, job := range jobs {
-		ordinaryExclusiveBytes(t, job.release, []byte("release"))
+		if !tier.halfSeed {
+			ordinaryExclusiveBytes(t, job.release, []byte("release"))
+		}
 	}
 	for !jobs[0].sealed || !jobs[1].sealed {
 		sample()
 		for _, job := range jobs {
+			if tier.halfSeed && job.downloaded.IsZero() {
+				if _, err := os.Stat(job.entered); errors.Is(err, os.ErrNotExist) {
+					continue
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				job.downloaded = time.Now()
+				t.Logf("RESTART_DOWNLOAD file=%s elapsed_ms=%d", job.name, job.downloaded.Sub(started).Milliseconds())
+				ordinaryExclusiveBytes(t, job.release, []byte("release"))
+			}
+			if tier.halfSeed && job.sealed {
+				continue
+			}
 			var status completionJob
 			err := q.locked(ctx, func() error { var e error; status, e = q.readJob(job.meta.InfoHash); return e })
 			if err != nil || status.State == "blocked" {
 				t.Fatal("shared staging final blocked", job.name, err)
 			}
 			job.sealed = status.State == "complete"
+			if tier.halfSeed && job.sealed {
+				t.Logf("RESTART_PUBLICATION file=%s elapsed_ms=%d attempts=%d", job.name, time.Since(job.downloaded).Milliseconds(), status.Attempts)
+			}
 			if job.sealed && (len(status.Entries) != 1 || status.Entries[0].Size != job.seed.size || status.Entries[0].SHA256 != job.sha) {
 				t.Fatal("shared staging seal differs", job.name)
 			}
@@ -574,6 +661,9 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 	}
 	verifyColdFinals("cold.log")
 	sample()
+	if tier.halfSeed && live != nil {
+		checkRetainedPublications(t, ctx, reader, live.scope, journal, plans)
+	}
 	if live != nil {
 		quota, err := observer.ReadQuota(ctx)
 		want := tier.sizes[0] + tier.sizes[1] + sourceBytes
@@ -601,6 +691,103 @@ func testOrdinaryStockSharedStaging(t *testing.T, tier sharedStagingStockTier, l
 		label = "SHARED_STAGING_EXT4_FINALS_PASS"
 	}
 	t.Logf("%s bytes=%d sources=%d staged_payload_limit=%d peak_physical_bytes=%d initial_free_bytes=%d", label, jobs[0].seed.size+jobs[1].seed.size, sources, stage, peak, initialFree)
+}
+
+// A crash between acknowledged writes is distinct from an in-flight POST cut.
+// Once the owner exits no pending intent may be retried by this fixture.
+func waitRetainedCut(t *testing.T, ctx context.Context, state string, live *sharedStagingLive, journal string, stopped bool) {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(state, "volumes", "*", "manifest.json"))
+	if err != nil || len(paths) != 2 {
+		t.Fatal("expected exactly two volumes")
+	}
+	var previous [2][32]byte
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		var current [2][32]byte
+		clear := true
+		for i, path := range paths {
+			raw, err := os.ReadFile(path)
+			var m v116Manifest
+			if err != nil || json.Unmarshal(raw, &m) != nil || len(m.Blocks) < 2 {
+				t.Fatal("lost partial source proof")
+			}
+			current[i] = sha256.Sum256(raw)
+			clear = clear && m.Pending == nil
+		}
+		if live != nil {
+			pending, err := sdk.ListSandboxPendingUploads(live.scope, journal)
+			if err != nil {
+				t.Fatal("pending journal unavailable")
+			}
+			clear = clear && len(pending) == 0
+		}
+		if stopped {
+			if !clear {
+				t.Fatal("uncertain upload at crash, preserve state without remount")
+			}
+			if err := v116Receipt(filepath.Dir(state), "cut.json", current); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		if clear && current == previous {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("owner did not drain before crash")
+		}
+		previous = current
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func checkRetainedPublications(t *testing.T, ctx context.Context, reader *sdk.Client, scope, journal string, plans []completionGCPlan) {
+	t.Helper()
+	pending, err := sdk.ListSandboxPendingUploads(scope, journal)
+	if err != nil || len(pending) != 0 {
+		t.Fatal("unsettled upload journal")
+	}
+	expected := map[string]chunkfs.ObjectIdentity{}
+	ids := map[int64]bool{}
+	for _, plan := range plans {
+		file := plan.Files[0]
+		expected[file.Final.Key] = file.Final.Identity
+		for _, obj := range append([]completionGCObject{file.Final}, file.Sources...) {
+			if ids[obj.Identity.ID] {
+				t.Fatal("duplicate provider ID")
+			}
+			ids[obj.Identity.ID] = true
+		}
+	}
+	receipts, err := filepath.Glob(filepath.Join(journal, "*.upload-owned"))
+	if err != nil || len(receipts) != len(ids) {
+		t.Fatal("unexpected upload count")
+	}
+	for _, path := range receipts {
+		var r sdk.OwnedUploadInfo
+		if completionRead(path, &r) != nil || !ids[r.FileID] {
+			t.Fatal("unmatched upload receipt")
+		}
+		delete(ids, r.FileID)
+	}
+	files, err := reader.ListAll(ctx, scope+"/files")
+	if err != nil || len(files) != 2 || len(expected) != 2 {
+		t.Fatal("expected two published files")
+	}
+	for _, file := range files {
+		key := "files/" + file.Name
+		want, ok := expected[key]
+		if !ok || file.IsFolder || file.ID != want.ID || file.Bytes != want.Size {
+			t.Fatal("unexpected final identity")
+		}
+		delete(expected, key)
+	}
+	t.Logf("RESTART_UNIQUE_FINALS files=2 receipts=%d pending=0", len(receipts))
 }
 
 func recordRetainedFinalQuota(path string, initial, final chunkfs.QuotaSnapshot, retainedBytes int64) error {
