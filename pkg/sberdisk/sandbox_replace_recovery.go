@@ -20,7 +20,7 @@ func (w *SandboxWriter) recordReplacementCandidate(ctx context.Context, r *repla
 	if digest != receipt.SourceSHA256 {
 		return Entry{}, errors.New("replacement candidate digest differs")
 	}
-	release, err := PrepareConfirmedSandboxUploadRelease(w.root, w.journal.dir, r.Candidate,
+	release, err := w.journal.prepareConfirmedUploadRelease(r.Candidate,
 		r.Transaction, id, r.Size, digest)
 	if err != nil {
 		return Entry{}, err

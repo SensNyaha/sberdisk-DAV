@@ -127,12 +127,17 @@ func PrepareConfirmedSandboxUploadRelease(root, dir, full, owner string, id, siz
 	if err := validateSandboxRoot(root); err != nil {
 		return nil, err
 	}
-	if !validCloudPath(full, false) || !strings.HasPrefix(full, root+"/") || id <= 0 || size < 0 || !validPendingDigest(owner) || !validPendingDigest(sourceSHA) {
-		return nil, ErrWriteContractUnverified
-	}
 	j, err := openSandboxUploadJournal(root, dir)
 	if err != nil {
 		return nil, err
+	}
+	return j.prepareConfirmedUploadRelease(full, owner, id, size, sourceSHA)
+}
+
+func (j *sandboxUploadJournal) prepareConfirmedUploadRelease(full, owner string, id, size int64, sourceSHA string) (func() error, error) {
+	if !validCloudPath(full, false) || (j.root != "/" && !strings.HasPrefix(full, j.root+"/")) ||
+		id <= 0 || size < 0 || !validPendingDigest(owner) || !validPendingDigest(sourceSHA) {
+		return nil, ErrWriteContractUnverified
 	}
 	marker := j.marker(full)
 	st, err := os.Lstat(marker)

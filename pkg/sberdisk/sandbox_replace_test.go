@@ -45,9 +45,17 @@ type replaceFixture struct {
 
 func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
 	t.Helper()
+	return newReplaceFixtureAt(t, "/_go_sberdisk_rwtest_replace123fixture", failRename, corrupt)
+}
+
+func newReplaceFixtureAt(t *testing.T, root string, failRename int, corrupt bool) (*SandboxWriter, *replaceFixture) {
+	t.Helper()
 	dir := testtemp.Dir(t)
-	const root = "/_go_sberdisk_rwtest_replace123fixture"
-	f := &replaceFixture{root: root, entries: map[string]Entry{root: {ID: 1, Name: path.Base(root), FilePath: "/", IsFolder: true}, root + "/file.bin": {ID: 10, Name: "file.bin", FilePath: root, Bytes: 11}}, bytes: map[int64][]byte{10: []byte("old-content")}, sessions: map[string]struct {
+	entries := map[string]Entry{path.Join(root, "file.bin"): {ID: 10, Name: "file.bin", FilePath: root, Bytes: 11}}
+	if root != "/" {
+		entries[root] = Entry{ID: 1, Name: path.Base(root), FilePath: "/", IsFolder: true}
+	}
+	f := &replaceFixture{root: root, entries: entries, bytes: map[int64][]byte{10: []byte("old-content")}, sessions: map[string]struct {
 		spec UploadFileSpec
 		id   int64
 	}{}, next: 10, failRename: failRename, corrupt: corrupt}
@@ -83,7 +91,7 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Write(p)
 			if f.changeOriginalRevision && id == 10 {
-				full := f.root + "/file.bin"
+				full := path.Join(f.root, "file.bin")
 				entry := f.entries[full]
 				entry.ChangedAt = "second-revision"
 				f.entries[full] = entry
@@ -213,7 +221,7 @@ func newReplaceFixture(t *testing.T, failRename int, corrupt bool) (*SandboxWrit
 
 func TestV123ReplaceRetainsOldContentAndSupportsIndependentNextGeneration(t *testing.T) {
 	w, f := newReplaceFixture(t, 0, false)
-	full := f.root + "/file.bin"
+	full := path.Join(f.root, "file.bin")
 	next := []byte("new-content-is-different")
 	r, err := w.ReplaceWithBackup(context.Background(), full, 10, "application/octet-stream", int64(len(next)), bytes.NewReader(next))
 	if err != nil {
@@ -306,7 +314,7 @@ func TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart(t *testing.T) {
 	for _, fail := range []int{1, 2} {
 		t.Run(strconv.Itoa(fail), func(t *testing.T) {
 			w, f := newReplaceFixture(t, fail, false)
-			full := f.root + "/file.bin"
+			full := path.Join(f.root, "file.bin")
 			p := []byte("replacement")
 			phases := []string{"old_rename_intent", "publish_rename_intent"}
 			f.onRename = func(step int) {
@@ -357,7 +365,7 @@ func TestV123LostRenameResponsesRemainBlockedAcrossWriterRestart(t *testing.T) {
 
 func TestReplacementRejectsRevisionChangeDuringOriginalReadback(t *testing.T) {
 	w, f := newReplaceFixture(t, 0, false)
-	full := f.root + "/file.bin"
+	full := path.Join(f.root, "file.bin")
 	e := f.entries[full]
 	e.ChangedAt = "first-revision"
 	f.entries[full] = e
@@ -373,7 +381,7 @@ func TestReplacementRejectsRevisionChangeDuringOriginalReadback(t *testing.T) {
 
 func TestReplacementRefusesSecondJournalOwnerBeforeLookup(t *testing.T) {
 	w, f := newReplaceFixture(t, 0, false)
-	full := f.root + "/file.bin"
+	full := path.Join(f.root, "file.bin")
 	guard, err := filelock.Acquire(w.replacementPath(full) + ".guard")
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +427,7 @@ func TestReplacementRefusesCrossProcessJournalOwnerBeforeLookup(t *testing.T) {
 	}
 
 	w, f := newReplaceFixture(t, 0, false)
-	full := f.root + "/file.bin"
+	full := path.Join(f.root, "file.bin")
 	ready := filepath.Join(w.journal.dir, "replacement-lock-ready")
 	releaseOwner := filepath.Join(w.journal.dir, "replacement-lock-release")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -492,7 +500,7 @@ func TestV123StaleExpectedIDDoesNotStartUpload(t *testing.T) {
 	if _, err := w.ReplaceWithBackup(context.Background(), f.root+"/file.bin", 999, "application/octet-stream", int64(len(p)), bytes.NewReader(p)); err == nil || f.uploads != 0 || f.renames != 0 {
 		t.Fatal("stale identity accepted")
 	}
-	if _, err := os.Stat(w.replacementPath(f.root + "/file.bin")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(w.replacementPath(path.Join(f.root, "file.bin"))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("stale preflight created transaction")
 	}
 }
@@ -536,11 +544,28 @@ func TestV123RemoveCannotRaceSameWriterReplacementPreparation(t *testing.T) {
 
 func TestV123CorruptActiveRecordNeverStartsReplacement(t *testing.T) {
 	w, f := newReplaceFixture(t, 0, false)
-	full := f.root + "/file.bin"
+	full := path.Join(f.root, "file.bin")
 	if os.WriteFile(w.replacementPath(full), []byte(`{"version":1,"phase":"complete"}`), 0600) != nil {
 		t.Fatal("fixture")
 	}
 	if _, err := w.ReplaceWithBackup(context.Background(), full, 10, "application/octet-stream", 1, strings.NewReader("x")); !errors.Is(err, ErrReplacementPending) || f.uploads != 0 || f.renames != 0 {
 		t.Fatal("corrupt transaction was ignored", err)
+	}
+}
+
+func TestAccountWriterReplacementKeepsPreviousVersion(t *testing.T) {
+	w, f := newReplaceFixtureAt(t, "/", 0, false)
+	input := []byte("new account-root bytes")
+	receipt, err := w.ReplaceWithBackup(t.Context(), "/file.bin", 10, "application/octet-stream", int64(len(input)), bytes.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Backup.ID != 10 || receipt.Current.ID == 10 ||
+		!bytes.Equal(f.bytes[receipt.Backup.ID], []byte("old-content")) ||
+		!bytes.Equal(f.bytes[receipt.Current.ID], input) || f.deletes != 0 {
+		t.Fatalf("previous bytes not preserved: %+v", receipt)
+	}
+	if p, err := w.journal.hasAnyPending(t.Context()); err != nil || p {
+		t.Fatalf("verified replacement left an active claim: pending=%v error=%v", p, err)
 	}
 }
