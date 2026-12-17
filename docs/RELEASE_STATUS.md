@@ -3,7 +3,7 @@
 The operator excluded outbound-only private-network JWT delivery behind NAT
 from v1. This feature remains untested. Earlier references to it as a release
 gate are historical. The current Windows delivery task runs once on demand
-without triggers. Recovery after a real `action_required` remains open.
+without triggers. Attended recovery passed in a separate real Chrome profile.
 
 ## Live two-client recovery on the VPS
 
@@ -46,20 +46,35 @@ files were hash-identical across independent readback. The unit exited
 successfully, no test mount remained and production stayed read-only at PID
 22454 with zero restarts. All objects are retained. Never rerun this actor.
 
-### Remaining acceptance
+### Attended recovery and first mount read, 2026-12-17
 
-The December 13 forced renewal returned `action_required` and the attended
-attempt timed out without a candidate. Later successful logins, delivery and
-reads are separate observations. For a new natural challenge follow the
-[Windows and Linux runbook](RUNBOOK.md#разовая-доставка-с-доверенного-пк-windows)
-and record the same attempt through attended login, verified delivery and
-uncached read with matching size and SHA. Preserve a healthy SSO session.
+The December 13 timeout remains a failed attempt. In a separate empty
+ACL-protected Windows profile the real SberDisk login button was reached.
+Headless renewal returned `action_required` after 16 s with no candidate.
+Interactive login in that same profile passed provider verification. A TLS
+profile check returned 200 and a listing confirmed both private test files.
+The new JWT went once via stdin to the existing host-pinned SSH forced
+command, which verifies the credential before import. The tmpfs file changed
+generation and remained 0600 under the service account. Its `doctor` returned
+HTTP 200. The same read-only production mount, PID 22454, restarts 0, served
+its first full beta.bin read as `sberdav` with the size and SHA-256 above.
+One additional prepaid read brought the original ledger to 172,490,755
+bytes / 294 operations. Other test files remained hash-identical.
+
+The temporary profile and local candidate were removed. The working Windows
+profile, credential file and manual task were preserved. This exercised a
+fresh profile requiring sign-in, a one-shot transfer and an existing mount.
+The operator task was not invoked. No claim is made about natural expiry
+of the working SSO, a specific MFA method, or an outage of the old token.
+See the [Windows and Linux runbook](RUNBOOK.md#разовая-доставка-с-доверенного-пк-windows).
+
+### Remaining acceptance
 
 Verify hosted checks, package and installation against the chosen commit.
 Keep the running release selected. For any separately authorized switch,
 pin the incumbent release, config, units and sentinel digests again, then
 rehearse a rollback bound to that incumbent. Earlier watchdog targets are
-historical. See [installation and rollback](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux).
+historical. See [rollback](BUILD_AND_OPERATE.md#план-отката-при-следующем-обновлении).
 Tagging requires a separate operator decision.
 
 ## WebUI 43e020f

@@ -65,12 +65,14 @@
 
 ## P1-03
 
-**Auth/JWT/services. Priority P1, status IN_PROGRESS.**
+**Auth/JWT/services. Priority P1, v1 manual delivery verified.**
 
 Current v1 scope supersedes historical topology requirements below.
 Private-network delivery to an outbound-only VPS behind NAT is untested
 and excluded from v1 by operator decision. Keep Windows delivery manual
-and one-shot. Real attended recovery after `action_required` remains open.
+and one-shot. [Attended sign-in after a real challenge and a full mount read](RELEASE_STATUS.md#attended-recovery-and-first-mount-read-2026-12-17)
+passed using a fresh dedicated profile. Expiry of the existing SSO was not
+observed. Earlier open items below reflect previous checkpoints.
 
 - Latest 2026-12-16 boot-path result: `d3b8598` adds an immediate
   `PathExists` trigger while retaining `PathChanged`. A targeted guard passed;

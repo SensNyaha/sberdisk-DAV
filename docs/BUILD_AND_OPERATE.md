@@ -59,36 +59,34 @@ Windows Task Scheduler запускает доставку только вруч
 Текущие ограничения и точные этапы: [BROWSER_AUTH.md](BROWSER_AUTH.md),
 [REMOTE_AUTH.md](REMOTE_AUTH.md), [RELEASE_STATUS.md](RELEASE_STATUS.md).
 
-## Проверенный rollback для v1 rollout
+## План отката при следующем обновлении
 
-Один rollout уже прошёл, watchdog не срабатывал и marker был снят только после
-read/SHA/EROFS/restart checks. Для повторного управляемого rollout сначала
-сверьте точные backup hashes с текущим release record; timer стартует только
-после создания root-only marker:
+**Не активируйте старый watchdog.** Скрипт `sberdav-v1-rollback.sh`
+восстанавливает `d4a45c9` и отключает path unit. При прошлом переключении
+таймер остановили после проверки чтения. Фактический откат не выполнялся.
+17.12.2026 действующая пара rclone и RO-плагина находится в
+`/opt/sberdav/releases/bcafe382aaec994fbee7c21eb092ebb5b14df156`.
 
-```bash
-sudo install -o root -g root -m 0755 deploy/systemd/sberdav-v1-rollback.sh /usr/local/libexec/sberdav-v1-rollback
-sudo install -o root -g root -m 0644 deploy/systemd/sberdav-v1-rollback.service deploy/systemd/sberdav-v1-rollback.timer /etc/systemd/system/
-sudo systemd-analyze verify /etc/systemd/system/sberdav-v1-rollback.service /etc/systemd/system/sberdav-v1-rollback.timer
-sudo systemctl daemon-reload
-sudo install -o root -g root -m 0600 /dev/null /run/sberdav-v1-rollout.armed
-sudo systemctl start sberdav-v1-rollback.timer
-```
-
-Окно проверки — 180 секунд. На здоровом кандидате удалите marker и остановите
-timer только после API listing, sentinel size/full-SHA, `fuse.rclone ro` и
-`EROFS`:
-
-```bash
-sudo rm -f /run/sberdav-v1-rollout.armed
-sudo systemctl stop sberdav-v1-rollback.timer
-```
-
-Если проверка не завершена вовремя, watchdog отключит candidate path,
-восстановит hash-verified incumbent unit/config, перемонтирует старый
-`d4a45c9` rclone и проверит read-only API listing. Смотрите фиксированный
-результат в `journalctl -u sberdav-v1-rollback.service`. Не удаляйте marker
-после ошибки; оставьте его для диагностики и ручного восстановления.
+1. До отдельно согласованного переключения зафиксируйте фактическую цель
+   `readlink -e /opt/sberdav/current`, SHA-256 обоих файлов, helper, service,
+   path unit и конфигурации, права и режим запуска служб. Сохраните локально
+   на сервере защищённые копии конфигурации и unit-файлов. JWT остаётся в tmpfs.
+2. Установите новую пару через [stage-ro](OFFLINE_RC_BUILD.md#stage-the-read-only-pair-on-linux)
+   в новый каталог. Проверьте её от имени `sberdav` на отдельном mount.
+   Подготовьте и отрепетируйте возврат к зафиксированной паре на этом mount.
+   До успешной репетиции оставьте `current` без изменений.
+3. При отказе API, неверном размере или SHA, потере режима RO, ошибке
+   перезапуска либо превышении согласованного окна отмените переключение.
+   Остановите path unit, затем mount service. Убедитесь, что mount снят.
+   При занятом mount выявите держателей без принудительного отключения.
+   Сверьте резервные копии и восстановите изменённые файлы и права.
+   Переключите ссылку `current` атомарно на прежнюю пару, выполните
+   `systemctl daemon-reload` и восстановите режим запуска обеих служб.
+4. Проверьте наличие JWT в tmpfs и при необходимости выполните разовую
+   доставку. Запустите path unit и mount service. Повторите `doctor`,
+   listing, проверку `fuse.rclone ro`, полного SHA-256 и размера контрольных
+   файлов от имени `sberdav`. Проверьте нулевое число новых перезапусков.
+   Сохраните результат и обе версии до завершения приёмки.
 
 ## Мониторинг и восстановление
 

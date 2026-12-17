@@ -5,9 +5,10 @@ superseded. See [current evidence](docs/RELEASE_STATUS.md).
 
 2026-12-17 P1-04 live two-client restart passed in 241.57 s with two
 8 MiB final digests independently matched via RO rclone. Retain the completed
-actor. Remaining v1 checks include real attended recovery after a natural
-`action_required` and exact candidate verification. See the release audit
-above for limits and separate download/publication times.
+actor. A separate live `action_required` challenge in a new Chrome profile,
+attended login, restricted one-shot delivery and full read on the same
+production mount passed. Verify the exact candidate before tagging. See
+the release audit above for limits and separate download/publication times.
 
 2026-12-17 earlier checkpoint: exact hosted CI run `49886530235` passed 8/8 for source
 commit `70401a99baaab48bb10abdc9c8ef63c1f11d1d14`. A sealed-source A/B check,
