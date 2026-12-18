@@ -49,6 +49,7 @@ func (r *rootNode) OnAdd(ctx context.Context) {
 }
 func (r *rootNode) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	out.Mode = syscall.S_IFDIR | 0700
+	setMountOwner(&out.Attr)
 	return 0
 }
 func (r *rootNode) Create(ctx context.Context, name string, flags uint32, mode uint32, out *fuse.EntryOut) (*fs.Inode, fs.FileHandle, uint32, syscall.Errno) {
@@ -90,6 +91,7 @@ func (r *rootNode) Create(ctx context.Context, name string, flags uint32, mode u
 	r.fileName = name
 	inode := r.addFile(ctx, name)
 	out.Attr.Mode = syscall.S_IFREG | 0600
+	setMountOwner(&out.Attr)
 	return inode, nil, fuse.FOPEN_DIRECT_IO, 0
 }
 func (r *rootNode) Unlink(context.Context, string) syscall.Errno { return syscall.ENOTSUP }
@@ -106,6 +108,7 @@ type fileNode struct {
 func (f *fileNode) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	out.Mode = syscall.S_IFREG | 0600
 	out.Size = uint64(f.vol.Size())
+	setMountOwner(&out.Attr)
 	return 0
 }
 func (f *fileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {

@@ -1,5 +1,16 @@
 # SberDisk account RW mount
 
+## Current VPS observation
+
+On 2026-12-18 21:17 UTC, the VPS had this plugin active at `/mnt/sberdisk`
+through the `90-account-rw.conf` systemd drop-in. `findmnt` reported
+`fuse.rclone rw`; the service used the matched 1.1.0 host/plugin revision,
+full VFS cache, `--vfs-write-back 2s`, one transfer and `--bwlimit 2M`. A
+GET-only directory listing succeeded under `sberdav`. This records observed
+state; it does not mean the account-wide RW acceptance checklist below is
+complete. Do not copy this active mount's config or cache into another test.
+The separate torrent ChunkFUSE mount remains an isolated sandbox.
+
 The Linux rclone plugin included starting with 1.1.0 is registered as `sberdisk_rw`. It reads and
 mutates the same account namespace. It is not a switch for the stable
 read-only `sberdisk` plugin, and it does not widen `sberdisk_rw_test`.

@@ -3,6 +3,17 @@ operator decision. This mode is untested. Keep the Windows JWT task manual
 and one-shot. Historical overlay and hourly delivery notes below are
 superseded. See [current evidence](docs/RELEASE_STATUS.md).
 
+2026-12-19 RW investigation: read-only VPS checks found the account-wide
+`sberdisk_rw` mount active as `fuse.rclone rw` with `--bwlimit 2M`, plus a
+separate active ChunkFUSE torrent inbox limited to 2 MiB/s. The previous
+release report's RO state is stale. A 32 MiB write staged at 12.2 MiB/s,
+`fsync` completed at about 0.99 MiB/s, and cold readback matched at 2.12
+MiB/s. The earlier 118 KiB/s torrent run was peer-fed, so it does not
+establish disk speed. Next: repeat the same torrent over loopback HTTP Range
+webseed in a new bounded scope and reconcile the 3x transfer-ledger payload.
+See [RW throughput diagnosis](docs/RW_THROUGHPUT_DIAGNOSIS.md). No NAT auth
+test is planned.
+
 2026-12-17 P1-04 live two-client restart passed in 241.57 s with two
 8 MiB final digests independently matched via RO rclone. Retain the completed
 actor. A separate live `action_required` challenge in a new Chrome profile,

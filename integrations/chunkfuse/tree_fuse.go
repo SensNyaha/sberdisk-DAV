@@ -42,7 +42,16 @@ func inodeNumber(id string) uint64 {
 	}
 	return v
 }
+
+// Every inode belongs to the process that owns the FUSE mount. Leaving
+// Owner zero-valued reports root:root even when an unprivileged service owns
+// the mount, making its 0700/0600 nodes inaccessible to the service itself.
+func setMountOwner(out *fuse.Attr) {
+	out.Owner.Uid = uint32(os.Geteuid())
+	out.Owner.Gid = uint32(os.Getegid())
+}
 func attrsFor(it entryMeta, out *fuse.Attr) {
+	setMountOwner(out)
 	if it.Kind == "dir" {
 		out.Mode = syscall.S_IFDIR | 0700
 	} else {
@@ -113,6 +122,7 @@ func (n *treeDir) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.Errno
 func (n *treeDir) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	out.Attr.Mode = syscall.S_IFDIR | 0700
 	out.Attr.Ino = inodeNumber(n.id)
+	setMountOwner(&out.Attr)
 	return 0
 }
 func (n *treeDir) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
@@ -185,6 +195,7 @@ func (n *treeFile) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.Attr
 	out.Attr.Mode = syscall.S_IFREG | 0600
 	out.Attr.Ino = inodeNumber(n.id)
 	out.Attr.Size = uint64(v.Size())
+	setMountOwner(&out.Attr)
 	return 0
 }
 func (n *treeFile) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {

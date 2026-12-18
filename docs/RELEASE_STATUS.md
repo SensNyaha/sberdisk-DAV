@@ -1,5 +1,30 @@
 # Release candidate audit — 2026-12-17
 
+## 2026-12-19 — observed VPS RW state and performance checkpoint
+
+Read-only VPS inspection at 2026-12-18 21:17 UTC found the account-wide
+`sberdisk_rw` plugin active at `/mnt/sberdisk` with `fuse.rclone rw`. A
+systemd drop-in selects host/plugin revision `1efabcf`, a 512 MiB full VFS
+cache, 2 s write-back, one transfer and `--bwlimit 2M`. The separate
+`sberdav-chunk-rw.service` is also active with a 2 MiB/s application cap.
+This supersedes historical statements below that the live mount is RO; the
+inspection did not change production. The token remains `0600` in tmpfs and
+a service-user listing succeeded.
+
+A bounded 32 MiB ChunkFUSE write took 2.622 s to stage and 32.269 s to
+`fsync`; cold read-only SHA verification took 15.089 s and matched. The
+durable ledger reserved 96 MiB across 12 operations; the excess beyond the
+known PUT+verification-GET passes still needs request-level reconciliation.
+The previous 118 KiB/s qBittorrent run used external peers and is not a disk
+throughput measurement. A same-infohash redownload through a loopback-only
+Range webseed is the next isolation test. Exact measurements and limits are
+in [RW throughput diagnosis](RW_THROUGHPUT_DIAGNOSIS.md).
+
+Production acceptance and v1 publication are still not claimed by this
+checkpoint. The account-wide write mount's 2 MiB/s cap and the measured
+ChunkFUSE commit/read phases must be reviewed against the intended workload.
+NAT authentication remains untested and excluded from v1.
+
 The operator excluded outbound-only private-network JWT delivery behind NAT
 from v1. This feature remains untested. Earlier references to it as a release
 gate are historical. The current Windows delivery task runs once on demand
