@@ -4,6 +4,11 @@ For v1 use [manual one-shot SSH delivery](RUNBOOK.md#разовая-достав
 The Windows task has no triggers. Run it explicitly after loss of the tmpfs
 credential. Historical hourly trials below describe an earlier configuration.
 
+Operator decision, 2026-12-18: private-network JWT delivery from a trusted
+computer behind NAT remains an untested optional feature. Do not run acceptance
+tests for this topology or make it a v1 release gate. The v1 path is the
+one-shot SSH delivery above.
+
 ## Private mesh and mTLS (untested behind NAT, outside v1)
 
 **Preferred over local SSO on a VPS**. An auth-agent runs on a trusted

@@ -26,8 +26,11 @@ the relevant runtime and test sources are unchanged from the actor's source
 commit. The terminal transfer-ledger snapshot is unavailable and remains a
 recorded evidence limit. This closes the uninterrupted endurance result, not
 restart-under-load or the broader fault matrix. The historical 8,537,580-byte
-quota variance remains accepted by the user. v1.0 is not published: private
-outbound-only overlay/NAT and future `action_required` recovery remain open.
+quota variance remains accepted by the user. v1.0 is not published. Private-
+network authentication behind NAT is an untested optional feature and is
+excluded from v1 by the operator's 2026-12-18 decision; it is not a release
+gate. Future attended recovery from `action_required` remains a separate
+release question.
 A new isolated network-loss test also passed: a shadow FUSE reader recovered
 after its unit-only egress block was removed, with same-PID full-SHA proof;
 production stayed unchanged. The latest documentation head still needs exact
