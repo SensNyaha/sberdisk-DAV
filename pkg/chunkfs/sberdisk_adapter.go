@@ -69,10 +69,15 @@ func validAdapterSandbox(root string) bool {
 }
 
 // NewSberDiskAdapter accepts a previously constructed journal-gated SDK
-// writer. maxFinal is a HARD per-test safety bound; the caller must never
-// treat a successful 100-MiB test as proof that giant files are allowed.
+// writer. Writable legacy adapters keep the 100-MiB safety cap. A writerless
+// adapter may read larger existing legacy files; its SDK client cannot mutate
+// the cloud and all adapter write methods fail closed.
 func NewSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChunk, maxFinal int64) (*SberDiskAdapter, error) {
-	return newSberDiskAdapter(c, w, root, maxChunk, maxFinal, DefaultLiveObjectMax)
+	ceiling := DefaultLiveObjectMax
+	if w == nil {
+		ceiling = MaxLivePublicationBytes
+	}
+	return newSberDiskAdapter(c, w, root, maxChunk, maxFinal, ceiling)
 }
 
 func newSberDiskAdapter(c *sdk.Client, w *sdk.SandboxWriter, root string, maxChunk, maxFinal, ceiling int64) (*SberDiskAdapter, error) {

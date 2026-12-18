@@ -186,8 +186,32 @@ func TestSberDiskAdapterPinnedSandboxAndFailClosed(t *testing.T) {
 	if err := store.PutStreamOnce(ctx, "final/valid", DefaultLiveObjectMax+1, strings.NewReader("x")); !errors.Is(err, ErrInvalid) {
 		t.Fatal("live size cap ignored:", err)
 	}
-	if _, err := NewSberDiskAdapter(client, nil, "/_go_sberdisk_rwtest_abcdefgh", 4096, DefaultLiveObjectMax+1); !errors.Is(err, ErrInvalid) {
-		t.Fatal("oversized live cap allowed")
+	readOnlyLarge, err := NewSberDiskAdapter(client, nil, "/_go_sberdisk_rwtest_abcdefgh", 2<<20, 512<<20)
+	if err != nil {
+		t.Fatal("writerless legacy adapter refused an existing large file read bound", err)
+	}
+	if _, err := NewSberDiskAdapter(client, nil, "/_go_sberdisk_rwtest_abcdefgh", 2<<20, MaxLivePublicationBytes+1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("writerless adapter allowed a read bound above the explicit large-file ceiling")
+	}
+	writer, err := sdk.NewSandboxWriter(client, "/_go_sberdisk_rwtest_abcdefgh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSberDiskAdapter(client, writer, "/_go_sberdisk_rwtest_abcdefgh", 2<<20, DefaultLiveObjectMax+1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("writable legacy adapter allowed a file cap above 100 MiB")
+	}
+	if runtime.GOOS == "linux" {
+		budget, err := NewTransferBudget(readOnlyLarge, t.TempDir(), "/_go_sberdisk_rwtest_abcdefgh", MaxLiveTransferBudget, 2<<20, 512<<20)
+		if err != nil {
+			t.Fatalf("writerless large-file transfer ledger refused GET-only bounds: %v (maxFinal=%d maxFinalCap=%d block=%d ledger=%d ledgerCeiling=%d root=%q writerless=%t)", err, readOnlyLarge.maxFinal, MaxLivePublicationBytes, 2<<20, MaxLiveTransferBudget, LiveTransferBudgetLimit(512<<20), readOnlyLarge.SandboxRoot(), readOnlyLarge.writer == nil)
+		}
+		defer budget.Close()
+		if err := budget.PutOnce(context.Background(), "chunkfs/0123456789abcdef/block-0002", bytes.Repeat([]byte{1}, 4096)); !errors.Is(err, ErrInvalid) {
+			t.Fatal("writerless transfer budget admitted a mutation", err)
+		}
+		if stats := budget.Stats(); stats.ReservedBytes != 0 || stats.AttemptedOps != 0 {
+			t.Fatalf("refused writerless mutation spent the ledger: %+v", stats)
+		}
 	}
 	_ = io.EOF
 }

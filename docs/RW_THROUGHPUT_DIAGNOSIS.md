@@ -51,6 +51,25 @@ isolated test directory. This permission defect is real, but it does not
 explain the prior slow transfer: qBittorrent did complete and store that
 2.27 GB file.
 
+## 2026-12-19 read-only legacy large-file gate
+
+The source namespace still contains the original 2,276,416,686-byte file and
+has no staged bytes. Its tree and cumulative transfer-ledger hashes still
+match the retained review. The first fixed-owner read-only remount refused to
+open it because the legacy 100,000,000-byte writable-file cap was also being
+used as a read bound. No payload GET or cloud mutation occurred in that
+refused start.
+
+Read-only mount validation and writerless SberDisk adapters now accept an
+explicit existing-file bound up to the 4-GiB read ceiling. Writable legacy
+mounts retain the 100-MB file cap. A writerless transfer budget rejects PUT,
+stream upload and chunk-delete calls before recording a reservation. The
+focused ChunkFUSE and SDK-adapter tests passed under `-race` in the pinned
+Go 1.26.11 Linux container; the SDK-adapter test verifies that the refused
+mutation leaves its ledger unchanged. This opens a safe path to copy the
+retained torrent source for a loopback webseed; it does not yet measure the
+new qBittorrent download.
+
 ## Next measurement
 
 Repeat the same existing v1 torrent with a loopback-only HTTP Range webseed

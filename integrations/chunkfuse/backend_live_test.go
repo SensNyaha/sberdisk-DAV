@@ -150,6 +150,31 @@ func TestOrdinaryLiveFileTierRequiresPublicationAndExplicitSize(t *testing.T) {
 	}
 }
 
+func TestReadOnlyLegacyMountMayOpenLargeExistingFiles(t *testing.T) {
+	cfg := testLiveConfig(t)
+	cfg.ReadOnly = true
+	cfg.ApproveWrites = false
+	cfg.MaxFinalBytes = 3 << 30
+	cfg.BlockBytes = 2 << 20
+	cfg.MaxTransferBytes = chunkfs.MaxLargeLiveTransferBudget
+	if err := validateLiveConfig(cfg); err != nil {
+		t.Fatal("GET-only legacy mount refused a large existing file read bound", err)
+	}
+
+	cfg.ReadOnly = false
+	cfg.ApproveWrites = true
+	if err := validateLiveConfig(cfg); err == nil {
+		t.Fatal("writable legacy namespace admitted the read-only large-file exception")
+	}
+
+	cfg.ReadOnly = true
+	cfg.ApproveWrites = false
+	cfg.MaxFinalBytes = chunkfs.MaxLivePublicationBytes + 1
+	if err := validateLiveConfig(cfg); err == nil {
+		t.Fatal("read-only legacy mount admitted a bound above the explicit large-file ceiling")
+	}
+}
+
 func TestV94PersistentNamespaceBoundToBackendAndSandbox(t *testing.T) {
 	base := t.TempDir()
 	state := filepath.Join(base, "state")

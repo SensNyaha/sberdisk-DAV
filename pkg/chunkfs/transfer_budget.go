@@ -23,6 +23,7 @@ type TransferBudget struct {
 	underlying Store
 	blockBytes int64
 	maxFinal   int64
+	readOnly   bool
 }
 
 // TransferLedger owns local transfer accounting without a provider client.
@@ -67,9 +68,14 @@ func LiveTransferBudgetLimit(maxFinal int64) int64 {
 
 func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, maxFinal int64) (*TransferBudget, error) {
 	finalCeiling := DefaultLiveObjectMax
+	readOnly := false
 	if remote, ok := store.(*SberDiskAdapter); ok {
 		if remote == nil || remote.SandboxRoot() != scope {
 			return nil, ErrInvalid
+		}
+		readOnly = remote.writer == nil
+		if readOnly {
+			finalCeiling = MaxLivePublicationBytes
 		}
 		if remote.publicationJournal != "" {
 			finalCeiling = remote.maxFinal
@@ -84,7 +90,7 @@ func NewTransferBudget(store Store, dir, scope string, maxBytes, blockBytes, max
 	if err != nil {
 		return nil, err
 	}
-	return &TransferBudget{TransferLedger: ledger, underlying: store, blockBytes: blockBytes, maxFinal: maxFinal}, nil
+	return &TransferBudget{TransferLedger: ledger, underlying: store, blockBytes: blockBytes, maxFinal: maxFinal, readOnly: readOnly}, nil
 }
 
 // OpenExistingTransferLedger takes the live owner's exclusive ledger lock
@@ -347,7 +353,7 @@ func (b *TransferLedger) Close() error {
 	return e
 }
 func (b *TransferBudget) PutOnce(ctx context.Context, key string, p []byte) error {
-	if len(p) == 0 || int64(len(p)) > b.blockBytes {
+	if b.readOnly || len(p) == 0 || int64(len(p)) > b.blockBytes {
 		return ErrInvalid
 	}
 	if err := b.reserve(ctx, int64(len(p))); err != nil {
@@ -369,7 +375,7 @@ func (b *TransferBudget) Get(ctx context.Context, key string) ([]byte, error) {
 }
 func (b *TransferBudget) PutStreamOnce(ctx context.Context, key string, size int64, r io.Reader) error {
 	f, ok := b.underlying.(FinalStore)
-	if !ok || size < 0 || size > b.maxFinal {
+	if b.readOnly || !ok || size < 0 || size > b.maxFinal {
 		return ErrInvalid
 	}
 	if err := b.reserve(ctx, size); err != nil {
@@ -436,7 +442,7 @@ func (b *TransferBudget) ReadFinalAt(ctx context.Context, key string, p []byte, 
 }
 func (b *TransferBudget) DeleteChunk(ctx context.Context, key string) error {
 	f, ok := b.underlying.(GCStore)
-	if !ok {
+	if b.readOnly || !ok {
 		return ErrInvalid
 	}
 	if err := b.reserve(ctx, 0); err != nil {
@@ -446,6 +452,9 @@ func (b *TransferBudget) DeleteChunk(ctx context.Context, key string) error {
 }
 
 func (b *TransferBudget) CheckGCReady(ctx context.Context) error {
+	if b.readOnly {
+		return ErrInvalid
+	}
 	return checkGCReady(ctx, b.underlying)
 }
 func (b *TransferBudget) ChunkExists(ctx context.Context, key string) (bool, error) {

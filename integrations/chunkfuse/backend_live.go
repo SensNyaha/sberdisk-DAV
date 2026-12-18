@@ -110,7 +110,7 @@ func validateLiveConfig(c liveConfig) error {
 		return errors.New("read-only mount cannot be combined with mutation actions or approvals")
 	}
 	finalCeiling := chunkfs.DefaultLiveObjectMax
-	if c.Publication {
+	if c.Publication || c.ReadOnly {
 		finalCeiling = chunkfs.MaxLivePublicationBytes
 	}
 	if c.MaxFinalBytes < 4096 || c.MaxFinalBytes > finalCeiling {
