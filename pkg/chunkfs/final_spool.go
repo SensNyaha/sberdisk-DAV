@@ -12,7 +12,7 @@ import (
 // FinalDiskSpoolMaxBytes caps the total temporary local disk required
 // by ONE finalization. Small/medium files can be fully fetched BEFORE
 // starting multipart POST, avoiding stalls on the provider's body reader.
-// Larger files keep the constant-memory streaming prefetch path.
+// Larger files keep the streaming path unless disk spool is opted in.
 const FinalDiskSpoolMaxBytes int64 = 32 << 20
 
 // SpoolFinalBody validates an independent cloud-backed snapshot on local
@@ -22,7 +22,12 @@ const FinalDiskSpoolMaxBytes int64 = 32 << 20
 // cleanup after success. Callers admit scratch space before invoking it;
 // this helper reads/writes at most size+1 bytes to detect an oversized source.
 func SpoolFinalBody(ctx context.Context, src io.ReadCloser, dir string, size int64, expectedSHA string) (*os.File, func(), error) {
-	if src == nil || ctx == nil || dir == "" || size < 0 || size > FinalDiskSpoolMaxBytes ||
+	return spoolFinalBody(ctx, src, dir, size, expectedSHA, FinalDiskSpoolMaxBytes)
+}
+
+// The extended entry point is used only after a namespace budget reservation.
+func spoolFinalBody(ctx context.Context, src io.ReadCloser, dir string, size int64, expectedSHA string, maxSize int64) (*os.File, func(), error) {
+	if src == nil || ctx == nil || dir == "" || size < 0 || size > maxSize || maxSize > MaxLivePublicationBytes ||
 		!validDigest(expectedSHA) {
 		if src != nil {
 			_ = src.Close()

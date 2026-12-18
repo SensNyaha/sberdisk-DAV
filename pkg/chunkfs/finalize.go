@@ -243,7 +243,10 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	if staged && v.streamReaders != 0 {
 		return ErrBusy
 	}
-	if size > FinalDiskSpoolMaxBytes && len(v.m.Blocks) != 0 {
+	spoolMax := v.spoolBudget.maxFinalSize()
+	spoolBody := size > FinalPrefetchBytes && size <= spoolMax
+	largeSpool := spoolBody && size > FinalDiskSpoolMaxBytes
+	if size > FinalDiskSpoolMaxBytes && !largeSpool && len(v.m.Blocks) != 0 {
 		sourceBudget := storeNetworkBudget(v.store)
 		if sourceBudget != nil && sourceBudget == storeNetworkBudget(v.finalStore) {
 			release, err := sourceBudget.reserveStreamingFinal(ctx)
@@ -270,38 +273,42 @@ func (v *Volume) Finalize(ctx context.Context, key string, size int64, expectedS
 	// Every immutable chunk GET in every phase goes through the same
 	// namespace-wide permit pool (including the independent digest).
 	parallel := size > FinalDiskSpoolMaxBytes && v.m.BlockBytes <= parallelFinalMaxBlockBytes
-	source, err := v.finalSourceLocked(ctx, limitedStore, parallel)
-	if err != nil {
-		return err
+	// Full verified local assembly is itself the independent digest pass.
+	if !largeSpool {
+		source, err := v.finalSourceLocked(ctx, limitedStore, parallel)
+		if err != nil {
+			return err
+		}
+		count, sha, err := digestStream(ctx, source)
+		// Join the read-ahead workers before starting the next source, so both
+		// phases can reuse the same fixed finalizer memory reservation.
+		if err = errors.Join(err, source.Close()); err != nil {
+			return errors.Join(ErrFinalSourceVerification, err)
+		}
+		if count != size || sha != expectedSHA {
+			return ErrCorrupt
+		}
 	}
-	count, sha, err := digestStream(ctx, source)
-	// Join the read-ahead workers before starting the next source, so both
-	// phases can reuse the same fixed finalizer memory reservation.
-	if err = errors.Join(err, source.Close()); err != nil {
-		return errors.Join(ErrFinalSourceVerification, err)
-	}
-	if count != size || sha != expectedSHA {
-		return ErrCorrupt
-	}
+	var err error
 	intent := FinalRecord{Key: key, Size: size, SHA256: expectedSHA}
 	var uploadSource io.Reader
 	uploadCtx := ctx
 	var consumed func() bool
 	var finish func()
-	if size > FinalPrefetchBytes && size <= FinalDiskSpoolMaxBytes {
-		// Spool at most 32 MiB into a private, unlinked-on-Linux
-		// scratch inode BEFORE the final journal intent is committed.
+	if spoolBody {
+		// Use a quota-admitted private scratch inode BEFORE recording the
+		// final intent. Large spools are opt-in, not the default.
 		// The HTTP body is now independent of remote GET latency.
 		release, e := v.spoolBudget.reserve(v.dir, size)
 		if e != nil {
 			return e
 		}
 		defer release()
-		spoolSource, e := v.finalSourceLocked(ctx, limitedStore, false)
+		spoolSource, e := v.finalSourceLocked(ctx, limitedStore, largeSpool && parallel)
 		if e != nil {
 			return e
 		}
-		spool, cleanup, e := SpoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA)
+		spool, cleanup, e := spoolFinalBody(ctx, spoolSource, v.dir, size, expectedSHA, spoolMax)
 		if e != nil {
 			return errors.Join(ErrFinalBodyPreparation, e)
 		}

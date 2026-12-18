@@ -158,6 +158,10 @@ func main() {
 	flag.Int64Var(&liveMaxBytes, "max-live-file-bytes", chunkfs.DefaultLiveObjectMax, fmt.Sprintf("per-file test cap (ordinary files layout up to %d bytes)", chunkfs.MaxLivePublicationBytes))
 	flag.Int64Var(&liveTransferBytes, "max-live-transfer-bytes", 500_000_000, fmt.Sprintf("cumulative cloud payload cap (<=%d bytes, <=%d for ordinary files over 1 GiB)", chunkfs.MaxLiveTransferBudget, chunkfs.MaxLargeLiveTransferBudget))
 	var multi, readOnly, legacyPublication bool
+	var finalSpoolMax int64
+	var autoReconcilePublication bool
+	flag.BoolVar(&autoReconcilePublication, "auto-reconcile-publication", false, "bounded GET-only reconciliation of interrupted ordinary final uploads; never replay an unknown POST")
+	flag.Int64Var(&finalSpoolMax, "final-spool-max-bytes", 0, "opt-in private final assembly on disk; 0 preserves default, up to 4 GiB with 2 GiB free-space floor")
 	flag.BoolVar(&legacyPublication, "legacy-publication", false, "create a new experimental legacy final layout; existing namespaces always retain their original layout")
 	flag.BoolVar(&readOnly, "read-only", false, "kernel read-only multi-file mount; no SDK writer is created")
 	flag.StringVar(&action, "action", "mount", "mount, preflight, canary-write/check/resume/recover-block/recover-final/cleanup/recover-cleanup, finalize, finalize-batch, recover-final, cleanup, recover-acknowledged-block, increase-transfer-limit, reserve-readback-budget, plan/apply-pending-block-rotation, plan/execute/recover/resume/review-interrupted-completion-gc, plan/execute/recover/resume-completion-purge, completion-cleanup-status")
@@ -230,6 +234,10 @@ func main() {
 	flag.StringVar(&acknowledgment.MarkerSHA, "acknowledged-marker-sha256", "", "exact reviewed SHA256 of the original acknowledged SDK marker")
 	flag.StringVar(&acknowledgment.LedgerSHA, "acknowledged-ledger-sha256", "", "exact reviewed SHA256 of the current cumulative transfer ledger")
 	flag.Parse()
+	if finalSpoolMax != 0 && (finalSpoolMax <= chunkfs.FinalDiskSpoolMaxBytes || finalSpoolMax > chunkfs.MaxLivePublicationBytes ||
+		action != "mount" || !multi || readOnly || completionQueueDir == "") {
+		log.Fatal("final spool opt-in requires a writable multi-file completion mount and a limit above 32 MiB up to 4 GiB")
+	}
 	if action == reserveReadbackBudgetAction || readbackBytes != 0 || approveReadbackReservation {
 		allowed := action == reserveReadbackBudgetAction && backend == "sberdisk" && multi && approveReadbackReservation && flag.NArg() == 0
 		flag.Visit(func(f *flag.Flag) {
@@ -459,7 +467,7 @@ func main() {
 	if networkMaxRequests < 1 || networkMaxRequests > 64 || networkRateMiBps < 1 || networkRateMiBps > 1024 {
 		log.Fatal("network admission parameters out of allowed bounds")
 	}
-	network := networkPolicy{MaxRequests: networkMaxRequests, BytesPerSecond: networkRateMiBps << 20}
+	network := networkPolicy{MaxRequests: networkMaxRequests, BytesPerSecond: networkRateMiBps << 20, FinalSpoolMaxBytes: finalSpoolMax, AutoReconcilePublication: autoReconcilePublication}
 	if state == "" {
 		log.Fatal("-state is required")
 	}
@@ -469,6 +477,12 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+	}
+	if autoReconcilePublication && (action != "mount" || !publicationMode || readOnly || completionQueueDir == "") {
+		log.Fatal("automatic reconciliation requires a writable ordinary completion mount")
+	}
+	if finalSpoolMax != 0 && !publicationMode {
+		log.Fatal("final spool opt-in requires the ordinary publication layout")
 	}
 	if backend == "sberdisk" {
 		if !multi || offlineCloud != "" {

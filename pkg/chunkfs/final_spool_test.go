@@ -199,3 +199,52 @@ func TestV111SpoolOversizedSourceHasHardReadAndDiskBound(t *testing.T) {
 		t.Fatalf("failed spool leaked scratch: %v %v", entries, err)
 	}
 }
+
+func TestOptInLargeFinalSpoolAvoidsSourceReadsDuringPOST(t *testing.T) {
+	base := t.TempDir()
+	store := OfflineStore{Root: filepath.Join(base, "cloud")}
+	budget, err := NewLargeFinalSpoolBudget(64<<20, 2<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	v, err := Open(Options{Dir: filepath.Join(base, "vol"), Store: store, BlockBytes: 2 << 20, MaxStageBytes: 4 << 20, SpoolBudget: budget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	var original = []byte{17, 58, 87, 0, 9}
+	original = bytes.Repeat(original, (33<<20)/len(original)+1)
+	for off := 0; off < len(original); off += 2 << 20 {
+		end := min(len(original), off+(2<<20))
+		if n, err := v.WriteAt(ctx, original[off:end], int64(off)); err != nil || n != end-off {
+			t.Fatal("stage", n, err)
+		}
+	}
+	if err = v.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	started := &atomic.Bool{}
+	delayed := &v106ProviderSource{OfflineStore: store, started: started}
+	uploader := &v106NoStallsUploader{FinalStore: store, started: started}
+	v.store, v.finalStore = delayed, uploader
+	key := fmt.Sprintf("final/%s/large-spooled.bin", v.m.VolumeID)
+	if err = v.Finalize(ctx, key, int64(len(original)), digest(original)); err != nil {
+		t.Fatal(err)
+	}
+	if uploader.uploads.Load() != 1 || delayed.gets.Load() == 0 {
+		t.Fatal("expected one verified spool and one publication")
+	}
+	if used, _ := budget.Stats(); used != 0 {
+		t.Fatal("leaked spool reservation", used)
+	}
+	got, err := store.OpenFinal(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(got)
+	closeErr := got.Close()
+	if err != nil || closeErr != nil || !bytes.Equal(body, original) {
+		t.Fatal("independent local-cloud readback differs", err, closeErr)
+	}
+}

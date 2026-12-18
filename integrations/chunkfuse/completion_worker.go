@@ -396,7 +396,7 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	}
 	var meta completionTorrent
 	if !finished {
-		if (j.State != "pending" && j.State != "verified") || time.Now().Before(j.NotBefore) {
+		if (j.State != "pending" && j.State != "verified" && j.State != "reconciling") || time.Now().Before(j.NotBefore) {
 			return nil
 		}
 		meta, err = parseCompletionTorrent(j.Metainfo)
@@ -458,6 +458,9 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 	}
 	n.ioMu.Unlock()
 	locked = false
+	if j.State == "reconciling" {
+		return q.reconcilePublication(ctx, n, j)
+	}
 	batch := make([]finalBatchEntry, len(j.Entries))
 	for i, e := range j.Entries {
 		v, id, err := n.completionVolume(e.File)
@@ -465,6 +468,11 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 			return errNSInvalid
 		}
 		if f, ok := v.FinalState(); ok && !f.Verified {
+			// A crash can leave another durable intent before the worker
+			// manages to save the reconciliation phase.
+			if separatePhases && n.autoReconcilePublication && n.publicationPrefix != "" {
+				return q.startPublicationReconciliation(ctx, j)
+			}
 			// Explicit retry/restart may observe a successful lost receipt.
 			// RecoverFinal performs GET only. Missing/unknown results stay blocked.
 			if err = v.RecoverFinal(ctx); err != nil {
@@ -474,6 +482,18 @@ func (q *completionQueue) processTracked(ctx context.Context, n *namespace, hash
 		batch[i] = finalBatchEntry{e.File, e.Size, e.SHA256}
 	}
 	if err = finalizeBatch(ctx, n, batch); err != nil {
+		if separatePhases && n.autoReconcilePublication && n.publicationPrefix != "" {
+			for _, e := range j.Entries {
+				v, id, checkErr := n.completionVolume(e.File)
+				if checkErr != nil || id != e.ID || v.Size() != e.Size {
+					return q.block(ctx, j, errors.Join(err, errNSInvalid))
+				}
+				if f, ok := v.FinalState(); ok && !f.Verified {
+					logProviderFailure(err)
+					return q.startPublicationReconciliation(ctx, j)
+				}
+			}
+		}
 		retrySourceTimeout := n.publicationPrefix != "" && errors.Is(err, errFinalBatchSourceTimeout)
 		// Network admission refusal happens before dispatch. Retry it with the
 		// same durable backoff as a safe source timeout, but never let an
@@ -531,6 +551,60 @@ func (q *completionQueue) saveJobIfCurrent(ctx context.Context, before, after co
 		}
 		return nil
 	})
+}
+
+// Do not replay a possibly dispatched POST. Reconciliation may settle a
+// provider-proven final, but absence (even hours later) is not expiry proof.
+func (q *completionQueue) startPublicationReconciliation(ctx context.Context, j completionJob) error {
+	before := j
+	j.State, j.Attempts, j.NotBefore = "reconciling", 0, time.Now().Add(15*time.Second)
+	if err := q.saveJobAfterPass(ctx, before, j); err != nil {
+		return err
+	}
+	log.Print("CHUNKFS_COMPLETION_RECONCILIATION_SCHEDULED")
+	return nil
+}
+
+func (q *completionQueue) reconcilePublication(ctx context.Context, n *namespace, j completionJob) error {
+	before := j
+	if n.publicationPrefix == "" {
+		return q.block(ctx, j, errNSInvalid)
+	}
+	seenIntent := false
+	for _, e := range j.Entries {
+		v, id, err := n.completionVolume(e.File)
+		if err != nil || id != e.ID || v.Size() != e.Size {
+			return q.block(ctx, j, errNSInvalid)
+		}
+		if f, ok := v.FinalState(); ok {
+			seenIntent = true
+			if f.Size != e.Size || f.SHA256 != e.SHA256 || f.Key != n.publicationKey(e.File, v) {
+				return q.block(ctx, j, errNSInvalid)
+			}
+			if f.Verified {
+				continue
+			}
+			if err := v.RecoverFinal(ctx); err != nil {
+				if errors.Is(ctx.Err(), context.Canceled) {
+					return err // service shutdown cannot spend recovery attempts
+				}
+				j.Attempts++
+				if j.Attempts >= completionMaxFailedAttempts || errors.Is(err, chunkfs.ErrCorrupt) {
+					j.State = "blocked"
+					return q.saveFailedPass(ctx, before, j, err)
+				}
+				j.NotBefore = time.Now().Add(time.Duration(j.Attempts*j.Attempts) * time.Minute)
+				return q.saveJobAfterPass(ctx, before, j)
+			}
+		}
+	}
+	if !seenIntent {
+		return q.block(ctx, j, errNSInvalid)
+	}
+	// A separate normal pass may publish other files without a prior intent.
+	// This reconciliation pass itself performs no provider mutation.
+	j.State, j.Attempts, j.NotBefore = "verified", 0, time.Time{}
+	return q.saveJobAfterPass(ctx, before, j)
 }
 
 func (q *completionQueue) block(ctx context.Context, j completionJob, cause error) error {

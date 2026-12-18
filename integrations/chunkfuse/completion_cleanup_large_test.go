@@ -134,7 +134,7 @@ func (s *heldLargeSourceInspection) InspectObject(ctx context.Context, key strin
 func TestLargeOwnedCleanupPreflightLeavesNetworkSlotAndJoinsFailedChecks(t *testing.T) {
 	const limit = 5_000_000
 	f := newEmptyPurgeFixture(t, purgeFixtureOptions{}, limit)
-	f.reopenLimit(t, true, false, limit, networkPolicy{3, chunkfs.DefaultNetworkBytesPerSecond})
+	f.reopenLimit(t, true, false, limit, networkPolicy{MaxRequests: 3, BytesPerSecond: chunkfs.DefaultNetworkBytesPerSecond})
 	f.addJobWithGC(t, "large.bin", bytes.Repeat([]byte{23}, 9001), false)
 	v, _, err := f.n.completionVolume("large.bin")
 	if err != nil {

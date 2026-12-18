@@ -78,6 +78,8 @@ type namespace struct {
 	completionSeals   map[string]namespaceCompletionSeal
 	completionReady   bool
 	publicationPrefix string
+
+	autoReconcilePublication bool
 }
 
 func newID() (string, error) {
@@ -242,8 +244,10 @@ func identity(s chunkfs.Store) (string, string, error) {
 // networkPolicy applies to every backend operation of one locked FUSE
 // namespace. A zero-value policy is not implicitly unlimited.
 type networkPolicy struct {
-	MaxRequests    int
-	BytesPerSecond int64
+	MaxRequests              int
+	BytesPerSecond           int64
+	FinalSpoolMaxBytes       int64
+	AutoReconcilePublication bool
 }
 
 func defaultNetworkPolicy() networkPolicy {
@@ -337,9 +341,12 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 		minFree = 2 << 30
 	}
 	// Across all file volumes of this locked namespace, no more than
-	// 64 MiB of verified intermediate finals can be resident on SSD.
-	// The cloud backend additionally preserves 2 GiB of free space.
+	// 64 MiB of verified intermediate finals can be resident on SSD by
+	// default. The cloud backend preserves 2 GiB of free space.
 	sharedSpool, e := chunkfs.NewSpoolBudget(64<<20, minFree)
+	if policy.FinalSpoolMaxBytes != 0 {
+		sharedSpool, e = chunkfs.NewLargeFinalSpoolBudget(policy.FinalSpoolMaxBytes, 2<<30)
+	}
 	if e != nil {
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 		_ = lock.Close()
@@ -351,7 +358,7 @@ func openNamespaceWithLayout(dir string, store chunkfs.Store, block, budget, tot
 		_ = lock.Close()
 		return nil, e
 	}
-	n := &namespace{lock: lock, ioMu: make(namespaceIOLock, 1), dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
+	n := &namespace{lock: lock, ioMu: make(namespaceIOLock, 1), dir: dir, store: cache, readCache: cache, networkBudget: networkBudget, spoolBudget: sharedSpool, autoReconcilePublication: policy.AutoReconcilePublication, finalRAMBudget: sharedRAM, blocks: block, budget: budget, totalBudget: totalBudget, maxLogical: maxLogical, backend: backend, scope: scope, nodes: map[string]entryMeta{}, volumes: map[string]*chunkfs.Volume{}}
 	content, err := readNamespaceTree(n.statePath())
 	if errors.Is(err, os.ErrNotExist) {
 		n.nodes[nsRoot] = entryMeta{ID: nsRoot, Kind: "dir"}

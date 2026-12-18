@@ -324,12 +324,12 @@ func readCompletionJob(name, hash string) (completionJob, error) {
 		return completionJob{}, errNSInvalid
 	}
 	switch j.State {
-	case "registered", "pending", "verified", "blocked", "complete":
+	case "registered", "pending", "verified", "reconciling", "blocked", "complete":
 	default:
 		return completionJob{}, errNSInvalid
 	}
 	if len(j.Entries) > 0 {
-		if len(j.Entries) != len(m.Files) || (j.State != "verified" && j.State != "blocked" && j.State != "complete") {
+		if len(j.Entries) != len(m.Files) || (j.State != "verified" && j.State != "reconciling" && j.State != "blocked" && j.State != "complete") {
 			return completionJob{}, errNSInvalid
 		}
 		seen := map[string]bool{}
@@ -340,7 +340,7 @@ func readCompletionJob(name, hash string) (completionJob, error) {
 			}
 			seen[e.ID] = true
 		}
-	} else if j.State == "verified" || j.State == "complete" {
+	} else if j.State == "verified" || j.State == "reconciling" || j.State == "complete" {
 		return completionJob{}, errNSInvalid
 	}
 	return j, nil
