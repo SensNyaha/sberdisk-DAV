@@ -13,6 +13,9 @@
   the account journal to one validated disposable test root, require the exact
   owned Trash receipt, use one exact-ID POST and never replay an unknown
   outcome.
+- Account-RW mkdir, rmdir, copy, move/rename and file-remove errors now stop
+  both rclone retry levels. Offline regressions cover each mutation path so an
+  ambiguous provider response cannot be replayed automatically.
 - The isolated object was reconciled and purged; source data and private
   evidence were retained. Auth behind NAT remains untested, optional and
   excluded from v1.

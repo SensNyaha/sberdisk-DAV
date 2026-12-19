@@ -36,6 +36,11 @@ Directory moves and cross-directory rename are not advertised as atomic. Do
 not retry an ambiguous upload; keep its cache and journal until the provider
 object is independently verified by ID, size and digest.
 
+Errors from account-RW mkdir, rmdir, copy, move/rename and remove are marked
+non-retryable at both rclone retry levels. If a command reports an error, use
+GET-only reconciliation before starting a new command; the provider may have
+applied the POST even when its response was lost.
+
 For account-root test objects, the SDK now has PurgeAccountTrashedOwned and
 GET-only recovery methods. They require a private account-root journal, an
 exact pre-delete ownership receipt, and a path below one validated dedicated

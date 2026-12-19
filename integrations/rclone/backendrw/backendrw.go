@@ -29,7 +29,7 @@ type Fs struct {
 	sandboxRoot       string
 	base              fs.Fs
 	root              string
-	writer            *sdk.SandboxWriter
+	writer            rwWriter
 	features          *fs.Features
 	replaceWithBackup bool
 	replacer          backupReplacer
@@ -38,6 +38,16 @@ type Fs struct {
 type backupReplacer interface {
 	ReplaceWithBackup(context.Context, string, int64, string, int64, io.Reader) (sdk.ReplacementReceipt, error)
 }
+
+type rwWriter interface {
+	backupReplacer
+	EnsureDirectory(context.Context, string) error
+	Remove(context.Context, string) error
+	Upload(context.Context, string, string, int64, io.Reader) (sdk.Entry, error)
+	TransferFile(context.Context, sdk.MutationKind, string, string) (sdk.Entry, error)
+	RenameFile(context.Context, string, string) (sdk.Entry, error)
+}
+
 type Object struct {
 	fs       *Fs
 	mu       sync.RWMutex
@@ -243,7 +253,7 @@ func (f *Fs) Mkdir(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	return f.writer.EnsureDirectory(ctx, full)
+	return noReplayMutationError(f.writer.EnsureDirectory(ctx, full))
 }
 func (f *Fs) Rmdir(ctx context.Context, dir string) error {
 	full, err := f.target(dir)
@@ -253,7 +263,7 @@ func (f *Fs) Rmdir(ctx context.Context, dir string) error {
 	if full == f.sandboxRoot {
 		return errors.New("cannot delete sandbox root")
 	}
-	return f.writer.Remove(ctx, full)
+	return noReplayMutationError(f.writer.Remove(ctx, full))
 }
 func (f *Fs) Put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options ...fs.OpenOption) (fs.Object, error) {
 	if src == nil || in == nil {
@@ -318,7 +328,7 @@ func (f *Fs) Copy(ctx context.Context, src fs.Object, remote string) (fs.Object,
 		return nil, err
 	}
 	if _, err := f.writer.TransferFile(ctx, sdk.MutationCopy, source, destDir); err != nil {
-		return nil, err
+		return nil, noReplayMutationError(err)
 	}
 	return f.NewObject(ctx, remote)
 }
@@ -345,11 +355,11 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 			return nil, fs.ErrorCantMove
 		}
 		if _, err := f.writer.RenameFile(ctx, source, path.Base(destination)); err != nil {
-			return nil, err
+			return nil, noReplayMutationError(err)
 		}
 	} else if path.Base(source) == path.Base(destination) {
 		if _, err := f.writer.TransferFile(ctx, sdk.MutationMove, source, path.Dir(destination)); err != nil {
-			return nil, err
+			return nil, noReplayMutationError(err)
 		}
 	} else {
 		return nil, fs.ErrorCantMove
@@ -437,7 +447,7 @@ func (o *Object) Remove(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return o.fs.writer.Remove(ctx, full)
+	return noReplayMutationError(o.fs.writer.Remove(ctx, full))
 }
 
 func (o *Object) snapshot() fs.Object { o.mu.RLock(); defer o.mu.RUnlock(); return o.delegate }
@@ -453,6 +463,16 @@ func noReplayError(err error) error {
 		return fserrors.NoRetryError(fserrors.NoLowLevelRetryError(err))
 	}
 	return err
+}
+
+// Every error returned after an rclone mutation method is treated as
+// non-retryable. The provider may have applied the POST even when its reply
+// or subsequent visibility check failed.
+func noReplayMutationError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fserrors.NoRetryError(fserrors.NoLowLevelRetryError(err))
 }
 
 // Keep transport causes available to errors.Is/As without rendering a raw
