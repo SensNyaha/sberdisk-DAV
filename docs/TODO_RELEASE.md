@@ -99,8 +99,9 @@ observed. Earlier open items below reflect previous checkpoints.
   remain hash-verified. See [the current checkpoint](RELEASE_STATUS.md#current-checkpoint--2026-12-17).
 - The current authentication route is restricted PC-to-public-VPS SSH push.
   The private Tailscale/WireGuard outbound-only route for a VPS behind NAT is
-  not installed or live-tested. Do not mark the NAT/overlay gate complete.
-  A future live `action_required` recovery also remains untested. The hourly
+  intentionally untested, optional and excluded from v1; it is not a release
+  gate. Do not claim this topology is tested. A future live `action_required`
+  recovery also remains untested. The hourly
   provider-verified delivery and real candidate mount recovery after reboot
   have passed; no new attended login was attempted.
 - 16.12.2026 21:18 UTC isolated network recovery: a shadow read-only FUSE unit

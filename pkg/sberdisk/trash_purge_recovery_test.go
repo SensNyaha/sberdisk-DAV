@@ -95,6 +95,111 @@ func newOwnedPurgeFixture(t *testing.T) *ownedPurgeFixture {
 	return f
 }
 
+type accountOwnedPurgeFixture struct {
+	c               *Client
+	w               *SandboxWriter
+	root, full, dir string
+	trash           *Entry
+	posts           int
+	apply           bool
+	status          int
+}
+
+func newAccountOwnedPurgeFixture(t *testing.T) *accountOwnedPurgeFixture {
+	t.Helper()
+	f := &accountOwnedPurgeFixture{
+		root:   "/_go_sberdisk_rwtest_accountpurge",
+		dir:    t.TempDir(),
+		apply:  true,
+		status: http.StatusOK,
+	}
+	if os.Chmod(f.dir, 0700) != nil {
+		t.Fatal("private account fixture")
+	}
+	f.full = f.root + "/output.bin"
+	f.trash = &Entry{ID: 1701, Name: path.Base(f.full), FilePath: "/", Bytes: 4096}
+	f.c = &Client{endpoint: APIEndpoint, uploadEndpoint: UploadAPIEndpoint, source: trashTestCredentials{}}
+	f.c.httpClient = &http.Client{Transport: trashTestRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "apigw.sberdisk.ru" {
+			t.Fatal("unexpected provider host")
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/files":
+			entries := []Entry{}
+			if r.URL.Query().Get("filesGroups[]") == "Trash" && f.trash != nil {
+				entries = append(entries, *f.trash)
+			}
+			b, _ := json.Marshal(map[string]any{"data": entries, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": len(entries)}})
+			return trashReply(http.StatusOK, string(b))
+		case r.Method == http.MethodPost && r.URL.Path == trashPurgeRoute:
+			f.posts++
+			data, err := io.ReadAll(r.Body)
+			if err != nil || string(data) != `{"fileIds":["1701"]}` {
+				t.Fatal("account purge escaped the single exact ID")
+			}
+			if f.w.journal.readPurgeRecord(f.full, 1701, 4096, "attempted") != nil {
+				t.Fatal("account POST preceded attempted receipt")
+			}
+			pending, err := f.w.journal.info(ownedPurgeIntent(f.full, 1701))
+			if err != nil || pending.ExpectedSize != 4096 || pending.Version != 2 {
+				t.Fatal("account POST preceded exact durable pending intent")
+			}
+			if f.apply {
+				f.trash = nil
+			}
+			return trashReply(f.status, `{}`)
+		default:
+			t.Fatal("unexpected route/method; account-wide Trash is forbidden")
+		}
+		return trashReply(http.StatusInternalServerError, `{}`)
+	})}
+	var err error
+	f.w, err = NewAccountWriterWithJournal(f.c, true, f.dir)
+	if err != nil || f.w.journal.recordSoftDelete(f.full, 1701, 4096) != nil {
+		t.Fatal("account-root owned fixture unavailable")
+	}
+	return f
+}
+
+func TestAccountOwnedPurgeUsesAccountReceiptAndExactSandbox(t *testing.T) {
+	f := newAccountOwnedPurgeFixture(t)
+	ctx := context.Background()
+	if err := f.w.PurgeAccountTrashedOwned(ctx, f.root+"_other", f.full, 1701, 4096, true); !errors.Is(err, ErrWriteContractUnverified) || f.posts != 0 {
+		t.Fatal("account purge escaped its exact disposable root", err)
+	}
+	obs, err := f.c.InspectAccountOwnedTrashPurge(ctx, f.root, f.dir, f.full, 1701, 4096)
+	if err != nil || !obs.ExpectedInTrash || obs.ExpectedStillActive || obs.AttemptRecorded || f.posts != 0 {
+		t.Fatal("account-root GET preflight", err)
+	}
+	if err := f.w.PurgeAccountTrashedOwned(ctx, f.root, f.full, 1701, 4096, true); err != nil || f.posts != 1 || f.trash != nil {
+		t.Fatal("exact account-root purge", err)
+	}
+	obs, err = f.c.RecoverAccountOwnedTrashPurge(ctx, f.root, f.dir, f.full, 1701, 4096)
+	if err != nil || !obs.ExpectedAbsent || !obs.CompletionRecorded || obs.PendingRecorded || f.posts != 1 {
+		t.Fatal("GET-only account purge completion", err)
+	}
+	if err := f.w.PurgeAccountTrashedOwned(ctx, f.root, f.full, 1701, 4096, true); err != nil || f.posts != 1 {
+		t.Fatal("completed account purge was not idempotent", err)
+	}
+}
+
+func TestAccountOwnedPurgeUnknownOutcomeNeverResends(t *testing.T) {
+	f := newAccountOwnedPurgeFixture(t)
+	f.apply = false
+	f.status = http.StatusServiceUnavailable
+	ctx := context.Background()
+	if err := f.w.PurgeAccountTrashedOwned(ctx, f.root, f.full, 1701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("account purge did not quarantine uncertain response", err)
+	}
+	if err := f.w.PurgeAccountTrashedOwned(ctx, f.root, f.full, 1701, 4096, true); !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || f.posts != 1 {
+		t.Fatal("account purge retried the unknown POST", err)
+	}
+	obs, err := f.c.InspectAccountOwnedTrashPurge(ctx, f.root, f.dir, f.full, 1701, 4096)
+	if err != nil || !obs.ExpectedInTrash || !obs.AttemptRecorded || !obs.PendingRecorded || obs.CompletionRecorded || f.posts != 1 {
+		t.Fatal("account GET-only observation lost exact quarantine", err)
+	}
+}
+
 func TestOwnedPurgeLostResponseWriterFreeRecoveryNeverResends(t *testing.T) {
 	for _, applied := range []bool{false, true} {
 		t.Run(strconv.FormatBool(applied), func(t *testing.T) {

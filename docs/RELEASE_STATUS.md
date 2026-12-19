@@ -1,34 +1,55 @@
-# Release candidate audit — 2026-12-17
+# Release candidate audit — updated 2026-12-19
 
-## 2026-12-19 — observed VPS RW state and performance checkpoint
+## 2026-12-19 — account-RW throughput and VPS state
 
-Read-only VPS inspection at 2026-12-18 21:17 UTC found the account-wide
-`sberdisk_rw` plugin active at `/mnt/sberdisk` with `fuse.rclone rw`. A
-systemd drop-in selects host/plugin revision `1efabcf`, a 512 MiB full VFS
-cache, 2 s write-back, one transfer and `--bwlimit 2M`. The separate
-`sberdav-chunk-rw.service` is also active with a 2 MiB/s application cap.
-This supersedes historical statements below that the live mount is RO; the
-inspection did not change production. The token remains `0600` in tmpfs and
-a service-user listing succeeded.
+The production /mnt/sberdisk mount is the matched sberdisk_rw account plugin
+and findmnt reports fuse.rclone rw. Before the throughput retest it used
+--bwlimit 2M. A dedicated real-API qBittorrent run with a loopback-only Range
+webseed saturated that setting at about 2 MiB/s on the provider upload. A
+second isolated run at 8M held at 8.00 MiB/s for almost the full upload and
+completed on the first attempt. In both runs qBittorrent wrote a 2.28 GB
+single-file torrent through the full VFS cache; this removed external peer
+availability from the measurement.
 
-A bounded 32 MiB ChunkFUSE write took 2.622 s to stage and 32.269 s to
-`fsync`; cold read-only SHA verification took 15.089 s and matched. The
-durable ledger reserved 96 MiB across 12 operations; the excess beyond the
-known PUT+verification-GET passes still needs request-level reconciliation.
-The previous 118 KiB/s qBittorrent run used external peers and is not a disk
-throughput measurement. A same-infohash redownload through a loopback-only
-Range webseed is the next isolation test. Exact measurements and limits are
-in [RW throughput diagnosis](RW_THROUGHPUT_DIAGNOSIS.md).
+A separate cacheless rclone GET after stopping the writer mount matched the
+complete object size and SHA-256 against the retained source seed. The exact
+test object was soft-deleted once. An ambiguous response was reconciled with
+GET-only evidence before one exact-ID selective purge; a final GET confirmed
+absence from both the active tree and Trash. The source seed and private
+evidence were retained, and local duplicate test copies were removed after
+full SHA checks.
 
-Production acceptance and v1 publication are still not claimed by this
-checkpoint. The account-wide write mount's 2 MiB/s cap and the measured
-ChunkFUSE commit/read phases must be reviewed against the intended workload.
-NAT authentication remains untested and excluded from v1.
+The production rclone limit has now been raised from 2M to the tested 8M. The
+old systemd drop-in is retained in a root-only rollback copy; the only
+configuration difference is the bandwidth flag. No process had an open file
+under /mnt/sberdisk and no running container bind-mounted it before the
+restart. The service restarted successfully, remained fuse.rclone rw, and
+the service-user API listing passed. The same account plugin emits three
+non-fatal missing-overview messages while the listing succeeds.
 
-The operator excluded outbound-only private-network JWT delivery behind NAT
-from v1. This feature remains untested. Earlier references to it as a release
-gate are historical. The current Windows delivery task runs once on demand
-without triggers. Attended recovery passed in a separate real Chrome profile.
+This explains the configured production upload ceiling: the previous
+2 MiB/s flag limited remote writes. It does not explain the separate
+historical qBittorrent observation of 100-200 KiB/s; that run used external
+peers, so its torrent acquisition speed was not a disk-write measurement. The
+8 MiB/s test proves the path can sustain at least that configured rate for one
+large file, not the provider's maximum or mixed-workload endurance.
+
+The separate ChunkFUSE path still has its own 2 MiB/s application limit and is
+not the same mount. Its earlier 32 MiB write/fsync and cold-read results remain
+as recorded below; the ledger reservation difference is still unreconciled.
+
+The account-RW single-file happy path is live-tested, but broader account-RW
+acceptance and v1 publication are still open: multi-file and directory
+operations, live replacement behavior, interrupted account-RW upload recovery
+with a cold restart, disk pressure and mixed-workload endurance remain to be
+closed. The internal RC manifest remains production_accepted=false. Private-
+network JWT delivery behind NAT is untested, optional and explicitly excluded
+from v1 by operator decision; it is not a release gate.
+
+The full pkg/sberdisk test suite passed in 64.284 s and go vet passed. Race
+instrumentation was not available in the current Windows session because CGO
+is disabled and neither Docker Engine nor WSL is accessible. Exact-head hosted
+CI has not been run for this local commit.
 
 ## Live two-client recovery on the VPS
 
@@ -177,10 +198,7 @@ This continuation could not observe the VPS: the current Windows session has
 no SSH agent/key. Docker Desktop's service is stopped and both engine pipes
 are absent. Therefore the latest VPS state below is the last verified
 2026-12-17 checkpoint, not a fresh observation. Exact-head hosted CI is also
-still pending for `ef61549`. Remaining acceptance includes native
-restart-under-load execution, private outbound-only overlay/NAT and future
-live `action_required` recovery; no v1.0 publication is authorized by the
-internal package manifest.
+still pending for `ef61549`. At that historical checkpoint, remaining acceptance included native restart-under-load and future live action_required recovery. The private outbound-only overlay/NAT item is now explicitly optional and excluded from v1 by operator decision. No v1.0 publication is authorized by the internal package manifest.
 
 Exact hosted CI and a controlled production read-only rollout now pass for
 the final reviewed candidate. GitHub run
@@ -306,14 +324,7 @@ isolated shadow unit; it does not claim an external carrier outage or a NAT
 overlay test. Private evidence and retained unit journal are in ignored
 `dist/auth-connection-recovery-20261216/`.
 
-**v1.0 is not published yet.** The current public-VPS SSH push path is
-restricted and verified, but a live Tailscale/WireGuard private-overlay test
-for an outbound-only VPS behind NAT has not been run. The separate
-future-`action_required` attended recovery case is also open. Neither case is
-being represented as passed. The internal RC manifest remains false. This
-documentation-only follow-up records the acceptance; exact-head hosted CI for
-the current documentation state must pass before publication. The refreshed
-bounded review and rollout receipt are in
+**v1.0 is not published yet.** The restricted SSH token-delivery path is verified. The private-overlay/NAT path remains untested and is now explicitly optional and excluded from v1; it is not a release gate. The separate future-action_required attended recovery scenario remains an open proof gap. Other release gates remain open, including the account-RW cases listed at the top of this file and exact-head hosted CI for the current source. The internal RC manifest remains false. The historical rollout review and receipt are in
 ignored `dist/rc-current-70401a9-20261216/`.
 
 ## Superseded checkpoint — 2026-12-16

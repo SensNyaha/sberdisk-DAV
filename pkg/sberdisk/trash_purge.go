@@ -146,3 +146,92 @@ func (w *SandboxWriter) PurgeTrashedOwned(ctx context.Context, original string, 
 	}
 	return errors.Join(ErrSandboxUploadOutcomeUncertain, &UploadProtocolError{Stage: "trash_purge_confirmation", Kind: "not_visible"})
 }
+
+// PurgeAccountTrashedOwned irreversibly removes one exact owned test object
+// created through an account-root writer. Its journal is account-root bound,
+// but the original pathname must remain under the supplied unique disposable
+// sandbox. It never accepts arbitrary account paths or account-wide trash.
+func (w *SandboxWriter) PurgeAccountTrashedOwned(ctx context.Context, sandboxRoot, original string, id, size int64, allow bool) error {
+	if w == nil || w.c == nil || ctx == nil || w.journal == nil || w.root != "/" || w.journal.root != "/" || !allow ||
+		id <= 0 || size <= 0 || validateSandboxRoot(sandboxRoot) != nil || !w.scope(original) ||
+		!validCloudPath(original, false) || path.Clean(original) != original || !strings.HasPrefix(original, sandboxRoot+"/") {
+		return ErrWriteContractUnverified
+	}
+	if err := w.ensureEndpoint(w.c.endpoint); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owned, err := w.journal.readSoftDelete(original)
+	if err != nil || owned.FileID != id || owned.FileBytes != size {
+		return ErrWriteContractUnverified
+	}
+	evidence, err := w.journal.inspectPurgeEvidence(original, id, size)
+	if err != nil {
+		return err
+	}
+	if evidence.CompletionRecorded {
+		_, err = w.c.RecoverAccountOwnedTrashPurge(ctx, sandboxRoot, w.journal.dir, original, id, size)
+		return err
+	}
+	if evidence.AttemptRecorded || evidence.PendingRecorded {
+		return ErrSandboxUploadOutcomeUncertain
+	}
+	if err = w.CheckCleanupReady(ctx); err != nil {
+		return err
+	}
+	release, err := w.claimUpload(original)
+	if err != nil {
+		return err
+	}
+	defer release()
+	observed, err := w.c.InspectAccountOwnedTrashPurge(ctx, sandboxRoot, w.journal.dir, original, id, size)
+	if err != nil {
+		return err
+	}
+	if !observed.ExpectedInTrash || observed.ExpectedStillActive || observed.PathReused {
+		return ErrSandboxObjectChanged
+	}
+	intent := ownedPurgeIntent(original, id)
+	if err := w.journal.acquire(intent, size); err != nil {
+		return err
+	}
+	if err = w.journal.writePurgeRecord(original, id, size, "attempted", false); err != nil {
+		return err
+	}
+	ids := struct {
+		FileIDs []string `json:"fileIds"`
+	}{[]string{strconv.FormatInt(id, 10)}}
+	body, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	res, err := w.send(ctx, w.c.endpoint, trashPurgeRoute, "application/json", strings.NewReader(string(body)))
+	if err != nil {
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge", err))
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusNoContent {
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, &APIError{Operation: trashPurgeRoute, StatusCode: res.StatusCode})
+	}
+	if _, err = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10)); err != nil {
+		return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge_response", err))
+	}
+	for attempt := 0; attempt < 12; attempt++ {
+		obs, err := w.c.RecoverAccountOwnedTrashPurge(ctx, sandboxRoot, w.journal.dir, original, id, size)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, ErrSandboxUploadOutcomeUncertain) || !obs.ExpectedInTrash ||
+			!obs.AttemptRecorded || !obs.PendingRecorded || obs.CompletionRecorded {
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(ErrSandboxUploadOutcomeUncertain, safeUploadTransportError("trash_purge_confirmation", ctx.Err()))
+		case <-time.After(450 * time.Millisecond):
+		}
+	}
+	return errors.Join(ErrSandboxUploadOutcomeUncertain, &UploadProtocolError{Stage: "trash_purge_confirmation", Kind: "not_visible"})
+}

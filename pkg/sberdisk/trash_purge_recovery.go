@@ -165,10 +165,57 @@ func (c *Client) purgeJournal(ctx context.Context, root, dir, full string, id, s
 	return openSandboxUploadJournal(root, dir)
 }
 
+// accountPurgeJournal binds the account-root journal used by an explicitly
+// enabled account writer to one exact disposable top-level test namespace.
+// It deliberately does not make the account journal interchangeable with a
+// sandbox-root journal.
+func (c *Client) accountPurgeJournal(ctx context.Context, sandboxRoot, dir, full string, id, size int64) (*sandboxUploadJournal, error) {
+	if c == nil || ctx == nil || id <= 0 || size <= 0 || validateSandboxRoot(sandboxRoot) != nil ||
+		!validCloudPath(full, false) || path.Clean(full) != full || !strings.HasPrefix(full, sandboxRoot+"/") {
+		return nil, ErrWriteContractUnverified
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return openSandboxUploadJournal("/", dir)
+}
+
 // InspectOwnedTrashPurge is strictly read-only (GET plus local reads), with
 // no SandboxWriter. Missing trash alone is never authorization for POST.
 func (c *Client) InspectOwnedTrashPurge(ctx context.Context, root, dir, full string, id, size int64) (PurgeObservation, error) {
 	j, err := c.purgeJournal(ctx, root, dir, full, id, size)
+	if err != nil {
+		return PurgeObservation{}, err
+	}
+	out, err := j.inspectPurgeEvidence(full, id, size)
+	if err != nil {
+		return out, err
+	}
+	active, err := c.inspectActiveRemoval(ctx, full, id, size)
+	out.ExpectedStillActive, out.PathReused = active.ExpectedStillActive, active.PathReused
+	if err != nil || out.ExpectedStillActive {
+		return out, err
+	}
+	trash, err := c.FindTrashedObjectByID(ctx, id)
+	if trashLookupMiss(err) {
+		out.ExpectedAbsent = true
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	if trash.ID != id || trash.IsFolder || trash.Bytes != size || trash.Name != path.Base(full) {
+		return out, ErrSandboxObjectChanged
+	}
+	out.ExpectedInTrash = true
+	return out, nil
+}
+
+// InspectAccountOwnedTrashPurge is the read-only counterpart for an exact
+// disposable object created by an account-root RW writer. The journal remains
+// bound to account root, while the path must be inside one dedicated test root.
+func (c *Client) InspectAccountOwnedTrashPurge(ctx context.Context, sandboxRoot, dir, full string, id, size int64) (PurgeObservation, error) {
+	j, err := c.accountPurgeJournal(ctx, sandboxRoot, dir, full, id, size)
 	if err != nil {
 		return PurgeObservation{}, err
 	}
@@ -225,6 +272,46 @@ func (c *Client) RecoverOwnedTrashPurge(ctx context.Context, root, dir, full str
 	// A legacy trash-permanent-v1 purpose with a size-bound v2 marker may
 	// predate the durable attempt receipt. It proves a possible request, not
 	// permission to resend. Preserve/upgrade it before recording absence.
+	if err = j.ensurePurgeRecord(full, id, size, "attempted"); err != nil {
+		return out, err
+	}
+	if err = j.ensurePurgeRecord(full, id, size, "absent"); err != nil {
+		return out, err
+	}
+	if out.PendingRecorded {
+		if _, err = j.inspectPurgeEvidence(full, id, size); err != nil {
+			return out, err
+		}
+		if err = j.release(ownedPurgeIntent(full, id)); err != nil {
+			return out, err
+		}
+	}
+	out.AttemptRecorded, out.CompletionRecorded, out.PendingRecorded = true, true, false
+	out.PendingPathDigest = ""
+	return out, nil
+}
+
+// RecoverAccountOwnedTrashPurge performs GET-only reconciliation against an
+// account-root writer's journal, scoped to one exact disposable test root.
+func (c *Client) RecoverAccountOwnedTrashPurge(ctx context.Context, sandboxRoot, dir, full string, id, size int64) (PurgeObservation, error) {
+	out, err := c.InspectAccountOwnedTrashPurge(ctx, sandboxRoot, dir, full, id, size)
+	if err != nil {
+		return out, err
+	}
+	if !out.ExpectedAbsent || !out.AttemptRecorded && !out.PendingRecorded {
+		return out, ErrSandboxUploadOutcomeUncertain
+	}
+	active, err := c.inspectActiveRemoval(ctx, full, id, size)
+	out.ExpectedStillActive = active.ExpectedStillActive
+	out.PathReused = out.PathReused || active.PathReused
+	if err != nil || out.ExpectedStillActive {
+		out.ExpectedAbsent = false
+		return out, errors.Join(ErrSandboxUploadOutcomeUncertain, err)
+	}
+	j, err := c.accountPurgeJournal(ctx, sandboxRoot, dir, full, id, size)
+	if err != nil {
+		return out, err
+	}
 	if err = j.ensurePurgeRecord(full, id, size, "attempted"); err != nil {
 		return out, err
 	}

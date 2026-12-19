@@ -1,3 +1,27 @@
+## 2026-12-19 — account-RW torrent throughput and exact cleanup
+
+- Re-downloaded the retained 2.28 GB single-file torrent through an isolated
+  account-RW rclone mount and loopback Range webseed. At the old 2 MiB/s cap,
+  measured provider upload windows matched the cap; a second run saturated
+  8 MiB/s and completed on the first attempt. An independent cacheless full
+  GET matched source size and SHA-256.
+- Raised the production account-RW mount limit from 2M to the tested 8M,
+  retained a root-only rollback copy, restarted the service and verified
+  fuse.rclone rw plus a service-user API listing. Only the bandwidth flag
+  changed.
+- Added account-root selective purge and GET-only recovery methods. They bind
+  the account journal to one validated disposable test root, require the exact
+  owned Trash receipt, use one exact-ID POST and never replay an unknown
+  outcome.
+- The isolated object was reconciled and purged; source data and private
+  evidence were retained. Auth behind NAT remains untested, optional and
+  excluded from v1.
+- The full pkg/sberdisk test suite passed in 64.284 s and go vet passed. The
+  race suite could not run because CGO is disabled and Docker/WSL are
+  unavailable in the current Windows session.
+- Details and limits: docs/RW_THROUGHPUT_DIAGNOSIS.md,
+  docs/ACCOUNT_RW_CANDIDATE.md and docs/RELEASE_STATUS.md.
+
 ## 1.1.0 - Account read/write mount
 
 - Adds the opt-in `sberdisk_rw` rclone backend for a single Linux/amd64 mount
