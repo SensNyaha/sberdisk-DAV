@@ -91,7 +91,7 @@ func TestV46RcloneEmptyDirectoryRootMkdirAndRmdir(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	journalDir, err := os.MkdirTemp("/tmp", "v46-journal-")
+	journalDir, err := os.MkdirTemp("", "v46-journal-")
 	if err != nil {
 		t.Fatal(err)
 	}
