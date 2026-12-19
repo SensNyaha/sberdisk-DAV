@@ -20,7 +20,9 @@ Restart=on-failure
 RestartSec=15
 TimeoutStopSec=30
 UMask=0077
-PrivateTmp=yes
+# PrivateTmp=yes puts the FUSE mount in a private mount namespace, hiding it
+# from host applications. Keep this disabled so consumers can see the mount.
+PrivateTmp=no
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/mnt/sberdisk
